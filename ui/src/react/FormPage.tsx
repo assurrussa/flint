@@ -88,7 +88,7 @@ function ConflictNotice({ fields, state, apply }: {
           </table>
         </div>
       )}
-      <button type="button" className="flint-button" onClick={apply}
+      <button type="button" className={deleting ? "flint-button flint-button-danger" : "flint-button"} onClick={apply}
         disabled={state.busy || (!deleting && Object.keys(state.changed).length === 0)}>
         {deleting ? 'Delete current record' : 'Apply my changes'}
       </button>

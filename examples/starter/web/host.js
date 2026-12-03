@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 function Home({ signedIn }) {
   return h('main', null,
     h('h1', null, 'Flint example host'),
-    h('a', { href: '/admin/categories' }, 'Open Flint admin'),
+    h('a', { href: '/admin' }, 'Open Flint admin'),
     signedIn ? null : h('p', null, h('a', { href: '/login' }, 'Sign in')),
   );
 }

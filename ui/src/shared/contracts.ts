@@ -1,3 +1,5 @@
+import type { Appearance } from './appearance.ts'
+
 export type FieldValue = string | number | boolean | null
 export type Values = Record<string, FieldValue>
 
@@ -30,6 +32,7 @@ export interface NavigationLink {
 export interface ShellProps {
   navigation?: NavigationLink[]
   homeUrl?: string
+  appearance?: Appearance
 }
 
 export interface RecordData {
@@ -60,7 +63,8 @@ export interface FormProps extends ShellProps {
 }
 
 export interface ErrorProps extends ShellProps {
-  status: number
+  status?: number
+  error?: { status?: number, message?: string }
 }
 
 export interface FieldProps {

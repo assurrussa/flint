@@ -1,22 +1,21 @@
 import { expect, test } from '@playwright/test';
 
-const hostHeading = 'Flint example host';
+import { field, hostHeading, signIn } from './support.js';
+
 const categoriesURL = '/admin/categories';
-
-async function signIn(page, email = 'admin@example.test') {
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('local-flint-demo');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
-}
-
-function field(page, name) {
-  return page.getByLabel(name, { exact: true });
-}
 
 function row(page, name) {
   return page.getByRole('row').filter({ hasText: name });
+}
+
+async function openPanelFromHost(page) {
+  await page.getByRole('link', { name: 'Open Flint admin' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+}
+
+async function openCategories(page) {
+  await page.getByRole('link', { name: 'Categories', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
 }
 
 test('isolates the application and panel across browser history', async ({ page }) => {
@@ -26,8 +25,8 @@ test('isolates the application and panel across browser history', async ({ page 
   await page.goto(categoriesURL);
   await expect(page).toHaveURL(/\/login$/);
   await signIn(page);
-  await page.getByRole('link', { name: 'Open Flint admin' }).click();
-  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+  await openPanelFromHost(page);
+  await openCategories(page);
   await expect(row(page, 'Office')).toBeVisible();
   await field(page, 'Name').fill('Office');
   await page.getByRole('button', { name: 'Filter' }).click();
@@ -37,15 +36,15 @@ test('isolates the application and panel across browser history', async ({ page 
   await expect(row(page, 'Restricted')).toBeVisible();
   await page.getByRole('link', { name: 'Back to application' }).click();
   await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
-  await page.getByRole('link', { name: 'Open Flint admin' }).click();
-  await expect(row(page, 'Office')).toBeVisible();
+  await openPanelFromHost(page);
   await page.goBack();
   await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
   await page.goForward();
-  await expect(row(page, 'Restricted')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to application' }).click();
   await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
-  await page.getByRole('link', { name: 'Open Flint admin' }).click();
+  await openPanelFromHost(page);
+  await openCategories(page);
   await expect(page.getByRole('link', { name: 'New record' })).toBeVisible();
   expect(runtimeErrors).toEqual([]);
 });
@@ -102,5 +101,15 @@ test('mounts a field from the consumer build', async ({ page }, info) => {
   await signIn(page);
   await page.goto(categoriesURL);
   await page.getByRole('link', { name: 'New record' }).click();
-  await expect(page.getByTestId('demo-description')).toBeVisible();
+  const customField = page.getByTestId('demo-description');
+  await expect(customField).toBeVisible();
+  const appearanceMode = field(page, 'Color mode');
+  await appearanceMode.selectOption('light');
+  await expect(appearanceMode).toBeEnabled();
+  const light = await customField.evaluate(element => getComputedStyle(element).backgroundColor);
+  await appearanceMode.selectOption('dark');
+  await expect(appearanceMode).toBeEnabled();
+  await expect(customField).not.toHaveCSS('background-color', light);
+  await appearanceMode.selectOption('system');
+  await expect(appearanceMode).toBeEnabled();
 });

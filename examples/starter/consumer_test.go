@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
@@ -39,6 +40,15 @@ func TestCategoryDatabaseMatrix(t *testing.T) {
 func databaseConsumer(t *testing.T, dialect string) *laraveltest.Client {
 	t.Helper()
 
+	client := laraveltest.New(t, databaseOptions(t, dialect))
+	client.Command("migrate --force").AssertSuccessful()
+
+	return client
+}
+
+func databaseOptions(t *testing.T, dialect string) laravel.Options {
+	t.Helper()
+
 	databaseURL := "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite")
 	if dialect != "sqlite" {
 		env := "FLINT_TEST_" + strings.ToUpper(dialect) + "_URL"
@@ -48,7 +58,7 @@ func databaseConsumer(t *testing.T, dialect string) *laraveltest.Client {
 		}
 	}
 
-	options := bootstrap.Options(config.NewEnv(map[string]string{
+	return bootstrap.Options(config.NewEnv(map[string]string{
 		"APP_KEY":                  crypt.GenerateKey(crypt.AES256CBC),
 		"APP_ENV":                  "testing",
 		"APP_URL":                  "http://example.com",
@@ -56,10 +66,6 @@ func databaseConsumer(t *testing.T, dialect string) *laraveltest.Client {
 		"SESSION_DRIVER":           "memory",
 		"FLINT_TEST_AUDIT_FAILURE": "true",
 	}))
-	client := laraveltest.New(t, options)
-	client.Command("migrate --force").AssertSuccessful()
-
-	return client
 }
 
 type fixture struct {

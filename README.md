@@ -1,6 +1,6 @@
 # Flint
 
-Flint adds a model-backed admin panel to a Laravel Go application. Define a resource and its permitted fields in Go. Flint supplies the list, filter and forms through the embedded React client or the embedded Vue client.
+Flint adds a model-backed admin panel to a Laravel Go application. Define a resource and its permitted fields in Go. The embedded React or Vue client supplies the dashboard, resource lists and forms, and appearance settings.
 
 ## Add Flint to a Laravel application
 
@@ -26,13 +26,19 @@ flint.New(flint.Config{
 })
 ```
 
-Open `/admin/categories`. Set `Client: flint.Vue` for the Vue panel. Use a plain HTML link from the host application to `/admin` so the browser loads the panel document. The default login destination is `/login`. You can set `LoginURL` and `HomeURL` for another local path.
+Run the host's `go run . migrate` command to install Flint's appearance tables, including when upgrading an existing installation. Open `/admin` for the dashboard or `/admin/categories` for the example resource. Set `Client: flint.Vue` for the Vue panel. Use a plain HTML link from the host application to `/admin` so the browser loads the panel document. The default login destination is `/login`. You can set `LoginURL` and `HomeURL` for another local path. The `settings` resource key is reserved for the panel.
 
 `Scope` restricts which records a user may see. `Authorize` checks operations and receives the selected model for updates and deletes. Return `resource.ErrForbidden` for a denial. Declare only data the panel is allowed to expose. `Column` defaults to `Key`. URLs, filters, forms and errors use the public key. Flint validates the binding during application startup.
 
 Use an `int64` revision column to prevent overwriting concurrent changes. Every writer of the model must advance it. For legacy rows, use a nonnegative starting revision. A resource can explicitly permit last-write-wins or supply its own typed write callbacks. `AfterWrite` receives the transaction context. Use that context with the same database for any record that must commit or roll back alongside the change.
 
 The runnable consumer in [examples/starter](examples/starter) includes policies, migrations, local login, a host React page and one resource shared by both Flint clients.
+
+## Appearance
+
+Flint starts with the Ocean palette, a blue gradient on primary buttons, and a personal mode that follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the signed-in Laravel account so it follows the administrator across browsers.
+
+At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Set `flint.Config.AuthorizeAppearance` to a host policy to allow project edits. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono and choose the preset fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
 
 ## Build a panel with a custom field
 
@@ -43,7 +49,9 @@ The runnable consumer in [examples/starter](examples/starter) includes policies,
 
 If an existing custom bundle is unavailable, prepare the SDK before booting the host with `go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Use `-client react` for React.
 
-The generated SDK depends on the installed Go module version. Rerun the command after upgrading Flint. It replaces the SDK archive and preserves existing source, Vite configuration and lockfile. Refresh the lockfile with `npm install ./flint-sdk.tgz` in the separate build directory when the SDK archive changes. A component can support one client. A resource that requires it can start only with a bundle that includes it.
+The generated SDK depends on the installed Go module version. Rerun the command after upgrading Flint. It replaces the SDK archive and preserves existing source, Vite configuration and lockfile. Refresh the lockfile with `npm install ./flint-sdk.tgz` in the separate build directory when the SDK archive changes, then rebuild and embed the resulting `dist`. The dashboard and settings require client contract 2. A component can support one client. A resource that requires it can start only with a bundle that includes it.
+
+Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
 
 ## Build and check Flint
 

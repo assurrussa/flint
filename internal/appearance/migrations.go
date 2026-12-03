@@ -1,0 +1,61 @@
+package appearance
+
+import (
+	"context"
+	"crypto/sha256"
+
+	"go.laravel.com/db"
+	"go.laravel.com/schema"
+)
+
+// Migrations are registered with Laravel by the Flint package.
+var Migrations = []db.Migration{
+	{Name: "2026_12_03_120000_create_flint_appearance_table", Run: migrateProject},
+	{Name: "2026_12_03_120001_create_flint_user_appearance_table", Run: migrateUser},
+}
+
+func migrateProject(ctx context.Context) error {
+	// MySQL DDL can survive a failed migration. Reuse the created table when
+	// retrying, then insert the default row without changing existing settings.
+	exists, err := schema.HasTable(ctx, projectTable)
+	if err != nil {
+		return err
+	}
+
+	if !exists {
+		if err := schema.Create(ctx, projectTable, func(table *schema.Blueprint) {
+			table.Integer(idColumn).Primary()
+			table.String(paletteColumn).Length(16)
+			table.String(fillColumn).Length(16)
+			table.String(startColumn).Length(7)
+			table.String(endColumn).Length(7)
+			table.BigInteger(revisionColumn)
+		}); err != nil {
+			return err
+		}
+	}
+
+	_, err = db.Table(projectTable).Upsert(ctx, []db.Values{{
+		idColumn:       projectID,
+		paletteColumn:  defaultPalette,
+		fillColumn:     fillPalette,
+		startColumn:    "",
+		endColumn:      "",
+		revisionColumn: firstRevision,
+	}}, []string{idColumn}, []string{})
+
+	return err
+}
+
+func migrateUser(ctx context.Context) error {
+	exists, err := schema.HasTable(ctx, modeTable)
+	if err != nil || exists {
+		return err
+	}
+
+	return schema.Create(ctx, modeTable, func(table *schema.Blueprint) {
+		table.String(userColumn).Length(2 * sha256.Size).Primary()
+		table.String(modeColumn).Length(6)
+		table.BigInteger(revisionColumn)
+	})
+}

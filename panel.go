@@ -10,7 +10,13 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/resource"
+)
+
+const (
+	settingsKey    = "settings"
+	appearancePath = "/settings/appearance"
 )
 
 type panelHandler struct {
@@ -19,40 +25,20 @@ type panelHandler struct {
 	resources []resource.Compiled
 }
 
-// A distinct middleware type lets the group remove the host middleware without
-// also removing this one.
-type panelInertia struct {
-	inertia.Middleware
-}
-
-func (m panelInertia) Handle(r *web.Request, next web.Next) *web.Response {
-	return m.Middleware.Handle(r, func(r *web.Request) *web.Response {
-		inertia.WithoutSSR(r)
-
-		return next(r)
-	})
-}
-
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
-	panel := router.Prefix(panelPath).Without(inertia.Middleware{}).Middleware(
-		web.MiddlewareFunc(h.access),
-		panelInertia{inertia.Middleware{
-			RootView:       "flint::app",
-			ErrorPage:      "Flint/Error",
-			EncryptHistory: true,
-			Version:        func(*web.Request) string { return h.version },
-			Share:          h.share,
-		}},
-	)
-	panel.Get("/", h.index)
+	panel := router.Prefix(panelPath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.access))
+	panel.Inertia("/", "Flint/Dashboard")
+	panel.Inertia(appearancePath, "Flint/Settings/Appearance")
+	panel.Patch(appearancePath, h.saveAppearance)
+	panel.Post(appearancePath+"/mode", h.saveMode)
 
 	for _, compiled := range h.resources {
 		resourceRoutes(panel, compiled)
 	}
-}
 
-func (h *panelHandler) share(r *web.Request) (inertia.Props, error) {
-	return inertia.Props{"navigation": h.navigation(r), "homeUrl": h.config.HomeURL}, nil
+	panel.Fallback(func(*web.Request) *web.Response {
+		return web.Abort(http.StatusNotFound)
+	})
 }
 
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
@@ -65,7 +51,11 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next) *web.Response {
 	err := h.config.Authorize(r)
 	switch {
 	case err == nil:
-		return next(r)
+		if isPanelMutation(r) {
+			return next(r)
+		}
+
+		return h.render(r, next, true)
 	case errors.Is(err, auth.ErrUnauthenticated):
 		if r.ExpectsJSON() {
 			return responseError(http.StatusUnauthorized, "Sign in to continue.")
@@ -73,10 +63,20 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next) *web.Response {
 
 		return inertia.Location(h.config.LoginURL)
 	case errors.Is(err, resource.ErrForbidden):
-		return web.Abort(http.StatusForbidden)
+		denied := func(*web.Request) *web.Response { return web.Abort(http.StatusForbidden) }
+		if r.ExpectsJSON() {
+			return denied(r)
+		}
+
+		return h.render(r, denied, false)
 	default:
 		return web.Fail(err)
 	}
+}
+
+func isPanelMutation(r *web.Request) bool {
+	return r.Method != http.MethodGet && r.Method != http.MethodHead &&
+		r.ExpectsJSON() && r.Header.Get("X-Inertia") == ""
 }
 
 type navigationItem struct {
@@ -84,7 +84,64 @@ type navigationItem struct {
 	URL   string `json:"url"`
 }
 
-func (h *panelHandler) navigation(r *web.Request) []navigationItem {
+type appearanceView struct {
+	appearance.Preference
+	Project        appearance.Project `json:"project"`
+	CanEditProject bool               `json:"canEditProject"`
+}
+
+func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *web.Response {
+	middleware := inertia.Middleware{
+		RootView:       "flint::app",
+		ErrorPage:      "Flint/Error",
+		EncryptHistory: true,
+		Version:        func(*web.Request) string { return h.version },
+	}
+
+	return middleware.Handle(r, func(r *web.Request) *web.Response {
+		inertia.WithoutSSR(r)
+		inertia.Share(r, "homeUrl", h.config.HomeURL)
+		if err := h.shareAppearance(r, authorized); err != nil {
+			return web.Fail(err)
+		}
+
+		return next(r)
+	})
+}
+
+func (h *panelHandler) shareAppearance(r *web.Request, authorized bool) error {
+	view := appearanceView{Project: appearance.DefaultProject(), Preference: appearance.DefaultPreference()}
+	if authorized {
+		project, preference, err := appearance.Read(r, auth.ID(r))
+		if err != nil {
+			return err
+		}
+
+		canEdit := h.authorizeAppearance(r) == nil
+		view = appearanceView{Project: project, Preference: preference, CanEditProject: canEdit}
+		inertia.Share(r, "appearance", view)
+		h.shareNavigation(r)
+	}
+
+	inertia.ViewData(r, "palette", view.Project.Palette)
+	inertia.ViewData(r, "mode", view.Mode)
+
+	return nil
+}
+
+func (h *panelHandler) shareNavigation(r *web.Request) {
+	resources := h.resourceLinks(r)
+	navigation := make([]navigationItem, 0, len(resources)+2)
+	navigation = append(navigation, navigationItem{Title: "Home", URL: panelPath})
+	navigation = append(navigation, resources...)
+	navigation = append(navigation, navigationItem{Title: "Appearance", URL: panelPath + appearancePath})
+	inertia.Share(r, "navigation", navigation)
+	if r.URL.Path == panelPath || r.URL.Path == panelPath+"/" {
+		inertia.Share(r, "resources", resources)
+	}
+}
+
+func (h *panelHandler) resourceLinks(r *web.Request) []navigationItem {
 	items := make([]navigationItem, 0, len(h.resources))
 	for _, compiled := range h.resources {
 		if err := compiled.Authorize(r, resource.List); err != nil {
@@ -96,13 +153,4 @@ func (h *panelHandler) navigation(r *web.Request) []navigationItem {
 	}
 
 	return items
-}
-
-func (h *panelHandler) index(r *web.Request) *web.Response {
-	items := h.navigation(r)
-	if len(items) == 0 {
-		return web.Abort(http.StatusForbidden)
-	}
-
-	return web.Redirect(items[0].URL)
 }

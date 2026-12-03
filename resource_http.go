@@ -130,7 +130,7 @@ func (h resourceHandler) recordURL(id string) string {
 }
 
 func (h resourceHandler) create(r *web.Request) *web.Response {
-	mutation, err := readMutation(r)
+	mutation, err := readPanelJSON[resource.Mutation](r)
 	if err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
-	mutation, err := readMutation(r)
+	mutation, err := readPanelJSON[resource.Mutation](r)
 	if err != nil {
 		return err
 	}
@@ -156,7 +156,7 @@ func (h resourceHandler) update(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) delete(r *web.Request) *web.Response {
-	mutation, err := readMutation(r)
+	mutation, err := readPanelJSON[resource.Mutation](r)
 	if err != nil {
 		return err
 	}
@@ -172,28 +172,29 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 	return mutationSuccess(h.base)
 }
 
-func readMutation(r *web.Request) (resource.Mutation, *web.Response) {
+func readPanelJSON[T any](r *web.Request) (T, *web.Response) {
+	var zero T
 	const maxBody = 1 << 20
 	body := &io.LimitedReader{R: r.Body, N: maxBody + 1}
 	decoder := json.NewDecoder(body)
 	decoder.DisallowUnknownFields()
 
-	var mutation *resource.Mutation
+	var input *T
 	var extra json.RawMessage
-	err := decoder.Decode(&mutation)
-	if err == nil && mutation != nil {
+	err := decoder.Decode(&input)
+	if err == nil && input != nil {
 		err = decoder.Decode(&extra)
 	}
 
 	if body.N == 0 {
-		return resource.Mutation{}, responseError(http.StatusRequestEntityTooLarge, "The panel request is too large.")
+		return zero, responseError(http.StatusRequestEntityTooLarge, "The panel request is too large.")
 	}
 
-	if !errors.Is(err, io.EOF) || mutation == nil {
-		return resource.Mutation{}, responseError(http.StatusBadRequest, "Invalid panel request.")
+	if !errors.Is(err, io.EOF) || input == nil {
+		return zero, responseError(http.StatusBadRequest, "Invalid panel request.")
 	}
 
-	return *mutation, nil
+	return *input, nil
 }
 
 func mutationSuccess(target string) *web.Response {

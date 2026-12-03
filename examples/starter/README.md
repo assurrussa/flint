@@ -1,6 +1,6 @@
 # Flint Laravel Go starter
 
-This application owns its login form, users, database, and React homepage. The installed Flint package serves the `Category` resource at `/admin/categories`. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same resource with Vue.
+This application owns its login form, users, database, and React homepage. The installed Flint package serves the `Category` resource at `/admin/categories`. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same resource with Vue. The dashboard is available at `/admin`. The Ocean palette and system color mode are the defaults.
 
 ## Run the example
 
@@ -15,7 +15,7 @@ go run . db:seed
 go run . serve
 ```
 
-Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. These credentials belong to the local seed. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
+Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. The local seed also adds `editor@example.test` with the same password. Both accounts can edit categories and set their own color mode. The administrator can change the shared palette and button fill at `/admin/settings/appearance`. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
 
 ## Run the checks
 

@@ -18,7 +18,7 @@ function filter(event: Event) {
 </script>
 
 <template>
-  <Shell :navigation="navigation" :home-url="homeUrl" :title="resource.title" :active="resource.url">
+  <Shell :appearance="appearance" :navigation="navigation" :home-url="homeUrl" :title="resource.title" :active="resource.url">
     <header class="flint-heading">
       <h1>{{ resource.title }}</h1>
       <Link v-if="resource.canCreate" class="flint-button" :href="resource.url + '/create'">New record</Link>

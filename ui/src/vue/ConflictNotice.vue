@@ -39,7 +39,8 @@ const compared = computed(() => {
         </tbody>
       </table>
     </div>
-    <button type="button" class="flint-button" :disabled="state.busy || (!deleting && !Object.keys(state.changed).length)"
+    <button type="button" class="flint-button" :class="{ 'flint-button-danger': deleting }"
+            :disabled="state.busy || (!deleting && !Object.keys(state.changed).length)"
             @click="$emit('apply')">
       {{ deleting ? 'Delete current record' : 'Apply my changes' }}
     </button>
