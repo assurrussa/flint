@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -22,8 +23,14 @@ type panelHandler struct {
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
-	panel := router.Prefix(panelPath).Without(inertia.Middleware{}).
-		Middleware(web.MiddlewareFunc(h.withTablePrefix), web.MiddlewareFunc(h.access))
+	group := router.Prefix(panelPath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
+	if h.config.IndependentAuth {
+		group = group.Middleware(
+			web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(adminauth.Sessions), web.MiddlewareFunc(adminauth.CSRF),
+		)
+		registerAdminSignIn(group)
+	}
+	panel := group.Middleware(web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.root).Name(rootRouteName)
 	for _, route := range h.registry.routes {
 		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
@@ -62,7 +69,10 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 }
 
 func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) *web.Response {
-	err := h.config.Authorize(r)
+	var err error
+	if h.config.Authorize != nil {
+		err = h.config.Authorize(r)
+	}
 	panelAuthorized := err == nil
 	if panelAuthorized {
 		route := h.registry.routesByName[r.Route().Name]

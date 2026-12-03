@@ -8,11 +8,13 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/panelstore"
@@ -52,6 +54,9 @@ type Config struct {
 	HomeURL   string
 	Authorize func(*web.Request) error
 	Resources []Registration
+	// IndependentAuth enables Flint accounts and a separate browser session at /admin.
+	// Authorize can add an application policy for those accounts.
+	IndependentAuth bool
 	// ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication.
 	ResolvePrincipal func(*web.Request) (Principal, bool, error)
 	// TablePrefix overrides FLINT_TABLE_PREFIX for Flint-owned tables. Set it before migrating the database.
@@ -102,14 +107,16 @@ func New(cfg Config) *Panel {
 	return panel
 }
 
-// NewWithModules prepares a panel with exactly the requested modules.
+// NewWithModules prepares a panel with the requested modules. IndependentAuth adds a profile if needed.
 func NewWithModules(cfg Config, modules ...Module) *Panel {
 	return newPanel(cfg, modules)
 }
 
 func newPanel(cfg Config, modules []Module) *Panel {
 	cfg.Resources = slices.Clone(cfg.Resources)
-	if cfg.LoginURL == "" {
+	if cfg.IndependentAuth && cfg.LoginURL == "" {
+		cfg.LoginURL = adminLoginURL
+	} else if cfg.LoginURL == "" {
 		cfg.LoginURL = "/login"
 	}
 
@@ -121,9 +128,15 @@ func newPanel(cfg Config, modules []Module) *Panel {
 		cfg.Client = React
 	}
 
-	owned := make([]Module, 0, len(modules))
+	owned := make([]Module, 0, len(modules)+1)
+	hasProfile := false
 	for _, module := range modules {
 		owned = append(owned, panelweb.CloneModule(module))
+		hasProfile = hasProfile || module.ID == panelweb.ProfileID
+	}
+
+	if cfg.IndependentAuth && !hasProfile {
+		owned = append(owned, Profile(ProfileOptions{Identity: independentProfile, LogoutURL: adminLogoutURL}))
 	}
 
 	return &Panel{config: cfg, modules: owned}
@@ -153,12 +166,30 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		return err
 	}
 
+	if p.config.IndependentAuth {
+		sessionConfig := registrar.Config().Session
+		if sessionConfig.Cookie == adminauth.SessionCookie {
+			return errors.New("flint: the Laravel session cookie conflicts with the independent Flint cookie")
+		}
+		if sessionConfig.Driver == "database" &&
+			(strings.EqualFold(sessionConfig.Table, prefix+panelstore.AdminSessions) ||
+				strings.EqualFold(sessionConfig.Table, prefix+panelstore.AdminAccounts)) {
+			return errors.New("flint: the Laravel session table conflicts with the independent Flint session table")
+		}
+	}
+
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
 	registrar.Commands(&prepareCommand{client: p.config.Client})
 	handler.config.TablePrefix = prefix
-	registrar.Web(handler.register)
+	if p.config.IndependentAuth {
+		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
+		registrar.Commands(adminauth.CreateCommand(prefix))
+		registrar.Bare(handler.register)
+	} else {
+		registrar.Web(handler.register)
+	}
 
 	return nil
 }
@@ -176,7 +207,7 @@ func bindMigrationPrefix(migrations []db.Migration, prefix string) []db.Migratio
 }
 
 func (p *Panel) validate() error {
-	if p.config.Authorize == nil {
+	if !p.config.IndependentAuth && p.config.Authorize == nil {
 		return errors.New("flint: panel authorization is required")
 	}
 
@@ -184,7 +215,16 @@ func (p *Panel) validate() error {
 		return errors.New("flint: home and login URLs must be local absolute paths")
 	}
 
-	if p.legacy && len(p.config.Resources) == 0 {
+	if p.config.IndependentAuth {
+		if p.config.ResolvePrincipal != nil {
+			return errors.New("flint: independent authentication supplies its own principal resolver")
+		}
+		if p.config.LoginURL != adminLoginURL {
+			return errors.New("flint: independent authentication uses /admin/login")
+		}
+	}
+
+	if p.legacy && !p.config.IndependentAuth && len(p.config.Resources) == 0 {
 		return errors.New("flint: at least one resource is required")
 	}
 
@@ -207,6 +247,14 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 	registry, err := compileRegistry(modules, bundle)
 	if err != nil {
 		return nil, err
+	}
+
+	if p.config.IndependentAuth {
+		for _, route := range registry.routes {
+			if route.Path == panelweb.AdminLoginPath || route.Path == panelweb.AdminLogoutPath {
+				return nil, fmt.Errorf("flint: independent authentication reserves %s%s", panelPath, route.Path)
+			}
+		}
 	}
 
 	return &panelHandler{config: p.config, version: bundle.version, registry: registry}, nil

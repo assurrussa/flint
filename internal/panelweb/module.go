@@ -11,6 +11,8 @@ import (
 
 const (
 	PanelPath        = "/admin"
+	AdminLoginPath   = "/login"
+	AdminLogoutPath  = "/logout"
 	ResourceIDPrefix = "flint.resource."
 	AppearanceID     = "flint.appearance"
 	AppearancePath   = "/settings/appearance"

@@ -1,0 +1,332 @@
+package main_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/crypt"
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/examples/starter/database/seeders"
+)
+
+const (
+	adminLoginPath    = "/admin/login"
+	adminLogoutPath   = "/admin/logout"
+	adminCookieName   = "flint_admin_session"
+	independentEmail  = "staff@example.test"
+	independentSecret = "flint-test-staff-password"
+	hostProbePath     = "/test/host-session"
+)
+
+func TestIndependentAdminAndHostSessions(t *testing.T) {
+	options := bootstrap.Options(config.NewEnv(map[string]string{
+		"APP_KEY":                crypt.GenerateKey(crypt.AES256CBC),
+		"APP_ENV":                "testing",
+		"APP_URL":                "http://127.0.0.1",
+		"DATABASE_URL":           "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"),
+		"SESSION_DRIVER":         "cookie",
+		"FLINT_INDEPENDENT_AUTH": "true",
+	}))
+	hostRoutes := options.Routes.Web
+	options.Routes.Web = func(router *routing.Router, cfg *config.Config) {
+		hostRoutes(router, cfg)
+		router.Get(hostProbePath, func(r *web.Request) *web.Response {
+			return web.JSON(hostSession{ID: auth.ID(r), Token: r.Session().Token()})
+		})
+	}
+	setup := laraveltest.New(t, options)
+	setup.Command("migrate --force").AssertSuccessful()
+	setup.Command("db:seed --force").AssertSuccessful()
+	setup.Command("flint:admin:create "+independentEmail,
+		laraveltest.Answer("Administrator password", independentSecret),
+		laraveltest.Answer("Repeat the administrator password", independentSecret),
+	).AssertSuccessful()
+	_, err := db.Table("users").WhereEq("email", independentEmail).First[struct{ ID int64 }](setup.Context())
+	if !db.IsNotFound(err) {
+		t.Fatalf("independent administrator unexpectedly present in the host user table: %v", err)
+	}
+	browser := openStarterBrowser(t, options)
+
+	hostLogin := browser.get("/login")
+	hostLogin.wantStatus(t, http.StatusOK)
+	hostToken := formToken(t, hostLogin.body)
+	browser.postForm("/login", url.Values{"email": {seeders.DemoEmail}, "password": {seeders.DemoPassword}, "_token": {hostToken}}).
+		wantRedirect(t, "/")
+	host := browser.hostSession()
+	if host.ID == "" {
+		t.Fatal("host login did not establish a session")
+	}
+
+	browser.get("/admin").wantRedirect(t, adminLoginPath)
+	browser.loginAdmin(host.Token)
+	admin := browser.wantAdmin()
+	browser.get("/admin/settings/appearance").wantStatus(t, http.StatusOK)
+	if got := browser.hostSession().ID; got != host.ID {
+		t.Fatalf("Flint sign-in changed the host user from %q to %q", host.ID, got)
+	}
+
+	adminToken := csrfMeta(t, admin.body)
+	browser.postForm(adminLogoutPath, url.Values{"_token": {host.Token}}).wantStatus(t, 419)
+	browser.wantAdmin()
+	signedInCookie := browser.adminCookie()
+	browser.postForm(adminLogoutPath, url.Values{"_token": {adminToken}}).wantRedirect(t, adminLoginPath)
+	browser.get("/admin").wantRedirect(t, adminLoginPath)
+	expiredVisit := browser.send(http.MethodGet, "/admin", "", http.Header{"X-Inertia": {"true"}})
+	expiredVisit.wantStatus(t, http.StatusConflict)
+	if location := expiredVisit.headers.Get("X-Inertia-Location"); location != adminLoginPath {
+		t.Fatalf("Inertia visit after logout sent to %q, want %s", location, adminLoginPath)
+	}
+	if got := browser.hostSession().ID; got != host.ID {
+		t.Fatalf("Flint logout changed the host user from %q to %q", host.ID, got)
+	}
+	browser.replayCookie(signedInCookie).wantRedirect(t, adminLoginPath)
+
+	browser.loginAdmin("")
+	currentHost := browser.hostSession()
+	browser.postForm("/logout", url.Values{"_token": {currentHost.Token}}).wantRedirect(t, "/login")
+	if got := browser.hostSession().ID; got != "" {
+		t.Fatalf("host logout left host user %q signed in", got)
+	}
+	browser.wantAdmin()
+}
+
+type hostSession struct {
+	ID    string `json:"id"`
+	Token string `json:"token"`
+}
+
+type starterBrowser struct {
+	t      *testing.T
+	client *http.Client
+	base   *url.URL
+}
+
+func openStarterBrowser(t *testing.T, options laravel.Options) starterBrowser {
+	t.Helper()
+	app, err := laravel.New(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Close() })
+	server := httptest.NewServer(app)
+	t.Cleanup(server.Close)
+	base, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := server.Client()
+	client.CheckRedirect = refuseRedirect
+	client.Timeout = 10 * time.Second
+	client.Jar = jar
+	return starterBrowser{t: t, client: client, base: base}
+}
+
+func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+type starterResponse struct {
+	status  int
+	headers http.Header
+	body    string
+	cookies []*http.Cookie
+}
+
+func (r starterResponse) wantStatus(t *testing.T, status int) {
+	t.Helper()
+	if r.status != status {
+		t.Fatalf("response status %d, want %d", r.status, status)
+	}
+}
+
+func (r starterResponse) wantRedirect(t *testing.T, destination string) {
+	t.Helper()
+	location := r.headers.Get("Location")
+	if r.status < 300 || r.status >= 400 || location != destination {
+		t.Fatalf("response status %d, Location %q, want redirect to %q", r.status, location, destination)
+	}
+}
+
+func (b starterBrowser) get(path string) starterResponse {
+	return b.send(http.MethodGet, path, "", nil)
+}
+
+func (b starterBrowser) postForm(path string, data url.Values) starterResponse {
+	return b.send(http.MethodPost, path, data.Encode(), http.Header{
+		"Content-Type": {"application/x-www-form-urlencoded"},
+	})
+}
+
+func (b starterBrowser) send(method, path, body string, headers http.Header, cookies ...*http.Cookie) starterResponse {
+	b.t.Helper()
+	request, err := http.NewRequestWithContext(b.t.Context(), method, b.base.String()+path, strings.NewReader(body))
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	for key, values := range headers {
+		request.Header[key] = values
+	}
+	for _, cookie := range cookies {
+		request.AddCookie(cookie)
+	}
+	response, err := b.client.Do(request)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	contents, err := io.ReadAll(response.Body)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return starterResponse{
+		status: response.StatusCode, headers: response.Header, body: string(contents), cookies: response.Cookies(),
+	}
+}
+
+func (b starterBrowser) hostSession() hostSession {
+	b.t.Helper()
+	response := b.send(http.MethodGet, hostProbePath, "", http.Header{"Accept": {"application/json"}})
+	response.wantStatus(b.t, http.StatusOK)
+	var result hostSession
+	if err := json.Unmarshal([]byte(response.body), &result); err != nil {
+		b.t.Fatalf("decode host session probe: %v", err)
+	}
+	return result
+}
+
+func (b starterBrowser) loginAdmin(hostToken string) {
+	b.t.Helper()
+	page := b.get(adminLoginPath)
+	page.wantStatus(b.t, http.StatusOK)
+	for _, cookie := range page.cookies {
+		if cookie.Name == "XSRF-TOKEN" {
+			b.t.Fatal("Flint sign-in emitted the host's XSRF cookie")
+		}
+	}
+	for _, cookie := range b.client.Jar.Cookies(b.base) {
+		if cookie.Name == adminCookieName {
+			b.t.Fatal("the Flint session cookie would be sent to the host homepage")
+		}
+	}
+	before := b.adminCookie()
+	login := url.Values{"email": {independentEmail}, "password": {independentSecret}}
+	if hostToken != "" {
+		login.Set("_token", hostToken)
+		b.postForm(adminLoginPath, login).wantStatus(b.t, 419)
+	}
+	login.Set("_token", formToken(b.t, page.body))
+	if hostToken != "" {
+		login.Set("password", "incorrect-test-password")
+		denied := b.postForm(adminLoginPath, login)
+		denied.wantStatus(b.t, http.StatusUnprocessableEntity)
+		if !strings.Contains(denied.body, "Email or password is incorrect.") ||
+			!strings.Contains(denied.body, `action="/admin/login"`) {
+			b.t.Fatal("the failed login did not render a usable form and error")
+		}
+		login.Set("password", independentSecret)
+	}
+	response := b.postForm(adminLoginPath, login)
+	response.wantRedirect(b.t, "/admin")
+	if before.Value == b.adminCookie().Value {
+		b.t.Fatal("Flint authentication did not rotate its session cookie")
+	}
+	b.replayCookie(before).wantRedirect(b.t, adminLoginPath)
+	for _, cookie := range response.cookies {
+		if cookie.Name == adminCookieName {
+			if cookie.Path != "/admin" || cookie.Domain != "" || !cookie.HttpOnly {
+				b.t.Fatalf("invalid Flint cookie scope: path=%q, domain=%q, HttpOnly=%v", cookie.Path, cookie.Domain, cookie.HttpOnly)
+			}
+			return
+		}
+	}
+	b.t.Fatal("Flint did not send its session cookie after login")
+}
+
+func (b starterBrowser) replayCookie(cookie *http.Cookie) starterResponse {
+	b.t.Helper()
+	b.client = &http.Client{CheckRedirect: refuseRedirect, Timeout: 10 * time.Second}
+	return b.send(http.MethodGet, "/admin", "", nil, cookie)
+}
+
+func (b starterBrowser) adminCookie() *http.Cookie {
+	b.t.Helper()
+	adminURL := *b.base
+	adminURL.Path = "/admin"
+	for _, cookie := range b.client.Jar.Cookies(&adminURL) {
+		if cookie.Name == adminCookieName {
+			return cookie
+		}
+	}
+	b.t.Fatal("Flint session cookie absent")
+	return nil
+}
+
+func (b starterBrowser) wantAdmin() starterResponse {
+	b.t.Helper()
+	response := b.get("/admin")
+	response.wantStatus(b.t, http.StatusOK)
+	match := initialPagePattern.FindStringSubmatch(response.body)
+	if len(match) != 2 {
+		b.t.Fatal("panel response lacks the initial Inertia page")
+	}
+	var page struct {
+		Props struct {
+			NativeForms bool `json:"nativeForms"`
+			Profile     struct {
+				Email     string `json:"email"`
+				LogoutURL string `json:"logoutUrl"`
+			} `json:"profile"`
+		} `json:"props"`
+	}
+	if err := json.Unmarshal([]byte(match[1]), &page); err != nil {
+		b.t.Fatalf("decode the Flint panel page: %v", err)
+	}
+	if !page.Props.NativeForms || page.Props.Profile.Email != independentEmail || page.Props.Profile.LogoutURL != adminLogoutPath {
+		b.t.Fatalf("unexpected panel account or session features: %+v", page.Props)
+	}
+	return response
+}
+
+var (
+	formTokenPattern   = regexp.MustCompile(`name="_token" value="([^"]+)"`)
+	csrfMetaPattern    = regexp.MustCompile(`name="csrf-token" content="([^"]+)"`)
+	initialPagePattern = regexp.MustCompile(`(?s)<script data-page="[^"]+" type="application/json">(.*?)</script>`)
+)
+
+func formToken(t *testing.T, body string) string {
+	t.Helper()
+	return tokenMatch(t, formTokenPattern, body)
+}
+
+func csrfMeta(t *testing.T, body string) string {
+	t.Helper()
+	return tokenMatch(t, csrfMetaPattern, body)
+}
+
+func tokenMatch(t *testing.T, pattern *regexp.Regexp, body string) string {
+	t.Helper()
+	match := pattern.FindStringSubmatch(body)
+	if len(match) != 2 {
+		t.Fatal("response lacks a CSRF token")
+	}
+	return match[1]
+}

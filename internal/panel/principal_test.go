@@ -43,6 +43,7 @@ func TestValidateExternalPrincipal(t *testing.T) {
 		{panel.Principal{Namespace: "identity-1.eu_dev", Subject: " ю:42 "}, true},
 		{panel.Principal{Namespace: strings.Repeat("a", 128), Subject: strings.Repeat("ю", 2048)}, true},
 		{panel.Principal{Namespace: "laravel", Subject: "42"}, false},
+		{panel.Principal{Namespace: "flint-admin", Subject: "42"}, false},
 		{panel.Principal{Namespace: "", Subject: "42"}, false},
 		{panel.Principal{Namespace: "A", Subject: "42"}, false},
 		{panel.Principal{Namespace: "staff:europe", Subject: "42"}, false},

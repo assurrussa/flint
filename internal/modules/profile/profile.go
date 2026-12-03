@@ -61,10 +61,14 @@ func New(options Options) panelweb.Module {
 			if err != nil {
 				return err
 			}
+			logoutURL := options.LogoutURL
+			if panelweb.HasServerSession(r) {
+				logoutURL = panelweb.PanelPath + panelweb.AdminLogoutPath
+			}
 			state.Props["profile"] = view{
 				Identity:    identity,
 				ProfileURL:  panelweb.PanelPath + panelweb.ProfilePath,
-				LogoutURL:   options.LogoutURL,
+				LogoutURL:   logoutURL,
 				SettingsURL: panelweb.ProfileSettingsURL(state),
 			}
 

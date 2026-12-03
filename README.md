@@ -48,7 +48,22 @@ func resolvePanelPrincipal(r *web.Request) (flint.Principal, bool, error) {
 }
 ```
 
-Use a stable namespace of up to 128 bytes from `a-z`, `0-9`, `.`, `_` and `-`. Flint reserves `laravel` for its default adapter. The subject can use up to 4096 bytes and must contain a non-whitespace character. Account IDs are case-sensitive. The resolver returns `found=false` for a guest and an error for a provider failure. `Config.Authorize` still controls panel access. The default adapter preserves existing language and appearance preferences.
+Use a stable namespace of up to 128 bytes from `a-z`, `0-9`, `.`, `_` and `-`. Flint reserves `laravel` for the host adapter and `flint-admin` for its own accounts. The subject can use up to 4096 bytes and must contain a non-whitespace character. Account IDs are case-sensitive. The resolver returns `found=false` for a guest and an error for a provider failure. `Config.Authorize` still controls panel access. The default adapter preserves existing language and appearance preferences.
+
+### Use Flint's separate sign-in
+
+Set `flint.Config{IndependentAuth: true}` in `flint.NewWithModules` or `flint.New`. Run the host commands below and open `/admin/login`.
+
+```sh
+go run . migrate
+go run . flint:admin:create editor@example.test
+```
+
+The command prompts twice for the administrator's password. Flint stores its own account and password hash. Use at least 12 characters and keep the password within bcrypt's 72-byte input limit. Application users keep signing in through the site's own form. With `IndependentAuth` set to false, Flint uses the existing Laravel-host sign-in.
+
+Flint uses the `flint_admin_session` cookie, scoped to `/admin` on the current host. The session expires after 120 minutes of inactivity. Production deployments should use HTTPS and set the application's public URL accordingly. Login rotates the cookie and CSRF token. Logging out from the panel revokes the server-side session in Flint. The site keeps its own cookie and session.
+
+An independent account can sign into the panel. Use `flint.PrincipalFrom(ctx)` and the `flint-admin` namespace in any additional panel policy, model scope or business policy. The subject is the stable Flint account ID. Choose a deliberate mapping before exposing host records through CRUD. If you supply a profile module, read identity from the Flint principal. Flint otherwise adds a profile with the independent account's email and sign-out control. Configure a shared Laravel cache when login attempts need to be counted across application instances.
 
 ### Configure Flint table names
 

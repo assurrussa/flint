@@ -12,7 +12,10 @@ import (
 )
 
 // LaravelNamespace identifies accounts obtained by the built-in host adapter.
-const LaravelNamespace = "laravel"
+const (
+	LaravelNamespace = "laravel"
+	AdminNamespace   = "flint-admin"
+)
 
 const (
 	maxNamespaceBytes = 128
@@ -35,7 +38,8 @@ var (
 // ValidExternal reports whether p can be returned by an external identity adapter.
 func (p Principal) ValidExternal() bool {
 	return len(p.Namespace) <= maxNamespaceBytes && len(p.Subject) <= maxSubjectBytes &&
-		p.Namespace != LaravelNamespace && namespacePattern.MatchString(p.Namespace) &&
+		p.Namespace != LaravelNamespace && p.Namespace != AdminNamespace &&
+		namespacePattern.MatchString(p.Namespace) &&
 		strings.TrimSpace(p.Subject) != ""
 }
 
