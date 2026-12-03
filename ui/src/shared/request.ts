@@ -16,7 +16,7 @@ export function rejectionNotice(status: number) {
   }
 }
 
-export async function requestJSON<T>(url: string, method: string, body: unknown) {
+export async function requestJSON<T>(url: string, method: string, body: unknown, headers?: Record<string, string>) {
   const finish = beginProgress()
   try {
     const response = await fetch(url, {
@@ -26,6 +26,7 @@ export async function requestJSON<T>(url: string, method: string, body: unknown)
         'Content-Type': 'application/json',
         'X-CSRF-TOKEN': csrfToken(),
         'X-Flint-Locale': currentLocale.getState().language,
+        ...headers,
       },
       body: JSON.stringify(body),
     })

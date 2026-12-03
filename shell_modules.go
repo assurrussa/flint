@@ -114,15 +114,21 @@ func saveLocale(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(struct {
+	response := struct {
 		locale.Preference
 		Notification     *notification            `json:"notification"`
-		FeedbackMessages map[string]*notification `json:"feedbackMessages"`
+		FeedbackMessages map[string]*notification `json:"feedbackMessages,omitempty"`
+		SyncWarning      *notification            `json:"syncWarning,omitempty"`
 	}{
-		Preference:       saved,
-		Notification:     localizedNotice(saved.Locale, "success", "Language saved."),
-		FeedbackMessages: feedbackMessages(saved.Locale),
-	})
+		Preference:   saved,
+		Notification: localizedNotice(saved.Locale, "success", "Language saved."),
+	}
+	if r.Header.Get("X-Flint-Feedback-Catalog") == "inertia" {
+		response.SyncWarning = panelNotice(r, "warning", languageSyncFailed)
+	} else {
+		response.FeedbackMessages = feedbackMessages(saved.Locale)
+	}
+	return web.JSON(response)
 }
 
 // ProfileIdentity contains only the public information displayed by Flint.

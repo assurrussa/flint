@@ -7,6 +7,12 @@ const categoriesURL = '/admin/categories';
 test('visible progress ends before the explicit refresh notification expires', async ({ page }) => {
   await signIn(page);
   await page.goto(categoriesURL);
+  const initial = JSON.parse(await page.locator('script[data-page]').textContent());
+  expect(initial.props.feedbackMessages?.['Could not refresh the list.']?.type).toBe('error');
+  const onceKeys = Object.entries(initial.onceProps ?? {})
+    .filter(([, value]) => value.prop === 'feedbackMessages').map(([key]) => key);
+  expect(onceKeys).toHaveLength(1);
+  const [onceKey] = onceKeys;
   const progress = page.locator('.flint-request-progress');
   const notice = page.locator('.flint-notification[data-type="info"]');
   const fromServer = 'Refresh copy supplied with the Inertia page';
@@ -15,8 +21,10 @@ test('visible progress ends before the explicit refresh notification expires', a
   await page.route('**/admin/categories', async route => {
     await wait;
     expect(route.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-refresh': '1' });
+    expect(route.request().headers()['x-inertia-except-once-props']?.split(',')).toContain(onceKey);
     const response = await route.fetch();
     const data = await response.json();
+    expect(data.props).not.toHaveProperty('feedbackMessages');
     expect(data.flash.notification).toMatchObject({ type: 'info', message: 'Data refreshed.' });
     data.flash.notification.message = fromServer;
     await route.fulfill({ response, json: data });
@@ -36,6 +44,20 @@ test('visible progress ends before the explicit refresh notification expires', a
   await expect(notice).toHaveAttribute('data-paused', 'true');
   await notice.getByRole('button', { name: 'Close notification' }).press('Enter');
   await expect(notice).toHaveCount(0);
+
+  const refreshed = page.waitForResponse(response => response.request().headers()['x-flint-refresh'] === '1');
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  const response = await refreshed;
+  expect(response.status()).toBe(200);
+  expect(response.request().headers()['x-inertia-except-once-props']?.split(',')).toContain(onceKey);
+  const data = await response.json();
+  expect(data.props).not.toHaveProperty('feedbackMessages');
+  expect(data.flash.notification).toMatchObject({ type: 'info', message: 'Data refreshed.' });
+  await expect(notice).toContainText(data.flash.notification.message);
+
+  await page.reload();
+  const boot = JSON.parse(await page.locator('script[data-page]').textContent());
+  expect(boot.props.feedbackMessages).toEqual(initial.props.feedbackMessages);
 });
 
 test('uses the saved-page notification verbatim without replaying it through history', async ({ page }) => {
