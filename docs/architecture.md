@@ -1,0 +1,31 @@
+# Flint architecture
+
+Flint is a Laravel Go package that adds an admin panel to a host application. An application can expose a model with `flint.Model` or register its own business action through `flint.Module`. The host owns its users, business models, record scope and business policies.
+
+## Package boundaries
+
+The root `flint` package exposes panel constructors, module descriptors and resource registration. It assembles the panel and registers routes, migrations and assets with Laravel Go. `internal/modules` contains the built-in Go modules. Their shared web contract in `internal/panelweb` uses Laravel Go and Inertia. The identity contract in `internal/panel` uses the Go standard library. React and Vue consume the same panel protocol through the existing UI packages.
+
+Built-in modules use the shared web contract. Modules that need the current principal also import the identity package. Hosts can use `flint.NewWithModules` with both built-in constructors and their own `flint.Module` values. The public `flint/crud` package supplies typed model filters.
+
+## Identity, sessions and permissions
+
+A panel principal is a stable pair of namespace and subject. A web request resolves the principal through the active authentication adapter before authorization. The default adapter uses the host's Laravel session. An explicit resolver can use the host's other trusted identity sources. An absent principal from that resolver starts the usual sign-in flow. A resolver error or malformed principal yields a server error. The panel policy, operation policy and record scope apply independently.
+
+The host can use one user catalog and maintain explicit admin membership. An account can hold both customer and admin access if the host grants them. Account linking and session sharing are separate decisions. Link identities through an explicit mapping of stable IDs. Email and overlapping local IDs are insufficient to establish that mapping.
+
+The personal locale and color mode stores derive their keys from the principal. The default Laravel adapter uses the existing lowercase hex SHA-256 of the original user ID. The `laravel` namespace is reserved for it. Custom adapters use a namespace of up to 128 ASCII bytes and a subject of up to 4096 bytes with a non-whitespace character.
+
+The `p1` preference key encodes the namespace and subject as raw bytes. Each is preceded by its unsigned four-byte big-endian length. Flint hashes the concatenation with SHA-256, encodes the digest with RFC 4648 `base32.StdEncoding` without padding, converts it to lowercase and prepends `p1`. The resulting 54-character key fits the existing 64-character columns. It supports lookup or deletion given the original pair. A namespace alone cannot identify its hashed rows.
+
+## Schema ownership
+
+One naming policy supplies the physical names used by Flint migrations and repositories. The panel resolves the prefix at registration from `Config.TablePrefix`, the Laravel environment variable `FLINT_TABLE_PREFIX`, or the default `flint_`. Choose the prefix before migrating the database. An explicit schema move is required to change it later. Prefer the standard names for upgrading an existing installation.
+
+## Implementation sequence
+
+1. **Panel identity and configuration.** Resolve the principal once, preserve Laravel-host preferences and support custom identity sources. Centralize Flint table names and provide a runnable starter environment template.
+2. **Server module packages.** Place the Go modules under `internal/modules`. Keep the host-facing constructors in the root package. Verify that both embedded clients and an independent Go consumer compile and run.
+3. **Independent Flint sign-in.** Support admin accounts without a host `users` record. Use a distinct session cookie scoped to `/admin`, a panel-specific logout and expiry policy, and a consistent session for CSRF and Inertia flash. Allow hosts to opt into using or explicitly linking existing accounts. A sign-out from the panel preserves the separate account area's session.
+4. **Transport-independent use cases.** Start with project appearance and resource updates. A use case accepts a trusted participant and an operation command. It decides authorization, revision, state change and transaction outcomes. HTTP, RPC and event adapters map requests and results. Host-specific business actions can use the same pattern through the host's own application code.
+5. **Roles, permissions and RCU.** Add opt-in cached snapshots for admin membership, roles and effective permissions. Publish a complete generation and use one generation per decision. Define when revocation becomes visible to other instances, what happens when snapshots expire and which actions require a canonical check. Verify session validity independently and re-evaluate permission for each protected command on a long-lived connection.

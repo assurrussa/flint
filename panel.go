@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/appearance"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -21,7 +22,8 @@ type panelHandler struct {
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
-	panel := router.Prefix(panelPath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.access))
+	panel := router.Prefix(panelPath).Without(inertia.Middleware{}).
+		Middleware(web.MiddlewareFunc(h.withTablePrefix), web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.root).Name(rootRouteName)
 	for _, route := range h.registry.routes {
 		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
@@ -33,14 +35,24 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	authorized := false
-	res := web.Handler(func(r *web.Request) *web.Response {
+	res := web.Handler(func(request *web.Request) *web.Response {
+		principal, admitted, err := h.resolvePrincipal(request)
+		if err != nil {
+			r = h.identityFailureRequest(request)
+			return principalFailure(request, err)
+		}
+		if !admitted {
+			return h.signIn(request)
+		}
+
+		r = request.WithContext(WithPrincipal(request.Context(), principal))
 		return h.authorized(r, next, &authorized)
 	}).Respond(r)
 	if res.Status >= http.StatusInternalServerError {
 		res = h.serverFailure(r, res, authorized)
 	}
 	if res.Status >= http.StatusBadRequest && res.Status < http.StatusInternalServerError &&
-		r.Method != http.MethodGet && r.Method != http.MethodHead && isInertiaForm(r) {
+		r.Method != http.MethodGet && r.Method != http.MethodHead && panelweb.IsInertiaForm(r) {
 		// A rejection from the write itself is conclusive. An error returned
 		// later by the redirect's GET may follow a committed write.
 		res.WithHeader("X-Flint-Form-Rejected", "1")
@@ -67,13 +79,11 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *boo
 
 		return h.render(r, next, true)
 	case errors.Is(err, auth.ErrUnauthenticated):
-		if r.ExpectsJSON() {
-			return responseError(r, http.StatusUnauthorized, "Sign in to continue.")
-		}
-
-		return inertia.Location(h.config.LoginURL)
+		return h.signIn(r)
 	case errors.Is(err, resource.ErrForbidden):
-		denied := func(r *web.Request) *web.Response { return panelRejection(r, http.StatusForbidden, "Access denied.") }
+		denied := func(r *web.Request) *web.Response {
+			return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
+		}
 		if r.ExpectsJSON() {
 			return denied(r)
 		}
@@ -82,6 +92,14 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *boo
 	default:
 		return web.Fail(err)
 	}
+}
+
+func (h *panelHandler) signIn(r *web.Request) *web.Response {
+	if r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
+		return panelweb.ResponseError(r, http.StatusUnauthorized, "Sign in to continue.")
+	}
+
+	return inertia.Location(h.config.LoginURL)
 }
 
 func isPanelMutation(r *web.Request) bool {
@@ -124,7 +142,7 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 
 func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool) *web.Response {
 	inertia.WithoutSSR(r)
-	if isInertiaForm(r) && r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if panelweb.IsInertiaForm(r) && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		// The redirect's GET builds the page and its shared state.
 		return next(r)
 	}
@@ -140,19 +158,23 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	for key, value := range state.ViewData {
 		inertia.ViewData(r, key, value)
 	}
-	if state.HasModule(settingsID) {
-		r = withSettings(r, state.settings)
+	if state.HasModule(panelweb.SettingsID) {
+		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
 	}
 
-	return next(withNoticeLocale(r, state.Locale))
+	return next(panelweb.WithNoticeLocale(r, state.Locale))
 }
 
 func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, error) {
 	state := &PanelState{
-		Locale: "en", LocaleRevision: "0", modules: h.registry.modules,
+		Locale: "en", LocaleRevision: "0",
 		Props: inertia.Props{"homeUrl": h.config.HomeURL}, ViewData: make(map[string]any),
-		SlotProps:  make(map[string]inertia.Props),
-		appearance: appearanceView{Project: appearance.DefaultProject(), Preference: appearance.DefaultPreference()},
+		SlotProps: make(map[string]inertia.Props),
+	}
+	runtime := panelweb.StateData(state)
+	runtime.Modules = h.registry.modules
+	runtime.Appearance = panelweb.AppearanceView{
+		Project: appearance.DefaultProject(), Preference: appearance.DefaultPreference(),
 	}
 	if authorized {
 		if err := h.shareModules(r, state); err != nil {
@@ -161,18 +183,19 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	}
 	state.Props["locale"] = state.Locale
 	state.Props["localeRevision"] = state.LocaleRevision
-	state.Props["feedbackMessages"] = feedbackMessagesProp(state.Locale, state.LocaleRevision)
-	state.Props["nativeForms"] = supportsInertiaForms(r)
-	state.Props["appearance"] = state.appearance
+	state.Props["feedbackMessages"] = panelweb.FeedbackMessagesProp(state.Locale, state.LocaleRevision)
+	state.Props["nativeForms"] = panelweb.SupportsInertiaForms(r)
+	state.Props["appearance"] = runtime.Appearance
 	state.ViewData["locale"] = state.Locale
-	state.ViewData["palette"] = state.appearance.Project.Palette
-	state.ViewData["mode"] = state.appearance.Mode
+	state.ViewData["palette"] = runtime.Appearance.Project.Palette
+	state.ViewData["mode"] = runtime.Appearance.Mode
 
 	return state, nil
 }
 
 func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
-	state.settings = h.registry.visibleSettings(r)
+	runtime := panelweb.StateData(state)
+	runtime.Settings = h.registry.visibleSettings(r)
 	h.registry.resolveNavigation(r, state)
 	for _, module := range h.registry.ordered {
 		if module.Share != nil {
@@ -185,7 +208,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	state.Props["activeUrl"] = state.ActiveURL
 	state.Props["slots"] = h.registry.slots
 	for id := range state.SlotProps {
-		if h.registry.slotOwners[id] == "" && !hasSettingID(state.settings, id) {
+		if h.registry.slotOwners[id] == "" && !hasSettingID(runtime.Settings, id) {
 			delete(state.SlotProps, id)
 		}
 	}
@@ -197,17 +220,18 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 }
 
 func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
+	runtime := panelweb.StateData(state)
 	byID := make(map[string]NavigationItem, len(reg.navigation))
-	showAppearance := !state.HasModule(settingsID) || hasSettingGroup(state.settings, SettingAppearance)
+	showAppearance := !state.HasModule(panelweb.SettingsID) || panelweb.HasSettingGroup(runtime.Settings, SettingAppearance)
 	for _, destination := range reg.navigation {
-		if destination.ID == appearanceID && !showAppearance {
+		if destination.ID == panelweb.AppearanceID && !showAppearance {
 			continue
 		}
-		if destination.ID == settingsID && state.HasModule(settingsID) && len(state.settings) == 0 {
+		if destination.ID == panelweb.SettingsID && state.HasModule(panelweb.SettingsID) && len(runtime.Settings) == 0 {
 			continue
 		}
-		if destination.allowed(r, reg.navRoutes[destination.Path]) {
-			byID[destination.ID] = destination.public()
+		if destinationAllowed(destination, r, reg.navRoutes[destination.Path]) {
+			byID[destination.ID] = publicDestination(destination)
 		}
 	}
 
@@ -220,9 +244,10 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 		if parent, ok := byID[item.Parent]; !ok || reg.navByID[parent.ID].Hidden {
 			item.Parent = ""
 		}
-		isProfile := state.HasModule(profileID) && destination.ID == profileID && destination.Path == profilePath
+		isProfile := state.HasModule(panelweb.ProfileID) &&
+			destination.ID == panelweb.ProfileID && destination.Path == panelweb.ProfilePath
 		if !destination.Hidden || isProfile {
-			state.searchItems = append(state.searchItems, item)
+			runtime.SearchItems = append(runtime.SearchItems, item)
 		}
 		if !destination.Hidden {
 			state.Navigation = append(state.Navigation, item)
@@ -240,12 +265,12 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	state.Breadcrumbs, state.ActiveURL = reg.ancestry(state.Destination, byID)
 }
 
-func (destination Navigation) allowed(r *web.Request, route registeredRoute) bool {
+func destinationAllowed(destination Navigation, r *web.Request, route registeredRoute) bool {
 	return (destination.Authorize == nil || destination.Authorize(r) == nil) &&
 		(route.Authorize == nil || route.Authorize(r) == nil)
 }
 
-func (destination Navigation) public() NavigationItem {
+func publicDestination(destination Navigation) NavigationItem {
 	return NavigationItem{
 		ID: destination.ID, Title: destination.Title, Titles: destination.Titles,
 		URL: panelURL(destination.Path), Parent: destination.Parent,

@@ -4,7 +4,6 @@ package locale
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -12,12 +11,15 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/preference"
 )
 
-const tableName = "flint_user_locale"
+const defaultLocale = "en"
 
-var accountLocale = preference.Store{Table: tableName, ValueColumn: "locale", Default: "en"}
+func localeStore(ctx context.Context) preference.Store {
+	return preference.Store{Table: panelstore.Table(ctx, panelstore.Locale), ValueColumn: "locale", Default: defaultLocale}
+}
 
 type Preference struct {
 	Locale   string `json:"locale"`
@@ -31,6 +33,7 @@ var Migration = db.Migration{
 }
 
 func migrate(ctx context.Context) error {
+	tableName := panelstore.Table(ctx, panelstore.Locale)
 	exists, err := schema.HasTable(ctx, tableName)
 	if err != nil || exists {
 		return err
@@ -46,11 +49,11 @@ func Valid(language string) bool {
 	return language == "en" || language == "ru"
 }
 
-func Read(ctx context.Context, userID string) (Preference, error) {
-	if userID == "" {
-		return Preference{Locale: accountLocale.Default, Revision: "0"}, nil
+func Read(ctx context.Context, key string) (Preference, error) {
+	if key == "" {
+		return Preference{Locale: defaultLocale, Revision: "0"}, nil
 	}
-	current, err := accountLocale.Read(ctx, accountKey(userID))
+	current, err := localeStore(ctx).Read(ctx, key)
 	if err != nil {
 		return Preference{}, fmt.Errorf("read Flint user locale: %w", err)
 	}
@@ -59,19 +62,14 @@ func Read(ctx context.Context, userID string) (Preference, error) {
 }
 
 // Save returns the effective language and whether it changed.
-func Save(ctx context.Context, userID, language string) (Preference, bool, error) {
-	if userID == "" || !Valid(language) {
+func Save(ctx context.Context, key, language string) (Preference, bool, error) {
+	if key == "" || !Valid(language) {
 		return Preference{}, false, errors.New("flint: saving a locale requires an account and a supported language")
 	}
-	saved, changed, err := accountLocale.Save(ctx, accountKey(userID), language)
+	saved, changed, err := localeStore(ctx).Save(ctx, key, language)
 	if err != nil {
 		return Preference{}, false, fmt.Errorf("save Flint locale: %w", err)
 	}
 
 	return Preference{Locale: saved.Value, Revision: strconv.FormatInt(saved.Revision, 10)}, changed, nil
-}
-
-func accountKey(userID string) string {
-	sum := sha256.Sum256([]byte(userID))
-	return hex.EncodeToString(sum[:])
 }

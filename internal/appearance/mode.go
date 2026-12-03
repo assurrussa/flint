@@ -2,22 +2,24 @@ package appearance
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
 
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/preference"
 )
 
 const (
-	modeTable  = "flint_user_appearance"
 	userColumn = "user_key"
 	modeColumn = "mode"
 )
 
-var accountMode = preference.Store{Table: modeTable, ValueColumn: modeColumn, Default: "system"}
+const defaultMode = "system"
+
+func modeStore(ctx context.Context) preference.Store {
+	return preference.Store{Table: panelstore.Table(ctx, panelstore.PersonalTheme), ValueColumn: modeColumn, Default: defaultMode}
+}
 
 // Preference carries the personal mode and its decimal revision.
 type Preference struct {
@@ -27,15 +29,15 @@ type Preference struct {
 
 // DefaultPreference follows the current device’s color scheme.
 func DefaultPreference() Preference {
-	return Preference{Mode: accountMode.Default, ModeRevision: "0"}
+	return Preference{Mode: defaultMode, ModeRevision: "0"}
 }
 
 // ReadMode retrieves the preference for the authenticated user.
-func ReadMode(ctx context.Context, userID string) (Preference, error) {
-	if userID == "" {
+func ReadMode(ctx context.Context, key string) (Preference, error) {
+	if key == "" {
 		return DefaultPreference(), nil
 	}
-	current, err := accountMode.Read(ctx, userKey(userID))
+	current, err := modeStore(ctx).Read(ctx, key)
 	if err != nil {
 		return Preference{}, fmt.Errorf("read Flint user appearance: %w", err)
 	}
@@ -44,8 +46,8 @@ func ReadMode(ctx context.Context, userID string) (Preference, error) {
 }
 
 // SaveMode returns the effective mode and whether it changed.
-func SaveMode(ctx context.Context, userID, mode string) (Preference, bool, error) {
-	if userID == "" {
+func SaveMode(ctx context.Context, key, mode string) (Preference, bool, error) {
+	if key == "" {
 		return Preference{}, false, errors.New("flint: user appearance requires an authenticated user")
 	}
 
@@ -55,18 +57,10 @@ func SaveMode(ctx context.Context, userID, mode string) (Preference, bool, error
 		return Preference{}, false, &ValidationError{Fields: map[string]string{modeColumn: "Choose system, light, or dark."}}
 	}
 
-	saved, changed, err := accountMode.Save(ctx, userKey(userID), mode)
+	saved, changed, err := modeStore(ctx).Save(ctx, key, mode)
 	if err != nil {
 		return Preference{}, false, fmt.Errorf("save Flint user appearance: %w", err)
 	}
 
 	return Preference{Mode: saved.Value, ModeRevision: strconv.FormatInt(saved.Revision, 10)}, changed, nil
-}
-
-// Hash the exact identifier so database collations cannot merge two account IDs
-// that differ only in case or accent.
-func userKey(userID string) string {
-	sum := sha256.Sum256([]byte(userID))
-
-	return hex.EncodeToString(sum[:])
 }

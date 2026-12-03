@@ -1,4 +1,4 @@
-package flint
+package panelweb
 
 import (
 	"encoding/json"
@@ -16,8 +16,8 @@ const (
 	maxPendingForms = 8
 )
 
-type formResult struct {
-	*mutationError
+type FormResult struct {
+	*MutationError
 	FormID  string `json:"formId,omitempty"`
 	Success bool   `json:"success,omitempty"`
 }
@@ -29,10 +29,10 @@ type pendingForm struct {
 	Target  string
 	Expires int64
 	Result  string
-	Notice  *notification
+	Notice  *Notification
 }
 
-func redirectForm(r *web.Request, target string, result formResult, notice *notification) *web.Response {
+func RedirectForm(r *web.Request, target string, result FormResult, notice *Notification) *web.Response {
 	result.FormID = r.Header.Get(formIDHeader)
 	if len(result.FormID) > 128 {
 		result.FormID = ""
@@ -40,10 +40,10 @@ func redirectForm(r *web.Request, target string, result formResult, notice *noti
 	redirect := web.Redirect(target).WithStatus(http.StatusSeeOther)
 	if result.FormID == "" {
 		if notice != nil {
-			flashPanelNotice(r, notice)
+			FlashNotice(r, notice)
 		}
 		inertia.Flash(r, "flintForm", result)
-		if result.mutationError != nil {
+		if result.MutationError != nil {
 			for name, message := range formValidationFields(result.Code, result.Errors, notice) {
 				redirect.WithError(name, message)
 			}
@@ -70,7 +70,7 @@ func redirectForm(r *web.Request, target string, result formResult, notice *noti
 	return redirect
 }
 
-func deliverFormFeedback(r *web.Request, props inertia.Props) {
+func DeliverFormFeedback(r *web.Request, props inertia.Props) {
 	id := r.Header.Get(formIDHeader)
 	if id == "" || r.Method != http.MethodGet || r.Header.Get("X-Inertia") == "" || !r.HasSession() {
 		return
@@ -90,7 +90,7 @@ func deliverFormFeedback(r *web.Request, props inertia.Props) {
 		}
 		inertia.Flash(r, "flintForm", json.RawMessage(p.Result))
 		if p.Notice != nil {
-			flashPanelNotice(r, p.Notice)
+			FlashNotice(r, p.Notice)
 		}
 		if errors := formValidationFields(fields.Code, fields.Errors, p.Notice); len(errors) != 0 {
 			if bag := r.Header.Get("X-Inertia-Error-Bag"); bag != "" {
@@ -103,8 +103,8 @@ func deliverFormFeedback(r *web.Request, props inertia.Props) {
 	}
 }
 
-func formValidationFields(code string, fields map[string]string, notice *notification) map[string]string {
-	if code != checkFieldsCode {
+func formValidationFields(code string, fields map[string]string, notice *Notification) map[string]string {
+	if code != CheckFieldsCode {
 		return nil
 	}
 	if len(fields) == 0 {

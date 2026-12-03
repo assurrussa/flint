@@ -15,6 +15,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 const (
@@ -23,102 +25,29 @@ const (
 	rootRouteName = "flint.route.root"
 )
 
+// HomeDestination and slot positions are part of the panel module contract.
 const (
-	// HomeDestination is the stable navigation ID for the panel root.
-	HomeDestination = "flint.home"
-	// SlotHeader places a control in the top bar.
-	SlotHeader = "header"
-	// SlotSidebar places a component in the sidebar.
-	SlotSidebar = "sidebar"
-	// SlotBreadcrumbs places a component above the page heading.
-	SlotBreadcrumbs = "breadcrumbs"
-	// SlotFooter places a component at the bottom of the panel.
-	SlotFooter = "footer"
+	HomeDestination = panelweb.HomeDestination
+	SlotHeader      = panelweb.SlotHeader
+	SlotSidebar     = panelweb.SlotSidebar
+	SlotBreadcrumbs = panelweb.SlotBreadcrumbs
+	SlotFooter      = panelweb.SlotFooter
 )
 
-// Module contributes routes, navigation and client components to a panel.
-// Install one implementation of a module ID per panel. Requires lists module
-// IDs that must also be present and whose Share callbacks run first.
-type Module struct {
-	ID         string
-	Requires   []string
-	RootPage   string
-	Pages      []string
-	Routes     []Route
-	Navigation []Navigation
-	Slots      []Slot
-	Settings   []Setting
-	Migrations []db.Migration
-	Validate   func() error
-	Share      func(*web.Request, *PanelState) error
-	resources  []Registration
-}
-
-// Route declares a method and path relative to /admin. A Page without a Handler
-// renders the declared Inertia component. A Handler may supply dynamic props.
-// Destination is the navigation ID used for the active link and breadcrumbs.
-// Authorize protects direct access. Return resource.ErrForbidden for denial.
-type Route struct {
-	Method      string
-	Path        string
-	Page        string
-	Destination string
-	Authorize   func(*web.Request) error
-	Handler     web.Handler
-}
-
-// Navigation declares an authorized destination or a breadcrumb. Hidden
-// destinations participate in breadcrumbs. Use an empty Path for a dynamic
-// breadcrumb without a corresponding list URL.
-type Navigation struct {
-	ID        string
-	Title     string
-	Titles    map[string]string
-	Path      string
-	Parent    string
-	Order     int
-	Hidden    bool
-	Authorize func(*web.Request) error
-}
-
-// NavigationItem is the permitted public projection of a destination.
-type NavigationItem struct {
-	ID     string            `json:"id"`
-	Title  string            `json:"title"`
-	Titles map[string]string `json:"titles,omitempty"`
-	URL    string            `json:"url,omitempty"`
-	Parent string            `json:"parent,omitempty"`
-}
-
-// Slot installs a client component in header, sidebar, breadcrumbs or footer.
-// ID is its renderer identifier. Order then ID determine position.
-type Slot struct {
-	ID       string `json:"id"`
-	Position string `json:"-"`
-	Order    int    `json:"-"`
-}
-
-// PanelState contains authorized request-local context. Share callbacks can
-// contribute uniquely named page props, SlotProps keyed by client component ID,
-// and root view data. Readers must not modify Navigation or Breadcrumbs.
-type PanelState struct {
-	Locale         string
-	LocaleRevision string
-	Navigation     []NavigationItem
-	Breadcrumbs    []NavigationItem
-	Destination    string
-	ActiveURL      string
-	Props          inertia.Props
-	SlotProps      map[string]inertia.Props
-	ViewData       map[string]any
-	modules        map[string]bool
-	appearance     appearanceView
-	settings       []settingItem
-	searchItems    []NavigationItem
-}
-
-// HasModule reports whether the panel includes the indicated module.
-func (s *PanelState) HasModule(id string) bool { return s.modules[id] }
+type (
+	// Module contributes routes, navigation, settings, migrations and client components.
+	Module = panelweb.Module
+	// Route declares a method and path relative to the panel.
+	Route = panelweb.Route
+	// Navigation declares an authorized destination or breadcrumb.
+	Navigation = panelweb.Navigation
+	// NavigationItem is the public projection of an authorized destination.
+	NavigationItem = panelweb.NavigationItem
+	// Slot installs a client component in a panel position.
+	Slot = panelweb.Slot
+	// PanelState contains authorized request-local context and page properties.
+	PanelState = panelweb.PanelState
+)
 
 type registeredRoute struct {
 	Route

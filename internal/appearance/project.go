@@ -13,10 +13,11 @@ import (
 	"strconv"
 
 	"go.laravel.com/db"
+
+	"github.com/assurrussa/flint/internal/panelstore"
 )
 
 const (
-	projectTable   = "flint_appearance"
 	projectID      = 1
 	firstRevision  = 1
 	defaultPalette = "ocean"
@@ -79,7 +80,7 @@ func (*ConflictError) Error() string { return "project appearance has changed" }
 
 // ReadProject retrieves the project appearance from the writer connection.
 func ReadProject(ctx context.Context) (Project, error) {
-	row, err := db.Table(projectTable).On(db.Writer(ctx)).
+	row, err := db.Table(panelstore.Table(ctx, panelstore.ProjectAppearance)).On(db.Writer(ctx)).
 		Select(paletteColumn, fillColumn, startColumn, endColumn, revisionColumn, overridesColumn).
 		WhereEq(idColumn, projectID).First[projectRow](ctx)
 	if err != nil {
@@ -139,7 +140,8 @@ func SaveProject(ctx context.Context, input Project) (Project, bool, error) {
 	}
 
 	next := revision + 1
-	changed, err := db.Table(projectTable).On(db.Writer(ctx)).WhereEq(idColumn, projectID).WhereEq(revisionColumn, revision).
+	changed, err := db.Table(panelstore.Table(ctx, panelstore.ProjectAppearance)).On(db.Writer(ctx)).
+		WhereEq(idColumn, projectID).WhereEq(revisionColumn, revision).
 		Update(ctx, db.Values{
 			paletteColumn:   input.Palette,
 			fillColumn:      input.Fill,

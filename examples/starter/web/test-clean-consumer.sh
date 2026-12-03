@@ -57,6 +57,38 @@ shutil.copyfile(source / "go.sum", consumer / "go.sum")
 PY
 
 cd "$consumer"
+cat > flint_contract.go <<'GO'
+package main
+
+import (
+	"github.com/assurrussa/flint"
+	"go.laravel.com/auth"
+	"go.laravel.com/web"
+)
+
+// Compile the public extension contract from outside the Flint module.
+func extension(resolve func(*web.Request) (flint.Principal, bool, error)) *flint.Panel {
+	return flint.NewWithModules(flint.Config{
+		ResolvePrincipal: resolve,
+		Authorize: func(r *web.Request) error {
+			if _, ok := flint.PrincipalFrom(r); !ok {
+				return auth.ErrUnauthenticated
+			}
+			return nil
+		},
+	}, flint.Module{
+		ID: "consumer.extension",
+		Routes: []flint.Route{{Method: "GET", Path: "/external", Handler: func(*web.Request) *web.Response {
+			return web.JSON(map[string]bool{"enabled": true})
+		}}},
+		Share: func(_ *web.Request, state *flint.PanelState) error {
+			var navigation []flint.NavigationItem = state.Navigation
+			state.Props["externalNavigation"] = navigation
+			return nil
+		},
+	})
+}
+GO
 export GOWORK=off
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
 export GONOSUMDB="$module"

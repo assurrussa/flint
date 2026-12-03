@@ -2,22 +2,25 @@
 package flint
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/url"
 	"slices"
-	"strings"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
-const panelPath = "/admin"
+const panelPath = panelweb.PanelPath
 
 // Resource describes a resource backed by a Laravel model.
 type Resource[T any] = resource.Definition[T]
@@ -49,6 +52,10 @@ type Config struct {
 	HomeURL   string
 	Authorize func(*web.Request) error
 	Resources []Registration
+	// ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication.
+	ResolvePrincipal func(*web.Request) (Principal, bool, error)
+	// TablePrefix overrides FLINT_TABLE_PREFIX for Flint-owned tables. Set it before migrating the database.
+	TablePrefix string
 	// AuthorizeAppearance grants permission to change the project palette and button fill.
 	// A nil callback denies project changes. Use resource.ErrForbidden for a denial.
 	AuthorizeAppearance func(*web.Request) error
@@ -60,9 +67,7 @@ type Config struct {
 }
 
 // Registration binds a typed declaration to the panel at startup.
-type Registration struct {
-	compile func() (laravelmodel.Compiled, error)
-}
+type Registration = panelweb.Registration
 
 // Model registers a model-backed resource.
 func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
@@ -73,9 +78,9 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	}
 	options.Filters = slices.Clone(options.Filters)
 
-	return Registration{compile: func() (laravelmodel.Compiled, error) {
+	return panelweb.NewRegistration(func() (laravelmodel.Compiled, error) {
 		return laravelmodel.Compile(definition, options)
-	}}
+	})
 }
 
 // Panel is a Laravel package that mounts a Flint administrative panel.
@@ -118,7 +123,7 @@ func newPanel(cfg Config, modules []Module) *Panel {
 
 	owned := make([]Module, 0, len(modules))
 	for _, module := range modules {
-		owned = append(owned, cloneModule(module))
+		owned = append(owned, panelweb.CloneModule(module))
 	}
 
 	return &Panel{config: cfg, modules: owned}
@@ -127,6 +132,14 @@ func newPanel(cfg Config, modules []Module) *Panel {
 // Register validates the configuration before installing the panel.
 func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if err := p.validate(); err != nil {
+		return err
+	}
+
+	prefix := p.config.TablePrefix
+	if prefix == "" {
+		prefix = registrar.Env().String("FLINT_TABLE_PREFIX", panelstore.DefaultPrefix)
+	}
+	if err := panelstore.ValidatePrefix(prefix); err != nil {
 		return err
 	}
 
@@ -142,11 +155,24 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
-	registrar.Migrations(handler.registry.migrations...)
+	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
 	registrar.Commands(&prepareCommand{client: p.config.Client})
+	handler.config.TablePrefix = prefix
 	registrar.Web(handler.register)
 
 	return nil
+}
+
+func bindMigrationPrefix(migrations []db.Migration, prefix string) []db.Migration {
+	bound := slices.Clone(migrations)
+	for i, migration := range migrations {
+		if migration.Run != nil {
+			bound[i].Run = func(ctx context.Context) error {
+				return migration.Run(panelstore.WithPrefix(ctx, prefix))
+			}
+		}
+	}
+	return bound
 }
 
 func (p *Panel) validate() error {
@@ -154,7 +180,7 @@ func (p *Panel) validate() error {
 		return errors.New("flint: panel authorization is required")
 	}
 
-	if !localURL(p.config.HomeURL) || !localURL(p.config.LoginURL) {
+	if !panelweb.LocalURL(p.config.HomeURL) || !panelweb.LocalURL(p.config.LoginURL) {
 		return errors.New("flint: home and login URLs must be local absolute paths")
 	}
 
@@ -169,17 +195,10 @@ func (p *Panel) validate() error {
 	return nil
 }
 
-func localURL(value string) bool {
-	parsed, err := url.Parse(value)
-
-	return err == nil && parsed.Host == "" && strings.HasPrefix(value, "/") &&
-		!strings.HasPrefix(value, "//") && !strings.Contains(value, "\\")
-}
-
 func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 	modules := make([]Module, 0, len(p.modules))
 	for _, module := range p.modules {
-		resolved, err := compileResources(module, bundle)
+		resolved, err := admincrud.Compile(module, bundle.checkComponents)
 		if err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
@@ -191,22 +210,4 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 	}
 
 	return &panelHandler{config: p.config, version: bundle.version, registry: registry}, nil
-}
-
-func cloneModule(module Module) Module {
-	module.Requires = slices.Clone(module.Requires)
-	module.Pages = slices.Clone(module.Pages)
-	module.Routes = slices.Clone(module.Routes)
-	module.Navigation = slices.Clone(module.Navigation)
-	for i, navigation := range module.Navigation {
-		module.Navigation[i].Titles = maps.Clone(navigation.Titles)
-	}
-	module.Slots = slices.Clone(module.Slots)
-	module.Settings = slices.Clone(module.Settings)
-	for i, setting := range module.Settings {
-		module.Settings[i].Titles = maps.Clone(setting.Titles)
-	}
-	module.Migrations = slices.Clone(module.Migrations)
-
-	return module
 }
