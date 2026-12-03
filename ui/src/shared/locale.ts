@@ -1,3 +1,5 @@
+import type { Router } from '@inertiajs/core'
+
 import type { FailureDetails, Localized, ShellProps } from './contracts.ts'
 import { notifyServer, readNotification } from './feedback.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
@@ -224,6 +226,7 @@ interface LocaleState {
 
 let state: LocaleState = { language: 'en', revision: '0', saving: false, error: '' }
 let feedbackMessages: ShellProps['feedbackMessages']
+let localeRouter: Pick<Router, 'reload'> | undefined
 const subscribers = new Set<() => void>()
 
 function publish(patch: Partial<LocaleState>) {
@@ -232,13 +235,56 @@ function publish(patch: Partial<LocaleState>) {
   for (const subscriber of subscribers) subscriber()
 }
 
-function receive(language: unknown, revision: unknown, messages: ShellProps['feedbackMessages']) {
-  if (language !== 'en' && language !== 'ru') return false
-  if (typeof revision !== 'string' || !/^\d+$/.test(revision)) return false
-  if (BigInt(revision) < BigInt(state.revision)) return false
-  if (messages || language !== state.language) feedbackMessages = messages
-  if (language !== state.language || revision !== state.revision) publish({ language, revision })
-  return true
+function localePreference(language: unknown, revision: unknown): Pick<LocaleState, 'language' | 'revision'> | undefined {
+  if (language !== 'en' && language !== 'ru') return
+  if (typeof revision !== 'string' || !/^\d+$/.test(revision)) return
+  return { language, revision }
+}
+
+function hasCatalog(messages: unknown): messages is NonNullable<ShellProps['feedbackMessages']> {
+  return Boolean(messages && typeof messages === 'object' && !Array.isArray(messages))
+}
+
+function receive(locale: unknown, localeRevision: unknown, messages: ShellProps['feedbackMessages']) {
+  const preference = localePreference(locale, localeRevision)
+  if (!preference) return
+  const { language, revision } = preference
+  if (BigInt(revision) < BigInt(state.revision)) return
+  // A partial response can still contain the previous catalog after Inertia merges its props.
+  if (language !== state.language && (!hasCatalog(messages) || messages === feedbackMessages)) return
+  if (hasCatalog(messages)) feedbackMessages = messages
+  if (language !== state.language || revision !== state.revision) publish({ language, revision, error: '' })
+}
+
+function reloadCatalog(isActive: () => boolean) {
+  return new Promise<void>(resolve => {
+    let started = false
+    let fresh: ShellProps | undefined
+    localeRouter?.reload({
+      only: ['locale', 'localeRevision', 'feedbackMessages'],
+      preserveErrors: true,
+      showProgress: true,
+      onStart: () => { started = true },
+      onBeforeUpdate: page => {
+        const props = page.props as ShellProps
+        const key = `flint.feedbackMessages.${props.locale}.${props.localeRevision}`
+        if (isActive() && page.onceProps?.[key]?.prop === 'feedbackMessages' && hasCatalog(props.feedbackMessages)) {
+          fresh = props
+        }
+      },
+      onHttpException: () => false,
+      onNetworkError: () => false,
+      onFinish: visit => {
+        // onSuccess is skipped if the preserved editor errors are still present.
+        if (fresh && isActive() && !visit.cancelled && !visit.interrupted) {
+          receive(fresh.locale, fresh.localeRevision, fresh.feedbackMessages)
+        }
+        resolve()
+      },
+    })
+    // A host before hook can prevent the reload without calling onFinish.
+    if (!started) resolve()
+  })
 }
 
 export function feedbackMessage(key: string) {
@@ -246,6 +292,10 @@ export function feedbackMessage(key: string) {
 }
 
 export const currentLocale = {
+  initialize(router: Pick<Router, 'reload'>, props: ShellProps) {
+    localeRouter = router
+    receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages)
+  },
   getState: () => state,
   subscribe(subscriber: () => void) {
     subscribers.add(subscriber)
@@ -256,6 +306,8 @@ export const currentLocale = {
   },
   async save(url: string, locale: Language) {
     if (state.saving || state.language === locale) return
+    const source = typeof window === 'undefined' ? undefined : window.location.href
+    const isActive = () => source === undefined || window.location.href === source
     publish({ saving: true, error: '' })
     const reportFailure = (value?: unknown, details?: FailureDetails) => {
       const notice = readNotification(value) ?? feedbackMessage('Could not confirm the language change.')
@@ -263,11 +315,23 @@ export const currentLocale = {
       notifyServer(notice, details)
     }
     try {
-      const { response, data } = await requestJSON<Pick<ShellProps, 'locale' | 'localeRevision' | 'feedbackMessages'>>(url, 'POST', { locale })
-      if (response.ok && (data.locale === 'en' || data.locale === 'ru') && /^\d+$/.test(data.localeRevision ?? '')) {
-        if (receive(data.locale, data.localeRevision, data.feedbackMessages)) notifyServer(data.notification)
-      } else {
+      const { response, data } = await requestJSON<Pick<ShellProps, 'locale' | 'localeRevision'> & { syncWarning?: unknown }>(
+        url, 'POST', { locale }, { 'X-Flint-Feedback-Catalog': 'inertia' },
+      )
+      const saved = localePreference(data.locale, data.localeRevision)
+      if (!response.ok || !saved) {
         reportFailure(response.ok || response.status >= 500 ? undefined : readNotification(data.notification) ?? rejectionNotice(response.status), data)
+        return
+      }
+      if (BigInt(state.revision) < BigInt(saved.revision) && isActive()) {
+        await reloadCatalog(isActive).catch(() => {})
+      }
+      if (state.revision === saved.revision && state.language === saved.language && hasCatalog(feedbackMessages)) {
+        notifyServer(data.notification)
+      } else if (BigInt(state.revision) <= BigInt(saved.revision)) {
+        const warning = readNotification(data.syncWarning)
+        publish({ error: warning?.message ?? 'Language saved. Could not update the panel.' })
+        notifyServer(warning)
       }
     } catch {
       reportFailure()

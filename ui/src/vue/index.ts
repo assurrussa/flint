@@ -25,7 +25,7 @@ export function mountFlint(options: FlintMountOptions = {}) {
       return pages[name]!
     },
     setup({ el, App, props, plugin }) {
-      currentLocale.receive(props.initialPage.props as ShellProps)
+      currentLocale.initialize(router, props.initialPage.props as ShellProps)
       installFeedback(router, message => translate(currentLocale.getState().language, message), options.feedback)
       installSettingsNavigation(router)
       createApp({ render: () => h(App, props) }).use(plugin).mount(el)

@@ -4,8 +4,15 @@ import { field, signIn } from './support.js';
 
 const categoriesURL = '/admin/categories';
 const profileURL = '/admin/settings/profile';
+const localeFields = ['feedbackMessages', 'locale', 'localeRevision'];
 
-async function changeLanguage(page, language) {
+function isLocaleReload(request) {
+  const headers = request.headers();
+  return request.method() === 'GET' && headers['x-inertia'] === 'true' &&
+    headers['x-inertia-partial-data']?.split(',').includes('feedbackMessages');
+}
+
+async function selectLanguage(page, language) {
   const saved = page.waitForResponse(response =>
     response.request().method() === 'POST' && new URL(response.url()).pathname === '/admin/locale'
   );
@@ -13,10 +20,58 @@ async function changeLanguage(page, language) {
   await page.getByRole('button', { name: language === 'ru' ? 'Русский' : 'English', exact: true }).click();
   const response = await saved;
   expect(response.status()).toBe(200);
-  const { notification } = await response.json();
+  expect(response.request().headers()['x-flint-feedback-catalog']).toBe('inertia');
+  const data = await response.json();
+  expect(data).toMatchObject({ locale: language, localeRevision: expect.any(String) });
+  expect(data).not.toHaveProperty('feedbackMessages');
+  return data;
+}
+
+function expectCatalog(data, language) {
+  expect(data.props.locale).toBe(language);
+  expect(data.props.feedbackMessages?.['Could not refresh the list.']).toEqual({
+    type: 'error',
+    title: language === 'ru' ? 'Ошибка' : 'Error',
+    message: language === 'ru' ? 'Не удалось обновить список.' : 'Could not refresh the list.',
+  });
+  const keys = Object.entries(data.onceProps ?? {})
+    .filter(([, value]) => value.prop === 'feedbackMessages');
+  expect(keys).toHaveLength(1);
+  return keys[0][0];
+}
+
+async function changeLanguage(page, language) {
+  const reloaded = page.waitForResponse(response => isLocaleReload(response.request()));
+  const { notification, localeRevision } = await selectLanguage(page, language);
+  const response = await reloaded;
+  expect(response.status()).toBe(200);
+  expect(response.request().headers()['x-inertia-partial-data'].split(',').sort()).toEqual(localeFields);
+  const data = await response.json();
+  expect(Object.keys(data.props).filter(key => key !== 'errors').sort()).toEqual(localeFields);
+  expect(data.props.localeRevision).toBe(localeRevision);
+  const key = expectCatalog(data, language);
   expect(notification).toMatchObject({ type: 'success', message: language === 'ru' ? 'Язык сохранён.' : 'Language saved.' });
-  await expect(page.locator('.flint-notification[data-type="success"]')).toContainText([notification.message]);
+  await expect(page.locator('.flint-notification[data-type="success"]').getByText(notification.message, { exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', language);
+  await page.locator('.flint-notification[data-type="success"]').filter({ hasText: notification.message }).getByRole('button').click();
+  return key;
+}
+
+async function visitSidebar(page, path) {
+  const visited = page.waitForResponse(response => new URL(response.url()).pathname === path &&
+    response.request().method() === 'GET' && response.request().headers()['x-inertia'] === 'true');
+  await page.locator(`#flint-sidebar nav a[href="${path}"]`).click();
+  const response = await visited;
+  expect(response.status()).toBe(200);
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+  return response;
+}
+
+async function expectCachedCatalog(response, key) {
+  expect(response.request().headers()['x-inertia-except-once-props']?.split(',')).toContain(key);
+  const data = await response.json();
+  expect(data.props).not.toHaveProperty('feedbackMessages');
+  expect(data.onceProps?.[key]).toMatchObject({ prop: 'feedbackMessages' });
 }
 
 test('desktop shell, account navigation, permissions and logout', async ({ page }) => {
@@ -194,12 +249,23 @@ test('two tabs write language and filter failures render through the panel', asy
   const other = await context.newPage();
   try {
     await other.goto(categoriesURL);
-    await changeLanguage(page, 'ru');
-    await other.reload();
+    const initial = JSON.parse(await page.locator('script[data-page]').textContent());
+    const initialKey = expectCatalog(initial, 'en');
+    const russianKey = await changeLanguage(page, 'ru');
+    expect(russianKey).not.toBe(initialKey);
+    await expectCachedCatalog(await visitSidebar(page, '/admin'), russianKey);
+    const acrossTabs = await visitSidebar(other, '/admin');
+    expect(acrossTabs.request().headers()['x-inertia-except-once-props']?.split(',')).toContain(initialKey);
+    expect(expectCatalog(await acrossTabs.json(), 'ru')).toBe(russianKey);
     await expect(other.locator('html')).toHaveAttribute('lang', 'ru');
-    await changeLanguage(other, 'en');
-    await page.reload();
+    await expectCachedCatalog(await visitSidebar(other, categoriesURL), russianKey);
+    const englishKey = await changeLanguage(other, 'en');
+    expect(englishKey).not.toBe(initialKey);
+    expect(englishKey).not.toBe(russianKey);
+    expect(expectCatalog(await (await visitSidebar(page, categoriesURL)).json(), 'en')).toBe(englishKey);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expectCachedCatalog(await visitSidebar(page, '/admin'), englishKey);
+    await expectCachedCatalog(await visitSidebar(other, '/admin'), englishKey);
   } finally {
     await other.close();
   }
@@ -219,4 +285,29 @@ test('two tabs write language and filter failures render through the panel', asy
   expect((await page.goto(invalidURL)).status()).toBe(400);
   await page.getByRole('link', { name: 'Clear filters' }).click();
   await expect(page).toHaveURL(new RegExp(categoriesURL + '$'));
+});
+
+test('keeps the current language when syncing fails after a confirmed language save', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const failed = page.waitForEvent('requestfailed', isLocaleReload);
+  await page.route(`**${categoriesURL}`, async route => {
+    if (isLocaleReload(route.request())) await route.abort();
+    else await route.fallback();
+  }, { times: 1 });
+
+  const { syncWarning, localeRevision } = await selectLanguage(page, 'ru');
+  await failed;
+  expect(syncWarning).toMatchObject({ type: 'warning', message: expect.any(String) });
+  await expect(page.locator('.flint-notification[data-type="warning"]')).toContainText(syncWarning.message);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+
+  const recovered = await visitSidebar(page, '/admin');
+  const data = await recovered.json();
+  expect(data.props.localeRevision).toBe(localeRevision);
+  const key = expectCatalog(data, 'ru');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expectCachedCatalog(await visitSidebar(page, categoriesURL), key);
+  await changeLanguage(page, 'en');
 });

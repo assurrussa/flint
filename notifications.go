@@ -20,6 +20,7 @@ const (
 	deletedStaleList   = "Record deleted. Could not refresh the list."
 	unknownAppearance  = "Could not confirm the save. Check the current project appearance before retrying."
 	unknownLanguage    = "Could not confirm the language change."
+	languageSyncFailed = "Language saved. Could not update the panel."
 	unknownMode        = "Could not confirm the color mode change."
 )
 
@@ -85,6 +86,12 @@ func localizedNotice(language, kind, message string, params ...string) *notifica
 	return &notification{Type: kind, Title: title, Message: message}
 }
 
+func feedbackMessagesProp(language, revision string) *inertia.Prop {
+	return inertia.Once(func(context.Context) (any, error) {
+		return feedbackMessages(language), nil
+	}).As("flint.feedbackMessages." + language + "." + revision)
+}
+
 // These notices describe what the browser knows when the action has no usable
 // response, or when only the reread after a confirmed deletion fails.
 func feedbackMessages(language string) map[string]*notification {
@@ -135,6 +142,7 @@ var russianNotices = map[string]string{
 	"Your session expired. Sign in again before retrying.": "Сеанс истёк. Войдите снова перед повторной попыткой.",
 	"Server Error":                                         "Ошибка сервера",
 	"Language saved.":                                      "Язык сохранён.",
+	languageSyncFailed:                                     "Язык сохранён. Не удалось обновить панель.",
 	"Choose English or Russian.":                           "Выберите английский или русский язык.",
 	"Color mode saved: {mode}.":                            "Режим оформления сохранён: {mode}.",
 	"Sign in to save your appearance.":                     "Войдите, чтобы сохранить оформление.",

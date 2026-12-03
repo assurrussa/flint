@@ -161,7 +161,7 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	}
 	state.Props["locale"] = state.Locale
 	state.Props["localeRevision"] = state.LocaleRevision
-	state.Props["feedbackMessages"] = feedbackMessages(state.Locale)
+	state.Props["feedbackMessages"] = feedbackMessagesProp(state.Locale, state.LocaleRevision)
 	state.Props["nativeForms"] = supportsInertiaForms(r)
 	state.Props["appearance"] = state.appearance
 	state.ViewData["locale"] = state.Locale

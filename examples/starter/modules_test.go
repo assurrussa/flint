@@ -47,7 +47,7 @@ func TestIndependentPreferenceModules(t *testing.T) {
 	language := laraveltest.New(t, options)
 	language.Command("migrate --force").AssertSuccessful()
 	assertTable(t, language, localeTable, true)
-	language.ActingAs(account).PostJSON(localeURL, map[string]string{"locale": "ru"}).AssertOK()
+	language.ActingAs(account).PostJSON(localeURL, map[string]string{"locale": "ru"}).AssertOK().AssertSee(`"feedbackMessages"`)
 	language.ActingAs(account).Get("/admin").AssertOK().AssertProp("locale", "ru").AssertSee("lang=\"ru\"")
 	language.ActingAs(account).PostJSON(modeURL, map[string]string{"mode": "light"}).AssertStatus(http.StatusNotFound)
 
@@ -56,6 +56,10 @@ func TestIndependentPreferenceModules(t *testing.T) {
 	upgraded.Command("migrate --force").AssertSuccessful()
 	upgraded.ActingAs(account).Get("/admin").AssertOK().
 		AssertProp("appearance.mode", "dark").AssertProp("locale", "ru")
+	upgraded.ActingAs(account).WithHeader("X-Flint-Feedback-Catalog", "inertia").
+		PostJSON(localeURL, map[string]string{"locale": "en"}).AssertOK().
+		AssertJSONPath("notification.type", "success").AssertJSONPath("syncWarning.type", "warning").
+		AssertDontSee(`"feedbackMessages"`)
 }
 
 func assertTable(t *testing.T, client *laraveltest.Client, name string, want bool) {
