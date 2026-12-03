@@ -4,7 +4,7 @@ import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import type { Field, FieldValue, FormProps, ReactFieldProps } from '../shared/contracts.ts'
-import { createEditor, editorMessage, focusInvalidEditorField, formFields } from '../shared/editor.ts'
+import { createEditor, editorMessage, focusInvalidEditorField, formFields, hasRecordChanges } from '../shared/editor.ts'
 import type { EditorState } from '../shared/editor.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
@@ -135,7 +135,8 @@ function Editor(props: FormProps) {
             else void editor.submit('save', true)
           }} />
           <div className="flint-actions">
-            <button className="flint-button" type="submit" disabled={state.busy || !!state.conflict}>{t('Save')}</button>
+            <button className="flint-button" type="submit"
+              disabled={state.busy || !!state.conflict || !hasRecordChanges(mode, state.changed)}>{t('Save')}</button>
             <a href={resource.url} onClick={editor.leave}>{t('Cancel')}</a>
             {props.deleteUrl && (
               <button className="flint-button flint-button-danger" type="button"

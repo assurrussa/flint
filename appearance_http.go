@@ -104,12 +104,16 @@ func (h appearanceHandler) save(r *web.Request) *web.Response {
 		return invalid
 	}
 
-	project, err := appearance.SaveProject(r, input)
+	project, changed, err := appearance.SaveProject(r, input)
 	if err != nil {
 		return appearanceError(r, err)
 	}
 
-	return web.JSON(projectResponse{Project: project, Notification: panelNotice(r, "success", "Project appearance saved.")})
+	response := projectResponse{Project: project}
+	if changed {
+		response.Notification = panelNotice(r, "success", "Project appearance saved.")
+	}
+	return web.JSON(response)
 }
 
 type modeUpdate struct {
@@ -127,24 +131,28 @@ func saveMode(r *web.Request) *web.Response {
 		return invalid
 	}
 
-	saved, err := appearance.SaveMode(r, userID, input.Mode)
+	saved, changed, err := appearance.SaveMode(r, userID, input.Mode)
 	if err != nil {
 		return appearanceError(r, err)
 	}
 
-	mode := map[string]string{"system": "System", "light": "Light", "dark": "Dark"}[saved.Mode]
-	if noticeLocale(r) == "ru" {
-		mode = translatedNotice(mode)
-	}
-	return web.JSON(struct {
+	response := struct {
 		appearance.Preference
-		Notification *notification `json:"notification"`
-	}{Preference: saved, Notification: panelNotice(r, "success", "Color mode saved: {mode}.", "{mode}", mode)})
+		Notification *notification `json:"notification,omitempty"`
+	}{Preference: saved}
+	if changed {
+		mode := map[string]string{"system": "System", "light": "Light", "dark": "Dark"}[saved.Mode]
+		if noticeLocale(r) == "ru" {
+			mode = translatedNotice(mode)
+		}
+		response.Notification = panelNotice(r, "success", "Color mode saved: {mode}.", "{mode}", mode)
+	}
+	return web.JSON(response)
 }
 
 type projectResponse struct {
 	Project      appearance.Project `json:"project"`
-	Notification *notification      `json:"notification"`
+	Notification *notification      `json:"notification,omitempty"`
 }
 
 type projectConflict struct {

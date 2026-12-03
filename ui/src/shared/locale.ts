@@ -330,7 +330,7 @@ export const currentLocale = {
         notifyServer(data.notification)
       } else if (BigInt(state.revision) <= BigInt(saved.revision)) {
         const warning = readNotification(data.syncWarning)
-        publish({ error: warning?.message ?? 'Language saved. Could not update the panel.' })
+        publish({ error: warning?.message ?? 'Could not update the panel language.' })
         notifyServer(warning)
       }
     } catch {

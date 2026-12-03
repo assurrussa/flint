@@ -40,6 +40,12 @@ type Options[T any] struct {
 	Filters []crud.Option[T]
 }
 
+// Compiled carries the update outcome used by the panel's HTTP handlers.
+type Compiled interface {
+	resource.Compiled
+	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (UpdateOutcome, error)
+}
+
 type binding struct {
 	field resource.Field
 	index []int
@@ -63,7 +69,7 @@ var (
 )
 
 // Compile validates a resource against Laravel's field mappings and policies.
-func Compile[T any](def resource.Definition[T], options Options[T]) (resource.Compiled, error) {
+func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, error) {
 	if !resourceKey.MatchString(def.Key) || strings.TrimSpace(def.Title) == "" {
 		return nil, fmt.Errorf("resource %q requires a route-safe key and title", def.Key)
 	}

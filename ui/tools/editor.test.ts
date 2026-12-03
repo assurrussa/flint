@@ -25,6 +25,25 @@ function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Arra
   return requests
 }
 
+test('clean and reverted edits do not submit an update', async t => {
+  const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }])
+  const editor = createEditor({
+    resource, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { id: '1', revision: '1', values: { name: 'Initial' } },
+  }, () => {})
+
+  await editor.submit('save')
+  editor.set('name', 'Draft')
+  editor.set('name', 'Initial')
+  await editor.submit('save')
+  assert.deepEqual(requests, [])
+  assert.equal(editor.getState().busy, false)
+
+  editor.set('name', 'Saved')
+  await editor.submit('save')
+  assert.deepEqual(requests, [{ values: { name: 'Saved' }, revision: '1' }])
+})
+
 test('retry submits only changed fields with the new revision and latches success', async t => {
   const latest = { id: '1', revision: '2', values: { name: 'Initial', description: 'Another edit' } }
   const requests = mockRequest(t, [

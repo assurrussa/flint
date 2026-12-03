@@ -262,9 +262,15 @@ test('two tabs write language and filter failures render through the panel', asy
     const englishKey = await changeLanguage(other, 'en');
     expect(englishKey).not.toBe(initialKey);
     expect(englishKey).not.toBe(russianKey);
-    expect(expectCatalog(await (await visitSidebar(page, categoriesURL)).json(), 'en')).toBe(englishKey);
+    const reloaded = page.waitForResponse(response => isLocaleReload(response.request()));
+    const unchanged = await selectLanguage(page, 'en');
+    expect(unchanged).not.toHaveProperty('notification');
+    const refreshed = await (await reloaded).json();
+    expect(refreshed.props.localeRevision).toBe(unchanged.localeRevision);
+    expect(expectCatalog(refreshed, 'en')).toBe(englishKey);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expectCachedCatalog(await visitSidebar(page, '/admin'), englishKey);
+    await expect(page.locator('.flint-notification[data-type="success"]')).toHaveCount(0);
+    await expectCachedCatalog(await visitSidebar(page, categoriesURL), englishKey);
     await expectCachedCatalog(await visitSidebar(other, '/admin'), englishKey);
   } finally {
     await other.close();

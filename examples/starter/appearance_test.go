@@ -113,12 +113,19 @@ func checkThemeOverrides(t *testing.T, owner, editor *laraveltest.Client) {
 	}
 
 	saved := owner.PatchJSON(appearanceURL, theme).AssertOK().
+		AssertJSONPath("notification.type", "success").
 		AssertJSONPath("project.light.accent", "#345A8F").AssertJSONPath("project.light.background.end", "#FFFFFF").
 		AssertJSONPath("project.dark.background.start", "#1C2535").AssertJSONPath("project.dark.background.end", "")
 	owner.PatchJSON(appearanceURL, theme).AssertStatus(http.StatusConflict).
 		AssertJSONPath("project.light.link", "#264977").AssertJSONPath("project.dark.background.start", "#1C2535")
 	owner.PatchJSON(appearanceURL, baseline).AssertStatus(http.StatusConflict).AssertJSONPath("project.light.link", "#264977")
 	baseOnly := saved.JSON[appearanceResponse]().Project
+	theme.Revision = baseOnly.Revision
+	owner.PatchJSON(appearanceURL, theme).AssertOK().
+		AssertJSONPath("project.revision", baseOnly.Revision).AssertDontSee(`"notification"`)
+	owner.PatchJSON(appearanceURL, baseOnly).AssertOK().
+		AssertJSONPath("project.revision", baseOnly.Revision).AssertDontSee(`"notification"`).
+		AssertJSONPath("project.light.link", "#264977").AssertJSONPath("project.dark.background.start", "#1C2535")
 	baseOnly.Palette = "emerald"
 	owner.PatchJSON(appearanceURL, baseOnly).AssertOK().AssertJSONPath("project.light.link", "#264977")
 	page = owner.Get(appearanceURL).AssertOK().AssertProp("appearance.project.palette", "emerald").
@@ -155,6 +162,8 @@ func exerciseProjectAppearance(t *testing.T, owner, editor *laraveltest.Client) 
 		AssertProp("appearance.mode", "system").
 		AssertProp("appearance.canEditProject", true)
 	defaults := page.Prop[projectAppearance]("appearance.project")
+	owner.PatchJSON(appearanceURL, defaults).AssertOK().
+		AssertJSONPath("project.revision", defaults.Revision).AssertDontSee(`"notification"`)
 	owner.Get(appearanceURL).AssertOK().AssertInertia("Flint/Settings/Index").AssertProp("settingsSection", "appearance")
 	editor.Get(appearanceURL).AssertOK().AssertProp("appearance.canEditProject", false)
 
@@ -169,7 +178,8 @@ func exerciseProjectAppearance(t *testing.T, owner, editor *laraveltest.Client) 
 	invalid.Revision = "01"
 	owner.PatchJSON(appearanceURL, invalid).AssertStatus(http.StatusUnprocessableEntity)
 
-	saved := owner.PatchJSON(appearanceURL, draft).AssertOK().JSON[appearanceResponse]().Project
+	saved := owner.PatchJSON(appearanceURL, draft).AssertOK().
+		AssertJSONPath("notification.type", "success").JSON[appearanceResponse]().Project
 	if saved.Palette != "violet" || saved.Fill != "gradient" || saved.Start != "#1A2B3C" || saved.End != "#4D5E6F" ||
 		saved.Revision == defaults.Revision {
 		t.Fatalf("unexpected normalized project after PATCH: %+v", saved)

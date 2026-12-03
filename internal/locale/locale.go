@@ -11,9 +11,13 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
+
+	"github.com/assurrussa/flint/internal/preference"
 )
 
 const tableName = "flint_user_locale"
+
+var accountLocale = preference.Store{Table: tableName, ValueColumn: "locale", Default: "en"}
 
 type Preference struct {
 	Locale   string `json:"locale"`
@@ -44,48 +48,27 @@ func Valid(language string) bool {
 
 func Read(ctx context.Context, userID string) (Preference, error) {
 	if userID == "" {
-		return defaultPreference(), nil
+		return Preference{Locale: accountLocale.Default, Revision: "0"}, nil
 	}
-	return readByKey(ctx, accountKey(userID))
-}
-
-func Save(ctx context.Context, userID, language string) (Preference, error) {
-	if userID == "" || !Valid(language) {
-		return Preference{}, errors.New("flint: saving a locale requires an account and a supported language")
-	}
-	key := accountKey(userID)
-	return db.TransactionValue(ctx, func(ctx context.Context) (Preference, error) {
-		_, err := db.Table(tableName).UpsertSet(ctx,
-			[]db.Values{{"user_key": key, "locale": language, "revision": 1}},
-			[]string{"user_key"},
-			db.Values{"locale": language, "revision": db.Raw(tableName + ".revision + 1")},
-		)
-		if err != nil {
-			return Preference{}, fmt.Errorf("save Flint locale: %w", err)
-		}
-		return readByKey(ctx, key)
-	})
-}
-
-func defaultPreference() Preference {
-	return Preference{Locale: "en", Revision: "0"}
-}
-
-func readByKey(ctx context.Context, key string) (Preference, error) {
-	type row struct {
-		Locale   string
-		Revision int64
-	}
-	saved, err := db.Table(tableName).On(db.Writer(ctx)).Select("locale", "revision").
-		WhereEq("user_key", key).First[row](ctx)
-	if db.IsNotFound(err) {
-		return defaultPreference(), nil
-	}
+	current, err := accountLocale.Read(ctx, accountKey(userID))
 	if err != nil {
-		return Preference{}, fmt.Errorf("read Flint locale: %w", err)
+		return Preference{}, fmt.Errorf("read Flint user locale: %w", err)
 	}
 
-	return Preference{Locale: saved.Locale, Revision: strconv.FormatInt(saved.Revision, 10)}, nil
+	return Preference{Locale: current.Value, Revision: strconv.FormatInt(current.Revision, 10)}, nil
+}
+
+// Save returns the effective language and whether it changed.
+func Save(ctx context.Context, userID, language string) (Preference, bool, error) {
+	if userID == "" || !Valid(language) {
+		return Preference{}, false, errors.New("flint: saving a locale requires an account and a supported language")
+	}
+	saved, changed, err := accountLocale.Save(ctx, accountKey(userID), language)
+	if err != nil {
+		return Preference{}, false, fmt.Errorf("save Flint locale: %w", err)
+	}
+
+	return Preference{Locale: saved.Value, Revision: strconv.FormatInt(saved.Revision, 10)}, changed, nil
 }
 
 func accountKey(userID string) string {

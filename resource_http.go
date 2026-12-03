@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -22,7 +23,7 @@ const (
 )
 
 type resourceHandler struct {
-	resource resource.Compiled
+	resource laravelmodel.Compiled
 	base     string
 }
 
@@ -196,16 +197,20 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
-	mutation, err := readPanelJSON[resource.Mutation](r)
-	if err != nil {
-		return err
+	mutation, invalid := readPanelJSON[resource.Mutation](r)
+	if invalid != nil {
+		return invalid
 	}
 
-	if _, err := h.resource.Update(r, r.PathValue("id"), mutation); err != nil {
+	outcome, err := h.resource.UpdateWithOutcome(r, r.PathValue("id"), mutation)
+	if err != nil {
 		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(r, h.base, "Record updated.")
+	if outcome.Changed {
+		return mutationSuccess(r, h.base, "Record updated.")
+	}
+	return mutationSuccess(r, h.base, "")
 }
 
 func (h resourceHandler) delete(r *web.Request) *web.Response {
@@ -251,11 +256,17 @@ func readPanelJSON[T any](r *web.Request) (T, *web.Response) {
 }
 
 func mutationSuccess(r *web.Request, target, message string) *web.Response {
-	notice := panelNotice(r, "success", message)
+	var notice *notification
+	if message != "" {
+		notice = panelNotice(r, "success", message)
+	}
 	if isInertiaForm(r) {
 		return redirectForm(r, target, formResult{Success: true}, notice)
 	}
-	return web.JSON(map[string]any{"location": target, "notification": notice})
+	return web.JSON(struct {
+		Location     string        `json:"location"`
+		Notification *notification `json:"notification,omitempty"`
+	}{Location: target, Notification: notice})
 }
 
 type mutationError struct {

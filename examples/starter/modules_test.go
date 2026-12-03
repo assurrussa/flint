@@ -3,7 +3,6 @@ package main_test
 import (
 	"net/http"
 	"path/filepath"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -70,41 +69,62 @@ func assertTable(t *testing.T, client *laraveltest.Client, name string, want boo
 	}
 }
 
-func TestLocaleDatabaseMatrix(t *testing.T) {
+func TestPersonalSettingsDatabaseMatrix(t *testing.T) {
 	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
 		t.Run(dialect, func(t *testing.T) {
 			client := databaseConsumer(t, dialect)
 			account := models.User{ID: time.Now().UnixNano(), Admin: true}
 			session := client.ActingAs(&account)
-			session.Get("/admin").AssertProp("locale", "en").AssertProp("localeRevision", "0")
-			session.PostJSON("/admin/locale", map[string]string{"locale": "de"}).
-				AssertStatus(http.StatusUnprocessableEntity)
-
-			type preference struct {
-				Locale   string `json:"locale"`
-				Revision string `json:"localeRevision"`
-			}
-			var writes sync.WaitGroup
-			results := make(chan preference, 2)
-			for _, language := range []string{"ru", "en"} {
-				writes.Go(func() {
-					results <- client.ActingAs(&account).PostJSON("/admin/locale", map[string]string{"locale": language}).
-						AssertOK().JSON[preference]()
-				})
-			}
-			writes.Wait()
-			close(results)
-			localesByRevision := make(map[string]string)
-			for result := range results {
-				localesByRevision[result.Revision] = result.Locale
-			}
-			for _, revision := range []int{1, 2} {
-				if localesByRevision[strconv.Itoa(revision)] == "" {
-					t.Fatalf("missing revision %d after parallel writes: %v", revision, localesByRevision)
-				}
-			}
-			session.Get("/admin").AssertProp("locale", localesByRevision["2"]).AssertProp("localeRevision", "2")
+			const localeURL = "/admin/locale"
+			session.PostJSON(localeURL, map[string]string{"locale": "de"}).AssertStatus(http.StatusUnprocessableEntity)
+			session.PostJSON(localeURL, map[string]string{"locale": "en"}).AssertOK().
+				AssertJSONPath("localeRevision", "0").AssertDontSee(`"notification"`)
+			assertSamePreferenceRace(t, client, &account, localeURL, "locale", "ru", "localeRevision", "1")
+			session.Get("/admin").AssertProp("locale", "ru").AssertProp("localeRevision", "1")
+			session.WithHeader("X-Flint-Feedback-Catalog", "inertia").PostJSON(localeURL, map[string]string{"locale": "ru"}).
+				AssertOK().AssertJSONPath("localeRevision", "1").AssertJSONPath("syncWarning.type", "warning").
+				AssertDontSee(`"notification"`).AssertDontSee(`"feedbackMessages"`)
+			assertSamePreferenceRace(t, client, &account, localeURL, "locale", "en", "localeRevision", "2")
 			client.ActingAs(&models.User{ID: account.ID + 1, Admin: true}).Get("/admin").AssertProp("locale", "en")
+
+			session.PostJSON(modeURL, map[string]string{"mode": "system"}).AssertOK().
+				AssertJSONPath("modeRevision", "0").AssertDontSee(`"notification"`)
+			assertSamePreferenceRace(t, client, &account, modeURL, "mode", "dark", "modeRevision", "1")
+			session.Get("/admin").AssertProp("appearance.mode", "dark").AssertProp("appearance.modeRevision", "1")
+			session.PostJSON(modeURL, map[string]string{"mode": "dark"}).AssertOK().
+				AssertJSONPath("modeRevision", "1").AssertDontSee(`"notification"`)
+			assertSamePreferenceRace(t, client, &account, modeURL, "mode", "system", "modeRevision", "2")
 		})
+	}
+}
+
+func assertSamePreferenceRace(
+	t *testing.T, client *laraveltest.Client, account *models.User, url, field, value, revisionField, revision string,
+) {
+	t.Helper()
+
+	var writes sync.WaitGroup
+	notices := make(chan bool, 2)
+	for range cap(notices) {
+		writes.Go(func() {
+			result := client.ActingAs(account).PostJSON(url, map[string]string{field: value}).AssertOK().
+				AssertJSONPath(field, value).AssertJSONPath(revisionField, revision).JSON[struct {
+				Notification *struct {
+					Type string `json:"type"`
+				} `json:"notification"`
+			}]()
+			notices <- result.Notification != nil && result.Notification.Type == "success"
+		})
+	}
+	writes.Wait()
+	close(notices)
+	var successes int
+	for notice := range notices {
+		if notice {
+			successes++
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("parallel writes to %s returned %d success notifications, want 1", field, successes)
 	}
 }

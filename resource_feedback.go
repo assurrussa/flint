@@ -39,7 +39,9 @@ func redirectForm(r *web.Request, target string, result formResult, notice *noti
 	}
 	redirect := web.Redirect(target).WithStatus(http.StatusSeeOther)
 	if result.FormID == "" {
-		flashPanelNotice(r, notice)
+		if notice != nil {
+			flashPanelNotice(r, notice)
+		}
 		inertia.Flash(r, "flintForm", result)
 		if result.mutationError != nil {
 			for name, message := range formValidationFields(result.Code, result.Errors, notice) {
@@ -87,7 +89,9 @@ func deliverFormFeedback(r *web.Request, props inertia.Props) {
 			return
 		}
 		inertia.Flash(r, "flintForm", json.RawMessage(p.Result))
-		flashPanelNotice(r, p.Notice)
+		if p.Notice != nil {
+			flashPanelNotice(r, p.Notice)
+		}
 		if errors := formValidationFields(fields.Code, fields.Errors, p.Notice); len(errors) != 0 {
 			if bag := r.Header.Get("X-Inertia-Error-Bag"); bag != "" {
 				props["errors"] = inertia.Always(map[string]any{bag: errors})

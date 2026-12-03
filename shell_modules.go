@@ -109,22 +109,26 @@ func saveLocale(r *web.Request) *web.Response {
 	if !locale.Valid(input.Locale) {
 		return responseError(r, http.StatusUnprocessableEntity, "Choose English or Russian.")
 	}
-	saved, err := locale.Save(r, userID, input.Locale)
+	saved, changed, err := locale.Save(r, userID, input.Locale)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	response := struct {
 		locale.Preference
-		Notification     *notification            `json:"notification"`
+		Notification     *notification            `json:"notification,omitempty"`
 		FeedbackMessages map[string]*notification `json:"feedbackMessages,omitempty"`
 		SyncWarning      *notification            `json:"syncWarning,omitempty"`
-	}{
-		Preference:   saved,
-		Notification: localizedNotice(saved.Locale, "success", "Language saved."),
+	}{Preference: saved}
+	if changed {
+		response.Notification = localizedNotice(saved.Locale, "success", "Language saved.")
 	}
 	if r.Header.Get("X-Flint-Feedback-Catalog") == "inertia" {
-		response.SyncWarning = panelNotice(r, "warning", languageSyncFailed)
+		message := "Could not update the panel language."
+		if changed {
+			message = languageSyncFailed
+		}
+		response.SyncWarning = panelNotice(r, "warning", message)
 	} else {
 		response.FeedbackMessages = feedbackMessages(saved.Locale)
 	}
