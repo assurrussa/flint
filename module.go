@@ -114,6 +114,7 @@ type PanelState struct {
 	modules        map[string]bool
 	appearance     appearanceView
 	settings       []settingItem
+	searchItems    []NavigationItem
 }
 
 // HasModule reports whether the panel includes the indicated module.

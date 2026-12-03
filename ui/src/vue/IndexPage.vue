@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
-import { computed } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
-import type { ListProps } from '../shared/contracts.ts'
-import { display, filterValues, pageURL, resourceFilters } from '../shared/list.ts'
+import type { ListProps, ListRecord } from '../shared/contracts.ts'
+import { createListActions, display, filterValues, pageURL, resourceFilters } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
+import '../shared/list.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
@@ -14,11 +15,27 @@ const columns = computed(() => props.resource.fields.filter(field => field.read)
 const filterFields = computed(() => resourceFilters(props.resource))
 const { locale, t } = useLocale()
 const title = computed(() => localized(locale.value.language, props.resource.title, props.resource.titles))
+const filterCount = computed(() => Object.keys(props.filters ?? {}).length)
+const filtersOpen = ref(filterCount.value > 0)
+const actions = createListActions(router)
+const state = shallowRef(actions.getState())
+onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
+const viewed = shallowRef<ListRecord | null>(null)
+const dialog = ref<HTMLDialogElement | null>(null)
 
 function filter(event: Event) {
-  if (event.currentTarget instanceof HTMLFormElement) {
+  if (!state.value.busy && event.currentTarget instanceof HTMLFormElement) {
     router.get(props.resource.url, filterValues(event.currentTarget))
   }
+}
+
+function view(row: ListRecord) {
+  viewed.value = row
+  dialog.value?.showModal()
+}
+
+function remove(row: ListRecord) {
+  if (window.confirm(t('Delete this record?'))) void actions.remove(props, row)
 }
 </script>
 
@@ -30,8 +47,20 @@ function filter(event: Event) {
         <Icon name="plus" />{{ t('New record') }}
       </Link>
     </header>
-    <section class="flint-panel" :aria-label="title">
-      <form v-if="filterFields.length" :key="JSON.stringify(filters)" class="flint-filters" @submit.prevent="filter">
+    <section class="flint-panel flint-list" :aria-label="title">
+      <div class="flint-list-toolbar">
+        <button v-if="filterFields.length" class="flint-button flint-button-secondary" type="button"
+                :aria-expanded="filtersOpen" aria-controls="flint-list-filters"
+                :aria-description="t('Active filters: {count}', { count: filterCount })" @click="filtersOpen = !filtersOpen">
+          <Icon name="filters" />{{ t('Filters') }}
+          <span v-if="filterCount" class="flint-filter-count" aria-hidden="true">{{ filterCount }}</span>
+        </button>
+        <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="actions.refresh(props)">
+          <Icon name="refresh" />{{ t('Refresh') }}
+        </button>
+      </div>
+      <form v-if="filterFields.length" id="flint-list-filters" :key="JSON.stringify(filters)" class="flint-filters"
+            :hidden="!filtersOpen" @submit.prevent="filter">
         <div v-for="field in filterFields" :key="field.key" class="flint-field">
           <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
           <input v-if="field.kind === 'toggle'" :id="'filter-' + field.key" :name="'filter.' + field.key" type="checkbox"
@@ -43,11 +72,12 @@ function filter(event: Event) {
           <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key" :value="filters?.[field.key] ?? ''"
                  :inputmode="field.kind === 'integer' ? 'numeric' : undefined">
         </div>
-        <button class="flint-button flint-button-secondary" type="submit">{{ t('Filter') }}</button>
-        <Link v-if="Object.keys(filters ?? {}).length" :href="resource.url">{{ t('Clear filters') }}</Link>
+        <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Filter') }}</button>
+        <Link v-if="filterCount" :href="resource.url">{{ t('Clear filters') }}</Link>
       </form>
-      <div class="flint-table-wrap">
-        <table v-if="rows?.length" class="flint-table">
+      <p v-if="state.message" class="flint-list-message" :data-error="state.error || undefined" role="status">{{ t(state.message) }}</p>
+      <div class="flint-table-wrap" :aria-busy="state.busy">
+        <table v-if="rows?.length" class="flint-table flint-list-table">
           <thead>
             <tr>
               <th v-for="field in columns" :key="field.key" scope="col">{{ localized(locale.language, field.label, field.labels) }}</th>
@@ -56,8 +86,24 @@ function filter(event: Event) {
           </thead>
           <tbody>
             <tr v-for="row in rows" :key="row.id">
-              <td v-for="field in columns" :key="field.key">{{ display(row.values[field.key], locale.language) }}</td>
-              <td><Link v-if="row.editUrl" :href="row.editUrl">{{ t('Edit') }}</Link></td>
+              <td v-for="field in columns" :key="field.key">
+                <span v-if="typeof row.values[field.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[field.key])">
+                  <Icon :name="row.values[field.key] ? 'check' : 'close'" />{{ display(row.values[field.key], locale.language) }}
+                </span>
+                <template v-else>{{ display(row.values[field.key], locale.language) }}</template>
+              </td>
+              <td>
+                <div class="flint-list-actions">
+                  <button v-if="columns.length" class="flint-list-action" type="button" :aria-label="t('View')" :title="t('View')"
+                          @click="view(row)"><Icon name="eye" /></button>
+                  <Link v-if="row.editUrl" class="flint-list-action" :href="row.editUrl" :aria-label="t('Edit')" :title="t('Edit')">
+                    <Icon name="pencil" />
+                  </Link>
+                  <button v-if="row.deleteUrl" class="flint-list-action flint-list-action-danger" type="button"
+                          :aria-label="t('Delete')" :title="t('Delete')" :disabled="state.busy || state.needsRefresh"
+                          @click="remove(row)"><Icon name="trash" /></button>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -69,5 +115,19 @@ function filter(event: Event) {
         <Link v-if="page * pageSize < total" :href="pageURL(props, page + 1)">{{ t('Next') }}</Link>
       </div>
     </section>
+    <dialog ref="dialog" class="flint-list-dialog" aria-labelledby="flint-list-record-title" @close="viewed = null">
+      <header>
+        <h2 id="flint-list-record-title">{{ t('View record') }}</h2>
+        <button class="flint-list-action" type="button" :aria-label="t('Close')" :title="t('Close')" @click="dialog?.close()">
+          <Icon name="close" />
+        </button>
+      </header>
+      <dl v-if="viewed">
+        <div v-for="field in columns" :key="field.key">
+          <dt>{{ localized(locale.language, field.label, field.labels) }}</dt>
+          <dd>{{ display(viewed.values[field.key], locale.language) }}</dd>
+        </div>
+      </dl>
+    </dialog>
   </Shell>
 </template>

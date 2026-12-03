@@ -123,7 +123,10 @@ func (f fixture) checkRouting(_ *testing.T) {
 	pages := f.client
 	list := pages.Get(categoriesURL).AssertOK().AssertInertia("Flint/Resources/Index")
 	list.AssertSee("Restricted").AssertDontSee("Other team")
-	pages.Get(categoriesURL + "?filter.name=Restricted").AssertOK().AssertSee("Restricted")
+	pages.Get(categoriesURL+"?filter.name=Restricted").AssertOK().
+		AssertProp("rows.0.values.name", "Restricted").
+		AssertProp("rows.0.editUrl", categoryURL(f.locked.ID)+"/edit").
+		AssertPropMissing("rows.0.deleteUrl").AssertPropMissing("rows.0.revision")
 	pages.Get(categoriesURL + "?filter.name=Missing").AssertOK().AssertDontSee("Restricted")
 
 	wrongVersion := pages.WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", "starter:host-react")
@@ -132,6 +135,7 @@ func (f fixture) checkRouting(_ *testing.T) {
 	pages.Get(categoryURL(f.other.ID) + "/edit").AssertStatus(http.StatusNotFound)
 	pages.PatchJSON(categoryURL(f.other.ID), changes("1", map[string]any{"name": "Forbidden"})).
 		AssertStatus(http.StatusNotFound)
+	pages.DeleteJSON(categoryURL(f.other.ID), changes(revision(f.other), nil)).AssertStatus(http.StatusNotFound)
 	pages.DeleteJSON(categoryURL(f.locked.ID), changes("1", nil)).AssertStatus(http.StatusForbidden)
 }
 
@@ -165,6 +169,9 @@ func (f fixture) checkCRUD(t *testing.T) {
 
 	record := f.find(t, "New category")
 	url := categoryURL(record.ID)
+	api.Get(categoriesURL+"?filter.name=New+category").AssertOK().
+		AssertProp("rows.0.deleteUrl", url).AssertProp("rows.0.revision", revision(record)).
+		AssertPropMissing("rows.0.values.team_id").AssertPropMissing("rows.0.values.search_name")
 	api.Get(url + "/edit").AssertOK().AssertInertia("Flint/Resources/Form").
 		AssertSee("New category").AssertDontSee("search_name")
 	api.PatchJSON(url, changes(revision(record), map[string]any{"name": "Invalid", "team_id": 2})).
@@ -183,7 +190,10 @@ func (f fixture) checkCRUD(t *testing.T) {
 	}
 	f.checkJournal(t, record.ID, 2)
 
-	api.DeleteJSON(url, changes(revision(record), nil)).AssertStatus(http.StatusConflict)
+	api.DeleteJSON(url, changes(revision(record), nil)).AssertStatus(http.StatusConflict).
+		AssertJSONPath("code", "record_changed").AssertJSONPath("record.revision", revision(updated))
+	api.Get(categoriesURL+"?filter.name=EDITED").AssertOK().
+		AssertProp("rows.0.deleteUrl", url).AssertProp("rows.0.revision", revision(updated))
 	api.DeleteJSON(url, changes(revision(updated), nil)).AssertSuccessful()
 	t.Cleanup(func() {
 		if _, err := model.Query[models.CategoryChange]().Where("category_id", "=", record.ID).

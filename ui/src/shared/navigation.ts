@@ -76,7 +76,7 @@ export function initials(name: string, email: string) {
 export function navigationIcon(url: string): IconName {
   if (url === '/admin') return 'home'
   if (url === '/admin/settings/profile') return 'profile'
-  return url.startsWith('/admin/settings/') ? 'settings' : 'grid'
+  return url === '/admin/settings' || url.startsWith('/admin/settings/') ? 'settings' : 'grid'
 }
 
 export function closeDisclosure(details: HTMLDetailsElement | null) {

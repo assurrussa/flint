@@ -33,9 +33,11 @@ type resourcePage struct {
 }
 
 type listRow struct {
-	ID      string         `json:"id"`
-	Values  map[string]any `json:"values"`
-	EditURL string         `json:"editUrl,omitempty"`
+	ID        string         `json:"id"`
+	Values    map[string]any `json:"values"`
+	EditURL   string         `json:"editUrl,omitempty"`
+	DeleteURL string         `json:"deleteUrl,omitempty"`
+	Revision  string         `json:"revision,omitempty"`
 }
 
 func (h resourceHandler) index(r *web.Request) *web.Response {
@@ -56,18 +58,23 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		return resourceError(err)
 	}
 
+	definition := h.resource.Definition()
 	rows := make([]listRow, 0, len(page.Records))
 	for _, record := range page.Records {
 		row := listRow{ID: record.ID, Values: record.Values}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(record.ID) + "/edit"
 		}
+		if record.CanDelete && (!definition.Versioned || record.Revision != "") {
+			row.DeleteURL = h.recordURL(record.ID)
+			row.Revision = record.Revision
+		}
 
 		rows = append(rows, row)
 	}
 
 	return inertia.Render("Flint/Resources/Index", inertia.Props{
-		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.base, CanCreate: page.CanCreate},
+		resourceProp: resourcePage{Descriptor: definition, URL: h.base, CanCreate: page.CanCreate},
 		"rows":       rows,
 		"filters":    query.Filters,
 		"page":       page.Page,

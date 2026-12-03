@@ -17,6 +17,7 @@ const (
 	localePath    = "/locale"
 	localeID      = "flint.locale"
 	localeSetting = "flint.settings.locale"
+	profileID     = "flint.profile"
 	profilePath   = "/settings/profile"
 	versionID     = "flint.version"
 )
@@ -49,7 +50,7 @@ func Search() Module {
 		ID:    "flint.search",
 		Slots: []Slot{{ID: "flint.search", Position: SlotHeader, Order: 10}},
 		Share: func(_ *web.Request, state *PanelState) error {
-			state.Props["searchItems"] = state.Navigation
+			state.Props["searchItems"] = state.searchItems
 			return nil
 		},
 	}
@@ -139,11 +140,10 @@ type profileView struct {
 
 // Profile adds the account menu and a read-only profile page.
 func Profile(options ProfileOptions) Module {
-	const id = "flint.profile"
 	const page = "Flint/Settings/Profile"
 
 	return Module{
-		ID: id,
+		ID: profileID,
 		Validate: func() error {
 			if options.Identity == nil {
 				return errors.New("a profile identity callback is required")
@@ -153,11 +153,11 @@ func Profile(options ProfileOptions) Module {
 			}
 			return nil
 		},
-		Slots:  []Slot{{ID: id, Position: SlotHeader, Order: 40}},
+		Slots:  []Slot{{ID: profileID, Position: SlotHeader, Order: 40}},
 		Pages:  []string{page},
-		Routes: []Route{{Method: http.MethodGet, Path: profilePath, Page: page, Destination: id}},
+		Routes: []Route{{Method: http.MethodGet, Path: profilePath, Page: page, Destination: profileID}},
 		Navigation: []Navigation{{
-			ID: id, Title: "Profile", Path: profilePath, Parent: HomeDestination, Order: 90,
+			ID: profileID, Title: "Profile", Path: profilePath, Parent: HomeDestination, Order: 90, Hidden: true,
 			Titles: map[string]string{"ru": "Профиль"},
 		}},
 		Share: func(r *web.Request, state *PanelState) error {

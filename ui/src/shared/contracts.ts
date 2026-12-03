@@ -109,6 +109,7 @@ export interface RecordData {
 
 export interface ListRecord extends RecordData {
   editUrl?: string
+  deleteUrl?: string
 }
 
 export interface ListProps extends ShellProps {
