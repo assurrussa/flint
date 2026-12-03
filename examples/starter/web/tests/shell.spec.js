@@ -9,7 +9,8 @@ async function changeLanguage(page, language) {
   const saved = page.waitForResponse(response =>
     response.request().method() === 'POST' && new URL(response.url()).pathname === '/admin/locale'
   );
-  await page.getByLabel(/^(Language|Язык)$/).selectOption(language);
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', { name: language === 'ru' ? 'Русский' : 'English', exact: true }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.locator('html')).toHaveAttribute('lang', language);
 }
@@ -46,6 +47,59 @@ test('desktop shell, account navigation, permissions and logout', async ({ page 
   await expect(page).toHaveURL(/\/login$/);
   await page.goto(profileURL);
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test('compact rail keeps links accessible and the two header edges aligned', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 820 });
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const branch = page.locator('#flint-sidebar');
+  const toggle = branch.getByRole('button', { name: 'Close navigation' });
+  const nav = branch.getByRole('navigation', { name: 'Administration' });
+  const header = page.locator('.flint-topbar');
+  const brand = branch.locator('.flint-brand-row');
+  expect(Math.abs((await header.boundingBox()).height - (await brand.boundingBox()).height)).toBeLessThan(1);
+  expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(1024);
+
+  await toggle.press('Enter');
+  await expect(nav.getByRole('link', { name: 'Categories' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Categories' })).toHaveAttribute('title', 'Categories');
+  expect((await branch.boundingBox()).width).toBeLessThan(80);
+  const opener = branch.getByRole('button', { name: 'Open navigation' });
+  await expect(opener).toBeFocused();
+  await page.reload();
+  await expect(opener).toBeVisible();
+  await nav.getByRole('link', { name: 'Home' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(opener).toBeVisible();
+  await opener.press('Enter');
+  await expect(branch.getByRole('button', { name: 'Close navigation' })).toBeFocused();
+});
+
+test('header disclosures support keyboard dismissal and outside clicks', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const locale = page.locator('.flint-locale summary');
+  await locale.press('Enter');
+  const english = page.getByRole('button', { name: 'English', exact: true });
+  await expect(english).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Tab');
+  await expect(english).toBeFocused();
+  await english.press('Escape');
+  await expect(english).toBeHidden();
+  await expect(locale).toBeFocused();
+
+  const account = page.locator('.flint-account summary');
+  const settings = page.getByRole('link', { name: 'Settings', exact: true });
+  await account.press('Enter');
+  await expect(settings).toBeVisible();
+  await page.getByRole('heading', { name: 'Categories' }).click();
+  await expect(settings).toBeHidden();
+  await account.press('Enter');
+  await settings.click();
+  await expect(page.getByRole('heading', { name: 'Interface' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to profile' }).click();
+  await expect(page).toHaveURL(new RegExp(profileURL + '$'));
 });
 
 test('mobile drawer closes by keyboard and navigation', async ({ page }) => {

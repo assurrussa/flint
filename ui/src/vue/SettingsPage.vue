@@ -7,6 +7,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { settingsNavigation, settingsSectionTitle } from '../shared/settings.ts'
 import '../shared/settings.css'
+import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
 
@@ -19,7 +20,12 @@ const sectionItems = computed(() => (props.settingsItems ?? []).filter(item => i
 
 <template>
   <Shell v-bind="props" :title="t('Settings')">
-    <header class="flint-heading"><h1>{{ t('Settings') }}</h1></header>
+    <header class="flint-heading">
+      <h1>{{ t('Settings') }}</h1>
+      <Link v-if="profile" class="flint-button flint-button-secondary flint-settings-back" :href="profile.profileUrl">
+        <Icon name="back" />{{ t('Back to profile') }}
+      </Link>
+    </header>
     <div class="flint-settings">
       <nav class="flint-settings-nav" :aria-label="t('Settings')">
         <div v-for="group in groups" :key="group.title" class="flint-settings-group">

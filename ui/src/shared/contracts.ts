@@ -93,6 +93,7 @@ export interface ShellProps {
 export interface SlotProps extends ShellProps {
   data?: Record<string, unknown>
   active?: string
+  sidebarCollapsed?: boolean
   onNavigate?: (event: MouseEvent) => void
 }
 

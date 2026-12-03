@@ -2,7 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import { useTemplateRef, watch } from 'vue'
 import type { SlotProps } from '../shared/contracts.ts'
-import { handleDisclosure, initials } from '../shared/navigation.ts'
+import { closeDisclosure, handleDisclosure, initials } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -29,9 +29,9 @@ watch(details, (element, _, cleanup) => {
       </span>
       <Icon name="down" />
     </summary>
-    <div class="flint-account-menu">
-      <Link :href="profile.profileUrl" @click="details?.removeAttribute('open')"><Icon name="profile" />{{ t('Profile') }}</Link>
-      <Link v-if="profile.settingsUrl" :href="profile.settingsUrl" @click="details?.removeAttribute('open')">
+    <div class="flint-header-menu flint-account-menu">
+      <Link :href="profile.profileUrl" @click="closeDisclosure(details)"><Icon name="profile" />{{ t('Profile') }}</Link>
+      <Link v-if="profile.settingsUrl" :href="profile.settingsUrl" @click="closeDisclosure(details)">
         <Icon name="settings" />{{ t('Settings') }}
       </Link>
       <form v-if="profile.logoutUrl" :action="profile.logoutUrl" method="post">

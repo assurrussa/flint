@@ -3,12 +3,13 @@ package appearance
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"go.laravel.com/db"
 )
@@ -19,12 +20,13 @@ const (
 	firstRevision  = 1
 	defaultPalette = "ocean"
 
-	idColumn       = "id"
-	paletteColumn  = "palette"
-	fillColumn     = "fill"
-	startColumn    = "start_color"
-	endColumn      = "end_color"
-	revisionColumn = "revision"
+	idColumn        = "id"
+	paletteColumn   = "palette"
+	fillColumn      = "fill"
+	startColumn     = "start_color"
+	endColumn       = "end_color"
+	revisionColumn  = "revision"
+	overridesColumn = "theme_overrides"
 
 	fillPalette  = "palette"
 	fillSolid    = "solid"
@@ -33,11 +35,13 @@ const (
 
 // Project is the shared appearance configuration and its decimal revision.
 type Project struct {
-	Palette  string `json:"palette"`
-	Fill     string `json:"fill"`
-	Start    string `json:"start"`
-	End      string `json:"end"`
-	Revision string `json:"revision"`
+	Palette  string     `json:"palette"`
+	Fill     string     `json:"fill"`
+	Start    string     `json:"start"`
+	End      string     `json:"end"`
+	Revision string     `json:"revision"`
+	Light    *ModeTheme `json:"light,omitempty"`
+	Dark     *ModeTheme `json:"dark,omitempty"`
 }
 
 // DefaultProject returns the initial appearance, independent of storage.
@@ -50,11 +54,12 @@ func DefaultProject() Project {
 }
 
 type projectRow struct {
-	Palette  string
-	Fill     string
-	Start    string `db:"start_color"`
-	End      string `db:"end_color"`
-	Revision int64
+	Palette   string
+	Fill      string
+	Start     string `db:"start_color"`
+	End       string `db:"end_color"`
+	Revision  int64
+	Overrides sql.NullString `db:"theme_overrides"`
 }
 
 // ValidationError contains field-indexed errors for an invalid preference.
@@ -74,10 +79,17 @@ func (*ConflictError) Error() string { return "project appearance has changed" }
 // ReadProject retrieves the project appearance from the writer connection.
 func ReadProject(ctx context.Context) (Project, error) {
 	row, err := db.Table(projectTable).On(db.Writer(ctx)).
-		Select(paletteColumn, fillColumn, startColumn, endColumn, revisionColumn).
+		Select(paletteColumn, fillColumn, startColumn, endColumn, revisionColumn, overridesColumn).
 		WhereEq(idColumn, projectID).First[projectRow](ctx)
 	if err != nil {
 		return Project{}, fmt.Errorf("read Flint project appearance: %w", err)
+	}
+
+	var overrides themeOverrides
+	if row.Overrides.Valid {
+		if err := json.Unmarshal([]byte(row.Overrides.String), &overrides); err != nil {
+			return Project{}, fmt.Errorf("decode Flint theme overrides: %w", err)
+		}
 	}
 
 	return Project{
@@ -86,6 +98,8 @@ func ReadProject(ctx context.Context) (Project, error) {
 		Start:    row.Start,
 		End:      row.End,
 		Revision: strconv.FormatInt(row.Revision, 10),
+		Light:    overrides.Light,
+		Dark:     overrides.Dark,
 	}, nil
 }
 
@@ -101,14 +115,26 @@ func SaveProject(ctx context.Context, input Project) (Project, error) {
 		return Project{}, errors.New("flint: appearance revision limit reached")
 	}
 
+	input, err = preserveModes(ctx, input)
+	if err != nil {
+		return Project{}, err
+	}
+	input.Light = normalizeMode(input.Light)
+	input.Dark = normalizeMode(input.Dark)
+	overrides, err := encodeOverrides(input)
+	if err != nil {
+		return Project{}, err
+	}
+
 	next := revision + 1
 	changed, err := db.Table(projectTable).WhereEq(idColumn, projectID).WhereEq(revisionColumn, revision).
 		Update(ctx, db.Values{
-			paletteColumn:  input.Palette,
-			fillColumn:     input.Fill,
-			startColumn:    input.Start,
-			endColumn:      input.End,
-			revisionColumn: next,
+			paletteColumn:   input.Palette,
+			fillColumn:      input.Fill,
+			startColumn:     input.Start,
+			endColumn:       input.End,
+			revisionColumn:  next,
+			overridesColumn: overrides,
 		})
 	if err != nil {
 		return Project{}, fmt.Errorf("save Flint project appearance: %w", err)
@@ -124,6 +150,29 @@ func SaveProject(ctx context.Context, input Project) (Project, error) {
 	}
 
 	input.Revision = strconv.FormatInt(next, 10)
+
+	return input, nil
+}
+
+// Old clients only send the palette and button fields. Preserve unspecified
+// modes from the same revision that the update will compare and swap.
+func preserveModes(ctx context.Context, input Project) (Project, error) {
+	if input.Light != nil && input.Dark != nil {
+		return input, nil
+	}
+	current, err := ReadProject(ctx)
+	if err != nil {
+		return Project{}, err
+	}
+	if current.Revision != input.Revision {
+		return Project{}, &ConflictError{Current: current}
+	}
+	if input.Light == nil {
+		input.Light = current.Light
+	}
+	if input.Dark == nil {
+		input.Dark = current.Dark
+	}
 
 	return input, nil
 }
@@ -144,12 +193,9 @@ func validateProject(input Project) (Project, int64, error) {
 		fields[fillColumn] = "Choose a supported button fill."
 	}
 
-	if !validColor(input.Start, input.Fill == fillSolid || input.Fill == fillGradient) {
-		fields["start"] = "Enter a color in #RRGGBB format."
-	}
-	if !validColor(input.End, input.Fill == fillGradient) {
-		fields["end"] = "Enter a color in #RRGGBB format."
-	}
+	validateStops(fields, "", input.Fill, input.Start, input.End)
+	validateMode(fields, "light.", input.Light)
+	validateMode(fields, "dark.", input.Dark)
 
 	revision, err := strconv.ParseInt(input.Revision, 10, 64)
 	if err != nil || revision < 1 || strconv.FormatInt(revision, 10) != input.Revision {
@@ -159,23 +205,11 @@ func validateProject(input Project) (Project, int64, error) {
 		return Project{}, 0, &ValidationError{Fields: fields}
 	}
 
-	return normalizeProject(input), revision, nil
+	input.Start, input.End = normalizeStops(input.Fill, input.Start, input.End)
+
+	return input, revision, nil
 }
 
 func validColor(value string, required bool) bool {
 	return (value == "" && !required) || hexColor.MatchString(value)
-}
-
-func normalizeProject(input Project) Project {
-	if input.Fill == fillPalette {
-		input.Start = ""
-	}
-	if input.Fill != fillGradient {
-		input.End = ""
-	}
-
-	input.Start = strings.ToUpper(input.Start)
-	input.End = strings.ToUpper(input.End)
-
-	return input
 }

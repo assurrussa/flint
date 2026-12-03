@@ -5,7 +5,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { currentLocale } from '../shared/locale.ts'
-import { backdropClick, closeNavigation, desktopQuery, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
+import { backdropClick, closeNavigation, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
 import Brand from './Brand.vue'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -20,7 +20,7 @@ const drawerOpen = ref(false)
 const configured = computed(() => props.slots ?? {})
 const hasSidebar = computed(() => !!configured.value.sidebar?.length)
 const { t } = useLocale()
-const triggerLabel = computed(() => t(closed.value ? 'Open navigation' : 'Close navigation'))
+const sidebarState = computed(() => hasSidebar.value ? closed.value ? 'compact' : 'open' : 'none')
 
 watch(() => props.appearance, currentAppearance.receive, { immediate: true })
 watch(() => [props.locale, props.localeRevision], () => currentLocale.receive(props), { immediate: true })
@@ -35,15 +35,15 @@ watch([dialog, trigger], ([menu, button], _, cleanup) => {
   })
 }, { flush: 'post' })
 
-function toggle() {
-  if (!window.matchMedia(desktopQuery).matches) {
-    dialog.value?.showModal()
-    dialog.value?.querySelector<HTMLButtonElement>('.flint-menu-close')?.focus()
-    drawerOpen.value = true
-    return
-  }
+function toggleSidebar() {
   closed.value = !closed.value
   saveSidebar(closed.value)
+}
+
+function openDrawer() {
+  dialog.value?.showModal()
+  dialog.value?.querySelector<HTMLButtonElement>('.flint-menu-close')?.focus()
+  drawerOpen.value = true
 }
 
 function select(event: MouseEvent) {
@@ -52,27 +52,21 @@ function select(event: MouseEvent) {
 </script>
 
 <template>
-  <div class="flint-layout" :data-sidebar="hasSidebar && !closed ? 'open' : 'closed'">
+  <div class="flint-layout" :data-sidebar="sidebarState">
     <Head :title="title" />
     <aside v-if="hasSidebar" id="flint-sidebar" class="flint-sidebar">
-      <Brand />
-      <ShellSlots :entries="configured.sidebar" :props="props" />
+      <Brand :expanded="!closed" :on-toggle="toggleSidebar" />
+      <ShellSlots :entries="configured.sidebar" :props="{ ...props, sidebarCollapsed: closed }" />
       <div class="flint-sidebar-footer"><ShellSlots :entries="configured.footer" :props="props" /></div>
     </aside>
     <header class="flint-topbar">
       <div class="flint-topbar-inner">
-        <template v-if="hasSidebar">
-          <button class="flint-icon-button flint-sidebar-trigger" type="button" :aria-label="triggerLabel"
-                  :title="triggerLabel" aria-controls="flint-sidebar" :aria-expanded="!closed" @click="toggle">
-            <Icon name="sidebar" />
-          </button>
-          <button ref="trigger" class="flint-icon-button flint-menu-trigger" type="button"
-                  aria-haspopup="dialog" aria-controls="flint-navigation-dialog" :aria-expanded="drawerOpen"
-                  :aria-label="t('Open navigation')" :title="t('Open navigation')" @click="toggle">
-            <Icon name="menu" />
-          </button>
-        </template>
-        <span class="flint-topbar-title">{{ title }}</span>
+        <button v-if="hasSidebar" ref="trigger" class="flint-icon-button flint-menu-trigger" type="button"
+                aria-haspopup="dialog" aria-controls="flint-navigation-dialog" :aria-expanded="drawerOpen"
+                :aria-label="t('Open navigation')" :title="t('Open navigation')" @click="openDrawer">
+          <Icon name="menu" />
+        </button>
+        <span v-else-if="!configured.header?.length" class="flint-topbar-title">{{ title }}</span>
         <div class="flint-header-actions"><ShellSlots :entries="configured.header" :props="props" /></div>
       </div>
     </header>

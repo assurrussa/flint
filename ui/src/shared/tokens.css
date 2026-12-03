@@ -10,9 +10,22 @@
     linear-gradient(135deg in srgb, #38bdf8, #1e3a8a);
   --flint-custom-fill: initial;
   --flint-custom-foreground: initial;
+  --flint-custom-accent-light: initial;
+  --flint-custom-accent-dark: initial;
+  --flint-custom-accent-ink-light: initial;
+  --flint-custom-accent-ink-dark: initial;
+  --flint-custom-link-light: initial;
+  --flint-custom-link-dark: initial;
+  --flint-custom-canvas-light: initial;
+  --flint-custom-canvas-dark: initial;
+  --flint-custom-image-light: initial;
+  --flint-custom-image-dark: initial;
+  --flint-custom-page-ink-light: initial;
+  --flint-custom-page-ink-dark: initial;
   --flint-primary-fill: var(--flint-custom-fill, var(--flint-palette-fill));
   --flint-primary-foreground: var(--flint-custom-foreground, #fff);
-  --flint-background: light-dark(var(--flint-canvas-light), var(--flint-canvas-dark));
+  --flint-background: light-dark(var(--flint-custom-canvas-light, var(--flint-canvas-light)), var(--flint-custom-canvas-dark, var(--flint-canvas-dark)));
+  --flint-background-image: var(--flint-custom-image-light, none);
   --flint-surface: light-dark(#fff, hsl(var(--flint-hue) calc(var(--flint-chroma) * 30%) 15%));
   --flint-surface-muted: light-dark(
     hsl(var(--flint-hue) calc(var(--flint-chroma) * 48%) 95%),
@@ -39,8 +52,16 @@
     hsl(var(--flint-hue) calc(var(--flint-chroma) * 24%) 51%),
     hsl(var(--flint-hue) calc(var(--flint-chroma) * 27%) 58%)
   );
-  --flint-accent: light-dark(var(--flint-accent-light), var(--flint-accent-dark));
-  --flint-focus: var(--flint-accent);
+  --flint-page-ink: light-dark(var(--flint-custom-page-ink-light, var(--flint-ink)), var(--flint-custom-page-ink-dark, var(--flint-ink)));
+  --flint-page-muted: light-dark(var(--flint-custom-page-ink-light, var(--flint-muted)), var(--flint-custom-page-ink-dark, var(--flint-muted)));
+  --flint-accent: light-dark(var(--flint-custom-accent-light, var(--flint-accent-light)), var(--flint-custom-accent-dark, var(--flint-accent-dark)));
+  --flint-accent-ink: light-dark(var(--flint-custom-accent-ink-light, var(--flint-surface)), var(--flint-custom-accent-ink-dark, var(--flint-surface)));
+  --flint-link: light-dark(var(--flint-custom-link-light, var(--flint-accent-light)), var(--flint-custom-link-dark, var(--flint-accent-dark)));
+  --flint-page-link: light-dark(
+    var(--flint-custom-link-light, var(--flint-custom-page-ink-light, var(--flint-accent-light))),
+    var(--flint-custom-link-dark, var(--flint-custom-page-ink-dark, var(--flint-accent-dark)))
+  );
+  --flint-focus: light-dark(var(--flint-accent-light), var(--flint-accent-dark));
   --flint-nav-background: hsl(var(--flint-hue) calc(var(--flint-chroma) * 40%) 14%);
   --flint-nav-active: hsl(var(--flint-hue) calc(var(--flint-chroma) * 36%) 25%);
   --flint-nav-ink: #e9f2fb;
@@ -54,7 +75,13 @@
 }
 
 [data-theme-mode="light"] { color-scheme: light; }
-[data-theme-mode="dark"] { color-scheme: dark; }
+[data-theme-mode="dark"] {
+  color-scheme: dark;
+  --flint-background-image: var(--flint-custom-image-dark, none);
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme-mode="system"] { --flint-background-image: var(--flint-custom-image-dark, none); }
+}
 
 [data-palette="graphite"] {
   --flint-hue: 216;
