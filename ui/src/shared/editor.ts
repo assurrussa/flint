@@ -1,4 +1,5 @@
 import type { FieldValue, FormProps, RecordData, Values } from './contracts.ts'
+import { requestJSON } from './request.ts'
 
 type Mutation = 'save' | 'delete'
 
@@ -34,19 +35,7 @@ export function changedValues(initial: Values, edited: Values) {
 }
 
 export async function mutate(url: string, method: string, values: Values, revision?: string) {
-  const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
-  const response = await fetch(url, {
-    method,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      'X-CSRF-TOKEN': token,
-    },
-    body: JSON.stringify({ values, revision }),
-  })
-  const expectsJSON = response.headers.get('content-type')?.includes('application/json')
-  const data: Result = expectsJSON ? await response.json() : {}
-  return { response, data }
+  return requestJSON<Result>(url, method, { values, revision })
 }
 
 export function createEditor(props: FormProps, navigate: (location: string) => void) {

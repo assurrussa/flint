@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 )
@@ -49,6 +50,9 @@ type Config struct {
 	HomeURL   string
 	Authorize func(*web.Request) error
 	Resources []Registration
+	// AuthorizeAppearance grants permission to change the project palette and button fill.
+	// A nil callback denies project changes. Use resource.ErrForbidden for a denial.
+	AuthorizeAppearance func(*web.Request) error
 }
 
 // Registration binds a typed declaration to the panel at startup.
@@ -108,6 +112,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
+	registrar.Migrations(appearance.Migrations...)
 	registrar.Commands(&prepareCommand{client: p.config.Client})
 	registrar.Web(handler.register)
 
@@ -151,6 +156,9 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 		}
 
 		definition := compiled.Definition()
+		if definition.Key == settingsKey {
+			return nil, fmt.Errorf("flint: resource key %q is reserved for panel settings", settingsKey)
+		}
 		if seen[definition.Key] {
 			return nil, fmt.Errorf("flint: duplicate resource %q", definition.Key)
 		}

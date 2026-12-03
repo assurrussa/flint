@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/resource"
 )
@@ -19,6 +20,16 @@ func Panel(r *web.Request) error {
 		return auth.ErrUnauthenticated
 	}
 	if !user.Admin {
+		return resource.ErrForbidden
+	}
+
+	return nil
+}
+
+// ProjectAppearance reserves shared branding for the example's project owner.
+func ProjectAppearance(r *web.Request) error {
+	user := auth.User[models.User](r)
+	if user == nil || user.Email != seeders.DemoEmail {
 		return resource.ErrForbidden
 	}
 

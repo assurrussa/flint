@@ -1,0 +1,94 @@
+:where(:root, [data-flint-preview]) {
+  color-scheme: light dark;
+  --flint-hue: 211;
+  --flint-chroma: 1;
+  --flint-canvas-light: #f3f8fd;
+  --flint-canvas-dark: #172535;
+  --flint-accent-light: #194e86;
+  --flint-accent-dark: #afd9ff;
+  --flint-palette-fill: linear-gradient(rgb(0 0 0 / 33%), rgb(0 0 0 / 33%)),
+    linear-gradient(135deg in srgb, #38bdf8, #1e3a8a);
+  --flint-custom-fill: initial;
+  --flint-custom-foreground: initial;
+  --flint-primary-fill: var(--flint-custom-fill, var(--flint-palette-fill));
+  --flint-primary-foreground: var(--flint-custom-foreground, #fff);
+  --flint-background: light-dark(var(--flint-canvas-light), var(--flint-canvas-dark));
+  --flint-surface: light-dark(#fff, hsl(var(--flint-hue) calc(var(--flint-chroma) * 30%) 15%));
+  --flint-surface-muted: light-dark(
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 48%) 95%),
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 28%) 21%)
+  );
+  --flint-hover: light-dark(
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 44%) 96%),
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 27%) 24%)
+  );
+  --flint-ink: light-dark(
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 33%) 14%),
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 23%) 94%)
+  );
+  --flint-muted: light-dark(
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 24%) 32%),
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 26%) 75%)
+  );
+  --flint-border: light-dark(
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 34%) 86%),
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 28%) 32%)
+  );
+  --flint-input-background: var(--flint-surface);
+  --flint-input-border: light-dark(
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 24%) 51%),
+    hsl(var(--flint-hue) calc(var(--flint-chroma) * 27%) 58%)
+  );
+  --flint-accent: light-dark(var(--flint-accent-light), var(--flint-accent-dark));
+  --flint-focus: var(--flint-accent);
+  --flint-nav-background: hsl(var(--flint-hue) calc(var(--flint-chroma) * 40%) 14%);
+  --flint-nav-active: hsl(var(--flint-hue) calc(var(--flint-chroma) * 36%) 25%);
+  --flint-nav-ink: #e9f2fb;
+  --flint-nav-border: hsl(var(--flint-hue) calc(var(--flint-chroma) * 32%) 30%);
+  --flint-danger: light-dark(#971e29, #ffadb4);
+  --flint-danger-border: light-dark(#d8a0a3, #965261);
+  --flint-danger-surface: light-dark(#fff1f1, #441f2b);
+  --flint-warning: light-dark(#664408, #f7d89d);
+  --flint-warning-border: light-dark(#c9a367, #9e7840);
+  --flint-warning-surface: light-dark(#fff5df, #3d3020);
+}
+
+[data-theme-mode="light"] { color-scheme: light; }
+[data-theme-mode="dark"] { color-scheme: dark; }
+
+[data-palette="graphite"] {
+  --flint-hue: 216;
+  --flint-chroma: .58;
+  --flint-canvas-light: #f6f7f9;
+  --flint-canvas-dark: #20252d;
+  --flint-accent-light: #35445a;
+  --flint-accent-dark: #cad8e8;
+  --flint-palette-fill: linear-gradient(#475569, #475569);
+}
+[data-palette="emerald"] {
+  --flint-hue: 158;
+  --flint-chroma: .75;
+  --flint-canvas-light: #f0f8f4;
+  --flint-canvas-dark: #172b26;
+  --flint-accent-light: #14543f;
+  --flint-accent-dark: #a4e4c7;
+  --flint-palette-fill: linear-gradient(#137358, #137358);
+}
+[data-palette="violet"] {
+  --flint-hue: 270;
+  --flint-chroma: .72;
+  --flint-canvas-light: #f8f4fc;
+  --flint-canvas-dark: #282032;
+  --flint-accent-light: #623089;
+  --flint-accent-dark: #dfc5ff;
+  --flint-palette-fill: linear-gradient(#7040a2, #7040a2);
+}
+[data-palette="mono"] {
+  --flint-hue: 0;
+  --flint-chroma: 0;
+  --flint-canvas-light: #f6f6f6;
+  --flint-canvas-dark: #232323;
+  --flint-accent-light: #353535;
+  --flint-accent-dark: #d8d8d8;
+  --flint-palette-fill: linear-gradient(#444, #444);
+}

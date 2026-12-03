@@ -24,7 +24,7 @@ function apply() {
 </script>
 
 <template>
-  <Shell :navigation="navigation" :home-url="homeUrl" :title="title" :active="resource.url">
+  <Shell :appearance="appearance" :navigation="navigation" :home-url="homeUrl" :title="title" :active="resource.url">
     <div class="flint-edit">
       <Link class="flint-link-back" :href="resource.url">{{ resource.title }}</Link>
       <header class="flint-heading"><h1>{{ title }}</h1></header>

@@ -21,7 +21,7 @@ var panelViews = mustSub(embeddedViews, "views")
 //go:embed ui/dist ui/scaffold/*/*.json ui/scaffold/*/*.ts ui/sdk/*.tgz
 var browserFiles embed.FS
 
-const clientContract = 1
+const clientContract = 2
 
 type clientManifest struct {
 	Client     Client   `json:"client"`
@@ -77,7 +77,8 @@ func inspectManifest(files fs.FS, client Client) (clientManifest, error) {
 	}
 
 	if manifest.Client != client || manifest.Contract != clientContract {
-		return clientManifest{}, fmt.Errorf("flint: expected %s client contract %d, got %q contract %d",
+		return clientManifest{}, fmt.Errorf(
+			"flint: expected %s client contract %d, got %q contract %d. Rebuild the client with the bundled SDK",
 			client, clientContract, manifest.Client, manifest.Contract)
 	}
 

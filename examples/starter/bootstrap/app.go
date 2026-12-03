@@ -33,8 +33,9 @@ import (
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{
-		LoginURL:  "/login",
-		Authorize: policies.Panel,
+		LoginURL:            "/login",
+		Authorize:           policies.Panel,
+		AuthorizeAppearance: policies.ProjectAppearance,
 		Resources: []flint.Registration{categoryResource(
 			env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false),
 		)},

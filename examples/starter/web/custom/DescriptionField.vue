@@ -21,3 +21,11 @@ function update(event: Event) {
     @input="update"
   />
 </template>
+
+<style scoped>
+textarea {
+  background-color: var(--flint-input-background);
+  border-color: var(--flint-input-border);
+  color: var(--flint-ink);
+}
+</style>

@@ -31,7 +31,7 @@ function customFields(client, fields) {
       this.emitFile({
         type: 'asset',
         fileName: 'flint-manifest.json',
-        source: JSON.stringify({ client, contract: 1, components: entries.map(([key]) => key) }) + '\n',
+        source: JSON.stringify({ client, contract: 2, components: entries.map(([key]) => key) }) + '\n',
       })
     },
   }
