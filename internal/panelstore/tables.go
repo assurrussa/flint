@@ -13,6 +13,10 @@ const (
 	ProjectAppearance = "appearance"
 	PersonalTheme     = "user_appearance"
 	Locale            = "user_locale"
+	AdminAccounts     = "admin_accounts"
+	AdminSessions     = "admin_sessions"
+	AdminEmailIndex   = "admin_email_uq"
+	AdminExpiryIndex  = "admin_exp_idx"
 
 	maxIdentifierBytes = 63
 )
@@ -27,8 +31,13 @@ func ValidatePrefix(prefix string) error {
 	if !prefixPattern.MatchString(prefix) {
 		return fmt.Errorf("flint: invalid table prefix %q", prefix)
 	}
-	for _, name := range []string{ProjectAppearance, PersonalTheme, Locale} {
+	for _, name := range []string{ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions} {
 		if len(prefix)+len(name)+len("_pkey") > maxIdentifierBytes {
+			return fmt.Errorf("flint: table prefix %q exceeds the identifier limit for %s", prefix, name)
+		}
+	}
+	for _, name := range []string{AdminEmailIndex, AdminExpiryIndex} {
+		if len(prefix)+len(name) > maxIdentifierBytes {
 			return fmt.Errorf("flint: table prefix %q exceeds the identifier limit for %s", prefix, name)
 		}
 	}

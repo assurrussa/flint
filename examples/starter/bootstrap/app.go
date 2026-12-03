@@ -33,13 +33,7 @@ import (
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
-	panel := flint.Config{
-		LoginURL:  "/login",
-		Authorize: policies.Panel,
-	}
-	if env.Bool("FLINT_DIAGNOSTICS", false) {
-		panel.DiagnoseError = diagnoseStarterError
-	}
+	panel := flint.Config{IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
 	if name := env.String("FLINT_CLIENT", ""); name != "" {
 		panel.Client = flint.Client(name)
 	}
@@ -47,18 +41,19 @@ func Options(env *config.Env) laravel.Options {
 		panel.ClientFS = os.DirFS(directory)
 	}
 
-	registrations := []flint.Registration{categoryResource(
-		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false),
-	)}
-	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
-		registrations = append(registrations, archiveResource())
-	}
-	modules := []flint.Module{
-		flint.Dashboard(), flint.CRUD(registrations...), flint.ProjectAppearance(policies.ProjectAppearance),
-		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
-			Identity: profileIdentity, LogoutURL: "/logout",
-		}),
-		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
+	var modules []flint.Module
+	if panel.IndependentAuth {
+		modules = []flint.Module{
+			flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearance(nil),
+			flint.Breadcrumbs(), flint.Version(), flint.Settings(),
+		}
+	} else {
+		panel.LoginURL = "/login"
+		panel.Authorize = policies.Panel
+		if env.Bool("FLINT_DIAGNOSTICS", false) {
+			panel.DiagnoseError = diagnoseStarterError
+		}
+		modules = hostModules(env)
 	}
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
@@ -90,6 +85,22 @@ func Options(env *config.Env) laravel.Options {
 
 			return nil
 		},
+	}
+}
+
+func hostModules(env *config.Env) []flint.Module {
+	registrations := []flint.Registration{categoryResource(
+		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false),
+	)}
+	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
+		registrations = append(registrations, archiveResource())
+	}
+	return []flint.Module{
+		flint.Dashboard(), flint.CRUD(registrations...), flint.ProjectAppearance(policies.ProjectAppearance),
+		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
+			Identity: profileIdentity, LogoutURL: "/logout",
+		}),
+		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
 	}
 }
 

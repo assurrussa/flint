@@ -32,6 +32,19 @@ type Notification struct {
 
 type noticeLocaleKey struct{}
 
+type serverSessionKey struct{}
+
+// WithServerSession marks a request with Flint's standalone server-side session.
+func WithServerSession(r *web.Request) *web.Request {
+	return r.WithContext(context.WithValue(r.Context(), serverSessionKey{}, true))
+}
+
+// HasServerSession reports whether Flint's separate session middleware ran.
+func HasServerSession(r *web.Request) bool {
+	active, _ := r.Context().Value(serverSessionKey{}).(bool)
+	return active
+}
+
 func WithNoticeLocale(r *web.Request, language string) *web.Request {
 	return r.WithContext(context.WithValue(r.Context(), noticeLocaleKey{}, language))
 }
@@ -52,7 +65,7 @@ func IsInertiaForm(r *web.Request) bool {
 
 func SupportsInertiaForms(r *web.Request) bool {
 	// Conflict snapshots can exceed the capacity of a browser session cookie.
-	return r.HasSession() && config.From(r).Session.Driver != "cookie"
+	return r.HasSession() && (HasServerSession(r) || config.From(r).Session.Driver != "cookie")
 }
 
 func FlashNotice(r *web.Request, notice *Notification) {

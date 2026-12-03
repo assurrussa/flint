@@ -1,0 +1,155 @@
+package adminauth_test
+
+import (
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/cookie"
+	"go.laravel.com/crypt"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/routing"
+	"go.laravel.com/session"
+	"go.laravel.com/web"
+	"go.laravel.com/webtest"
+
+	"github.com/assurrussa/flint/internal/adminauth"
+)
+
+const (
+	sessionTestPath = "/admin/session"
+	csrfHeader      = "X-CSRF-TOKEN"
+)
+
+type sessionStatus struct {
+	CSRF  string `json:"csrf"`
+	User  string `json:"user"`
+	Flash string `json:"flash"`
+}
+
+func TestSessionCookieNamespaceCSRFAndExpiry(t *testing.T) {
+	client := sessionClient(t, nil)
+	guest := client.Get(sessionTestPath).AssertOK()
+	c := guest.Cookie(adminauth.SessionCookie)
+	if c == nil || c.Domain != "" || c.Path != "/admin" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("unexpected Flint cookie attributes: %+v", c)
+	}
+	token := guest.JSON[sessionStatus]().CSRF
+	client.WithHeader("Sec-Fetch-Site", "same-origin").PostJSON(sessionTestPath, nil).AssertStatus(419)
+	client.WithHeader("X-XSRF-TOKEN", token).PostJSON(sessionTestPath, nil).AssertStatus(419)
+	client.Post(sessionTestPath+"?_token="+url.QueryEscape(token), url.Values{}).AssertStatus(419)
+	signedIn := client.Post(sessionTestPath, url.Values{"_token": {token}}).AssertOK().AssertJSONPath("user", "42")
+	encryptedID := cookieValue(t, signedIn)
+	client.Get(sessionTestPath).AssertOK().AssertJSONPath("flash", "signed in").AssertCookieMissing(adminauth.SessionCookie)
+	client.Get(sessionTestPath).AssertOK().AssertJSONPath("flash", "").AssertJSONPath("user", "42")
+
+	encrypter, err := crypt.From(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostCookie := cookie.Encrypt(encrypter, "host_session", signedIn.Request.Session().ID())
+	wrongNamespace := client.WithCookie(adminauth.SessionCookie, hostCookie).Get(sessionTestPath)
+	wrongNamespace.AssertOK().AssertJSONPath("user", "").AssertCookiePresent(adminauth.SessionCookie)
+	expired := client.Travel(2*time.Hour+time.Minute).WithCookie(adminauth.SessionCookie, encryptedID).Get(sessionTestPath)
+	expired.AssertOK().AssertJSONPath("user", "").AssertCookiePresent(adminauth.SessionCookie)
+	if expired.Request.Session().ID() == signedIn.Request.Session().ID() {
+		t.Fatal("expired browser cookie was reused as the new anonymous session ID")
+	}
+}
+
+func TestOverlappingSessionWriteDoesNotResurrectLogout(t *testing.T) {
+	loaded := make(chan struct{})
+	finish := make(chan struct{})
+	client := sessionClient(t, func(r *web.Request) *web.Response {
+		close(loaded)
+		<-finish
+		r.Session().Put("delayed", true)
+		return sessionStatusResponse(r)
+	})
+	guest := client.Get(sessionTestPath).AssertOK().JSON[sessionStatus]()
+	signedIn := client.WithHeader(csrfHeader, guest.CSRF).PostJSON(sessionTestPath, nil).AssertOK()
+	encryptedID := cookieValue(t, signedIn)
+	token := signedIn.JSON[sessionStatus]().CSRF
+
+	pending := make(chan *webtest.Response, 1)
+	go func() {
+		pending <- client.WithCookie(adminauth.SessionCookie, encryptedID).Get(sessionTestPath + "/pending")
+	}()
+	select {
+	case <-loaded:
+	case <-time.After(5 * time.Second):
+		close(finish)
+		t.Fatal("pending request did not reach the handler")
+	}
+	logout := client.WithHeader(csrfHeader, token).PostJSON(sessionTestPath+"/logout", nil)
+	close(finish)
+	logout.AssertOK().AssertJSONPath("user", "").AssertCookiePresent(adminauth.SessionCookie)
+	select {
+	case response := <-pending:
+		response.AssertOK().AssertJSONPath("user", "42").AssertCookieMissing(adminauth.SessionCookie)
+	case <-time.After(5 * time.Second):
+		t.Fatal("pending request did not finish after logout")
+	}
+	replayed := client.WithCookie(adminauth.SessionCookie, encryptedID).Get(sessionTestPath).AssertOK().AssertJSONPath("user", "")
+	if replayed.Request.Session().Has("delayed") {
+		t.Fatal("the delayed request restored the revoked session")
+	}
+}
+
+func sessionClient(t *testing.T, pending web.Handler) *laraveltest.Client {
+	t.Helper()
+
+	app := laraveltest.New(t, laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "https://example.com", "SESSION_DOMAIN": ".example.com",
+			"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "sessions.sqlite"),
+		}),
+		Drivers:    []db.Driver{sqlite.Driver},
+		Migrations: adminauth.Migrations(),
+		Routes: laravel.Routes{Bare: func(route *routing.Router, _ *config.Config) {
+			group := route.Prefix(sessionTestPath).
+				Middleware(web.MiddlewareFunc(adminauth.Sessions), web.MiddlewareFunc(adminauth.CSRF))
+			group.Get("/", sessionStatusResponse)
+			group.Post("/", func(r *web.Request) *web.Response {
+				r.Session().Regenerate()
+				r.Session().Put(session.UserIDKey, "42")
+				r.Session().Flash("message", "signed in")
+				return sessionStatusResponse(r)
+			})
+			group.Post("/logout", func(r *web.Request) *web.Response {
+				r.Session().Invalidate()
+				return sessionStatusResponse(r)
+			})
+			if pending != nil {
+				group.Get("/pending", pending)
+			}
+		}},
+	})
+	app.Command("migrate --force").AssertSuccessful()
+	return app
+}
+
+func sessionStatusResponse(r *web.Request) *web.Response {
+	user, _ := r.Session().Value[string](session.UserIDKey)
+	flash, _ := r.Session().Value[string]("message")
+	return web.JSON(sessionStatus{CSRF: r.Session().Token(), User: user, Flash: flash})
+}
+
+func cookieValue(t *testing.T, res *webtest.Response) string {
+	t.Helper()
+
+	response := &http.Response{Header: res.Header}
+	for _, c := range response.Cookies() {
+		if c.Name == adminauth.SessionCookie {
+			return cookie.Unescape(c.Value)
+		}
+	}
+	t.Fatal("response lacks the encrypted Flint cookie")
+	return ""
+}

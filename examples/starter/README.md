@@ -26,6 +26,18 @@ The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first 
 
 Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
 
+## Use a separate Flint login
+
+Set `FLINT_INDEPENDENT_AUTH=true` in the starter's `.env`. From the starter directory, migrate and provision a Flint account using the interactive password prompts.
+
+```sh
+go run . migrate
+go run . flint:admin:create staff@example.test
+go run . serve
+```
+
+Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and read-only project appearance. The category resources use the host's team policies and are available in the default host login mode.
+
 ## Run the checks
 
 Run `go test ./examples/starter` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
