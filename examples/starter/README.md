@@ -4,18 +4,25 @@ This application owns its login form, users, database, and React homepage. It in
 
 ## Run the example
 
-From the example directory, build the host homepage, initialize the database, and start Laravel.
+From the repository root, enter the starter directory, build the host homepage and initialize a fresh database.
 
 ```sh
+cd examples/starter
 npm --prefix web ci
 npm --prefix web run build
-export APP_KEY="base64:$(openssl rand -base64 32)"
+go run . key:generate
 go run . migrate
 go run . db:seed
 go run . serve
 ```
 
+On a fresh installation, `key:generate` creates `.env` from [the template](.env.example) and writes a new application key. Keep the generated `.env` private. For an existing installation with an application key, reuse the current `.env` and skip the key generation step. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
+
 Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. The local seed also adds `editor@example.test` with the same password. Both accounts can edit categories and set their own color mode. The administrator can change the shared palette and button fill at `/admin/settings/appearance`. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
+
+The local template uses database sessions, an in-memory cache and synchronous queues. Set a different port with `SERVER_PORT` and adjust `APP_URL` for the URL you open in the browser. Process environment variables take precedence over `.env`. The template also lists Laravel's common settings for read replicas, Redis and other services. `INERTIA_SSR` applies to host pages. Flint renders its panel client in the browser.
+
+The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first migration to use a different prefix. Include any trailing underscore in the value. Keep this setting stable for an existing database. Set `FLINT_CLIENT_DIR` to the built client directory when using a custom bundle.
 
 Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
 

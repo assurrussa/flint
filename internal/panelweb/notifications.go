@@ -1,4 +1,4 @@
-package flint
+package panelweb
 
 import (
 	"context"
@@ -12,19 +12,19 @@ import (
 
 const (
 	panelLocaleHeader  = "X-Flint-Locale"
-	panelNoticeFlash   = "notification"
-	checkFieldsCode    = "check_fields"
-	checkFieldsMessage = "Check the submitted fields."
+	NoticeFlash        = "notification"
+	CheckFieldsCode    = "check_fields"
+	CheckFieldsMessage = "Check the submitted fields."
 	unknownMutation    = "The result could not be confirmed. Check the record before retrying."
-	refreshFailed      = "Could not refresh the list."
+	RefreshFailed      = "Could not refresh the list."
 	deletedStaleList   = "Record deleted. Could not refresh the list."
 	unknownAppearance  = "Could not confirm the save. Check the current project appearance before retrying."
 	unknownLanguage    = "Could not confirm the language change."
-	languageSyncFailed = "Language saved. Could not update the panel."
+	LanguageSyncFailed = "Language saved. Could not update the panel."
 	unknownMode        = "Could not confirm the color mode change."
 )
 
-type notification struct {
+type Notification struct {
 	Type    string `json:"type"`
 	Title   string `json:"title"`
 	Message string `json:"message"`
@@ -32,11 +32,11 @@ type notification struct {
 
 type noticeLocaleKey struct{}
 
-func withNoticeLocale(r *web.Request, language string) *web.Request {
+func WithNoticeLocale(r *web.Request, language string) *web.Request {
 	return r.WithContext(context.WithValue(r.Context(), noticeLocaleKey{}, language))
 }
 
-func noticeLocale(r *web.Request) string {
+func NoticeLocale(r *web.Request) string {
 	if language, ok := r.Context().Value(noticeLocaleKey{}).(string); ok {
 		return language
 	}
@@ -46,35 +46,35 @@ func noticeLocale(r *web.Request) string {
 	return "en"
 }
 
-func isInertiaForm(r *web.Request) bool {
-	return r.Header.Get("X-Inertia") == "true" && r.Header.Get("X-Flint-Form") == "1" && supportsInertiaForms(r)
+func IsInertiaForm(r *web.Request) bool {
+	return r.Header.Get("X-Inertia") == "true" && r.Header.Get("X-Flint-Form") == "1" && SupportsInertiaForms(r)
 }
 
-func supportsInertiaForms(r *web.Request) bool {
+func SupportsInertiaForms(r *web.Request) bool {
 	// Conflict snapshots can exceed the capacity of a browser session cookie.
 	return r.HasSession() && config.From(r).Session.Driver != "cookie"
 }
 
-func flashPanelNotice(r *web.Request, notice *notification) {
+func FlashNotice(r *web.Request, notice *Notification) {
 	if r.HasSession() {
-		inertia.Flash(r, panelNoticeFlash, notice)
+		inertia.Flash(r, NoticeFlash, notice)
 	}
 }
 
-func panelRejection(r *web.Request, status int, message string) *web.Response {
+func PanelRejection(r *web.Request, status int, message string) *web.Response {
 	if !r.ExpectsJSON() || r.Header.Get("X-Inertia") != "" {
 		return web.Abort(status)
 	}
-	return web.JSON(mutationError{
-		Message: http.StatusText(status), Notification: panelNotice(r, "error", message),
+	return web.JSON(MutationError{
+		Message: http.StatusText(status), Notification: Notice(r, "error", message),
 	}).WithStatus(status)
 }
 
-func panelNotice(r *web.Request, kind, message string, params ...string) *notification {
-	return localizedNotice(noticeLocale(r), kind, message, params...)
+func Notice(r *web.Request, kind, message string, params ...string) *Notification {
+	return localizedNotice(NoticeLocale(r), kind, message, params...)
 }
 
-func localizedNotice(language, kind, message string, params ...string) *notification {
+func localizedNotice(language, kind, message string, params ...string) *Notification {
 	title := noticeTitles[kind]
 	if language == "ru" {
 		title = translatedNotice(title)
@@ -83,21 +83,21 @@ func localizedNotice(language, kind, message string, params ...string) *notifica
 	if len(params) != 0 {
 		message = strings.NewReplacer(params...).Replace(message)
 	}
-	return &notification{Type: kind, Title: title, Message: message}
+	return &Notification{Type: kind, Title: title, Message: message}
 }
 
-func feedbackMessagesProp(language, revision string) *inertia.Prop {
+func FeedbackMessagesProp(language, revision string) *inertia.Prop {
 	return inertia.Once(func(context.Context) (any, error) {
-		return feedbackMessages(language), nil
+		return FeedbackMessages(language), nil
 	}).As("flint.feedbackMessages." + language + "." + revision)
 }
 
 // These notices describe what the browser knows when the action has no usable
 // response, or when only the reread after a confirmed deletion fails.
-func feedbackMessages(language string) map[string]*notification {
-	messages := make(map[string]*notification)
+func FeedbackMessages(language string) map[string]*Notification {
+	messages := make(map[string]*Notification)
 	for _, message := range []string{
-		unknownMutation, refreshFailed, unknownAppearance, unknownLanguage, unknownMode,
+		unknownMutation, RefreshFailed, unknownAppearance, unknownLanguage, unknownMode,
 		"The operation could not be completed.", "Sign in to continue.", "Your session expired. Sign in again before retrying.",
 		"Access denied.", "The record is no longer available.",
 	} {
@@ -128,7 +128,7 @@ var russianNotices = map[string]string{
 	"This record changed since you opened it.":             "Запись изменилась с момента открытия.",
 	"The record changed. Review it before deleting.":       "Запись изменилась. Проверьте её перед удалением.",
 	"The record is no longer available.":                   "Запись больше недоступна.",
-	checkFieldsMessage:                                     "Проверьте введённые данные.",
+	CheckFieldsMessage:                                     "Проверьте введённые данные.",
 	"Check the highlighted field.":                         "Проверьте выделенное поле.",
 	"Check the highlighted fields ({count}).":              "Проверьте выделенные поля ({count}).",
 	"Check the filters and page number.":                   "Проверьте фильтры и номер страницы.",
@@ -140,7 +140,7 @@ var russianNotices = map[string]string{
 	"Sign in to continue.":                                 "Войдите, чтобы продолжить.",
 	"Your session expired. Sign in again before retrying.": "Сеанс истёк. Войдите снова перед повторной попыткой.",
 	"Server Error":                                         "Ошибка сервера",
-	languageSyncFailed:                                     "Язык сохранён. Не удалось обновить панель.",
+	LanguageSyncFailed:                                     "Язык сохранён. Не удалось обновить панель.",
 	"Could not update the panel language.":                 "Не удалось обновить язык панели.",
 	"Choose English or Russian.":                           "Выберите английский или русский язык.",
 	"Sign in to save your appearance.":                     "Войдите, чтобы сохранить оформление.",
@@ -149,7 +149,7 @@ var russianNotices = map[string]string{
 	"The project appearance changed since you opened it.":  "Оформление проекта изменилось с момента открытия.",
 
 	unknownMutation:   "Результат не подтверждён. Проверьте запись перед повторной попыткой.",
-	refreshFailed:     "Не удалось обновить список.",
+	RefreshFailed:     "Не удалось обновить список.",
 	deletedStaleList:  "Запись удалена. Не удалось обновить список.",
 	unknownAppearance: "Сохранение не подтверждено. Проверьте оформление проекта перед повторной попыткой.",
 	unknownLanguage:   "Сохранение языка не подтверждено. Обновите страницу перед повторной попыткой.",

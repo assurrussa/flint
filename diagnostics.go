@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/appearance"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 const diagnosticFlash = "flintDiagnostic"
@@ -32,11 +33,11 @@ type failureDetails struct {
 }
 
 type failureResponse struct {
-	Status       int             `json:"status"`
-	Message      string          `json:"message"`
-	RequestID    string          `json:"requestId"`
-	Diagnostic   *failureDetails `json:"diagnostic,omitempty"`
-	Notification *notification   `json:"notification,omitempty"`
+	Status       int                    `json:"status"`
+	Message      string                 `json:"message"`
+	RequestID    string                 `json:"requestId"`
+	Diagnostic   *failureDetails        `json:"diagnostic,omitempty"`
+	Notification *panelweb.Notification `json:"notification,omitempty"`
 }
 
 func (h *panelHandler) serverFailure(r *web.Request, failed *web.Response, authorized bool) *web.Response {
@@ -80,7 +81,7 @@ func (h *panelHandler) diagnose(r *web.Request, failure Failure) (details *failu
 
 func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *web.Response {
 	if r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
-		data.Notification = panelNotice(r, "error", data.Message)
+		data.Notification = panelweb.Notice(r, "error", data.Message)
 		return web.JSON(data).WithStatus(data.Status)
 	}
 
@@ -88,7 +89,7 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 		inertia.WithoutSSR(r)
 		head.ErrorPage(r, data.Status)
 		project, preference := appearance.DefaultProject(), appearance.DefaultPreference()
-		inertia.ViewData(r, "locale", noticeLocale(r))
+		inertia.ViewData(r, "locale", panelweb.NoticeLocale(r))
 		inertia.ViewData(r, "palette", project.Palette)
 		inertia.ViewData(r, "mode", preference.Mode)
 
@@ -100,7 +101,7 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 		}
 		hasRefreshNotice := r.Header.Get("X-Flint-Refresh") == "1" && r.HasSession()
 		if hasRefreshNotice {
-			flashPanelNotice(r, panelNotice(r, "error", refreshFailed))
+			panelweb.FlashNotice(r, panelweb.Notice(r, "error", panelweb.RefreshFailed))
 		}
 		data.Diagnostic = nil
 		rendered := false
@@ -120,7 +121,7 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 				inertia.Flash(r, diagnosticFlash, nil)
 			}
 			if hasRefreshNotice {
-				inertia.Flash(r, panelNoticeFlash, nil)
+				inertia.Flash(r, panelweb.NoticeFlash, nil)
 			}
 			return web.Text(data.Message).WithStatus(data.Status)
 		}

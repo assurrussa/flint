@@ -26,13 +26,35 @@ flint.New(flint.Config{
 })
 ```
 
-Run the host's `go run . migrate` command to install Flint's appearance tables, including when upgrading an existing installation. Open `/admin` for the dashboard or `/admin/categories` for the example resource. Set `Client: flint.Vue` for the Vue panel. Use a plain HTML link from the host application to `/admin` so the browser loads the panel document. The default login destination is `/login`. You can set `LoginURL` and `HomeURL` for another local path. The `settings` resource key is reserved for the panel.
+Run the host's `go run . migrate` command to install the tables for enabled Flint modules, including when upgrading an existing installation. Open `/admin` for the dashboard or `/admin/categories` for the example resource. Set `Client: flint.Vue` for the Vue panel. Use a plain HTML link from the host application to `/admin` so the browser loads the panel document. The default login destination is `/login`. You can set `LoginURL` and `HomeURL` for another local path. The `settings` resource key is reserved for the panel.
 
 `Scope` restricts which records a user may see. `Authorize` checks operations and receives the selected model for updates and deletes. Return `resource.ErrForbidden` for a denial. Declare only data the panel is allowed to expose. `Column` defaults to `Key`. URLs, filters, forms and errors use the public key. Flint validates the binding during application startup.
 
 Use an `int64` revision column to prevent overwriting concurrent changes. Every writer of the model must advance it. For legacy rows, use a nonnegative starting revision. A resource can explicitly permit last-write-wins or supply its own typed write callbacks. `AfterWrite` receives the transaction context. Use that context with the same database for any record that must commit or roll back alongside the change.
 
-The runnable consumer in [examples/starter](examples/starter) includes policies, migrations, local login, a host React page and one resource shared by both Flint clients.
+The runnable consumer in [examples/starter](examples/starter) includes policies, migrations, local login, a host React page and one resource shared by both Flint clients. Its [environment template](examples/starter/.env.example) includes a working local configuration and the commonly used Laravel Go settings.
+
+### Identify the panel account
+
+Flint uses the authenticated Laravel user's ID by default. To use another identity provider, set `Config.ResolvePrincipal` to a function that returns the stable account identity from trusted authentication state. Flint resolves the principal once before panel authorization. Policies and profile callbacks can read it with `flint.PrincipalFrom(ctx)`. With a custom resolver, use that principal for panel authorization, resource scope, permissions and profile display. Laravel continues to expose the host session through its own authentication API.
+
+```go
+func resolvePanelPrincipal(r *web.Request) (flint.Principal, bool, error) {
+    account, found, err := staffSessions.Account(r)
+    if err != nil || !found {
+        return flint.Principal{}, false, err
+    }
+    return flint.Principal{Namespace: "staff", Subject: account.ID}, true, nil
+}
+```
+
+Use a stable namespace of up to 128 bytes from `a-z`, `0-9`, `.`, `_` and `-`. Flint reserves `laravel` for its default adapter. The subject can use up to 4096 bytes and must contain a non-whitespace character. Account IDs are case-sensitive. The resolver returns `found=false` for a guest and an error for a provider failure. `Config.Authorize` still controls panel access. The default adapter preserves existing language and appearance preferences.
+
+### Configure Flint table names
+
+Flint uses the first nonempty value from `Config.TablePrefix` and `FLINT_TABLE_PREFIX` in the Laravel environment, with `flint_` as the default. Choose the prefix before the first Flint migration in a database. Changing the prefix later requires moving the tables explicitly because Laravel records which migrations have run.
+
+Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or underscores. The trailing underscore is part of the value. Laravel Go v0.1.0 normalizes environment values before Flint receives them. Surrounding whitespace can be stripped even from quoted values in a dotenv file. Flint validates the resolved prefix and checks `Config.TablePrefix` exactly as supplied. Flint validates all built-in SQL names at registration, including names for modules that are disabled. The prefix applies to Flint-owned tables. Application models and Laravel framework tables use their configured names.
 
 ## Compose the panel
 
@@ -107,7 +129,7 @@ The resource list can refresh the current query, preview its readable fields, an
 
 ## Appearance
 
-Flint starts with the Ocean palette, a blue gradient on primary buttons, and a personal mode that follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the signed-in Laravel account so it follows the administrator across browsers.
+Flint starts with the Ocean palette, a blue gradient on primary buttons, and a personal mode that follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the panel account so it follows the administrator across browsers.
 
 At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono in light and dark mode and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
 
@@ -145,6 +167,8 @@ The built-in confirmation and notification providers are enabled by default. Cus
 Server failures include a request ID that matches the server log. To enable technical details, set `Config.DiagnoseError` to a function that checks a dedicated permission on the current `*web.Request` and returns a `flint.Diagnostic{Code, Reason}` from a display-safe mapping of `flint.Failure.Err`. An empty diagnostic or a policy error keeps details from the response. Configuration is optional and works in production with application debug disabled. Error pages use session flash to keep details out of browser history. Without session middleware, pages show the request ID and JSON responses still use the policy. Keep SQL, credentials, submitted values, error chains, and stack traces out of the diagnostic description.
 
 Custom sidebar components receive `sidebarCollapsed` in their slot props. Use it to present icon navigation on desktop and retain accessible labels for each destination.
+
+See the [architecture](docs/architecture.md) for module ownership, the identity boundary and the implementation roadmap.
 
 ## Build and check Flint
 

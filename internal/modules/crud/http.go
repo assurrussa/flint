@@ -1,9 +1,7 @@
-package flint
+package crud
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -82,18 +81,18 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		"pageSize":   page.PageSize,
 		"total":      page.Total,
 	}
-	deliverFormFeedback(r, props)
+	panelweb.DeliverFormFeedback(r, props)
 	if page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
 		refreshNotice(r, props, "info", "Data refreshed.")
 	}
 
-	return inertia.Render("Flint/Resources/Index", props)
+	return inertia.Render(indexPage, props)
 }
 
 func (h resourceHandler) invalidListQuery(r *web.Request) *web.Response {
 	const code = "invalid_filters"
 	if r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
-		return codedResponseError(r, http.StatusBadRequest, code, "Check the filters and page number.")
+		return panelweb.CodedResponseError(r, http.StatusBadRequest, code, "Check the filters and page number.")
 	}
 
 	props := inertia.Props{
@@ -109,9 +108,9 @@ func refreshNotice(r *web.Request, props inertia.Props, kind, message string) {
 	if r.Header.Get("X-Inertia") == "" || r.Header.Get("X-Flint-Refresh") != "1" {
 		return
 	}
-	notice := panelNotice(r, kind, message)
+	notice := panelweb.Notice(r, kind, message)
 	if r.HasSession() {
-		flashPanelNotice(r, notice)
+		panelweb.FlashNotice(r, notice)
 	} else {
 		props["refreshNotification"] = notice
 	}
@@ -155,7 +154,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 		"mode":       "create",
 		"submitUrl":  h.base,
 	}
-	deliverFormFeedback(r, props)
+	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
 
@@ -175,7 +174,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		props["deleteUrl"] = h.recordURL(record.ID)
 	}
 
-	deliverFormFeedback(r, props)
+	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
 
@@ -184,7 +183,7 @@ func (h resourceHandler) recordURL(id string) string {
 }
 
 func (h resourceHandler) create(r *web.Request) *web.Response {
-	mutation, err := readPanelJSON[resource.Mutation](r)
+	mutation, err := panelweb.ReadJSON[resource.Mutation](r)
 	if err != nil {
 		return err
 	}
@@ -197,7 +196,7 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
-	mutation, invalid := readPanelJSON[resource.Mutation](r)
+	mutation, invalid := panelweb.ReadJSON[resource.Mutation](r)
 	if invalid != nil {
 		return invalid
 	}
@@ -214,13 +213,13 @@ func (h resourceHandler) update(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) delete(r *web.Request) *web.Response {
-	mutation, err := readPanelJSON[resource.Mutation](r)
+	mutation, err := panelweb.ReadJSON[resource.Mutation](r)
 	if err != nil {
 		return err
 	}
 
 	if len(mutation.Values) != 0 {
-		return codedResponseError(r, http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
+		return panelweb.CodedResponseError(r, http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
 	}
 
 	if err := h.resource.Delete(r, r.PathValue("id"), mutation.Revision); err != nil {
@@ -230,60 +229,18 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 	return mutationSuccess(r, h.base, "Record deleted.")
 }
 
-func readPanelJSON[T any](r *web.Request) (T, *web.Response) {
-	var zero T
-	const maxBody = 1 << 20
-	body := &io.LimitedReader{R: r.Body, N: maxBody + 1}
-	decoder := json.NewDecoder(body)
-	decoder.DisallowUnknownFields()
-
-	var input *T
-	var extra json.RawMessage
-	err := decoder.Decode(&input)
-	if err == nil && input != nil {
-		err = decoder.Decode(&extra)
-	}
-
-	if body.N == 0 {
-		return zero, codedResponseError(r, http.StatusRequestEntityTooLarge, "request_too_large", "The panel request is too large.")
-	}
-
-	if !errors.Is(err, io.EOF) || input == nil {
-		return zero, codedResponseError(r, http.StatusBadRequest, "invalid_request", "Invalid panel request.")
-	}
-
-	return *input, nil
-}
-
 func mutationSuccess(r *web.Request, target, message string) *web.Response {
-	var notice *notification
+	var notice *panelweb.Notification
 	if message != "" {
-		notice = panelNotice(r, "success", message)
+		notice = panelweb.Notice(r, "success", message)
 	}
-	if isInertiaForm(r) {
-		return redirectForm(r, target, formResult{Success: true}, notice)
+	if panelweb.IsInertiaForm(r) {
+		return panelweb.RedirectForm(r, target, panelweb.FormResult{Success: true}, notice)
 	}
 	return web.JSON(struct {
-		Location     string        `json:"location"`
-		Notification *notification `json:"notification,omitempty"`
+		Location     string                 `json:"location"`
+		Notification *panelweb.Notification `json:"notification,omitempty"`
 	}{Location: target, Notification: notice})
-}
-
-type mutationError struct {
-	Message      string            `json:"message"`
-	Code         string            `json:"code,omitempty"`
-	Errors       map[string]string `json:"errors,omitempty"`
-	ErrorCodes   map[string]string `json:"errorCodes,omitempty"`
-	Record       *resource.Record  `json:"record,omitempty"`
-	Notification *notification     `json:"notification,omitempty"`
-}
-
-func responseError(r *web.Request, status int, message string) *web.Response {
-	return codedResponseError(r, status, "", message)
-}
-
-func codedResponseError(r *web.Request, status int, code, message string) *web.Response {
-	return web.JSON(mutationError{Message: message, Code: code, Notification: panelNotice(r, "error", message)}).WithStatus(status)
 }
 
 func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response {
@@ -292,9 +249,9 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 	var conflict *resource.ConflictError
 	switch {
 	case errors.As(err, &validation):
-		response := mutationError{
-			Message: checkFieldsMessage,
-			Code:    checkFieldsCode,
+		response := panelweb.MutationError{
+			Message: panelweb.CheckFieldsMessage,
+			Code:    panelweb.CheckFieldsCode,
 			Errors:  validation.Fields,
 		}
 		if errors.As(err, &coded) {
@@ -302,46 +259,48 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 		}
 		return h.mutationFailure(r, http.StatusUnprocessableEntity, response, validationNotice(r, len(validation.Fields)))
 	case errors.As(err, &conflict):
-		response := mutationError{
+		response := panelweb.MutationError{
 			Message: "This record changed since you opened it.",
 			Code:    "record_changed",
 			Record:  &conflict.Current,
 		}
 		message := response.Message
-		if r.Method == http.MethodDelete && !isInertiaForm(r) {
+		if r.Method == http.MethodDelete && !panelweb.IsInertiaForm(r) {
 			message = "The record changed. Review it before deleting."
 		}
-		return h.mutationFailure(r, http.StatusConflict, response, panelNotice(r, "warning", message))
+		return h.mutationFailure(r, http.StatusConflict, response, panelweb.Notice(r, "warning", message))
 	case errors.Is(err, resource.ErrForbidden):
-		return panelRejection(r, http.StatusForbidden, "Access denied.")
+		return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
 	case errors.Is(err, resource.ErrNotFound):
-		return panelRejection(r, http.StatusNotFound, "The record is no longer available.")
+		return panelweb.PanelRejection(r, http.StatusNotFound, "The record is no longer available.")
 	case errors.Is(err, resource.ErrInvalidQuery):
-		return panelRejection(r, http.StatusBadRequest, "Check the filters and page number.")
+		return panelweb.PanelRejection(r, http.StatusBadRequest, "Check the filters and page number.")
 	default:
 		return web.Fail(err)
 	}
 }
 
-func (h resourceHandler) mutationFailure(r *web.Request, status int, failure mutationError, notice *notification) *web.Response {
-	if isInertiaForm(r) {
+func (h resourceHandler) mutationFailure(
+	r *web.Request, status int, failure panelweb.MutationError, notice *panelweb.Notification,
+) *web.Response {
+	if panelweb.IsInertiaForm(r) {
 		target := h.base + "/create"
 		if r.Method != http.MethodPost {
 			target = h.recordURL(r.PathValue("id")) + "/edit"
 		}
-		return redirectForm(r, target, formResult{mutationError: &failure}, notice)
+		return panelweb.RedirectForm(r, target, panelweb.FormResult{MutationError: &failure}, notice)
 	}
 	failure.Notification = notice
 	return web.JSON(failure).WithStatus(status)
 }
 
-func validationNotice(r *web.Request, count int) *notification {
+func validationNotice(r *web.Request, count int) *panelweb.Notification {
 	switch count {
 	case 0:
-		return panelNotice(r, "warning", checkFieldsMessage)
+		return panelweb.Notice(r, "warning", panelweb.CheckFieldsMessage)
 	case 1:
-		return panelNotice(r, "warning", "Check the highlighted field.")
+		return panelweb.Notice(r, "warning", "Check the highlighted field.")
 	default:
-		return panelNotice(r, "warning", "Check the highlighted fields ({count}).", "{count}", strconv.Itoa(count))
+		return panelweb.Notice(r, "warning", "Check the highlighted fields ({count}).", "{count}", strconv.Itoa(count))
 	}
 }

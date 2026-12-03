@@ -83,9 +83,43 @@ linters:
           allow:
             - $gostd
             - github.com/assurrussa/flint/resource
+        panel:
+          files:
+            - "**/internal/panel/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/panel$
+        panelweb:
+          files:
+            - "**/internal/panelweb/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/appearance$
+            - github.com/assurrussa/flint/internal/laravelmodel$
+            - github.com/assurrussa/flint/resource$
+            - go.laravel.com
+        modules:
+          files:
+            - "**/internal/modules/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/appearance$
+            - github.com/assurrussa/flint/internal/buildversion$
+            - github.com/assurrussa/flint/internal/laravelmodel$
+            - github.com/assurrussa/flint/internal/locale$
+            - github.com/assurrussa/flint/internal/panel$
+            - github.com/assurrussa/flint/internal/panelweb$
+            - github.com/assurrussa/flint/resource$
+            - go.laravel.com
         integration:
           files:
             - "!**/resource/**.go"
+            - "!**/internal/panel/**.go"
+            - "!**/internal/panelweb/**.go"
+            - "!**/internal/modules/**.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
