@@ -5,13 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -33,6 +36,8 @@ type Options[T any] struct {
 	Delete func(context.Context, *T) error
 	// AfterWrite runs in the same Laravel database transaction as the write.
 	AfterWrite func(context.Context, resource.Operation, T) error
+	// Filters adds to or excludes filters inherited from fields and the model.
+	Filters []crud.Option[T]
 }
 
 type binding struct {
@@ -44,6 +49,7 @@ type binding struct {
 type store[T any] struct {
 	descriptor    resource.Descriptor
 	fields        []binding
+	filters       []filterBinding[T]
 	key           binding
 	revision      binding
 	options       Options[T]
@@ -93,17 +99,25 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err := validateWriteMode(def, options, fields); err != nil {
 		return nil, err
 	}
+	filters, err := compileFilters(fields, options.Filters)
+	if err != nil {
+		return nil, err
+	}
 	descriptor := resource.Descriptor{
 		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil,
-		Fields: make([]resource.Field, 0, len(fields)),
+		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
+		Filters: make([]resource.Filter, 0, len(filters)),
 	}
 	for _, field := range fields {
 		descriptor.Fields = append(descriptor.Fields, field.field)
 	}
+	for _, filter := range filters {
+		descriptor.Filters = append(descriptor.Filters, filter.descriptor)
+	}
 
 	return &store[T]{
 		descriptor: descriptor, fields: fields, key: key, revision: revision, options: options,
-		lastWriteWins: def.Concurrency.LastWriteWins,
+		filters: filters, lastWriteWins: def.Concurrency.LastWriteWins,
 	}, nil
 }
 
@@ -215,6 +229,7 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	if declared.Label == "" {
 		declared.Label = declared.Key
 	}
+	declared.Labels = maps.Clone(declared.Labels)
 
 	typ := column.typ
 	declared.Nullable = typ.Kind() == reflect.Pointer
@@ -254,7 +269,15 @@ func signedInteger(kind reflect.Kind) bool {
 
 func (s *store[T]) Definition() resource.Descriptor {
 	descriptor := s.descriptor
-	descriptor.Fields = append([]resource.Field{}, descriptor.Fields...)
+	descriptor.Titles = maps.Clone(descriptor.Titles)
+	descriptor.Fields = slices.Clone(descriptor.Fields)
+	for i := range descriptor.Fields {
+		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
+	}
+	descriptor.Filters = slices.Clone(descriptor.Filters)
+	for i := range descriptor.Filters {
+		descriptor.Filters[i].Labels = maps.Clone(descriptor.Filters[i].Labels)
+	}
 
 	return descriptor
 }

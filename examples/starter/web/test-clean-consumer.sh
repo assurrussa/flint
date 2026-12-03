@@ -30,7 +30,7 @@ versions.mkdir(parents=True)
     json.dumps({"Version": version, "Time": "2026-12-03T00:00:00Z"}), encoding="utf-8"
 )
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
-release_directories = ("cmd", "resource", "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk")
+release_directories = ("cmd", "crud", "resource", "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk")
 with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
     files = list(source.glob("*.go")) + [source / "go.mod", source / "go.sum"]
     for directory in release_directories:
@@ -65,29 +65,58 @@ export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"
 go mod tidy
 go build -o "$temporary/starter" .
-go run github.com/assurrussa/flint/cmd/flint-ui -client vue
+npm --prefix web ci --no-audit --no-fund
 
-cd flint-ui/vue
-cp ../../web/custom/DescriptionField.vue .
-cat > vite.config.ts <<'VITE'
+for client in react vue; do
+    go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
+    output="flint-ui/$client"
+    case "$client" in
+        react) extension=tsx ;;
+        vue) extension=vue ;;
+    esac
+    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "$output/"
+    cat >"$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-vue/build'
+import { flintBuild } from '@assurrussa/flint-$client/build'
 
-export default defineConfig(() => flintBuild('vue', { fields: { 'demo.description': './DescriptionField.vue' } }))
+export default defineConfig(() => flintBuild('$client', {
+  fields: { 'demo.description': './DescriptionField.$extension' },
+  slots: { 'starter.sidebar': './Sidebar.$extension' },
+}))
 VITE
-cp vite.config.ts "$temporary/expected-vite.config.ts"
-cp flint-sdk.tgz "$temporary/expected-sdk.tgz"
-printf "%s\n" "previous SDK" >flint-sdk.tgz
-cd ../..
-FLINT_CLIENT=vue "$temporary/starter" flint:prepare-ui
-cmp "$temporary/expected-sdk.tgz" flint-ui/vue/flint-sdk.tgz
-cmp "$temporary/expected-vite.config.ts" flint-ui/vue/vite.config.ts
-cmp web/custom/DescriptionField.vue flint-ui/vue/DescriptionField.vue
-npm --prefix flint-ui/vue ci --no-audit --no-fund
-npm --prefix flint-ui/vue run build
+    cp "$output/vite.config.ts" "$temporary/expected-vite.config.ts"
+    cp "$output/flint-sdk.tgz" "$temporary/expected-sdk.tgz"
+    printf "%s\n" "previous SDK" >"$output/flint-sdk.tgz"
+    FLINT_CLIENT="$client" "$temporary/starter" flint:prepare-ui
+    cmp "$temporary/expected-sdk.tgz" "$output/flint-sdk.tgz"
+    cmp "$temporary/expected-vite.config.ts" "$output/vite.config.ts"
+    cmp "web/custom/DescriptionField.$extension" "$output/DescriptionField.$extension"
+    npm --prefix "$output" ci --no-audit --no-fund
+    npm --prefix "$output" run build
+
+    cp -R "$output/dist" "$temporary/v2-$client"
+    python3 - "$temporary/v2-$client/flint-manifest.json" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+manifest = json.loads(path.read_text())
+path.write_text(json.dumps({key: 2 if key == "contract" else manifest[key]
+                            for key in ("client", "contract", "components")}))
+PYTHON
+    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v2-$client" "$temporary/starter" route:list >"$temporary/v2.log" 2>&1; then
+        printf '%s\n' 'Flint accepted an incompatible v2 bundle.' >&2
+        exit 1
+    fi
+    grep -F 'contract 3' "$temporary/v2.log"
+
+    FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web test -- --grep 'external SDK' --project="custom-$client"
+done
 
 if FLINT_CLIENT=react FLINT_CUSTOM_FIELD=true "$temporary/starter" route:list >"$temporary/mismatch.log" 2>&1; then
-    printf '%s\n' 'The React panel accepted a Vue-only component.' >&2
+    printf '%s\n' 'The embedded React bundle accepted an unregistered field.' >&2
     exit 1
 fi
 for expected in categories description demo.description; do
@@ -96,7 +125,3 @@ for expected in categories description demo.description; do
         exit 1
     fi
 done
-
-npm --prefix web ci --no-audit --no-fund
-FLINT_TEST_CUSTOM_FIELDDIR="$PWD/flint-ui/vue/dist" FLINT_TEST_STARTER_BIN="$temporary/starter" \
-    npm --prefix web test -- --project=custom-vue

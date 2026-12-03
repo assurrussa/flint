@@ -1,32 +1,25 @@
 import { createInertiaApp } from '@inertiajs/vue3'
 import { createApp, h } from 'vue'
 import type { DefineComponent } from 'vue'
+import registry from 'virtual:flint-pages'
 
 import '../shared/style.css'
-import AppearancePage from './AppearancePage.vue'
-import DashboardPage from './DashboardPage.vue'
-import ErrorPage from './ErrorPage.vue'
-import FormPage from './FormPage.vue'
-import IndexPage from './IndexPage.vue'
+import type { ShellProps } from '../shared/contracts.ts'
+import { currentLocale } from '../shared/locale.ts'
 
-export type { Field, FieldValue, VueFieldProps } from '../shared/contracts.ts'
+export type { Field, FieldValue, VueFieldProps, ShellProps, SlotProps } from '../shared/contracts.ts'
+export { default as Shell } from './Shell.vue'
 
-const pages = {
-  'Flint/Dashboard': DashboardPage,
-  'Flint/Settings/Appearance': AppearancePage,
-  'Flint/Resources/Form': FormPage,
-  'Flint/Resources/Index': IndexPage,
-  'Flint/Error': ErrorPage,
-}
+const pages = registry as Record<string, DefineComponent>
 
 export function mountFlint() {
   return createInertiaApp({
     resolve(name) {
       if (!Object.hasOwn(pages, name)) throw new Error(`Unknown Flint page: ${name}`)
-      // The server chooses the page and sends its props through Inertia.
-      return pages[name as keyof typeof pages] as unknown as DefineComponent
+      return pages[name]!
     },
     setup({ el, App, props, plugin }) {
+      currentLocale.receive(props.initialPage.props as ShellProps)
       createApp({ render: () => h(App, props) }).use(plugin).mount(el)
     },
   })

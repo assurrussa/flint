@@ -1,3 +1,4 @@
+import { translate, type Language, type Parameters } from './locale.ts'
 import { requestJSON } from './request.ts'
 
 export const appearanceURL = '/admin/settings/appearance'
@@ -21,6 +22,10 @@ export const fills = {
 
 export type Palette = keyof typeof palettes
 export type Mode = keyof typeof modes
+
+export function nextMode(mode: Mode): Mode {
+  return mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system'
+}
 export type Fill = keyof typeof fills
 
 export interface ProjectAppearance {
@@ -64,11 +69,11 @@ export function selectFill(project: ProjectAppearance, fill: Fill): ProjectAppea
   }
 }
 
-export function describeProject({ palette, fill, start, end }: ProjectAppearance) {
+export function describeProject({ palette, fill, start, end }: ProjectAppearance, language: Language = 'en') {
   const name = palettes[palette]
-  if (fill === 'palette') return `${name} with the palette's button fill`
-  if (fill === 'solid') return `${name} with solid ${start} buttons`
-  return `${name} with gradient buttons from ${start} to ${end}`
+  if (fill === 'palette') return translate(language, "{palette} with the palette's button fill", { palette: name })
+  if (fill === 'solid') return translate(language, '{palette} with solid {start} buttons', { palette: name, start })
+  return translate(language, '{palette} with gradient buttons from {start} to {end}', { palette: name, start, end })
 }
 
 function channels(hex: string) {
@@ -160,12 +165,12 @@ export const currentAppearance = {
   setProject(project: ProjectAppearance) {
     if (BigInt(project.revision) >= BigInt(state.project.revision)) announce({ project })
   },
-  async setMode(mode: Mode) {
+  async setMode(mode: Mode, url = appearanceURL + '/mode') {
     if (state.savingMode || state.mode === mode) return
     announce({ mode, savingMode: true, modeError: '' })
     try {
       const { response, data } = await requestJSON<typeof confirmedMode>(
-        appearanceURL + '/mode', 'POST', { mode },
+        url, 'POST', { mode },
       )
       if (!response.ok || !data.mode || !data.modeRevision) {
         throw new Error('Color mode was not saved')
@@ -185,12 +190,15 @@ type ProjectState = {
   conflict?: ProjectAppearance
   busy: boolean
   errors: Partial<Record<keyof ProjectAppearance, string>>
+  errorCodes: Partial<Record<keyof ProjectAppearance, string>>
+  errorParams: Partial<Record<keyof ProjectAppearance, Parameters>>
+  code?: string
   message: string
   error: boolean
 }
 
 export function createProjectEditor(initial: ProjectAppearance) {
-  let state: ProjectState = { draft: { ...initial }, busy: false, errors: {}, message: '', error: false }
+  let state: ProjectState = { draft: { ...initial }, busy: false, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false }
   const listeners = new Set<() => void>()
 
   function show(patch: Partial<ProjectState>) {
@@ -199,17 +207,20 @@ export function createProjectEditor(initial: ProjectAppearance) {
   }
 
   function set(patch: Partial<ProjectAppearance>) {
-    show({ draft: { ...state.draft, ...patch }, errors: {}, message: '' })
+    show({ draft: { ...state.draft, ...patch }, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '' })
   }
 
   async function submit(useFreshRevision = false) {
     if (state.busy || (state.conflict && !useFreshRevision)) return
     const revision = useFreshRevision ? state.conflict?.revision : state.draft.revision
-    show({ busy: true, errors: {}, message: '', error: false })
+    show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
     try {
       const { response, data } = await requestJSON<{
         project: ProjectAppearance
         errors: ProjectState['errors']
+        errorCodes: ProjectState['errorCodes']
+        errorParams: ProjectState['errorParams']
+        code: string
         message: string
       }>(appearanceURL, 'PATCH', { ...state.draft, revision })
       if (response.ok && data.project) {
@@ -217,9 +228,16 @@ export function createProjectEditor(initial: ProjectAppearance) {
         show({ draft: data.project, conflict: undefined, message: 'Project appearance saved.' })
       } else if (response.status === 409 && data.project) {
         currentAppearance.setProject(data.project)
-        show({ conflict: data.project, message: data.message ?? 'Project appearance changed.', error: true })
+        show({ conflict: data.project, message: data.message ?? 'Project appearance changed.', code: data.code, error: true })
       } else {
-        show({ errors: data.errors ?? {}, message: data.message ?? 'Could not save project appearance.', error: true })
+        show({
+          errors: data.errors ?? {},
+          errorCodes: data.errorCodes ?? {},
+          errorParams: data.errorParams ?? {},
+          code: data.code,
+          message: data.message ?? 'Could not save project appearance.',
+          error: true,
+        })
       }
     } catch {
       show({ message: 'Could not confirm the save. Check the current project appearance before retrying.', error: true })
@@ -233,7 +251,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
     submit,
     discard() {
       const project = state.conflict ?? currentAppearance.getState().project
-      show({ draft: { ...project }, conflict: undefined, errors: {}, message: '', error: false })
+      show({ draft: { ...project }, conflict: undefined, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
     },
     getState: () => state,
     subscribe(listener: () => void) {

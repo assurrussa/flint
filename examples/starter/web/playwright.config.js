@@ -10,9 +10,10 @@ const targets = [
 ];
 
 if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+  const client = process.env.FLINT_TEST_CUSTOM_CLIENT ?? 'vue';
   targets.splice(0, targets.length, {
-    name: 'custom-vue',
-    client: 'vue',
+    name: `custom-${client}`,
+    client,
     port: Number(process.env.FLINT_CUSTOM_VUE_PORT ?? 17703),
     directory: process.env.FLINT_TEST_CUSTOM_FIELDDIR,
   });
@@ -41,6 +42,7 @@ export default defineConfig({
       FLINT_CLIENT: client,
       FLINT_CLIENT_DIR: directory ?? '',
       FLINT_CUSTOM_FIELD: directory ? 'true' : 'false',
+      FLINT_TEST_CUSTOM_SIDEBAR: directory ? 'true' : 'false',
       SESSION_DRIVER: 'database',
       LOG_LEVEL: 'error',
     },

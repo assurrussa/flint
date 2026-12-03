@@ -92,6 +92,7 @@ linters:
             - $gostd
             - github.com/assurrussa/flint
             - go.laravel.com
+            - golang.org/x/mod
     errorlint:
       errorf: true
       asserts: true

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"slices"
 
 	"github.com/assurrussa/flint/resource"
@@ -21,18 +22,22 @@ var panelViews = mustSub(embeddedViews, "views")
 //go:embed ui/dist ui/scaffold/*/*.json ui/scaffold/*/*.ts ui/sdk/*.tgz
 var browserFiles embed.FS
 
-const clientContract = 2
+const clientContract = 3
 
 type clientManifest struct {
 	Client     Client   `json:"client"`
 	Contract   int      `json:"contract"`
 	Components []string `json:"components"`
+	Pages      []string `json:"pages"`
+	Slots      []string `json:"slots"`
 }
 
 type clientBundle struct {
 	files      fs.FS
 	version    string
 	components []string
+	pages      []string
+	slots      []string
 }
 
 func supportedClient(client Client) bool {
@@ -62,6 +67,8 @@ func loadBundle(client Client, files fs.FS) (clientBundle, error) {
 		files:      files,
 		version:    "flint:" + string(client) + ":" + fingerprint,
 		components: manifest.Components,
+		pages:      manifest.Pages,
+		slots:      manifest.Slots,
 	}, nil
 }
 
@@ -82,6 +89,10 @@ func inspectManifest(files fs.FS, client Client) (clientManifest, error) {
 			client, clientContract, manifest.Client, manifest.Contract)
 	}
 
+	if err := validateManifestIDs(manifest); err != nil {
+		return clientManifest{}, err
+	}
+
 	for _, name := range []string{"app.js", "style.css"} {
 		info, err := fs.Stat(files, name)
 		if err != nil {
@@ -94,6 +105,42 @@ func inspectManifest(files fs.FS, client Client) (clientManifest, error) {
 	}
 
 	return manifest, nil
+}
+
+func validateManifestIDs(manifest clientManifest) error {
+	for _, category := range []struct {
+		name string
+		ids  []string
+	}{
+		{name: "field component", ids: manifest.Components},
+		{name: "page", ids: manifest.Pages},
+		{name: "slot component", ids: manifest.Slots},
+	} {
+		seen := make(map[string]bool, len(category.ids))
+		for _, id := range category.ids {
+			if id == "" || seen[id] {
+				return fmt.Errorf("flint: invalid or duplicate %s %q in the client manifest", category.name, id)
+			}
+			seen[id] = true
+		}
+	}
+
+	return nil
+}
+
+func (b clientBundle) checkRegistry(reg *registry) error {
+	for _, page := range slices.Sorted(maps.Keys(reg.pages)) {
+		if !slices.Contains(b.pages, page) {
+			return fmt.Errorf("%s requires page %q in the selected client", reg.pages[page], page)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(reg.slotOwners)) {
+		if !slices.Contains(b.slots, id) {
+			return fmt.Errorf("%s requires slot component %q in the selected client", reg.slotOwners[id], id)
+		}
+	}
+
+	return nil
 }
 
 func fingerprintAssets(files fs.FS) (string, error) {

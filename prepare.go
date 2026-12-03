@@ -23,7 +23,7 @@ type prepareCommand struct {
 func (*prepareCommand) Name() string { return "flint:prepare-ui" }
 
 func (*prepareCommand) Description() string {
-	return "Prepare a separate Flint client build for custom fields."
+	return "Prepare a Flint client build for custom fields, pages and shell components."
 }
 
 func (c *prepareCommand) Run(ctx context.Context, output *console.Console) error {

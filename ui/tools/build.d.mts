@@ -4,6 +4,8 @@ export interface FlintBuildOptions {
   entry?: string
   outDir?: string
   fields?: Record<string, string>
+  pages?: Record<string, string | false>
+  slots?: Record<string, string | false>
 }
 
 export function flintBuild(client: 'react' | 'vue', options?: FlintBuildOptions): Promise<UserConfig>

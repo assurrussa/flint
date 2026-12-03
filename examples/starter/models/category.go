@@ -7,6 +7,8 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
+
+	"github.com/assurrussa/flint/crud"
 )
 
 // Category is a simple catalogue entry owned by a team.
@@ -19,6 +21,11 @@ type Category struct {
 	Revision    int64
 	SearchName  string
 	Locked      bool
+}
+
+// FlintFilters defines the default filter for category resources.
+func (*Category) FlintFilters() []crud.Filter[Category] {
+	return []crud.Filter[Category]{crud.Exact[Category]("name")}
 }
 
 // Creating assigns the application-owned team and maintains the search column.

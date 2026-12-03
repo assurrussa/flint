@@ -1,48 +1,98 @@
+import { existsSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { normalizePath } from 'vite'
 
-const fieldModule = 'virtual:flint-fields'
-const fieldModuleID = '\0' + fieldModule
+const pages = {
+  'Flint/Root': 'RootPage',
+  'Flint/Error': 'ErrorPage',
+  'Flint/Dashboard': 'DashboardPage',
+  'Flint/Resources/Form': 'FormPage',
+  'Flint/Resources/Index': 'IndexPage',
+  'Flint/Settings/Appearance': 'AppearancePage',
+  'Flint/Settings/Profile': 'ProfilePage',
+}
 
-function customFields(client, fields) {
-  const entries = Object.entries(fields).sort(([left], [right]) => left.localeCompare(right))
+const slots = {
+  'flint.search': 'Search',
+  'flint.locale': 'LocaleControl',
+  'flint.theme': 'ThemeControl',
+  'flint.profile': 'Account',
+  'flint.sidebar': 'Sidebar',
+  'flint.breadcrumbs': 'Breadcrumbs',
+  'flint.version': 'Version',
+}
+
+function builtins(client, kind, names) {
+  const source = new URL('../src/', import.meta.url)
+  const base = existsSync(fileURLToPath(source)) ? source : new URL('./', import.meta.url)
+  const path = normalizePath(fileURLToPath(new URL(client + '/' + kind + '.ts', base)))
+  return Object.fromEntries(Object.entries(names).map(([key, name]) => [key, { path, name }]))
+}
+
+function registry(defaults, overrides) {
+  return Object.entries({ ...defaults, ...overrides })
+    .filter(([, component]) => component !== false)
+    .sort(([left], [right]) => left.localeCompare(right))
+}
+
+function flintRegistry(client, options) {
+  const registries = {
+    fields: registry({}, options.fields),
+    pages: registry(builtins(client, 'pages', pages), options.pages),
+    slots: registry(builtins(client, 'slots', slots), options.slots),
+  }
+  const prefix = '\0virtual:flint-'
   let root
 
   return {
-    name: 'flint-fields',
+    name: 'flint-registry',
     configResolved(config) {
       root = config.root
     },
     resolveId(id) {
-      return id === fieldModule ? fieldModuleID : undefined
+      const key = id.replace(/^virtual:flint-/, '')
+      if (key !== id && Object.hasOwn(registries, key)) return prefix + key
     },
     load(id) {
-      if (id !== fieldModuleID) return
-      const imports = entries.map(([, specifier], index) => {
-        const path = isAbsolute(specifier) || specifier.startsWith('.')
-          ? normalizePath(resolve(root, specifier))
-          : specifier
-        return `import field${index} from ${JSON.stringify(path)}`
+      if (!id.startsWith(prefix)) return
+      const entries = registries[id.slice(prefix.length)]
+      if (!entries) return
+      const imports = entries.map(([, component], index) => {
+        if (typeof component !== 'string') {
+          return `import { ${component.name} as entry${index} } from ${JSON.stringify(component.path)}`
+        }
+        const path = isAbsolute(component) || component.startsWith('.')
+          ? normalizePath(resolve(root, component))
+          : component
+        return `import entry${index} from ${JSON.stringify(path)}`
       })
-      const pairs = entries.map(([key], index) => `[${JSON.stringify(key)}, field${index}]`)
+      const pairs = entries.map(([key], index) => `[${JSON.stringify(key)}, entry${index}]`)
       return `${imports.join('\n')}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
     },
     generateBundle() {
+      const keys = entries => entries.map(([key]) => key)
       this.emitFile({
         type: 'asset',
         fileName: 'flint-manifest.json',
-        source: JSON.stringify({ client, contract: 2, components: entries.map(([key]) => key) }) + '\n',
+        source: JSON.stringify({
+          client,
+          contract: 3,
+          components: keys(registries.fields),
+          pages: keys(registries.pages),
+          slots: keys(registries.slots),
+        }) + '\n',
       })
     },
   }
 }
 
-export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', fields = {} } = {}) {
+export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', ...options } = {}) {
   const framework = client === 'react' ? await import('@vitejs/plugin-react') : await import('@vitejs/plugin-vue')
   return {
     base: '/vendor/flint/',
     publicDir: false,
-    plugins: [framework.default(), customFields(client, fields)],
+    plugins: [framework.default(), flintRegistry(client, options)],
     build: {
       outDir,
       emptyOutDir: true,

@@ -33,7 +33,8 @@ type preferenceRow struct {
 	Revision int64
 }
 
-func readMode(ctx context.Context, userID string) (Preference, error) {
+// ReadMode retrieves the preference for the authenticated user.
+func ReadMode(ctx context.Context, userID string) (Preference, error) {
 	if userID == "" {
 		return DefaultPreference(), nil
 	}

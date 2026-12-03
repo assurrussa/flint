@@ -96,20 +96,15 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await expect(row(page, 'Browser renamed')).toHaveCount(0);
 });
 
-test('mounts a field from the consumer build', async ({ page }, info) => {
-  test.skip(info.project.name !== 'custom-vue', 'requires the optional consumer bundle');
+test('external SDK replaces the sidebar and mounts a custom field', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('custom-'), 'requires a consumer bundle');
   await signIn(page);
   await page.goto(categoriesURL);
+  await expect(page.locator('#flint-sidebar').getByTestId('consumer-sidebar')).toHaveText('Consumer navigation');
   await page.getByRole('link', { name: 'New record' }).click();
+  await expect(page.locator('#flint-sidebar').getByTestId('consumer-sidebar')).toHaveText('Consumer navigation');
   const customField = page.getByTestId('demo-description');
   await expect(customField).toBeVisible();
-  const appearanceMode = field(page, 'Color mode');
-  await appearanceMode.selectOption('light');
-  await expect(appearanceMode).toBeEnabled();
-  const light = await customField.evaluate(element => getComputedStyle(element).backgroundColor);
-  await appearanceMode.selectOption('dark');
-  await expect(appearanceMode).toBeEnabled();
-  await expect(customField).not.toHaveCSS('background-color', light);
-  await appearanceMode.selectOption('system');
-  await expect(appearanceMode).toBeEnabled();
+  await customField.fill('Consumer description');
+  await expect(customField).toHaveValue('Consumer description');
 });

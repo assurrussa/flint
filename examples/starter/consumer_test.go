@@ -31,6 +31,7 @@ func TestCategoryDatabaseMatrix(t *testing.T) {
 			client := databaseConsumer(t, dialect)
 			f := newFixture(t, client)
 			t.Run("routing and authorization", f.checkRouting)
+			t.Run("typed filters and grouped scope", f.checkFilters)
 			t.Run("CRUD and rollback", f.checkCRUD)
 			t.Run("concurrent stale writes", f.checkConcurrent)
 		})
@@ -59,12 +60,13 @@ func databaseOptions(t *testing.T, dialect string) laravel.Options {
 	}
 
 	return bootstrap.Options(config.NewEnv(map[string]string{
-		"APP_KEY":                  crypt.GenerateKey(crypt.AES256CBC),
-		"APP_ENV":                  "testing",
-		"APP_URL":                  "http://example.com",
-		"DATABASE_URL":             databaseURL,
-		"SESSION_DRIVER":           "memory",
-		"FLINT_TEST_AUDIT_FAILURE": "true",
+		"APP_KEY":                   crypt.GenerateKey(crypt.AES256CBC),
+		"APP_ENV":                   "testing",
+		"APP_URL":                   "http://example.com",
+		"DATABASE_URL":              databaseURL,
+		"SESSION_DRIVER":            "memory",
+		"FLINT_TEST_AUDIT_FAILURE":  "true",
+		"FLINT_TEST_EXTRA_RESOURCE": "true",
 	}))
 }
 
@@ -131,6 +133,26 @@ func (f fixture) checkRouting(_ *testing.T) {
 	pages.PatchJSON(categoryURL(f.other.ID), changes("1", map[string]any{"name": "Forbidden"})).
 		AssertStatus(http.StatusNotFound)
 	pages.DeleteJSON(categoryURL(f.locked.ID), changes("1", nil)).AssertStatus(http.StatusForbidden)
+}
+
+func (f fixture) checkFilters(_ *testing.T) {
+	const archive = "/admin/archived-categories"
+	pages := f.client
+	pages.Get(categoriesURL + "?filter.active=false").AssertOK().AssertSee("Restricted")
+	pages.Get(categoriesURL + "?filter.active=true").AssertOK().AssertDontSee("Restricted")
+	pages.Get(archive+"?filter.enabled=false").AssertOK().AssertProp("total", 1).
+		AssertSee("Restricted").AssertDontSee("Other team")
+	pages.Get(archive+"?filter.enabled=true").AssertOK().AssertProp("total", 0)
+	pages.Get(archive+"?filter.revision=0").AssertOK().AssertProp("total", 0)
+	queries := []string{
+		"filter.name=Restricted", "filter.unknown=1", "filter.enabled=maybe", "filter.enabled=true&filter.enabled=false",
+	}
+	for _, query := range queries {
+		pages.Get(archive+"?"+query).AssertStatus(http.StatusBadRequest).AssertInertia("Flint/Error").
+			AssertProp("resetUrl", archive)
+		pages.GetJSON(archive+"?"+query).AssertStatus(http.StatusBadRequest).
+			AssertJSONPath("code", "invalid_filters")
+	}
 }
 
 func (f fixture) checkCRUD(t *testing.T) {

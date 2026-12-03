@@ -30,21 +30,24 @@ const (
 	Boolean = "boolean"
 	// Integer is a signed integer field, represented as decimal text in clients.
 	Integer = "integer"
+	// Toggle is a boolean filter rendered as an optional checkbox.
+	Toggle = "toggle"
 )
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
-	Key       string `json:"key"`
-	Label     string `json:"label"`
-	Kind      string `json:"kind"`
-	Component string `json:"component,omitempty"`
-	Read      bool   `json:"read"`
-	Create    bool   `json:"create"`
-	Update    bool   `json:"update"`
-	Filter    bool   `json:"filter"`
-	Required  bool   `json:"required"`
-	Nullable  bool   `json:"nullable"`
-	Column    string `json:"-"`
+	Key       string            `json:"key"`
+	Label     string            `json:"label"`
+	Kind      string            `json:"kind"`
+	Component string            `json:"component,omitempty"`
+	Read      bool              `json:"read"`
+	Create    bool              `json:"create"`
+	Update    bool              `json:"update"`
+	Filter    bool              `json:"filter"`
+	Required  bool              `json:"required"`
+	Nullable  bool              `json:"nullable"`
+	Column    string            `json:"-"`
+	Labels    map[string]string `json:"labels,omitempty"`
 }
 
 // Concurrency protects versioned writes or explicitly allows the last write.
@@ -57,19 +60,30 @@ type Concurrency struct {
 type Definition[T any] struct {
 	Key         string
 	Title       string
+	Titles      map[string]string
 	Fields      []Field
 	Concurrency Concurrency
 }
 
 // Descriptor is the renderer-independent metadata exposed by a resource.
 type Descriptor struct {
-	Key       string  `json:"key"`
-	Title     string  `json:"title"`
-	Fields    []Field `json:"fields"`
-	Versioned bool    `json:"versioned"`
+	Key       string            `json:"key"`
+	Title     string            `json:"title"`
+	Fields    []Field           `json:"fields"`
+	Filters   []Filter          `json:"filters"`
+	Versioned bool              `json:"versioned"`
+	Titles    map[string]string `json:"titles,omitempty"`
 }
 
-// Query describes an allowlisted exact-value filter and one-based page.
+// Filter describes an allowlisted list control.
+type Filter struct {
+	Key    string            `json:"key"`
+	Label  string            `json:"label"`
+	Kind   string            `json:"kind"`
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
+// Query describes allowlisted filter values and a one-based page.
 type Query struct {
 	Filters map[string]string
 	Page    int

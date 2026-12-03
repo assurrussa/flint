@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/starter/database/migrations"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/handlers/sessions"
@@ -33,12 +34,8 @@ import (
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{
-		LoginURL:            "/login",
-		Authorize:           policies.Panel,
-		AuthorizeAppearance: policies.ProjectAppearance,
-		Resources: []flint.Registration{categoryResource(
-			env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false),
-		)},
+		LoginURL:  "/login",
+		Authorize: policies.Panel,
 	}
 	if name := env.String("FLINT_CLIENT", ""); name != "" {
 		panel.Client = flint.Client(name)
@@ -47,9 +44,37 @@ func Options(env *config.Env) laravel.Options {
 		panel.ClientFS = os.DirFS(directory)
 	}
 
+	registrations := []flint.Registration{categoryResource(
+		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false),
+	)}
+	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
+		registrations = append(registrations, archiveResource())
+	}
+	modules := []flint.Module{
+		flint.Dashboard(), flint.CRUD(registrations...), flint.ProjectAppearance(policies.ProjectAppearance),
+		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
+			Identity: profileIdentity, LogoutURL: "/logout",
+		}),
+		flint.Breadcrumbs(), flint.Version(),
+	}
+	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
+		const customSidebarID = "starter.sidebar"
+		modules = append(modules, flint.Module{
+			ID:    customSidebarID,
+			Slots: []flint.Slot{{ID: customSidebarID, Position: flint.SlotSidebar, Order: 10}},
+			Share: func(_ *web.Request, state *flint.PanelState) error {
+				state.SlotProps[customSidebarID] = inertia.Props{"label": "Consumer navigation"}
+
+				return nil
+			},
+		})
+	} else {
+		modules = append(modules, flint.Sidebar())
+	}
+
 	return laravel.Options{
 		Env:        env,
-		Packages:   []laravel.Package{flint.New(panel)},
+		Packages:   []laravel.Package{flint.NewWithModules(panel, modules...)},
 		Routes:     laravel.Routes{Web: webRoutes},
 		Middleware: middleware,
 		Views:      resources.Views(),
@@ -96,6 +121,20 @@ func webRoutes(route *routing.Router, _ *config.Config) {
 	route.Get("/", home).Name("home")
 	route.Get("/login", sessions.Create).Name("login")
 	route.Post("/login", sessions.Store)
+	route.Post("/logout", sessions.Destroy)
+}
+
+func profileIdentity(r *web.Request) (flint.ProfileIdentity, error) {
+	user := auth.User[models.User](r)
+	if user == nil {
+		return flint.ProfileIdentity{}, auth.ErrUnauthenticated
+	}
+	name, role := "Editor", "Editor"
+	if user.Email == seeders.DemoEmail {
+		name, role = "Demo", "Administrator"
+	}
+
+	return flint.ProfileIdentity{Name: name, Email: user.Email, Role: role}, nil
 }
 
 func home(r *web.Request) *web.Response {
@@ -105,27 +144,65 @@ func home(r *web.Request) *web.Response {
 func categoryResource(customField, failAudit bool) flint.Registration {
 	description := flint.Field{
 		Key: "description", Label: "Description", Kind: "textarea", Read: true, Create: true, Update: true,
+		Labels: map[string]string{"ru": "Описание"},
 	}
 	if customField {
 		description.Component = "demo.description"
 	}
 
 	return flint.Model(flint.Resource[models.Category]{
-		Key:   "categories",
-		Title: "Categories",
+		Key:    "categories",
+		Title:  "Categories",
+		Titles: map[string]string{"ru": "Категории"},
 		Fields: []flint.Field{
 			{
 				Key: "name", Column: "display_name", Label: "Name", Kind: "text",
-				Read: true, Create: true, Update: true, Filter: true, Required: true,
+				Read: true, Create: true, Update: true, Required: true,
+				Labels: map[string]string{"ru": "Название"},
 			},
 			description,
-			{Key: "enabled", Label: "Enabled", Kind: "boolean", Read: true, Create: true, Update: true},
+			{
+				Key: "enabled", Label: "Enabled", Kind: "boolean", Read: true, Create: true, Update: true,
+				Labels: map[string]string{"ru": "Активна"},
+			},
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 	}, flint.ModelOptions[models.Category]{
 		Scope:      policies.CategoryScope,
 		Authorize:  policies.Category,
 		AfterWrite: categoryAudit(failAudit),
+		Filters: []crud.Option[models.Category]{crud.WithFilters(crud.Toggle(
+			"active", "Only active", func(query *model.Builder[models.Category], active bool) *model.Builder[models.Category] {
+				return query.WhereEq("enabled", active)
+			},
+		).WithLabels(map[string]string{"ru": "Только активные"}))},
+	})
+}
+
+func archiveResource() flint.Registration {
+	return flint.Model(flint.Resource[models.Category]{
+		Key:   "archived-categories",
+		Title: "Archived categories",
+		Fields: []flint.Field{
+			{Key: "name", Column: "display_name", Label: "Name", Kind: "text", Read: true},
+		},
+	}, flint.ModelOptions[models.Category]{
+		Scope: func(ctx context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
+			return policies.CategoryScope(ctx, query).OrWhere("team_id", "=", 0)
+		},
+		Authorize: policies.Category,
+		Filters: []crud.Option[models.Category]{
+			crud.ExcludeFilters[models.Category]("name"),
+			crud.WithFilters(crud.Scope("enabled", "Enabled", func(
+				query *model.Builder[models.Category], enabled bool,
+			) *model.Builder[models.Category] {
+				return query.WhereEq("enabled", enabled).OrWhere("display_name", "=", "Other team")
+			}), crud.Scope("revision", "Revision", func(
+				query *model.Builder[models.Category], revision int64,
+			) *model.Builder[models.Category] {
+				return query.WhereEq("revision", revision)
+			})),
+		},
 	})
 }
 

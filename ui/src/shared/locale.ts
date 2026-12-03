@@ -1,0 +1,205 @@
+import type { Localized, ShellProps } from './contracts.ts'
+import { requestJSON } from './request.ts'
+
+export type Language = 'en' | 'ru'
+export type Parameters = Record<string, string | number>
+
+const russian: Record<string, string> = {
+  'Access denied.': 'Доступ запрещён.',
+  'Actions': 'Действия',
+  'Administration': 'Администрирование',
+  'Any': 'Любое',
+  'Appearance': 'Оформление',
+  'Appearance settings': 'Настройки оформления',
+  'Apply': 'Применить',
+  'Apply draft to current revision': 'Применить черновик к текущей версии',
+  'Apply my changes': 'Применить мои изменения',
+  'Back to application': 'Вернуться в приложение',
+  'Breadcrumbs': 'Хлебные крошки',
+  'Cancel': 'Отмена',
+  'Check the submitted fields.': 'Проверьте введённые данные.',
+  'Choose a supported button fill.': 'Выберите поддерживаемую заливку кнопок.',
+  'Choose a supported palette.': 'Выберите поддерживаемую палитру.',
+  'Choose system, light, or dark.': 'Выберите системный, светлый или тёмный режим.',
+  'Clear filters': 'Сбросить фильтры',
+  'Clear value': 'Очистить значение',
+  'Close navigation': 'Закрыть меню',
+  'Close search': 'Закрыть поиск',
+  'Color mode': 'Цветовой режим',
+  'Compare your changes with the current record.': 'Сравните ваши изменения с текущей записью.',
+  'Could not confirm the save. Check the current project appearance before retrying.': 'Сохранение не подтверждено. Проверьте оформление проекта перед повторной попыткой.',
+  'Could not save project appearance.': 'Не удалось сохранить оформление проекта.',
+  'Could not save the language.': 'Не удалось сохранить язык.',
+  'Could not save your color mode.': 'Не удалось сохранить цветовой режим.',
+  'Current palette is {palette}.': 'Текущая палитра — {palette}.',
+  'Current value': 'Текущее значение',
+  'Dashboard': 'Главная',
+  'Dark': 'Тёмный',
+  'Delete': 'Удалить',
+  'Delete current record': 'Удалить текущую запись',
+  'Delete this record?': 'Удалить эту запись?',
+  'Edit': 'Изменить',
+  'Edit record': 'Редактирование записи',
+  'Email': 'Электронная почта',
+  'Enabled': 'Включено',
+  'End color': 'Конечный цвет',
+  'Enter a color in #RRGGBB format.': 'Введите цвет в формате #RRGGBB.',
+  'Example link': 'Пример ссылки',
+  'Field': 'Поле',
+  'Filter': 'Применить фильтры',
+  'From palette': 'Из палитры',
+  'Gradient': 'Градиент',
+  'Invalid filters. Check the URL or reset the filters.': 'Некорректные фильтры. Проверьте адрес или сбросьте фильтры.',
+  'Language': 'Язык',
+  'Light': 'Светлый',
+  'Name': 'Имя',
+  'Navigation': 'Навигация',
+  'New record': 'Новая запись',
+  'Next': 'Далее',
+  'No': 'Нет',
+  'No matching pages.': 'Подходящих страниц нет.',
+  'No records found.': 'Записи не найдены.',
+  'No resources are available.': 'Нет доступных ресурсов.',
+  'Office': 'Офис',
+  'Office supplies': 'Канцелярские товары',
+  'Open navigation': 'Открыть меню',
+  'Pagination': 'Страницы',
+  'Personal color mode': 'Личный цветовой режим',
+  'Personal settings': 'Личные настройки',
+  'Preview': 'Предпросмотр',
+  'Previous': 'Назад',
+  'Primary button fill': 'Заливка основных кнопок',
+  'Profile': 'Профиль',
+  'Project appearance': 'Оформление проекта',
+  'Project appearance changed': 'Оформление проекта изменилось',
+  'Project appearance saved.': 'Оформление проекта сохранено.',
+  'Project palette': 'Палитра проекта',
+  'Record changed': 'Запись изменилась',
+  'Resources': 'Ресурсы',
+  'Return to dashboard': 'Вернуться на главную',
+  'Review the current record before deleting it.': 'Просмотрите текущую запись перед удалением.',
+  'Role': 'Роль',
+  'Save': 'Сохранить',
+  'Search administration': 'Поиск по админке',
+  'Search pages': 'Поиск страниц',
+  'Settings': 'Настройки',
+  'Sign out': 'Выйти',
+  'Solid color': 'Сплошной цвет',
+  'Start color': 'Начальный цвет',
+  'System': 'Системный',
+  'The operation could not be completed.': 'Не удалось выполнить действие.',
+  'The project now uses {appearance}. Your draft is still in the preview.': 'Текущее оформление проекта — {appearance}. Черновик сохранён в предпросмотре.',
+  'The requested page could not be shown.': 'Не удалось показать запрошенную страницу.',
+  'The result could not be confirmed. Check the record before retrying.': 'Результат не подтверждён. Проверьте запись перед повторной попыткой.',
+  'Use current settings': 'Использовать текущие настройки',
+  'Use palette fill': 'Использовать заливку палитры',
+  'Yes': 'Да',
+  'Your change': 'Ваше изменение',
+  'Your session expired. Sign in again before retrying.': 'Сессия истекла. Войдите снова перед повторной попыткой.',
+  '{mode}. Switch to {next} mode': '{mode}. Переключить на режим «{next}»',
+  '{palette} with gradient buttons from {start} to {end}': '{palette}, градиент кнопок от {start} до {end}',
+  '{palette} with solid {start} buttons': '{palette}, сплошные кнопки цвета {start}',
+  "{palette} with the palette's button fill": '{palette}, заливка кнопок из палитры',
+  'development build': 'версия разработки',
+}
+
+const errors: Record<string, [string, string]> = {
+  invalid_filters: ['Invalid filters. Check the URL or reset the filters.', russian['Invalid filters. Check the URL or reset the filters.']!],
+  invalid_request: ['Invalid panel request.', 'Некорректный запрос к панели.'],
+  request_too_large: ['The panel request is too large.', 'Запрос к панели слишком большой.'],
+  delete_values: ['A delete request cannot contain field values.', 'Запрос на удаление не может содержать значения полей.'],
+  check_fields: ['Check the submitted fields.', russian['Check the submitted fields.']!],
+  record_changed: ['This record changed since you opened it.', 'Эта запись изменилась после открытия.'],
+  field_required: ['This field is required.', 'Это поле обязательно.'],
+  field_value_required: ['Enter a value for this field.', 'Введите значение.'],
+  invalid_text: ['Enter a valid text value.', 'Введите корректный текст.'],
+  invalid_textarea: ['Enter a valid text value.', 'Введите корректный текст.'],
+  invalid_boolean: ['Choose a valid boolean value.', 'Выберите «Да» или «Нет».'],
+  invalid_integer: ['Enter a valid integer.', 'Введите целое число.'],
+  field_readonly: ['This field cannot be changed.', 'Это поле нельзя изменить.'],
+  unknown_field: ['This field is unknown.', 'Неизвестное поле.'],
+  invalid_revision: ['The revision is invalid.', 'Некорректная версия.'],
+  invalid_palette: ['Choose a supported palette.', russian['Choose a supported palette.']!],
+  invalid_fill: ['Choose a supported button fill.', russian['Choose a supported button fill.']!],
+  invalid_color: ['Enter a color in #RRGGBB format.', russian['Enter a color in #RRGGBB format.']!],
+  invalid_mode: ['Choose system, light, or dark.', russian['Choose system, light, or dark.']!],
+  appearance_changed: ['The project appearance changed since you opened it.', 'Оформление проекта изменилось после открытия.'],
+  appearance_forbidden: ['You cannot change the project appearance.', 'У вас нет права менять оформление проекта.'],
+  appearance_signin: ['Sign in to save your appearance.', 'Войдите, чтобы сохранить оформление.'],
+  session_expired: ['Your session expired. Sign in again before retrying.', russian['Your session expired. Sign in again before retrying.']!],
+  operation_failed: ['The operation could not be completed.', russian['The operation could not be completed.']!],
+  unconfirmed_mutation: ['The result could not be confirmed. Check the record before retrying.',
+    russian['The result could not be confirmed. Check the record before retrying.']!],
+  unauthenticated: ['Sign in to continue.', 'Войдите, чтобы продолжить.'],
+}
+
+function interpolate(message: string, parameters?: Parameters) {
+  return parameters ? message.replace(/\{(\w+)\}/g, (_, name) => String(parameters[name] ?? `{${name}}`)) : message
+}
+
+export function translate(language: Language, message: string, parameters?: Parameters) {
+  return interpolate(language === 'ru' && Object.hasOwn(russian, message) ? russian[message]! : message, parameters)
+}
+
+export function localized(language: Language, fallback: string, choices?: Localized) {
+  return choices?.[language] || fallback
+}
+
+export function localizedError(language: Language, fallback = '', code?: string, parameters?: Parameters) {
+  const message = code && Object.hasOwn(errors, code) ? errors[code] : undefined
+  if (!message) return fallback
+  return interpolate(language === 'ru' ? message[1] : fallback || message[0], parameters)
+}
+
+export function recordCount(language: Language, count: number) {
+  if (language === 'en') return `${count} ${count === 1 ? 'record' : 'records'}`
+  const form = new Intl.PluralRules('ru').select(count)
+  return `${count} ${form === 'one' ? 'запись' : form === 'few' ? 'записи' : 'записей'}`
+}
+
+interface LocaleState {
+  language: Language
+  revision: string
+  saving: boolean
+  error: string
+}
+
+let state: LocaleState = { language: 'en', revision: '0', saving: false, error: '' }
+const subscribers = new Set<() => void>()
+
+function publish(patch: Partial<LocaleState>) {
+  state = { ...state, ...patch }
+  document.documentElement.lang = state.language
+  for (const subscriber of subscribers) subscriber()
+}
+
+function receive(language: unknown, revision: unknown) {
+  if (language !== 'en' && language !== 'ru') return
+  if (typeof revision !== 'string' || !/^\d+$/.test(revision)) return
+  if (BigInt(revision) < BigInt(state.revision)) return
+  if (language !== state.language || revision !== state.revision) publish({ language, revision })
+}
+
+export const currentLocale = {
+  getState: () => state,
+  subscribe(subscriber: () => void) {
+    subscribers.add(subscriber)
+    return () => { subscribers.delete(subscriber) }
+  },
+  receive(props: ShellProps) {
+    receive(props.locale, props.localeRevision ?? '0')
+  },
+  async save(url: string, locale: Language) {
+    if (state.saving || state.language === locale) return
+    publish({ saving: true, error: '' })
+    try {
+      const { response, data } = await requestJSON<{ locale: Language, localeRevision: string }>(url, 'POST', { locale })
+      if (!response.ok || !data.locale || !data.localeRevision) throw new Error('Invalid locale response')
+      receive(data.locale, data.localeRevision)
+    } catch {
+      publish({ error: 'Could not save the language.' })
+    } finally {
+      publish({ saving: false })
+    }
+  },
+}
