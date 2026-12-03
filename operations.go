@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/appearance"
 	"github.com/assurrussa/flint/internal/appearance/project"
@@ -14,7 +15,7 @@ import (
 )
 
 var (
-	// ErrPanelNotRegistered means this instance has not completed registration.
+	// ErrPanelNotRegistered means this panel is unavailable in the caller's Laravel application.
 	ErrPanelNotRegistered = errors.New("flint: panel is not registered")
 	// ErrOperationUnavailable means the module for this operation was not installed.
 	ErrOperationUnavailable = errors.New("flint: operation is unavailable")
@@ -23,20 +24,19 @@ var (
 )
 
 type panelOperations struct {
+	app        *config.Config
 	prefix     string
 	appearance *project.Service
 	resources  map[string]laravelmodel.Compiled
 }
 
-func authorizePrincipal(ctx context.Context, policy func(context.Context, Principal) error) error {
+func verifiedPrincipal(ctx context.Context) (Principal, error) {
 	principal, ok := PrincipalFrom(ctx)
 	if !ok || !principal.Valid() {
-		return ErrUnauthenticated
+		return Principal{}, ErrUnauthenticated
 	}
-	if policy == nil {
-		return resource.ErrForbidden
-	}
-	return policy(ctx, principal)
+
+	return principal, nil
 }
 
 func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOperations, error) {
@@ -44,8 +44,19 @@ func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOp
 	if operations == nil {
 		return nil, nil, ErrPanelNotRegistered
 	}
+	principal, err := verifiedPrincipal(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if p.config.AuthorizePrincipal == nil {
+		return nil, nil, resource.ErrForbidden
+	}
+	if operations.app != config.From(ctx) {
+		return nil, nil, ErrPanelNotRegistered
+	}
+
 	ctx = panelstore.WithPrefix(ctx, operations.prefix)
-	if err := authorizePrincipal(ctx, p.config.AuthorizePrincipal); err != nil {
+	if err := p.config.AuthorizePrincipal(ctx, principal); err != nil {
 		return nil, nil, err
 	}
 	return ctx, operations, nil

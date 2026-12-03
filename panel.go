@@ -69,13 +69,24 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	return res.WithHeader("Cache-Control", "private, no-store")
 }
 
-func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) *web.Response {
-	var err error
-	if h.config.AuthorizePrincipal != nil {
-		err = authorizePrincipal(r, h.config.AuthorizePrincipal)
-	} else if h.config.Authorize != nil {
-		err = h.config.Authorize(r)
+func (h *panelHandler) panelAdmission(r *web.Request) error {
+	if policy := h.config.AuthorizePrincipal; policy != nil {
+		ctx := r.Context()
+		principal, err := verifiedPrincipal(ctx)
+		if err != nil {
+			return err
+		}
+		return policy(ctx, principal)
 	}
+	if h.config.Authorize != nil {
+		return h.config.Authorize(r)
+	}
+
+	return nil
+}
+
+func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) *web.Response {
+	err := h.panelAdmission(r)
 	panelAuthorized := err == nil
 	if panelAuthorized {
 		route := h.registry.routesByName[r.Route().Name]

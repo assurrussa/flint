@@ -22,9 +22,11 @@ const (
 	fillGradient   = "gradient"
 )
 
-// Store reads authoritative appearance and conditionally replaces it.
+// Store reads project appearance and conditionally replaces it.
 type Store interface {
 	Read(ctx context.Context) (appearance.Project, error)
+	// ReadForSave returns the current state for comparing the expected revision.
+	ReadForSave(ctx context.Context) (appearance.Project, error)
 	CompareAndSwap(ctx context.Context, expectedRevision, nextRevision int64, next appearance.Project) (bool, error)
 }
 
@@ -48,7 +50,7 @@ func Default() appearance.Project {
 	}
 }
 
-// Read returns the current authoritative appearance.
+// Read returns the appearance visible to the caller's context.
 func (s Service) Read(ctx context.Context) (appearance.Project, error) {
 	return s.store.Read(ctx)
 }
@@ -88,7 +90,7 @@ func (s Service) save(ctx context.Context, input appearance.Project) (appearance
 	if err != nil {
 		return appearance.Outcome{}, err
 	}
-	current, err := s.Read(ctx)
+	current, err := s.store.ReadForSave(ctx)
 	if err != nil {
 		return appearance.Outcome{}, err
 	}
@@ -121,7 +123,7 @@ func (s Service) save(ctx context.Context, input appearance.Project) (appearance
 		return appearance.Outcome{Project: input, Changed: true}, nil
 	}
 
-	current, err = s.Read(ctx)
+	current, err = s.store.ReadForSave(ctx)
 	if err != nil {
 		return appearance.Outcome{}, err
 	}

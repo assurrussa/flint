@@ -49,11 +49,16 @@ func Options(env *config.Env) laravel.Options {
 		}
 	} else {
 		panel.LoginURL = "/login"
-		panel.AuthorizePrincipal = policies.PanelPrincipal
+		legacyPolicies := env.Bool("FLINT_TEST_LEGACY_POLICIES", false)
+		if legacyPolicies {
+			panel.Authorize = policies.Panel
+		} else {
+			panel.AuthorizePrincipal = policies.PanelPrincipal
+		}
 		if env.Bool("FLINT_DIAGNOSTICS", false) {
 			panel.DiagnoseError = diagnoseStarterError
 		}
-		modules = hostModules(env)
+		modules = hostModules(env, legacyPolicies)
 	}
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
@@ -88,15 +93,19 @@ func Options(env *config.Env) laravel.Options {
 	}
 }
 
-func hostModules(env *config.Env) []flint.Module {
+func hostModules(env *config.Env, legacyPolicies bool) []flint.Module {
 	registrations := []flint.Registration{categoryResource(
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false),
 	)}
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())
 	}
+	appearanceModule := flint.ProjectAppearanceWithPolicy(policies.AppearancePrincipal)
+	if legacyPolicies {
+		appearanceModule = flint.ProjectAppearance(policies.ProjectAppearance)
+	}
 	return []flint.Module{
-		flint.Dashboard(), flint.CRUD(registrations...), flint.ProjectAppearanceWithPolicy(policies.AppearancePrincipal),
+		flint.Dashboard(), flint.CRUD(registrations...), appearanceModule,
 		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
 			Identity: profileIdentity, LogoutURL: "/logout",
 		}),

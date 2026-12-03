@@ -106,6 +106,10 @@ func (s *projectStore) Read(context.Context) (appearance.Project, error) {
 	return s.current, nil
 }
 
+func (s *projectStore) ReadForSave(ctx context.Context) (appearance.Project, error) {
+	return s.Read(ctx)
+}
+
 func (s *projectStore) CompareAndSwap(_ context.Context, _, _ int64, next appearance.Project) (bool, error) {
 	s.writes++
 	if s.loseRace {
