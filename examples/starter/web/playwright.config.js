@@ -1,0 +1,48 @@
+import { randomBytes } from 'node:crypto';
+import { defineConfig } from '@playwright/test';
+
+const host = '127.0.0.1';
+const reactPort = Number(process.env.FLINT_REACT_PORT ?? 17701);
+const vuePort = Number(process.env.FLINT_VUE_PORT ?? 17702);
+const targets = [
+  { name: 'react', client: '', port: reactPort },
+  { name: 'vue', client: 'vue', port: vuePort },
+];
+
+if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+  targets.splice(0, targets.length, {
+    name: 'custom-vue',
+    client: 'vue',
+    port: Number(process.env.FLINT_CUSTOM_VUE_PORT ?? 17703),
+    directory: process.env.FLINT_TEST_CUSTOM_FIELDDIR,
+  });
+}
+
+export default defineConfig({
+  testDir: './tests',
+  fullyParallel: false,
+  timeout: 30_000,
+  workers: 1,
+  projects: targets.map(({name, port}) => ({
+    name,
+    use: {baseURL: `http://${host}:${port}`},
+  })),
+  webServer: targets.map(({port, client, directory}) => ({
+    command: './web/test-server.sh',
+    cwd: '..',
+    url: `http://${host}:${port}/login`,
+    timeout: 90_000,
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+    env: {
+      APP_ENV: 'local',
+      APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
+      APP_URL: `http://${host}:${port}`,
+      FLINT_TEST_PORT: String(port),
+      FLINT_CLIENT: client,
+      FLINT_CLIENT_DIR: directory ?? '',
+      FLINT_CUSTOM_FIELD: directory ? 'true' : 'false',
+      SESSION_DRIVER: 'database',
+      LOG_LEVEL: 'error',
+    },
+  })),
+});

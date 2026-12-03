@@ -1,0 +1,26 @@
+# Flint Laravel Go starter
+
+This application owns its login form, users, database, and React homepage. The installed Flint package serves the `Category` resource at `/admin/categories`. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same resource with Vue.
+
+## Run the example
+
+From the example directory, build the host homepage, initialize the database, and start Laravel.
+
+```sh
+npm --prefix web ci
+npm --prefix web run build
+export APP_KEY="base64:$(openssl rand -base64 32)"
+go run . migrate
+go run . db:seed
+go run . serve
+```
+
+Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. These credentials belong to the local seed. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
+
+## Run the checks
+
+Run `go test ./examples/starter` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
+
+From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
+
+Run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module, prepare a Vue SDK, add the consumer description field, and verify the result in Chromium. The check also verifies that the React client rejects the Vue-only field and that repeated preparation preserves the consumer's files.

@@ -76,12 +76,22 @@ linters:
   settings:
     depguard:
       rules:
-        main:
+        core:
+          files:
+            - "**/resource/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/resource
+        integration:
+          files:
+            - "!**/resource/**.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
             - $gostd
             - github.com/assurrussa/flint
+            - go.laravel.com
     errorlint:
       errorf: true
       asserts: true
@@ -198,17 +208,16 @@ linters:
       - common-false-positives
       - legacy
       - std-error-handling
+    rules:
+      - path: '_test\.go$'
+        linters:
+          - goconst
     paths:
-      - resources/node_modules
+      - ui/node_modules
       - third_party$
       - builtin$
-      - examples$
 issues:
   max-same-issues: 0
-  exclude-rules:
-    - path: '.*_test\.go'
-      linters:
-        - goconst
 formatters:
   enable:
     - gci
@@ -227,4 +236,3 @@ formatters:
     paths:
       - third_party$
       - builtin$
-      - examples$

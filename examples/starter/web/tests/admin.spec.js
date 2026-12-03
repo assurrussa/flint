@@ -1,0 +1,106 @@
+import { expect, test } from '@playwright/test';
+
+const hostHeading = 'Flint example host';
+const categoriesURL = '/admin/categories';
+
+async function signIn(page, email = 'admin@example.test') {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('local-flint-demo');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
+}
+
+function field(page, name) {
+  return page.getByLabel(name, { exact: true });
+}
+
+function row(page, name) {
+  return page.getByRole('row').filter({ hasText: name });
+}
+
+test('isolates the application and panel across browser history', async ({ page }) => {
+  const runtimeErrors = [];
+  page.on('pageerror', (error) => runtimeErrors.push(error.message));
+
+  await page.goto(categoriesURL);
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page);
+  await page.getByRole('link', { name: 'Open Flint admin' }).click();
+  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+  await expect(row(page, 'Office')).toBeVisible();
+  await field(page, 'Name').fill('Office');
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await expect(row(page, 'Office')).toBeVisible();
+  await expect(row(page, 'Restricted')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(row(page, 'Restricted')).toBeVisible();
+  await page.getByRole('link', { name: 'Back to application' }).click();
+  await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
+  await page.getByRole('link', { name: 'Open Flint admin' }).click();
+  await expect(row(page, 'Office')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
+  await page.goForward();
+  await expect(row(page, 'Restricted')).toBeVisible();
+  await page.getByRole('link', { name: 'Back to application' }).click();
+  await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
+  await page.getByRole('link', { name: 'Open Flint admin' }).click();
+  await expect(page.getByRole('link', { name: 'New record' })).toBeVisible();
+  expect(runtimeErrors).toEqual([]);
+});
+
+test('creates, edits, and deletes with validation and revision recovery', async ({ page, browser, baseURL }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  await page.getByRole('link', { name: 'New record' }).click();
+
+  await field(page, 'Description').fill('A description without a name');
+  const failedSave = page.waitForResponse(res =>
+    res.request().method() === 'POST' && new URL(res.url()).pathname === categoriesURL
+  );
+  await page.getByRole('button', { name: 'Save' }).click();
+  expect((await failedSave).status()).toBe(422);
+  await expect(field(page, 'Name').locator('..').getByText(/required/i)).toBeVisible();
+  await expect(field(page, 'Description')).toHaveValue('A description without a name');
+
+  await field(page, 'Name').fill('Browser example');
+  await field(page, 'Description').fill('Original description');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(row(page, 'Browser example')).toBeVisible();
+  await row(page, 'Browser example').getByRole('link', { name: 'Edit' }).click();
+
+  const secondSession = await browser.newContext({ baseURL });
+  try {
+    const second = await secondSession.newPage();
+    await signIn(second, 'editor@example.test');
+    await second.goto(page.url());
+    await field(page, 'Name').fill('Browser renamed');
+    await field(second, 'Description').fill('Concurrent description');
+    await second.getByRole('button', { name: 'Save' }).click();
+    await expect(row(second, 'Browser example')).toBeVisible();
+  } finally {
+    await secondSession.close();
+  }
+
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Record changed' })).toBeVisible();
+  await expect(field(page, 'Name')).toHaveValue('Browser renamed');
+  await page.getByRole('button', { name: 'Apply my changes' }).click();
+  await expect(row(page, 'Browser renamed')).toBeVisible();
+  await row(page, 'Browser renamed').getByRole('link', { name: 'Edit' }).click();
+  await expect(field(page, 'Description')).toHaveValue('Concurrent description');
+
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${categoriesURL}$`));
+  await expect(row(page, 'Browser renamed')).toHaveCount(0);
+});
+
+test('mounts a field from the consumer build', async ({ page }, info) => {
+  test.skip(info.project.name !== 'custom-vue', 'requires the optional consumer bundle');
+  await signIn(page);
+  await page.goto(categoriesURL);
+  await page.getByRole('link', { name: 'New record' }).click();
+  await expect(page.getByTestId('demo-description')).toBeVisible();
+});
