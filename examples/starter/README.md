@@ -42,6 +42,6 @@ Open `/admin/login` and use the account you just created. Flint stores it in its
 
 Run `go test ./examples/starter` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
 
-From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
+From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Set `FLINT_TEST_LEGACY_POLICIES=true` to exercise the original request-based panel and appearance callbacks in both clients. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
 
 Run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module and build both SDKs. In React and Vue the consumer replaces the sidebar, supplies its own description field, and overrides the project appearance control. The check verifies the custom components in Chromium and exercises startup errors for incompatible builds.

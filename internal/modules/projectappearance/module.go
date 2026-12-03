@@ -40,13 +40,13 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 			Title: "Project appearance", Titles: map[string]string{"ru": "Оформление проекта"}, Order: 10,
 		}},
 		Share: func(r *web.Request, state *panelweb.PanelState) error {
-			project, err := service.Read(r)
+			project, err := service.Read(r.Context())
 			if err != nil {
 				return err
 			}
 			view := &panelweb.StateData(state).Appearance
 			view.Project = project
-			view.CanEditProject = handler.webService(r).CanSave(r) == nil
+			view.CanEditProject = handler.webService(r).CanSave(r.Context()) == nil
 
 			return nil
 		},
@@ -81,7 +81,7 @@ func (h appearanceHandler) webService(r *web.Request) project.Service {
 }
 
 func (h appearanceHandler) save(r *web.Request) *web.Response {
-	execute, err := h.webService(r).PrepareSave(r)
+	execute, err := h.webService(r).PrepareSave(r.Context())
 	if err != nil {
 		if errors.Is(err, resource.ErrForbidden) {
 			return panelweb.CodedResponseError(

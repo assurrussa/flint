@@ -21,6 +21,13 @@ import (
 
 var errInventoryAudit = errors.New("inventory audit unavailable")
 
+const (
+	inventoryNeedsNormalization inventoryLabel = "normalize on save"
+	inventoryMoveOutsideScope   inventoryLabel = "move outside scope"
+	inventoryNormalized         inventoryLabel = "normalized"
+	inventoryHidden             inventoryLabel = "hidden"
+)
+
 type counterValue int64
 
 type inventoryLabel string
@@ -75,15 +82,10 @@ func TestUpdateUsesDecodedFieldValues(t *testing.T) {
 		},
 	}, laravelmodel.Options[inventoryCounter]{
 		Scope: func(_ context.Context, builder *model.Builder[inventoryCounter]) *model.Builder[inventoryCounter] {
-			return builder
+			return builder.WhereNe("label", inventoryHidden)
 		},
-		Authorize: func(context.Context, resource.Operation, *inventoryCounter) error { return nil },
-		AfterWrite: func(_ context.Context, _ resource.Operation, row inventoryCounter) error {
-			if row.Quantity == 13 {
-				return errInventoryAudit
-			}
-			return nil
-		},
+		Authorize:  func(context.Context, resource.Operation, *inventoryCounter) error { return nil },
+		AfterWrite: afterInventoryWrite,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +105,21 @@ func TestUpdateUsesDecodedFieldValues(t *testing.T) {
 	checkTypedUpdates(t, ctx, compiled)
 	checkTypedUpdateRollback(t, ctx, compiled)
 	checkCustomScalar(t, ctx, compiled)
+	checkAfterWriteProjection(t, ctx, compiled)
+}
+
+func afterInventoryWrite(ctx context.Context, _ resource.Operation, row inventoryCounter) error {
+	if row.Quantity == 13 {
+		return errInventoryAudit
+	}
+	switch row.Label {
+	case inventoryNeedsNormalization:
+		return model.Update(ctx, &row, db.Values{"label": inventoryNormalized, "revision": row.Revision + 1})
+	case inventoryMoveOutsideScope:
+		return model.Update(ctx, &row, db.Values{"label": inventoryHidden})
+	default:
+		return nil
+	}
 }
 
 func checkTypedUpdates(t *testing.T, ctx context.Context, compiled laravelmodel.Compiled) {
@@ -174,5 +191,27 @@ func checkCustomScalar(t *testing.T, ctx context.Context, compiled laravelmodel.
 	})
 	if err != nil || !result.Changed || result.Record.Values[key] != inventoryLabel("already decoded") {
 		t.Fatalf("predecoded model scalar yielded %+v, %v", result, err)
+	}
+}
+
+func checkAfterWriteProjection(t *testing.T, ctx context.Context, compiled laravelmodel.Compiled) {
+	t.Helper()
+	const id = "1"
+	result, err := compiled.UpdateRecord(ctx, id, resource.UpdateCommand{
+		Revision: "5", Values: map[string]any{"label": inventoryNeedsNormalization},
+	})
+	if err != nil || !result.Changed || result.Record.Revision != "7" || result.Record.Values["label"] != inventoryNormalized {
+		t.Fatalf("update returned the state before the hook: %+v, %v", result, err)
+	}
+
+	result, err = compiled.UpdateRecord(ctx, id, resource.UpdateCommand{
+		Revision: result.Record.Revision, Values: map[string]any{"label": inventoryMoveOutsideScope},
+	})
+	if !errors.Is(err, resource.ErrNotFound) || result.Changed {
+		t.Fatalf("record moved out of scope by the hook: %+v, %v", result, err)
+	}
+	record, err := compiled.Form(ctx, id, resource.Update)
+	if err != nil || record.Revision != "7" || record.Values["label"] != inventoryNormalized {
+		t.Fatalf("update that lost scope did not roll back: %+v, %v", record, err)
 	}
 }

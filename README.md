@@ -152,7 +152,7 @@ Light and dark themes can each set an accent, link color, and solid or gradient 
 
 ## Call panel operations from Go
 
-Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.AuthorizePrincipal` to check admission for both the browser and Go callers. Choose either `AuthorizePrincipal` or the legacy `Authorize` callback. Panels using the legacy callback serve browser requests. Direct Go calls require `AuthorizePrincipal`.
+Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.AuthorizePrincipal` to check admission for both the browser and Go callers. Choose either `AuthorizePrincipal` or the legacy `Authorize` callback. Panels using the legacy callback serve browser requests. Direct Go calls require `AuthorizePrincipal`. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
 
 For shared appearance edits, install `flint.ProjectAppearanceWithPolicy(policies.ChangeAppearance)`. With `flint.New`, set `Config.AuthorizeAppearancePrincipal` instead. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
 

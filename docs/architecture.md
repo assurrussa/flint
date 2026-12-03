@@ -24,7 +24,7 @@ The `p1` preference key encodes the namespace and subject as raw bytes. Each is 
 
 Project appearance uses a use case with a read and compare-and-swap storage contract. The use case validates input, normalizes the draft, checks the expected revision and decides whether to write. The Laravel adapter performs the database read and conditional update. On conflict the use case returns the latest state, so consumers can review it before resubmitting.
 
-`Panel.ReadRecordForUpdate` and `Panel.UpdateRecord` use the resource compiled during registration. The host defines record scope with its Laravel model query and checks the selected record with its operation policy. The update use case checks the expected revision, validates the supplied fields, compares them with the stored values and returns whether a change was committed. The Laravel adapter supplies a transaction for the scoped lock, write, re-read and `AfterWrite` hook. The HTTP adapter translates the existing JSON request into the same operation and maps its outcome to the existing web response.
+`Panel.ReadRecordForUpdate` and `Panel.UpdateRecord` use the resource compiled during registration. The host defines record scope with its Laravel model query and checks the selected record with its operation policy. The update use case checks the expected revision, validates the supplied fields, compares them with the stored values and returns whether it wrote a change. If the caller supplies a transaction, its outer commit still controls durability. The Laravel adapter supplies a transaction for the scoped lock, write, re-read and `AfterWrite` hook. The HTTP adapter translates the existing JSON request into the same operation and maps its outcome to the existing web response.
 
 ## Schema ownership
 

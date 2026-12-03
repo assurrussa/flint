@@ -54,9 +54,26 @@ type ProjectStore struct{}
 
 // Read retrieves the project appearance from the writer connection.
 func (ProjectStore) Read(ctx context.Context) (Project, error) {
-	row, err := db.Table(panelstore.Table(ctx, panelstore.ProjectAppearance)).On(db.Writer(ctx)).
+	return readProject(ctx, false)
+}
+
+// ReadForSave gets the revision used by the write precondition and conflict.
+func (ProjectStore) ReadForSave(ctx context.Context) (Project, error) {
+	return readProject(ctx, true)
+}
+
+func readProject(ctx context.Context, forSave bool) (Project, error) {
+	writer := db.Writer(ctx)
+	query := db.Table(panelstore.Table(ctx, panelstore.ProjectAppearance)).On(writer).
 		Select(paletteColumn, fillColumn, startColumn, endColumn, revisionColumn, overridesColumn).
-		WhereEq(idColumn, projectID).First[projectRow](ctx)
+		WhereEq(idColumn, projectID)
+	dialect := writer.Dialect()
+	// A locking read avoids using a historical REPEATABLE READ snapshot in
+	// the caller's transaction to decide whether a write is up to date.
+	if forSave && writer.InTransaction() && (dialect == db.MySQL || dialect == db.MariaDB) {
+		query = query.LockForUpdate()
+	}
+	row, err := query.First[projectRow](ctx)
 	if err != nil {
 		return Project{}, fmt.Errorf("read Flint project appearance: %w", err)
 	}

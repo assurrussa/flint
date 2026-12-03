@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
@@ -16,26 +17,22 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
+const appearanceOwner = "owner"
+
 func TestProjectAppearanceOperations(t *testing.T) {
 	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
 		t.Run(dialect, func(t *testing.T) {
 			const namespace = "starter-test"
-			const owner = "owner"
 			cfg := flint.Config{
 				ResolvePrincipal: headerPrincipal(namespace),
 				AuthorizePrincipal: func(_ context.Context, principal flint.Principal) error {
-					if principal.Namespace == namespace && (principal.Subject == owner || principal.Subject == "editor") {
+					if principal.Namespace == namespace && (principal.Subject == appearanceOwner || principal.Subject == "editor") {
 						return nil
 					}
 					return resource.ErrForbidden
 				},
 			}
-			panel := flint.NewWithModules(cfg, flint.ProjectAppearanceWithPolicy(func(_ context.Context, principal flint.Principal) error {
-				if principal.Subject == owner {
-					return nil
-				}
-				return resource.ErrForbidden
-			}))
+			panel := flint.NewWithModules(cfg, flint.ProjectAppearanceWithPolicy(appearanceOwnerPolicy))
 			options := databaseOptions(t, dialect)
 			if dialect == "sqlite" {
 				options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": "shared_"})
@@ -63,7 +60,7 @@ func TestProjectAppearanceOperations(t *testing.T) {
 			client.WithHeader("X-Test-Subject", "editor").PatchJSON(appearanceURL, map[string]any{"revision": 1}).
 				AssertStatus(http.StatusForbidden).AssertJSONPath("code", "appearance_forbidden")
 
-			ctx = flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: owner})
+			ctx = flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: appearanceOwner})
 			winner := raceProjectAppearance(t, ctx, panel, current)
 			t.Cleanup(func() {
 				current.Revision = winner.Revision
@@ -71,11 +68,61 @@ func TestProjectAppearanceOperations(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			client.WithHeader("X-Test-Subject", owner).Get(appearanceURL).AssertOK().
+			client.WithHeader("X-Test-Subject", appearanceOwner).Get(appearanceURL).AssertOK().
 				AssertProp("appearance.project.revision", winner.Revision).
 				AssertProp("appearance.project.start", winner.Start)
 		})
 	}
+}
+
+func TestProjectAppearanceConflictsWithMySQLTransactionSnapshot(t *testing.T) {
+	options := databaseOptions(t, "mysql")
+	allow := func(context.Context, flint.Principal) error { return nil }
+	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: allow}, flint.ProjectAppearanceWithPolicy(allow))
+	options.Packages[0] = panel
+	client := laraveltest.New(t, options)
+	client.Command("migrate --force").AssertSuccessful()
+	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "starter-test", Subject: "owner"})
+
+	var committed appearance.Project
+	err := db.Transaction(ctx, func(txCtx context.Context) error {
+		snapshot, err := panel.ReadProjectAppearance(txCtx)
+		if err != nil {
+			return err
+		}
+		winner := snapshot
+		winner.Palette = "graphite"
+		if winner.Palette == snapshot.Palette {
+			winner.Palette = "ocean"
+		}
+		outcome, err := panel.SaveProjectAppearance(ctx, winner)
+		if err != nil {
+			return err
+		}
+		committed = outcome.Project
+		t.Cleanup(func() {
+			snapshot.Revision = committed.Revision
+			if _, err := panel.SaveProjectAppearance(context.WithoutCancel(ctx), snapshot); err != nil {
+				t.Error(err)
+			}
+		})
+		_, err = panel.SaveProjectAppearance(txCtx, snapshot)
+		return err
+	})
+	conflict, ok := errors.AsType[*appearance.ConflictError](err)
+	if !ok || conflict.Current.Revision != committed.Revision || conflict.Current.Palette != committed.Palette {
+		t.Fatalf("save from stale transaction snapshot: got %v, want conflict with %+v", err, committed)
+	}
+}
+
+func appearanceOwnerPolicy(ctx context.Context, principal flint.Principal) error {
+	if _, isRequest := ctx.(*web.Request); isRequest {
+		return errors.New("shared appearance policy got an HTTP request")
+	}
+	if principal.Subject != appearanceOwner {
+		return resource.ErrForbidden
+	}
+	return nil
 }
 
 func headerPrincipal(namespace string) func(*web.Request) (flint.Principal, bool, error) {

@@ -147,6 +147,13 @@ func (s *store[T]) after(ctx context.Context, operation resource.Operation, row 
 	if err := s.notify(ctx, operation, scoped); err != nil {
 		return resource.Record{}, err
 	}
+	if operation == resource.Update && s.options.AfterWrite != nil {
+		// The hook can change the stored row or move it out of scope.
+		scoped, err = s.find(ctx, id, false)
+		if err != nil {
+			return resource.Record{}, err
+		}
+	}
 
 	return s.project(ctx, scoped)
 }

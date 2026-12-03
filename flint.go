@@ -12,7 +12,9 @@ import (
 	"sync/atomic"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -194,15 +196,21 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
 	registrar.Commands(&prepareCommand{client: p.config.Client})
 	handler.config.TablePrefix = prefix
+	handler.operations.prefix = prefix
+	register := func(router *routing.Router, cfg *config.Config) {
+		handler.register(router, cfg)
+		// Laravel also calls Register when collecting migrations. Publish only
+		// after the real application mounts the routes with its configuration.
+		handler.operations.app = cfg
+		p.operations.Store(handler.operations)
+	}
 	if p.config.IndependentAuth {
 		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
 		registrar.Commands(adminauth.CreateCommand(prefix))
-		registrar.Bare(handler.register)
+		registrar.Bare(register)
 	} else {
-		registrar.Web(handler.register)
+		registrar.Web(register)
 	}
-	handler.operations.prefix = prefix
-	p.operations.Store(handler.operations)
 
 	return nil
 }
