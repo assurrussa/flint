@@ -14,6 +14,20 @@ var ProjectMigration = db.Migration{Name: "2026_12_03_120000_create_flint_appear
 // ModeMigration is registered by the personal theme module.
 var ModeMigration = db.Migration{Name: "2026_12_03_120001_create_flint_user_appearance_table", Run: migrateUser}
 
+// ThemeOverridesMigration adds custom colors while preserving earlier project settings.
+var ThemeOverridesMigration = db.Migration{Name: "2026_12_03_120003_add_flint_theme_overrides", Run: migrateThemeOverrides}
+
+func migrateThemeOverrides(ctx context.Context) error {
+	exists, err := schema.HasColumn(ctx, projectTable, overridesColumn)
+	if err != nil || exists {
+		return err
+	}
+
+	return schema.Alter(ctx, projectTable, func(table *schema.Blueprint) {
+		table.Text(overridesColumn).Nullable()
+	})
+}
+
 func migrateProject(ctx context.Context) error {
 	// MySQL DDL can survive a failed migration. Reuse the created table when
 	// retrying, then insert the default row without changing existing settings.

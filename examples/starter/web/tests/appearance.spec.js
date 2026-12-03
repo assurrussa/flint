@@ -360,3 +360,56 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
   await appearanceNav(page).click();
   await expect(palette(page, 'Ocean')).toBeChecked();
 });
+
+test('previews and persists independent backgrounds, links and accents for both modes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await setHeaderMode(page, 'system');
+  const canvas = await html(page).evaluate(element => getComputedStyle(element).backgroundColor);
+  const modes = page.getByRole('group', { name: 'Colors for mode' });
+
+  await field(page, 'Accent color').fill('#FFFFFF');
+  await field(page, 'Link color').fill('#123456');
+  await field(page, 'Page background').selectOption('solid');
+  await field(page, 'Background color').fill('#DCEEFF');
+  await expect(preview(page, 'light').locator('.flint-preview-link').first()).toHaveCSS('color', 'rgb(18, 52, 86)');
+
+  await modes.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect(field(page, 'Link color')).toHaveValue('');
+  await field(page, 'Link color').fill('#8DECF3');
+  await field(page, 'Page background').selectOption('gradient');
+  await field(page, 'Background start color').fill('#123');
+  await expect(field(page, 'Background start color')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  await field(page, 'Background start color').fill('#162A43');
+  await field(page, 'Background end color').fill('#233752');
+  await expect(preview(page, 'dark').locator('.flint-preview-link').first()).toHaveCSS('color', 'rgb(141, 236, 243)');
+  await expect(html(page)).toHaveCSS('background-color', canvas);
+  await expect(html(page)).toHaveCSS('background-image', 'none');
+
+  const response = await saveProject(page);
+  expect(response.status()).toBe(200);
+  const { project } = await response.json();
+  expect(project.light).toMatchObject({ accent: '#FFFFFF', link: '#123456', background: { fill: 'solid', start: '#DCEEFF' } });
+  expect(project.dark).toMatchObject({ link: '#8DECF3', background: { fill: 'gradient', start: '#162A43', end: '#233752' } });
+  await page.goto('/admin/categories');
+  await expect(html(page)).toHaveCSS('background-color', 'rgb(220, 238, 255)');
+  const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
+  await expect(breadcrumbs.getByRole('link', { name: 'Home' })).toHaveCSS('color', 'rgb(18, 52, 86)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html(page)).toHaveCSS('background-image', /linear-gradient.*rgb\(22, 42, 67\)/);
+  await expect(breadcrumbs.getByRole('link', { name: 'Home' })).toHaveCSS('color', 'rgb(141, 236, 243)');
+  await page.reload();
+  await expect(html(page)).toHaveCSS('background-image', /linear-gradient.*rgb\(22, 42, 67\)/);
+
+  await appearanceNav(page).click();
+  await page.emulateMedia({ colorScheme: 'light' });
+  const active = page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Project appearance' });
+  await expect(active).not.toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(modes.getByRole('button', { name: 'Light', exact: true })).not.toHaveCSS('color', 'rgb(255, 255, 255)');
+  await page.getByRole('button', { name: 'Reset appearance', exact: true }).click();
+  expect((await saveProject(page)).status()).toBe(200);
+  await expect(html(page)).toHaveCSS('background-image', 'none');
+});

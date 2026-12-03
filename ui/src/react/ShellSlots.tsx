@@ -3,26 +3,41 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
 import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
-import { currentLocale, localized } from '../shared/locale.ts'
-import { handleDisclosure, initials } from '../shared/navigation.ts'
+import { currentLocale, localized, type Language } from '../shared/locale.ts'
+import { closeDisclosure, handleDisclosure, initials, navigationIcon } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
 export { Search } from './Search.tsx'
 
+const languageOptions = { en: 'English', ru: 'Русский' } as const
+
 export function LocaleControl({ localeUrl }: ShellProps) {
   const { language, saving, error, t } = useLocale()
+  const details = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (details.current) return handleDisclosure(details.current)
+  }, [localeUrl])
   if (!localeUrl) return null
   return (
     <div className="flint-header-control">
-      <label className="flint-locale">
-        <Icon name="language" />
-        <select aria-label={t('Language')} value={language} disabled={saving}
-                onChange={event => void currentLocale.save(localeUrl, event.target.value === 'ru' ? 'ru' : 'en')}>
-          <option value="en" lang="en">EN</option><option value="ru" lang="ru">RU</option>
-        </select>
-      </label>
+      <details ref={details} className="flint-locale" aria-busy={saving}>
+        <summary title={t('Language')}>
+          <Icon name="language" /><span className="flint-sr-only">{t('Language')} </span><span>{language.toUpperCase()}</span>
+        </summary>
+        <div className="flint-header-menu flint-locale-menu">
+          {(Object.keys(languageOptions) as Language[]).map(option => (
+            <button key={option} type="button" lang={option} disabled={saving} aria-pressed={language === option}
+                    onClick={() => {
+                      closeDisclosure(details.current)
+                      void currentLocale.save(localeUrl, option)
+                    }}>
+              {languageOptions[option]}{language === option && <Icon name="check" />}
+            </button>
+          ))}
+        </div>
+      </details>
       {error && <span className="flint-header-error" role="status">{t(error)}</span>}
     </div>
   )
@@ -65,10 +80,10 @@ export function Account({ profile }: ShellProps) {
         </span>
         <Icon name="down" />
       </summary>
-      <div className="flint-account-menu">
-        <Link href={profile.profileUrl} onClick={() => details.current?.removeAttribute('open')}><Icon name="profile" />{t('Profile')}</Link>
+      <div className="flint-header-menu flint-account-menu">
+        <Link href={profile.profileUrl} onClick={() => closeDisclosure(details.current)}><Icon name="profile" />{t('Profile')}</Link>
         {profile.settingsUrl && (
-          <Link href={profile.settingsUrl} onClick={() => details.current?.removeAttribute('open')}><Icon name="settings" />{t('Settings')}</Link>
+          <Link href={profile.settingsUrl} onClick={() => closeDisclosure(details.current)}><Icon name="settings" />{t('Settings')}</Link>
         )}
         {profile.logoutUrl && (
           <form action={profile.logoutUrl} method="post">
@@ -81,18 +96,24 @@ export function Account({ profile }: ShellProps) {
   )
 }
 
-export function Sidebar({ navigation = [], homeUrl = '/', active, activeUrl, onNavigate }: SlotProps) {
+export function Sidebar({ navigation = [], homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed }: SlotProps) {
   const { language, t } = useLocale()
   return (
     <nav className="flint-nav" aria-label={t('Administration')}>
-      {navigation.map(link => (
-        <Link key={link.id ?? link.url} href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
-              aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
-          <Icon name={link.url === '/admin' ? 'home' : link.url.startsWith('/admin/settings/') ? 'settings' : 'grid'} />
-          <span>{localized(language, link.title, link.titles)}</span>
-        </Link>
-      ))}
-      <a className="flint-home" href={homeUrl}>{t('Back to application')}</a>
+      {navigation.map(link => {
+        const text = localized(language, link.title, link.titles)
+        return (
+          <Link key={link.id ?? link.url} href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
+                title={sidebarCollapsed ? text : undefined}
+                aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
+            <Icon name={navigationIcon(link.url)} />
+            <span className="flint-nav-label">{text}</span>
+          </Link>
+        )
+      })}
+      <a className="flint-home" href={homeUrl} title={sidebarCollapsed ? t('Back to application') : undefined}>
+        <Icon name="back" /><span className="flint-nav-label">{t('Back to application')}</span>
+      </a>
     </nav>
   )
 }

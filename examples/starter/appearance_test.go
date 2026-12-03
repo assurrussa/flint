@@ -6,11 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/internal/appearance"
 )
 
 const (
@@ -55,9 +57,77 @@ func TestAppearanceDatabaseMatrix(t *testing.T) {
 			persisted := laraveltest.New(t, options)
 			persisted.Command("migrate --force").AssertSuccessful()
 			checkPersistedAppearance(t, persisted.ActingAs(&owner), persisted.ActingAs(&editor), project)
+			checkThemeOverrides(t, persisted.ActingAs(&owner), persisted.ActingAs(&editor))
 			persisted.ActingAs(&owner).Get(categoriesURL).AssertInertia("Flint/Resources/Index").AssertSee(category.Name)
 		})
 	}
+}
+
+func TestThemeOverridesUpgradesExistingProject(t *testing.T) {
+	options := databaseOptions(t, "sqlite")
+	legacy := options
+	legacy.Packages = nil
+	client := laraveltest.New(t, legacy)
+	ctx := client.Context()
+	migrator := db.Migrator{DB: db.From(ctx), Migrations: []db.Migration{appearance.ProjectMigration}}
+	if _, err := migrator.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("flint_appearance").WhereEq("id", 1).Update(ctx, db.Values{
+		"palette": "graphite", "fill": "solid", "start_color": "#61718A", "revision": 8,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	current := laraveltest.New(t, options)
+	current.Command("migrate --force").AssertSuccessful()
+	owner := &models.User{ID: 1, Admin: true, Email: seeders.DemoEmail}
+	current.ActingAs(owner).Get(appearanceURL).AssertOK().
+		AssertProp("appearance.project.palette", "graphite").AssertProp("appearance.project.fill", "solid").
+		AssertProp("appearance.project.start", "#61718A").AssertProp("appearance.project.revision", "8").
+		AssertPropMissing("appearance.project.light").AssertPropMissing("appearance.project.dark")
+}
+
+func checkThemeOverrides(t *testing.T, owner, editor *laraveltest.Client) {
+	t.Helper()
+
+	page := owner.Get(appearanceURL).AssertOK()
+	baseline := page.Prop[projectAppearance]("appearance.project")
+	theme := struct {
+		projectAppearance
+		Light *appearance.ModeTheme `json:"light"`
+		Dark  *appearance.ModeTheme `json:"dark"`
+	}{projectAppearance: baseline}
+	theme.Light = &appearance.ModeTheme{
+		Accent: "#345a8f", Link: "#264977", Background: &appearance.Background{Fill: "gradient", Start: "#ecefff", End: "#ffffff"},
+	}
+	theme.Dark = &appearance.ModeTheme{Background: &appearance.Background{Fill: "solid", Start: "#1c2535", End: "#213b51"}}
+	editor.PatchJSON(appearanceURL, theme).AssertStatus(http.StatusForbidden)
+	invalid := theme
+	invalid.Light = &appearance.ModeTheme{Link: "#12", Background: &appearance.Background{Fill: "gradient", Start: "#FFFFFF"}}
+	failed := owner.PatchJSON(appearanceURL, invalid).AssertStatus(http.StatusUnprocessableEntity).JSON[struct {
+		ErrorCodes map[string]string `json:"errorCodes"`
+	}]()
+	if failed.ErrorCodes["light.link"] != "invalid_color" || failed.ErrorCodes["light.background.end"] != "invalid_color" {
+		t.Fatalf("expected mode-specific color validation, got %v", failed.ErrorCodes)
+	}
+
+	saved := owner.PatchJSON(appearanceURL, theme).AssertOK().
+		AssertJSONPath("project.light.accent", "#345A8F").AssertJSONPath("project.light.background.end", "#FFFFFF").
+		AssertJSONPath("project.dark.background.start", "#1C2535").AssertJSONPath("project.dark.background.end", "")
+	owner.PatchJSON(appearanceURL, theme).AssertStatus(http.StatusConflict).
+		AssertJSONPath("project.light.link", "#264977").AssertJSONPath("project.dark.background.start", "#1C2535")
+	owner.PatchJSON(appearanceURL, baseline).AssertStatus(http.StatusConflict).AssertJSONPath("project.light.link", "#264977")
+	baseOnly := saved.JSON[appearanceResponse]().Project
+	baseOnly.Palette = "emerald"
+	owner.PatchJSON(appearanceURL, baseOnly).AssertOK().AssertJSONPath("project.light.link", "#264977")
+	page = owner.Get(appearanceURL).AssertOK().AssertProp("appearance.project.palette", "emerald").
+		AssertProp("appearance.project.dark.background.start", "#1C2535")
+	owner.PatchJSON(appearanceURL, map[string]any{
+		"palette": "ocean", "fill": "palette", "revision": page.Prop[string]("appearance.project.revision"),
+		"light": map[string]any{}, "dark": map[string]any{},
+	}).AssertOK()
+	owner.Get(appearanceURL).AssertOK().AssertPropMissing("appearance.project.light").AssertPropMissing("appearance.project.dark")
 }
 
 func seedPreexistingCategory(t *testing.T, client *laraveltest.Client, team int64) models.Category {

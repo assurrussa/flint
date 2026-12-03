@@ -5,7 +5,7 @@ import registry from 'virtual:flint-slots'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { ErrorProps, ShellProps, SlotProps } from '../shared/contracts.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
-import { closeNavigation, desktopQuery, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
+import { closeNavigation, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
@@ -48,47 +48,39 @@ export function Shell({ title, children, ...props }: Props) {
     }
   }, [hasSidebar])
 
-  function toggle() {
-    if (!window.matchMedia(desktopQuery).matches) {
-      dialog.current?.showModal()
-      dialog.current?.querySelector<HTMLButtonElement>('.flint-menu-close')?.focus()
-      setDrawerOpen(true)
-      return
-    }
+  function toggleSidebar() {
     setClosed(!closed)
     saveSidebar(!closed)
   }
 
-  const triggerLabel = t(closed ? 'Open navigation' : 'Close navigation')
+  function openDrawer() {
+    dialog.current?.showModal()
+    dialog.current?.querySelector<HTMLButtonElement>('.flint-menu-close')?.focus()
+    setDrawerOpen(true)
+  }
+
+  const sidebarState = hasSidebar ? closed ? 'compact' : 'open' : 'none'
   const footer = <Slot entries={configured.footer} props={props} />
-  const sidebar = <Slot entries={configured.sidebar} props={props} />
   return (
-    <div className="flint-layout" data-sidebar={hasSidebar && !closed ? 'open' : 'closed'}>
+    <div className="flint-layout" data-sidebar={sidebarState}>
       <Head title={title} />
       {hasSidebar && (
         <aside className="flint-sidebar" id="flint-sidebar">
-          <Brand />
-          {sidebar}
+          <Brand expanded={!closed} onToggle={toggleSidebar} />
+          <Slot entries={configured.sidebar} props={{ ...props, sidebarCollapsed: closed }} />
           <div className="flint-sidebar-footer">{footer}</div>
         </aside>
       )}
       <header className="flint-topbar">
         <div className="flint-topbar-inner">
           {hasSidebar && (
-            <>
-              <button className="flint-icon-button flint-sidebar-trigger" type="button"
-                      aria-labelledby="flint-sidebar-label" title={triggerLabel} aria-controls="flint-sidebar"
-                      aria-expanded={!closed} onClick={toggle}>
-                <Icon name="sidebar" /><span className="flint-sr-only" id="flint-sidebar-label">{triggerLabel}</span>
-              </button>
-              <button ref={trigger} className="flint-icon-button flint-menu-trigger" type="button"
-                      aria-haspopup="dialog" aria-controls="flint-navigation-dialog" aria-expanded={drawerOpen}
-                      aria-label={t('Open navigation')} title={t('Open navigation')} onClick={toggle}>
-                <Icon name="menu" />
-              </button>
-            </>
+            <button ref={trigger} className="flint-icon-button flint-menu-trigger" type="button"
+                    aria-haspopup="dialog" aria-controls="flint-navigation-dialog" aria-expanded={drawerOpen}
+                    aria-label={t('Open navigation')} title={t('Open navigation')} onClick={openDrawer}>
+              <Icon name="menu" />
+            </button>
           )}
-          <span className="flint-topbar-title">{title}</span>
+          {!hasSidebar && !configured.header?.length && <span className="flint-topbar-title">{title}</span>}
           <div className="flint-header-actions"><Slot entries={configured.header} props={props} /></div>
         </div>
       </header>
@@ -113,11 +105,21 @@ export function Shell({ title, children, ...props }: Props) {
   )
 }
 
-function Brand({ onClose }: { onClose?: () => void }) {
+function Brand({ expanded, onToggle, onClose }: { expanded?: boolean, onToggle?: () => void, onClose?: () => void }) {
   const { t } = useLocale()
+  const toggleLabel = t(expanded ? 'Close navigation' : 'Open navigation')
   return (
     <div className="flint-brand-row">
-      <Link className="flint-brand" href="/admin" onClick={onClose}><span className="flint-brand-mark" aria-hidden="true">F</span>Flint</Link>
+      <Link className="flint-brand" href="/admin"
+            onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) onClose?.() }}>
+        <span className="flint-brand-mark" aria-hidden="true">F</span><span>Flint</span>
+      </Link>
+      {onToggle && (
+        <button className="flint-icon-button flint-sidebar-trigger" type="button" aria-label={toggleLabel}
+                title={toggleLabel} aria-expanded={expanded} aria-controls="flint-sidebar" onClick={onToggle}>
+          <Icon name="sidebar" />
+        </button>
+      )}
       {onClose && (
         <button className="flint-icon-button flint-menu-close" type="button"
                 title={t('Close navigation')} aria-label={t('Close navigation')} onClick={onClose}>

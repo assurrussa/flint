@@ -1,4 +1,4 @@
-import { translate, type Language, type Parameters } from './locale.ts'
+import type { Parameters } from './locale.ts'
 import { requestJSON } from './request.ts'
 
 export const appearanceURL = '/admin/settings/appearance'
@@ -27,8 +27,22 @@ export function nextMode(mode: Mode): Mode {
   return mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system'
 }
 export type Fill = keyof typeof fills
+export const appearanceModes = ['light', 'dark'] as const
+export type PreviewMode = (typeof appearanceModes)[number]
 
-export interface ProjectAppearance {
+export interface Background {
+  fill: Fill
+  start: string
+  end: string
+}
+
+export interface ModeAppearance {
+  accent?: string
+  link?: string
+  background?: Background
+}
+
+export interface ProjectAppearance extends Partial<Record<PreviewMode, ModeAppearance>> {
   palette: Palette
   fill: Fill
   start: string
@@ -74,11 +88,14 @@ export function selectFill(project: ProjectAppearance, fill: Fill): ProjectAppea
   }
 }
 
-export function describeProject({ palette, fill, start, end }: ProjectAppearance, language: Language = 'en') {
-  const name = palettes[palette]
-  if (fill === 'palette') return translate(language, "{palette} with the palette's button fill", { palette: name })
-  if (fill === 'solid') return translate(language, '{palette} with solid {start} buttons', { palette: name, start })
-  return translate(language, '{palette} with gradient buttons from {start} to {end}', { palette: name, start, end })
+export function selectBackground(project: ProjectAppearance, mode: PreviewMode, fill: Fill): Background {
+  const current = project[mode]?.background
+  const [start, end] = mode === 'light' ? ['#F3F8FD', '#E2EAF4'] : ['#172535', '#243B54']
+  return {
+    fill,
+    start: fill === 'palette' ? '' : current?.start || start,
+    end: fill === 'gradient' ? current?.end || end : '',
+  }
 }
 
 function channels(hex: string) {
@@ -90,6 +107,24 @@ function luminance(rgb: number[]) {
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 }
 
+function solidForeground(color: string) {
+  return (luminance(channels(color)) + 0.05) / 0.05 >= 4.5 ? '#000' : '#fff'
+}
+
+function gradientWithWhiteText(start: string, end: string) {
+  // sRGB interpolation has a convex luminance curve. The brightest end
+  // bounds the contrast of white text along the entire gradient.
+  const endpoints = [channels(start), channels(end)]
+  let scrim = 0
+  while (endpoints.some(rgb => 1.05 / (luminance(rgb.map(channel => channel * (1 - scrim / 100))) + 0.05) < 4.5)) {
+    scrim++
+  }
+  const gradient = `linear-gradient(135deg in srgb, ${start}, ${end})`
+  if (scrim === 0) return gradient
+  const shade = `rgb(0 0 0 / ${scrim}%)`
+  return `linear-gradient(${shade}, ${shade}), ${gradient}`
+}
+
 export function primaryFillStyle(project: ProjectAppearance): Record<string, string> {
   const { fill, start, end } = project
   if (fill === 'palette' || !validHexColor(start)) return {}
@@ -97,24 +132,44 @@ export function primaryFillStyle(project: ProjectAppearance): Record<string, str
   if (fill === 'solid') {
     return {
       '--flint-custom-fill': `linear-gradient(${start}, ${start})`,
-      '--flint-custom-foreground': (luminance(channels(start)) + 0.05) / 0.05 >= 4.5 ? '#000' : '#fff',
+      '--flint-custom-foreground': solidForeground(start),
     }
   }
 
   if (!validHexColor(end)) return {}
 
-  // The sRGB gradient cannot be brighter than its brightest endpoint.
-  // Find a scrim that keeps white text at least 4.5:1 across both stops.
-  const endpoints = [channels(start), channels(end)]
-  let scrim = 0
-  while (endpoints.some(rgb => 1.05 / (luminance(rgb.map(channel => channel * (1 - scrim / 100))) + 0.05) < 4.5)) {
-    scrim++
-  }
-  const shade = `rgb(0 0 0 / ${scrim}%)`
   return {
-    '--flint-custom-fill': `linear-gradient(${shade}, ${shade}), linear-gradient(135deg in srgb, ${start}, ${end})`,
+    '--flint-custom-fill': gradientWithWhiteText(start, end),
     '--flint-custom-foreground': '#fff',
   }
+}
+
+export function appearanceStyle(project: ProjectAppearance): Record<string, string> {
+  const style = primaryFillStyle(project)
+  for (const mode of appearanceModes) {
+    const { accent, link, background } = project[mode] ?? {}
+    if (accent && validHexColor(accent)) {
+      style[`--flint-custom-accent-${mode}`] = accent
+      style[`--flint-custom-accent-ink-${mode}`] = solidForeground(accent)
+    }
+    if (link && validHexColor(link)) style[`--flint-custom-link-${mode}`] = link
+    if (!background || background.fill === 'palette' || !validHexColor(background.start)) continue
+    const { fill, start, end } = background
+    if (fill === 'gradient' && !validHexColor(end)) continue
+    style[`--flint-custom-canvas-${mode}`] = start
+    if (fill === 'solid') {
+      style[`--flint-custom-page-ink-${mode}`] = solidForeground(start)
+      continue
+    }
+    const endChannels = channels(end)
+    const minimum = channels(start).map((channel, index) => Math.min(channel, endChannels[index]!))
+    const blackText = (luminance(minimum) + 0.05) / 0.05 >= 4.5
+    style[`--flint-custom-image-${mode}`] = blackText
+      ? `linear-gradient(135deg in srgb, ${start}, ${end})`
+      : gradientWithWhiteText(start, end)
+    style[`--flint-custom-page-ink-${mode}`] = blackText ? '#000' : '#fff'
+  }
+  return style
 }
 
 interface AppearanceState extends Appearance {
@@ -128,6 +183,7 @@ let state: AppearanceState = { ...defaults, savingMode: false, modeError: '' }
 let received = false
 let confirmedMode = { mode: defaults.mode, modeRevision: defaults.modeRevision }
 const subscribers = new Set<() => void>()
+let themeTokens: Record<string, string> = {}
 
 function announce(patch: Partial<AppearanceState>) {
   state = { ...state, ...patch }
@@ -135,11 +191,12 @@ function announce(patch: Partial<AppearanceState>) {
     const html = document.documentElement
     html.dataset.palette = state.project.palette
     html.dataset.themeMode = state.mode
-    const fill = primaryFillStyle(state.project)
-    for (const token of ['--flint-custom-fill', '--flint-custom-foreground']) {
-      if (Object.hasOwn(fill, token)) html.style.setProperty(token, fill[token])
-      else html.style.removeProperty(token)
+    const next = appearanceStyle(state.project)
+    for (const token of Object.keys(themeTokens)) {
+      if (!Object.hasOwn(next, token)) html.style.removeProperty(token)
     }
+    for (const [token, value] of Object.entries(next)) html.style.setProperty(token, value)
+    themeTokens = next
   }
   for (const subscriber of subscribers) subscriber()
 }
@@ -190,15 +247,49 @@ export const currentAppearance = {
   },
 }
 
+type ModeColorField = `${PreviewMode}.${'accent' | 'link' | 'background.start' | 'background.end'}`
+type ColorField = 'start' | 'end' | ModeColorField
+type ProjectField = keyof ProjectAppearance | ColorField | `${PreviewMode}.background.fill`
+
+function invalidProjectColors(draft: ProjectAppearance): Partial<Record<ColorField, boolean>> {
+  const invalid: Partial<Record<ColorField, boolean>> = {
+    start: draft.fill !== 'palette' && !validHexColor(draft.start),
+    end: draft.fill === 'gradient' && !validHexColor(draft.end),
+  }
+  for (const mode of appearanceModes) {
+    const settings = draft[mode]
+    if (!settings) continue
+    const { accent, link, background } = settings
+    if (accent) invalid[`${mode}.accent`] = !validHexColor(accent)
+    if (link) invalid[`${mode}.link`] = !validHexColor(link)
+    if (background && background.fill !== 'palette') {
+      invalid[`${mode}.background.start`] = !validHexColor(background.start)
+      invalid[`${mode}.background.end`] = background.fill === 'gradient' && !validHexColor(background.end)
+    }
+  }
+  return invalid
+}
+
+function modeChanged(draft?: ModeAppearance, saved?: ModeAppearance) {
+  const { accent = '', link = '', background } = draft ?? {}
+  const reference = saved?.background
+  const fill = background?.fill ?? 'palette'
+  return accent.toUpperCase() !== (saved?.accent ?? '').toUpperCase()
+    || link.toUpperCase() !== (saved?.link ?? '').toUpperCase()
+    || fill !== (reference?.fill ?? 'palette')
+    || (fill !== 'palette' && (background?.start ?? '').toUpperCase() !== (reference?.start ?? '').toUpperCase())
+    || (fill === 'gradient' && (background?.end ?? '').toUpperCase() !== (reference?.end ?? '').toUpperCase())
+}
+
 type ProjectState = {
   draft: ProjectAppearance
   dirty: boolean
-  invalidColors: Partial<Record<'start' | 'end', boolean>>
+  invalidColors: Partial<Record<ColorField, boolean>>
   conflict?: ProjectAppearance
   busy: boolean
-  errors: Partial<Record<keyof ProjectAppearance, string>>
-  errorCodes: Partial<Record<keyof ProjectAppearance, string>>
-  errorParams: Partial<Record<keyof ProjectAppearance, Parameters>>
+  errors: Partial<Record<ProjectField, string>>
+  errorCodes: Partial<Record<ProjectField, string>>
+  errorParams: Partial<Record<ProjectField, Parameters>>
   code?: string
   message: string
   error: boolean
@@ -219,15 +310,12 @@ export function createProjectEditor(initial: ProjectAppearance) {
     const draft = { ...state.draft, ...patch }
     const dirty = draft.palette !== saved.palette || draft.fill !== saved.fill
       || draft.start.toUpperCase() !== saved.start.toUpperCase() || draft.end.toUpperCase() !== saved.end.toUpperCase()
-    const invalidColors = {
-      start: draft.fill !== 'palette' && !validHexColor(draft.start),
-      end: draft.fill === 'gradient' && !validHexColor(draft.end),
-    }
-    show({ draft, dirty, invalidColors, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '' })
+      || appearanceModes.some(mode => modeChanged(draft[mode], saved[mode]))
+    show({ draft, dirty, invalidColors: invalidProjectColors(draft), errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
   }
 
   async function submit(useFreshRevision = false) {
-    if (state.busy || state.invalidColors.start || state.invalidColors.end) return
+    if (state.busy || Object.values(state.invalidColors).some(Boolean)) return
     if (state.conflict ? !useFreshRevision : !state.dirty) return
     const revision = useFreshRevision ? state.conflict?.revision : state.draft.revision
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
@@ -239,7 +327,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
         errorParams: ProjectState['errorParams']
         code: string
         message: string
-      }>(appearanceURL, 'PATCH', { ...state.draft, revision })
+      }>(appearanceURL, 'PATCH', { ...state.draft, light: state.draft.light ?? {}, dark: state.draft.dark ?? {}, revision })
       if (response.ok && data.project) {
         currentAppearance.setProject(data.project)
         saved = data.project
@@ -266,6 +354,9 @@ export function createProjectEditor(initial: ProjectAppearance) {
 
   return {
     set,
+    setMode(mode: PreviewMode, patch: Partial<ModeAppearance>) {
+      set({ [mode]: { ...state.draft[mode], ...patch } })
+    },
     submit,
     receive(project: ProjectAppearance) {
       if (state.dirty || state.busy || state.conflict || BigInt(project.revision) <= BigInt(saved.revision)) return

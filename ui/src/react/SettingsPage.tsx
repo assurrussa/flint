@@ -6,6 +6,7 @@ import type { SettingComponentProps, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { settingsNavigation, settingsSectionTitle } from '../shared/settings.ts'
 import '../shared/settings.css'
+import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
 
@@ -19,7 +20,14 @@ export function SettingsPage(props: ShellProps) {
 
   return (
     <Shell {...props} title={title}>
-      <header className="flint-heading"><h1>{title}</h1></header>
+      <header className="flint-heading">
+        <h1>{title}</h1>
+        {props.profile && (
+          <Link className="flint-button flint-button-secondary flint-settings-back" href={props.profile.profileUrl}>
+            <Icon name="back" />{t('Back to profile')}
+          </Link>
+        )}
+      </header>
       <div className="flint-settings">
         <nav className="flint-settings-nav" aria-label={title}>
           {settingsNavigation(settingsItems).map(group => (

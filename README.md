@@ -109,6 +109,8 @@ Flint starts with the Ocean palette, a blue gradient on primary buttons, and a p
 
 At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono in light and dark mode and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
 
+Light and dark themes can each set an accent, link color, and solid or gradient page background. Each color can use the selected palette again. Preview both modes before applying, or reset the full draft to Ocean. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled. The migration retains the saved palette and button fill.
+
 ## Build a panel with custom components
 
 1. Select the client in your application configuration and run the package command `go run . flint:prepare-ui` from the application root. It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
@@ -121,6 +123,8 @@ If an existing custom bundle is unavailable, prepare the SDK before booting the 
 Custom bundles use client contract 3. To upgrade a contract 2 build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
 
 Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
+
+Custom sidebar components receive `sidebarCollapsed` in their slot props. Use it to present icon navigation on desktop and retain accessible labels for each destination.
 
 ## Build and check Flint
 

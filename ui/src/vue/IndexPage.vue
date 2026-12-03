@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import type { ListProps } from '../shared/contracts.ts'
 import { display, filterValues, pageURL, resourceFilters } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
+import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
 
@@ -25,7 +26,9 @@ function filter(event: Event) {
   <Shell v-bind="props" :title="title" :active="resource.url">
     <header class="flint-heading">
       <h1>{{ title }}</h1>
-      <Link v-if="resource.canCreate" class="flint-button" :href="resource.url + '/create'">{{ t('New record') }}</Link>
+      <Link v-if="resource.canCreate" class="flint-button" :href="resource.url + '/create'">
+        <Icon name="plus" />{{ t('New record') }}
+      </Link>
     </header>
     <section class="flint-panel" :aria-label="title">
       <form v-if="filterFields.length" :key="JSON.stringify(filters)" class="flint-filters" @submit.prevent="filter">

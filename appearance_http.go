@@ -3,6 +3,7 @@ package flint
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -32,7 +33,7 @@ type appearanceView struct {
 func ProjectAppearance(authorize func(*web.Request) error) Module {
 	return Module{
 		ID: appearanceID, Pages: []string{appearancePage},
-		Migrations: []db.Migration{appearance.ProjectMigration},
+		Migrations: []db.Migration{appearance.ProjectMigration, appearance.ThemeOverridesMigration},
 		Routes: []Route{
 			{Method: http.MethodGet, Path: appearancePath, Page: appearancePage, Destination: appearanceID, Handler: projectSettings},
 			{Method: http.MethodPatch, Path: appearancePath, Handler: appearanceHandler{authorize: authorize}.save},
@@ -167,9 +168,15 @@ func appearanceError(err error) *web.Response {
 func appearanceErrorCodes(fields map[string]string) map[string]string {
 	codes := make(map[string]string, len(fields))
 	for key := range fields {
-		switch key {
-		case "start", "end":
+		field := key[strings.LastIndexByte(key, '.')+1:]
+		switch field {
+		case "start", "end", "accent", "link":
 			codes[key] = "invalid_color"
+		case "fill":
+			codes[key] = "invalid_fill"
+			if key != field {
+				codes[key] = "invalid_background_fill"
+			}
 		default:
 			codes[key] = "invalid_" + key
 		}

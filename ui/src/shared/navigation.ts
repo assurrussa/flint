@@ -1,3 +1,5 @@
+import type { IconName } from './icons.ts'
+
 let restoreOnNextPage = false
 
 export function closeNavigation(dialog: HTMLDialogElement | null, nextPage = false) {
@@ -71,20 +73,37 @@ export function initials(name: string, email: string) {
   return (name.trim() || email).split(/\s+/).slice(0, 2).map(word => [...word][0]).join('').toUpperCase()
 }
 
+export function navigationIcon(url: string): IconName {
+  if (url === '/admin') return 'home'
+  if (url === '/admin/settings/profile') return 'profile'
+  return url.startsWith('/admin/settings/') ? 'settings' : 'grid'
+}
+
+export function closeDisclosure(details: HTMLDetailsElement | null) {
+  if (!details?.open) return
+  details.open = false
+  details.querySelector('summary')?.focus()
+}
+
 export function handleDisclosure(details: HTMLDetailsElement) {
   function outside(event: MouseEvent) {
     if (details.open && !event.composedPath().includes(details)) details.open = false
   }
+  function focusOut(event: FocusEvent) {
+    if (event.relatedTarget instanceof Node && !details.contains(event.relatedTarget)) details.open = false
+  }
   function escape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !details.open) return
     event.preventDefault()
-    details.open = false
-    details.querySelector('summary')?.focus()
+    event.stopPropagation()
+    closeDisclosure(details)
   }
-  window.addEventListener('click', outside)
+  window.addEventListener('pointerdown', outside)
+  details.addEventListener('focusout', focusOut)
   details.addEventListener('keydown', escape)
   return () => {
-    window.removeEventListener('click', outside)
+    window.removeEventListener('pointerdown', outside)
+    details.removeEventListener('focusout', focusOut)
     details.removeEventListener('keydown', escape)
   }
 }

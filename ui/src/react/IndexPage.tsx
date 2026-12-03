@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import type { Filter, ListProps } from '../shared/contracts.ts'
 import { display, filterValues, pageURL, resourceFilters } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
+import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
 
@@ -40,7 +41,9 @@ export function IndexPage(props: ListProps) {
     <Shell {...props} title={title} active={resource.url}>
       <header className="flint-heading">
         <h1>{title}</h1>
-        {resource.canCreate && <Link className="flint-button" href={resource.url + '/create'}>{t('New record')}</Link>}
+        {resource.canCreate && (
+          <Link className="flint-button" href={resource.url + '/create'}><Icon name="plus" />{t('New record')}</Link>
+        )}
       </header>
       <section className="flint-panel" aria-label={title}>
         {filterFields.length > 0 && (

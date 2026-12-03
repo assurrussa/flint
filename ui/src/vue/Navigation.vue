@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import type { SlotProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
+import { navigationIcon } from '../shared/navigation.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
@@ -13,10 +14,13 @@ const { locale, t } = useLocale()
 <template>
   <nav class="flint-nav" :aria-label="t('Administration')">
     <Link v-for="link in navigation" :key="link.id ?? link.url" :href="link.url"
+          :title="sidebarCollapsed ? localized(locale.language, link.title, link.titles) : undefined"
           :aria-current="link.active || link.url === (activeUrl ?? active) ? 'page' : undefined" @click="onNavigate?.($event)">
-      <Icon :name="link.url === '/admin' ? 'home' : link.url.startsWith('/admin/settings/') ? 'settings' : 'grid'" />
-      <span>{{ localized(locale.language, link.title, link.titles) }}</span>
+      <Icon :name="navigationIcon(link.url)" />
+      <span class="flint-nav-label">{{ localized(locale.language, link.title, link.titles) }}</span>
     </Link>
-    <a class="flint-home" :href="homeUrl ?? '/'">{{ t('Back to application') }}</a>
+    <a class="flint-home" :href="homeUrl ?? '/'" :title="sidebarCollapsed ? t('Back to application') : undefined">
+      <Icon name="back" /><span class="flint-nav-label">{{ t('Back to application') }}</span>
+    </a>
   </nav>
 </template>
