@@ -55,7 +55,7 @@ func Options(env *config.Env) laravel.Options {
 		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
 			Identity: profileIdentity, LogoutURL: "/logout",
 		}),
-		flint.Breadcrumbs(), flint.Version(),
+		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
 	}
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"

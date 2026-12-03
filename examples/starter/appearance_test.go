@@ -85,7 +85,7 @@ func exerciseProjectAppearance(t *testing.T, owner, editor *laraveltest.Client) 
 		AssertProp("appearance.mode", "system").
 		AssertProp("appearance.canEditProject", true)
 	defaults := page.Prop[projectAppearance]("appearance.project")
-	owner.Get(appearanceURL).AssertOK().AssertInertia("Flint/Settings/Appearance")
+	owner.Get(appearanceURL).AssertOK().AssertInertia("Flint/Settings/Index").AssertProp("settingsSection", "appearance")
 	editor.Get(appearanceURL).AssertOK().AssertProp("appearance.canEditProject", false)
 
 	draft := projectAppearance{

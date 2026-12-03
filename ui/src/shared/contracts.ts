@@ -60,6 +60,17 @@ export interface Profile {
   logoutUrl?: string
 }
 
+export type SettingsSection = 'interface' | 'appearance'
+
+export interface SettingItem {
+  id: string
+  group: SettingsSection | 'security'
+  title: string
+  titles?: Localized
+  component?: string
+  url?: string
+}
+
 export interface ShellProps {
   navigation?: NavigationLink[]
   searchItems?: NavigationLink[]
@@ -75,12 +86,18 @@ export interface ShellProps {
   flintVersion?: string
   slots?: Record<string, { id: string }[]>
   slotProps?: Record<string, Record<string, unknown>>
+  settingsItems?: SettingItem[]
+  settingsSection?: SettingsSection
 }
 
 export interface SlotProps extends ShellProps {
   data?: Record<string, unknown>
   active?: string
   onNavigate?: (event: MouseEvent) => void
+}
+
+export interface SettingComponentProps extends SlotProps {
+  setting: SettingItem
 }
 
 export interface RecordData {

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { field, hostHeading, signIn } from './support.js';
 
 const appearanceURL = '/admin/settings/appearance';
+const interfaceURL = '/admin/settings/interface';
 const dashboardURL = '/admin';
 
 async function setHeaderMode(page, expected) {
@@ -33,6 +34,19 @@ function appearanceNav(page) {
   return page.getByRole('link', { name: 'Appearance', exact: true });
 }
 
+function palette(page, name) {
+  return page.getByRole('radio', { name, exact: true });
+}
+
+function preview(page, mode) {
+  return page.locator(`.flint-previews [data-flint-preview][data-theme-mode="${mode}"]`);
+}
+
+async function openInterface(page) {
+  await page.getByRole('link', { name: 'Interface', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
+}
+
 async function saveProject(page) {
   const saved = page.waitForResponse(res =>
     res.request().method() === 'PATCH' && new URL(res.url()).pathname === appearanceURL
@@ -50,8 +64,9 @@ test('dashboard and settings honor system mode and isolate personal mode', async
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'system');
   await expect(html(page)).toHaveCSS('color-scheme', 'light dark');
   await appearanceNav(page).click();
-  await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
 
+  await openInterface(page);
   await field(page, 'Personal color mode').selectOption('light');
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
   await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
@@ -64,8 +79,11 @@ test('dashboard and settings honor system mode and isolate personal mode', async
     const editor = await editorSession.newPage();
     await signIn(editor, 'editor@example.test');
     await editor.goto(appearanceURL);
+    await expect(editor.getByRole('radio')).toHaveCount(0);
+    await expect(preview(editor, 'light')).toBeVisible();
+    await expect(preview(editor, 'dark')).toBeVisible();
+    await openInterface(editor);
     await expect(field(editor, 'Personal color mode')).toHaveValue('system');
-    await expect(field(editor, 'Project palette')).toHaveCount(0);
     await expect(editor.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
     await setHeaderMode(editor, 'dark');
     await expect(editor.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
@@ -116,7 +134,7 @@ test('accepts newer mode from another session without restoring a stale history 
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'dark');
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'dark');
   await setHeaderMode(page, 'system');
   await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
@@ -125,17 +143,18 @@ test('accepts newer mode from another session without restoring a stale history 
 test('keeps the project draft through a revision conflict and applies the shared gradient', async ({ page, context }) => {
   await signIn(page);
   await page.goto(appearanceURL);
-  await field(page, 'Project palette').selectOption('violet');
+  await palette(page, 'Violet').check();
   await field(page, 'Primary button fill').selectOption('gradient');
   await field(page, 'Start color').fill('#183560');
   await field(page, 'End color').fill('#682248');
   await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
-  await expect(page.locator('[data-flint-preview]')).toHaveAttribute('data-palette', 'violet');
+  await expect(preview(page, 'light')).toHaveAttribute('data-palette', 'violet');
+  await expect(preview(page, 'dark')).toHaveAttribute('data-palette', 'violet');
 
   const second = await context.newPage();
   try {
     await second.goto(appearanceURL);
-    await field(second, 'Project palette').selectOption('emerald');
+    await palette(second, 'Emerald').check();
     expect((await saveProject(second)).status()).toBe(200);
     await expect(html(second)).toHaveAttribute('data-palette', 'emerald');
   } finally {
@@ -143,10 +162,12 @@ test('keeps the project draft through a revision conflict and applies the shared
   }
 
   expect((await saveProject(page)).status()).toBe(409);
-  await expect(field(page, 'Project palette')).toHaveValue('violet');
+  await expect(palette(page, 'Violet')).toBeChecked();
   await expect(field(page, 'Start color')).toHaveValue('#183560');
   await expect(field(page, 'End color')).toHaveValue('#682248');
+  const retried = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === appearanceURL);
   await page.getByRole('button', { name: 'Apply draft to current revision' }).click();
+  expect((await retried).status()).toBe(200);
   await expect(html(page)).toHaveAttribute('data-palette', 'violet');
 
   await page.goto('/admin/categories');
@@ -155,12 +176,42 @@ test('keeps the project draft through a revision conflict and applies the shared
     toHaveCSS('background-image', /linear-gradient.*(?:rgb\(24, 53, 96\)|#183560)/);
 
   await appearanceNav(page).click();
-  await field(page, 'Project palette').selectOption('ocean');
-  await page.getByRole('button', { name: 'Use palette fill' }).click();
+  await palette(page, 'Ocean').check();
+  await field(page, 'Primary button fill').selectOption('palette');
   expect((await saveProject(page)).status()).toBe(200);
   await page.reload();
   await expect(field(page, 'Primary button fill')).toHaveValue('palette');
   await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+});
+
+test('accepting the current project clears a conflicting draft and its exit warning', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await palette(page, 'Violet').check();
+  const other = await context.newPage();
+  try {
+    await other.goto(appearanceURL);
+    await palette(other, 'Graphite').check();
+    expect((await saveProject(other)).status()).toBe(200);
+  } finally {
+    await other.close();
+  }
+
+  expect((await saveProject(page)).status()).toBe(409);
+  await page.getByRole('button', { name: 'Use current settings' }).click();
+  await expect(palette(page, 'Graphite')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  const dialogs = [];
+  page.on('dialog', dialog => {
+    dialogs.push(dialog.type());
+    return dialog.dismiss();
+  });
+  await page.getByRole('link', { name: 'Categories', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/categories$/);
+  expect(dialogs).toEqual([]);
+  await appearanceNav(page).click();
+  await palette(page, 'Ocean').check();
+  expect((await saveProject(page)).status()).toBe(200);
 });
 
 test('mobile navigation supports keyboard open, escape and follow', async ({ page }) => {
@@ -183,7 +234,7 @@ test('mobile navigation supports keyboard open, escape and follow', async ({ pag
     await expect(menu.getByRole('link', { name, exact: true })).toBeFocused();
   }
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
 });
 
 test('project appearance is independent across starter hosts', async ({ page, browser }, info) => {
@@ -191,7 +242,7 @@ test('project appearance is independent across starter hosts', async ({ page, br
   const otherBaseURL = `http://127.0.0.1:${process.env.FLINT_VUE_PORT ?? 17702}`;
   await signIn(page);
   await page.goto(appearanceURL);
-  await field(page, 'Project palette').selectOption('graphite');
+  await palette(page, 'Graphite').check();
   expect((await saveProject(page)).status()).toBe(200);
 
   const otherContext = await browser.newContext({ baseURL: otherBaseURL });
@@ -204,6 +255,108 @@ test('project appearance is independent across starter hosts', async ({ page, br
     await otherContext.close();
   }
 
-  await field(page, 'Project palette').selectOption('ocean');
+  await palette(page, 'Ocean').check();
   expect((await saveProject(page)).status()).toBe(200);
+});
+
+test('opens settings from the profile and applies a localized palette draft', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  await page.goto(dashboardURL);
+  await page.locator('summary[aria-label="Profile"]').click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
+  const settings = page.getByRole('navigation', { name: 'Settings' });
+  await settings.getByRole('link', { name: 'Project appearance' }).click();
+  await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
+  for (const name of ['Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono']) {
+    await expect(palette(page, name)).toHaveCount(1);
+  }
+  await palette(page, 'Ocean').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(palette(page, 'Graphite')).toBeChecked();
+  await field(page, 'Primary button fill').selectOption('solid');
+  await field(page, 'Start color').fill('#FDE047');
+  await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await field(page, 'Primary button fill').selectOption('gradient');
+  await field(page, 'Start color').fill('#0af');
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  await expect(field(page, 'Start color')).toHaveAttribute('aria-invalid', 'true');
+  await field(page, 'Start color').fill('#FDE047');
+  await field(page, 'End color').fill('#FFFFFF');
+  for (const mode of ['light', 'dark']) {
+    await expect(preview(page, mode)).toBeVisible();
+    await expect(preview(page, mode)).toHaveAttribute('data-palette', 'graphite');
+    await expect(preview(page, mode).locator('.flint-button')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  }
+  await expect(preview(page, 'dark')).not.toHaveCSS('background-color',
+    await preview(page, 'light').evaluate(element => getComputedStyle(element).backgroundColor));
+  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+
+  await page.locator('summary[aria-label="Profile"]').click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
+  await field(page, 'Interface language').selectOption('ru');
+  await expect(html(page)).toHaveAttribute('lang', 'ru');
+  await page.getByRole('link', { name: 'Оформление проекта', exact: true }).click();
+  await expect(palette(page, 'Graphite')).toBeChecked();
+  await expect(field(page, 'Начальный цвет')).toHaveValue('#FDE047');
+  const saved = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === appearanceURL);
+  await page.getByRole('button', { name: 'Применить', exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(html(page)).toHaveAttribute('data-palette', 'graphite');
+  await page.getByRole('link', { name: 'Интерфейс', exact: true }).click();
+  await field(page, 'Язык интерфейса').selectOption('en');
+  await expect(html(page)).toHaveAttribute('lang', 'en');
+  await page.getByRole('link', { name: 'Categories', exact: true }).click();
+  await expect(html(page)).toHaveAttribute('data-palette', 'graphite');
+  await expect(page.getByRole('link', { name: 'New record' })).toHaveCSS('background-image', /linear-gradient.*rgb\(253, 224, 71\)/);
+
+  await appearanceNav(page).click();
+  await palette(page, 'Ocean').check();
+  await field(page, 'Primary button fill').selectOption('palette');
+  expect((await saveProject(page)).status()).toBe(200);
+});
+
+test('isolates the mobile preview and clears an abandoned draft after browser Back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto(dashboardURL);
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await appearanceNav(page).click();
+  await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
+  const initialMode = await html(page).getAttribute('data-theme-mode');
+  await palette(page, 'Emerald').check();
+  const previewModes = page.getByRole('group', { name: 'Preview color mode' });
+  await expect(preview(page, 'light')).toBeVisible();
+  await expect(preview(page, 'dark')).toBeHidden();
+  await previewModes.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect(preview(page, 'dark')).toBeVisible();
+  await expect(preview(page, 'light')).toBeHidden();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', initialMode);
+  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(palette(page, 'Ocean')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+
+  await palette(page, 'Emerald').check();
+  await openInterface(page);
+  await page.goBack();
+  await expect(palette(page, 'Emerald')).toBeChecked();
+  const kept = page.waitForEvent('dialog').then(async dialog => {
+    expect(dialog.type()).toBe('beforeunload');
+    await dialog.dismiss();
+  });
+  await page.evaluate(() => window.history.back());
+  await kept;
+  await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
+  await expect(palette(page, 'Emerald')).toBeChecked();
+
+  const abandoned = page.waitForEvent('dialog').then(dialog => dialog.accept());
+  await page.evaluate(() => window.history.back());
+  await abandoned;
+  await expect(page).toHaveURL(new RegExp(dashboardURL + '$'));
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await appearanceNav(page).click();
+  await expect(palette(page, 'Ocean')).toBeChecked();
 });

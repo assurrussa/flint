@@ -59,6 +59,11 @@ const defaultStops: Record<Palette, [string, string]> = {
 }
 
 const hexColor = /^#[0-9a-f]{6}$/i
+export const invalidColorMessage = 'Enter a color in #RRGGBB format.'
+
+export function validHexColor(value: string) {
+  return value.length === 7 && hexColor.test(value)
+}
 
 export function selectFill(project: ProjectAppearance, fill: Fill): ProjectAppearance {
   const [start, end] = defaultStops[project.palette]
@@ -87,7 +92,7 @@ function luminance(rgb: number[]) {
 
 export function primaryFillStyle(project: ProjectAppearance): Record<string, string> {
   const { fill, start, end } = project
-  if (fill === 'palette' || !hexColor.test(start)) return {}
+  if (fill === 'palette' || !validHexColor(start)) return {}
 
   if (fill === 'solid') {
     return {
@@ -96,7 +101,7 @@ export function primaryFillStyle(project: ProjectAppearance): Record<string, str
     }
   }
 
-  if (!hexColor.test(end)) return {}
+  if (!validHexColor(end)) return {}
 
   // The sRGB gradient cannot be brighter than its brightest endpoint.
   // Find a scrim that keeps white text at least 4.5:1 across both stops.
@@ -187,6 +192,8 @@ export const currentAppearance = {
 
 type ProjectState = {
   draft: ProjectAppearance
+  dirty: boolean
+  invalidColors: Partial<Record<'start' | 'end', boolean>>
   conflict?: ProjectAppearance
   busy: boolean
   errors: Partial<Record<keyof ProjectAppearance, string>>
@@ -198,7 +205,8 @@ type ProjectState = {
 }
 
 export function createProjectEditor(initial: ProjectAppearance) {
-  let state: ProjectState = { draft: { ...initial }, busy: false, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false }
+  let saved = initial
+  let state: ProjectState = { draft: { ...initial }, dirty: false, invalidColors: {}, busy: false, errors: {}, errorCodes: {}, errorParams: {}, message: '', error: false }
   const listeners = new Set<() => void>()
 
   function show(patch: Partial<ProjectState>) {
@@ -207,11 +215,20 @@ export function createProjectEditor(initial: ProjectAppearance) {
   }
 
   function set(patch: Partial<ProjectAppearance>) {
-    show({ draft: { ...state.draft, ...patch }, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '' })
+    if (state.busy) return
+    const draft = { ...state.draft, ...patch }
+    const dirty = draft.palette !== saved.palette || draft.fill !== saved.fill
+      || draft.start.toUpperCase() !== saved.start.toUpperCase() || draft.end.toUpperCase() !== saved.end.toUpperCase()
+    const invalidColors = {
+      start: draft.fill !== 'palette' && !validHexColor(draft.start),
+      end: draft.fill === 'gradient' && !validHexColor(draft.end),
+    }
+    show({ draft, dirty, invalidColors, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '' })
   }
 
   async function submit(useFreshRevision = false) {
-    if (state.busy || (state.conflict && !useFreshRevision)) return
+    if (state.busy || state.invalidColors.start || state.invalidColors.end) return
+    if (state.conflict ? !useFreshRevision : !state.dirty) return
     const revision = useFreshRevision ? state.conflict?.revision : state.draft.revision
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
     try {
@@ -225,7 +242,8 @@ export function createProjectEditor(initial: ProjectAppearance) {
       }>(appearanceURL, 'PATCH', { ...state.draft, revision })
       if (response.ok && data.project) {
         currentAppearance.setProject(data.project)
-        show({ draft: data.project, conflict: undefined, message: 'Project appearance saved.' })
+        saved = data.project
+        show({ draft: { ...saved }, dirty: false, invalidColors: {}, conflict: undefined, message: 'Project appearance saved.' })
       } else if (response.status === 409 && data.project) {
         currentAppearance.setProject(data.project)
         show({ conflict: data.project, message: data.message ?? 'Project appearance changed.', code: data.code, error: true })
@@ -249,9 +267,16 @@ export function createProjectEditor(initial: ProjectAppearance) {
   return {
     set,
     submit,
+    receive(project: ProjectAppearance) {
+      if (state.dirty || state.busy || state.conflict || BigInt(project.revision) <= BigInt(saved.revision)) return
+      saved = project
+      show({ draft: { ...saved }, message: '', error: false })
+    },
     discard() {
-      const project = state.conflict ?? currentAppearance.getState().project
-      show({ draft: { ...project }, conflict: undefined, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
+      if (state.busy) return
+      const project = currentAppearance.getState().project
+      if (BigInt(project.revision) >= BigInt(saved.revision)) saved = project
+      show({ draft: { ...saved }, dirty: false, invalidColors: {}, conflict: undefined, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
     },
     getState: () => state,
     subscribe(listener: () => void) {
@@ -260,3 +285,5 @@ export function createProjectEditor(initial: ProjectAppearance) {
     },
   }
 }
+
+export type ProjectEditor = ReturnType<typeof createProjectEditor>

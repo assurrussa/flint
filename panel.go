@@ -96,6 +96,9 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 		for key, value := range state.ViewData {
 			inertia.ViewData(r, key, value)
 		}
+		if state.HasModule(settingsID) {
+			r = withSettings(r, state.settings)
+		}
 		response := next(r)
 		if response.Status == http.StatusForbidden || response.Status == http.StatusNotFound {
 			inertia.Share(r, "breadcrumbs", []NavigationItem{})
@@ -128,6 +131,7 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 }
 
 func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
+	state.settings = h.registry.visibleSettings(r)
 	h.registry.resolveNavigation(r, state)
 	for _, module := range h.registry.ordered {
 		if module.Share != nil {
@@ -140,7 +144,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	state.Props["activeUrl"] = state.ActiveURL
 	state.Props["slots"] = h.registry.slots
 	for id := range state.SlotProps {
-		if h.registry.slotOwners[id] == "" {
+		if h.registry.slotOwners[id] == "" && !hasSettingID(state.settings, id) {
 			delete(state.SlotProps, id)
 		}
 	}
@@ -153,7 +157,11 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 
 func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	byID := make(map[string]NavigationItem, len(reg.navigation))
+	showAppearance := !state.HasModule(settingsID) || hasSettingGroup(state.settings, SettingAppearance)
 	for _, destination := range reg.navigation {
+		if destination.ID == appearanceID && !showAppearance {
+			continue
+		}
 		if destination.allowed(r, reg.navRoutes[destination.Path]) {
 			byID[destination.ID] = destination.public()
 		}

@@ -27,6 +27,29 @@ test('fill reset keeps the selected palette and revision', () => {
   assert.deepEqual(selectFill(custom, 'palette'), { ...ocean, palette: 'emerald' })
 })
 
+test('invalid HEX stays in the draft, uses the palette preview and blocks saving', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch')
+  const editor = createProjectEditor(ocean)
+  editor.set(selectFill(ocean, 'solid'))
+  assert.equal(editor.getState().dirty, true)
+
+  for (const start of ['#12', '#0af', '#00000x', '#000000\n']) {
+    editor.set({ start })
+    assert.equal(editor.getState().draft.start, start)
+    assert.equal(editor.getState().invalidColors.start, true)
+    assert.deepEqual(primaryFillStyle(editor.getState().draft), {})
+    await editor.submit()
+  }
+
+  assert.equal(fetch.mock.callCount(), 0)
+  editor.set({ start: '#FDE047' })
+  assert.equal(editor.getState().invalidColors.start, false)
+  assert.equal(primaryFillStyle(editor.getState().draft)['--flint-custom-foreground'], '#000')
+  editor.discard()
+  assert.deepEqual(editor.getState().draft, ocean)
+  assert.equal(editor.getState().dirty, false)
+})
+
 function response(body: object, status = 200) {
   return Response.json(body, { status })
 }
@@ -64,10 +87,26 @@ test('history preserves saved settings and fresher server revisions still apply'
   })
   await editor.submit()
   assert.equal(editor.getState().draft.palette, 'violet')
+  assert.equal(editor.getState().dirty, true)
   assert.equal(editor.getState().conflict?.palette, 'emerald')
   assert.equal(currentAppearance.getState().project.palette, 'emerald')
   await editor.submit(true)
   assert.equal(JSON.parse(bodies[1]).revision, '2')
+  assert.equal(editor.getState().dirty, false)
   currentAppearance.receive(snapshot)
   assert.equal(currentAppearance.getState().project.palette, 'violet')
+})
+
+test('only a clean editor receives a newer revision before editing', () => {
+  const editor = createProjectEditor(ocean)
+  const project = { ...ocean, palette: 'graphite', revision: '10' } as const
+  editor.receive(project)
+  assert.deepEqual(editor.getState().draft, project)
+  editor.set({ palette: 'mono' })
+  editor.receive({ ...project, palette: 'violet', revision: '11' })
+  assert.equal(editor.getState().draft.revision, '10')
+  assert.equal(editor.getState().draft.palette, 'mono')
+  editor.discard()
+  assert.deepEqual(editor.getState().draft, project)
+  assert.equal(editor.getState().dirty, false)
 })

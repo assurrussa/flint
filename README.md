@@ -43,7 +43,7 @@ flint.NewWithModules(
     flint.Config{Authorize: policies.Panel},
     flint.Dashboard(), flint.CRUD(category), flint.ProjectAppearance(policies.ProjectAppearance),
     flint.Sidebar(), flint.Breadcrumbs(), flint.Version(),
-    flint.Search(), flint.Locale(), flint.PersonalTheme(),
+    flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Settings(),
     flint.Profile(flint.ProfileOptions{Identity: profileIdentity, LogoutURL: "/logout"}),
 )
 ```
@@ -51,6 +51,28 @@ flint.NewWithModules(
 Each module can supply routes, migrations, navigation and UI slots. Add a `flint.Module` from the host or another package in place of a built-in module to replace it. The core owns `GET /admin`. A module can set `RootPage` to supply its content. Slot rendering follows `Order`, then component ID. A module's `Share` callback can pass data to a custom component through `PanelState.SlotProps` using that component's ID. Navigation and search use the registered destinations that the signed-in user is authorized to view.
 
 Set `Resource.Titles` and `Field.Labels` to supply host translations for `en` or `ru`. The language and personal color mode modules each store preferences by account. The native logout form uses the host's local POST route and CSRF protection. After enabling a module with migrations, run `go run . migrate` in the host application.
+
+### Settings
+
+`flint.Settings()` adds `/admin/settings` and connects the **Settings** link in the profile menu. `flint.PersonalTheme()` and `flint.Locale()` contribute their controls to **Interface**. `flint.ProjectAppearance()` contributes **Project appearance** at `/admin/settings/appearance`, which also works as a standalone page. The settings entry opens **Interface** when available, then **Project appearance**, then the first available host link.
+
+A host module can contribute a local link to its own account security page.
+
+```go
+flint.Module{
+    ID: "app.account-security",
+    Settings: []flint.Setting{{
+        ID: "app.account-security",
+        Group: flint.SettingSecurity,
+        Title: "Security",
+        Titles: map[string]string{"ru": "Безопасность"},
+        URL: "/account/security",
+        Authorize: policies.AccountSecurity,
+    }},
+}
+```
+
+`Setting.Authorize` controls whether the link or control appears. The host also enforces access at its routes. Use `SettingInterface` or `SettingAppearance` with a `Component` registered in the SDK `slots` map to add a control. The React and Vue SDKs export `SettingComponentProps` with the shell props, `setting`, and optional `data` from `PanelState.SlotProps[setting.ID]`. To replace a built-in control, override its slot ID in `flintBuild`. The built-in IDs are `flint.settings.theme`, `flint.settings.locale`, and `flint.settings.appearance`.
 
 ## Declare CRUD filters
 
@@ -85,7 +107,7 @@ New filters skip empty and absent inputs and accept explicit `false` or `0`. Cle
 
 Flint starts with the Ocean palette, a blue gradient on primary buttons, and a personal mode that follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the signed-in Laravel account so it follows the administrator across browsers.
 
-At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono and choose the preset fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
+At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono in light and dark mode and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
 
 ## Build a panel with custom components
 

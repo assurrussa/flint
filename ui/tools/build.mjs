@@ -10,6 +10,7 @@ const pages = {
   'Flint/Resources/Form': 'FormPage',
   'Flint/Resources/Index': 'IndexPage',
   'Flint/Settings/Appearance': 'AppearancePage',
+  'Flint/Settings/Index': 'SettingsPage',
   'Flint/Settings/Profile': 'ProfilePage',
 }
 
@@ -21,6 +22,9 @@ const slots = {
   'flint.sidebar': 'Sidebar',
   'flint.breadcrumbs': 'Breadcrumbs',
   'flint.version': 'Version',
+  'flint.settings.appearance': 'AppearanceSetting',
+  'flint.settings.locale': 'LocaleSetting',
+  'flint.settings.theme': 'ThemeSetting',
 }
 
 function builtins(client, kind, names) {

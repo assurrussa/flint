@@ -96,7 +96,7 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await expect(row(page, 'Browser renamed')).toHaveCount(0);
 });
 
-test('external SDK replaces the sidebar and mounts a custom field', async ({ page }, info) => {
+test('external SDK renders custom sidebar, field, and appearance setting', async ({ page }, info) => {
   test.skip(!info.project.name.startsWith('custom-'), 'requires a consumer bundle');
   await signIn(page);
   await page.goto(categoriesURL);
@@ -107,4 +107,12 @@ test('external SDK replaces the sidebar and mounts a custom field', async ({ pag
   await expect(customField).toBeVisible();
   await customField.fill('Consumer description');
   await expect(customField).toHaveValue('Consumer description');
+
+  await page.locator('.flint-account summary').click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/settings\/interface$/);
+  const settings = page.getByRole('navigation', { name: 'Settings' });
+  await settings.getByRole('link', { name: 'Project appearance' }).click();
+  await expect(page.getByTestId('consumer-appearance')).toHaveText('Custom control for Project appearance');
+  await expect(page.getByRole('group', { name: 'Project palette' })).toHaveCount(0);
 });

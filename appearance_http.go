@@ -13,10 +13,12 @@ import (
 )
 
 const (
-	appearancePath = "/settings/appearance"
-	modePath       = appearancePath + "/mode"
-	appearanceID   = "flint.appearance"
-	appearancePage = "Flint/Settings/Appearance"
+	appearancePath       = "/settings/appearance"
+	modePath             = appearancePath + "/mode"
+	appearanceID         = "flint.appearance"
+	appearancePage       = "Flint/Settings/Appearance"
+	personalThemeID      = "flint.theme"
+	personalThemeSetting = "flint.settings.theme"
 )
 
 type appearanceView struct {
@@ -32,12 +34,16 @@ func ProjectAppearance(authorize func(*web.Request) error) Module {
 		ID: appearanceID, Pages: []string{appearancePage},
 		Migrations: []db.Migration{appearance.ProjectMigration},
 		Routes: []Route{
-			{Method: http.MethodGet, Path: appearancePath, Page: appearancePage, Destination: appearanceID},
+			{Method: http.MethodGet, Path: appearancePath, Page: appearancePage, Destination: appearanceID, Handler: projectSettings},
 			{Method: http.MethodPatch, Path: appearancePath, Handler: appearanceHandler{authorize: authorize}.save},
 		},
 		Navigation: []Navigation{{
 			ID: appearanceID, Title: "Appearance", Titles: map[string]string{"ru": "Оформление"},
 			Path: appearancePath, Parent: HomeDestination, Order: 1000,
+		}},
+		Settings: []Setting{{
+			ID: appearanceID, Group: SettingAppearance, Component: "flint.settings.appearance",
+			Title: "Project appearance", Titles: map[string]string{"ru": "Оформление проекта"}, Order: 10,
 		}},
 		Share: func(r *web.Request, state *PanelState) error {
 			project, err := appearance.ReadProject(r)
@@ -55,9 +61,13 @@ func ProjectAppearance(authorize func(*web.Request) error) Module {
 // PersonalTheme installs the independently persisted personal color mode.
 func PersonalTheme() Module {
 	return Module{
-		ID: "flint.theme", Migrations: []db.Migration{appearance.ModeMigration},
+		ID: personalThemeID, Migrations: []db.Migration{appearance.ModeMigration},
 		Routes: []Route{{Method: http.MethodPost, Path: modePath, Handler: saveMode}},
-		Slots:  []Slot{{ID: "flint.theme", Position: SlotHeader, Order: 30}},
+		Slots:  []Slot{{ID: personalThemeID, Position: SlotHeader, Order: 30}},
+		Settings: []Setting{{
+			ID: personalThemeSetting, Group: SettingInterface, Component: personalThemeSetting,
+			Title: "Personal color mode", Titles: map[string]string{"ru": "Цветовая тема"}, Order: 10,
+		}},
 		Share: func(r *web.Request, state *PanelState) error {
 			preference, err := appearance.ReadMode(r, auth.ID(r))
 			if err != nil {

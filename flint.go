@@ -197,6 +197,10 @@ func cloneModule(module Module) Module {
 		module.Navigation[i].Titles = maps.Clone(navigation.Titles)
 	}
 	module.Slots = slices.Clone(module.Slots)
+	module.Settings = slices.Clone(module.Settings)
+	for i, setting := range module.Settings {
+		module.Settings[i].Titles = maps.Clone(setting.Titles)
+	}
 	module.Migrations = slices.Clone(module.Migrations)
 
 	return module
