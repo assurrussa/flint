@@ -37,7 +37,7 @@ function update(event: Event) {
 </script>
 
 <template>
-  <div class="flint-field">
+  <div class="flint-field" :data-field-invalid="error ? '' : undefined">
     <label :for="id">{{ localized(locale.language, field.label, field.labels) }}</label>
     <component v-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="modelValue ?? null"

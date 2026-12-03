@@ -63,6 +63,23 @@ test('confirmed creation cannot be repeated while navigation is pending', async 
   assert.equal(requests.length, 1)
 })
 
+test('a factually successful write does not redirect an abandoned form', async t => {
+  mockRequest(t, [{ status: 200, body: { location: resource.url } }])
+  const location = { href: resource.url + '/create' }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+
+  const visits: string[] = []
+  const editor = createEditor({ resource, mode: 'create', submitUrl: resource.url }, url => visits.push(url))
+  const unsubscribe = editor.subscribe(() => {})
+  const pending = editor.submit('save')
+  unsubscribe()
+  location.href = '/admin/settings'
+  await pending
+
+  assert.deepEqual(visits, [])
+})
+
 test('a server error with unknown write outcome keeps the draft and prevents repeat creation', async t => {
   const requests = mockRequest(t, [{ status: 500, body: { message: 'Server error' } }])
   const editor = createEditor({ resource, mode: 'create', submitUrl: resource.url }, () => {})

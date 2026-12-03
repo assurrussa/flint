@@ -4,23 +4,29 @@ import type { DefineComponent } from 'vue'
 import registry from 'virtual:flint-pages'
 
 import '../shared/style.css'
+import '../shared/feedback.css'
 import type { ShellProps } from '../shared/contracts.ts'
-import { currentLocale } from '../shared/locale.ts'
+import { installFeedback, type FlintMountOptions } from '../shared/feedback.ts'
+import { currentLocale, translate } from '../shared/locale.ts'
 import { installSettingsNavigation } from '../shared/settingsDraft.ts'
 
 export type { Field, FieldValue, SettingComponentProps, SettingItem, SettingsSection, VueFieldProps, ShellProps, SlotProps } from '../shared/contracts.ts'
+export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
+export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '../shared/feedback.ts'
 export { default as Shell } from './Shell.vue'
 
 const pages = registry as Record<string, DefineComponent>
 
-export function mountFlint() {
+export function mountFlint(options: FlintMountOptions = {}) {
   return createInertiaApp({
+    progress: false,
     resolve(name) {
       if (!Object.hasOwn(pages, name)) throw new Error(`Unknown Flint page: ${name}`)
       return pages[name]!
     },
     setup({ el, App, props, plugin }) {
       currentLocale.receive(props.initialPage.props as ShellProps)
+      installFeedback(router, message => translate(currentLocale.getState().language, message), options.feedback)
       installSettingsNavigation(router)
       createApp({ render: () => h(App, props) }).use(plugin).mount(el)
     },

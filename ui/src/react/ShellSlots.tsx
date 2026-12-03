@@ -86,7 +86,7 @@ export function Account({ profile }: ShellProps) {
           <Link href={profile.settingsUrl} onClick={() => closeDisclosure(details.current)}><Icon name="settings" />{t('Settings')}</Link>
         )}
         {profile.logoutUrl && (
-          <form action={profile.logoutUrl} method="post">
+          <form action={profile.logoutUrl} method="post" data-flint-exit>
             <input name="_token" type="hidden" value={csrfToken()} />
             <button type="submit"><Icon name="logout" />{t('Sign out')}</button>
           </form>
@@ -111,7 +111,7 @@ export function Sidebar({ navigation = [], homeUrl = '/', active, activeUrl, onN
           </Link>
         )
       })}
-      <a className="flint-home" href={homeUrl} title={sidebarCollapsed ? t('Back to application') : undefined}>
+      <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
         <Icon name="back" /><span className="flint-nav-label">{t('Back to application')}</span>
       </a>
     </nav>

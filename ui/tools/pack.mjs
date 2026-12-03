@@ -29,7 +29,9 @@ try {
     const entry = `./${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const fieldProps = client === 'react' ? 'ReactFieldProps' : 'VueFieldProps'
     const types = "export type { Field, FieldValue, SettingsSection, SettingItem, SettingComponentProps, ShellProps, SlotProps, " + fieldProps + " } from './shared/contracts.ts'\n"
-    await writeFile(join(stage, 'index.d.ts'), types + `export { Shell, mountFlint } from '${entry}'\n`)
+    await writeFile(join(stage, 'index.d.ts'), types +
+      `export { Shell, beginProgress, confirmAction, mountFlint, notify } from '${entry}'\n` +
+      `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
 
     const packageJSON = {
       name: '@assurrussa/flint-' + client,

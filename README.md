@@ -126,6 +126,16 @@ Custom bundles use client contract 3. To upgrade a contract 2 build, run the pre
 
 Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
 
+### Action feedback
+
+Both SDKs export `confirmAction({ title, confirmLabel, danger })` and `notify({ type, message })`. Await confirmation before performing a destructive action. Send success when the action is confirmed and use `info` for a completed read such as an explicit refresh. Notification types are `success`, `info`, `warning`, and `error`.
+
+The built-in confirmation and notification providers are enabled by default. Custom apps can replace either one with `mountFlint({ feedback: { confirm, notify } })`. A custom confirmation provider receives an `AbortSignal` so it can close its dialog on navigation. Set either provider to `false` to disable it. Disabled confirmation declines the action, and validation remains visible in the form when cards are disabled.
+
+### Server error diagnostics
+
+Server failures include a request ID that matches the server log. To enable technical details, set `Config.DiagnoseError` to a function that checks a dedicated permission on the current `*web.Request` and returns a `flint.Diagnostic{Code, Reason}` from a display-safe mapping of `flint.Failure.Err`. An empty diagnostic or a policy error keeps details from the response. Configuration is optional and works in production with application debug disabled. Error pages use session flash to keep details out of browser history. Without session middleware, pages show the request ID and JSON responses still use the policy. Keep SQL, credentials, submitted values, error chains, and stack traces out of the diagnostic description.
+
 Custom sidebar components receive `sidebarCollapsed` in their slot props. Use it to present icon navigation on desktop and retain accessible labels for each destination.
 
 ## Build and check Flint

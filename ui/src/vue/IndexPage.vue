@@ -3,7 +3,7 @@ import { Link, router } from '@inertiajs/vue3'
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, resourceFilters } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
@@ -19,6 +19,7 @@ const filterCount = computed(() => Object.keys(props.filters ?? {}).length)
 const filtersOpen = ref(filterCount.value > 0)
 const actions = createListActions(router)
 const state = shallowRef(actions.getState())
+const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const viewed = shallowRef<ListRecord | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -34,9 +35,6 @@ function view(row: ListRecord) {
   dialog.value?.showModal()
 }
 
-function remove(row: ListRecord) {
-  if (window.confirm(t('Delete this record?'))) void actions.remove(props, row)
-}
 </script>
 
 <template>
@@ -75,7 +73,28 @@ function remove(row: ListRecord) {
         <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Filter') }}</button>
         <Link v-if="filterCount" :href="resource.url">{{ t('Clear filters') }}</Link>
       </form>
-      <p v-if="state.message" class="flint-list-message" :data-error="state.error || undefined" role="status">{{ t(state.message) }}</p>
+      <p v-if="state.message" class="flint-list-message" :data-error="state.error || undefined">{{ t(state.message) }}</p>
+      <section v-if="state.conflict && changes.length" class="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
+        <h2 id="flint-list-conflict-title">{{ t('Record changed') }}</h2>
+        <div class="flint-table-wrap">
+          <table class="flint-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ t('Field') }}</th>
+                <th scope="col">{{ t('Previous value') }}</th>
+                <th scope="col">{{ t('Current value') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="field in changes" :key="field.key">
+                <th scope="row">{{ localized(locale.language, field.label, field.labels) }}</th>
+                <td>{{ display(state.conflict.before.values[field.key], locale.language) }}</td>
+                <td>{{ display(state.conflict.current.values[field.key], locale.language) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
       <div class="flint-table-wrap" :aria-busy="state.busy">
         <table v-if="rows?.length" class="flint-table flint-list-table">
           <thead>
@@ -101,7 +120,7 @@ function remove(row: ListRecord) {
                   </Link>
                   <button v-if="row.deleteUrl" class="flint-list-action flint-list-action-danger" type="button"
                           :aria-label="t('Delete')" :title="t('Delete')" :disabled="state.busy || state.needsRefresh"
-                          @click="remove(row)"><Icon name="trash" /></button>
+                          @click="actions.confirmRemove(props, row, $event.currentTarget as HTMLElement)"><Icon name="trash" /></button>
                 </div>
               </td>
             </tr>

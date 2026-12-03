@@ -19,7 +19,7 @@ const { locale, t } = useLocale()
       <Icon :name="navigationIcon(link.url)" />
       <span class="flint-nav-label">{{ localized(locale.language, link.title, link.titles) }}</span>
     </Link>
-    <a class="flint-home" :href="homeUrl ?? '/'" :title="sidebarCollapsed ? t('Back to application') : undefined">
+    <a class="flint-home" :href="homeUrl ?? '/'" :title="sidebarCollapsed ? t('Back to application') : undefined" data-flint-exit>
       <Icon name="back" /><span class="flint-nav-label">{{ t('Back to application') }}</span>
     </a>
   </nav>

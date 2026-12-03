@@ -28,17 +28,17 @@ function mockBrowser(t: TestContext, status: number, body: object) {
   return requests
 }
 
-function mockRouter(total: number) {
+function mockRouter(total: number, fail = false) {
   const visits: unknown[] = []
   const router = {
     reload(options: { onSuccess: (page: object) => void, onFinish: () => void }) {
       visits.push('reload')
-      options.onSuccess({ props: { page: 3, pageSize: 20, total } })
+      if (!fail) options.onSuccess({ props: { page: 3, pageSize: 20, total } })
       options.onFinish()
     },
-    get(url: string, _: object, options: { replace: boolean, onSuccess: () => void, onFinish: () => void }) {
+    get(url: string, _: object, options: { replace: boolean, onSuccess: (page: object) => void, onFinish: () => void }) {
       visits.push({ url, replace: options.replace })
-      options.onSuccess()
+      options.onSuccess({ props: { page: 2 } })
       options.onFinish()
     },
   } as unknown as Parameters<typeof createListActions>[0]
@@ -56,7 +56,23 @@ test('deleting the last row of a page keeps filters on the new last page', async
 
   assert.deepEqual(requests, [{ revision: '3' }])
   assert.deepEqual(visits, ['reload', { url: '/admin/categories?page=2&filter.name=Office+supplies', replace: true }])
-  assert.equal(actions.getState().message, 'Record deleted.')
+  assert.equal(actions.getState().needsRefresh, false)
+  assert.equal(actions.getState().error, false)
+})
+
+test('a confirmed delete remains successful when refreshing the table fails', async t => {
+  const requests = mockBrowser(t, 200, { location: props.resource.url })
+  const { router, visits } = mockRouter(40, true)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+
+  await actions.remove(props, row)
+
+  assert.deepEqual(visits, ['reload'])
+  assert.equal(actions.getState().needsRefresh, true)
+  assert.equal(actions.getState().message, 'Record deleted. Could not refresh the list.')
+  await actions.remove(props, row)
+  assert.equal(requests.length, 1)
 })
 
 test('an unconfirmed delete blocks repeated writes until a successful refresh', async t => {

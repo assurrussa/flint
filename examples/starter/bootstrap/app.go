@@ -37,6 +37,9 @@ func Options(env *config.Env) laravel.Options {
 		LoginURL:  "/login",
 		Authorize: policies.Panel,
 	}
+	if env.Bool("FLINT_DIAGNOSTICS", false) {
+		panel.DiagnoseError = diagnoseStarterError
+	}
 	if name := env.String("FLINT_CLIENT", ""); name != "" {
 		panel.Client = flint.Client(name)
 	}
@@ -87,6 +90,27 @@ func Options(env *config.Env) laravel.Options {
 
 			return nil
 		},
+	}
+}
+
+var errExampleAudit = errors.New("example audit participant rejected the transaction")
+
+func diagnoseStarterError(r *web.Request, failure flint.Failure) (flint.Diagnostic, error) {
+	// The example project owner also holds its diagnostics permission.
+	if err := policies.ProjectAppearance(r); err != nil {
+		return flint.Diagnostic{}, err
+	}
+	switch {
+	case errors.Is(failure.Err, errExampleAudit):
+		return flint.Diagnostic{
+			Code: "category_audit_rejected", Reason: "The category audit rejected the transaction.",
+		}, nil
+	case errors.Is(failure.Err, context.DeadlineExceeded):
+		return flint.Diagnostic{
+			Code: "deadline_exceeded", Reason: "A server operation exceeded its deadline.",
+		}, nil
+	default:
+		return flint.Diagnostic{}, nil
 	}
 }
 
@@ -213,7 +237,7 @@ func categoryAudit(failAudit bool) func(context.Context, resource.Operation, mod
 			return err
 		}
 		if failAudit && category.Name == "Rollback example" {
-			return errors.New("example audit participant rejected the transaction")
+			return errExampleAudit
 		}
 
 		return nil

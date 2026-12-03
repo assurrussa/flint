@@ -1,6 +1,7 @@
 import type { router as inertiaRouter } from '@inertiajs/core'
 
 import { createProjectEditor, type ProjectAppearance } from './appearance.ts'
+import { confirmAction } from './feedback.ts'
 import { currentLocale, translate } from './locale.ts'
 
 let editor: ReturnType<typeof createProjectEditor> | undefined
@@ -35,23 +36,61 @@ function inSettings(path: string) {
   return path === '/admin/settings' || path === '/admin/settings/interface' || path === '/admin/settings/appearance'
 }
 
-export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on' | 'reload'>) {
+export async function reloadSettingsDraft() {
+  await confirmExit(() => window.location.reload(), 'Reload current settings')
+}
+
+async function confirmExit(resume: () => void, label = 'Leave page') {
+  const draft = editor
+  if (draft?.getState().dirty) {
+    const source = window.location.href
+    const language = currentLocale.getState().language
+    const confirmed = await confirmAction({
+      title: translate(language, 'Leave without applying appearance changes?'),
+      confirmLabel: translate(language, label),
+      danger: true,
+    })
+    if (!confirmed || draft !== editor || source !== window.location.href) return
+    discardDraft()
+  }
+  resume()
+}
+
+export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on' | 'reload' | 'visit'>) {
   let pendingSaveOnExit = false
   // Native history can confirm a document exit. Inertia cannot cancel popstate.
   router.on('before', event => {
     if (event.defaultPrevented) return
-    const { url, method, prefetch, replace } = event.detail.visit
+    const visit = event.detail.visit
+    const { url, method, prefetch, replace } = visit
     const destinationIsSettings = url.origin === window.location.origin && inSettings(url.pathname)
     if (destinationIsSettings === inSettings(window.location.pathname)) return
     if (prefetch) return false
     if (method === 'get') {
-      if (replace) window.location.replace(url.href)
-      else window.location.assign(url.href)
+      void confirmExit(() => {
+        if (replace) window.location.replace(url.href)
+        else window.location.assign(url.href)
+      })
       return false
     }
     if (editor?.getState().dirty) {
-      return window.confirm(translate(currentLocale.getState().language, 'Leave without applying appearance changes?'))
+      void confirmExit(() => router.visit(url, visit))
+      return false
     }
+  })
+  document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (!editor?.getState().dirty || !(event.target instanceof Element)) return
+    const link = event.target.closest<HTMLAnchorElement>('a[data-flint-exit]')
+    if (!link) return
+    event.preventDefault()
+    void confirmExit(() => window.location.assign(link.href))
+  })
+  document.addEventListener('submit', event => {
+    const form = event.target
+    if (event.defaultPrevented || !editor?.getState().dirty || !(form instanceof HTMLFormElement) || !form.hasAttribute('data-flint-exit')) return
+    event.preventDefault()
+    void confirmExit(() => form.requestSubmit(event.submitter))
   })
   router.on('navigate', event => {
     if (!inSettings(new URL(event.detail.page.url, window.location.origin).pathname)) discardDraft()

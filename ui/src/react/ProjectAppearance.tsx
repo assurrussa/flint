@@ -1,10 +1,11 @@
-import { useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 
 import {
-  appearanceStyle, fills, invalidColorMessage, modes, palettes, selectBackground, selectFill, validHexColor,
+  appearanceErrorTarget, appearanceStyle, fills, invalidColorMessage, modes, palettes, selectBackground, selectFill, validHexColor,
   type Fill, type Palette, type PreviewMode, type ProjectAppearance as Project, type ProjectEditor,
 } from '../shared/appearance.ts'
 import { localizedError } from '../shared/locale.ts'
+import { reloadSettingsDraft } from '../shared/settingsDraft.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
@@ -141,8 +142,9 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
   const { t, language } = useLocale()
   const id = useId()
   const [mode, setMode] = useState<PreviewMode>('light')
-  const { draft, dirty, invalidColors, conflict, busy, errors, errorCodes, message, code, error } =
+  const { draft, dirty, invalidColors, conflict, busy: saving, unconfirmed, errors, errorCodes, errorParams, message, code, error } =
     useSyncExternalStore(editor.subscribe, editor.getState)
+  const busy = saving || Boolean(unconfirmed)
   const invalid = Object.values(invalidColors).some(Boolean)
   const otherModeWithError = previewModes.find(key => key !== mode &&
     (Object.entries(invalidColors).some(([field, active]) => active && field.startsWith(key + '.')) ||
@@ -151,8 +153,16 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
   const background = modeOptions?.background
   const paletteErrorID = id + '-palette-error'
 
+  useEffect(() => {
+    const target = appearanceErrorTarget(errors, id)
+    if (!target) return
+    if (target.mode) setMode(target.mode)
+    const frame = requestAnimationFrame(() => document.getElementById(target.id)?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [errors, id])
+
   function fieldError(key: keyof typeof errors) {
-    return localizedError(language, errors[key], errorCodes[key])
+    return localizedError(language, errors[key], errorCodes[key], errorParams[key])
   }
 
   function colorError(key: keyof typeof invalidColors) {
@@ -171,7 +181,9 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
           <div className="flint-palette-choices">
             {(Object.keys(palettes) as Palette[]).map(key => (
               <label className="flint-palette-choice" key={key}>
-                <input className="flint-palette-radio" type="radio" name={id + '-palette'}
+                <input id={key === draft.palette ? id + '-palette' : undefined}
+                       className="flint-palette-radio" type="radio" name={id + '-palette'}
+                       aria-invalid={!!errors.palette} aria-describedby={errors.palette ? paletteErrorID : undefined}
                        value={key} checked={draft.palette === key} onChange={() => editor.set({ palette: key })} />
                 <span className="flint-palette-card">
                   <span className="flint-palette-swatch" data-palette={key} data-theme-mode="light" aria-hidden="true">
@@ -229,7 +241,7 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
           )}
           <button className="flint-color-reset flint-mode-reset" type="button"
                   disabled={busy || (!modeOptions?.accent && !modeOptions?.link && (!background || background.fill === 'palette'))}
-                  onClick={() => editor.setMode(mode, { accent: '', link: '', background: selectBackground(draft, mode, 'palette') })}>
+                  onClick={() => void editor.reset(mode)}>
             {t('Reset colors for this mode')}
           </button>
         </fieldset>
@@ -245,7 +257,7 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
               <button className="flint-button" type="button" disabled={busy || invalid} onClick={() => void editor.submit(true)}>
                 {t('Apply draft to current revision')}
               </button>
-              <button className="flint-button flint-button-secondary" type="button" disabled={busy} onClick={editor.discard}>
+              <button className="flint-button flint-button-secondary" type="button" disabled={busy} onClick={() => void editor.discardChanges()}>
                 {t('Use current settings')}
               </button>
             </div>
@@ -254,11 +266,14 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
         <div className="flint-actions">
           <button className="flint-button" type="submit" disabled={busy || !!conflict || !dirty || invalid}>{t('Apply')}</button>
           <button className="flint-button flint-button-secondary" type="button" disabled={busy || (!dirty && !conflict)}
-                  onClick={editor.discard}>{t('Cancel')}</button>
+                  onClick={() => void editor.discardChanges()}>{t('Cancel')}</button>
           <button className="flint-color-reset flint-reset-appearance" type="button" disabled={busy}
-                  onClick={() => editor.set({ light: {}, dark: {}, palette: 'ocean', fill: 'palette', start: '', end: '' })}>
+                  onClick={() => void editor.reset()}>
             {t('Reset appearance')}
           </button>
+          {unconfirmed && <button className="flint-button flint-button-secondary" type="button" onClick={() => void reloadSettingsDraft()}>
+            {t('Reload current settings')}
+          </button>}
         </div>
       </form>
       <AppearancePreview project={draft} />

@@ -8,7 +8,7 @@ import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{ fields: Field[], state: EditorState }>()
-defineEmits<{ apply: [] }>()
+defineEmits<{ apply: [event: MouseEvent] }>()
 const { locale, t } = useLocale()
 const conflict = computed(() => props.state.conflict)
 const deleting = computed(() => conflict.value?.operation === 'delete')
@@ -44,7 +44,7 @@ const compared = computed(() => {
     </div>
     <button type="button" class="flint-button" :class="{ 'flint-button-danger': deleting }"
             :disabled="state.busy || (!deleting && !Object.keys(state.changed).length)"
-            @click="$emit('apply')">
+            @click="$emit('apply', $event)">
       {{ t(deleting ? 'Delete current record' : 'Apply my changes') }}
     </button>
   </section>

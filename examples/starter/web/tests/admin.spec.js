@@ -8,6 +8,14 @@ function row(page, name) {
   return page.getByRole('row').filter({ hasText: name });
 }
 
+function deleteDialog(page, name) {
+  return page.getByRole('dialog', { name: `Delete “${name}”?` });
+}
+
+function toast(page, type, message) {
+  return page.locator(`.flint-notification[data-type="${type}"]`).getByText(message, { exact: true });
+}
+
 async function openPanelFromHost(page) {
   await page.getByRole('link', { name: 'Open Flint admin' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
@@ -63,11 +71,21 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   expect((await failedSave).status()).toBe(422);
   await expect(field(page, 'Name').locator('..').getByText(/required/i)).toBeVisible();
   await expect(field(page, 'Description')).toHaveValue('A description without a name');
+  await expect(field(page, 'Name')).toBeFocused();
+  await expect(field(page, 'Name')).toHaveAccessibleDescription('This field is required.');
+  await expect(toast(page, 'warning', 'Check the highlighted field.')).toHaveCount(1);
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await expect(discard.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(discard).toBeHidden();
+  await expect(field(page, 'Description')).toHaveValue('A description without a name');
 
   await field(page, 'Name').fill('Browser example');
   await field(page, 'Description').fill('Original description');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(row(page, 'Browser example')).toBeVisible();
+  await expect(toast(page, 'success', 'Record created.')).toHaveCount(1);
   await row(page, 'Browser example').getByRole('link', { name: 'Edit' }).click();
 
   const secondSession = await browser.newContext({ baseURL });
@@ -88,13 +106,26 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await expect(field(page, 'Name')).toHaveValue('Browser renamed');
   await page.getByRole('button', { name: 'Apply my changes' }).click();
   await expect(row(page, 'Browser renamed')).toBeVisible();
+  await expect(toast(page, 'success', 'Record updated.')).toHaveCount(1);
   await row(page, 'Browser renamed').getByRole('link', { name: 'Edit' }).click();
   await expect(field(page, 'Description')).toHaveValue('Concurrent description');
 
-  page.on('dialog', (dialog) => dialog.accept());
+  const recordURL = new URL(page.url()).pathname.replace(/\/edit$/, '');
+  await page.reload();
+  const initial = JSON.parse(await page.locator('script[data-page]').first().textContent()).props.record;
+  expect((await page.request.patch(recordURL, {
+    headers: await panelHeaders(page), data: { values: { description: 'A later change' }, revision: initial.revision },
+  })).ok()).toBeTruthy();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await deleteDialog(page, 'Browser renamed').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Record changed' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'A later change' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete current record' }).click();
+  await expect(deleteDialog(page, 'Browser renamed')).toBeVisible();
+  await deleteDialog(page, 'Browser renamed').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${categoriesURL}$`));
   await expect(row(page, 'Browser renamed')).toHaveCount(0);
+  await expect(toast(page, 'success', 'Record deleted.')).toHaveCount(1);
 });
 
 test('external SDK renders custom sidebar, field, and appearance setting', async ({ page }, info) => {
@@ -149,18 +180,33 @@ test('opens a read-only row and refreshes after a stale table deletion', async (
   expect((await page.request.patch(current.deleteUrl, {
     headers, data: { values: { description: 'Concurrent update' }, revision: current.revision },
   })).ok()).toBeTruthy();
-  page.on('dialog', dialog => dialog.accept());
   const deleteRow = record.getByRole('button', { name: 'Delete', exact: true });
+  let deletes = 0;
+  page.on('request', request => { if (request.method() === 'DELETE') deletes++; });
+  await deleteRow.click();
+  const dialog = deleteDialog(page, name);
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(deleteRow).toBeFocused();
+  expect(deletes).toBe(0);
   const stale = page.waitForResponse(response => response.request().method() === 'DELETE');
   await deleteRow.click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   expect((await stale).status()).toBe(409);
-  await expect(page.getByText('The record changed. Review it before deleting.')).toBeVisible();
+  const warning = 'The record changed. Review it before deleting.';
+  await expect(toast(page, 'warning', warning)).toHaveCount(1);
+  const comparison = page.getByRole('region', { name: 'Record changed' });
+  await expect(comparison.getByRole('cell', { name: 'Before update' })).toBeVisible();
+  await expect(comparison.getByRole('cell', { name: 'Concurrent update' })).toBeVisible();
   await expect(record.getByText('Concurrent update')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
   const deleted = page.waitForResponse(response => response.request().method() === 'DELETE');
   await deleteRow.click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   expect((await deleted).ok()).toBeTruthy();
   await expect(record).toHaveCount(0);
+  await expect(toast(page, 'success', 'Record deleted.')).toHaveCount(1);
   expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
 });
 
@@ -177,15 +223,62 @@ test('refresh preserves the current page and deletion moves off an empty final p
   const record = row(page, name);
   await expect(record).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAccessibleDescription('Active filters: 1');
+  const listRequests = '**/admin/categories?*';
+  let resumeRefresh;
+  const waitForProgress = new Promise(resolve => { resumeRefresh = resolve; });
+  await page.route(listRequests, async route => {
+    await waitForProgress;
+    await route.continue();
+  }, { times: 1 });
   const refreshed = page.waitForResponse(response => response.request().method() === 'GET' && response.request().headers()['x-inertia'] === 'true');
-  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  try {
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(page.locator('.flint-request-progress')).toBeVisible();
+    await expect(toast(page, 'info', 'Data refreshed.')).toHaveCount(0);
+  } finally {
+    resumeRefresh();
+  }
   expect((await refreshed).ok()).toBeTruthy();
+  await expect(page.locator('.flint-request-progress')).toBeHidden();
   await expect(record).toHaveCount(1);
+  await expect(toast(page, 'info', 'Data refreshed.')).toHaveCount(1);
+  await page.locator('.flint-notification[data-type="info"]').getByRole('button', { name: 'Close notification', exact: true }).click();
   expect(new URL(page.url()).searchParams.get('page')).toBe('2');
   expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
-  page.on('dialog', dialog => dialog.accept());
   await record.getByRole('button', { name: 'Delete', exact: true }).click();
+  await deleteDialog(page, name).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(record).toHaveCount(25);
+  await expect(toast(page, 'success', 'Record deleted.')).toHaveCount(1);
+  await expect(toast(page, 'info', 'Data refreshed.')).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get('page') ?? '1').toBe('1');
   expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
+});
+
+test('reports successful table deletion if the automatic reload fails', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const name = 'Delete then reload fixture';
+  expect((await page.request.post(categoriesURL, {
+    headers: await panelHeaders(page), data: { values: { name } },
+  })).ok()).toBeTruthy();
+  await page.goto(categoriesURL + '?filter.name=' + encodeURIComponent(name));
+  const record = row(page, name);
+  await expect(record).toHaveCount(1);
+  const listRequests = '**/admin/categories?*';
+  await page.route(listRequests, route => {
+    if (route.request().method() !== 'GET') return route.continue();
+    return route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>raw upstream error</h1>' });
+  });
+
+  await record.getByRole('button', { name: 'Delete', exact: true }).click();
+  await deleteDialog(page, name).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(toast(page, 'warning', 'Record deleted. Could not refresh the list.')).toHaveCount(1);
+  await expect(record.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
+  await expect(page.getByText('raw upstream error')).toHaveCount(0);
+  await expect(toast(page, 'info', 'Data refreshed.')).toHaveCount(0);
+
+  await page.unroute(listRequests);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(toast(page, 'info', 'Data refreshed.')).toHaveCount(1);
+  await expect(record).toHaveCount(0);
 });

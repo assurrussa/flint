@@ -52,6 +52,11 @@ type Config struct {
 	// AuthorizeAppearance grants permission to change the project palette and button fill.
 	// A nil callback denies project changes. Use resource.ErrForbidden for a denial.
 	AuthorizeAppearance func(*web.Request) error
+	// DiagnoseError grants request-scoped access to a curated internal failure
+	// description. A nil callback, an error, or an empty diagnostic withholds it.
+	// The host must check the current administrator's permission and return only
+	// content safe to include in a browser response.
+	DiagnoseError func(r *web.Request, failure Failure) (Diagnostic, error)
 }
 
 // Registration binds a typed declaration to the panel at startup.
