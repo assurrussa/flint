@@ -1,6 +1,7 @@
 @import './tokens.css';
 
 :root {
+  --flint-header-height: 3.875rem;
   font: 15px/1.55 system-ui, sans-serif;
   color: var(--flint-ink);
   background: var(--flint-background) var(--flint-background-image) no-repeat fixed;
@@ -15,7 +16,6 @@ button, input, textarea, select { font: inherit; }
   outline-offset: 3px;
 }
 .flint-layout {
-  --flint-header-height: 3.875rem;
   --flint-page-gutter: clamp(1rem, 3vw, 2.125rem);
   display: grid;
   grid-template-columns: 14.5rem minmax(0, 1fr);
@@ -113,6 +113,7 @@ button, input, textarea, select { font: inherit; }
   border-bottom: 1px solid var(--flint-border);
   color: var(--flint-ink);
 }
+.flint-topbar:has(.flint-header-actions details[open]) { z-index: 3; }
 .flint-topbar-inner {
   align-items: center;
   display: flex;

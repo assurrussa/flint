@@ -129,9 +129,20 @@ export interface FormProps extends ShellProps {
   deleteUrl?: string
 }
 
+export interface DiagnosticDetails {
+  operation: string
+  code: string
+  reason: string
+}
+
+export interface FailureDetails {
+  requestId?: string
+  diagnostic?: DiagnosticDetails
+}
+
 export interface ErrorProps extends ShellProps {
   status?: number
-  error?: { status?: number, message?: string }
+  error?: { status?: number, message?: string, requestId?: string }
   code?: string
   errorCode?: string
   resetUrl?: string

@@ -1,10 +1,10 @@
-import { Link, router } from '@inertiajs/react'
-import { useState, useSyncExternalStore } from 'react'
+import { router } from '@inertiajs/react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import type { Field, FieldValue, FormProps, ReactFieldProps } from '../shared/contracts.ts'
-import { createEditor, formFields } from '../shared/editor.ts'
+import { createEditor, editorMessage, focusInvalidEditorField, formFields } from '../shared/editor.ts'
 import type { EditorState } from '../shared/editor.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
@@ -32,7 +32,7 @@ function EditorField({ field, value, error, disabled, onChange }: {
     disabled,
   }
   return (
-    <div className="flint-field">
+    <div className="flint-field" data-field-invalid={error ? '' : undefined}>
       <label htmlFor={id}>{localized(language, field.label, field.labels)}</label>
       {Custom ? <Custom id={id} field={field} value={value ?? null} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
@@ -58,7 +58,7 @@ function EditorField({ field, value, error, disabled, onChange }: {
 function ConflictNotice({ fields, state, apply }: {
   fields: Field[]
   state: EditorState
-  apply: () => void
+  apply: (trigger: HTMLElement) => void
 }) {
   const { language, t } = useLocale()
   const conflict = state.conflict
@@ -92,7 +92,7 @@ function ConflictNotice({ fields, state, apply }: {
           </table>
         </div>
       )}
-      <button type="button" className={deleting ? "flint-button flint-button-danger" : "flint-button"} onClick={apply}
+      <button type="button" className={deleting ? "flint-button flint-button-danger" : "flint-button"} onClick={event => apply(event.currentTarget)}
         disabled={state.busy || (!deleting && Object.keys(state.changed).length === 0)}>
         {t(deleting ? 'Delete current record' : 'Apply my changes')}
       </button>
@@ -106,34 +106,41 @@ function Editor(props: FormProps) {
   const { resource, mode } = props
   const { language, t } = useLocale()
   const title = t(mode === 'create' ? 'New record' : 'Edit record')
-  const message = localizedError(language, state.message, state.code, state.params)
+  const message = editorMessage(language, state)
+  const form = useRef<HTMLFormElement>(null)
+  const focusedValidation = useRef(0)
+  useEffect(() => {
+    if (!state.busy && state.validation > focusedValidation.current && form.current) {
+      focusedValidation.current = state.validation
+      focusInvalidEditorField(form.current)
+    }
+  }, [state.busy, state.validation])
   return (
     <Shell {...props} title={title} active={resource.url}>
       <div className="flint-edit">
-        <Link className="flint-link-back" href={resource.url}>{localized(language, resource.title, resource.titles)}</Link>
+        <a className="flint-link-back" href={resource.url} onClick={editor.leave}>{localized(language, resource.title, resource.titles)}</a>
         <header className="flint-heading"><h1>{title}</h1></header>
-        <form className="flint-panel flint-form" onSubmit={event => {
+        <form ref={form} className="flint-panel flint-form" onSubmit={event => {
           event.preventDefault()
           void editor.submit('save')
         }}>
-          {message && <p className="flint-alert" role="alert">{message}</p>}
+          {message && <p className="flint-alert" tabIndex={-1} data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
           {formFields(props).map(field => (
             <EditorField key={field.key} field={field} value={state.values[field.key]}
               error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy}
               onChange={value => editor.set(field.key, value)} />
           ))}
-          <ConflictNotice fields={resource.fields} state={state} apply={() => {
-            if (state.conflict) void editor.submit(state.conflict.operation, true)
+          <ConflictNotice fields={resource.fields} state={state} apply={trigger => {
+            if (state.conflict?.operation === 'delete') void editor.remove(true, trigger)
+            else void editor.submit('save', true)
           }} />
           <div className="flint-actions">
             <button className="flint-button" type="submit" disabled={state.busy || !!state.conflict}>{t('Save')}</button>
-            <Link href={resource.url}>{t('Cancel')}</Link>
+            <a href={resource.url} onClick={editor.leave}>{t('Cancel')}</a>
             {props.deleteUrl && (
               <button className="flint-button flint-button-danger" type="button"
                 disabled={state.busy || !!state.conflict}
-                onClick={() => {
-                  if (window.confirm(t('Delete this record?'))) void editor.submit('delete')
-                }}>{t('Delete')}</button>
+                onClick={event => void editor.remove(false, event.currentTarget)}>{t('Delete')}</button>
             )}
           </div>
         </form>

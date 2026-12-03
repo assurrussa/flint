@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react'
 import { type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, resourceFilters } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
@@ -35,7 +35,8 @@ export function IndexPage(props: ListProps) {
   const filterCount = Object.keys(filters).length
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [actions] = useState(() => createListActions(router))
-  const { busy, error, message, needsRefresh } = useSyncExternalStore(actions.subscribe, actions.getState)
+  const { busy, error, message, needsRefresh, conflict } = useSyncExternalStore(actions.subscribe, actions.getState)
+  const changes = recordChanges(resource, conflict)
   const [viewed, setViewed] = useState<ListRecord | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
 
@@ -47,10 +48,6 @@ export function IndexPage(props: ListProps) {
   function view(row: ListRecord) {
     setViewed(row)
     dialog.current?.showModal()
-  }
-
-  function remove(row: ListRecord) {
-    if (window.confirm(t('Delete this record?'))) void actions.remove(props, row)
   }
 
   return (
@@ -81,7 +78,32 @@ export function IndexPage(props: ListProps) {
             {filterCount > 0 && <Link href={resource.url}>{t('Clear filters')}</Link>}
           </form>
         )}
-        {message && <p className="flint-list-message" data-error={error || undefined} role="status">{t(message)}</p>}
+        {message && <p className="flint-list-message" data-error={error || undefined}>{t(message)}</p>}
+        {conflict && changes.length > 0 && (
+          <section className="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
+            <h2 id="flint-list-conflict-title">{t('Record changed')}</h2>
+            <div className="flint-table-wrap">
+              <table className="flint-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('Field')}</th>
+                    <th scope="col">{t('Previous value')}</th>
+                    <th scope="col">{t('Current value')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {changes.map(field => (
+                    <tr key={field.key}>
+                      <th scope="row">{localized(language, field.label, field.labels)}</th>
+                      <td>{display(conflict.before.values[field.key], language)}</td>
+                      <td>{display(conflict.current.values[field.key], language)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
         <div className="flint-table-wrap" aria-busy={busy}>
           {rows.length > 0 ? (
             <table className="flint-table flint-list-table">
@@ -111,7 +133,8 @@ export function IndexPage(props: ListProps) {
                         )}
                         {row.deleteUrl && (
                           <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t('Delete')}
-                                  title={t('Delete')} disabled={busy || needsRefresh} onClick={() => remove(row)}><Icon name="trash" /></button>
+                                  title={t('Delete')} disabled={busy || needsRefresh}
+                                  onClick={event => void actions.confirmRemove(props, row, event.currentTarget)}><Icon name="trash" /></button>
                         )}
                       </div>
                     </td>

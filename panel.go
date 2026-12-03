@@ -32,12 +32,18 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 }
 
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
-	res := h.authorized(r, next)
+	authorized := false
+	res := web.Handler(func(r *web.Request) *web.Response {
+		return h.authorized(r, next, &authorized)
+	}).Respond(r)
+	if res.Status >= http.StatusInternalServerError {
+		res = h.serverFailure(r, res, authorized)
+	}
 
 	return res.WithHeader("Cache-Control", "private, no-store")
 }
 
-func (h *panelHandler) authorized(r *web.Request, next web.Next) *web.Response {
+func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) *web.Response {
 	err := h.config.Authorize(r)
 	panelAuthorized := err == nil
 	if panelAuthorized {
@@ -48,6 +54,7 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next) *web.Response {
 	}
 	switch {
 	case err == nil:
+		*authorized = true
 		if isPanelMutation(r) {
 			return next(r)
 		}
@@ -76,30 +83,25 @@ func isPanelMutation(r *web.Request) bool {
 		r.ExpectsJSON() && r.Header.Get("X-Inertia") == ""
 }
 
-func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *web.Response {
-	middleware := inertia.Middleware{
+func (h *panelHandler) inertiaMiddleware() inertia.Middleware {
+	return inertia.Middleware{
 		RootView:       "flint::app",
 		ErrorPage:      errorPage,
 		EncryptHistory: true,
 		Version:        func(*web.Request) string { return h.version },
 	}
+}
 
-	return middleware.Handle(r, func(r *web.Request) *web.Response {
-		inertia.WithoutSSR(r)
-		state, err := h.state(r, authorized)
-		if err != nil {
-			return web.Fail(err)
+func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *web.Response {
+	var failure *web.Response
+	response := h.inertiaMiddleware().Handle(r, func(r *web.Request) *web.Response {
+		response := h.renderPage(r, next, authorized)
+		if response.Status >= http.StatusInternalServerError {
+			// Keep the reported cause for Flint's response before Inertia turns
+			// it into a page or passes it through in debug mode.
+			failure = response
+			return web.NoContent()
 		}
-		for key, value := range state.Props {
-			inertia.Share(r, key, value)
-		}
-		for key, value := range state.ViewData {
-			inertia.ViewData(r, key, value)
-		}
-		if state.HasModule(settingsID) {
-			r = withSettings(r, state.settings)
-		}
-		response := next(r)
 		if response.Status == http.StatusForbidden || response.Status == http.StatusNotFound {
 			inertia.Share(r, "breadcrumbs", []NavigationItem{})
 			inertia.Share(r, "activeUrl", "")
@@ -107,6 +109,32 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 
 		return response
 	})
+	if failure != nil {
+		return failure
+	}
+
+	return response
+}
+
+func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool) *web.Response {
+	inertia.WithoutSSR(r)
+	state, err := h.state(r, authorized)
+	if err != nil {
+		// Report errors from building shared props through Laravel, just like
+		// errors returned by the panel's route handler.
+		return web.Handler(func(*web.Request) *web.Response { return web.Fail(err) }).Respond(r)
+	}
+	for key, value := range state.Props {
+		inertia.Share(r, key, value)
+	}
+	for key, value := range state.ViewData {
+		inertia.ViewData(r, key, value)
+	}
+	if state.HasModule(settingsID) {
+		r = withSettings(r, state.settings)
+	}
+
+	return next(r)
 }
 
 func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, error) {

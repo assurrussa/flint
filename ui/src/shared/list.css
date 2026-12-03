@@ -19,6 +19,8 @@
 .flint-list .flint-filters[hidden] { display: none; }
 .flint-list-message { border-block-end: 1px solid var(--flint-border); margin: 0; padding: .65rem .85rem; }
 .flint-list-message[data-error] { color: var(--flint-danger); }
+.flint-list-conflict { margin: .85rem; }
+.flint-list-conflict .flint-table { margin-block-end: 0; }
 .flint-list-table th { font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; }
 .flint-list-table :is(th, td) { padding: .5rem .75rem; }
 .flint-list-table td:last-child { inline-size: 1%; }

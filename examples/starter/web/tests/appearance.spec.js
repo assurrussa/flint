@@ -205,6 +205,8 @@ test('accepting the current project clears a conflicting draft and its exit warn
 
   expect((await saveProject(page)).status()).toBe(409);
   await page.getByRole('button', { name: 'Use current settings' }).click();
+  await page.getByRole('dialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard changes' }).click();
   await expect(palette(page, 'Graphite')).toBeChecked();
   await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
   const dialogs = [];
@@ -340,6 +342,8 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
   await expect(html(page)).toHaveAttribute('data-theme-mode', initialMode);
   await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard changes' }).click();
   await expect(palette(page, 'Ocean')).toBeChecked();
   await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
 
@@ -361,6 +365,25 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
   await abandoned;
   await expect(page).toHaveURL(new RegExp(dashboardURL + '$'));
   await page.getByRole('button', { name: 'Open navigation' }).click();
+  await openAppearance(page);
+  await expect(palette(page, 'Ocean')).toBeChecked();
+});
+
+test('uses the themed confirmation when leaving changed settings from navigation', async ({ page }) => {
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await palette(page, 'Emerald').check();
+  const categories = page.getByRole('link', { name: 'Categories', exact: true });
+  const confirm = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
+  await categories.click();
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirm).not.toBeVisible();
+  await expect(categories).toBeFocused();
+  await expect(palette(page, 'Emerald')).toBeChecked();
+  await categories.click();
+  await confirm.getByRole('button', { name: 'Leave page' }).click();
+  await expect(page).toHaveURL(/\/admin\/categories$/);
   await openAppearance(page);
   await expect(palette(page, 'Ocean')).toBeChecked();
 });

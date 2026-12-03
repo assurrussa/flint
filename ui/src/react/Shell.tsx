@@ -1,9 +1,9 @@
-import { Head, Link } from '@inertiajs/react'
+import { Head, Link, usePage } from '@inertiajs/react'
 import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import registry from 'virtual:flint-slots'
 
 import { currentAppearance } from '../shared/appearance.ts'
-import type { ErrorProps, ShellProps, SlotProps } from '../shared/contracts.ts'
+import type { DiagnosticDetails, ErrorProps, ShellProps, SlotProps } from '../shared/contracts.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
 import { closeNavigation, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
 import { Icon } from './Icon.tsx'
@@ -132,6 +132,7 @@ function Brand({ expanded, onToggle, onClose }: { expanded?: boolean, onToggle?:
 
 export function ErrorPage({ status: directStatus, error, code, errorCode, resetUrl, ...shell }: ErrorProps) {
   const { language, t } = useLocale()
+  const diagnostic = usePage().flash.flintDiagnostic as DiagnosticDetails | undefined
   const status = error?.status ?? directStatus ?? 500
   const message = t(status === 403 ? 'Access denied.' : 'The requested page could not be shown.')
   return (
@@ -139,6 +140,17 @@ export function ErrorPage({ status: directStatus, error, code, errorCode, resetU
       <header className="flint-heading"><h1>{status}</h1></header>
       <section className="flint-panel flint-section">
         <p>{localizedError(language, status === 400 ? '' : message, code ?? errorCode) || message}</p>
+        {error?.requestId && <p>{t('Request ID')} <code>{error.requestId}</code></p>}
+        {diagnostic && (
+          <details className="flint-technical-details" data-flint-diagnostic>
+            <summary>{t('Technical details')}</summary>
+            <dl>
+              <dt>{t('Operation')}</dt><dd>{diagnostic.operation}</dd>
+              <dt>{t('Error code')}</dt><dd>{diagnostic.code}</dd>
+            </dl>
+            <p>{diagnostic.reason}</p>
+          </details>
+        )}
         <Link href={resetUrl || '/admin'}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>
       </section>
     </Shell>

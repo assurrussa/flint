@@ -34,7 +34,7 @@ watch(details, (element, _, cleanup) => {
       <Link v-if="profile.settingsUrl" :href="profile.settingsUrl" @click="closeDisclosure(details)">
         <Icon name="settings" />{{ t('Settings') }}
       </Link>
-      <form v-if="profile.logoutUrl" :action="profile.logoutUrl" method="post">
+      <form v-if="profile.logoutUrl" :action="profile.logoutUrl" method="post" data-flint-exit>
         <input name="_token" type="hidden" :value="csrfToken()">
         <button type="submit"><Icon name="logout" />{{ t('Sign out') }}</button>
       </form>

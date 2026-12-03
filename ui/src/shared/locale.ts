@@ -1,4 +1,5 @@
-import type { Localized, ShellProps } from './contracts.ts'
+import type { FailureDetails, Localized, ShellProps } from './contracts.ts'
+import { notify } from './feedback.ts'
 import { requestJSON } from './request.ts'
 
 export type Language = 'en' | 'ru'
@@ -23,9 +24,33 @@ const russian: Record<string, string> = {
   'Back to profile': 'К профилю',
   'Breadcrumbs': 'Хлебные крошки',
   'Cancel': 'Отмена',
+  'Close notification': 'Закрыть уведомление',
+  'Color mode saved: {mode}.': 'Режим оформления сохранён: {mode}.',
   'Categories': 'Категории',
   'Create': 'Создать',
+  'Discard changes': 'Отбросить изменения',
+  'Discard unsaved changes?': 'Отбросить несохранённые изменения?',
+  'Error': 'Ошибка',
+  'Error code': 'Код ошибки',
+  'Information': 'Информация',
+  'Language saved.': 'Язык сохранён.',
+  'Leave page': 'Покинуть страницу',
+  'Notifications': 'Уведомления',
+  'Operation': 'Операция',
+  'Reload current settings': 'Загрузить текущие настройки',
+  'Request ID': 'Идентификатор запроса',
+  'Success': 'Успешно',
+  'Technical details': 'Технические детали',
+  'Warning': 'Внимание',
   'Check the submitted fields.': 'Проверьте введённые данные.',
+  'Check the highlighted field.': 'Проверьте выделенное поле.',
+  'Check the highlighted fields ({count}).': 'Проверьте выделенные поля ({count}).',
+  'Data refreshed.': 'Данные обновлены.',
+  'Delete “{name}”?': 'Удалить «{name}»?',
+  'Previous value': 'Предыдущее значение',
+  'Record created.': 'Запись создана.',
+  'Record updated.': 'Запись обновлена.',
+  'Record deleted. Could not refresh the list.': 'Запись удалена. Не удалось обновить список.',
   'Check colors in {mode} mode.': 'Проверьте цвета в режиме «{mode}».',
   'Choose a supported button fill.': 'Выберите поддерживаемую заливку кнопок.',
   'Choose a supported background fill.': 'Выберите поддерживаемую заливку фона.',
@@ -231,12 +256,21 @@ export const currentLocale = {
   async save(url: string, locale: Language) {
     if (state.saving || state.language === locale) return
     publish({ saving: true, error: '' })
+    const reportFailure = (details: FailureDetails = {}) => {
+      const error = 'Could not save the language.'
+      publish({ error })
+      notify({ type: 'error', message: translate(state.language, error), ...details })
+    }
     try {
       const { response, data } = await requestJSON<{ locale: Language, localeRevision: string }>(url, 'POST', { locale })
-      if (!response.ok || !data.locale || !data.localeRevision) throw new Error('Invalid locale response')
-      receive(data.locale, data.localeRevision)
+      if (response.ok && (data.locale === 'en' || data.locale === 'ru') && /^\d+$/.test(data.localeRevision ?? '')) {
+        receive(data.locale, data.localeRevision)
+        notify({ type: 'success', message: translate(state.language, 'Language saved.') })
+      } else {
+        reportFailure({ requestId: data.requestId, diagnostic: data.diagnostic })
+      }
     } catch {
-      publish({ error: 'Could not save the language.' })
+      reportFailure()
     } finally {
       publish({ saving: false })
     }
