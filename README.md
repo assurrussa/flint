@@ -128,11 +128,13 @@ Custom fields can inherit the selected palette by using CSS variables such as `-
 
 ### Action feedback
 
-Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and settings actions return `notification` in their JSON responses. Hosts with custom client bundles should rebuild with the bundled SDK to receive server-driven notifications.
+Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the bundled SDK to receive server-driven notifications.
 
 React and Vue render the same payload, including through a custom notification provider. A failure to reach the server uses a catalog supplied as an Inertia once prop. The panel loads a fresh catalog when the locale revision changes and uses it across visits. A confirmed deletion followed by a failed reload keeps its confirmed status and prompts the user to refresh. Diagnostics retain their separate permission checks.
 
 Flint compares decoded model fields and normalized appearance settings after applying authorization and revision checks. A valid request with the current values succeeds quietly and keeps the existing revision.
+
+Successful changes to the personal color mode or interface language are reflected directly in the panel. The panel shows a notification if saving or applying the preference fails.
 
 Both SDKs export `confirmAction({ title, confirmLabel, danger })` and `notify({ type, title?, message })` for custom components. Await confirmation before performing a destructive action. Notification types are `success`, `info`, `warning`, and `error`.
 

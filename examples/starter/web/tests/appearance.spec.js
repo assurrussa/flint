@@ -5,6 +5,23 @@ const appearanceURL = '/admin/settings/appearance';
 const interfaceURL = '/admin/settings/interface';
 const dashboardURL = '/admin';
 
+function modeResponse(page) {
+  return page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `${appearanceURL}/mode`
+  );
+}
+
+async function expectSavedMode(page, response, mode) {
+  expect(response.status()).toBe(200);
+  const data = await response.json();
+  expect(data).toMatchObject({ mode, modeRevision: expect.stringMatching(/^\d+$/) });
+  expect(data).not.toHaveProperty('notification');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', mode);
+  await expect(page.locator('.flint-notification[data-type="success"]')).toHaveCount(0);
+  return data;
+}
+
 async function setHeaderMode(page, expected) {
   const button = page.getByRole('button', { name: /Switch to .* mode/ });
   const root = page.locator('html');
@@ -13,13 +30,9 @@ async function setHeaderMode(page, expected) {
   if (mode === expected) return;
   for (let remaining = 2; remaining > 0; remaining--) {
     const target = next[mode];
-    const response = page.waitForResponse(res =>
-      res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/appearance/mode')
-    );
+    const response = modeResponse(page);
     await button.click();
-    expect((await response).status()).toBe(200);
-    await expect(button).toBeEnabled();
-    await expect(root).toHaveAttribute('data-theme-mode', target);
+    await expectSavedMode(page, await response, target);
     if (target === expected) return;
     mode = target;
   }
@@ -73,9 +86,9 @@ test('dashboard and settings honor system mode and isolate personal mode', async
   await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
 
   await openInterface(page);
+  const lightSaved = modeResponse(page);
   await field(page, 'Personal color mode').selectOption('light');
-  await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
-  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+  await expectSavedMode(page, await lightSaved, 'light');
   await page.reload();
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
   await expect(html(page)).toHaveCSS('color-scheme', 'light');
@@ -97,8 +110,9 @@ test('dashboard and settings honor system mode and isolate personal mode', async
     await expect(html(editor)).toHaveAttribute('data-theme-mode', 'dark');
     await page.reload();
     await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
+    const systemSaved = modeResponse(editor);
     await field(editor, 'Personal color mode').selectOption('system');
-    await expect(editor.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+    await expectSavedMode(editor, await systemSaved, 'system');
     await expect(html(editor)).toHaveCSS('color-scheme', 'light dark');
   } finally {
     await editorSession.close();
@@ -153,13 +167,9 @@ test('reconciles a color mode already saved in another tab without a success not
   try {
     await other.goto(dashboardURL);
     const switchToLight = candidate => candidate.getByRole('button', { name: 'System. Switch to Light mode' });
-    const modeResponse = candidate => candidate.waitForResponse(response =>
-      response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/appearance/mode')
-    );
     const saved = modeResponse(other);
     await switchToLight(other).click();
-    const changed = await (await saved).json();
-    expect(changed.notification).toMatchObject({ type: 'success' });
+    const changed = await expectSavedMode(other, await saved, 'light');
 
     const repeated = modeResponse(page);
     await switchToLight(page).click();

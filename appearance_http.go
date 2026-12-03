@@ -131,23 +131,12 @@ func saveMode(r *web.Request) *web.Response {
 		return invalid
 	}
 
-	saved, changed, err := appearance.SaveMode(r, userID, input.Mode)
+	saved, _, err := appearance.SaveMode(r, userID, input.Mode)
 	if err != nil {
 		return appearanceError(r, err)
 	}
 
-	response := struct {
-		appearance.Preference
-		Notification *notification `json:"notification,omitempty"`
-	}{Preference: saved}
-	if changed {
-		mode := map[string]string{"system": "System", "light": "Light", "dark": "Dark"}[saved.Mode]
-		if noticeLocale(r) == "ru" {
-			mode = translatedNotice(mode)
-		}
-		response.Notification = panelNotice(r, "success", "Color mode saved: {mode}.", "{mode}", mode)
-	}
-	return web.JSON(response)
+	return web.JSON(saved)
 }
 
 type projectResponse struct {
