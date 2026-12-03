@@ -102,6 +102,7 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 		response := next(r)
 		if response.Status == http.StatusForbidden || response.Status == http.StatusNotFound {
 			inertia.Share(r, "breadcrumbs", []NavigationItem{})
+			inertia.Share(r, "activeUrl", "")
 		}
 
 		return response
@@ -162,6 +163,9 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 		if destination.ID == appearanceID && !showAppearance {
 			continue
 		}
+		if destination.ID == settingsID && state.HasModule(settingsID) && len(state.settings) == 0 {
+			continue
+		}
 		if destination.allowed(r, reg.navRoutes[destination.Path]) {
 			byID[destination.ID] = destination.public()
 		}
@@ -170,13 +174,19 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	state.Navigation = make([]NavigationItem, 0, len(byID))
 	for _, destination := range reg.navigation {
 		item, ok := byID[destination.ID]
-		if !ok || destination.Hidden {
+		if !ok {
 			continue
 		}
 		if parent, ok := byID[item.Parent]; !ok || reg.navByID[parent.ID].Hidden {
 			item.Parent = ""
 		}
-		state.Navigation = append(state.Navigation, item)
+		isProfile := state.HasModule(profileID) && destination.ID == profileID && destination.Path == profilePath
+		if !destination.Hidden || isProfile {
+			state.searchItems = append(state.searchItems, item)
+		}
+		if !destination.Hidden {
+			state.Navigation = append(state.Navigation, item)
+		}
 	}
 
 	name := r.Route().Name
@@ -221,7 +231,7 @@ func (reg *registry) ancestry(current string, destinations map[string]Navigation
 		if !ok {
 			continue
 		}
-		if active == "" && !reg.navByID[id].Hidden {
+		if active == "" && id != HomeDestination && !reg.navByID[id].Hidden {
 			active = item.URL
 		}
 		item.Parent = ""

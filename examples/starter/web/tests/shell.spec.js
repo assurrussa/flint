@@ -24,6 +24,7 @@ test('desktop shell, account navigation, permissions and logout', async ({ page 
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
   await expect(page.getByRole('contentinfo').getByText(/development build|v\d+\.\d+/)).toBeVisible();
 
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await field(page, 'Name').focus();
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('dialog', { name: 'Search administration' })).toHaveCount(0);
@@ -36,7 +37,7 @@ test('desktop shell, account navigation, permissions and logout', async ({ page 
 
   const account = page.locator('summary[aria-label="Profile"]');
   await account.click();
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/settings\/interface$/);
   await expect(page.getByRole('heading', { name: 'Interface', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
@@ -60,11 +61,12 @@ test('compact rail keeps links accessible and the two header edges aligned', asy
   const brand = branch.locator('.flint-brand-row');
   expect(Math.abs((await header.boundingBox()).height - (await brand.boundingBox()).height)).toBeLessThan(1);
   expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(1024);
+  await expect(page.locator('.flint-layout')).toHaveCSS('transition-property', 'grid-template-columns');
 
   await toggle.press('Enter');
   await expect(nav.getByRole('link', { name: 'Categories' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Categories' })).toHaveAttribute('title', 'Categories');
-  expect((await branch.boundingBox()).width).toBeLessThan(80);
+  await expect.poll(async () => (await branch.boundingBox()).width).toBeLessThan(80);
   const opener = branch.getByRole('button', { name: 'Open navigation' });
   await expect(opener).toBeFocused();
   await page.reload();
@@ -74,6 +76,29 @@ test('compact rail keeps links accessible and the two header edges aligned', asy
   await expect(opener).toBeVisible();
   await opener.press('Enter');
   await expect(branch.getByRole('button', { name: 'Close navigation' })).toBeFocused();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.flint-layout')).toHaveCSS('transition-duration', '0s');
+});
+
+test('only the matching sidebar destination is active', async ({ page }) => {
+  await signIn(page);
+  const sidebar = page.getByRole('navigation', { name: 'Administration' });
+  const active = sidebar.locator('a[aria-current="page"]');
+
+  await page.goto('/admin');
+  await expect(active).toHaveText('Home');
+  await expect(sidebar.getByRole('link', { name: 'Profile', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Appearance', exact: true })).toHaveCount(0);
+  await sidebar.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/settings\/interface$/);
+  await expect(active).toHaveText('Settings');
+  await page.goto('/admin/settings/appearance');
+  await expect(active).toHaveText('Settings');
+  await page.goto(profileURL);
+  await expect(active).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).getByText('Profile')).toBeVisible();
+  await page.goto(categoriesURL + '/create');
+  await expect(active).toHaveText('Categories');
 });
 
 test('header disclosures support keyboard dismissal and outside clicks', async ({ page }) => {
@@ -90,7 +115,7 @@ test('header disclosures support keyboard dismissal and outside clicks', async (
   await expect(locale).toBeFocused();
 
   const account = page.locator('.flint-account summary');
-  const settings = page.getByRole('link', { name: 'Settings', exact: true });
+  const settings = page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true });
   await account.press('Enter');
   await expect(settings).toBeVisible();
   await page.getByRole('heading', { name: 'Categories' }).click();

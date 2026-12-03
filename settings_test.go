@@ -41,7 +41,7 @@ func TestSettingsOptionalSections(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := newSettingsClient(t, flint.Settings(), tc.contribution)
+			client := newSettingsClient(t, flint.Settings(), tc.contribution, flint.Breadcrumbs(), flint.Search())
 			client.Command("migrate --force").AssertSuccessful()
 			client.WithoutRedirects().Get(hubPath).AssertStatus(http.StatusFound).AssertRedirect(tc.firstPage)
 			visit := client.WithHeader("X-Inertia", "true").WithoutRedirects()
@@ -49,9 +49,12 @@ func TestSettingsOptionalSections(t *testing.T) {
 			visit.WithHeader("X-Inertia-Version", version).Get(hubPath).
 				AssertStatus(http.StatusFound).AssertRedirect(tc.firstPage).AssertHeaderMissing("X-Inertia-Location")
 			client.Get(tc.firstPage).AssertOK().AssertInertia(hubPage).AssertProp("settingsSection", tc.firstSection).
-				AssertProp("settingsItems.0.component", tc.firstRenderer).AssertPropMissing("settingsItems.1")
-			client.Get(profileURL).AssertOK().AssertInertia("Flint/Settings/Profile").AssertProp("profile.settingsUrl", hubPath)
-			client.Get("/admin").AssertOK().AssertPropMissing("settingsItems")
+				AssertProp("settingsItems.0.component", tc.firstRenderer).AssertPropMissing("settingsItems.1").
+				AssertProp("activeUrl", hubPath).AssertProp("navigation.1.url", hubPath).AssertPropMissing("navigation.2").
+				AssertProp("breadcrumbs.0.url", "/admin").AssertProp("breadcrumbs.1.url", hubPath)
+			client.Get(profileURL).AssertOK().AssertInertia("Flint/Settings/Profile").AssertProp("profile.settingsUrl", hubPath).
+				AssertProp("activeUrl", "").AssertProp("breadcrumbs.1.title", "Profile").AssertProp("searchItems.1.url", profileURL)
+			client.Get("/admin").AssertOK().AssertProp("activeUrl", "/admin").AssertPropMissing("settingsItems")
 		})
 	}
 }
@@ -61,12 +64,14 @@ func TestSettingsEmptyAndLegacy(t *testing.T) {
 	empty.Get(hubPath).AssertStatus(http.StatusNotFound)
 	empty.Get(interfaceURL).AssertStatus(http.StatusNotFound)
 	empty.Get(appearanceURL).AssertStatus(http.StatusNotFound)
-	empty.Get(profileURL).AssertOK().AssertInertia("Flint/Settings/Profile").AssertPropMissing("profile.settingsUrl")
+	empty.Get(profileURL).AssertOK().AssertInertia("Flint/Settings/Profile").AssertPropMissing("profile.settingsUrl").
+		AssertPropMissing("navigation.1").AssertProp("activeUrl", "")
 
 	legacy := newSettingsClient(t, flint.ProjectAppearance(nil), flint.PersonalTheme(), flint.Locale())
 	legacy.Command("migrate --force").AssertSuccessful()
 	legacy.Get(hubPath).AssertStatus(http.StatusNotFound)
-	legacy.Get(appearanceURL).AssertOK().AssertInertia("Flint/Settings/Appearance").AssertPropMissing("settingsItems")
+	legacy.Get(appearanceURL).AssertOK().AssertInertia("Flint/Settings/Appearance").AssertPropMissing("settingsItems").
+		AssertProp("navigation.1.url", appearanceURL).AssertProp("activeUrl", appearanceURL)
 	legacy.Get(profileURL).AssertOK().AssertProp("profile.settingsUrl", appearanceURL)
 }
 
@@ -75,7 +80,7 @@ func TestSettingsDeniedAppearanceHasNoStandaloneFallback(t *testing.T) {
 	appearance.Settings[0].Authorize = func(*web.Request) error { return resource.ErrForbidden }
 	client := newSettingsClient(t, flint.Settings(), flint.Locale(), appearance)
 	client.Command("migrate --force").AssertSuccessful()
-	client.Get(appearanceURL).AssertStatus(http.StatusNotFound).AssertInertia("Flint/Error")
+	client.Get(appearanceURL).AssertStatus(http.StatusNotFound).AssertInertia("Flint/Error").AssertProp("activeUrl", "")
 	client.Get(interfaceURL).AssertOK().AssertProp("settingsItems.0.id", "flint.settings.locale").
 		AssertPropMissing("settingsItems.1").AssertPropMissing("navigation.2")
 	client.WithoutRedirects().Get(hubPath).AssertRedirect(interfaceURL)
@@ -94,7 +99,9 @@ func TestSettingsHostContributions(t *testing.T) {
 		{ID: "host.security", Group: flint.SettingSecurity, Title: "Security", URL: hostSecurity, Authorize: ownerOnly},
 	}}
 	securityOnly := newSettingsClient(t, flint.Settings(), security)
-	securityOnly.Get(profileURL).AssertOK().AssertPropMissing("profile.settingsUrl")
+	securityOnly.Get(profileURL).AssertOK().AssertPropMissing("profile.settingsUrl").AssertPropMissing("navigation.1")
+	securityOnly.WithHeader("X-Test-Role", "owner").Get(profileURL).AssertOK().
+		AssertProp("profile.settingsUrl", hubPath).AssertProp("navigation.1.url", hubPath)
 	securityOnly.Get(hubPath).AssertStatus(http.StatusNotFound)
 	securityOnly.WithHeader("X-Test-Role", "owner").WithoutRedirects().Get(hubPath).AssertRedirect(hostSecurity)
 

@@ -56,7 +56,9 @@ func TestModuleNavigationAndSlots(t *testing.T) {
 	}
 	modules := []flint.Module{last, report, first, menu, flint.Breadcrumbs(), flint.Search()}
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.NewWithModules(cfg, modules...)}})
-	client.Get("/admin/private").AssertStatus(http.StatusForbidden).AssertInertia("Flint/Error")
+	client.Get("/admin/private").AssertStatus(http.StatusForbidden).AssertInertia("Flint/Error").AssertProp("activeUrl", "")
+	client.Get("/admin/report/details").AssertOK().AssertInertia("Host/Report").AssertProp("activeUrl", "/admin/report").
+		AssertProp("breadcrumbs.1.url", "/admin/report").AssertProp("breadcrumbs.2.title", "Details")
 	page := client.Get("/admin/report").AssertOK().AssertInertia("Host/Report")
 	page.AssertProp("slots.header.0.id", "flint.search").AssertProp("slots.header.1.id", "host.first").
 		AssertProp("slots.header.2.id", "host.last").AssertProp("activeUrl", "/admin/report")
@@ -86,8 +88,14 @@ func protectedNavigation() (menu, report flint.Module) {
 	}
 	report = flint.Module{
 		ID: "host.report", Pages: []string{"Host/Report"},
-		Routes:     []flint.Route{{Method: http.MethodGet, Path: "/report", Page: "Host/Report", Destination: "host.report"}},
-		Navigation: []flint.Navigation{{ID: "host.report", Path: "/report", Title: "Report", Parent: "host.private"}},
+		Routes: []flint.Route{
+			{Method: http.MethodGet, Path: "/report", Page: "Host/Report", Destination: "host.report"},
+			{Method: http.MethodGet, Path: "/report/details", Page: "Host/Report", Destination: "host.report.details"},
+		},
+		Navigation: []flint.Navigation{
+			{ID: "host.report", Path: "/report", Title: "Report", Parent: "host.private"},
+			{ID: "host.report.details", Title: "Details", Parent: "host.report", Hidden: true},
+		},
 	}
 
 	return menu, report

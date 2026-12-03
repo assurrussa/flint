@@ -30,8 +30,14 @@ function html(page) {
   return page.locator('html');
 }
 
-function appearanceNav(page) {
-  return page.getByRole('link', { name: 'Appearance', exact: true });
+function settingsNav(page) {
+  return page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Settings', exact: true });
+}
+
+async function openAppearance(page) {
+  await settingsNav(page).click();
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Project appearance', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
 }
 
 function palette(page, name) {
@@ -63,7 +69,7 @@ test('dashboard and settings honor system mode and isolate personal mode', async
   await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'system');
   await expect(html(page)).toHaveCSS('color-scheme', 'light dark');
-  await appearanceNav(page).click();
+  await openAppearance(page);
   await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
 
   await openInterface(page);
@@ -175,7 +181,7 @@ test('keeps the project draft through a revision conflict and applies the shared
   await expect(page.getByRole('link', { name: 'New record' })).
     toHaveCSS('background-image', /linear-gradient.*(?:rgb\(24, 53, 96\)|#183560)/);
 
-  await appearanceNav(page).click();
+  await openAppearance(page);
   await palette(page, 'Ocean').check();
   await field(page, 'Primary button fill').selectOption('palette');
   expect((await saveProject(page)).status()).toBe(200);
@@ -209,7 +215,7 @@ test('accepting the current project clears a conflicting draft and its exit warn
   await page.getByRole('link', { name: 'Categories', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/categories$/);
   expect(dialogs).toEqual([]);
-  await appearanceNav(page).click();
+  await openAppearance(page);
   await palette(page, 'Ocean').check();
   expect((await saveProject(page)).status()).toBe(200);
 });
@@ -221,20 +227,20 @@ test('mobile navigation supports keyboard open, escape and follow', async ({ pag
   const toggle = page.getByRole('button', { name: 'Open navigation' });
   await toggle.focus();
   await page.keyboard.press('Enter');
-  await expect(appearanceNav(page)).toBeVisible();
+  await expect(settingsNav(page)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(appearanceNav(page)).toBeHidden();
+  await expect(settingsNav(page)).toBeHidden();
   await expect(toggle).toBeFocused();
 
   await page.keyboard.press('Enter');
   const menu = page.getByRole('dialog', { name: 'Navigation' });
   await expect(menu.getByRole('button', { name: 'Close navigation' })).toBeFocused();
-  for (const name of ['Home', 'Categories', 'Profile', 'Appearance']) {
+  for (const name of ['Home', 'Categories', 'Settings']) {
     await page.keyboard.press('Tab');
     await expect(menu.getByRole('link', { name, exact: true })).toBeFocused();
   }
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Interface', exact: true })).toBeVisible();
 });
 
 test('project appearance is independent across starter hosts', async ({ page, browser }, info) => {
@@ -264,7 +270,7 @@ test('opens settings from the profile and applies a localized palette draft', as
   await signIn(page);
   await page.goto(dashboardURL);
   await page.locator('summary[aria-label="Profile"]').click();
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
   const settings = page.getByRole('navigation', { name: 'Settings' });
   await settings.getByRole('link', { name: 'Project appearance' }).click();
@@ -294,7 +300,7 @@ test('opens settings from the profile and applies a localized palette draft', as
   await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
 
   await page.locator('summary[aria-label="Profile"]').click();
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
   await field(page, 'Interface language').selectOption('ru');
   await expect(html(page)).toHaveAttribute('lang', 'ru');
@@ -312,7 +318,7 @@ test('opens settings from the profile and applies a localized palette draft', as
   await expect(html(page)).toHaveAttribute('data-palette', 'graphite');
   await expect(page.getByRole('link', { name: 'New record' })).toHaveCSS('background-image', /linear-gradient.*rgb\(253, 224, 71\)/);
 
-  await appearanceNav(page).click();
+  await openAppearance(page);
   await palette(page, 'Ocean').check();
   await field(page, 'Primary button fill').selectOption('palette');
   expect((await saveProject(page)).status()).toBe(200);
@@ -322,9 +328,7 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
   await page.goto(dashboardURL);
-  await page.getByRole('button', { name: 'Open navigation' }).click();
-  await appearanceNav(page).click();
-  await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
+  await page.goto(appearanceURL);
   const initialMode = await html(page).getAttribute('data-theme-mode');
   await palette(page, 'Emerald').check();
   const previewModes = page.getByRole('group', { name: 'Preview color mode' });
@@ -357,7 +361,7 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
   await abandoned;
   await expect(page).toHaveURL(new RegExp(dashboardURL + '$'));
   await page.getByRole('button', { name: 'Open navigation' }).click();
-  await appearanceNav(page).click();
+  await openAppearance(page);
   await expect(palette(page, 'Ocean')).toBeChecked();
 });
 
@@ -404,7 +408,7 @@ test('previews and persists independent backgrounds, links and accents for both 
   await page.reload();
   await expect(html(page)).toHaveCSS('background-image', /linear-gradient.*rgb\(22, 42, 67\)/);
 
-  await appearanceNav(page).click();
+  await openAppearance(page);
   await page.emulateMedia({ colorScheme: 'light' });
   const active = page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Project appearance' });
   await expect(active).not.toHaveCSS('color', 'rgb(255, 255, 255)');

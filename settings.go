@@ -19,6 +19,7 @@ const (
 	settingsID    = "flint.settings"
 	settingsPage  = "Flint/Settings/Index"
 	settingsPath  = "/settings"
+	interfaceID   = "flint.settings.interface"
 	interfacePath = settingsPath + "/interface"
 )
 
@@ -63,17 +64,22 @@ type settingItem struct {
 // Settings installs the settings hub. It renders only the settings contributed
 // by other installed modules and available to the current user.
 func Settings() Module {
-	const interfaceID = "flint.settings.interface"
 	return Module{
 		ID: settingsID, Pages: []string{settingsPage},
 		Routes: []Route{
-			{Method: http.MethodGet, Path: settingsPath, Handler: settingsRedirect},
+			{Method: http.MethodGet, Path: settingsPath, Destination: settingsID, Handler: settingsRedirect},
 			{Method: http.MethodGet, Path: interfacePath, Page: settingsPage, Destination: interfaceID, Handler: interfaceSettings},
 		},
-		Navigation: []Navigation{{
-			ID: interfaceID, Path: interfacePath, Title: "Interface", Titles: map[string]string{"ru": "Интерфейс"},
-			Parent: HomeDestination, Hidden: true,
-		}},
+		Navigation: []Navigation{
+			{
+				ID: settingsID, Path: settingsPath, Title: "Settings", Titles: map[string]string{"ru": "Настройки"},
+				Parent: HomeDestination, Order: 1000,
+			},
+			{
+				ID: interfaceID, Path: interfacePath, Title: "Interface", Titles: map[string]string{"ru": "Интерфейс"},
+				Parent: settingsID, Hidden: true,
+			},
+		},
 	}
 }
 
@@ -101,7 +107,9 @@ func (reg *registry) compileSettings(modules []Module) error {
 			reg.settings = append(reg.settings, item)
 		}
 	}
-	reg.addAppearanceSettingsRoute()
+	if err := reg.configureAppearanceSettings(); err != nil {
+		return err
+	}
 	slices.SortFunc(reg.settings, func(a, b Setting) int {
 		if order := cmp.Compare(a.Order, b.Order); order != 0 {
 			return order
@@ -113,14 +121,45 @@ func (reg *registry) compileSettings(modules []Module) error {
 	return nil
 }
 
-func (reg *registry) addAppearanceSettingsRoute() {
+func (reg *registry) configureAppearanceSettings() error {
 	hasAppearance := slices.ContainsFunc(reg.settings, func(item Setting) bool { return item.Group == SettingAppearance })
-	if hasAppearance && reg.navRoutes[appearancePath].Path == "" {
-		reg.registerRoute(registeredRoute{
-			Route: Route{Method: http.MethodGet, Path: appearancePath, Page: settingsPage, Handler: projectSettings},
-			name:  "flint.route.settings.appearance",
-		})
+	if !hasAppearance {
+		return nil
 	}
+	hub := reg.navByID[settingsID]
+	if route := reg.navRoutes[appearancePath]; route.Path != "" {
+		if hub.ID != "" && route.Destination == appearanceID {
+			for i, item := range reg.navigation {
+				if item.ID == appearanceID {
+					item.Parent = hub.ID
+					item.Hidden = true
+					reg.navByID[item.ID] = item
+					reg.navigation[i] = item
+					break
+				}
+			}
+		}
+
+		return nil
+	}
+
+	route := Route{Method: http.MethodGet, Path: appearancePath, Page: settingsPage, Handler: projectSettings}
+	if hub.ID != "" {
+		item := Navigation{
+			ID: appearanceID, Path: appearancePath, Title: "Project appearance", Titles: map[string]string{"ru": "Оформление проекта"},
+			Parent: hub.ID, Hidden: true,
+		}
+		if err := reg.addNavigation([]Navigation{item}); err != nil {
+			return err
+		}
+		route.Destination = item.ID
+	}
+	reg.registerRoute(registeredRoute{
+		Route: route,
+		name:  "flint.route.settings.appearance",
+	})
+
+	return nil
 }
 
 func validateSetting(item Setting) error {

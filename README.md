@@ -54,7 +54,7 @@ Set `Resource.Titles` and `Field.Labels` to supply host translations for `en` or
 
 ### Settings
 
-`flint.Settings()` adds `/admin/settings` and connects the **Settings** link in the profile menu. `flint.PersonalTheme()` and `flint.Locale()` contribute their controls to **Interface**. `flint.ProjectAppearance()` contributes **Project appearance** at `/admin/settings/appearance`, which also works as a standalone page. The settings entry opens **Interface** when available, then **Project appearance**, then the first available host link.
+`flint.Settings()` adds `/admin/settings` to the sidebar and profile menu when the user has an available section. `flint.PersonalTheme()` and `flint.Locale()` contribute their controls to **Interface**. `flint.ProjectAppearance()` contributes **Project appearance** at `/admin/settings/appearance`, which also works as a standalone page. The settings entry opens **Interface** when available, then **Project appearance**, then the first available host link.
 
 A host module can contribute a local link to its own account security page.
 
@@ -102,6 +102,8 @@ options.Filters = []crud.Option[Category]{
 Use `crud.Scope` for a predicate with a `bool`, `int64`, or `string` input. Flint validates `filter.<key>` parameters before invoking any condition. It applies each condition as a separate `AND` group on top of the application's access scope. The same predicates apply to rows and the result count.
 
 New filters skip empty and absent inputs and accept explicit `false` or `0`. Clearing a toggle omits its parameter. Older exact text filters declared with `Field.Filter` continue to match the empty string when a URL explicitly requests it.
+
+The resource list can refresh the current query, preview its readable fields, and delete an authorized row after confirmation. Versioned deletions use the row revision so a concurrent update requires another review.
 
 ## Appearance
 

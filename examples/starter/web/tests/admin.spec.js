@@ -28,8 +28,9 @@ test('isolates the application and panel across browser history', async ({ page 
   await openPanelFromHost(page);
   await openCategories(page);
   await expect(row(page, 'Office')).toBeVisible();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await field(page, 'Name').fill('Office');
-  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
   await expect(row(page, 'Office')).toBeVisible();
   await expect(row(page, 'Restricted')).toHaveCount(0);
   await page.getByRole('link', { name: 'Clear filters' }).click();
@@ -109,10 +110,82 @@ test('external SDK renders custom sidebar, field, and appearance setting', async
   await expect(customField).toHaveValue('Consumer description');
 
   await page.locator('.flint-account summary').click();
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/settings\/interface$/);
   const settings = page.getByRole('navigation', { name: 'Settings' });
   await settings.getByRole('link', { name: 'Project appearance' }).click();
   await expect(page.getByTestId('consumer-appearance')).toHaveText('Custom control for Project appearance');
   await expect(page.getByRole('group', { name: 'Project palette' })).toHaveCount(0);
+});
+
+async function panelHeaders(page) {
+  const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  return { Accept: 'application/json', 'X-CSRF-TOKEN': token };
+}
+
+test('opens a read-only row and refreshes after a stale table deletion', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const headers = await panelHeaders(page);
+  const name = 'Table conflict fixture';
+  expect((await page.request.post(categoriesURL, {
+    headers, data: { values: { name, description: 'Before update', enabled: true } },
+  })).ok()).toBeTruthy();
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  const record = row(page, name);
+  const view = record.getByRole('button', { name: 'View', exact: true });
+  await view.press('Enter');
+  const detail = page.getByRole('dialog', { name: 'View record' });
+  await expect(detail.getByText(name)).toBeVisible();
+  await expect(detail.getByText('Before update')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(view).toBeFocused();
+  await expect(row(page, 'Restricted').getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+
+  await page.goto(categoriesURL + '?filter.name=' + encodeURIComponent(name));
+  const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
+  const [current] = props.rows;
+  expect((await page.request.patch(current.deleteUrl, {
+    headers, data: { values: { description: 'Concurrent update' }, revision: current.revision },
+  })).ok()).toBeTruthy();
+  page.on('dialog', dialog => dialog.accept());
+  const deleteRow = record.getByRole('button', { name: 'Delete', exact: true });
+  const stale = page.waitForResponse(response => response.request().method() === 'DELETE');
+  await deleteRow.click();
+  expect((await stale).status()).toBe(409);
+  await expect(page.getByText('The record changed. Review it before deleting.')).toBeVisible();
+  await expect(record.getByText('Concurrent update')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
+  const deleted = page.waitForResponse(response => response.request().method() === 'DELETE');
+  await deleteRow.click();
+  expect((await deleted).ok()).toBeTruthy();
+  await expect(record).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
+});
+
+test('refresh preserves the current page and deletion moves off an empty final page', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const headers = await panelHeaders(page);
+  const name = 'Table pagination fixture';
+  for (let index = 0; index < 26; index++) {
+    expect((await page.request.post(categoriesURL, { headers, data: { values: { name } } })).ok()).toBeTruthy();
+  }
+  const params = new URLSearchParams({ page: '2', 'filter.name': name });
+  await page.goto(categoriesURL + '?' + params);
+  const record = row(page, name);
+  await expect(record).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAccessibleDescription('Active filters: 1');
+  const refreshed = page.waitForResponse(response => response.request().method() === 'GET' && response.request().headers()['x-inertia'] === 'true');
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  expect((await refreshed).ok()).toBeTruthy();
+  await expect(record).toHaveCount(1);
+  expect(new URL(page.url()).searchParams.get('page')).toBe('2');
+  expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
+  page.on('dialog', dialog => dialog.accept());
+  await record.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(record).toHaveCount(25);
+  expect(new URL(page.url()).searchParams.get('page') ?? '1').toBe('1');
+  expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
 });

@@ -1,9 +1,10 @@
 import { Link, router } from '@inertiajs/react'
-import type { FormEvent } from 'react'
+import { type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { Filter, ListProps } from '../shared/contracts.ts'
-import { display, filterValues, pageURL, resourceFilters } from '../shared/list.ts'
+import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
+import { createListActions, display, filterValues, pageURL, resourceFilters } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
+import '../shared/list.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
@@ -31,10 +32,25 @@ export function IndexPage(props: ListProps) {
   const filterFields = resourceFilters(resource)
   const { language, t } = useLocale()
   const title = localized(language, resource.title, resource.titles)
+  const filterCount = Object.keys(filters).length
+  const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
+  const [actions] = useState(() => createListActions(router))
+  const { busy, error, message, needsRefresh } = useSyncExternalStore(actions.subscribe, actions.getState)
+  const [viewed, setViewed] = useState<ListRecord | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    router.get(resource.url, filterValues(event.currentTarget))
+    if (!busy) router.get(resource.url, filterValues(event.currentTarget))
+  }
+
+  function view(row: ListRecord) {
+    setViewed(row)
+    dialog.current?.showModal()
+  }
+
+  function remove(row: ListRecord) {
+    if (window.confirm(t('Delete this record?'))) void actions.remove(props, row)
   }
 
   return (
@@ -45,17 +61,30 @@ export function IndexPage(props: ListProps) {
           <Link className="flint-button" href={resource.url + '/create'}><Icon name="plus" />{t('New record')}</Link>
         )}
       </header>
-      <section className="flint-panel" aria-label={title}>
+      <section className="flint-panel flint-list" aria-label={title}>
+        <div className="flint-list-toolbar">
+          {filterFields.length > 0 && (
+            <button className="flint-button flint-button-secondary" type="button" aria-expanded={filtersOpen}
+                    aria-controls="flint-list-filters" aria-description={t('Active filters: {count}', { count: filterCount })}
+                    onClick={() => setFiltersOpen(open => !open)}>
+              <Icon name="filters" />{t('Filters')}
+              {filterCount > 0 && <span className="flint-filter-count" aria-hidden="true">{filterCount}</span>}
+            </button>
+          )}
+          <button className="flint-button flint-button-secondary" type="button" disabled={busy}
+                  onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
+        </div>
         {filterFields.length > 0 && (
-          <form className="flint-filters" onSubmit={filter} key={JSON.stringify(filters)}>
+          <form id="flint-list-filters" className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>
             {filterFields.map(field => <FilterControl key={field.key} filter={field} value={filters[field.key] ?? ''} />)}
-            <button className="flint-button flint-button-secondary" type="submit">{t('Filter')}</button>
-            {Object.keys(filters).length > 0 && <Link href={resource.url}>{t('Clear filters')}</Link>}
+            <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Filter')}</button>
+            {filterCount > 0 && <Link href={resource.url}>{t('Clear filters')}</Link>}
           </form>
         )}
-        <div className="flint-table-wrap">
+        {message && <p className="flint-list-message" data-error={error || undefined} role="status">{t(message)}</p>}
+        <div className="flint-table-wrap" aria-busy={busy}>
           {rows.length > 0 ? (
-            <table className="flint-table">
+            <table className="flint-table flint-list-table">
               <thead>
                 <tr>
                   {columns.map(field => <th scope="col" key={field.key}>{localized(language, field.label, field.labels)}</th>)}
@@ -65,8 +94,27 @@ export function IndexPage(props: ListProps) {
               <tbody>
                 {rows.map(row => (
                   <tr key={row.id}>
-                    {columns.map(field => <td key={field.key}>{display(row.values[field.key], language)}</td>)}
-                    <td>{row.editUrl && <Link href={row.editUrl}>{t('Edit')}</Link>}</td>
+                    {columns.map(field => {
+                      const value = row.values[field.key]
+                      return <td key={field.key}>{typeof value === 'boolean'
+                        ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
+                        : display(value, language)}</td>
+                    })}
+                    <td>
+                      <div className="flint-list-actions">
+                        {columns.length > 0 && (
+                          <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
+                                  onClick={() => view(row)}><Icon name="eye" /></button>
+                        )}
+                        {row.editUrl && (
+                          <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" /></Link>
+                        )}
+                        {row.deleteUrl && (
+                          <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t('Delete')}
+                                  title={t('Delete')} disabled={busy || needsRefresh} onClick={() => remove(row)}><Icon name="trash" /></button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -79,6 +127,23 @@ export function IndexPage(props: ListProps) {
           {page * pageSize < total && <Link href={pageURL(props, page + 1)}>{t('Next')}</Link>}
         </div>
       </section>
+      <dialog ref={dialog} className="flint-list-dialog" aria-labelledby="flint-list-record-title" onClose={() => setViewed(null)}>
+        <header>
+          <h2 id="flint-list-record-title">{t('View record')}</h2>
+          <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
+                  onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+        </header>
+        {viewed && (
+          <dl>
+            {columns.map(field => (
+              <div key={field.key}>
+                <dt>{localized(language, field.label, field.labels)}</dt>
+                <dd>{display(viewed.values[field.key], language)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </dialog>
     </Shell>
   )
 }
