@@ -83,6 +83,17 @@ linters:
           allow:
             - $gostd
             - github.com/assurrussa/flint/resource
+        appearance-usecase:
+          files:
+            - "**/flint/appearance/**.go"
+            - "**/internal/appearance/project/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/appearance$
+            - github.com/assurrussa/flint/internal/appearance/project$
+            - github.com/assurrussa/flint/internal/panel$
+            - github.com/assurrussa/flint/resource$
         panel:
           files:
             - "**/internal/panel/**.go"
@@ -96,7 +107,9 @@ linters:
           list-mode: strict
           allow:
             - $gostd
+            - github.com/assurrussa/flint/appearance$
             - github.com/assurrussa/flint/internal/appearance$
+            - github.com/assurrussa/flint/internal/appearance/project$
             - github.com/assurrussa/flint/internal/laravelmodel$
             - github.com/assurrussa/flint/resource$
             - go.laravel.com
@@ -106,7 +119,9 @@ linters:
           list-mode: strict
           allow:
             - $gostd
+            - github.com/assurrussa/flint/appearance$
             - github.com/assurrussa/flint/internal/appearance$
+            - github.com/assurrussa/flint/internal/appearance/project$
             - github.com/assurrussa/flint/internal/buildversion$
             - github.com/assurrussa/flint/internal/laravelmodel$
             - github.com/assurrussa/flint/internal/locale$

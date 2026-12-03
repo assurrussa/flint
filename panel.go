@@ -17,9 +17,10 @@ import (
 )
 
 type panelHandler struct {
-	config   Config
-	version  string
-	registry *registry
+	config     Config
+	version    string
+	registry   *registry
+	operations *panelOperations
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
@@ -70,7 +71,9 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 
 func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) *web.Response {
 	var err error
-	if h.config.Authorize != nil {
+	if h.config.AuthorizePrincipal != nil {
+		err = authorizePrincipal(r, h.config.AuthorizePrincipal)
+	} else if h.config.Authorize != nil {
 		err = h.config.Authorize(r)
 	}
 	panelAuthorized := err == nil

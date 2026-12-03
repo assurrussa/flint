@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
@@ -17,6 +18,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/modules/projectappearance"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -54,6 +56,9 @@ type Config struct {
 	HomeURL   string
 	Authorize func(*web.Request) error
 	Resources []Registration
+	// AuthorizePrincipal checks panel access in every transport. Configure either
+	// this policy or Authorize. Direct operations require AuthorizePrincipal.
+	AuthorizePrincipal func(context.Context, Principal) error
 	// IndependentAuth enables Flint accounts and a separate browser session at /admin.
 	// Authorize can add an application policy for those accounts.
 	IndependentAuth bool
@@ -64,6 +69,10 @@ type Config struct {
 	// AuthorizeAppearance grants permission to change the project palette and button fill.
 	// A nil callback denies project changes. Use resource.ErrForbidden for a denial.
 	AuthorizeAppearance func(*web.Request) error
+	// AuthorizeAppearancePrincipal grants edit access in every transport when
+	// New installs the project appearance module. NewWithModules lets the host
+	// set this policy through ProjectAppearanceWithPolicy.
+	AuthorizeAppearancePrincipal func(context.Context, Principal) error
 	// DiagnoseError grants request-scoped access to a curated internal failure
 	// description. A nil callback, an error, or an empty diagnostic withholds it.
 	// The host must check the current administrator's permission and return only
@@ -90,9 +99,10 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 
 // Panel is a Laravel package that mounts a Flint administrative panel.
 type Panel struct {
-	config  Config
-	modules []Module
-	legacy  bool
+	config     Config
+	modules    []Module
+	legacy     bool
+	operations atomic.Pointer[panelOperations]
 }
 
 var _ laravel.Package = (*Panel)(nil)
@@ -100,7 +110,8 @@ var _ laravel.Package = (*Panel)(nil)
 // New prepares a panel with the compatibility set of built-in modules.
 func New(cfg Config) *Panel {
 	panel := newPanel(cfg, []Module{
-		Dashboard(), CRUD(cfg.Resources...), ProjectAppearance(cfg.AuthorizeAppearance), PersonalTheme(), Sidebar(),
+		Dashboard(), CRUD(cfg.Resources...),
+		projectappearance.New(cfg.AuthorizeAppearance, cfg.AuthorizeAppearancePrincipal), PersonalTheme(), Sidebar(),
 	})
 	panel.legacy = true
 
@@ -190,6 +201,8 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	} else {
 		registrar.Web(handler.register)
 	}
+	handler.operations.prefix = prefix
+	p.operations.Store(handler.operations)
 
 	return nil
 }
@@ -207,7 +220,13 @@ func bindMigrationPrefix(migrations []db.Migration, prefix string) []db.Migratio
 }
 
 func (p *Panel) validate() error {
-	if !p.config.IndependentAuth && p.config.Authorize == nil {
+	if p.config.Authorize != nil && p.config.AuthorizePrincipal != nil {
+		return errors.New("flint: configure one panel authorization policy")
+	}
+	if p.config.AuthorizeAppearance != nil && p.config.AuthorizeAppearancePrincipal != nil {
+		return errors.New("flint: configure one project appearance authorization policy")
+	}
+	if !p.config.IndependentAuth && p.config.Authorize == nil && p.config.AuthorizePrincipal == nil {
 		return errors.New("flint: panel authorization is required")
 	}
 
@@ -237,12 +256,16 @@ func (p *Panel) validate() error {
 
 func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 	modules := make([]Module, 0, len(p.modules))
+	operations := &panelOperations{}
 	for _, module := range p.modules {
 		resolved, err := admincrud.Compile(module, bundle.checkComponents)
 		if err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
 		modules = append(modules, resolved)
+		if service, ok := panelweb.ProjectAppearanceService(resolved); ok {
+			operations.appearance = &service
+		}
 	}
 	registry, err := compileRegistry(modules, bundle)
 	if err != nil {
@@ -257,5 +280,5 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 		}
 	}
 
-	return &panelHandler{config: p.config, version: bundle.version, registry: registry}, nil
+	return &panelHandler{config: p.config, version: bundle.version, registry: registry, operations: operations}, nil
 }

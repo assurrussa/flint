@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/appearance"
+	"github.com/assurrussa/flint/internal/appearance/project"
 )
 
 const (
@@ -50,6 +51,8 @@ type Module struct {
 	Validate   func() error
 	Share      func(*web.Request, *PanelState) error
 	resources  []Registration
+
+	projectAppearance *project.Service
 }
 
 // Route declares a method and path relative to /admin. A Page without a Handler

@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
+	"github.com/assurrussa/flint/internal/appearance/project"
 	"github.com/assurrussa/flint/internal/panelstore"
 )
 
@@ -53,13 +54,14 @@ func migrateProject(ctx context.Context) error {
 		}
 	}
 
+	initial := project.Default()
 	_, err = db.Table(tableName).Upsert(ctx, []db.Values{{
 		idColumn:       projectID,
-		paletteColumn:  defaultPalette,
-		fillColumn:     fillPalette,
-		startColumn:    "",
-		endColumn:      "",
-		revisionColumn: firstRevision,
+		paletteColumn:  initial.Palette,
+		fillColumn:     initial.Fill,
+		startColumn:    initial.Start,
+		endColumn:      initial.End,
+		revisionColumn: project.FirstRevision,
 	}}, []string{idColumn}, []string{})
 
 	return err

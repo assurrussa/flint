@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/appearance"
+	"github.com/assurrussa/flint/internal/appearance/project"
 )
 
 type projectConflict struct {
@@ -57,4 +58,18 @@ func appearanceErrorCodes(fields map[string]string) map[string]string {
 	}
 
 	return codes
+}
+
+// SetProjectAppearanceService binds the operations provided by the project appearance module.
+func SetProjectAppearanceService(module *Module, service project.Service) {
+	module.projectAppearance = &service
+}
+
+// ProjectAppearanceService returns the operations of a built-in appearance module.
+func ProjectAppearanceService(module Module) (project.Service, bool) {
+	if module.projectAppearance == nil {
+		return project.Service{}, false
+	}
+
+	return *module.projectAppearance, true
 }

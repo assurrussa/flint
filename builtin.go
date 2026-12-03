@@ -1,6 +1,8 @@
 package flint
 
 import (
+	"context"
+
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/modules/breadcrumbs"
@@ -48,7 +50,13 @@ func Profile(options ProfileOptions) Module { return profile.New(options) }
 
 // ProjectAppearance installs shared palette settings and uses the supplied edit policy.
 func ProjectAppearance(authorize func(*web.Request) error) Module {
-	return projectappearance.New(authorize)
+	return projectappearance.New(authorize, nil)
+}
+
+// ProjectAppearanceWithPolicy installs shared palette settings with an edit
+// policy that can run in the browser panel or in a direct Go operation.
+func ProjectAppearanceWithPolicy(authorize func(context.Context, Principal) error) Module {
+	return projectappearance.New(nil, authorize)
 }
 
 // PersonalTheme installs the independently persisted personal color mode.
