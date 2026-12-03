@@ -34,7 +34,7 @@ export function Shell({ title, children, ...props }: Props) {
   const hasSidebar = !!configured.sidebar?.length
 
   useLayoutEffect(() => currentAppearance.receive(props.appearance), [props.appearance])
-  useLayoutEffect(() => currentLocale.receive(props), [props.locale, props.localeRevision])
+  useLayoutEffect(() => currentLocale.receive(props), [props.locale, props.localeRevision, props.feedbackMessages])
   useLayoutEffect(() => {
     const menu = dialog.current
     const button = trigger.current

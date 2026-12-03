@@ -30,15 +30,24 @@ function mockBrowser(t: TestContext, status: number, body: object) {
 
 function mockRouter(total: number, fail = false) {
   const visits: unknown[] = []
+  type VisitOptions = {
+    onBeforeUpdate?: (page: object) => void
+    onSuccess: (page: object) => void
+    onFinish: () => void
+  }
+  function accept(options: VisitOptions, page: object) {
+    options.onBeforeUpdate?.(page)
+    options.onSuccess(page)
+  }
   const router = {
-    reload(options: { onSuccess: (page: object) => void, onFinish: () => void }) {
+    reload(options: VisitOptions) {
       visits.push('reload')
-      if (!fail) options.onSuccess({ props: { page: 3, pageSize: 20, total } })
+      if (!fail) accept(options, { props: { page: 3, pageSize: 20, total } })
       options.onFinish()
     },
-    get(url: string, _: object, options: { replace: boolean, onSuccess: (page: object) => void, onFinish: () => void }) {
+    get(url: string, _: object, options: VisitOptions & { replace: boolean }) {
       visits.push({ url, replace: options.replace })
-      options.onSuccess({ props: { page: 2 } })
+      accept(options, { props: { page: 2 } })
       options.onFinish()
     },
   } as unknown as Parameters<typeof createListActions>[0]

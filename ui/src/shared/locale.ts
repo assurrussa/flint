@@ -1,6 +1,6 @@
 import type { FailureDetails, Localized, ShellProps } from './contracts.ts'
-import { notify } from './feedback.ts'
-import { requestJSON } from './request.ts'
+import { notifyServer, readNotification } from './feedback.ts'
+import { rejectionNotice, requestJSON } from './request.ts'
 
 export type Language = 'en' | 'ru'
 export type Parameters = Record<string, string | number>
@@ -25,7 +25,6 @@ const russian: Record<string, string> = {
   'Breadcrumbs': 'Хлебные крошки',
   'Cancel': 'Отмена',
   'Close notification': 'Закрыть уведомление',
-  'Color mode saved: {mode}.': 'Режим оформления сохранён: {mode}.',
   'Categories': 'Категории',
   'Create': 'Создать',
   'Discard changes': 'Отбросить изменения',
@@ -33,7 +32,6 @@ const russian: Record<string, string> = {
   'Error': 'Ошибка',
   'Error code': 'Код ошибки',
   'Information': 'Информация',
-  'Language saved.': 'Язык сохранён.',
   'Leave page': 'Покинуть страницу',
   'Notifications': 'Уведомления',
   'Operation': 'Операция',
@@ -45,11 +43,8 @@ const russian: Record<string, string> = {
   'Check the submitted fields.': 'Проверьте введённые данные.',
   'Check the highlighted field.': 'Проверьте выделенное поле.',
   'Check the highlighted fields ({count}).': 'Проверьте выделенные поля ({count}).',
-  'Data refreshed.': 'Данные обновлены.',
   'Delete “{name}”?': 'Удалить «{name}»?',
   'Previous value': 'Предыдущее значение',
-  'Record created.': 'Запись создана.',
-  'Record updated.': 'Запись обновлена.',
   'Record deleted. Could not refresh the list.': 'Запись удалена. Не удалось обновить список.',
   'Check colors in {mode} mode.': 'Проверьте цвета в режиме «{mode}».',
   'Choose a supported button fill.': 'Выберите поддерживаемую заливку кнопок.',
@@ -131,7 +126,6 @@ const russian: Record<string, string> = {
   'Project palette': 'Палитра проекта',
   'Project settings': 'Настройки проекта',
   'Record changed': 'Запись изменилась',
-  'Record deleted.': 'Запись удалена.',
   'Refresh': 'Обновить',
   'Resources': 'Ресурсы',
   'Reset appearance': 'Сбросить оформление',
@@ -229,6 +223,7 @@ interface LocaleState {
 }
 
 let state: LocaleState = { language: 'en', revision: '0', saving: false, error: '' }
+let feedbackMessages: ShellProps['feedbackMessages']
 const subscribers = new Set<() => void>()
 
 function publish(patch: Partial<LocaleState>) {
@@ -237,11 +232,17 @@ function publish(patch: Partial<LocaleState>) {
   for (const subscriber of subscribers) subscriber()
 }
 
-function receive(language: unknown, revision: unknown) {
-  if (language !== 'en' && language !== 'ru') return
-  if (typeof revision !== 'string' || !/^\d+$/.test(revision)) return
-  if (BigInt(revision) < BigInt(state.revision)) return
+function receive(language: unknown, revision: unknown, messages: ShellProps['feedbackMessages']) {
+  if (language !== 'en' && language !== 'ru') return false
+  if (typeof revision !== 'string' || !/^\d+$/.test(revision)) return false
+  if (BigInt(revision) < BigInt(state.revision)) return false
+  if (messages || language !== state.language) feedbackMessages = messages
   if (language !== state.language || revision !== state.revision) publish({ language, revision })
+  return true
+}
+
+export function feedbackMessage(key: string) {
+  return readNotification(feedbackMessages?.[key])
 }
 
 export const currentLocale = {
@@ -251,23 +252,22 @@ export const currentLocale = {
     return () => { subscribers.delete(subscriber) }
   },
   receive(props: ShellProps) {
-    receive(props.locale, props.localeRevision ?? '0')
+    receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages)
   },
   async save(url: string, locale: Language) {
     if (state.saving || state.language === locale) return
     publish({ saving: true, error: '' })
-    const reportFailure = (details: FailureDetails = {}) => {
-      const error = 'Could not save the language.'
-      publish({ error })
-      notify({ type: 'error', message: translate(state.language, error), ...details })
+    const reportFailure = (value?: unknown, details?: FailureDetails) => {
+      const notice = readNotification(value) ?? feedbackMessage('Could not confirm the language change.')
+      publish({ error: notice?.message ?? 'Could not save the language.' })
+      notifyServer(notice, details)
     }
     try {
-      const { response, data } = await requestJSON<{ locale: Language, localeRevision: string }>(url, 'POST', { locale })
+      const { response, data } = await requestJSON<Pick<ShellProps, 'locale' | 'localeRevision' | 'feedbackMessages'>>(url, 'POST', { locale })
       if (response.ok && (data.locale === 'en' || data.locale === 'ru') && /^\d+$/.test(data.localeRevision ?? '')) {
-        receive(data.locale, data.localeRevision)
-        notify({ type: 'success', message: translate(state.language, 'Language saved.') })
+        if (receive(data.locale, data.localeRevision, data.feedbackMessages)) notifyServer(data.notification)
       } else {
-        reportFailure({ requestId: data.requestId, diagnostic: data.diagnostic })
+        reportFailure(response.ok || response.status >= 500 ? undefined : readNotification(data.notification) ?? rejectionNotice(response.status), data)
       }
     } catch {
       reportFailure()

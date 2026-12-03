@@ -1,9 +1,9 @@
 import type { Router } from '@inertiajs/core'
 
 import type { DiagnosticDetails, FailureDetails, FieldValue, ListProps, ListRecord, RecordData, Resource } from './contracts.ts'
-import { confirmAction, notify } from './feedback.ts'
-import { currentLocale, translate, type Language } from './locale.ts'
-import { requestJSON } from './request.ts'
+import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
+import { currentLocale, feedbackMessage, translate, type Language } from './locale.ts'
+import { rejectionNotice, requestJSON } from './request.ts'
 
 export function resourceFilters(resource: Resource) {
   return resource.filters ?? resource.fields.filter(field => field.filter)
@@ -26,22 +26,28 @@ export function pageURL(props: Pick<ListProps, 'resource' | 'filters'>, page: nu
 }
 
 type ListRouter = Pick<Router, 'get' | 'reload'>
-type RefreshResult = { status: 'loaded' | 'failed' | 'cancelled', details?: FailureDetails }
+type RefreshResult = { status: 'loaded' | 'failed' | 'cancelled', notification?: Notification, details?: FailureDetails }
 
-function refreshList(router: ListRouter, props: ListProps) {
+function refreshList(router: ListRouter, props: ListProps, isActive: () => boolean, explicit = false) {
   return new Promise<RefreshResult>(resolve => {
     let result: RefreshResult = { status: 'failed' }
     let correctingPage = false
+    let accepted = false
+    const source = window.location.href
 
     const handlers: NonNullable<Parameters<Router['reload']>[0]> = {
+      headers: explicit ? { 'X-Flint-Refresh': '1', 'X-Flint-Locale': currentLocale.getState().language } : {},
+      // An ignored async visit can still call onSuccess with the current page.
+      onBeforeUpdate: () => { accepted = isActive() && window.location.href === source },
       onCancel: () => { result = { status: 'cancelled' } },
       onNetworkError: () => false,
       onHttpException: response => {
         // An explicit table reload keeps the last readable page in place on failure.
-        const page = response.data as { props?: { error?: FailureDetails }, flash?: { flintDiagnostic?: DiagnosticDetails } } | null
+        const page = response.data as { props?: { error?: FailureDetails }, flash?: { flintDiagnostic?: DiagnosticDetails, notification?: unknown } } | null
         const error = page?.props?.error
         result = {
           status: 'failed',
+          notification: readNotification(page?.flash?.notification),
           details: { requestId: error?.requestId ?? response.headers['x-request-id'], diagnostic: page?.flash?.flintDiagnostic },
         }
         return false
@@ -50,23 +56,29 @@ function refreshList(router: ListRouter, props: ListProps) {
     router.reload({
       ...handlers,
       showProgress: true,
-      onSuccess: ({ props: fresh }) => {
+      onSuccess: ({ props: fresh, flash }) => {
+        if (!accepted || !isActive()) {
+          result = { status: 'cancelled' }
+          return
+        }
         if (typeof fresh.page !== 'number' || typeof fresh.total !== 'number' ||
             typeof fresh.pageSize !== 'number' || fresh.pageSize <= 0) return
         const lastPage = Math.max(1, Math.ceil(fresh.total / fresh.pageSize))
         if (fresh.page <= lastPage) {
-          result = { status: 'loaded' }
+          result = { status: 'loaded', notification: readNotification(flash?.notification ?? fresh.refreshNotification) }
           return
         }
 
         correctingPage = true
+        accepted = false
         router.get(pageURL(props, lastPage), {}, {
           ...handlers,
           replace: true,
           preserveScroll: true,
           preserveState: true,
-          onSuccess: ({ props: corrected }) => {
-            if (corrected.page === lastPage) result = { status: 'loaded' }
+          onSuccess: ({ props: corrected, flash }) => {
+            if (!accepted || !isActive()) result = { status: 'cancelled' }
+            else if (corrected.page === lastPage) result = { status: 'loaded', notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
           },
           onFinish: () => resolve(result),
         })
@@ -125,18 +137,17 @@ export function createListActions(router: ListRouter) {
   async function refresh(props: ListProps) {
     if (state.busy) return
     update({ busy: true, error: false, message: '', conflict: undefined })
-    const result = await refreshList(router, props)
+    const source = window.location.href
+    const result = await refreshList(router, props, () => listeners.size > 0, true)
     update({ busy: false, needsRefresh: result.status !== 'loaded' && state.needsRefresh })
+    if (!listeners.size || result.status === 'failed' && window.location.href !== source) return
     if (result.status === 'loaded') {
-      announce('info', 'Data refreshed.')
+      notifyServer(result.notification)
     } else if (result.status === 'failed') {
-      update({ error: true, message: refreshError })
-      announce('error', refreshError, result.details)
+      const notice = result.notification ?? feedbackMessage(refreshError)
+      update({ error: true, message: notice?.message ?? refreshError })
+      notifyServer(notice, result.details)
     }
-  }
-
-  function announce(type: 'info' | 'success' | 'warning' | 'error', message: string, details?: FailureDetails) {
-    notify({ type, message: translate(currentLocale.getState().language, message), ...details })
   }
 
   async function confirmRemove(props: ListProps, row: ListRecord, trigger?: HTMLElement) {
@@ -156,43 +167,48 @@ export function createListActions(router: ListRouter) {
     if (!row.deleteUrl || state.busy || state.needsRefresh) return
 
     const source = window.location.href
+    const ownsPage = () => window.location.href === source && listeners.size > 0
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
       const { response, data } = await requestJSON<{ location: string, record: RecordData }>(row.deleteUrl, 'DELETE', { revision: row.revision })
-      const details = { diagnostic: data.diagnostic, requestId: data.requestId }
+      const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
+      if (!ownsPage()) {
+        if (response.ok && data.location === props.resource.url) notifyServer(data.notification)
+        return
+      }
       if (response.ok && data.location !== props.resource.url || response.status >= 500) {
-        update({ error: true, message: unknownDelete, needsRefresh: true })
-        announce('error', unknownDelete, details)
+        const notice = feedbackMessage(unknownDelete)
+        update({ error: true, message: notice?.message ?? unknownDelete, needsRefresh: true })
+        notifyServer(notice, details)
         return
       }
       if (!response.ok && response.status !== 403 && response.status !== 404 && response.status !== 409) {
-        const message = response.status === 419
-          ? 'Your session expired. Sign in again before retrying.'
-          : response.status === 401 ? 'Sign in to continue.' : 'The operation could not be completed.'
-        update({ error: true, message })
-        announce('error', message, details)
-        return
-      }
-      if (window.location.href !== source || listeners.size === 0) {
-        if (response.ok) announce('success', 'Record deleted.')
+        const notice = readNotification(data.notification) ?? rejectionNotice(response.status)
+        update({ error: true, message: notice?.message ?? 'The operation could not be completed.' })
+        notifyServer(notice, details)
         return
       }
 
-      const message = response.ok ? 'Record deleted.'
-        : response.status === 409 ? 'The record changed. Review it before deleting.'
-          : response.status === 403 ? 'Access denied.' : 'The record is no longer available.'
+      const notice = readNotification(data.notification) ?? (response.ok ? undefined : rejectionNotice(response.status))
       const current = data.record
       const conflict = response.status === 409 && current?.id === row.id && current.values
         ? { before: row, current } : undefined
-      const result = await refreshList(router, props)
+      const result = await refreshList(router, props, () => listeners.size > 0)
+      if (!listeners.size || result.status === 'cancelled' && !ownsPage()) {
+        if (response.ok) notifyServer(notice)
+        return
+      }
       const failed = result.status === 'failed'
-      const outcome = failed && response.ok ? 'Record deleted. Could not refresh the list.' : message
-      update({ error: !response.ok || failed, message: response.ok && !failed ? '' : outcome, needsRefresh: result.status !== 'loaded', conflict })
-      announce(response.ok ? failed ? 'warning' : 'success' : response.status === 409 ? 'warning' : 'error', outcome,
-        failed ? result.details : details)
+      const partial = failed && response.ok
+      const outcome = partial ? feedbackMessage('Record deleted. Could not refresh the list.') : notice
+      const message = outcome?.message ?? (partial ? 'Record deleted. Could not refresh the list.' : '')
+      update({ error: !response.ok || failed, message: response.ok && !failed ? '' : message, needsRefresh: result.status !== 'loaded', conflict })
+      notifyServer(outcome, failed ? result.details : details)
     } catch {
-      update({ error: true, message: unknownDelete, needsRefresh: true })
-      announce('error', unknownDelete)
+      if (!ownsPage()) return
+      const notice = feedbackMessage(unknownDelete)
+      update({ error: true, message: notice?.message ?? unknownDelete, needsRefresh: true })
+      notifyServer(notice)
     } finally {
       update({ busy: false })
     }

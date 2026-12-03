@@ -128,7 +128,11 @@ Custom fields can inherit the selected palette by using CSS variables such as `-
 
 ### Action feedback
 
-Both SDKs export `confirmAction({ title, confirmLabel, danger })` and `notify({ type, message })`. Await confirmation before performing a destructive action. Send success when the action is confirmed and use `info` for a completed read such as an explicit refresh. Notification types are `success`, `info`, `warning`, and `error`.
+Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and settings actions return `notification` in their JSON responses. Hosts with custom client bundles should rebuild with the bundled SDK to receive server-driven notifications.
+
+React and Vue render the same payload, including through a custom notification provider. A failure to reach the server uses messages supplied with the initial page. A confirmed deletion followed by a failed reload keeps its confirmed status and prompts the user to refresh. Diagnostics retain their separate permission checks.
+
+Both SDKs export `confirmAction({ title, confirmLabel, danger })` and `notify({ type, title?, message })` for custom components. Await confirmation before performing a destructive action. Notification types are `success`, `info`, `warning`, and `error`.
 
 The built-in confirmation and notification providers are enabled by default. Custom apps can replace either one with `mountFlint({ feedback: { confirm, notify } })`. A custom confirmation provider receives an `AbortSignal` so it can close its dialog on navigation. Set either provider to `false` to disable it. Disabled confirmation declines the action, and validation remains visible in the form when cards are disabled.
 

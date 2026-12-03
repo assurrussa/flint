@@ -15,7 +15,21 @@ export interface ConfirmationRequest {
 
 export interface Notification extends FailureDetails {
   type: 'success' | 'info' | 'warning' | 'error'
+  title?: string
   message: string
+}
+
+export function readNotification(value: unknown): Notification | undefined {
+  if (!value || typeof value !== 'object') return
+  const { type, title, message } = value as Partial<Notification>
+  if (type !== 'success' && type !== 'info' && type !== 'warning' && type !== 'error') return
+  if (typeof title !== 'string' || !title.trim() || typeof message !== 'string' || !message.trim()) return
+  return { type, title, message }
+}
+
+export function notifyServer(value: unknown, details?: FailureDetails): void {
+  const notification = readNotification(value)
+  if (notification) notify({ ...notification, requestId: details?.requestId, diagnostic: details?.diagnostic })
 }
 
 export interface FeedbackOptions {

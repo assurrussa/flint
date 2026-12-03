@@ -9,11 +9,17 @@ test('visible progress ends before the explicit refresh notification expires', a
   await page.goto(categoriesURL);
   const progress = page.locator('.flint-request-progress');
   const notice = page.locator('.flint-notification[data-type="info"]');
+  const fromServer = 'Refresh copy supplied with the Inertia page';
   let release;
   const wait = new Promise(resolve => { release = resolve });
   await page.route('**/admin/categories', async route => {
     await wait;
-    await route.continue();
+    expect(route.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-refresh': '1' });
+    const response = await route.fetch();
+    const data = await response.json();
+    expect(data.flash.notification).toMatchObject({ type: 'info', message: 'Data refreshed.' });
+    data.flash.notification.message = fromServer;
+    await route.fulfill({ response, json: data });
   }, { times: 1 });
 
   try {
@@ -25,12 +31,74 @@ test('visible progress ends before the explicit refresh notification expires', a
   }
   await expect(progress).toBeHidden();
   await expect(notice).toHaveCount(1);
-  await expect(notice).toContainText('Data refreshed.');
+  await expect(notice).toContainText(fromServer);
   await notice.getByRole('button', { name: 'Close notification' }).focus();
   await expect(notice).toHaveAttribute('data-paused', 'true');
   await notice.getByRole('button', { name: 'Close notification' }).press('Enter');
   await expect(notice).toHaveCount(0);
 });
+
+test('uses the saved-page notification verbatim without replaying it through history', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  await page.getByRole('link', { name: 'New record' }).click();
+  await expect(page.getByRole('heading', { name: 'New record' })).toBeVisible();
+  await field(page, 'Name').fill('Server notification fixture');
+  const fromServer = { title: 'Server save title', message: 'Save copy supplied with the Inertia page' };
+  await page.route('**/admin/categories', async route => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-form': '1' });
+    // Playwright routes only the initial URL of a redirect chain. Fetch through
+    // the real redirect to vary the destination page before giving it to Inertia.
+    const response = await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    const data = await response.json();
+    expect(data.flash.notification).toMatchObject({ type: 'success', message: 'Record created.' });
+    Object.assign(data.flash.notification, fromServer);
+    await route.fulfill({ response, json: data });
+  }, { times: 1 });
+
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+  const notice = page.locator('.flint-notification[data-type="success"]');
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toContainText(fromServer.title);
+  await expect(notice).toContainText(fromServer.message);
+  await notice.getByRole('button', { name: 'Close notification' }).click();
+
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'New record' })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+for (const followup of ['network error', 'forbidden redirect']) {
+  test(`keeps a save unconfirmed after a ${followup} following the write`, async ({ page }) => {
+    await signIn(page);
+    await page.goto(categoriesURL);
+    await page.getByRole('link', { name: 'New record' }).click();
+    const name = `Unconfirmed save fixture (${followup})`;
+    const save = page.getByRole('button', { name: 'Save' });
+    await field(page, 'Name').fill(name);
+    await page.route('**/admin/categories', async route => {
+      expect(route.request().method()).toBe('POST');
+      const response = await route.fetch({ maxRedirects: 0 });
+      expect(response.status()).toBe(303);
+      if (followup === 'network error') await route.abort();
+      else await route.fulfill({ status: 403, body: 'Forbidden' });
+    }, { times: 1 });
+
+    await save.click();
+    await expect(page.locator('.flint-notification[data-type="error"]')).toContainText('The result could not be confirmed.');
+    await expect(save).toBeDisabled();
+    await expect(field(page, 'Name')).toHaveValue(name);
+    await expect(page.locator('.flint-notification[data-type="success"]')).toHaveCount(0);
+    await page.goto(categoriesURL + '?filter.name=' + encodeURIComponent(name));
+    await expect(page.getByRole('row').filter({ hasText: name })).toHaveCount(1);
+    await expect(page.locator('.flint-notification[data-type="success"]')).toHaveCount(0);
+  });
+}
 
 test('technical details of a failed page visit expire from browser history', async ({ page }) => {
   await signIn(page);
@@ -73,11 +141,12 @@ for (const [email, canDiagnose] of [['admin@example.test', true], ['editor@examp
     const result = await response;
     expect(result.status()).toBe(500);
     const body = await result.json();
-    expect(body.requestId).toBe(result.headers()['x-request-id']);
-    expect(Boolean(body.diagnostic)).toBe(canDiagnose);
+    const { requestId } = body.props.error;
+    expect(requestId).toBe(result.headers()['x-request-id']);
+    expect(Boolean(body.flash?.flintDiagnostic)).toBe(canDiagnose);
 
     const toast = page.locator('.flint-notification[data-type="error"]');
-    await expect(toast).toContainText(body.requestId);
+    await expect(toast).toContainText(requestId);
     await expect(toast).toContainText('The result could not be confirmed.');
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
     const details = toast.getByText('Technical details', { exact: true });
