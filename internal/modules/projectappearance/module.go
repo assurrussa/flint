@@ -2,6 +2,7 @@
 package projectappearance
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -9,14 +10,18 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/appearance"
+	"github.com/assurrussa/flint/internal/appearance/project"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
 // New installs global palette settings. The supplied policy
 // controls changes. All administrators with panel access can view the settings.
-func New(authorize func(*web.Request) error) panelweb.Module {
-	return panelweb.Module{
+func New(legacy func(*web.Request) error, authorize func(context.Context, panel.Principal) error) panelweb.Module {
+	service := project.NewService(appearance.ProjectStore{}, principalPolicy(authorize))
+	handler := appearanceHandler{service: service, legacy: legacy}
+	module := panelweb.Module{
 		ID: panelweb.AppearanceID, Pages: []string{panelweb.AppearancePage},
 		Migrations: []db.Migration{appearance.ProjectMigration, appearance.ThemeOverridesMigration},
 		Routes: []panelweb.Route{
@@ -24,7 +29,7 @@ func New(authorize func(*web.Request) error) panelweb.Module {
 				Method: http.MethodGet, Path: panelweb.AppearancePath, Page: panelweb.AppearancePage,
 				Destination: panelweb.AppearanceID, Handler: panelweb.ProjectSettings,
 			},
-			{Method: http.MethodPatch, Path: panelweb.AppearancePath, Handler: appearanceHandler{authorize: authorize}.save},
+			{Method: http.MethodPatch, Path: panelweb.AppearancePath, Handler: handler.save},
 		},
 		Navigation: []panelweb.Navigation{{
 			ID: panelweb.AppearanceID, Title: "Appearance", Titles: map[string]string{"ru": "Оформление"},
@@ -35,28 +40,48 @@ func New(authorize func(*web.Request) error) panelweb.Module {
 			Title: "Project appearance", Titles: map[string]string{"ru": "Оформление проекта"}, Order: 10,
 		}},
 		Share: func(r *web.Request, state *panelweb.PanelState) error {
-			project, err := appearance.ReadProject(r)
+			project, err := service.Read(r)
 			if err != nil {
 				return err
 			}
 			view := &panelweb.StateData(state).Appearance
 			view.Project = project
-			view.CanEditProject = authorize != nil && authorize(r) == nil
+			view.CanEditProject = handler.webService(r).CanSave(r) == nil
 
 			return nil
 		},
 	}
+	panelweb.SetProjectAppearanceService(&module, service)
+
+	return module
+}
+
+func principalPolicy(authorize func(context.Context, panel.Principal) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		principal, ok := panel.PrincipalFrom(ctx)
+		if authorize == nil || !ok || !principal.Valid() {
+			return resource.ErrForbidden
+		}
+
+		return authorize(ctx, principal)
+	}
 }
 
 type appearanceHandler struct {
-	authorize func(*web.Request) error
+	service project.Service
+	legacy  func(*web.Request) error
+}
+
+func (h appearanceHandler) webService(r *web.Request) project.Service {
+	if h.legacy == nil {
+		return h.service
+	}
+
+	return project.NewService(appearance.ProjectStore{}, func(context.Context) error { return h.legacy(r) })
 }
 
 func (h appearanceHandler) save(r *web.Request) *web.Response {
-	err := resource.ErrForbidden
-	if h.authorize != nil {
-		err = h.authorize(r)
-	}
+	execute, err := h.webService(r).PrepareSave(r)
 	if err != nil {
 		if errors.Is(err, resource.ErrForbidden) {
 			return panelweb.CodedResponseError(
@@ -72,13 +97,13 @@ func (h appearanceHandler) save(r *web.Request) *web.Response {
 		return invalid
 	}
 
-	project, changed, err := appearance.SaveProject(r, input)
+	outcome, err := execute(input)
 	if err != nil {
 		return panelweb.AppearanceError(r, err)
 	}
 
-	response := projectResponse{Project: project}
-	if changed {
+	response := projectResponse{Project: outcome.Project}
+	if outcome.Changed {
 		response.Notification = panelweb.Notice(r, "success", "Project appearance saved.")
 	}
 	return web.JSON(response)

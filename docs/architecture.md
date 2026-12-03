@@ -18,6 +18,12 @@ The personal locale and color mode stores derive their keys from the principal. 
 
 The `p1` preference key encodes the namespace and subject as raw bytes. Each is preceded by its unsigned four-byte big-endian length. Flint hashes the concatenation with SHA-256, encodes the digest with RFC 4648 `base32.StdEncoding` without padding, converts it to lowercase and prepends `p1`. The resulting 54-character key fits the existing 64-character columns. It supports lookup or deletion given the original pair. A namespace alone cannot identify its hashed rows.
 
+## Application operations
+
+`Panel.ReadProjectAppearance` and `Panel.SaveProjectAppearance` use the same built-in module as the browser. The Go caller supplies an application context carrying an authenticated `Principal`. `Config.AuthorizePrincipal` checks admission on every call. The appearance module checks the same edit policy for both entry points. The HTTP adapter owns request decoding, statuses and notifications. Go callers receive the result and typed errors.
+
+Project appearance uses a use case with a read and compare-and-swap storage contract. The use case validates input, normalizes the draft, checks the expected revision and decides whether to write. The Laravel adapter performs the database read and conditional update. On conflict the use case returns the latest state, so consumers can review it before resubmitting.
+
 ## Schema ownership
 
 One naming policy supplies the physical names used by Flint migrations and repositories. The panel resolves the prefix at registration from `Config.TablePrefix`, the Laravel environment variable `FLINT_TABLE_PREFIX`, or the default `flint_`. Choose the prefix before migrating the database. An explicit schema move is required to change it later. Prefer the standard names for upgrading an existing installation.

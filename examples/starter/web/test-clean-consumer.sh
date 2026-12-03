@@ -30,7 +30,7 @@ versions.mkdir(parents=True)
     json.dumps({"Version": version, "Time": "2026-12-03T00:00:00Z"}), encoding="utf-8"
 )
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
-release_directories = ("cmd", "crud", "resource", "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk")
+release_directories = ("appearance", "cmd", "crud", "resource", "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk")
 with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
     files = list(source.glob("*.go")) + [source / "go.mod", source / "go.sum"]
     for directory in release_directories:
@@ -57,6 +57,7 @@ shutil.copyfile(source / "go.sum", consumer / "go.sum")
 PY
 
 cd "$consumer"
+cp "$workspace"/examples/starter/web/testdata/consumer/*_test.go .
 cat > flint_contract.go <<'GO'
 package main
 
@@ -96,6 +97,7 @@ export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"
 go mod tidy
+go test -run '^TestConsumer' .
 go build -o "$temporary/starter" .
 npm --prefix web ci --no-audit --no-fund
 

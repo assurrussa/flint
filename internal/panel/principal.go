@@ -35,12 +35,16 @@ var (
 	keyEncoding      = base32.StdEncoding.WithPadding(base32.NoPadding)
 )
 
+// Valid reports whether p is a structurally valid identity, including identities
+// from the built-in adapters. The caller still has to authenticate the actor.
+func (p Principal) Valid() bool {
+	return len(p.Namespace) <= maxNamespaceBytes && len(p.Subject) <= maxSubjectBytes &&
+		namespacePattern.MatchString(p.Namespace) && strings.TrimSpace(p.Subject) != ""
+}
+
 // ValidExternal reports whether p can be returned by an external identity adapter.
 func (p Principal) ValidExternal() bool {
-	return len(p.Namespace) <= maxNamespaceBytes && len(p.Subject) <= maxSubjectBytes &&
-		p.Namespace != LaravelNamespace && p.Namespace != AdminNamespace &&
-		namespacePattern.MatchString(p.Namespace) &&
-		strings.TrimSpace(p.Subject) != ""
+	return p.Valid() && p.Namespace != LaravelNamespace && p.Namespace != AdminNamespace
 }
 
 type principalKey struct{}

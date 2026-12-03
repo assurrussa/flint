@@ -150,6 +150,30 @@ At `/admin/settings/appearance`, the panel shows the project palette and primary
 
 Light and dark themes can each set an accent, link color, and solid or gradient page background. Each color can use the selected palette again. Preview both modes before applying, or reset the full draft to Ocean. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled. The migration retains the saved palette and button fill.
 
+## Call panel operations from Go
+
+Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.AuthorizePrincipal` to check admission for both the browser and Go callers. Choose either `AuthorizePrincipal` or the legacy `Authorize` callback. Panels using the legacy callback serve browser requests. Direct Go calls require `AuthorizePrincipal`.
+
+For shared appearance edits, install `flint.ProjectAppearanceWithPolicy(policies.ChangeAppearance)`. With `flint.New`, set `Config.AuthorizeAppearancePrincipal` instead. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
+
+Bind the caller's context to the same Laravel application using `app.Context(ctx)`. Authenticate the producer of each command in the host adapter and pass the resulting identity with `flint.WithPrincipal`.
+
+```go
+func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
+    principal flint.Principal, palette string,
+) (appearance.Outcome, error) {
+    ctx = flint.WithPrincipal(app.Context(ctx), principal)
+    project, err := panel.ReadProjectAppearance(ctx)
+    if err != nil {
+        return appearance.Outcome{}, err
+    }
+    project.Palette = palette
+    return panel.SaveProjectAppearance(ctx, project)
+}
+```
+
+The public `github.com/assurrussa/flint/appearance` package defines the project, outcome and errors. Use `errors.As` to handle an `*appearance.ConflictError` and inspect `Current` before submitting another edit. A successful save returns the resulting settings and `Changed`. Missing identity returns `flint.ErrUnauthenticated`. Use the registered panel instance and enable the project appearance module before calling these methods.
+
 ## Build a panel with custom components
 
 1. Select the client in your application configuration and run the package command `go run . flint:prepare-ui` from the application root. It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
