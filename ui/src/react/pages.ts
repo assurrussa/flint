@@ -1,0 +1,5 @@
+export { AppearancePage } from './AppearancePage.tsx'
+export { DashboardPage } from './DashboardPage.tsx'
+export { FormPage } from './FormPage.tsx'
+export { IndexPage } from './IndexPage.tsx'
+export { ErrorPage, RootPage, ProfilePage } from './Shell.tsx'

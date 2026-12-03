@@ -1,11 +1,14 @@
 import type { Appearance } from './appearance.ts'
+import type { Language } from './locale.ts'
 
 export type FieldValue = string | number | boolean | null
 export type Values = Record<string, FieldValue>
+export type Localized = Partial<Record<Language, string>>
 
 export interface Field {
   key: string
   label: string
+  labels?: Localized
   kind: 'text' | 'textarea' | 'boolean' | 'integer' | string
   read: boolean
   create: boolean
@@ -16,23 +19,68 @@ export interface Field {
   component?: string
 }
 
+export interface Filter {
+  key: string
+  label: string
+  labels?: Localized
+  kind: string
+}
+
 export interface Resource {
   key: string
   title: string
+  titles?: Localized
   url: string
   fields: Field[]
+  filters?: Filter[]
   canCreate: boolean
 }
 
 export interface NavigationLink {
+  id?: string
   title: string
+  titles?: Localized
   url: string
+  active?: boolean
+}
+
+export interface Breadcrumb {
+  title: string
+  titles?: Localized
+  url?: string
+}
+
+export interface Profile {
+  name: string
+  email: string
+  role?: string
+  avatarUrl?: string
+  profileUrl: string
+  settingsUrl?: string
+  logoutUrl?: string
 }
 
 export interface ShellProps {
   navigation?: NavigationLink[]
+  searchItems?: NavigationLink[]
+  breadcrumbs?: Breadcrumb[]
   homeUrl?: string
   appearance?: Appearance
+  profile?: Profile
+  locale?: Language
+  localeRevision?: string
+  localeUrl?: string
+  themeUrl?: string
+  activeUrl?: string
+  flintVersion?: string
+  slots?: Record<string, { id: string }[]>
+  slotProps?: Record<string, Record<string, unknown>>
+}
+
+export interface SlotProps extends ShellProps {
+  data?: Record<string, unknown>
+  active?: string
+  onNavigate?: (event: MouseEvent) => void
 }
 
 export interface RecordData {
@@ -65,6 +113,9 @@ export interface FormProps extends ShellProps {
 export interface ErrorProps extends ShellProps {
   status?: number
   error?: { status?: number, message?: string }
+  code?: string
+  errorCode?: string
+  resetUrl?: string
 }
 
 export interface FieldProps {

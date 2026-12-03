@@ -28,12 +28,12 @@ try {
     const peers = Object.fromEntries([...framework, inertia].map(name => [name, config.dependencies[name]]))
     const entry = `./${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const fieldProps = client === 'react' ? 'ReactFieldProps' : 'VueFieldProps'
-    const types = "export type { Field, FieldValue, " + fieldProps + " } from './shared/contracts.ts'\n"
-    await writeFile(join(stage, 'index.d.ts'), types + 'export function mountFlint(): Promise<void>\n')
+    const types = "export type { Field, FieldValue, ShellProps, SlotProps, " + fieldProps + " } from './shared/contracts.ts'\n"
+    await writeFile(join(stage, 'index.d.ts'), types + `export { Shell, mountFlint } from '${entry}'\n`)
 
     const packageJSON = {
       name: '@assurrussa/flint-' + client,
-      version: '0.1.0',
+      version: '0.2.0',
       type: 'module',
       types: './index.d.ts',
       exports: {

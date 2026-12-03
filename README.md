@@ -34,22 +34,69 @@ Use an `int64` revision column to prevent overwriting concurrent changes. Every 
 
 The runnable consumer in [examples/starter](examples/starter) includes policies, migrations, local login, a host React page and one resource shared by both Flint clients.
 
+## Compose the panel
+
+Use `NewWithModules` when the host chooses which features to install. Without modules, the authenticated `/admin` page and Flint's error page are available with Ocean styling.
+
+```go
+flint.NewWithModules(
+    flint.Config{Authorize: policies.Panel},
+    flint.Dashboard(), flint.CRUD(category), flint.ProjectAppearance(policies.ProjectAppearance),
+    flint.Sidebar(), flint.Breadcrumbs(), flint.Version(),
+    flint.Search(), flint.Locale(), flint.PersonalTheme(),
+    flint.Profile(flint.ProfileOptions{Identity: profileIdentity, LogoutURL: "/logout"}),
+)
+```
+
+Each module can supply routes, migrations, navigation and UI slots. Add a `flint.Module` from the host or another package in place of a built-in module to replace it. The core owns `GET /admin`. A module can set `RootPage` to supply its content. Slot rendering follows `Order`, then component ID. A module's `Share` callback can pass data to a custom component through `PanelState.SlotProps` using that component's ID. Navigation and search use the registered destinations that the signed-in user is authorized to view.
+
+Set `Resource.Titles` and `Field.Labels` to supply host translations for `en` or `ru`. The language and personal color mode modules each store preferences by account. The native logout form uses the host's local POST route and CSRF protection. After enabling a module with migrations, run `go run . migrate` in the host application.
+
+## Declare CRUD filters
+
+Import `github.com/assurrussa/flint/crud` to declare exact filters and typed conditions. A model can supply a default list from a method on its zero value. An exact filter refers to a readable field by its public key, even when Laravel maps the field to a different column.
+
+```go
+func (*Category) FlintFilters() []crud.Filter[Category] {
+    return []crud.Filter[Category]{crud.Exact[Category]("name")}
+}
+```
+
+Set `Filters` in `flint.ModelOptions[Category]` to adapt those defaults for one resource or declare filters for an external model. Give each registration its own `Resource.Key` to expose it at a separate URL.
+
+```go
+options.Filters = []crud.Option[Category]{
+    crud.ExcludeFilters[Category]("name"),
+    crud.WithFilters(crud.Toggle("active", "Only active", func(
+        query *model.Builder[Category], enabled bool,
+    ) *model.Builder[Category] {
+        return query.WhereEq("enabled", enabled)
+    })),
+}
+```
+
+`Field.Filter` and `FlintFilters()` share the same namespace. Flint applies exclusions to inherited filters before adding resource filters. To replace an inherited key, exclude it and add its replacement. Duplicate effective keys fail application startup.
+
+Use `crud.Scope` for a predicate with a `bool`, `int64`, or `string` input. Flint validates `filter.<key>` parameters before invoking any condition. It applies each condition as a separate `AND` group on top of the application's access scope. The same predicates apply to rows and the result count.
+
+New filters skip empty and absent inputs and accept explicit `false` or `0`. Clearing a toggle omits its parameter. Older exact text filters declared with `Field.Filter` continue to match the empty string when a URL explicitly requests it.
+
 ## Appearance
 
 Flint starts with the Ocean palette, a blue gradient on primary buttons, and a personal mode that follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the signed-in Laravel account so it follows the administrator across browsers.
 
-At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Set `flint.Config.AuthorizeAppearance` to a host policy to allow project edits. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono and choose the preset fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
+At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono and choose the preset fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
 
-## Build a panel with a custom field
+## Build a panel with custom components
 
 1. Select the client in your application configuration and run the package command `go run . flint:prepare-ui` from the application root. It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
-2. Place the component in that directory. In `vite.config.ts`, pass a key and component path in the `fields` option of `flintBuild`. Reference the same key in `flint.Field.Component`.
+2. Place the component in that directory. In `vite.config.ts`, pass its ID and path in `flintBuild` with `fields`, `pages`, or `slots`. Reference the same ID in the field or module registration.
 3. Run `npm ci` and `npm run build` in the generated directory. Embed the resulting `dist` in the application's Go binary, select it as an `fs.FS` rooted at `dist`, and set `flint.Config.ClientFS` to that filesystem.
 4. Restart the application. Flint validates the client, contract and component registry at startup. The browser loads that bundle under `/admin`.
 
 If an existing custom bundle is unavailable, prepare the SDK before booting the host with `go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Use `-client react` for React.
 
-The generated SDK depends on the installed Go module version. Rerun the command after upgrading Flint. It replaces the SDK archive and preserves existing source, Vite configuration and lockfile. Refresh the lockfile with `npm install ./flint-sdk.tgz` in the separate build directory when the SDK archive changes, then rebuild and embed the resulting `dist`. The dashboard and settings require client contract 2. A component can support one client. A resource that requires it can start only with a bundle that includes it.
+Custom bundles use client contract 3. To upgrade a contract 2 build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
 
 Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
 

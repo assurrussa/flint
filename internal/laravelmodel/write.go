@@ -142,7 +142,9 @@ func (s *store[T]) checkRevision(ctx context.Context, row T, revision string) er
 	}
 	submitted, err := strconv.ParseInt(revision, 10, 64)
 	if err != nil || submitted < 0 {
-		return &resource.ValidationError{Fields: map[string]string{"_form": "Provide a valid record revision."}}
+		return codedValidation(map[string]fieldProblem{
+			"_form": {code: "invalid_revision", message: "Provide a valid record revision."},
+		})
 	}
 	if submitted == reflect.ValueOf(row).FieldByIndex(s.revision.index).Int() {
 		return nil
@@ -192,7 +194,7 @@ func (s *store[T]) assign(row reflect.Value, values db.Values) {
 
 func (s *store[T]) validate(operation resource.Operation, supplied map[string]json.RawMessage) (db.Values, error) {
 	validated := make(db.Values, len(supplied))
-	problems := make(map[string]string)
+	problems := make(map[string]fieldProblem)
 	matched := 0
 	for _, field := range s.fields {
 		raw, provided := supplied[field.field.Key]
@@ -201,23 +203,23 @@ func (s *store[T]) validate(operation resource.Operation, supplied map[string]js
 		}
 		if !field.writable(operation) {
 			if provided {
-				problems[field.field.Key] = "This field cannot be written."
+				problems[field.field.Key] = fieldProblem{code: "field_readonly", message: "This field cannot be written."}
 			}
 
 			continue
 		}
 		value, problem := field.decode(raw, provided, operation)
-		if problem != "" {
+		if problem.code != "" {
 			problems[field.field.Key] = problem
 		} else if provided {
 			validated[field.field.Column] = value
 		}
 	}
 	if matched != len(supplied) {
-		problems["_form"] = "The request contains an unknown field."
+		problems["_form"] = fieldProblem{code: "unknown_field", message: "The request contains an unknown field."}
 	}
 	if len(problems) != 0 {
-		return nil, &resource.ValidationError{Fields: problems}
+		return nil, codedValidation(problems)
 	}
 
 	return validated, nil
@@ -227,27 +229,27 @@ func (b binding) writable(operation resource.Operation) bool {
 	return operation == resource.Create && b.field.Create || operation == resource.Update && b.field.Update
 }
 
-func (b binding) decode(raw json.RawMessage, provided bool, operation resource.Operation) (any, string) {
+func (b binding) decode(raw json.RawMessage, provided bool, operation resource.Operation) (any, fieldProblem) {
 	if !provided {
 		if operation == resource.Create && b.field.Required {
-			return nil, "This field is required."
+			return nil, requiredFieldProblem()
 		}
 
-		return nil, ""
+		return nil, fieldProblem{}
 	}
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) && (b.field.Required || !b.field.Nullable) {
-		return nil, "This field requires a value."
+		return nil, fieldProblem{code: "field_value_required", message: "This field requires a value."}
 	}
 	value := reflect.New(b.typ)
 	if err := b.unmarshal(raw, value); err != nil {
-		return nil, fmt.Sprintf("Provide a valid %s value.", b.field.Kind)
+		return nil, fieldProblem{code: "invalid_" + b.field.Kind, message: fmt.Sprintf("Provide a valid %s value.", b.field.Kind)}
 	}
 	decoded := value.Elem()
 	if b.field.Required && blankString(decoded) {
-		return nil, "This field is required."
+		return nil, requiredFieldProblem()
 	}
 
-	return decoded.Interface(), ""
+	return decoded.Interface(), fieldProblem{}
 }
 
 func (b binding) unmarshal(raw json.RawMessage, value reflect.Value) error {

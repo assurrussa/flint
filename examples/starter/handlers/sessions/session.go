@@ -34,3 +34,12 @@ func Store(r *web.Request) *web.Response {
 
 	return web.Redirect("/")
 }
+
+// Destroy ends the host session and returns to the login page.
+func Destroy(r *web.Request) *web.Response {
+	if err := auth.Logout(r); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.Redirect("/login")
+}

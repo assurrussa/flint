@@ -1,6 +1,6 @@
 # Flint Laravel Go starter
 
-This application owns its login form, users, database, and React homepage. The installed Flint package serves the `Category` resource at `/admin/categories`. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same resource with Vue. The dashboard is available at `/admin`. The Ocean palette and system color mode are the defaults.
+This application owns its login form, users, database, and React homepage. It installs the Flint modules explicitly in `bootstrap/app.go`. Open `/admin` for the dashboard or `/admin/categories` for the typed Category resource and filters. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same panel with Vue. The Ocean palette, system color mode and English are the defaults.
 
 ## Run the example
 
@@ -23,4 +23,4 @@ Run `go test ./examples/starter` from the module root for the file-based SQLite 
 
 From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
 
-Run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module, prepare a Vue SDK, add the consumer description field, and verify the result in Chromium. The check also verifies that the React client rejects the Vue-only field and that repeated preparation preserves the consumer's files.
+Run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module and build both SDKs. The consumer replaces the sidebar and supplies its own description field in React and Vue. The check verifies both render in Chromium and exercises startup errors for incompatible builds.

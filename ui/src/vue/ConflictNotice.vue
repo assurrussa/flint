@@ -4,9 +4,12 @@ import { computed } from 'vue'
 import type { Field } from '../shared/contracts.ts'
 import type { EditorState } from '../shared/editor.ts'
 import { display } from '../shared/list.ts'
+import { localized } from '../shared/locale.ts'
+import { useLocale } from './locale.ts'
 
 const props = defineProps<{ fields: Field[], state: EditorState }>()
 defineEmits<{ apply: [] }>()
+const { locale, t } = useLocale()
 const conflict = computed(() => props.state.conflict)
 const deleting = computed(() => conflict.value?.operation === 'delete')
 const compared = computed(() => {
@@ -19,22 +22,22 @@ const compared = computed(() => {
 
 <template>
   <section v-if="conflict" class="flint-conflict" role="alert">
-    <h2>Record changed</h2>
-    <p>{{ deleting ? 'Review the current record before deleting it.' : 'Compare your changes with the current record.' }}</p>
+    <h2>{{ t('Record changed') }}</h2>
+    <p>{{ t(deleting ? 'Review the current record before deleting it.' : 'Compare your changes with the current record.') }}</p>
     <div v-if="compared.length" class="flint-table-wrap">
       <table class="flint-table">
         <thead>
           <tr>
-            <th scope="col">Field</th>
-            <th scope="col">Current value</th>
-            <th v-if="!deleting" scope="col">Your change</th>
+            <th scope="col">{{ t('Field') }}</th>
+            <th scope="col">{{ t('Current value') }}</th>
+            <th v-if="!deleting" scope="col">{{ t('Your change') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="field in compared" :key="field.key">
-            <th scope="row">{{ field.label }}</th>
-            <td>{{ display(conflict.record.values[field.key]) }}</td>
-            <td v-if="!deleting">{{ display(state.changed[field.key]) }}</td>
+            <th scope="row">{{ localized(locale.language, field.label, field.labels) }}</th>
+            <td>{{ display(conflict.record.values[field.key], locale.language) }}</td>
+            <td v-if="!deleting">{{ display(state.changed[field.key], locale.language) }}</td>
           </tr>
         </tbody>
       </table>
@@ -42,7 +45,7 @@ const compared = computed(() => {
     <button type="button" class="flint-button" :class="{ 'flint-button-danger': deleting }"
             :disabled="state.busy || (!deleting && !Object.keys(state.changed).length)"
             @click="$emit('apply')">
-      {{ deleting ? 'Delete current record' : 'Apply my changes' }}
+      {{ t(deleting ? 'Delete current record' : 'Apply my changes') }}
     </button>
   </section>
 </template>

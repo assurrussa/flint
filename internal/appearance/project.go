@@ -71,20 +71,8 @@ type ConflictError struct {
 
 func (*ConflictError) Error() string { return "project appearance has changed" }
 
-// Read retrieves shared appearance and the user's preferred mode. With no
-// authenticated user, the mode is system.
-func Read(ctx context.Context, userID string) (Project, Preference, error) {
-	project, err := readProject(ctx)
-	if err != nil {
-		return Project{}, Preference{}, err
-	}
-
-	mode, err := readMode(ctx, userID)
-
-	return project, mode, err
-}
-
-func readProject(ctx context.Context) (Project, error) {
+// ReadProject retrieves the project appearance from the writer connection.
+func ReadProject(ctx context.Context) (Project, error) {
 	row, err := db.Table(projectTable).On(db.Writer(ctx)).
 		Select(paletteColumn, fillColumn, startColumn, endColumn, revisionColumn).
 		WhereEq(idColumn, projectID).First[projectRow](ctx)
@@ -127,7 +115,7 @@ func SaveProject(ctx context.Context, input Project) (Project, error) {
 	}
 
 	if changed == 0 {
-		current, err := readProject(ctx)
+		current, err := ReadProject(ctx)
 		if err != nil {
 			return Project{}, err
 		}

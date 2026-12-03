@@ -1,0 +1,136 @@
+import { expect, test } from '@playwright/test';
+
+import { field, signIn } from './support.js';
+
+const categoriesURL = '/admin/categories';
+const profileURL = '/admin/settings/profile';
+
+async function changeLanguage(page, language) {
+  const saved = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/admin/locale'
+  );
+  await page.getByLabel(/^(Language|Язык)$/).selectOption(language);
+  expect((await saved).status()).toBe(200);
+  await expect(page.locator('html')).toHaveAttribute('lang', language);
+}
+
+test('desktop shell, account navigation, permissions and logout', async ({ page }) => {
+  await signIn(page, 'editor@example.test');
+  await page.goto(categoriesURL);
+  await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).getByText('Categories')).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', { name: 'Close navigation' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
+  await expect(page.getByRole('contentinfo').getByText(/development build|v\d+\.\d+/)).toBeVisible();
+
+  await field(page, 'Name').focus();
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Search administration' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Search administration' }).focus();
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Search administration' });
+  await search.getByRole('combobox', { name: 'Search pages' }).fill('/settings/profile');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(profileURL + '$'));
+
+  const account = page.locator('summary[aria-label="Profile"]');
+  await account.click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
+  await account.click();
+  const rejected = await page.request.post('/logout', { form: { _token: 'wrong' }, maxRedirects: 0 });
+  expect(rejected.status()).toBe(419);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto(profileURL);
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('mobile drawer closes by keyboard and navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto('/admin');
+  const open = page.getByRole('button', { name: 'Open navigation' });
+  await open.click();
+  const drawer = page.getByRole('dialog', { name: 'Navigation' });
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Search administration' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  await drawer.getByRole('link', { name: 'Categories', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(categoriesURL + '$'));
+  await expect(drawer).toHaveCount(0);
+  await expect(open).toBeFocused();
+});
+
+test('language switching translates validation and preserves the stale draft revision', async ({ page, browser, baseURL }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  await page.getByRole('row').filter({ hasText: 'Office' }).getByRole('link', { name: 'Edit' }).click();
+  await expect(page.getByRole('heading', { name: 'Edit record' })).toBeVisible();
+  const editURL = page.url();
+  await field(page, 'Description').fill('Unsaved localized draft');
+  await field(page, 'Name').fill('');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(field(page, 'Name').locator('..').getByText(/required/i)).toBeVisible();
+
+  const otherSession = await browser.newContext({ baseURL });
+  try {
+    const other = await otherSession.newPage();
+    await signIn(other, 'editor@example.test');
+    await other.goto(editURL);
+    await field(other, 'Description').fill('Concurrent localization test update');
+    await other.getByRole('button', { name: 'Save' }).click();
+    await expect(other).toHaveURL(new RegExp(categoriesURL + '$'));
+  } finally {
+    await otherSession.close();
+  }
+
+  await changeLanguage(page, 'ru');
+  await expect(page.getByText('Это поле обязательно.')).toBeVisible();
+  await expect(field(page, 'Описание')).toHaveValue('Unsaved localized draft');
+  await field(page, 'Название').fill('Office');
+  const conflict = page.waitForResponse(response => response.request().method() === 'PATCH');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  expect((await conflict).status()).toBe(409);
+  await expect(page.getByRole('heading', { name: 'Запись изменилась' })).toBeVisible();
+  await changeLanguage(page, 'en');
+  await expect(page.getByRole('heading', { name: 'Record changed' })).toBeVisible();
+});
+
+test('two tabs write language and filter failures render through the panel', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const other = await context.newPage();
+  try {
+    await other.goto(categoriesURL);
+    await changeLanguage(page, 'ru');
+    await other.reload();
+    await expect(other.locator('html')).toHaveAttribute('lang', 'ru');
+    await changeLanguage(other, 'en');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  } finally {
+    await other.close();
+  }
+
+  const invalidURL = categoriesURL + '?filter.active=invalid';
+  const version = await page.locator('script[data-page]').first().textContent();
+  const response = await page.request.get(invalidURL, {
+    headers: {
+      Accept: 'text/html, application/xhtml+xml',
+      'X-Inertia': 'true',
+      'X-Inertia-Version': JSON.parse(version).version,
+    },
+  });
+  expect(response.status()).toBe(400);
+  expect(response.headers()['x-inertia']).toBe('true');
+  expect((await response.json()).component).toBe('Flint/Error');
+  expect((await page.goto(invalidURL)).status()).toBe(400);
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(page).toHaveURL(new RegExp(categoriesURL + '$'));
+});

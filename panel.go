@@ -14,28 +14,18 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-const (
-	settingsKey    = "settings"
-	appearancePath = "/settings/appearance"
-)
-
 type panelHandler struct {
-	config    Config
-	version   string
-	resources []resource.Compiled
+	config   Config
+	version  string
+	registry *registry
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	panel := router.Prefix(panelPath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.access))
-	panel.Inertia("/", "Flint/Dashboard")
-	panel.Inertia(appearancePath, "Flint/Settings/Appearance")
-	panel.Patch(appearancePath, h.saveAppearance)
-	panel.Post(appearancePath+"/mode", h.saveMode)
-
-	for _, compiled := range h.resources {
-		resourceRoutes(panel, compiled)
+	panel.Inertia("/", h.registry.root).Name(rootRouteName)
+	for _, route := range h.registry.routes {
+		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
 	}
-
 	panel.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	})
@@ -49,6 +39,13 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 
 func (h *panelHandler) authorized(r *web.Request, next web.Next) *web.Response {
 	err := h.config.Authorize(r)
+	panelAuthorized := err == nil
+	if panelAuthorized {
+		route := h.registry.routesByName[r.Route().Name]
+		if route.Authorize != nil {
+			err = route.Authorize(r)
+		}
+	}
 	switch {
 	case err == nil:
 		if isPanelMutation(r) {
@@ -68,7 +65,7 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next) *web.Response {
 			return denied(r)
 		}
 
-		return h.render(r, denied, false)
+		return h.render(r, denied, panelAuthorized)
 	default:
 		return web.Fail(err)
 	}
@@ -79,78 +76,155 @@ func isPanelMutation(r *web.Request) bool {
 		r.ExpectsJSON() && r.Header.Get("X-Inertia") == ""
 }
 
-type navigationItem struct {
-	Title string `json:"title"`
-	URL   string `json:"url"`
-}
-
-type appearanceView struct {
-	appearance.Preference
-	Project        appearance.Project `json:"project"`
-	CanEditProject bool               `json:"canEditProject"`
-}
-
 func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *web.Response {
 	middleware := inertia.Middleware{
 		RootView:       "flint::app",
-		ErrorPage:      "Flint/Error",
+		ErrorPage:      errorPage,
 		EncryptHistory: true,
 		Version:        func(*web.Request) string { return h.version },
 	}
 
 	return middleware.Handle(r, func(r *web.Request) *web.Response {
 		inertia.WithoutSSR(r)
-		inertia.Share(r, "homeUrl", h.config.HomeURL)
-		if err := h.shareAppearance(r, authorized); err != nil {
+		state, err := h.state(r, authorized)
+		if err != nil {
 			return web.Fail(err)
 		}
+		for key, value := range state.Props {
+			inertia.Share(r, key, value)
+		}
+		for key, value := range state.ViewData {
+			inertia.ViewData(r, key, value)
+		}
+		response := next(r)
+		if response.Status == http.StatusForbidden || response.Status == http.StatusNotFound {
+			inertia.Share(r, "breadcrumbs", []NavigationItem{})
+		}
 
-		return next(r)
+		return response
 	})
 }
 
-func (h *panelHandler) shareAppearance(r *web.Request, authorized bool) error {
-	view := appearanceView{Project: appearance.DefaultProject(), Preference: appearance.DefaultPreference()}
-	if authorized {
-		project, preference, err := appearance.Read(r, auth.ID(r))
-		if err != nil {
-			return err
-		}
-
-		canEdit := h.authorizeAppearance(r) == nil
-		view = appearanceView{Project: project, Preference: preference, CanEditProject: canEdit}
-		inertia.Share(r, "appearance", view)
-		h.shareNavigation(r)
+func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, error) {
+	state := &PanelState{
+		Locale: "en", LocaleRevision: "0", modules: h.registry.modules,
+		Props: inertia.Props{"homeUrl": h.config.HomeURL}, ViewData: make(map[string]any),
+		SlotProps:  make(map[string]inertia.Props),
+		appearance: appearanceView{Project: appearance.DefaultProject(), Preference: appearance.DefaultPreference()},
 	}
+	if authorized {
+		if err := h.shareModules(r, state); err != nil {
+			return nil, err
+		}
+	}
+	state.Props["locale"] = state.Locale
+	state.Props["localeRevision"] = state.LocaleRevision
+	state.Props["appearance"] = state.appearance
+	state.ViewData["locale"] = state.Locale
+	state.ViewData["palette"] = state.appearance.Project.Palette
+	state.ViewData["mode"] = state.appearance.Mode
 
-	inertia.ViewData(r, "palette", view.Project.Palette)
-	inertia.ViewData(r, "mode", view.Mode)
+	return state, nil
+}
+
+func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
+	h.registry.resolveNavigation(r, state)
+	for _, module := range h.registry.ordered {
+		if module.Share != nil {
+			if err := module.Share(r, state); err != nil {
+				return err
+			}
+		}
+	}
+	state.Props["navigation"] = state.Navigation
+	state.Props["activeUrl"] = state.ActiveURL
+	state.Props["slots"] = h.registry.slots
+	for id := range state.SlotProps {
+		if h.registry.slotOwners[id] == "" {
+			delete(state.SlotProps, id)
+		}
+	}
+	if len(state.SlotProps) != 0 {
+		state.Props["slotProps"] = state.SlotProps
+	}
 
 	return nil
 }
 
-func (h *panelHandler) shareNavigation(r *web.Request) {
-	resources := h.resourceLinks(r)
-	navigation := make([]navigationItem, 0, len(resources)+2)
-	navigation = append(navigation, navigationItem{Title: "Home", URL: panelPath})
-	navigation = append(navigation, resources...)
-	navigation = append(navigation, navigationItem{Title: "Appearance", URL: panelPath + appearancePath})
-	inertia.Share(r, "navigation", navigation)
-	if r.URL.Path == panelPath || r.URL.Path == panelPath+"/" {
-		inertia.Share(r, "resources", resources)
+func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
+	byID := make(map[string]NavigationItem, len(reg.navigation))
+	for _, destination := range reg.navigation {
+		if destination.allowed(r, reg.navRoutes[destination.Path]) {
+			byID[destination.ID] = destination.public()
+		}
+	}
+
+	state.Navigation = make([]NavigationItem, 0, len(byID))
+	for _, destination := range reg.navigation {
+		item, ok := byID[destination.ID]
+		if !ok || destination.Hidden {
+			continue
+		}
+		if parent, ok := byID[item.Parent]; !ok || reg.navByID[parent.ID].Hidden {
+			item.Parent = ""
+		}
+		state.Navigation = append(state.Navigation, item)
+	}
+
+	name := r.Route().Name
+	if name == rootRouteName {
+		state.Destination = HomeDestination
+		state.ActiveURL = panelPath
+
+		return
+	}
+	state.Destination = reg.routesByName[name].Destination
+	state.Breadcrumbs, state.ActiveURL = reg.ancestry(state.Destination, byID)
+}
+
+func (destination Navigation) allowed(r *web.Request, route registeredRoute) bool {
+	return (destination.Authorize == nil || destination.Authorize(r) == nil) &&
+		(route.Authorize == nil || route.Authorize(r) == nil)
+}
+
+func (destination Navigation) public() NavigationItem {
+	return NavigationItem{
+		ID: destination.ID, Title: destination.Title, Titles: destination.Titles,
+		URL: panelURL(destination.Path), Parent: destination.Parent,
 	}
 }
 
-func (h *panelHandler) resourceLinks(r *web.Request) []navigationItem {
-	items := make([]navigationItem, 0, len(h.resources))
-	for _, compiled := range h.resources {
-		if err := compiled.Authorize(r, resource.List); err != nil {
+func panelURL(path string) string {
+	switch path {
+	case "":
+		return ""
+	case "/":
+		return panelPath
+	default:
+		return panelPath + path
+	}
+}
+
+func (reg *registry) ancestry(current string, destinations map[string]NavigationItem) ([]NavigationItem, string) {
+	var trail []NavigationItem
+	var active string
+	for id := current; id != ""; id = reg.navByID[id].Parent {
+		item, ok := destinations[id]
+		if !ok {
 			continue
 		}
-
-		definition := compiled.Definition()
-		items = append(items, navigationItem{Title: definition.Title, URL: panelPath + "/" + definition.Key})
+		if active == "" && !reg.navByID[id].Hidden {
+			active = item.URL
+		}
+		item.Parent = ""
+		if id == current {
+			item.URL = ""
+		}
+		trail = append(trail, item)
+	}
+	for i, j := 0, len(trail)-1; i < j; i, j = i+1, j-1 {
+		trail[i], trail[j] = trail[j], trail[i]
 	}
 
-	return items
+	return trail, active
 }

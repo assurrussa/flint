@@ -1,0 +1,7 @@
+export { default as Account } from './Account.vue'
+export { default as Breadcrumbs } from './Breadcrumbs.vue'
+export { default as LocaleControl } from './LocaleControl.vue'
+export { default as Search } from './Search.vue'
+export { default as Sidebar } from './Navigation.vue'
+export { default as ThemeControl } from './ThemeControl.vue'
+export { default as Version } from './Version.vue'

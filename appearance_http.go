@@ -5,24 +5,84 @@ import (
 	"net/http"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/resource"
 )
 
-func (h *panelHandler) authorizeAppearance(r *web.Request) error {
-	if h.config.AuthorizeAppearance == nil {
-		return resource.ErrForbidden
-	}
+const (
+	appearancePath = "/settings/appearance"
+	modePath       = appearancePath + "/mode"
+	appearanceID   = "flint.appearance"
+	appearancePage = "Flint/Settings/Appearance"
+)
 
-	return h.config.AuthorizeAppearance(r)
+type appearanceView struct {
+	appearance.Preference
+	Project        appearance.Project `json:"project"`
+	CanEditProject bool               `json:"canEditProject"`
 }
 
-func (h *panelHandler) saveAppearance(r *web.Request) *web.Response {
-	if err := h.authorizeAppearance(r); err != nil {
+// ProjectAppearance installs global palette settings. The supplied policy
+// controls changes. All administrators with panel access can view the settings.
+func ProjectAppearance(authorize func(*web.Request) error) Module {
+	return Module{
+		ID: appearanceID, Pages: []string{appearancePage},
+		Migrations: []db.Migration{appearance.ProjectMigration},
+		Routes: []Route{
+			{Method: http.MethodGet, Path: appearancePath, Page: appearancePage, Destination: appearanceID},
+			{Method: http.MethodPatch, Path: appearancePath, Handler: appearanceHandler{authorize: authorize}.save},
+		},
+		Navigation: []Navigation{{
+			ID: appearanceID, Title: "Appearance", Titles: map[string]string{"ru": "Оформление"},
+			Path: appearancePath, Parent: HomeDestination, Order: 1000,
+		}},
+		Share: func(r *web.Request, state *PanelState) error {
+			project, err := appearance.ReadProject(r)
+			if err != nil {
+				return err
+			}
+			state.appearance.Project = project
+			state.appearance.CanEditProject = authorize != nil && authorize(r) == nil
+
+			return nil
+		},
+	}
+}
+
+// PersonalTheme installs the independently persisted personal color mode.
+func PersonalTheme() Module {
+	return Module{
+		ID: "flint.theme", Migrations: []db.Migration{appearance.ModeMigration},
+		Routes: []Route{{Method: http.MethodPost, Path: modePath, Handler: saveMode}},
+		Slots:  []Slot{{ID: "flint.theme", Position: SlotHeader, Order: 30}},
+		Share: func(r *web.Request, state *PanelState) error {
+			preference, err := appearance.ReadMode(r, auth.ID(r))
+			if err != nil {
+				return err
+			}
+			state.appearance.Preference = preference
+			state.Props["themeUrl"] = panelPath + modePath
+
+			return nil
+		},
+	}
+}
+
+type appearanceHandler struct {
+	authorize func(*web.Request) error
+}
+
+func (h appearanceHandler) save(r *web.Request) *web.Response {
+	err := resource.ErrForbidden
+	if h.authorize != nil {
+		err = h.authorize(r)
+	}
+	if err != nil {
 		if errors.Is(err, resource.ErrForbidden) {
-			return responseError(http.StatusForbidden, "You cannot change the project appearance.")
+			return codedResponseError(http.StatusForbidden, "appearance_forbidden", "You cannot change the project appearance.")
 		}
 
 		return web.Fail(err)
@@ -45,10 +105,10 @@ type modeUpdate struct {
 	Mode string `json:"mode"`
 }
 
-func (h *panelHandler) saveMode(r *web.Request) *web.Response {
+func saveMode(r *web.Request) *web.Response {
 	userID := auth.ID(r)
 	if userID == "" {
-		return responseError(http.StatusUnauthorized, "Sign in to save your appearance.")
+		return codedResponseError(http.StatusUnauthorized, "appearance_signin", "Sign in to save your appearance.")
 	}
 
 	input, invalid := readPanelJSON[modeUpdate](r)
@@ -71,6 +131,7 @@ type projectResponse struct {
 type projectConflict struct {
 	Project appearance.Project `json:"project"`
 	Message string             `json:"message"`
+	Code    string             `json:"code"`
 }
 
 func appearanceError(err error) *web.Response {
@@ -80,14 +141,29 @@ func appearanceError(err error) *web.Response {
 	case errors.As(err, &validation):
 		return web.JSON(mutationError{
 			Message: "Check the submitted fields.",
-			Errors:  validation.Fields,
+			Code:    "check_fields", Errors: validation.Fields, ErrorCodes: appearanceErrorCodes(validation.Fields),
 		}).WithStatus(http.StatusUnprocessableEntity)
 	case errors.As(err, &conflict):
 		return web.JSON(projectConflict{
 			Project: conflict.Current,
 			Message: "The project appearance changed since you opened it.",
+			Code:    "appearance_changed",
 		}).WithStatus(http.StatusConflict)
 	default:
 		return web.Fail(err)
 	}
+}
+
+func appearanceErrorCodes(fields map[string]string) map[string]string {
+	codes := make(map[string]string, len(fields))
+	for key := range fields {
+		switch key {
+		case "start", "end":
+			codes[key] = "invalid_color"
+		default:
+			codes[key] = "invalid_" + key
+		}
+	}
+
+	return codes
 }

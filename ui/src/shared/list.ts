@@ -1,4 +1,9 @@
-import type { FieldValue, ListProps } from './contracts.ts'
+import type { FieldValue, ListProps, Resource } from './contracts.ts'
+import { translate, type Language } from './locale.ts'
+
+export function resourceFilters(resource: Resource) {
+  return resource.filters ?? resource.fields.filter(field => field.filter)
+}
 
 export function filterValues(form: HTMLFormElement) {
   const filters: Record<string, string> = {}
@@ -11,14 +16,14 @@ export function filterValues(form: HTMLFormElement) {
 export function pageURL(props: ListProps, page: number) {
   const params = new URLSearchParams({ page: String(page) })
   for (const [key, value] of Object.entries(props.filters ?? {})) {
-    if (value !== '') params.set(`filter.${key}`, value)
+    params.set(`filter.${key}`, value)
   }
   return `${props.resource.url}?${params}`
 }
 
-export function display(value: FieldValue | undefined) {
+export function display(value: FieldValue | undefined, language: Language = 'en') {
   if (value === null || value === undefined || value === '') return '—'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value === 'boolean') return translate(language, value ? 'Yes' : 'No')
   return String(value)
 }
 

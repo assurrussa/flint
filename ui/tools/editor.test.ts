@@ -73,3 +73,27 @@ test('a server error with unknown write outcome keeps the draft and prevents rep
   await editor.submit('save')
   assert.equal(requests.length, 1)
 })
+
+test('new page props and language changes cannot replace the revision of a dirty editor', async t => {
+  const original = { id: '1', revision: '1', values: { name: 'Initial' } }
+  const latest = { id: '1', revision: '2', values: { name: 'Changed elsewhere' } }
+  const requests = mockRequest(t, [
+    { status: 422, body: { errors: { name: 'This field is required.' }, errorCodes: { name: 'field_required' } } },
+    { status: 409, body: { record: latest } },
+  ])
+  const props: FormProps = { resource, mode: 'edit', submitUrl: resource.url + '/1', record: original }
+  const editor = createEditor(props, () => {})
+  editor.set('name', '')
+  await editor.submit('save')
+  assert.equal(editor.getState().errorCodes.name, 'field_required')
+  props.locale = 'ru'
+  props.record = latest
+  assert.equal(editor.getState().values.name, '')
+  editor.set('name', 'My change')
+  await editor.submit('save')
+  assert.deepEqual(requests, [
+    { values: { name: '' }, revision: '1' },
+    { values: { name: 'My change' }, revision: '1' },
+  ])
+  assert.equal(editor.getState().conflict?.record.revision, '2')
+})

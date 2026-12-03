@@ -75,31 +75,19 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 }
 
 func (s *store[T]) filter(ctx context.Context, filters map[string]string) (*model.Builder[T], error) {
-	builder := s.scoped(ctx)
-	unmatched := len(filters)
-	for _, field := range s.fields {
-		value, provided := filters[field.field.Key]
-		if !provided || !field.field.Filter {
-			continue
-		}
-		unmatched--
-		parsed, err := field.parseFilter(value)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %s", resource.ErrInvalidQuery, field.field.Key)
-		}
-		builder = builder.Where(field.field.Column, "=", parsed)
+	predicates, err := s.prepareFilters(filters)
+	if err != nil {
+		return nil, err
 	}
-	if unmatched != 0 {
-		return nil, resource.ErrInvalidQuery
+	builder := s.scoped(ctx)
+	for _, predicate := range predicates {
+		builder = builder.WhereGroup(predicate)
 	}
 
 	return builder, nil
 }
 
 func (b binding) parseFilter(raw string) (any, error) {
-	if len(raw) > 1024 {
-		return nil, resource.ErrInvalidQuery
-	}
 	switch b.field.Kind {
 	case resource.Boolean:
 		return strconv.ParseBool(raw)

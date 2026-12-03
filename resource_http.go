@@ -41,10 +41,17 @@ type listRow struct {
 func (h resourceHandler) index(r *web.Request) *web.Response {
 	query, err := listQuery(r)
 	if err != nil {
-		return resourceError(err)
+		if err := h.resource.Authorize(r, resource.List); err != nil {
+			return resourceError(err)
+		}
+
+		return h.invalidListQuery(r)
 	}
 
 	page, err := h.resource.List(r, query)
+	if errors.Is(err, resource.ErrInvalidQuery) {
+		return h.invalidListQuery(r)
+	}
 	if err != nil {
 		return resourceError(err)
 	}
@@ -69,8 +76,24 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	})
 }
 
+func (h resourceHandler) invalidListQuery(r *web.Request) *web.Response {
+	const code = "invalid_filters"
+	if r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
+		return codedResponseError(http.StatusBadRequest, code, "Check the filters and page number.")
+	}
+
+	return inertia.Render("Flint/Error", inertia.Props{
+		"status":   http.StatusBadRequest,
+		"code":     code,
+		"resetUrl": h.base,
+	}).WithStatus(http.StatusBadRequest)
+}
+
 func listQuery(r *web.Request) (resource.Query, error) {
-	params := r.URL.Query()
+	params, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return resource.Query{}, resource.ErrInvalidQuery
+	}
 	query := resource.Query{Page: 1, Filters: make(map[string]string)}
 	if value := params.Get("page"); value != "" {
 		page, err := strconv.Atoi(value)
@@ -162,7 +185,7 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 	}
 
 	if len(mutation.Values) != 0 {
-		return responseError(http.StatusBadRequest, "A delete request cannot contain field values.")
+		return codedResponseError(http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
 	}
 
 	if err := h.resource.Delete(r, r.PathValue("id"), mutation.Revision); err != nil {
@@ -187,11 +210,11 @@ func readPanelJSON[T any](r *web.Request) (T, *web.Response) {
 	}
 
 	if body.N == 0 {
-		return zero, responseError(http.StatusRequestEntityTooLarge, "The panel request is too large.")
+		return zero, codedResponseError(http.StatusRequestEntityTooLarge, "request_too_large", "The panel request is too large.")
 	}
 
 	if !errors.Is(err, io.EOF) || input == nil {
-		return zero, responseError(http.StatusBadRequest, "Invalid panel request.")
+		return zero, codedResponseError(http.StatusBadRequest, "invalid_request", "Invalid panel request.")
 	}
 
 	return *input, nil
@@ -202,27 +225,40 @@ func mutationSuccess(target string) *web.Response {
 }
 
 type mutationError struct {
-	Message string            `json:"message"`
-	Errors  map[string]string `json:"errors,omitempty"`
-	Record  *resource.Record  `json:"record,omitempty"`
+	Message    string            `json:"message"`
+	Code       string            `json:"code,omitempty"`
+	Errors     map[string]string `json:"errors,omitempty"`
+	ErrorCodes map[string]string `json:"errorCodes,omitempty"`
+	Record     *resource.Record  `json:"record,omitempty"`
 }
 
 func responseError(status int, message string) *web.Response {
 	return web.JSON(mutationError{Message: message}).WithStatus(status)
 }
 
+func codedResponseError(status int, code, message string) *web.Response {
+	return web.JSON(mutationError{Message: message, Code: code}).WithStatus(status)
+}
+
 func resourceError(err error) *web.Response {
 	var validation *resource.ValidationError
+	var coded interface{ FieldErrorCodes() map[string]string }
 	var conflict *resource.ConflictError
 	switch {
 	case errors.As(err, &validation):
-		return web.JSON(mutationError{
+		response := mutationError{
 			Message: "Check the submitted fields.",
+			Code:    "check_fields",
 			Errors:  validation.Fields,
-		}).WithStatus(http.StatusUnprocessableEntity)
+		}
+		if errors.As(err, &coded) {
+			response.ErrorCodes = coded.FieldErrorCodes()
+		}
+		return web.JSON(response).WithStatus(http.StatusUnprocessableEntity)
 	case errors.As(err, &conflict):
 		return web.JSON(mutationError{
 			Message: "This record changed since you opened it.",
+			Code:    "record_changed",
 			Record:  &conflict.Current,
 		}).WithStatus(http.StatusConflict)
 	case errors.Is(err, resource.ErrForbidden):

@@ -4,6 +4,27 @@ import { field, hostHeading, signIn } from './support.js';
 const appearanceURL = '/admin/settings/appearance';
 const dashboardURL = '/admin';
 
+async function setHeaderMode(page, expected) {
+  const button = page.getByRole('button', { name: /Switch to .* mode/ });
+  const root = page.locator('html');
+  const next = { system: 'light', light: 'dark', dark: 'system' };
+  let mode = await root.getAttribute('data-theme-mode');
+  if (mode === expected) return;
+  for (let remaining = 2; remaining > 0; remaining--) {
+    const target = next[mode];
+    const response = page.waitForResponse(res =>
+      res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/appearance/mode')
+    );
+    await button.click();
+    expect((await response).status()).toBe(200);
+    await expect(button).toBeEnabled();
+    await expect(root).toHaveAttribute('data-theme-mode', target);
+    if (target === expected) return;
+    mode = target;
+  }
+  expect(mode).toBe(expected);
+}
+
 function html(page) {
   return page.locator('html');
 }
@@ -32,8 +53,8 @@ test('dashboard and settings honor system mode and isolate personal mode', async
   await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible();
 
   await field(page, 'Personal color mode').selectOption('light');
-  await expect(field(page, 'Color mode')).toHaveValue('light');
-  await expect(field(page, 'Color mode')).toBeEnabled();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
   await page.reload();
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
   await expect(html(page)).toHaveCSS('color-scheme', 'light');
@@ -46,21 +67,21 @@ test('dashboard and settings honor system mode and isolate personal mode', async
     await expect(field(editor, 'Personal color mode')).toHaveValue('system');
     await expect(field(editor, 'Project palette')).toHaveCount(0);
     await expect(editor.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
-    await field(editor, 'Color mode').selectOption('dark');
-    await expect(field(editor, 'Color mode')).toBeEnabled();
+    await setHeaderMode(editor, 'dark');
+    await expect(editor.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
     await editor.reload();
     await expect(html(editor)).toHaveAttribute('data-theme-mode', 'dark');
     await page.reload();
     await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
     await field(editor, 'Personal color mode').selectOption('system');
-    await expect(field(editor, 'Color mode')).toBeEnabled();
+    await expect(editor.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
     await expect(html(editor)).toHaveCSS('color-scheme', 'light dark');
   } finally {
     await editorSession.close();
   }
 
-  await field(page, 'Color mode').selectOption('system');
-  await expect(field(page, 'Color mode')).toBeEnabled();
+  await setHeaderMode(page, 'system');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
   await page.emulateMedia({ colorScheme: 'light' });
   const light = await html(page).evaluate(element => getComputedStyle(element).backgroundColor);
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -73,8 +94,8 @@ test('dashboard and settings honor system mode and isolate personal mode', async
 test('accepts newer mode from another session without restoring a stale history preference', async ({ page, browser, baseURL }) => {
   await signIn(page);
   await page.goto(appearanceURL);
-  await field(page, 'Color mode').selectOption('light');
-  await expect(field(page, 'Color mode')).toBeEnabled();
+  await setHeaderMode(page, 'light');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
   await page.reload();
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
 
@@ -84,21 +105,21 @@ test('accepts newer mode from another session without restoring a stale history 
     await signIn(other);
     await other.goto(dashboardURL);
     await expect(html(other)).toHaveAttribute('data-theme-mode', 'light');
-    await field(other, 'Color mode').selectOption('dark');
-    await expect(field(other, 'Color mode')).toBeEnabled();
+    await setHeaderMode(other, 'dark');
+    await expect(other.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
     await expect(html(other)).toHaveAttribute('data-theme-mode', 'dark');
   } finally {
     await otherSession.close();
   }
 
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'dark');
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible();
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'dark');
-  await field(page, 'Color mode').selectOption('system');
-  await expect(field(page, 'Color mode')).toBeEnabled();
+  await setHeaderMode(page, 'system');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
 });
 
 test('keeps the project draft through a revision conflict and applies the shared gradient', async ({ page, context }) => {
@@ -157,7 +178,7 @@ test('mobile navigation supports keyboard open, escape and follow', async ({ pag
   await page.keyboard.press('Enter');
   const menu = page.getByRole('dialog', { name: 'Navigation' });
   await expect(menu.getByRole('button', { name: 'Close navigation' })).toBeFocused();
-  for (const name of ['Home', 'Categories', 'Appearance']) {
+  for (const name of ['Home', 'Categories', 'Profile', 'Appearance']) {
     await page.keyboard.press('Tab');
     await expect(menu.getByRole('link', { name, exact: true })).toBeFocused();
   }

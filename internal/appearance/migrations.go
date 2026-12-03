@@ -8,11 +8,11 @@ import (
 	"go.laravel.com/schema"
 )
 
-// Migrations are registered with Laravel by the Flint package.
-var Migrations = []db.Migration{
-	{Name: "2026_12_03_120000_create_flint_appearance_table", Run: migrateProject},
-	{Name: "2026_12_03_120001_create_flint_user_appearance_table", Run: migrateUser},
-}
+// ProjectMigration is registered by the project appearance module.
+var ProjectMigration = db.Migration{Name: "2026_12_03_120000_create_flint_appearance_table", Run: migrateProject}
+
+// ModeMigration is registered by the personal theme module.
+var ModeMigration = db.Migration{Name: "2026_12_03_120001_create_flint_user_appearance_table", Run: migrateUser}
 
 func migrateProject(ctx context.Context) error {
 	// MySQL DDL can survive a failed migration. Reuse the created table when

@@ -3,18 +3,25 @@ import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 
 import type { ErrorProps } from '../shared/contracts.ts'
+import { localizedError } from '../shared/locale.ts'
+import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
 
 const props = defineProps<ErrorProps>()
-const pageStatus = computed(() => props.error?.status ?? props.status ?? 500)
+const { locale, t } = useLocale()
+const status = computed(() => props.error?.status ?? props.status ?? 500)
+const message = computed(() => {
+  const fallback = t(status.value === 403 ? 'Access denied.' : 'The requested page could not be shown.')
+  return localizedError(locale.value.language, status.value === 400 ? '' : fallback, props.code ?? props.errorCode) || fallback
+})
 </script>
 
 <template>
-  <Shell :appearance="appearance" :navigation="navigation" :home-url="homeUrl" :title="String(pageStatus)">
-    <header class="flint-heading"><h1>{{ pageStatus }}</h1></header>
+  <Shell v-bind="props" :title="String(status)">
+    <header class="flint-heading"><h1>{{ status }}</h1></header>
     <section class="flint-panel flint-section">
-      <p>{{ pageStatus === 403 ? 'Access denied.' : 'The requested page could not be shown.' }}</p>
-      <Link href="/admin">Return to dashboard</Link>
+      <p>{{ message }}</p>
+      <Link :href="resetUrl || '/admin'">{{ t(resetUrl ? 'Clear filters' : 'Return to dashboard') }}</Link>
     </section>
   </Shell>
 </template>
