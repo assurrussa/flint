@@ -14,9 +14,11 @@ import (
 )
 
 const (
-	localePath  = "/locale"
-	profilePath = "/settings/profile"
-	versionID   = "flint.version"
+	localePath    = "/locale"
+	localeID      = "flint.locale"
+	localeSetting = "flint.settings.locale"
+	profilePath   = "/settings/profile"
+	versionID     = "flint.version"
 )
 
 // Sidebar adds the navigation drawer and desktop sidebar.
@@ -71,10 +73,14 @@ func Version() Module {
 // Locale adds the English and Russian language switcher and account storage.
 func Locale() Module {
 	return Module{
-		ID:         "flint.locale",
-		Slots:      []Slot{{ID: "flint.locale", Position: SlotHeader, Order: 20}},
+		ID:         localeID,
+		Slots:      []Slot{{ID: localeID, Position: SlotHeader, Order: 20}},
 		Migrations: []db.Migration{locale.Migration},
 		Routes:     []Route{{Method: http.MethodPost, Path: localePath, Handler: saveLocale}},
+		Settings: []Setting{{
+			ID: localeSetting, Group: SettingInterface, Component: localeSetting,
+			Title: "Language", Titles: map[string]string{"ru": "Язык"}, Order: 20,
+		}},
 		Share: func(r *web.Request, state *PanelState) error {
 			preference, err := locale.Read(r, auth.ID(r))
 			if err != nil {
@@ -164,12 +170,7 @@ func Profile(options ProfileOptions) Module {
 				ProfileURL:      panelPath + profilePath,
 				LogoutURL:       options.LogoutURL,
 			}
-			for _, item := range state.Navigation {
-				if item.URL == panelPath+appearancePath {
-					view.SettingsURL = item.URL
-					break
-				}
-			}
+			view.SettingsURL = profileSettingsURL(state)
 			state.Props["profile"] = view
 			return nil
 		},

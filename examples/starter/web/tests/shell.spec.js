@@ -36,7 +36,8 @@ test('desktop shell, account navigation, permissions and logout', async ({ page 
   const account = page.locator('summary[aria-label="Profile"]');
   await account.click();
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/settings\/interface$/);
+  await expect(page.getByRole('heading', { name: 'Interface', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
   await account.click();
   const rejected = await page.request.post('/logout', { form: { _token: 'wrong' }, maxRedirects: 0 });

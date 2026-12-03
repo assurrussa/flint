@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/vue3'
+import { createInertiaApp, router } from '@inertiajs/vue3'
 import { createApp, h } from 'vue'
 import type { DefineComponent } from 'vue'
 import registry from 'virtual:flint-pages'
@@ -6,8 +6,9 @@ import registry from 'virtual:flint-pages'
 import '../shared/style.css'
 import type { ShellProps } from '../shared/contracts.ts'
 import { currentLocale } from '../shared/locale.ts'
+import { installSettingsNavigation } from '../shared/settingsDraft.ts'
 
-export type { Field, FieldValue, VueFieldProps, ShellProps, SlotProps } from '../shared/contracts.ts'
+export type { Field, FieldValue, SettingComponentProps, SettingItem, SettingsSection, VueFieldProps, ShellProps, SlotProps } from '../shared/contracts.ts'
 export { default as Shell } from './Shell.vue'
 
 const pages = registry as Record<string, DefineComponent>
@@ -20,6 +21,7 @@ export function mountFlint() {
     },
     setup({ el, App, props, plugin }) {
       currentLocale.receive(props.initialPage.props as ShellProps)
+      installSettingsNavigation(router)
       createApp({ render: () => h(App, props) }).use(plugin).mount(el)
     },
   })

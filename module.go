@@ -47,6 +47,7 @@ type Module struct {
 	Routes     []Route
 	Navigation []Navigation
 	Slots      []Slot
+	Settings   []Setting
 	Migrations []db.Migration
 	Validate   func() error
 	Share      func(*web.Request, *PanelState) error
@@ -112,6 +113,7 @@ type PanelState struct {
 	ViewData       map[string]any
 	modules        map[string]bool
 	appearance     appearanceView
+	settings       []settingItem
 }
 
 // HasModule reports whether the panel includes the indicated module.
@@ -134,6 +136,8 @@ type registry struct {
 	navRoutes    map[string]registeredRoute
 	slots        map[string][]Slot
 	slotOwners   map[string]string
+	settings     []Setting
+	settingSlots map[string]string
 	migrations   []db.Migration
 	migrationIDs map[string]bool
 }
@@ -162,6 +166,9 @@ func compileRegistry(modules []Module, bundle clientBundle) (*registry, error) {
 		if err := reg.add(module); err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
+	}
+	if err := reg.compileSettings(ordered); err != nil {
+		return nil, fmt.Errorf("flint: %w", err)
 	}
 	if err := reg.finish(bundle); err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
@@ -283,15 +290,18 @@ func (reg *registry) addRoutes(module Module) error {
 			route.Handler = func(*web.Request) *web.Response { return inertia.Render(page) }
 		}
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
-		registered := registeredRoute{Route: route, name: name}
-		reg.routes = append(reg.routes, registered)
-		reg.routesByName[name] = registered
-		if strings.EqualFold(route.Method, http.MethodGet) {
-			reg.navRoutes[route.Path] = registered
-		}
+		reg.registerRoute(registeredRoute{Route: route, name: name})
 	}
 
 	return nil
+}
+
+func (reg *registry) registerRoute(route registeredRoute) {
+	reg.routes = append(reg.routes, route)
+	reg.routesByName[route.name] = route
+	if strings.EqualFold(route.Method, http.MethodGet) {
+		reg.navRoutes[route.Path] = route
+	}
 }
 
 func panelRelativePath(path string) bool {

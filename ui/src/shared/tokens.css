@@ -1,4 +1,4 @@
-:where(:root, [data-flint-preview]) {
+:where(:root, [data-palette]) {
   color-scheme: light dark;
   --flint-hue: 211;
   --flint-chroma: 1;

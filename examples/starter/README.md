@@ -23,4 +23,4 @@ Run `go test ./examples/starter` from the module root for the file-based SQLite 
 
 From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
 
-Run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module and build both SDKs. The consumer replaces the sidebar and supplies its own description field in React and Vue. The check verifies both render in Chromium and exercises startup errors for incompatible builds.
+Run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module and build both SDKs. In React and Vue the consumer replaces the sidebar, supplies its own description field, and overrides the project appearance control. The check verifies the custom components in Chromium and exercises startup errors for incompatible builds.

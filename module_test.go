@@ -191,8 +191,10 @@ func testClient(contract int) fs.FS {
 	manifest := fmt.Sprintf(`{
 		"client": "react", "contract": %d, "components": [],
 		"pages": ["Flint/Root", "Flint/Error", "Flint/Dashboard", "Flint/Resources/Index", "Flint/Resources/Form",
-			"Flint/Settings/Appearance", "Host/Dashboard", "Host/Private", "Host/Report"],
-		"slots": ["flint.breadcrumbs", "flint.search", "flint.sidebar", "flint.theme", "host.first", "host.last"]
+			"Flint/Settings/Appearance", "Flint/Settings/Index", "Flint/Settings/Profile",
+			"Host/Dashboard", "Host/Private", "Host/Report"],
+		"slots": ["flint.breadcrumbs", "flint.search", "flint.sidebar", "flint.theme", "flint.locale", "flint.profile",
+			"flint.settings.appearance", "flint.settings.locale", "flint.settings.theme", "host.first", "host.last"]
 	}`, contract)
 
 	return fstest.MapFS{

@@ -74,14 +74,17 @@ for client in react vue; do
         react) extension=tsx ;;
         vue) extension=vue ;;
     esac
-    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "$output/"
+    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "$output/"
     cat >"$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
 import { flintBuild } from '@assurrussa/flint-$client/build'
 
 export default defineConfig(() => flintBuild('$client', {
   fields: { 'demo.description': './DescriptionField.$extension' },
-  slots: { 'starter.sidebar': './Sidebar.$extension' },
+  slots: {
+    'starter.sidebar': './Sidebar.$extension',
+    'flint.settings.appearance': './AppearanceSetting.$extension',
+  },
 }))
 VITE
     cp "$output/vite.config.ts" "$temporary/expected-vite.config.ts"

@@ -139,6 +139,11 @@ func (b clientBundle) checkRegistry(reg *registry) error {
 			return fmt.Errorf("%s requires slot component %q in the selected client", reg.slotOwners[id], id)
 		}
 	}
+	for _, id := range slices.Sorted(maps.Keys(reg.settingSlots)) {
+		if !slices.Contains(b.slots, id) {
+			return fmt.Errorf("%s requires settings component %q in the selected client", reg.settingSlots[id], id)
+		}
+	}
 
 	return nil
 }
