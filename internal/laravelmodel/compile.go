@@ -1,0 +1,260 @@
+// Package laravelmodel compiles Flint resources into Laravel ORM operations.
+package laravelmodel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"regexp"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+// Options connects resource operations to application scopes and policies.
+type Options[T any] struct {
+	// Scope defines which rows the active principal may see. Add predicates
+	// to the supplied query and return it. Flint groups these predicates
+	// separately from record IDs and user-supplied filters.
+	Scope func(context.Context, *model.Builder[T]) *model.Builder[T]
+	// Authorize grants an operation by returning nil. List and Create receive
+	// no record. Return resource.ErrForbidden for an ordinary denial.
+	Authorize func(context.Context, resource.Operation, *T) error
+	// Create replaces model.Create. It must populate the stored ID.
+	Create func(context.Context, *T) error
+	// Update replaces model.Update. It receives validated changed columns,
+	// including any new revision, and must update the supplied model.
+	Update func(context.Context, *T, db.Values) error
+	// Delete replaces model.Delete.
+	Delete func(context.Context, *T) error
+	// AfterWrite runs in the same Laravel database transaction as the write.
+	AfterWrite func(context.Context, resource.Operation, T) error
+}
+
+type binding struct {
+	field resource.Field
+	index []int
+	typ   reflect.Type
+}
+
+type store[T any] struct {
+	descriptor    resource.Descriptor
+	fields        []binding
+	key           binding
+	revision      binding
+	options       Options[T]
+	lastWriteWins bool
+}
+
+var (
+	publicKey   = regexp.MustCompile(`^[a-z][A-Za-z0-9_-]{0,63}$`)
+	resourceKey = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+	textID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+)
+
+// Compile validates a resource against Laravel's field mappings and policies.
+func Compile[T any](def resource.Definition[T], options Options[T]) (resource.Compiled, error) {
+	if !resourceKey.MatchString(def.Key) || strings.TrimSpace(def.Title) == "" {
+		return nil, fmt.Errorf("resource %q requires a route-safe key and title", def.Key)
+	}
+	if options.Scope == nil || options.Authorize == nil {
+		return nil, fmt.Errorf("resource %q requires a scope and authorization policy", def.Key)
+	}
+	compiled, err := compileModel(def, options)
+	if err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+
+	return compiled, nil
+}
+
+func compileModel[T any](def resource.Definition[T], options Options[T]) (*store[T], error) {
+	typ := reflect.TypeFor[T]()
+	columns, err := mappedColumns(typ)
+	if err != nil {
+		return nil, err
+	}
+	key, err := primaryKey(typ, columns)
+	if err != nil {
+		return nil, err
+	}
+	revision, err := revisionField(def.Concurrency, columns, key)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := compileFields(def.Fields, columns, key, revision)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateWriteMode(def, options, fields); err != nil {
+		return nil, err
+	}
+	descriptor := resource.Descriptor{
+		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil,
+		Fields: make([]resource.Field, 0, len(fields)),
+	}
+	for _, field := range fields {
+		descriptor.Fields = append(descriptor.Fields, field.field)
+	}
+
+	return &store[T]{
+		descriptor: descriptor, fields: fields, key: key, revision: revision, options: options,
+		lastWriteWins: def.Concurrency.LastWriteWins,
+	}, nil
+}
+
+func mappedColumns(typ reflect.Type) (columns map[string]binding, err error) {
+	if typ.Kind() != reflect.Struct {
+		return nil, fmt.Errorf("model %s must be a struct", typ)
+	}
+	// db.Fields panics for malformed db:"...,embed" tags.
+	defer func() {
+		if failure := recover(); failure != nil {
+			columns, err = nil, fmt.Errorf("invalid Laravel model mapping: %v", failure)
+		}
+	}()
+	columns = make(map[string]binding)
+	for _, field := range db.Fields(typ) {
+		if _, exists := columns[field.Column]; exists {
+			return nil, fmt.Errorf("column %q is mapped more than once", field.Column)
+		}
+		columns[field.Column] = binding{
+			field: resource.Field{Column: field.Column}, index: field.Index, typ: typ.FieldByIndex(field.Index).Type,
+		}
+	}
+
+	return columns, nil
+}
+
+func primaryKey(typ reflect.Type, columns map[string]binding) (binding, error) {
+	id, exists := typ.FieldByName("ID")
+	if !exists || len(id.Index) != 1 {
+		return binding{}, fmt.Errorf("model %s requires a directly declared ID field", typ)
+	}
+	for _, column := range columns {
+		if len(column.index) == 1 && column.index[0] == id.Index[0] &&
+			(column.typ.Kind() == reflect.String || signedInteger(column.typ.Kind())) {
+			return column, nil
+		}
+	}
+
+	return binding{}, fmt.Errorf("model %s requires an ID mapped as a signed integer or string", typ)
+}
+
+func revisionField(mode resource.Concurrency, columns map[string]binding, key binding) (binding, error) {
+	if mode.RevisionColumn == "" {
+		return binding{}, nil
+	}
+	revision, exists := columns[mode.RevisionColumn]
+	if mode.LastWriteWins || !exists || revision.typ.Kind() != reflect.Int64 || len(revision.index) != 1 ||
+		mode.RevisionColumn == key.field.Column {
+		return binding{}, fmt.Errorf("revision %q requires its own directly declared int64 column", mode.RevisionColumn)
+	}
+
+	return revision, nil
+}
+
+func validateWriteMode[T any](def resource.Definition[T], options Options[T], fields []binding) error {
+	if def.Concurrency.RevisionColumn != "" || def.Concurrency.LastWriteWins || options.Update != nil && options.Delete != nil {
+		return nil
+	}
+	for _, field := range fields {
+		if field.field.Update {
+			return fmt.Errorf("field %q requires an explicit write concurrency policy", field.field.Key)
+		}
+	}
+
+	return nil
+}
+
+func compileFields(fields []resource.Field, columns map[string]binding, key, revision binding) ([]binding, error) {
+	result := make([]binding, 0, len(fields))
+	seen := make(map[string]bool, len(fields))
+	writable := make(map[string]bool, len(fields))
+	for _, declared := range fields {
+		if !publicKey.MatchString(declared.Key) || seen[declared.Key] {
+			return nil, fmt.Errorf("field %q must have a unique public key", declared.Key)
+		}
+		seen[declared.Key] = true
+		field, err := compileField(declared, columns, key, revision)
+		if err != nil {
+			return nil, fmt.Errorf("field %q: %w", declared.Key, err)
+		}
+		if declared.Create || declared.Update {
+			if writable[field.field.Column] {
+				return nil, fmt.Errorf("field %q duplicates writable column %q", declared.Key, field.field.Column)
+			}
+			writable[field.field.Column] = true
+		}
+		result = append(result, field)
+	}
+
+	return result, nil
+}
+
+func compileField(declared resource.Field, columns map[string]binding, key, revision binding) (binding, error) {
+	if declared.Column == "" {
+		declared.Column = declared.Key
+	}
+	column, exists := columns[declared.Column]
+	if !exists {
+		return binding{}, fmt.Errorf("column %q is not mapped", declared.Column)
+	}
+	if declared.Create || declared.Update {
+		if declared.Column == key.field.Column || declared.Column == revision.field.Column {
+			return binding{}, fmt.Errorf("column %q belongs to record identity or revision", declared.Column)
+		}
+	}
+	if declared.Filter && !declared.Read {
+		return binding{}, errors.New("filtering requires read access")
+	}
+	if declared.Label == "" {
+		declared.Label = declared.Key
+	}
+
+	typ := column.typ
+	declared.Nullable = typ.Kind() == reflect.Pointer
+	if declared.Nullable {
+		typ = typ.Elem()
+	}
+	if err := compatibleKind(declared.Kind, typ.Kind()); err != nil {
+		return binding{}, err
+	}
+	column.field = declared
+
+	return column, nil
+}
+
+func compatibleKind(kind string, goKind reflect.Kind) error {
+	switch kind {
+	case resource.Text, resource.Textarea:
+		if goKind == reflect.String {
+			return nil
+		}
+	case resource.Boolean:
+		if goKind == reflect.Bool {
+			return nil
+		}
+	case resource.Integer:
+		if signedInteger(goKind) {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("kind %q does not support Go type %s", kind, goKind)
+}
+
+func signedInteger(kind reflect.Kind) bool {
+	return kind >= reflect.Int && kind <= reflect.Int64
+}
+
+func (s *store[T]) Definition() resource.Descriptor {
+	descriptor := s.descriptor
+	descriptor.Fields = append([]resource.Field{}, descriptor.Fields...)
+
+	return descriptor
+}

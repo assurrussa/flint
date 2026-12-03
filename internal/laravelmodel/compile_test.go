@@ -1,0 +1,107 @@
+package laravelmodel_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/resource"
+)
+
+type metadata struct {
+	Subtitle *string
+}
+
+type example struct {
+	ID          int64
+	Title       string   `db:"display_title" json:"unrelated"`
+	Metadata    metadata `db:"details,embed"`
+	Revision    int64
+	InternalKey string `db:"-"`
+}
+
+func options() laravelmodel.Options[example] {
+	return laravelmodel.Options[example]{
+		Scope: func(_ context.Context, builder *model.Builder[example]) *model.Builder[example] {
+			return builder
+		},
+		Authorize: func(_ context.Context, _ resource.Operation, _ *example) error {
+			return nil
+		},
+	}
+}
+
+func TestCompileUsesLaravelFieldMappings(t *testing.T) {
+	t.Parallel()
+
+	compiled, err := laravelmodel.Compile(resource.Definition[example]{
+		Key: "examples", Title: "Examples",
+		Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+		Fields: []resource.Field{
+			{Key: "title", Column: "display_title", Kind: resource.Text, Read: true, Update: true},
+			{Key: "details_subtitle", Kind: resource.Textarea, Read: true, Update: true},
+		},
+	}, options())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	descriptor := compiled.Definition()
+	if !descriptor.Versioned || descriptor.Fields[0].Key != "title" ||
+		descriptor.Fields[0].Column != "display_title" || !descriptor.Fields[1].Nullable {
+		t.Fatalf("incorrect resource descriptor: %+v", descriptor)
+	}
+}
+
+func TestCompileRejectsUnsafeDeclarations(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		fields []resource.Field
+		want   string
+	}{
+		{
+			name: "json tag is not an ORM mapping", want: "unrelated",
+			fields: []resource.Field{{Key: "unrelated", Kind: resource.Text, Read: true}},
+		},
+		{
+			name: "unmapped field", want: "internal_key",
+			fields: []resource.Field{{Key: "internal_key", Kind: resource.Text, Read: true}},
+		},
+		{
+			name: "hidden filter", want: "filtering requires read access",
+			fields: []resource.Field{{Key: "display_title", Kind: resource.Text, Filter: true}},
+		},
+		{
+			name: "identity write", want: "belongs to record identity",
+			fields: []resource.Field{{Key: "id", Kind: resource.Integer, Update: true}},
+		},
+		{
+			name: "ambiguous write", want: "duplicates writable column",
+			fields: []resource.Field{
+				{Key: "title", Column: "display_title", Kind: resource.Text, Update: true},
+				{Key: "display_title", Kind: resource.Text, Update: true},
+			},
+		},
+		{
+			name: "concurrency missing", want: "requires an explicit write concurrency policy",
+			fields: []resource.Field{{Key: "display_title", Kind: resource.Text, Update: true}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := laravelmodel.Compile(resource.Definition[example]{
+				Key: "examples", Title: "Examples", Fields: tc.fields,
+			}, options())
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Compile returned %v, want an error containing %q", err, tc.want)
+			}
+		})
+	}
+}
