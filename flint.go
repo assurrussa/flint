@@ -256,13 +256,14 @@ func (p *Panel) validate() error {
 
 func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 	modules := make([]Module, 0, len(p.modules))
-	operations := &panelOperations{}
+	operations := &panelOperations{resources: make(map[string]laravelmodel.Compiled)}
 	for _, module := range p.modules {
-		resolved, err := admincrud.Compile(module, bundle.checkComponents)
+		resolved, resources, err := admincrud.CompileWithResources(module, bundle.checkComponents)
 		if err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
 		modules = append(modules, resolved)
+		maps.Copy(operations.resources, resources)
 		if service, ok := panelweb.ProjectAppearanceService(resolved); ok {
 			operations.appearance = &service
 		}

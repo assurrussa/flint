@@ -25,49 +25,46 @@ func New(registrations ...panelweb.Registration) panelweb.Module {
 	return module
 }
 
-// Compile validates resource registrations and adds their routes and navigation.
-func Compile(module panelweb.Module, checkComponents func(resource.Descriptor) error) (panelweb.Module, error) {
+// CompileWithResources validates the registrations and returns the installed routes and their stores.
+func CompileWithResources(
+	module panelweb.Module, checkComponents func(resource.Descriptor) error,
+) (panelweb.Module, map[string]laravelmodel.Compiled, error) {
 	registrations := panelweb.ModuleResources(module)
 	if len(registrations) == 0 {
-		return module, nil
+		return module, nil, nil
 	}
 	module = panelweb.CloneModule(module)
-	seen := make(map[string]bool, len(registrations))
+	resources := make(map[string]laravelmodel.Compiled, len(registrations))
 	for order, registration := range registrations {
-		compiled, err := compileResource(registration, checkComponents, seen)
+		compiled, err := panelweb.CompileRegistration(registration)
 		if err != nil {
-			return panelweb.Module{}, err
+			return panelweb.Module{}, nil, err
 		}
-		installResource(&module, compiled, order)
+		definition := compiled.Definition()
+		if err := checkResource(definition, checkComponents, resources); err != nil {
+			return panelweb.Module{}, nil, err
+		}
+		resources[definition.Key] = compiled
+		installResource(&module, compiled, definition, order)
 	}
 
-	return module, nil
+	return module, resources, nil
 }
 
-func compileResource(
-	registration panelweb.Registration, checkComponents func(resource.Descriptor) error, seen map[string]bool,
-) (laravelmodel.Compiled, error) {
-	compiled, err := panelweb.CompileRegistration(registration)
-	if err != nil {
-		return nil, err
-	}
-	definition := compiled.Definition()
+func checkResource(
+	definition resource.Descriptor, checkComponents func(resource.Descriptor) error, resources map[string]laravelmodel.Compiled,
+) error {
 	if definition.Key == settingsKey {
-		return nil, fmt.Errorf("resource key %q is reserved for panel settings", settingsKey)
+		return fmt.Errorf("resource key %q is reserved for panel settings", settingsKey)
 	}
-	if seen[definition.Key] {
-		return nil, fmt.Errorf("duplicate resource %q", definition.Key)
+	if _, duplicate := resources[definition.Key]; duplicate {
+		return fmt.Errorf("duplicate resource %q", definition.Key)
 	}
-	if err := checkComponents(definition); err != nil {
-		return nil, err
-	}
-	seen[definition.Key] = true
 
-	return compiled, nil
+	return checkComponents(definition)
 }
 
-func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, order int) {
-	definition := compiled.Definition()
+func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, definition resource.Descriptor, order int) {
 	id := panelweb.ResourceIDPrefix + definition.Key
 	createID := id + ".create"
 	editID := id + ".edit"

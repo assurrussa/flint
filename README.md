@@ -156,7 +156,7 @@ Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.
 
 For shared appearance edits, install `flint.ProjectAppearanceWithPolicy(policies.ChangeAppearance)`. With `flint.New`, set `Config.AuthorizeAppearancePrincipal` instead. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
 
-Bind the caller's context to the same Laravel application using `app.Context(ctx)`. Authenticate the producer of each command in the host adapter and pass the resulting identity with `flint.WithPrincipal`.
+Register a separate `*flint.Panel` for each Laravel application. Bind the caller's context to that application using `app.Context(ctx)`. Authenticate the producer of each command in the host adapter and pass the resulting identity with `flint.WithPrincipal`.
 
 ```go
 func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
@@ -173,6 +173,29 @@ func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
 ```
 
 The public `github.com/assurrussa/flint/appearance` package defines the project, outcome and errors. Use `errors.As` to handle an `*appearance.ConflictError` and inspect `Current` before submitting another edit. A successful save returns the resulting settings and `Changed`. Missing identity returns `flint.ErrUnauthenticated`. Use the registered panel instance and enable the project appearance module before calling these methods.
+
+### Update a registered resource
+
+Use `ReadRecordForUpdate(ctx, key, id)` to retrieve a record and its revision before editing. The resource's `Scope` and `Authorize` callbacks run for both Go and browser calls. Host callbacks that support Go callers can obtain the identity with `flint.PrincipalFrom(ctx)` and resolve its team or other scope from application data.
+
+```go
+func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resource.UpdateOutcome, error) {
+    record, err := panel.ReadRecordForUpdate(ctx, "categories", id)
+    if err != nil {
+        return resource.UpdateOutcome{}, err
+    }
+    return panel.UpdateRecord(ctx, "categories", id, resource.UpdateCommand{
+        Revision: record.Revision,
+        Values:   map[string]any{"enabled": false},
+    })
+}
+```
+
+Pass strings for text fields, Booleans for Boolean fields, and signed Go integers for integer fields. An omitted key leaves the field unchanged. A `nil` value clears a nullable, nonrequired field. Zero values such as `false`, `0`, and `""` are explicit edits. Flint validates these values against the resource definition and returns the resulting record and `Changed`. Integer fields in the returned record use decimal strings, so send native Go integers when making a new patch.
+
+For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Put validation that must run for every transport in the model's shared `Update` callback.
+
+Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
 
 ## Build a panel with custom components
 

@@ -49,7 +49,7 @@ func Options(env *config.Env) laravel.Options {
 		}
 	} else {
 		panel.LoginURL = "/login"
-		panel.Authorize = policies.Panel
+		panel.AuthorizePrincipal = policies.PanelPrincipal
 		if env.Bool("FLINT_DIAGNOSTICS", false) {
 			panel.DiagnoseError = diagnoseStarterError
 		}
@@ -96,7 +96,7 @@ func hostModules(env *config.Env) []flint.Module {
 		registrations = append(registrations, archiveResource())
 	}
 	return []flint.Module{
-		flint.Dashboard(), flint.CRUD(registrations...), flint.ProjectAppearance(policies.ProjectAppearance),
+		flint.Dashboard(), flint.CRUD(registrations...), flint.ProjectAppearanceWithPolicy(policies.AppearancePrincipal),
 		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
 			Identity: profileIdentity, LogoutURL: "/logout",
 		}),

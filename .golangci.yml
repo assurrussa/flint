@@ -94,6 +94,14 @@ linters:
             - github.com/assurrussa/flint/internal/appearance/project$
             - github.com/assurrussa/flint/internal/panel$
             - github.com/assurrussa/flint/resource$
+        record-update:
+          files:
+            - "**/internal/recordupdate/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/recordupdate$
+            - github.com/assurrussa/flint/resource$
         panel:
           files:
             - "**/internal/panel/**.go"

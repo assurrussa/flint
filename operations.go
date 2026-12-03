@@ -8,6 +8,7 @@ import (
 
 	"github.com/assurrussa/flint/appearance"
 	"github.com/assurrussa/flint/internal/appearance/project"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
@@ -24,6 +25,7 @@ var (
 type panelOperations struct {
 	prefix     string
 	appearance *project.Service
+	resources  map[string]laravelmodel.Compiled
 }
 
 func authorizePrincipal(ctx context.Context, policy func(context.Context, Principal) error) error {
@@ -73,4 +75,38 @@ func (p *Panel) SaveProjectAppearance(ctx context.Context, input appearance.Proj
 		return appearance.Outcome{}, ErrOperationUnavailable
 	}
 	return operations.appearance.Save(ctx, input)
+}
+
+// ReadRecordForUpdate returns the fields and revision that the verified caller
+// can see when editing the identified record in a registered model.
+func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resource.Record, error) {
+	ctx, model, err := p.resourceOperation(ctx, key)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return model.Form(ctx, id, resource.Update)
+}
+
+// UpdateRecord applies the supplied fields to a registered model. It applies
+// the same scope, edit policy, revision checks and transaction as the web panel.
+func (p *Panel) UpdateRecord(
+	ctx context.Context, key, id string, command resource.UpdateCommand,
+) (resource.UpdateOutcome, error) {
+	ctx, model, err := p.resourceOperation(ctx, key)
+	if err != nil {
+		return resource.UpdateOutcome{}, err
+	}
+	return model.UpdateRecord(ctx, id, command)
+}
+
+func (p *Panel) resourceOperation(ctx context.Context, key string) (context.Context, laravelmodel.Compiled, error) {
+	ctx, operations, err := p.operationContext(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	model, available := operations.resources[key]
+	if !available {
+		return nil, nil, ErrOperationUnavailable
+	}
+	return ctx, model, nil
 }
