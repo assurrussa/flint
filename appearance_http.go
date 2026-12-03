@@ -93,7 +93,7 @@ func (h appearanceHandler) save(r *web.Request) *web.Response {
 	}
 	if err != nil {
 		if errors.Is(err, resource.ErrForbidden) {
-			return codedResponseError(http.StatusForbidden, "appearance_forbidden", "You cannot change the project appearance.")
+			return codedResponseError(r, http.StatusForbidden, "appearance_forbidden", "You cannot change the project appearance.")
 		}
 
 		return web.Fail(err)
@@ -106,10 +106,10 @@ func (h appearanceHandler) save(r *web.Request) *web.Response {
 
 	project, err := appearance.SaveProject(r, input)
 	if err != nil {
-		return appearanceError(err)
+		return appearanceError(r, err)
 	}
 
-	return web.JSON(projectResponse{Project: project})
+	return web.JSON(projectResponse{Project: project, Notification: panelNotice(r, "success", "Project appearance saved.")})
 }
 
 type modeUpdate struct {
@@ -119,7 +119,7 @@ type modeUpdate struct {
 func saveMode(r *web.Request) *web.Response {
 	userID := auth.ID(r)
 	if userID == "" {
-		return codedResponseError(http.StatusUnauthorized, "appearance_signin", "Sign in to save your appearance.")
+		return codedResponseError(r, http.StatusUnauthorized, "appearance_signin", "Sign in to save your appearance.")
 	}
 
 	input, invalid := readPanelJSON[modeUpdate](r)
@@ -129,36 +129,47 @@ func saveMode(r *web.Request) *web.Response {
 
 	saved, err := appearance.SaveMode(r, userID, input.Mode)
 	if err != nil {
-		return appearanceError(err)
+		return appearanceError(r, err)
 	}
 
-	return web.JSON(saved)
+	mode := map[string]string{"system": "System", "light": "Light", "dark": "Dark"}[saved.Mode]
+	if noticeLocale(r) == "ru" {
+		mode = translatedNotice(mode)
+	}
+	return web.JSON(struct {
+		appearance.Preference
+		Notification *notification `json:"notification"`
+	}{Preference: saved, Notification: panelNotice(r, "success", "Color mode saved: {mode}.", "{mode}", mode)})
 }
 
 type projectResponse struct {
-	Project appearance.Project `json:"project"`
+	Project      appearance.Project `json:"project"`
+	Notification *notification      `json:"notification"`
 }
 
 type projectConflict struct {
-	Project appearance.Project `json:"project"`
-	Message string             `json:"message"`
-	Code    string             `json:"code"`
+	Project      appearance.Project `json:"project"`
+	Message      string             `json:"message"`
+	Code         string             `json:"code"`
+	Notification *notification      `json:"notification"`
 }
 
-func appearanceError(err error) *web.Response {
+func appearanceError(r *web.Request, err error) *web.Response {
 	var validation *appearance.ValidationError
 	var conflict *appearance.ConflictError
 	switch {
 	case errors.As(err, &validation):
 		return web.JSON(mutationError{
-			Message: "Check the submitted fields.",
-			Code:    "check_fields", Errors: validation.Fields, ErrorCodes: appearanceErrorCodes(validation.Fields),
+			Message: checkFieldsMessage, Code: checkFieldsCode,
+			Errors: validation.Fields, ErrorCodes: appearanceErrorCodes(validation.Fields),
+			Notification: panelNotice(r, "warning", checkFieldsMessage),
 		}).WithStatus(http.StatusUnprocessableEntity)
 	case errors.As(err, &conflict):
 		return web.JSON(projectConflict{
-			Project: conflict.Current,
-			Message: "The project appearance changed since you opened it.",
-			Code:    "appearance_changed",
+			Project:      conflict.Current,
+			Message:      "The project appearance changed since you opened it.",
+			Code:         "appearance_changed",
+			Notification: panelNotice(r, "warning", "The project appearance changed since you opened it."),
 		}).WithStatus(http.StatusConflict)
 	default:
 		return web.Fail(err)

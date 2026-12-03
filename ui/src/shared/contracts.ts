@@ -1,5 +1,6 @@
 import type { Appearance } from './appearance.ts'
 import type { Language } from './locale.ts'
+import type { Notification } from './feedback.ts'
 
 export type FieldValue = string | number | boolean | null
 export type Values = Record<string, FieldValue>
@@ -80,6 +81,7 @@ export interface ShellProps {
   profile?: Profile
   locale?: Language
   localeRevision?: string
+  feedbackMessages?: Record<string, Notification>
   localeUrl?: string
   themeUrl?: string
   activeUrl?: string
@@ -122,6 +124,7 @@ export interface ListProps extends ShellProps {
 }
 
 export interface FormProps extends ShellProps {
+  nativeForms?: boolean
   resource: Resource
   mode: 'create' | 'edit'
   record?: RecordData

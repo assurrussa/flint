@@ -98,7 +98,7 @@ func Locale() Module {
 func saveLocale(r *web.Request) *web.Response {
 	userID := auth.ID(r)
 	if userID == "" {
-		return web.Abort(http.StatusUnauthorized)
+		return panelRejection(r, http.StatusUnauthorized, "Sign in to continue.")
 	}
 	input, invalid := readPanelJSON[struct {
 		Locale string `json:"locale"`
@@ -107,14 +107,22 @@ func saveLocale(r *web.Request) *web.Response {
 		return invalid
 	}
 	if !locale.Valid(input.Locale) {
-		return responseError(http.StatusUnprocessableEntity, "Choose English or Russian.")
+		return responseError(r, http.StatusUnprocessableEntity, "Choose English or Russian.")
 	}
 	saved, err := locale.Save(r, userID, input.Locale)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return web.JSON(saved)
+	return web.JSON(struct {
+		locale.Preference
+		Notification     *notification            `json:"notification"`
+		FeedbackMessages map[string]*notification `json:"feedbackMessages"`
+	}{
+		Preference:       saved,
+		Notification:     localizedNotice(saved.Locale, "success", "Language saved."),
+		FeedbackMessages: feedbackMessages(saved.Locale),
+	})
 }
 
 // ProfileIdentity contains only the public information displayed by Flint.

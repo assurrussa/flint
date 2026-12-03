@@ -133,7 +133,7 @@ export function mountFeedbackView(t: Translate, showCards: boolean) {
   function notify(notice: Notification) {
     cards.setAttribute('aria-label', t('Notifications'))
     const transient = notice.type === 'success' || notice.type === 'info'
-    const title = t(titles[notice.type])
+    const title = notice.title ?? t(titles[notice.type])
     const card = element('article', 'flint-notification')
     card.dataset.type = notice.type
     const symbol = element('span', 'flint-notification-icon')

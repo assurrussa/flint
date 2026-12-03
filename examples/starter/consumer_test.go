@@ -32,6 +32,7 @@ func TestCategoryDatabaseMatrix(t *testing.T) {
 			f := newFixture(t, client)
 			t.Run("routing and authorization", f.checkRouting)
 			t.Run("typed filters and grouped scope", f.checkFilters)
+			t.Run("Inertia action notification", f.checkInertiaFeedback)
 			t.Run("CRUD and rollback", f.checkCRUD)
 			t.Run("concurrent stale writes", f.checkConcurrent)
 		})
@@ -50,6 +51,12 @@ func databaseConsumer(t *testing.T, dialect string) *laraveltest.Client {
 func databaseOptions(t *testing.T, dialect string) laravel.Options {
 	t.Helper()
 
+	return databaseOptionsWithSession(t, dialect, "memory")
+}
+
+func databaseOptionsWithSession(t *testing.T, dialect, driver string) laravel.Options {
+	t.Helper()
+
 	databaseURL := "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite")
 	if dialect != "sqlite" {
 		env := "FLINT_TEST_" + strings.ToUpper(dialect) + "_URL"
@@ -64,10 +71,19 @@ func databaseOptions(t *testing.T, dialect string) laravel.Options {
 		"APP_ENV":                   "testing",
 		"APP_URL":                   "http://example.com",
 		"DATABASE_URL":              databaseURL,
-		"SESSION_DRIVER":            "memory",
+		"SESSION_DRIVER":            driver,
 		"FLINT_TEST_AUDIT_FAILURE":  "true",
 		"FLINT_TEST_EXTRA_RESOURCE": "true",
 	}))
+}
+
+func TestCookieSessionUsesJSONResourceActions(t *testing.T) {
+	client := laraveltest.New(t, databaseOptionsWithSession(t, "sqlite", "cookie"))
+	client.Command("migrate --force").AssertSuccessful()
+	fixture := newFixture(t, client)
+	fixture.client.Get(categoriesURL+"/create").AssertOK().AssertProp("nativeForms", false)
+	fixture.client.PostJSON(categoriesURL, changes("", map[string]any{"description": "No name"})).
+		AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("notification.type", "warning")
 }
 
 type fixture struct {
@@ -162,10 +178,12 @@ func (f fixture) checkFilters(_ *testing.T) {
 func (f fixture) checkCRUD(t *testing.T) {
 	api := f.client
 	api.PostJSON(categoriesURL, changes("", map[string]any{"description": "No name"})).
-		AssertStatus(http.StatusUnprocessableEntity).AssertSee("name")
+		AssertStatus(http.StatusUnprocessableEntity).AssertSee("name").
+		AssertJSONPath("notification.type", "warning")
 	api.PostJSON(categoriesURL, changes("", map[string]any{
 		"name": "New category", "description": "Retain description", "enabled": true,
-	})).AssertSuccessful()
+	})).AssertSuccessful().AssertJSONPath("location", categoriesURL).
+		AssertJSONPath("notification.message", "Record created.")
 
 	record := f.find(t, "New category")
 	url := categoryURL(record.ID)
@@ -203,6 +221,38 @@ func (f fixture) checkCRUD(t *testing.T) {
 	})
 	f.checkJournal(t, record.ID, 3)
 	api.Get(url + "/edit").AssertStatus(http.StatusNotFound)
+}
+
+func (f fixture) checkInertiaFeedback(_ *testing.T) {
+	pages := f.client
+	pages.Get(categoriesURL).AssertOK().AssertFlashMissing("notification").
+		Reload().AssertOK().AssertFlashMissing("notification")
+	refresh := pages.WithHeader("X-Flint-Refresh", "1")
+	refresh.Get(categoriesURL).AssertOK().AssertFlashMissing("notification").
+		Reload().AssertOK().AssertFlash("notification.type", "info").
+		AssertFlash("notification.message", "Data refreshed.").AssertPropMissing("notification")
+	refresh.Get(categoriesURL + "?page=999").AssertOK().Reload().AssertOK().
+		AssertFlashMissing("notification")
+
+	const formID = "c0e3ee1b-60ba-4490-ae98-16a596984eb2"
+	visit := pages.WithHeader("X-Flint-Form", "1").WithHeader("X-Flint-Form-Id", formID)
+	form := visit.WithHeader("X-Inertia", "true").WithoutRedirects()
+	createPage := visit.Get(categoriesURL + "/create").AssertOK()
+	listPage := visit.Get(categoriesURL).AssertOK()
+	form.PostJSON(categoriesURL, changes("", map[string]any{"description": "No name"})).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(categoriesURL + "/create")
+	pages.Get(categoriesURL + "/create").AssertOK().AssertFlashMissing("flintForm").AssertPropMissing("errors.name")
+	createPage.Reload().AssertOK().AssertInertia("Flint/Resources/Form").
+		AssertProp("errors.name", "This field is required.").
+		AssertFlash("flintForm.formId", formID).AssertFlash("notification.type", "warning")
+
+	form.PostJSON(categoriesURL, changes("", map[string]any{"name": "Inertia form fixture"})).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(categoriesURL)
+	pages.Get(categoriesURL).AssertOK().AssertFlashMissing("notification").AssertFlashMissing("flintForm")
+	listPage.Reload().AssertOK().AssertSee("Inertia form fixture").
+		AssertFlash("flintForm.formId", formID).AssertFlash("flintForm.success", true).
+		AssertFlash("notification.message", "Record created.")
+	listPage.Reload().AssertOK().AssertFlashMissing("notification").AssertFlashMissing("flintForm")
 }
 
 func (f fixture) checkConcurrent(t *testing.T) {

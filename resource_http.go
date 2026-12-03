@@ -44,7 +44,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	query, err := listQuery(r)
 	if err != nil {
 		if err := h.resource.Authorize(r, resource.List); err != nil {
-			return resourceError(err)
+			return h.resourceError(r, err)
 		}
 
 		return h.invalidListQuery(r)
@@ -55,7 +55,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		return h.invalidListQuery(r)
 	}
 	if err != nil {
-		return resourceError(err)
+		return h.resourceError(r, err)
 	}
 
 	definition := h.resource.Definition()
@@ -73,27 +73,47 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		rows = append(rows, row)
 	}
 
-	return inertia.Render("Flint/Resources/Index", inertia.Props{
+	props := inertia.Props{
 		resourceProp: resourcePage{Descriptor: definition, URL: h.base, CanCreate: page.CanCreate},
 		"rows":       rows,
 		"filters":    query.Filters,
 		"page":       page.Page,
 		"pageSize":   page.PageSize,
 		"total":      page.Total,
-	})
+	}
+	deliverFormFeedback(r, props)
+	if page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
+		refreshNotice(r, props, "info", "Data refreshed.")
+	}
+
+	return inertia.Render("Flint/Resources/Index", props)
 }
 
 func (h resourceHandler) invalidListQuery(r *web.Request) *web.Response {
 	const code = "invalid_filters"
 	if r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
-		return codedResponseError(http.StatusBadRequest, code, "Check the filters and page number.")
+		return codedResponseError(r, http.StatusBadRequest, code, "Check the filters and page number.")
 	}
 
-	return inertia.Render("Flint/Error", inertia.Props{
+	props := inertia.Props{
 		"status":   http.StatusBadRequest,
 		"code":     code,
 		"resetUrl": h.base,
-	}).WithStatus(http.StatusBadRequest)
+	}
+	refreshNotice(r, props, "error", "Check the filters and page number.")
+	return inertia.Render("Flint/Error", props).WithStatus(http.StatusBadRequest)
+}
+
+func refreshNotice(r *web.Request, props inertia.Props, kind, message string) {
+	if r.Header.Get("X-Inertia") == "" || r.Header.Get("X-Flint-Refresh") != "1" {
+		return
+	}
+	notice := panelNotice(r, kind, message)
+	if r.HasSession() {
+		flashPanelNotice(r, notice)
+	} else {
+		props["refreshNotification"] = notice
+	}
 }
 
 func listQuery(r *web.Request) (resource.Query, error) {
@@ -126,20 +146,22 @@ func listQuery(r *web.Request) (resource.Query, error) {
 
 func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	if _, err := h.resource.Form(r, "", resource.Create); err != nil {
-		return resourceError(err)
+		return h.resourceError(r, err)
 	}
 
-	return inertia.Render(formComponent, inertia.Props{
+	props := inertia.Props{
 		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.base, CanCreate: true},
 		"mode":       "create",
 		"submitUrl":  h.base,
-	})
+	}
+	deliverFormFeedback(r, props)
+	return inertia.Render(formComponent, props)
 }
 
 func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	record, err := h.resource.Form(r, r.PathValue("id"), resource.Update)
 	if err != nil {
-		return resourceError(err)
+		return h.resourceError(r, err)
 	}
 
 	props := inertia.Props{
@@ -152,6 +174,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		props["deleteUrl"] = h.recordURL(record.ID)
 	}
 
+	deliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
 
@@ -166,10 +189,10 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 	}
 
 	if _, err := h.resource.Create(r, mutation); err != nil {
-		return resourceError(err)
+		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(h.base)
+	return mutationSuccess(r, h.base, "Record created.")
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
@@ -179,10 +202,10 @@ func (h resourceHandler) update(r *web.Request) *web.Response {
 	}
 
 	if _, err := h.resource.Update(r, r.PathValue("id"), mutation); err != nil {
-		return resourceError(err)
+		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(h.base)
+	return mutationSuccess(r, h.base, "Record updated.")
 }
 
 func (h resourceHandler) delete(r *web.Request) *web.Response {
@@ -192,14 +215,14 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 	}
 
 	if len(mutation.Values) != 0 {
-		return codedResponseError(http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
+		return codedResponseError(r, http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
 	}
 
 	if err := h.resource.Delete(r, r.PathValue("id"), mutation.Revision); err != nil {
-		return resourceError(err)
+		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(h.base)
+	return mutationSuccess(r, h.base, "Record deleted.")
 }
 
 func readPanelJSON[T any](r *web.Request) (T, *web.Response) {
@@ -217,64 +240,97 @@ func readPanelJSON[T any](r *web.Request) (T, *web.Response) {
 	}
 
 	if body.N == 0 {
-		return zero, codedResponseError(http.StatusRequestEntityTooLarge, "request_too_large", "The panel request is too large.")
+		return zero, codedResponseError(r, http.StatusRequestEntityTooLarge, "request_too_large", "The panel request is too large.")
 	}
 
 	if !errors.Is(err, io.EOF) || input == nil {
-		return zero, codedResponseError(http.StatusBadRequest, "invalid_request", "Invalid panel request.")
+		return zero, codedResponseError(r, http.StatusBadRequest, "invalid_request", "Invalid panel request.")
 	}
 
 	return *input, nil
 }
 
-func mutationSuccess(target string) *web.Response {
-	return web.JSON(map[string]string{"location": target})
+func mutationSuccess(r *web.Request, target, message string) *web.Response {
+	notice := panelNotice(r, "success", message)
+	if isInertiaForm(r) {
+		return redirectForm(r, target, formResult{Success: true}, notice)
+	}
+	return web.JSON(map[string]any{"location": target, "notification": notice})
 }
 
 type mutationError struct {
-	Message    string            `json:"message"`
-	Code       string            `json:"code,omitempty"`
-	Errors     map[string]string `json:"errors,omitempty"`
-	ErrorCodes map[string]string `json:"errorCodes,omitempty"`
-	Record     *resource.Record  `json:"record,omitempty"`
+	Message      string            `json:"message"`
+	Code         string            `json:"code,omitempty"`
+	Errors       map[string]string `json:"errors,omitempty"`
+	ErrorCodes   map[string]string `json:"errorCodes,omitempty"`
+	Record       *resource.Record  `json:"record,omitempty"`
+	Notification *notification     `json:"notification,omitempty"`
 }
 
-func responseError(status int, message string) *web.Response {
-	return web.JSON(mutationError{Message: message}).WithStatus(status)
+func responseError(r *web.Request, status int, message string) *web.Response {
+	return codedResponseError(r, status, "", message)
 }
 
-func codedResponseError(status int, code, message string) *web.Response {
-	return web.JSON(mutationError{Message: message, Code: code}).WithStatus(status)
+func codedResponseError(r *web.Request, status int, code, message string) *web.Response {
+	return web.JSON(mutationError{Message: message, Code: code, Notification: panelNotice(r, "error", message)}).WithStatus(status)
 }
 
-func resourceError(err error) *web.Response {
+func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response {
 	var validation *resource.ValidationError
 	var coded interface{ FieldErrorCodes() map[string]string }
 	var conflict *resource.ConflictError
 	switch {
 	case errors.As(err, &validation):
 		response := mutationError{
-			Message: "Check the submitted fields.",
-			Code:    "check_fields",
+			Message: checkFieldsMessage,
+			Code:    checkFieldsCode,
 			Errors:  validation.Fields,
 		}
 		if errors.As(err, &coded) {
 			response.ErrorCodes = coded.FieldErrorCodes()
 		}
-		return web.JSON(response).WithStatus(http.StatusUnprocessableEntity)
+		return h.mutationFailure(r, http.StatusUnprocessableEntity, response, validationNotice(r, len(validation.Fields)))
 	case errors.As(err, &conflict):
-		return web.JSON(mutationError{
+		response := mutationError{
 			Message: "This record changed since you opened it.",
 			Code:    "record_changed",
 			Record:  &conflict.Current,
-		}).WithStatus(http.StatusConflict)
+		}
+		message := response.Message
+		if r.Method == http.MethodDelete && !isInertiaForm(r) {
+			message = "The record changed. Review it before deleting."
+		}
+		return h.mutationFailure(r, http.StatusConflict, response, panelNotice(r, "warning", message))
 	case errors.Is(err, resource.ErrForbidden):
-		return web.Abort(http.StatusForbidden)
+		return panelRejection(r, http.StatusForbidden, "Access denied.")
 	case errors.Is(err, resource.ErrNotFound):
-		return web.Abort(http.StatusNotFound)
+		return panelRejection(r, http.StatusNotFound, "The record is no longer available.")
 	case errors.Is(err, resource.ErrInvalidQuery):
-		return web.Abort(http.StatusBadRequest)
+		return panelRejection(r, http.StatusBadRequest, "Check the filters and page number.")
 	default:
 		return web.Fail(err)
+	}
+}
+
+func (h resourceHandler) mutationFailure(r *web.Request, status int, failure mutationError, notice *notification) *web.Response {
+	if isInertiaForm(r) {
+		target := h.base + "/create"
+		if r.Method != http.MethodPost {
+			target = h.recordURL(r.PathValue("id")) + "/edit"
+		}
+		return redirectForm(r, target, formResult{mutationError: &failure}, notice)
+	}
+	failure.Notification = notice
+	return web.JSON(failure).WithStatus(status)
+}
+
+func validationNotice(r *web.Request, count int) *notification {
+	switch count {
+	case 0:
+		return panelNotice(r, "warning", checkFieldsMessage)
+	case 1:
+		return panelNotice(r, "warning", "Check the highlighted field.")
+	default:
+		return panelNotice(r, "warning", "Check the highlighted fields ({count}).", "{count}", strconv.Itoa(count))
 	}
 }

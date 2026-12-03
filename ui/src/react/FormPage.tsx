@@ -101,7 +101,7 @@ function ConflictNotice({ fields, state, apply }: {
 }
 
 function Editor(props: FormProps) {
-  const [editor] = useState(() => createEditor(props, location => router.visit(location)))
+  const [editor] = useState(() => createEditor(props, location => router.visit(location), router))
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   const { resource, mode } = props
   const { language, t } = useLocale()

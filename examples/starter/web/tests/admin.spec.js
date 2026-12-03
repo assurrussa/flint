@@ -67,8 +67,17 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   const failedSave = page.waitForResponse(res =>
     res.request().method() === 'POST' && new URL(res.url()).pathname === categoriesURL
   );
+  const validationPage = page.waitForResponse(res =>
+    res.request().method() === 'GET' && res.request().redirectedFrom()?.method() === 'POST' &&
+    new URL(res.url()).pathname === categoriesURL + '/create'
+  );
   await page.getByRole('button', { name: 'Save' }).click();
-  expect((await failedSave).status()).toBe(422);
+  const rejected = await failedSave;
+  expect(rejected.status()).toBe(303);
+  expect(rejected.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-form': '1' });
+  const validation = await (await validationPage).json();
+  expect(validation.props.errors).toHaveProperty('name');
+  expect(validation.flash.notification).toMatchObject({ type: 'warning', message: 'Check the highlighted field.' });
   await expect(field(page, 'Name').locator('..').getByText(/required/i)).toBeVisible();
   await expect(field(page, 'Description')).toHaveValue('A description without a name');
   await expect(field(page, 'Name')).toBeFocused();
@@ -83,7 +92,14 @@ test('creates, edits, and deletes with validation and revision recovery', async 
 
   await field(page, 'Name').fill('Browser example');
   await field(page, 'Description').fill('Original description');
+  const savedPage = page.waitForResponse(res =>
+    res.request().method() === 'GET' && res.request().redirectedFrom()?.method() === 'POST' &&
+    new URL(res.url()).pathname === categoriesURL
+  );
   await page.getByRole('button', { name: 'Save' }).click();
+  const saved = await savedPage;
+  expect(saved.headers()['x-inertia']).toBe('true');
+  expect((await saved.json()).flash.notification).toMatchObject({ type: 'success', message: 'Record created.' });
   await expect(row(page, 'Browser example')).toBeVisible();
   await expect(toast(page, 'success', 'Record created.')).toHaveCount(1);
   await row(page, 'Browser example').getByRole('link', { name: 'Edit' }).click();
@@ -230,7 +246,8 @@ test('refresh preserves the current page and deletion moves off an empty final p
     await waitForProgress;
     await route.continue();
   }, { times: 1 });
-  const refreshed = page.waitForResponse(response => response.request().method() === 'GET' && response.request().headers()['x-inertia'] === 'true');
+  const refreshed = page.waitForResponse(response => response.request().method() === 'GET' &&
+    response.request().headers()['x-flint-refresh'] === '1');
   try {
     await page.getByRole('button', { name: 'Refresh', exact: true }).click();
     await expect(page.locator('.flint-request-progress')).toBeVisible();

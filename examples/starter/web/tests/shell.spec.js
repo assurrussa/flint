@@ -11,7 +11,11 @@ async function changeLanguage(page, language) {
   );
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: language === 'ru' ? 'Русский' : 'English', exact: true }).click();
-  expect((await saved).status()).toBe(200);
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  const { notification } = await response.json();
+  expect(notification).toMatchObject({ type: 'success', message: language === 'ru' ? 'Язык сохранён.' : 'Language saved.' });
+  await expect(page.locator('.flint-notification[data-type="success"]')).toContainText([notification.message]);
   await expect(page.locator('html')).toHaveAttribute('lang', language);
 }
 
@@ -176,7 +180,9 @@ test('language switching translates validation and preserves the stale draft rev
   await field(page, 'Название').fill('Office');
   const conflict = page.waitForResponse(response => response.request().method() === 'PATCH');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  expect((await conflict).status()).toBe(409);
+  const rejected = await conflict;
+  expect(rejected.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-form': '1' });
+  expect(rejected.status()).toBe(303);
   await expect(page.getByRole('heading', { name: 'Запись изменилась' })).toBeVisible();
   await changeLanguage(page, 'en');
   await expect(page.getByRole('heading', { name: 'Record changed' })).toBeVisible();

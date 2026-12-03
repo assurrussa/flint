@@ -1,8 +1,9 @@
-import type { FieldValue, FormProps, RecordData, Values } from './contracts.ts'
-import { confirmAction, notify } from './feedback.ts'
+import type { Page, Router } from '@inertiajs/core'
+import type { FailureDetails, FieldValue, FormProps, RecordData, Values } from './contracts.ts'
+import { confirmAction, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
-import { currentLocale, localizedError, translate, type Language, type Parameters } from './locale.ts'
-import { requestJSON } from './request.ts'
+import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
+import { csrfToken, rejectionNotice, requestJSON } from './request.ts'
 
 type Mutation = 'save' | 'delete'
 
@@ -25,7 +26,8 @@ export interface EditorState {
   validation: number
 }
 
-interface Result {
+interface Result extends FailureDetails {
+  notification?: unknown
   location?: string
   message?: string
   code?: string
@@ -72,7 +74,56 @@ export async function mutate(url: string, method: string, values: Values, revisi
   return requestJSON<Result>(url, method, { values, revision })
 }
 
-export function createEditor(props: FormProps, navigate: (location: string) => void) {
+type FormRouter = Pick<Router, 'visit'>
+type FormReply = { status: number, data: Result }
+type FormFlash = Result & { formId?: string, success?: boolean }
+
+function visitForm(router: FormRouter, url: string, method: 'post' | 'patch' | 'delete', values: Values, revision: string | undefined, beforeUpdate: () => void) {
+  const formId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+  return new Promise<FormReply | undefined>(resolve => {
+    let reply: FormReply | undefined
+    let flash: Page['flash'] | undefined
+    function receive(result?: Page['flash']) {
+      const form = result?.flintForm as FormFlash | undefined
+      if (!form || form.formId !== formId) return
+      const data: Result = { ...form, notification: result?.notification }
+      if (form.success === true) reply = { status: 200, data }
+      else if (form.code === 'check_fields') reply = { status: 422, data }
+      else if (form.code === 'record_changed' && form.record) reply = { status: 409, data }
+    }
+    router.visit(url, {
+      method,
+      data: { values, revision },
+      headers: {
+        'X-Flint-Form': '1', 'X-Flint-Form-Id': formId,
+        'X-Flint-Locale': currentLocale.getState().language, 'X-CSRF-TOKEN': csrfToken(),
+      },
+      preserveState: true,
+      preserveScroll: true,
+      onBeforeUpdate: beforeUpdate,
+      onFlash: result => { flash = result },
+      onError: () => receive(flash),
+      onSuccess: page => receive(page.flash),
+      onHttpException: response => {
+        const page = response.data as { props?: { error?: FailureDetails }, flash?: Page['flash'] } | null
+        if (response.status >= 400) {
+          // A redirect's destination can fail after the mutation has committed.
+          const rejected = response.status < 500 && response.headers['x-flint-form-rejected'] === '1'
+          reply = { status: rejected ? response.status : 0, data: {
+            requestId: page?.props?.error?.requestId ?? response.headers['x-request-id'],
+            diagnostic: page?.flash?.flintDiagnostic as FailureDetails['diagnostic'],
+            notification: page?.flash?.notification,
+          } }
+        }
+        return false
+      },
+      onNetworkError: () => false,
+      onFinish: () => resolve(reply),
+    })
+  })
+}
+
+export function createEditor(props: FormProps, navigate: (location: string) => void, router?: FormRouter) {
   const initial: Values = { ...props.record?.values }
   const baseRevision = props.record?.revision
   const fields = formFields(props)
@@ -146,7 +197,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const url = deleting ? props.deleteUrl : props.submitUrl
     if (!url) return
     const revision = compare ? state.conflict?.record.revision : baseRevision
-    const method = deleting ? 'DELETE' : props.mode === 'create' ? 'POST' : 'PATCH'
+    const method = deleting ? 'delete' : props.mode === 'create' ? 'post' : 'patch'
     const values = props.mode === 'create' ? state.values : state.changed
     const source = typeof window === 'undefined' ? undefined : window.location.href
     const ownsPage = () => source === undefined || (source === window.location.href && subscribers.size > 0)
@@ -154,47 +205,46 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
     let resultKnown = false
     try {
-      const outcome = await mutate(url, method, deleting ? {} : values, revision).catch(() => undefined)
-      const language = currentLocale.getState().language
-      if (!outcome) {
-        show({ message: 'The result could not be confirmed. Check the record before retrying.', code: 'unconfirmed_mutation' })
-        notify({ type: 'error', message: editorMessage(language, state) })
-        return
-      }
-      const { response, data } = outcome
+      const native = props.nativeForms && router
+      const submitted = deleting ? {} : values
+      let acceptedVisit = false
+      const outcome = await (native
+        ? visitForm(native, url, method, submitted, revision, () => { acceptedVisit = ownsPage() })
+        : mutate(url, method.toUpperCase(), submitted, revision).then(({ response, data }) => ({ status: response.status, data }))
+      ).catch(() => undefined)
+      const status = outcome?.status ?? 0
+      const data = outcome?.data ?? {}
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
-      if (response.ok && data.location) {
-        const message = deleting ? 'Record deleted.' : props.mode === 'create' ? 'Record created.' : 'Record updated.'
-        notify({ type: 'success', message: translate(language, message) })
-        if (ownsPage()) navigate(data.location)
+      const ok = status >= 200 && status < 300
+      if (ok && (native || data.location)) {
+        notifyServer(data.notification)
+        if (!native && data.location && ownsPage()) navigate(data.location)
         return
       }
-      if (response.ok || response.status >= 500) {
-        show({ message: 'The result could not be confirmed. Check the record before retrying.', code: 'unconfirmed_mutation' })
-        notify({ type: 'error', message: editorMessage(language, state), ...details })
+      if (!status || ok || status >= 500) {
+        const fallback = 'The result could not be confirmed. Check the record before retrying.'
+        const notice = feedbackMessage(fallback)
+        show({ message: notice?.message ?? fallback, code: 'unconfirmed_mutation' })
+        if (ownsPage() || acceptedVisit) notifyServer(notice, details)
         return
       }
       resultKnown = true
-      if (response.status === 409 && data.record) {
+      if (status === 409 && data.record) {
         show({ conflict: { operation, record: data.record }, message: data.message ?? '', code: data.code, params: data.params })
-        notify({ type: 'warning', message: editorMessage(language, state) || translate(language, 'Record changed') })
+        if (ownsPage()) notifyServer(data.notification)
         return
       }
-      const fallback = response.status === 419
-        ? 'Your session expired. Sign in again before retrying.'
-        : response.status === 401 ? 'Sign in to continue.'
-          : response.status === 403 ? 'Access denied.'
-            : response.status === 404 ? 'The record is no longer available.' : 'The operation could not be completed.'
+      const notice = readNotification(data.notification) ?? rejectionNotice(status)
       show({
         errors: data.errors ?? {},
         errorCodes: data.errorCodes ?? {},
         errorParams: data.errorParams ?? {},
-        message: data.message ?? fallback,
-        code: response.status === 422 ? 'check_fields' : data.code,
+        message: data.message ?? notice?.message ?? 'The operation could not be completed.',
+        code: status === 422 ? 'check_fields' : data.code,
         params: data.params,
-        validation: state.validation + Number(response.status === 422),
+        validation: state.validation + Number(status === 422),
       })
-      notify({ type: response.status === 422 ? 'warning' : 'error', message: editorMessage(language, state), ...details })
+      if (ownsPage()) notifyServer(notice, details)
     } finally {
       // Confirmed and ambiguous writes stay latched while the editor is open.
       if (resultKnown) show({ busy: false })

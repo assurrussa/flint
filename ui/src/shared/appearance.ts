@@ -1,7 +1,7 @@
 import type { FailureDetails } from './contracts.ts'
-import { confirmAction, notify } from './feedback.ts'
-import { currentLocale, localizedError, translate, type Parameters } from './locale.ts'
-import { requestJSON } from './request.ts'
+import { confirmAction, notifyServer, readNotification } from './feedback.ts'
+import { currentLocale, feedbackMessage, translate, type Parameters } from './locale.ts'
+import { rejectionNotice, requestJSON } from './request.ts'
 
 export const appearanceURL = '/admin/settings/appearance'
 export const palettes = {
@@ -232,27 +232,25 @@ export const currentAppearance = {
   async setMode(mode: Mode, url = appearanceURL + '/mode') {
     if (state.savingMode || state.mode === mode) return
     announce({ mode, savingMode: true, modeError: '' })
-    const failure = (details: FailureDetails = {}) => {
-      const message = 'Could not save your color mode.'
-      announce({ ...confirmedMode, savingMode: false, modeError: message })
-      notify({ type: 'error', message: translate(currentLocale.getState().language, message), ...details })
+    const failure = (value?: unknown, details?: FailureDetails) => {
+      const notice = readNotification(value) ?? feedbackMessage('Could not confirm the color mode change.')
+      announce({ ...confirmedMode, savingMode: false, modeError: notice?.message ?? 'Could not save your color mode.' })
+      notifyServer(notice, details)
     }
     try {
       const { response, data } = await requestJSON<typeof confirmedMode>(
         url, 'POST', { mode },
       )
       if (!response.ok || !data.mode || !Object.hasOwn(modes, data.mode) || !data.modeRevision || !/^\d+$/.test(data.modeRevision)) {
-        failure({ requestId: data.requestId, diagnostic: data.diagnostic })
+        failure(response.ok || response.status >= 500 ? undefined : data.notification ?? rejectionNotice(response.status), data)
         return
       }
-      if (BigInt(data.modeRevision) >= BigInt(confirmedMode.modeRevision)) {
+      const current = BigInt(data.modeRevision) >= BigInt(confirmedMode.modeRevision)
+      if (current) {
         confirmedMode = { mode: data.mode, modeRevision: data.modeRevision }
       }
       announce({ ...confirmedMode, savingMode: false })
-      const language = currentLocale.getState().language
-      notify({ type: 'success', message: translate(language, 'Color mode saved: {mode}.', {
-        mode: translate(language, modes[confirmedMode.mode]),
-      }) })
+      if (current) notifyServer(data.notification)
     } catch {
       failure()
     }
@@ -341,9 +339,10 @@ export function createProjectEditor(initial: ProjectAppearance) {
     const revision = useFreshRevision ? state.conflict?.revision : state.draft.revision
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
     const unconfirmed = (details: FailureDetails = {}) => {
-      const message = 'Could not confirm the save. Check the current project appearance before retrying.'
-      show({ message, conflict: undefined, error: true, unconfirmed: true })
-      notify({ type: 'error', message: translate(currentLocale.getState().language, message), ...details })
+      const fallback = 'Could not confirm the save. Check the current project appearance before retrying.'
+      const notice = feedbackMessage(fallback)
+      show({ message: notice?.message ?? fallback, conflict: undefined, error: true, unconfirmed: true })
+      notifyServer(notice, details)
     }
     try {
       const { response, data } = await requestJSON<{
@@ -354,18 +353,17 @@ export function createProjectEditor(initial: ProjectAppearance) {
         code: string
         message: string
       }>(appearanceURL, 'PATCH', { ...state.draft, light: state.draft.light ?? {}, dark: state.draft.dark ?? {}, revision })
-      const language = currentLocale.getState().language
       if (response.ok && data.project) {
         currentAppearance.setProject(data.project)
         saved = data.project
-        show({ draft: { ...saved }, dirty: false, invalidColors: {}, conflict: undefined, message: 'Project appearance saved.' })
-        notify({ type: 'success', message: translate(language, state.message) })
+        show({ draft: { ...saved }, dirty: false, invalidColors: {}, conflict: undefined, message: readNotification(data.notification)?.message ?? 'Project appearance saved.' })
+        notifyServer(data.notification)
       } else if (response.ok || response.status >= 500) {
         unconfirmed({ requestId: data.requestId, diagnostic: data.diagnostic })
       } else if (response.status === 409 && data.project) {
         currentAppearance.setProject(data.project)
         show({ conflict: data.project, message: data.message ?? 'Project appearance changed.', code: data.code, error: true })
-        notify({ type: 'warning', message: localizedError(language, translate(language, state.message), state.code) })
+        notifyServer(data.notification)
       } else {
         show({
           errors: data.errors ?? {},
@@ -375,11 +373,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
           message: data.message ?? 'Could not save project appearance.',
           error: true,
         })
-        const count = Object.values(state.errors).filter(Boolean).length
-        const message = count
-          ? translate(language, count === 1 ? 'Check the highlighted field.' : 'Check the highlighted fields ({count}).', { count })
-          : localizedError(language, translate(language, state.message), state.code)
-        notify({ type: response.status === 422 ? 'warning' : 'error', message })
+        notifyServer(readNotification(data.notification) ?? rejectionNotice(response.status), data)
       }
     } catch {
       unconfirmed()

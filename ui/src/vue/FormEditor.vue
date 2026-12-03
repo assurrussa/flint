@@ -11,7 +11,7 @@ import EditorField from './EditorField.vue'
 import Shell from './Shell.vue'
 
 const props = defineProps<FormProps>()
-const editor = createEditor(props, location => router.visit(location))
+const editor = createEditor(props, location => router.visit(location), router)
 const state = shallowRef(editor.getState())
 onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
 const { locale, t } = useLocale()

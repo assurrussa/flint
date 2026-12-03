@@ -32,10 +32,11 @@ type failureDetails struct {
 }
 
 type failureResponse struct {
-	Status     int             `json:"status"`
-	Message    string          `json:"message"`
-	RequestID  string          `json:"requestId"`
-	Diagnostic *failureDetails `json:"diagnostic,omitempty"`
+	Status       int             `json:"status"`
+	Message      string          `json:"message"`
+	RequestID    string          `json:"requestId"`
+	Diagnostic   *failureDetails `json:"diagnostic,omitempty"`
+	Notification *notification   `json:"notification,omitempty"`
 }
 
 func (h *panelHandler) serverFailure(r *web.Request, failed *web.Response, authorized bool) *web.Response {
@@ -79,6 +80,7 @@ func (h *panelHandler) diagnose(r *web.Request, failure Failure) (details *failu
 
 func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *web.Response {
 	if r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
+		data.Notification = panelNotice(r, "error", data.Message)
 		return web.JSON(data).WithStatus(data.Status)
 	}
 
@@ -86,7 +88,7 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 		inertia.WithoutSSR(r)
 		head.ErrorPage(r, data.Status)
 		project, preference := appearance.DefaultProject(), appearance.DefaultPreference()
-		inertia.ViewData(r, "locale", "en")
+		inertia.ViewData(r, "locale", noticeLocale(r))
 		inertia.ViewData(r, "palette", project.Palette)
 		inertia.ViewData(r, "mode", preference.Mode)
 
@@ -95,6 +97,10 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 		hasDiagnostic := data.Diagnostic != nil && r.HasSession()
 		if hasDiagnostic {
 			inertia.Flash(r, diagnosticFlash, data.Diagnostic)
+		}
+		hasRefreshNotice := r.Header.Get("X-Flint-Refresh") == "1" && r.HasSession()
+		if hasRefreshNotice {
+			flashPanelNotice(r, panelNotice(r, "error", refreshFailed))
 		}
 		data.Diagnostic = nil
 		rendered := false
@@ -112,6 +118,9 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 				// Replace any pending data if the renderer failed before it
 				// could consume the flash. Preserve unrelated flash entries.
 				inertia.Flash(r, diagnosticFlash, nil)
+			}
+			if hasRefreshNotice {
+				inertia.Flash(r, panelNoticeFlash, nil)
 			}
 			return web.Text(data.Message).WithStatus(data.Status)
 		}

@@ -39,6 +39,12 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	if res.Status >= http.StatusInternalServerError {
 		res = h.serverFailure(r, res, authorized)
 	}
+	if res.Status >= http.StatusBadRequest && res.Status < http.StatusInternalServerError &&
+		r.Method != http.MethodGet && r.Method != http.MethodHead && isInertiaForm(r) {
+		// A rejection from the write itself is conclusive. An error returned
+		// later by the redirect's GET may follow a committed write.
+		res.WithHeader("X-Flint-Form-Rejected", "1")
+	}
 
 	return res.WithHeader("Cache-Control", "private, no-store")
 }
@@ -62,12 +68,12 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *boo
 		return h.render(r, next, true)
 	case errors.Is(err, auth.ErrUnauthenticated):
 		if r.ExpectsJSON() {
-			return responseError(http.StatusUnauthorized, "Sign in to continue.")
+			return responseError(r, http.StatusUnauthorized, "Sign in to continue.")
 		}
 
 		return inertia.Location(h.config.LoginURL)
 	case errors.Is(err, resource.ErrForbidden):
-		denied := func(*web.Request) *web.Response { return web.Abort(http.StatusForbidden) }
+		denied := func(r *web.Request) *web.Response { return panelRejection(r, http.StatusForbidden, "Access denied.") }
 		if r.ExpectsJSON() {
 			return denied(r)
 		}
@@ -118,6 +124,10 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 
 func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool) *web.Response {
 	inertia.WithoutSSR(r)
+	if isInertiaForm(r) && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// The redirect's GET builds the page and its shared state.
+		return next(r)
+	}
 	state, err := h.state(r, authorized)
 	if err != nil {
 		// Report errors from building shared props through Laravel, just like
@@ -134,7 +144,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 		r = withSettings(r, state.settings)
 	}
 
-	return next(r)
+	return next(withNoticeLocale(r, state.Locale))
 }
 
 func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, error) {
@@ -151,6 +161,8 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	}
 	state.Props["locale"] = state.Locale
 	state.Props["localeRevision"] = state.LocaleRevision
+	state.Props["feedbackMessages"] = feedbackMessages(state.Locale)
+	state.Props["nativeForms"] = supportsInertiaForms(r)
 	state.Props["appearance"] = state.appearance
 	state.ViewData["locale"] = state.Locale
 	state.ViewData["palette"] = state.appearance.Project.Palette

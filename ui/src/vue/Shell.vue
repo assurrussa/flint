@@ -23,7 +23,7 @@ const { t } = useLocale()
 const sidebarState = computed(() => hasSidebar.value ? closed.value ? 'compact' : 'open' : 'none')
 
 watch(() => props.appearance, currentAppearance.receive, { immediate: true })
-watch(() => [props.locale, props.localeRevision], () => currentLocale.receive(props), { immediate: true })
+watch(() => [props.locale, props.localeRevision, props.feedbackMessages], () => currentLocale.receive(props), { immediate: true })
 watch([dialog, trigger], ([menu, button], _, cleanup) => {
   if (!menu || !button) return
   const restore = manageNavigation(menu, button)
