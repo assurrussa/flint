@@ -192,6 +192,14 @@ func (f fixture) checkCRUD(t *testing.T) {
 		AssertPropMissing("rows.0.values.team_id").AssertPropMissing("rows.0.values.search_name")
 	api.Get(url + "/edit").AssertOK().AssertInertia("Flint/Resources/Form").
 		AssertSee("New category").AssertDontSee("search_name")
+	for _, values := range []map[string]any{{}, {"name": record.Name, "enabled": record.Enabled}} {
+		api.PatchJSON(url, changes(revision(record), values)).AssertOK().
+			AssertJSONPath("location", categoriesURL).AssertJSONMissingPath("notification")
+	}
+	if current := f.find(t, record.Name); current.Revision != record.Revision {
+		t.Fatalf("unchanged fields advanced revision from %d to %d", record.Revision, current.Revision)
+	}
+	f.checkJournal(t, record.ID, 1)
 	api.PatchJSON(url, changes(revision(record), map[string]any{"name": "Invalid", "team_id": 2})).
 		AssertStatus(http.StatusUnprocessableEntity)
 	api.PatchJSON(url, changes(revision(record), map[string]any{"name": "Rollback example"})).
@@ -201,13 +209,19 @@ func (f fixture) checkCRUD(t *testing.T) {
 	}
 	f.checkJournal(t, record.ID, 1)
 
-	api.PatchJSON(url, changes(revision(record), map[string]any{"name": "EDITED", "enabled": false})).AssertSuccessful()
+	api.PatchJSON(url, changes(revision(record), map[string]any{"name": "EDITED", "enabled": false})).AssertOK().
+		AssertJSONPath("notification.message", "Record updated.")
 	updated := f.find(t, "EDITED")
 	if updated.Enabled || updated.Description != "Retain description" || updated.SearchName != "edited" {
 		t.Fatalf("partial write or model hook failed: %+v", updated)
 	}
+	if updated.Revision != record.Revision+1 {
+		t.Fatalf("update advanced revision from %d to %d, want an increment of one", record.Revision, updated.Revision)
+	}
 	f.checkJournal(t, record.ID, 2)
 
+	api.PatchJSON(url, changes(revision(record), map[string]any{"name": updated.Name})).
+		AssertStatus(http.StatusConflict).AssertJSONPath("code", "record_changed")
 	api.DeleteJSON(url, changes(revision(record), nil)).AssertStatus(http.StatusConflict).
 		AssertJSONPath("code", "record_changed").AssertJSONPath("record.revision", revision(updated))
 	api.Get(categoriesURL+"?filter.name=EDITED").AssertOK().
@@ -221,9 +235,11 @@ func (f fixture) checkCRUD(t *testing.T) {
 	})
 	f.checkJournal(t, record.ID, 3)
 	api.Get(url + "/edit").AssertStatus(http.StatusNotFound)
+	api.DeleteJSON(url, changes(revision(updated), nil)).AssertStatus(http.StatusNotFound).
+		AssertJSONPath("notification.type", "error")
 }
 
-func (f fixture) checkInertiaFeedback(_ *testing.T) {
+func (f fixture) checkInertiaFeedback(t *testing.T) {
 	pages := f.client
 	pages.Get(categoriesURL).AssertOK().AssertFlashMissing("notification").
 		Reload().AssertOK().AssertFlashMissing("notification")
@@ -253,6 +269,12 @@ func (f fixture) checkInertiaFeedback(_ *testing.T) {
 		AssertFlash("flintForm.formId", formID).AssertFlash("flintForm.success", true).
 		AssertFlash("notification.message", "Record created.")
 	listPage.Reload().AssertOK().AssertFlashMissing("notification").AssertFlashMissing("flintForm")
+
+	record := f.find(t, "Inertia form fixture")
+	form.PatchJSON(categoryURL(record.ID), changes(revision(record), map[string]any{"name": record.Name})).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(categoriesURL)
+	listPage.Reload().AssertOK().AssertFlash("flintForm.formId", formID).AssertFlash("flintForm.success", true).
+		AssertFlashMissing("notification")
 }
 
 func (f fixture) checkConcurrent(t *testing.T) {

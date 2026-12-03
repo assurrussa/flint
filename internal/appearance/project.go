@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"strconv"
 
@@ -103,31 +104,42 @@ func ReadProject(ctx context.Context) (Project, error) {
 	}, nil
 }
 
-// SaveProject atomically replaces the project appearance if its revision is
-// current. A stale revision returns the latest stored appearance.
-func SaveProject(ctx context.Context, input Project) (Project, error) {
-	input, revision, err := validateProject(input)
+// SaveProject returns the effective appearance and whether it changed.
+// A stale revision returns the latest appearance in a ConflictError.
+func SaveProject(ctx context.Context, input Project) (Project, bool, error) {
+	revision, err := validateProject(input)
 	if err != nil {
-		return Project{}, err
+		return Project{}, false, err
+	}
+	current, err := ReadProject(ctx)
+	if err != nil {
+		return Project{}, false, err
+	}
+	if current.Revision != input.Revision {
+		return Project{}, false, &ConflictError{Current: current}
 	}
 
+	// Older clients omit the mode overrides. An explicit empty mode clears it.
+	if input.Light == nil {
+		input.Light = current.Light
+	}
+	if input.Dark == nil {
+		input.Dark = current.Dark
+	}
+	input = normalizeProject(input)
+	if reflect.DeepEqual(input, normalizeProject(current)) {
+		return current, false, nil
+	}
 	if revision == math.MaxInt64 {
-		return Project{}, errors.New("flint: appearance revision limit reached")
+		return Project{}, false, errors.New("flint: appearance revision limit reached")
 	}
-
-	input, err = preserveModes(ctx, input)
-	if err != nil {
-		return Project{}, err
-	}
-	input.Light = normalizeMode(input.Light)
-	input.Dark = normalizeMode(input.Dark)
 	overrides, err := encodeOverrides(input)
 	if err != nil {
-		return Project{}, err
+		return Project{}, false, err
 	}
 
 	next := revision + 1
-	changed, err := db.Table(projectTable).WhereEq(idColumn, projectID).WhereEq(revisionColumn, revision).
+	changed, err := db.Table(projectTable).On(db.Writer(ctx)).WhereEq(idColumn, projectID).WhereEq(revisionColumn, revision).
 		Update(ctx, db.Values{
 			paletteColumn:   input.Palette,
 			fillColumn:      input.Fill,
@@ -137,49 +149,33 @@ func SaveProject(ctx context.Context, input Project) (Project, error) {
 			overridesColumn: overrides,
 		})
 	if err != nil {
-		return Project{}, fmt.Errorf("save Flint project appearance: %w", err)
+		return Project{}, false, fmt.Errorf("save Flint project appearance: %w", err)
 	}
 
 	if changed == 0 {
 		current, err := ReadProject(ctx)
 		if err != nil {
-			return Project{}, err
+			return Project{}, false, err
 		}
 
-		return Project{}, &ConflictError{Current: current}
+		return Project{}, false, &ConflictError{Current: current}
 	}
 
 	input.Revision = strconv.FormatInt(next, 10)
 
-	return input, nil
+	return input, true, nil
 }
 
-// Old clients only send the palette and button fields. Preserve unspecified
-// modes from the same revision that the update will compare and swap.
-func preserveModes(ctx context.Context, input Project) (Project, error) {
-	if input.Light != nil && input.Dark != nil {
-		return input, nil
-	}
-	current, err := ReadProject(ctx)
-	if err != nil {
-		return Project{}, err
-	}
-	if current.Revision != input.Revision {
-		return Project{}, &ConflictError{Current: current}
-	}
-	if input.Light == nil {
-		input.Light = current.Light
-	}
-	if input.Dark == nil {
-		input.Dark = current.Dark
-	}
-
-	return input, nil
+func normalizeProject(project Project) Project {
+	project.Start, project.End = normalizeStops(project.Fill, project.Start, project.End)
+	project.Light = normalizeMode(project.Light)
+	project.Dark = normalizeMode(project.Dark)
+	return project
 }
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-func validateProject(input Project) (Project, int64, error) {
+func validateProject(input Project) (int64, error) {
 	fields := make(map[string]string)
 	switch input.Palette {
 	case defaultPalette, "graphite", "emerald", "violet", "mono":
@@ -202,12 +198,10 @@ func validateProject(input Project) (Project, int64, error) {
 		fields[revisionColumn] = "Provide a valid appearance revision."
 	}
 	if len(fields) > 0 {
-		return Project{}, 0, &ValidationError{Fields: fields}
+		return 0, &ValidationError{Fields: fields}
 	}
 
-	input.Start, input.End = normalizeStops(input.Fill, input.Start, input.End)
-
-	return input, revision, nil
+	return revision, nil
 }
 
 func validColor(value string, required bool) bool {

@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -62,7 +63,7 @@ func compileResources(module Module, bundle clientBundle) (Module, error) {
 	return module, nil
 }
 
-func compileResource(registration Registration, bundle clientBundle, seen map[string]bool) (resource.Compiled, error) {
+func compileResource(registration Registration, bundle clientBundle, seen map[string]bool) (laravelmodel.Compiled, error) {
 	if registration.compile == nil {
 		return nil, errors.New("invalid resource registration")
 	}
@@ -85,7 +86,7 @@ func compileResource(registration Registration, bundle clientBundle, seen map[st
 	return compiled, nil
 }
 
-func installResource(module *Module, compiled resource.Compiled, order int) {
+func installResource(module *Module, compiled laravelmodel.Compiled, order int) {
 	definition := compiled.Definition()
 	id := resourceIDPrefix + definition.Key
 	createID := id + ".create"

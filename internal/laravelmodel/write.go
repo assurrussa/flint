@@ -46,33 +46,61 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 	})
 }
 
+// UpdateOutcome reports the current record and whether the update wrote it.
+type UpdateOutcome struct {
+	Record  resource.Record
+	Changed bool
+}
+
 func (s *store[T]) Update(ctx context.Context, id string, mutation resource.Mutation) (resource.Record, error) {
+	outcome, err := s.UpdateWithOutcome(ctx, id, mutation)
+	return outcome.Record, err
+}
+
+func (s *store[T]) UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (UpdateOutcome, error) {
 	update := s.options.Update
 	if update == nil {
 		update = model.Update[T]
 	}
 
-	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
+	return db.TransactionValue(ctx, func(ctx context.Context) (UpdateOutcome, error) {
 		row, err := s.prepare(ctx, id, resource.Update, mutation.Revision)
 		if err != nil {
-			return resource.Record{}, err
+			return UpdateOutcome{}, err
 		}
 		values, err := s.validate(resource.Update, mutation.Values)
 		if err != nil {
-			return resource.Record{}, err
+			return UpdateOutcome{}, err
 		}
+		s.dropUnchanged(row, values)
 		if len(values) == 0 {
-			return s.project(ctx, row)
+			record, err := s.project(ctx, row)
+			return UpdateOutcome{Record: record}, err
 		}
 		if err := s.bumpRevision(row, values); err != nil {
-			return resource.Record{}, err
+			return UpdateOutcome{}, err
 		}
 		if err := update(ctx, &row, values); err != nil {
-			return resource.Record{}, err
+			return UpdateOutcome{}, err
 		}
 
-		return s.after(ctx, resource.Update, row)
+		record, err := s.after(ctx, resource.Update, row)
+		return UpdateOutcome{Record: record, Changed: err == nil}, err
 	})
+}
+
+func (s *store[T]) dropUnchanged(row T, values db.Values) {
+	current := reflect.ValueOf(row)
+	for _, field := range s.fields {
+		value, supplied := values[field.field.Column]
+		if !supplied {
+			continue
+		}
+		stored, err := current.FieldByIndexErr(field.index)
+		if err == nil && reflect.DeepEqual(stored.Interface(), value) {
+			delete(values, field.field.Column)
+		}
+	}
 }
 
 func (s *store[T]) Delete(ctx context.Context, id, revision string) error {

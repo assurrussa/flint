@@ -143,6 +143,7 @@ var russianNotices = map[string]string{
 	"Server Error":                                         "Ошибка сервера",
 	"Language saved.":                                      "Язык сохранён.",
 	languageSyncFailed:                                     "Язык сохранён. Не удалось обновить панель.",
+	"Could not update the panel language.":                 "Не удалось обновить язык панели.",
 	"Choose English or Russian.":                           "Выберите английский или русский язык.",
 	"Color mode saved: {mode}.":                            "Режим оформления сохранён: {mode}.",
 	"Sign in to save your appearance.":                     "Войдите, чтобы сохранить оформление.",

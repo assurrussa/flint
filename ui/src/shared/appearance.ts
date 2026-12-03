@@ -356,7 +356,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
       if (response.ok && data.project) {
         currentAppearance.setProject(data.project)
         saved = data.project
-        show({ draft: { ...saved }, dirty: false, invalidColors: {}, conflict: undefined, message: readNotification(data.notification)?.message ?? 'Project appearance saved.' })
+        show({ draft: { ...saved }, dirty: false, invalidColors: {}, conflict: undefined, message: readNotification(data.notification)?.message ?? '' })
         notifyServer(data.notification)
       } else if (response.ok || response.status >= 500) {
         unconfirmed({ requestId: data.requestId, diagnostic: data.diagnostic })

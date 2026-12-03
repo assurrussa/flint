@@ -48,6 +48,10 @@ export function changedValues(initial: Values, edited: Values) {
   )
 }
 
+export function hasRecordChanges(mode: FormProps['mode'], changed: Values) {
+  return mode === 'create' || Object.keys(changed).length > 0
+}
+
 function validationMessage(language: Language, count: number) {
   return translate(language, count === 0 ? 'Check the submitted fields.'
     : count === 1 ? 'Check the highlighted field.' : 'Check the highlighted fields ({count}).', { count })
@@ -193,6 +197,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   async function submit(operation: Mutation, compare = false) {
     if (state.busy || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
+    if (!deleting && !hasRecordChanges(props.mode, state.changed)) return
     if (compare && state.conflict?.operation !== operation) return
     const url = deleting ? props.deleteUrl : props.submitUrl
     if (!url) return

@@ -103,6 +103,24 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await expect(row(page, 'Browser example')).toBeVisible();
   await expect(toast(page, 'success', 'Record created.')).toHaveCount(1);
   await row(page, 'Browser example').getByRole('link', { name: 'Edit' }).click();
+  await expect(page).toHaveURL(/\/edit$/);
+
+  const editURL = new URL(page.url()).pathname;
+  const updates = [];
+  page.on('request', request => {
+    if (request.method() === 'PATCH' && new URL(request.url()).pathname === editURL.replace(/\/edit$/, '')) {
+      updates.push(request.postDataJSON());
+    }
+  });
+  const save = page.getByRole('button', { name: 'Save' });
+  await expect(save).toBeDisabled();
+  await page.locator('form.flint-form').dispatchEvent('submit');
+  await field(page, 'Name').fill('Temporary draft');
+  await expect(save).toBeEnabled();
+  await field(page, 'Name').fill('Browser example');
+  await expect(save).toBeDisabled();
+  await page.locator('form.flint-form').dispatchEvent('submit');
+  expect(updates).toHaveLength(0);
 
   const secondSession = await browser.newContext({ baseURL });
   try {
@@ -123,6 +141,7 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await page.getByRole('button', { name: 'Apply my changes' }).click();
   await expect(row(page, 'Browser renamed')).toBeVisible();
   await expect(toast(page, 'success', 'Record updated.')).toHaveCount(1);
+  expect(updates.map(update => update.values)).toEqual([{ name: 'Browser renamed' }, { name: 'Browser renamed' }]);
   await row(page, 'Browser renamed').getByRole('link', { name: 'Edit' }).click();
   await expect(field(page, 'Description')).toHaveValue('Concurrent description');
 

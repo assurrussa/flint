@@ -3,7 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 
 import type { FormProps } from '../shared/contracts.ts'
-import { createEditor, editorMessage, focusInvalidEditorField, formFields } from '../shared/editor.ts'
+import { createEditor, editorMessage, focusInvalidEditorField, formFields, hasRecordChanges } from '../shared/editor.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import ConflictNotice from './ConflictNotice.vue'
@@ -44,7 +44,9 @@ function apply(event: MouseEvent) {
                      @update:model-value="editor.set(field.key, $event)" />
         <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
         <div class="flint-actions">
-          <button class="flint-button" type="submit" :disabled="state.busy || !!state.conflict">{{ t('Save') }}</button>
+          <button class="flint-button" type="submit" :disabled="state.busy || !!state.conflict || !hasRecordChanges(mode, state.changed)">
+            {{ t('Save') }}
+          </button>
           <a :href="resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
           <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
                   :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">{{ t('Delete') }}</button>

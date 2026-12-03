@@ -61,7 +61,7 @@ type Config struct {
 
 // Registration binds a typed declaration to the panel at startup.
 type Registration struct {
-	compile func() (resource.Compiled, error)
+	compile func() (laravelmodel.Compiled, error)
 }
 
 // Model registers a model-backed resource.
@@ -73,7 +73,7 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	}
 	options.Filters = slices.Clone(options.Filters)
 
-	return Registration{compile: func() (resource.Compiled, error) {
+	return Registration{compile: func() (laravelmodel.Compiled, error) {
 		return laravelmodel.Compile(definition, options)
 	}}
 }

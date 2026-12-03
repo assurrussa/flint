@@ -146,6 +146,36 @@ test('accepts newer mode from another session without restoring a stale history 
   await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
 });
 
+test('reconciles a color mode already saved in another tab without a success notification', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto(dashboardURL);
+  const other = await context.newPage();
+  try {
+    await other.goto(dashboardURL);
+    const switchToLight = candidate => candidate.getByRole('button', { name: 'System. Switch to Light mode' });
+    const modeResponse = candidate => candidate.waitForResponse(response =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/appearance/mode')
+    );
+    const saved = modeResponse(other);
+    await switchToLight(other).click();
+    const changed = await (await saved).json();
+    expect(changed.notification).toMatchObject({ type: 'success' });
+
+    const repeated = modeResponse(page);
+    await switchToLight(page).click();
+    const result = await repeated;
+    expect(result.ok()).toBeTruthy();
+    const unchanged = await result.json();
+    expect(unchanged).toEqual({ mode: 'light', modeRevision: changed.modeRevision });
+    await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
+    await expect(page.getByRole('button', { name: /Switch to Dark mode/ })).toBeEnabled();
+    await expect(page.locator('.flint-notification[data-type="success"]')).toHaveCount(0);
+  } finally {
+    await other.close();
+    await setHeaderMode(page, 'system');
+  }
+});
+
 test('keeps the project draft through a revision conflict and applies the shared gradient', async ({ page, context }) => {
   await signIn(page);
   await page.goto(appearanceURL);
@@ -220,6 +250,38 @@ test('accepting the current project clears a conflicting draft and its exit warn
   await openAppearance(page);
   await palette(page, 'Ocean').check();
   expect((await saveProject(page)).status()).toBe(200);
+});
+
+test('applying a draft already saved by another tab clears it without success feedback', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await palette(page, 'Violet').check();
+  const other = await context.newPage();
+  try {
+    await other.goto(appearanceURL);
+    await palette(other, 'Violet').check();
+    const response = await saveProject(other);
+    expect(response.ok()).toBeTruthy();
+    const saved = await response.json();
+    expect(saved.notification).toMatchObject({ type: 'success' });
+    expect((await saveProject(page)).status()).toBe(409);
+
+    const retried = page.waitForResponse(response =>
+      response.request().method() === 'PATCH' && new URL(response.url()).pathname === appearanceURL
+    );
+    await page.getByRole('button', { name: 'Apply draft to current revision' }).click();
+    const result = await retried;
+    expect(result.ok()).toBeTruthy();
+    expect(await result.json()).toEqual({ project: saved.project });
+    await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Apply draft to current revision' })).toHaveCount(0);
+    await expect(page.getByText('Project appearance saved.', { exact: true })).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
+
+  await palette(page, 'Ocean').check();
+  expect((await saveProject(page)).ok()).toBeTruthy();
 });
 
 test('mobile navigation supports keyboard open, escape and follow', async ({ page }) => {
