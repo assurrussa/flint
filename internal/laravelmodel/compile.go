@@ -40,10 +40,11 @@ type Options[T any] struct {
 	Filters []crud.Option[T]
 }
 
-// Compiled carries the update outcome used by the panel's HTTP handlers.
+// Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
-	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (UpdateOutcome, error)
+	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
+	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 }
 
 type binding struct {

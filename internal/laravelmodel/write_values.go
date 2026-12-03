@@ -1,0 +1,178 @@
+package laravelmodel
+
+import (
+	"bytes"
+	"encoding"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+func validateValues[V any](
+	fields []binding, operation resource.Operation, supplied map[string]V,
+	decode func(binding, V, bool, resource.Operation) (any, fieldProblem),
+) (map[string]any, error) {
+	validated := make(map[string]any, len(supplied))
+	problems := make(map[string]fieldProblem)
+	matched := 0
+	for _, field := range fields {
+		raw, provided := supplied[field.field.Key]
+		if provided {
+			matched++
+		}
+		if !field.writable(operation) {
+			if provided {
+				problems[field.field.Key] = fieldProblem{code: "field_readonly", message: "This field cannot be written."}
+			}
+
+			continue
+		}
+		value, problem := decode(field, raw, provided, operation)
+		if problem.code != "" {
+			problems[field.field.Key] = problem
+		} else if provided {
+			validated[field.field.Column] = value
+		}
+	}
+	if matched != len(supplied) {
+		problems["_form"] = fieldProblem{code: "unknown_field", message: "The request contains an unknown field."}
+	}
+	if len(problems) != 0 {
+		return nil, codedValidation(problems)
+	}
+
+	return validated, nil
+}
+
+func (b binding) writable(operation resource.Operation) bool {
+	return operation == resource.Create && b.field.Create || operation == resource.Update && b.field.Update
+}
+
+func (b binding) decode(raw json.RawMessage, provided bool, operation resource.Operation) (any, fieldProblem) {
+	if !provided {
+		return nil, b.omitted(operation)
+	}
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) && (b.field.Required || !b.field.Nullable) {
+		return nil, missingValueProblem()
+	}
+	value := reflect.New(b.typ)
+	if err := b.unmarshal(raw, value); err != nil {
+		return nil, b.invalidValue()
+	}
+
+	return b.decoded(value.Elem())
+}
+
+func (b binding) decodeValue(input any, provided bool, operation resource.Operation) (any, fieldProblem) {
+	if !provided {
+		return nil, b.omitted(operation)
+	}
+	if input == nil {
+		if b.field.Required || !b.field.Nullable {
+			return nil, missingValueProblem()
+		}
+
+		return reflect.Zero(b.typ).Interface(), fieldProblem{}
+	}
+
+	decoded := reflect.New(b.typ).Elem()
+	target := decoded
+	if b.field.Nullable {
+		decoded.Set(reflect.New(b.typ.Elem()))
+		target = decoded.Elem()
+	}
+	source := reflect.ValueOf(input)
+	if source.Type() != target.Type() && hasWireDecoder(target.Addr().Interface()) {
+		return nil, b.invalidValue()
+	}
+	if !assignScalar(target, source) {
+		return nil, b.invalidValue()
+	}
+
+	return b.decoded(decoded)
+}
+
+func hasWireDecoder(scalarPointer any) bool {
+	switch scalarPointer.(type) {
+	case json.Unmarshaler, encoding.TextUnmarshaler:
+		return true
+	default:
+		return false
+	}
+}
+
+func assignScalar(target, input reflect.Value) bool {
+	if signedInteger(target.Kind()) {
+		if !signedInteger(input.Kind()) || target.OverflowInt(input.Int()) {
+			return false
+		}
+		target.SetInt(input.Int())
+
+		return true
+	}
+	if target.Kind() != input.Kind() {
+		return false
+	}
+	target.Set(input.Convert(target.Type()))
+
+	return true
+}
+
+func (b binding) omitted(operation resource.Operation) fieldProblem {
+	if operation == resource.Create && b.field.Required {
+		return requiredFieldProblem()
+	}
+
+	return fieldProblem{}
+}
+
+func (b binding) decoded(value reflect.Value) (any, fieldProblem) {
+	if b.field.Required && blankString(value) {
+		return nil, requiredFieldProblem()
+	}
+
+	return value.Interface(), fieldProblem{}
+}
+
+func (b binding) invalidValue() fieldProblem {
+	return fieldProblem{code: "invalid_" + b.field.Kind, message: fmt.Sprintf("Provide a valid %s value.", b.field.Kind)}
+}
+
+func missingValueProblem() fieldProblem {
+	return fieldProblem{code: "field_value_required", message: "This field requires a value."}
+}
+
+func (b binding) unmarshal(raw json.RawMessage, value reflect.Value) error {
+	trimmed := bytes.TrimSpace(raw)
+	if b.field.Kind != resource.Integer || len(trimmed) == 0 || trimmed[0] != '"' {
+		return json.Unmarshal(raw, value.Interface())
+	}
+	var decimal string
+	if err := json.Unmarshal(raw, &decimal); err != nil {
+		return err
+	}
+	number, err := strconv.ParseInt(decimal, 10, b.scalarType().Bits())
+	if err != nil {
+		return err
+	}
+	scalar := value.Elem()
+	if b.typ.Kind() == reflect.Pointer {
+		scalar.Set(reflect.New(b.typ.Elem()))
+		scalar = scalar.Elem()
+	}
+	scalar.SetInt(number)
+
+	return nil
+}
+
+func blankString(value reflect.Value) bool {
+	if value.Kind() == reflect.Pointer {
+		value = value.Elem()
+	}
+
+	return value.Kind() == reflect.String && strings.TrimSpace(value.String()) == ""
+}

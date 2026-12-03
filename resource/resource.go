@@ -113,6 +113,22 @@ type Mutation struct {
 	Revision string                     `json:"revision,omitempty"`
 }
 
+// UpdateCommand changes the supplied public fields. Keys with nil values
+// explicitly clear nullable fields. An omitted key leaves its field unchanged.
+// Supported values are strings for text, bools, and signed integers. For a
+// field with a custom JSON or text decoder, supply its exact model scalar type
+// after decoding it in the caller's transport.
+type UpdateCommand struct {
+	Values   map[string]any
+	Revision string
+}
+
+// UpdateOutcome reports the current record and whether the update wrote it.
+type UpdateOutcome struct {
+	Record  Record
+	Changed bool
+}
+
 // Compiled is a validated resource ready to serve HTTP operations.
 type Compiled interface {
 	Definition() Descriptor

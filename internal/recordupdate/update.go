@@ -1,0 +1,95 @@
+// Package recordupdate coordinates scoped updates of compiled resources.
+package recordupdate
+
+import (
+	"context"
+	"errors"
+	"math"
+	"strconv"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+// Store supplies operations scoped to the current caller and transaction.
+// AfterWrite reloads the written row in scope and runs its transactional hook
+// before returning the public projection.
+type Store[T any] struct {
+	Lock             func(ctx context.Context, id string) (T, error)
+	Authorize        func(ctx context.Context, row *T) error
+	Revision         func(row T) (revision int64, versioned bool)
+	DiscardUnchanged func(row T, changes map[string]any)
+	Project          func(ctx context.Context, row T) (resource.Record, error)
+	Write            func(ctx context.Context, row *T, changes map[string]any, revision int64) error
+	AfterWrite       func(ctx context.Context, row T) (resource.Record, error)
+}
+
+// Run updates one record. The caller runs it inside a transaction and
+// supplies field validation for the selected model and input format.
+func Run[T any](
+	ctx context.Context, store Store[T], id, expected string, validate func() (map[string]any, error),
+) (resource.UpdateOutcome, error) {
+	row, err := store.Lock(ctx, id)
+	if err != nil {
+		return resource.UpdateOutcome{}, err
+	}
+	if err := store.Authorize(ctx, &row); err != nil {
+		return resource.UpdateOutcome{}, err
+	}
+	revision, versioned := store.Revision(row)
+	if versioned {
+		if err := CheckRevision(expected, revision, func() (resource.Record, error) {
+			return store.Project(ctx, row)
+		}); err != nil {
+			return resource.UpdateOutcome{}, err
+		}
+	}
+
+	changes, err := validate()
+	if err != nil {
+		return resource.UpdateOutcome{}, err
+	}
+	store.DiscardUnchanged(row, changes)
+	if len(changes) == 0 {
+		record, err := store.Project(ctx, row)
+		return resource.UpdateOutcome{Record: record}, err
+	}
+	if versioned {
+		if revision == math.MaxInt64 {
+			return resource.UpdateOutcome{}, errors.New("record revision exhausted")
+		}
+		revision++
+	}
+	if err := store.Write(ctx, &row, changes, revision); err != nil {
+		return resource.UpdateOutcome{}, err
+	}
+	record, err := store.AfterWrite(ctx, row)
+
+	return resource.UpdateOutcome{Record: record, Changed: err == nil}, err
+}
+
+// CheckRevision rejects invalid or stale input before changes are evaluated.
+func CheckRevision(expected string, current int64, project func() (resource.Record, error)) error {
+	submitted, err := strconv.ParseInt(expected, 10, 64)
+	if err != nil || submitted < 0 {
+		return &invalidRevisionError{&resource.ValidationError{Fields: map[string]string{
+			"_form": "Provide a valid record revision.",
+		}}}
+	}
+	if submitted == current {
+		return nil
+	}
+	record, err := project()
+	if err != nil {
+		return err
+	}
+
+	return &resource.ConflictError{Current: record}
+}
+
+type invalidRevisionError struct{ *resource.ValidationError }
+
+func (e *invalidRevisionError) Unwrap() error { return e.ValidationError }
+
+func (*invalidRevisionError) FieldErrorCodes() map[string]string {
+	return map[string]string{"_form": "invalid_revision"}
+}
