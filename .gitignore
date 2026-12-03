@@ -1,0 +1,15 @@
+.DS_Store
+.idea
+.vscode
+.zed
+.cache
+.go-cache
+__debug_*
+cover.html
+*.test
+__pycache__/
+*.py[cod]
+output/playwright
+node_modules
+tmp/
+examples/starter/.env
