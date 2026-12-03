@@ -245,12 +245,10 @@ export const currentAppearance = {
         failure(response.ok || response.status >= 500 ? undefined : data.notification ?? rejectionNotice(response.status), data)
         return
       }
-      const current = BigInt(data.modeRevision) >= BigInt(confirmedMode.modeRevision)
-      if (current) {
+      if (BigInt(data.modeRevision) >= BigInt(confirmedMode.modeRevision)) {
         confirmedMode = { mode: data.mode, modeRevision: data.modeRevision }
       }
       announce({ ...confirmedMode, savingMode: false })
-      if (current) notifyServer(data.notification)
     } catch {
       failure()
     }

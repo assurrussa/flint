@@ -326,13 +326,11 @@ export const currentLocale = {
       if (BigInt(state.revision) < BigInt(saved.revision) && isActive()) {
         await reloadCatalog(isActive).catch(() => {})
       }
-      if (state.revision === saved.revision && state.language === saved.language && hasCatalog(feedbackMessages)) {
-        notifyServer(data.notification)
-      } else if (BigInt(state.revision) <= BigInt(saved.revision)) {
-        const warning = readNotification(data.syncWarning)
-        publish({ error: warning?.message ?? 'Could not update the panel language.' })
-        notifyServer(warning)
-      }
+      const synchronized = state.revision === saved.revision && state.language === saved.language && hasCatalog(feedbackMessages)
+      if (synchronized || BigInt(state.revision) > BigInt(saved.revision)) return
+      const warning = readNotification(data.syncWarning)
+      publish({ error: warning?.message ?? 'Could not update the panel language.' })
+      notifyServer(warning)
     } catch {
       reportFailure()
     } finally {

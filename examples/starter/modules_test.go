@@ -57,8 +57,8 @@ func TestIndependentPreferenceModules(t *testing.T) {
 		AssertProp("appearance.mode", "dark").AssertProp("locale", "ru")
 	upgraded.ActingAs(account).WithHeader("X-Flint-Feedback-Catalog", "inertia").
 		PostJSON(localeURL, map[string]string{"locale": "en"}).AssertOK().
-		AssertJSONPath("notification.type", "success").AssertJSONPath("syncWarning.type", "warning").
-		AssertDontSee(`"feedbackMessages"`)
+		AssertJSONPath("locale", "en").AssertJSONPath("syncWarning.type", "warning").
+		AssertDontSee(`"feedbackMessages"`).AssertDontSee(`"notification"`)
 }
 
 func assertTable(t *testing.T, client *laraveltest.Client, name string, want bool) {
@@ -104,27 +104,11 @@ func assertSamePreferenceRace(
 	t.Helper()
 
 	var writes sync.WaitGroup
-	notices := make(chan bool, 2)
-	for range cap(notices) {
+	for range 2 {
 		writes.Go(func() {
-			result := client.ActingAs(account).PostJSON(url, map[string]string{field: value}).AssertOK().
-				AssertJSONPath(field, value).AssertJSONPath(revisionField, revision).JSON[struct {
-				Notification *struct {
-					Type string `json:"type"`
-				} `json:"notification"`
-			}]()
-			notices <- result.Notification != nil && result.Notification.Type == "success"
+			client.ActingAs(account).PostJSON(url, map[string]string{field: value}).AssertOK().
+				AssertJSONPath(field, value).AssertJSONPath(revisionField, revision).AssertDontSee(`"notification"`)
 		})
 	}
 	writes.Wait()
-	close(notices)
-	var successes int
-	for notice := range notices {
-		if notice {
-			successes++
-		}
-	}
-	if successes != 1 {
-		t.Fatalf("parallel writes to %s returned %d success notifications, want 1", field, successes)
-	}
 }

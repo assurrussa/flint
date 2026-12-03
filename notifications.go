@@ -120,7 +120,6 @@ func translatedNotice(message string) string {
 
 var russianNotices = map[string]string{
 	"Success": "Успешно", "Information": "Информация", "Warning": "Внимание", "Error": "Ошибка",
-	"System": "Системный", "Light": "Светлый", "Dark": "Тёмный",
 	"Data refreshed.": "Данные обновлены.",
 	"Record created.": "Запись создана.",
 	"Record updated.": "Запись обновлена.",
@@ -141,11 +140,9 @@ var russianNotices = map[string]string{
 	"Sign in to continue.":                                 "Войдите, чтобы продолжить.",
 	"Your session expired. Sign in again before retrying.": "Сеанс истёк. Войдите снова перед повторной попыткой.",
 	"Server Error":                                         "Ошибка сервера",
-	"Language saved.":                                      "Язык сохранён.",
 	languageSyncFailed:                                     "Язык сохранён. Не удалось обновить панель.",
 	"Could not update the panel language.":                 "Не удалось обновить язык панели.",
 	"Choose English or Russian.":                           "Выберите английский или русский язык.",
-	"Color mode saved: {mode}.":                            "Режим оформления сохранён: {mode}.",
 	"Sign in to save your appearance.":                     "Войдите, чтобы сохранить оформление.",
 	"You cannot change the project appearance.":            "У вас нет прав на изменение оформления проекта.",
 	"Project appearance saved.":                            "Оформление проекта сохранено.",

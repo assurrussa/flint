@@ -116,13 +116,9 @@ func saveLocale(r *web.Request) *web.Response {
 
 	response := struct {
 		locale.Preference
-		Notification     *notification            `json:"notification,omitempty"`
 		FeedbackMessages map[string]*notification `json:"feedbackMessages,omitempty"`
 		SyncWarning      *notification            `json:"syncWarning,omitempty"`
 	}{Preference: saved}
-	if changed {
-		response.Notification = localizedNotice(saved.Locale, "success", "Language saved.")
-	}
 	if r.Header.Get("X-Flint-Feedback-Catalog") == "inertia" {
 		message := "Could not update the panel language."
 		if changed {

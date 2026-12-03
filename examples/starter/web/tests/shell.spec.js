@@ -24,6 +24,7 @@ async function selectLanguage(page, language) {
   const data = await response.json();
   expect(data).toMatchObject({ locale: language, localeRevision: expect.any(String) });
   expect(data).not.toHaveProperty('feedbackMessages');
+  expect(data).not.toHaveProperty('notification');
   return data;
 }
 
@@ -42,7 +43,7 @@ function expectCatalog(data, language) {
 
 async function changeLanguage(page, language) {
   const reloaded = page.waitForResponse(response => isLocaleReload(response.request()));
-  const { notification, localeRevision } = await selectLanguage(page, language);
+  const { localeRevision } = await selectLanguage(page, language);
   const response = await reloaded;
   expect(response.status()).toBe(200);
   expect(response.request().headers()['x-inertia-partial-data'].split(',').sort()).toEqual(localeFields);
@@ -50,10 +51,9 @@ async function changeLanguage(page, language) {
   expect(Object.keys(data.props).filter(key => key !== 'errors').sort()).toEqual(localeFields);
   expect(data.props.localeRevision).toBe(localeRevision);
   const key = expectCatalog(data, language);
-  expect(notification).toMatchObject({ type: 'success', message: language === 'ru' ? 'Язык сохранён.' : 'Language saved.' });
-  await expect(page.locator('.flint-notification[data-type="success"]').getByText(notification.message, { exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', language);
-  await page.locator('.flint-notification[data-type="success"]').filter({ hasText: notification.message }).getByRole('button').click();
+  await expect(page.locator('.flint-locale')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.flint-notification[data-type="success"]')).toHaveCount(0);
   return key;
 }
 
