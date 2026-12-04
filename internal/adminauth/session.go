@@ -3,7 +3,9 @@ package adminauth
 import (
 	"crypto/subtle"
 	"mime"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,14 +29,30 @@ const sessionLifetime = 2 * time.Hour
 
 // Sessions loads the Flint session from its own cookie and primary database.
 func Sessions(r *web.Request, next web.Next) *web.Response {
+	recovering := len(r.CookiesNamed(SessionCookie)) > 1
+	if recovering && !isLoginPage(r) {
+		return web.Text("Ambiguous Flint session cookie.").WithStatus(419).
+			WithHeader("Cache-Control", "private, no-store")
+	}
+
 	encrypter, err := crypt.From(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	store := session.NewDatabaseStore(db.Writer(r), panelstore.Table(r, panelstore.AdminSessions), sessionLifetime)
-	current, loadedID, err := loadSession(r, store, encrypter)
-	if err != nil {
-		return web.Fail(err)
+	var current *session.Session
+	var loadedID string
+	if recovering {
+		// Neither incoming cookie identifies a session we can load or revoke.
+		r.SetCookies(slices.DeleteFunc(slices.Clone(r.Cookies()), func(c *http.Cookie) bool {
+			return c.Name == SessionCookie
+		}))
+		current = session.New("", nil)
+	} else {
+		current, loadedID, err = loadSession(r, store, encrypter)
+		if err != nil {
+			return web.Fail(err)
+		}
 	}
 	r.SetSession(current)
 	if lottery.Odds(1, 50).Draw(r) {
@@ -56,9 +74,56 @@ func Sessions(r *web.Request, next web.Next) *web.Response {
 	if current.ID() != loadedID {
 		// Only issue a cookie for a new session ID so a delayed response cannot
 		// overwrite a rotated ID. Bypass Laravel's host Domain defaults.
-		response.Header.Add("Set-Cookie", sessionCookie(r, encrypter, current.ID()).String())
+		fresh := sessionCookie(r, encrypter, current.ID())
+		if recovering {
+			expireConflictingSessionCookies(r, response, fresh.Secure)
+		}
+		response.Header.Add("Set-Cookie", fresh.String())
 	}
 	return response
+}
+
+func isLoginPage(r *web.Request) bool {
+	return (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		r.URL.EscapedPath() == panelweb.PanelPath+panelweb.AdminLoginPath
+}
+
+func expireConflictingSessionCookies(r *web.Request, response *web.Response, secure bool) {
+	// Cookie headers omit Path and Domain. Expire the scopes that could have
+	// reached the login page. The fresh cookie replaces the host-only /admin one.
+	paths := []string{"/", panelweb.PanelPath, panelweb.PanelPath + "/", panelweb.PanelPath + panelweb.AdminLoginPath}
+	domains := []string{""}
+	configured := strings.ToLower(strings.TrimPrefix(config.From(r).Session.Domain, "."))
+	if configured != "" {
+		domains = append(domains, configured)
+	}
+	host := r.Host
+	if hostname, _, err := net.SplitHostPort(host); err == nil {
+		host = hostname
+	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if len(host) <= 253 && net.ParseIP(strings.Trim(host, "[]")) == nil {
+		for strings.Contains(host, ".") {
+			if host != configured {
+				domains = append(domains, host)
+			}
+			_, host, _ = strings.Cut(host, ".")
+		}
+	}
+	for _, domain := range domains {
+		for _, path := range paths {
+			if domain == "" && path == panelweb.PanelPath {
+				continue
+			}
+			expired := http.Cookie{ //nolint:gosec // Use the same Secure policy as the fresh session cookie.
+				Name: SessionCookie, Path: path, Domain: domain, MaxAge: -1, Expires: time.Unix(1, 0),
+				Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+			}
+			if expired.Valid() == nil {
+				response.Header.Add("Set-Cookie", expired.String())
+			}
+		}
+	}
 }
 
 func loadSession(r *web.Request, store session.Store, encrypter *crypt.Encrypter) (*session.Session, string, error) {

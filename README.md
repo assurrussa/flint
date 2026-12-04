@@ -63,6 +63,8 @@ The command prompts twice for the administrator's password. Flint stores its own
 
 Flint uses the `flint_admin_session` cookie, scoped to `/admin` on the current host. The session expires after 120 minutes of inactivity. Production deployments should use HTTPS and set the application's public URL accordingly. Login rotates the cookie and CSRF token. Logging out from the panel revokes the server-side session in Flint. The site keeps its own cookie and session.
 
+Flint rejects requests that carry multiple cookies named `flint_admin_session`. Opening the public login page with conflicting cookies clears the cookie scopes that could reach the page and starts a fresh guest session.
+
 An independent account can sign into the panel. Use `flint.PrincipalFrom(ctx)` and the `flint-admin` namespace in any additional panel policy, model scope or business policy. The subject is the stable Flint account ID. Choose a deliberate mapping before exposing host records through CRUD. If you supply a profile module, read identity from the Flint principal. Flint otherwise adds a profile with the independent account's email and sign-out control. Configure a shared Laravel cache when login attempts need to be counted across application instances.
 
 ### Configure Flint table names
