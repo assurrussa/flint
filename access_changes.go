@@ -1,0 +1,67 @@
+package flint
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/assurrussa/flint/internal/rbaccache"
+)
+
+// AccessInvalidation describes a published generation and the participants
+// conservatively known to have changed. An empty slice means every participant.
+type AccessInvalidation struct {
+	Generation uint64
+	Principals []Principal
+}
+
+// WatchAccessChanges observes locally published generations. A missed or
+// ambiguous change reconciles the whole installation. Cancel ctx to stop.
+func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidation {
+	result := make(chan AccessInvalidation)
+	runtime := p.accessRuntime()
+	if runtime == nil {
+		close(result)
+		return result
+	}
+	previous := runtime.cache.Latest()
+	feed := runtime.cache.Watch(ctx)
+	go func() {
+		defer close(result)
+		for range feed {
+			current := runtime.cache.Latest()
+			if current == nil || (previous != nil && current.Generation() <= previous.Generation()) {
+				continue
+			}
+			change := AccessInvalidation{Generation: current.Generation(), Principals: current.ChangedPrincipals(previous)}
+			select {
+			case <-ctx.Done():
+				return
+			case <-runtime.cache.Done():
+				return
+			case result <- change:
+				previous = current
+			}
+		}
+	}()
+	return result
+}
+
+// ValidateAccessRevocationDelay checks the maximum window between successful
+// RCU observations, plus the reserve required by a transport to renew a lease.
+func (p *Panel) ValidateAccessRevocationDelay(delay, reserve time.Duration) error {
+	cfg := p.config.Access
+	if cfg == nil || delay <= 0 || reserve < 0 {
+		return ErrAccessInvalid
+	}
+	interval, read := rbaccache.RefreshBudget(cfg.RefreshInterval)
+	window := delay
+	if cfg.MaxAge > 0 {
+		window = min(window, cfg.MaxAge)
+	}
+	if interval < 0 || window <= interval || window-interval <= read || window-interval-read <= reserve {
+		return fmt.Errorf("%w: access freshness %s must exceed refresh %s, read timeout %s and renewal reserve %s combined",
+			ErrAccessInvalid, window, interval, read, reserve)
+	}
+	return nil
+}

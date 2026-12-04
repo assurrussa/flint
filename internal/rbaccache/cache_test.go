@@ -16,6 +16,31 @@ import (
 
 var errSource = errors.New("fixture source failed")
 
+func TestFreshnessStartsBeforeReadingSnapshot(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		catalog := &catalog{}
+		catalog.generation.Store(1)
+		started := make(chan time.Time, 1)
+		cache := start(t, &source{catalog: catalog, beforeLoad: func(context.Context) {
+			started <- time.Now()
+			time.Sleep(4 * time.Second)
+		}}, rbaccache.Options{RefreshInterval: time.Hour, MaxAge: 5 * time.Second})
+		before := <-started
+		if err := cache.WaitReady(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		index, observedAt, deadline, err := cache.CurrentObserved()
+		if err != nil || index.Generation() != 1 || !observedAt.Equal(before) || deadline.Sub(before) != 5*time.Second {
+			t.Fatalf("incorrect authorization observation: %v, %v, %v, %v", index, observedAt, deadline, err)
+		}
+		time.Sleep(time.Second)
+		if _, err := cache.Current(); !errors.Is(err, rbac.ErrUnavailable) {
+			t.Fatalf("slow publication extended the old snapshot: %v", err)
+		}
+	})
+}
+
 var member = panel.Principal{Namespace: "laravel", Subject: "operator"}
 
 type catalog struct {

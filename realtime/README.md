@@ -1,0 +1,19 @@
+# Flint WebSocket integration
+
+Use this optional package when Flint permissions protect a Pusher private or presence channel. Configure Laravel and Echo for Reverb and point them at a compatible `gowebsocket` server. Keep an independent service credential in each direction when running it as a separate process.
+
+## Connect an application
+
+1. Set `realtime.Config.AppID` to the Pusher app ID. Implement `Identity` using the browser route's authenticated session. Return a revocable session reference that all application replicas can resolve. A browser must never be able to supply the principal or session reference directly. For personal channels verify that the requested channel belongs to the authenticated recipient.
+2. Implement `ReadSession` against the application's session source. It returns `resource.ErrForbidden` when a session is gone. Record `ObservedAt` just before an authoritative read, or retain that time from a recent cached observation. Set `ExpiresAt` if the source supplies an earlier expiry. Set `AppContext` to the application's `Context` method.
+3. Map each protected channel to its permission and trusted scope in `Channel`. Register corresponding Laravel channel patterns with `Module.RegisterPrivate` or `Module.RegisterPresence`. Keep Laravel's authentication and CSRF middleware on the browser route. Return only information intended for other channel members in `Identity.PresenceInfo`.
+4. With a standalone gateway, use `NewControlClient` for binding and invalidation and mount `AuthorizationHandler` on an internal listener. Use a separate token for the listener and pass its origin and token in the gateway's application configuration. With an embedded gateway, call its `Register` and `Invalidate` methods directly and map its authorization batch to `Module.Authorize`. The [integration fixture](../examples/starter/web/testdata/realtime/integration_test.go) shows both setups.
+5. Once the panel's access runtime has started, run `Module.Run(ctx)` in each app replica with the same lifetime as the service. After a logout commits, call `RevokeSession` for prompt invalidation. Session lease renewal also checks whether the session still exists.
+
+## Decide what a lease can authorize
+
+For ordinary channels, one answer permits delivery of events on that channel until the observed state expires. The gateway checks the lease in memory before writing each frame. Set `ChannelAccess.CheckEvent` if the policy examines the event name or payload. The publisher then checks recipients in batches, and the result applies only to that event and subscription. Give a channel only payloads its audience may see.
+
+`MaxRevocationDelay` defaults to 60 seconds and bounds how long an old observation can support delivery. This is measured from the start of the source read, including when the Flint policy later reads that same RCU snapshot. A cached host or session decision must carry its actual observation time. A temporarily unavailable source cannot renew a lease. Flint checks that the configured snapshot refresh interval and read timeout fit the window when the module is constructed. If using `Autonomous`, the application's admission and business policies must both derive their freshness from their own sources.
+
+A change notification pauses affected protected subscriptions as soon as the gateway receives it. Expired presence members are removed by a background check even when no business events are published. The originating socket remains open if it still has other subscriptions. Echo can retain its old local subscription state until a reconnect or a new subscription attempt. See [Flint access policies](../docs/access.md) for the defaults and the policy override contract.

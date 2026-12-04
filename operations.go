@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/appearance"
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/appearance/project"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelstore"
@@ -43,30 +44,40 @@ func verifiedPrincipal(ctx context.Context) (Principal, error) {
 }
 
 func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOperations, error) {
+	ctx, operations, _, err := p.operationContextFor(ctx, nil)
+	return ctx, operations, err
+}
+
+func (p *Panel) operationContextFor(
+	ctx context.Context, socket *SocketAccess,
+) (context.Context, *panelOperations, AccessObservation, error) {
 	operations := p.operations.Load()
 	if operations == nil {
-		return nil, nil, ErrPanelNotRegistered
+		return nil, nil, AccessObservation{}, ErrPanelNotRegistered
 	}
 	principal, err := verifiedPrincipal(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, AccessObservation{}, err
 	}
 	if p.config.AuthorizePrincipal == nil && (p.config.Authorize != nil || p.config.Access == nil) {
-		return nil, nil, resource.ErrForbidden
+		return nil, nil, AccessObservation{}, resource.ErrForbidden
 	}
 	if operations.app != config.From(ctx) {
-		return nil, nil, ErrPanelNotRegistered
+		return nil, nil, AccessObservation{}, ErrPanelNotRegistered
 	}
 
 	ctx = panelstore.WithPrefix(ctx, operations.prefix)
 	if err := p.directHostPolicy(ctx, principal); err != nil {
-		return nil, nil, err
+		return nil, nil, AccessObservation{}, err
 	}
-	ctx, err = p.bindAccess(ctx, principal)
+	if p.config.Access == nil {
+		return ctx, operations, AccessObservation{}, nil
+	}
+	decision, err := p.accessFor(ctx, principal, socket)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, decision.admission, err
 	}
-	return ctx, operations, nil
+	return accesscheck.Bind(ctx, decision), operations, decision.admission, nil
 }
 
 func (p *Panel) directHostPolicy(ctx context.Context, principal Principal) error {

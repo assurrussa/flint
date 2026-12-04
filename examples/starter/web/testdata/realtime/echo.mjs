@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium, expect } from '@playwright/test';
+
+const [host, socket, revokeHost] = process.argv.slice(2);
+const here = (path) => fileURLToPath(new URL(path, import.meta.url));
+const browser = await chromium.launch({ headless: true });
+const boris = await browser.newPage();
+const anna1 = await browser.newPage();
+const anna2 = await browser.newPage();
+const timeout = { timeout: 12000 };
+const trace = [];
+anna1.on('response', (response) => {
+    if (response.url().endsWith('/broadcasting/auth')) {
+        trace.push(['auth HTTP', response.status(), response.request().postData()]);
+    }
+});
+anna1.on('websocket', (connection) => {
+    const record = (direction) => ({ payload }) => {
+        if (typeof payload !== 'string') return;
+        const { event, channel, data } = JSON.parse(payload);
+        trace.push([direction, event, channel ?? data?.channel]);
+    };
+    connection.on('framesent', record('send'));
+    connection.on('framereceived', record('receive'));
+    connection.on('close', () => trace.push(['closed']));
+});
+try {
+    const expectedCounts = [1, 2, 2];
+    for (const [index, page] of [boris, anna1, anna2].entries()) {
+        const user = index === 0 ? 'boris' : 'anna';
+        await page.goto(host);
+        await page.addScriptTag({ path: here('node_modules/pusher-js/dist/web/pusher.js') });
+        await page.addScriptTag({ path: here('node_modules/laravel-echo/dist/echo.iife.js') });
+        await page.evaluate(({ socket, user, index }) => {
+            const ws = new URL(socket);
+            window.observed = { here: null, joined: [], left: [], events: [], errors: [], ready: [] };
+            window.echo = new window.Echo.default({
+                broadcaster: 'reverb',
+                key: 'fixture-key',
+                wsHost: ws.hostname,
+                wsPort: Number(ws.port),
+                forceTLS: false,
+                enabledTransports: ['ws'],
+                disableStats: true,
+                authEndpoint: '/broadcasting/auth',
+                auth: { headers: { 'X-Test-Session': user + '-' + index } },
+            });
+            window.echo.join('order.42')
+                .here((members) => { window.observed.here = members; })
+                .joining((member) => window.observed.joined.push(member))
+                .leaving((member) => window.observed.left.push(member))
+                .listen('.Fixture', (message) => window.observed.events.push(['order', message]))
+                .error((error) => window.observed.errors.push(error));
+            window.echo.channel('public').subscribed(() => window.observed.ready.push('public'))
+                .listen('.Fixture', (message) => window.observed.events.push(['public', message]));
+            window.echo.private('user.' + user).subscribed(() => window.observed.ready.push('private'))
+                .listen('.Fixture', (message) => window.observed.events.push(['private', message]));
+            if (user === 'anna') {
+                window.echo.private('user.boris').error(() => { window.observed.foreignDenied = true; });
+            }
+        }, { socket, user, index });
+        await page.waitForFunction((count) => window.observed.here?.length === count &&
+            window.observed.ready.length === 2, expectedCounts[index], timeout);
+    }
+    await boris.waitForFunction(() => window.observed.joined.length === 1, null, timeout);
+    await anna1.waitForFunction(() => window.observed.foreignDenied === true, null, timeout);
+    const publish = async (channel, id) => {
+        const response = await fetch(host + '/publish?' + new URLSearchParams({ channel, id }), { method: 'POST' });
+        assert.equal(response.status, 204, await response.text());
+    };
+    await publish('order', 'initial');
+    await anna1.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
+        kind === 'order' && msg.id === 'initial'), null, timeout);
+    const response = await fetch(revokeHost + '/revoke', { method: 'POST' });
+    assert.equal(response.status, 204);
+    await boris.waitForFunction(() => window.observed.left.length === 1, null, timeout);
+    await publish('order', 'after');
+    await publish('public', 'barrier');
+    await publish('anna', 'personal');
+    await boris.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
+        kind === 'order' && msg.id === 'after'), null, timeout);
+    for (const page of [anna1, anna2]) {
+        await page.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
+            kind === 'private' && msg.id === 'personal'), null, timeout);
+        const evidence = await page.evaluate(() => ({
+            events: window.observed.events,
+            subscribed: window.echo.connector.pusher.channel('presence-order.42').subscribed,
+            members: window.echo.connector.pusher.channel('presence-order.42').members.count,
+        }));
+        assert.equal(evidence.subscribed, true);
+        assert.equal(evidence.members, 2);
+        assert.equal(evidence.events.some(([kind, msg]) => kind === 'order' && msg.id === 'after'), false);
+    }
+    assert.deepEqual(await boris.evaluate(() => [window.observed.joined.length, window.observed.left.length]), [1, 1]);
+    await expect.poll(async () => (await (await fetch(host + '/generation')).json()), timeout).toBeGreaterThanOrEqual(2);
+    await anna1.evaluate(() => {
+        window.observed.errors = [];
+        window.echo.connector.pusher.disconnect();
+        window.echo.connector.pusher.connect();
+    });
+    await anna1.waitForFunction(() => window.observed.errors.length > 0, null, timeout);
+    assert.equal(await anna1.evaluate(() =>
+        window.echo.connector.pusher.channel('presence-order.42').subscribed), false);
+    await anna1.waitForFunction(() =>
+        window.echo.connector.pusher.channel('private-user.anna').subscribed, null, timeout);
+    const logout = await fetch(revokeHost + '/logout-anna', { method: 'POST' });
+    assert.equal(logout.status, 204);
+    await publish('anna', 'after-session-revoked');
+    await publish('public', 'after-session-barrier');
+    await anna2.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
+        kind === 'private' && msg.id === 'after-session-revoked'), null, timeout);
+    await anna1.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
+        kind === 'public' && msg.id === 'after-session-barrier'), null, timeout);
+    assert.equal(await anna1.evaluate(() => window.observed.events.some(([kind, msg]) =>
+        kind === 'private' && msg.id === 'after-session-revoked')), false);
+} catch (error) {
+    console.error(JSON.stringify(trace));
+    throw error;
+} finally {
+    await browser.close();
+}

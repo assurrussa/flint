@@ -137,6 +137,11 @@ func newPanel(cfg Config, modules []Module) *Panel {
 		access := *cfg.Access
 		access.Permissions = slices.Clone(access.Permissions)
 		access.Delegated = maps.Clone(access.Delegated)
+		if access.Policies != nil {
+			policies := *access.Policies
+			policies.ByPermission = maps.Clone(policies.ByPermission)
+			access.Policies = &policies
+		}
 		cfg.Access = &access
 	}
 	if cfg.IndependentAuth && cfg.LoginURL == "" {
@@ -252,6 +257,9 @@ func bindMigrationPrefix(migrations []db.Migration, prefix string) []db.Migratio
 func (p *Panel) validate() error {
 	if p.config.Authorize != nil && p.config.AuthorizePrincipal != nil {
 		return errors.New("flint: configure one panel authorization policy")
+	}
+	if p.hasCustomAdmission() && (p.config.Authorize != nil || p.config.AuthorizePrincipal != nil) {
+		return errors.New("flint: configure one panel admission policy")
 	}
 	if p.config.AuthorizeAppearance != nil && p.config.AuthorizeAppearancePrincipal != nil {
 		return errors.New("flint: configure one project appearance authorization policy")

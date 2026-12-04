@@ -30,7 +30,7 @@ versions.mkdir(parents=True)
     json.dumps({"Version": version, "Time": "2026-12-03T00:00:00Z"}), encoding="utf-8"
 )
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
-release_directories = ("appearance", "cmd", "crud", "resource", "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk")
+release_directories = ("appearance", "cmd", "crud", "resource", "realtime", "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk")
 with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
     files = list(source.glob("*.go")) + [source / "go.mod", source / "go.sum"]
     for directory in release_directories:
