@@ -352,7 +352,7 @@ func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRe
 		return nil, resource.ErrForbidden
 	}
 	grants, err := policy(ctx, d.principal)
-	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied) {
+	if isPolicyDenial(err) {
 		grants, err = nil, nil
 	}
 	if err == nil {
@@ -369,6 +369,11 @@ func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRe
 		return nil, errors.Join(ErrAccessUnavailable, err)
 	}
 	return slices.Clone(grants), nil
+}
+
+func isPolicyDenial(err error) bool {
+	return !errors.Is(err, ErrAccessUnavailable) &&
+		(errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied))
 }
 
 func (d accessDecision) Check(ctx context.Context, key string, scopes ...ScopeRef) error {

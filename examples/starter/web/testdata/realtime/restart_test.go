@@ -161,10 +161,14 @@ func (api *orderStateAPI) allow(next func(*web.Request) *web.Response) func(*web
 		}
 		ctx := flint.WithPrincipal(r, who(user))
 		if err := api.panel.CheckAccess(ctx, "orders"); err != nil {
-			if errors.Is(err, resource.ErrForbidden) || errors.Is(err, flint.ErrAccessDenied) {
+			switch {
+			case errors.Is(err, flint.ErrAccessUnavailable):
+				return web.Abort(http.StatusServiceUnavailable)
+			case errors.Is(err, resource.ErrForbidden), errors.Is(err, flint.ErrAccessDenied):
 				return web.Abort(http.StatusForbidden)
+			default:
+				return web.Abort(http.StatusServiceUnavailable)
 			}
-			return web.Abort(http.StatusServiceUnavailable)
 		}
 		return next(r)
 	}

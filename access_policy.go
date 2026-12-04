@@ -305,7 +305,7 @@ func (d accessDecision) customGrant(
 	request.Scopes = slices.Clone(request.Scopes)
 	request.Socket = cloneSocketAccess(d.socket)
 	result, err := policy(ctx, request, view)
-	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied) {
+	if isPolicyDenial(err) {
 		result, err = AccessDecision{}, nil
 	}
 	var grant []ScopeRef

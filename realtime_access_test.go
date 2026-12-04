@@ -105,6 +105,105 @@ func TestRealtimeAccessErrorClassification(t *testing.T) {
 	}
 }
 
+func TestRealtimeBusinessPolicyErrorClassification(t *testing.T) {
+	actor := flint.Principal{Namespace: "staff", Subject: "test"}
+	for _, implementation := range []string{"business", "delegated"} {
+		t.Run(implementation, func(t *testing.T) {
+			cases := []struct {
+				permission string
+				err        error
+				status     int
+			}{
+				{"orders.forbidden", resource.ErrForbidden, http.StatusForbidden},
+				{"orders.denied", flint.ErrAccessDenied, http.StatusForbidden},
+				{"orders.unavailable_forbidden", errors.Join(flint.ErrAccessUnavailable, resource.ErrForbidden), http.StatusServiceUnavailable},
+				{"orders.forbidden_unavailable", errors.Join(resource.ErrForbidden, flint.ErrAccessUnavailable), http.StatusServiceUnavailable},
+				{"orders.unavailable_denied", errors.Join(flint.ErrAccessUnavailable, flint.ErrAccessDenied), http.StatusServiceUnavailable},
+				{"orders.denied_unavailable", errors.Join(flint.ErrAccessDenied, flint.ErrAccessUnavailable), http.StatusServiceUnavailable},
+			}
+			access := &flint.AccessConfig{Source: readOnlyAccessSource{snapshot: flint.AccessSnapshot{
+				Generation: 1, Members: []flint.Principal{actor},
+			}}}
+			if implementation == "business" {
+				access.Policies = &flint.AccessPolicies{ByPermission: make(map[string]flint.BusinessAccessPolicy)}
+			} else {
+				access.Delegated = make(map[string]flint.AccessPolicy)
+			}
+			for _, tc := range cases {
+				access.Permissions = append(access.Permissions, tc.permission)
+				if access.Policies != nil {
+					access.Policies.ByPermission[tc.permission] = func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+						return flint.AccessDecision{}, tc.err
+					}
+				} else {
+					access.Delegated[tc.permission] = func(context.Context, flint.Principal) ([]flint.ScopeRef, error) {
+						return nil, tc.err
+					}
+				}
+			}
+			panel := flint.NewWithModules(flint.Config{Access: access})
+			client := laraveltest.New(t, appearanceAppOptions(t, panel, "realtime_policy_"))
+			ctx := client.Context()
+			if err := panel.StartAccess(ctx); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(panel.StopAccess)
+			waitForAccess(t, panel)
+
+			cfg := realtimeConfig(t, panel)
+			cfg.Identity = func(*web.Request) (realtime.Identity, error) {
+				return realtime.Identity{Principal: actor, SessionRef: "active"}, nil
+			}
+			cfg.Channel = func(_ context.Context, channel string) (realtime.ChannelAccess, error) {
+				return realtime.ChannelAccess{Permission: strings.TrimPrefix(channel, "private-"), CheckEvent: true}, nil
+			}
+			cfg.ReadSession = func(context.Context, string) (realtime.Session, error) {
+				return realtime.Session{Principal: actor, ObservedAt: time.Now()}, nil
+			}
+			module, err := realtime.New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tc := range cases {
+				t.Run(tc.permission, func(t *testing.T) {
+					wantUnavailable := tc.status == http.StatusServiceUnavailable
+					if wantUnavailable {
+						err := panel.CheckAccess(flint.WithPrincipal(ctx, actor), tc.permission)
+						if !errors.Is(err, flint.ErrAccessUnavailable) ||
+							(!errors.Is(err, resource.ErrForbidden) && !errors.Is(err, flint.ErrAccessDenied)) {
+							t.Errorf("CheckAccess returned %v, want both unavailability and the underlying denial", err)
+						}
+					}
+					channel := "private-" + tc.permission
+					subscribe := realtime.AccessRequest{
+						AppID: cfg.AppID, SocketID: "1.1", Channel: channel, MinGeneration: 1,
+						Principal: realtime.PrincipalKey(actor), SessionRef: "active",
+					}
+					event := subscribe
+					event.Event = &realtime.Event{Name: "updated", Data: "{}"}
+					decisions, err := module.Authorize(ctx, []realtime.AccessRequest{subscribe, event})
+					if err != nil || len(decisions) != 2 {
+						t.Fatalf("Authorize returned %v, %v, want two decisions and no error", decisions, err)
+					}
+					for i, action := range []string{"subscribe", "deliver"} {
+						decision := decisions[i]
+						if decision.Allowed || decision.Unavailable != wantUnavailable || decision.TTL != 0 {
+							t.Errorf("%s: got %+v, want denied with unavailable=%t and zero TTL", action, decision, wantUnavailable)
+						}
+					}
+					request := httptest.NewRequest(http.MethodPost, "/broadcasting/auth",
+						strings.NewReader(`{"socket_id":"1.1","channel_name":"`+channel+`"}`))
+					request.Header.Set("Content-Type", "application/json")
+					allowed, err := module.Private(web.NewRequest(request).WithContext(ctx))
+					if allowed || web.StatusOf(err) != tc.status {
+						t.Errorf("Private returned %t, %v (HTTP %d), want false, HTTP %d", allowed, err, web.StatusOf(err), tc.status)
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestRealtimeBrowserIdentityErrorClassification(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
