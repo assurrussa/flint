@@ -39,7 +39,7 @@ services:
       DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-10}
       LOG_LEVEL: info
       LOG_CHANNEL: stderr
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-dokploy-traefik}
       FLINT_CLIENT: react
       FLINT_INDEPENDENT_AUTH: "true"
       FLINT_ACCESS: "true"

@@ -44,8 +44,15 @@ To replace an existing administrator's password from a console, run `go run . fl
 
 1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and AutoDeploy. Use the standard Dokploy network for the public `admin` service. PostgreSQL stays on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
 2. Set `APP_URL` to the public HTTPS origin with no path. Set a dedicated `POSTGRES_PASSWORD`. Generate `APP_KEY` as `base64:` followed by the output of `openssl rand -base64 32`. Generate `FIRST_ADMIN_SETUP_TOKEN` separately with `openssl rand -hex 32`. Keep the application key, database credentials and named PostgreSQL volume through redeployments.
-3. Point the domain at service `admin`, port `8080`, and enable HTTPS. Set `TRUSTED_PROXIES` to the IP or CIDR of the trusted Dokploy proxy so login limits use the client address. Keep the backend port reachable only through the trusted ingress. The image rebuilds React from the checkout. Each container prints its source revision, completes `migrate --force`, and then serves HTTP. `GET /healthz` returns `204` when the writer and enabled Flint runtimes are ready. The stack uses one `admin` replica. PostgreSQL migration locking requires at least two pooled connections.
+3. Point the domain at service `admin`, port `8080`, and enable HTTPS. Keep the backend port reachable only through the trusted ingress. The image rebuilds React from the checkout. Each container prints its source revision, completes `migrate --force`, and then serves HTTP. `GET /healthz` returns `204` when the writer and enabled Flint runtimes are ready. The stack uses one `admin` replica. PostgreSQL migration locking requires at least two pooled connections.
 4. Open `/admin/login` and follow the registration link on a new database, or open `/admin/auth/register`. Complete registration with the setup token and configure MFA. Remove the setup token from Dokploy after the first successful registration. Existing accounts persist on redeploy. The starter applies schema migrations without loading demo data.
+
+With the standard Dokploy network, Compose resolves `dokploy-traefik` at
+startup and trusts its private address so login limits use each visitor's IP.
+An explicit `TRUSTED_PROXIES` list of IP addresses or CIDRs overrides the
+lookup. If the Docker name cannot be resolved, the starter logs a warning
+and uses the direct peer address. Restart Flint if Traefik is recreated with
+a different address. [Dokploy Traefik setup](https://docs.dokploy.com/docs/core/manual-installation)
 
 The stack uses PostgreSQL 18 and mounts its named volume at `/var/lib/postgresql`. An existing PostgreSQL 17 database needs a major-version upgrade with `pg_upgrade` or a dump and restore before it can run on 18. Keep the PostgreSQL 17 volume until the upgraded database has been verified. [PostgreSQL image storage](https://hub.docker.com/_/postgres#pgdata) · [PostgreSQL upgrade policy](https://www.postgresql.org/support/versioning/)
 
