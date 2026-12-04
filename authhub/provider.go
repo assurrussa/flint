@@ -78,7 +78,7 @@ func (p *Provider) FactorSettingsURL() string {
 
 func (p *Provider) Migrations() []db.Migration {
 	return []db.Migration{{Name: "2026_12_04_010009_flint_authhub_store", Run: func(ctx context.Context) error {
-		writer := db.Writer(ctx)
+		writer := db.From(ctx).Writer()
 		var ddl string
 		switch writer.Dialect() {
 		case db.Postgres:
@@ -113,7 +113,7 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 	if p.origin == "" {
 		return nil, flint.ErrSSOUnavailable
 	}
-	writer := db.Writer(ctx)
+	writer := db.From(ctx).Writer()
 	pool := writer.Pool()
 	if pool == nil || pool.Stats().MaxOpenConnections == 1 {
 		return nil, errors.New("flint AuthHub: at least two database connections are required")

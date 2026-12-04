@@ -78,7 +78,7 @@ func sessionByID(ctx context.Context, id string, lock bool) (sessionRow, error) 
 }
 
 func matchingSessionPayload(ctx context.Context, q *db.Query, ciphertext string) *db.Query {
-	if db.Writer(ctx).Dialect() == db.MySQL {
+	if db.From(ctx).Writer().Dialect() == db.MySQL {
 		return q.WhereRaw("BINARY payload = ?", ciphertext)
 	}
 	return q.WhereEq("payload", ciphertext)

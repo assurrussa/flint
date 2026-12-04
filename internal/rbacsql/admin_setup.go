@@ -36,7 +36,7 @@ func AdminSetupMigrations() []db.Migration {
 }
 
 func migrateAdminSetup(ctx context.Context) error {
-	dialect := db.Writer(ctx).Dialect()
+	dialect := db.From(ctx).Writer().Dialect()
 	setup := panelstore.Table(ctx, adminSetupTable)
 	if err := ensureTable(ctx, dialect, setup, func(table *schema.Blueprint) {
 		table.Integer("singleton_id").Primary()
@@ -53,7 +53,7 @@ func migrateAdminSetup(ctx context.Context) error {
 		return err
 	}
 
-	state := db.Table(setup).On(db.Writer(ctx)).WhereEq("singleton_id", 1)
+	state := db.Table(setup).On(db.From(ctx).Writer()).WhereEq("singleton_id", 1)
 	exists, err := state.Exists(ctx)
 	if err != nil || exists {
 		return err
@@ -66,11 +66,11 @@ func migrateAdminSetup(ctx context.Context) error {
 }
 
 func adminAccounts(ctx context.Context) *db.Query {
-	return db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.Writer(ctx))
+	return db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer())
 }
 
 func adminSetupRow(ctx context.Context) *db.Query {
-	return db.Table(panelstore.Table(ctx, adminSetupTable)).On(db.Writer(ctx)).WhereEq("singleton_id", 1)
+	return db.Table(panelstore.Table(ctx, adminSetupTable)).On(db.From(ctx).Writer()).WhereEq("singleton_id", 1)
 }
 
 // AdminSetupAvailable reports whether a web bootstrap can still be attempted.
@@ -168,7 +168,7 @@ func changeAdminOwner(
 		return 0, rbac.ErrInvalid
 	}
 	return db.TransactionValue(ctx, func(ctx context.Context) (uint64, error) {
-		writer := db.Writer(ctx)
+		writer := db.From(ctx).Writer()
 		var generation uint64
 		if builtInAccess {
 			table := panelstore.Table(ctx, generationTable)
@@ -203,14 +203,14 @@ func changeAdminOwner(
 
 func lockAdminSetup(ctx context.Context) (adminSetupState, error) {
 	setup := panelstore.Table(ctx, adminSetupTable)
-	if _, err := db.Writer(ctx).Exec(ctx, "UPDATE "+setup+" SET revision = revision + 1 WHERE singleton_id = 1"); err != nil {
+	if _, err := db.Exec(db.Writer(ctx), "UPDATE "+setup+" SET revision = revision + 1 WHERE singleton_id = 1"); err != nil {
 		return adminSetupState{}, err
 	}
 	return adminSetupRow(ctx).First[adminSetupState](ctx)
 }
 
 func addAdminOwner(ctx context.Context, id int64) error {
-	owners := db.Table(panelstore.Table(ctx, adminOwnerTable)).On(db.Writer(ctx))
+	owners := db.Table(panelstore.Table(ctx, adminOwnerTable)).On(db.From(ctx).Writer())
 	exists, err := owners.WhereEq("account_id", id).Exists(ctx)
 	if err != nil || exists {
 		return err

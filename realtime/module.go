@@ -163,11 +163,11 @@ func (m *Module) Presence(r *web.Request) (*broadcast.Member, error) {
 }
 
 func (m *Module) RegisterPrivate(channels *routing.Channels, pattern string) {
-	channels.Private(pattern, m.Private)
+	channels.PrivateRequest(pattern, m.Private)
 }
 
 func (m *Module) RegisterPresence(channels *routing.Channels, pattern string) {
-	channels.Presence(pattern, m.Presence)
+	channels.PresenceRequest(pattern, m.Presence)
 }
 
 func (m *Module) bind(r *web.Request, presence bool) (*broadcast.Member, error) {

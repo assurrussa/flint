@@ -55,7 +55,7 @@ type PublicBrand struct {
 }
 
 func brandQuery(ctx context.Context) *db.Query {
-	return db.Table(panelstore.Table(ctx, brandTable)).On(db.Writer(ctx))
+	return db.Table(panelstore.Table(ctx, brandTable)).On(db.From(ctx).Writer())
 }
 
 func ReadBrand(ctx context.Context) (PublicBrand, error) {

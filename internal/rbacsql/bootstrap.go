@@ -102,7 +102,7 @@ func (*bootstrapCommand) Arguments() []laravel.Argument {
 
 func (cmd *bootstrapCommand) Run(ctx context.Context, output *console.Console) error {
 	principal := panel.Principal{Namespace: output.Args[0], Subject: output.Args[1]}
-	store := New(cmd.prefix, db.Writer(ctx))
+	store := New(cmd.prefix, db.From(ctx).Writer())
 	generation, err := store.Bootstrap(ctx, principal)
 	if err != nil {
 		return err
