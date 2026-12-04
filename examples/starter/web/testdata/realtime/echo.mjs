@@ -5,14 +5,19 @@ import { fixtureCSRF, loginFixture } from './fixture-session.mjs';
 
 const [host, socket, revokeHost, mode, revocationWindow] = process.argv.slice(2);
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
-const browser = await chromium.launch({ headless: true });
+const tlsPin = process.env.FLINT_ECHO_TEST_TLS_SPKI;
+const browser = await chromium.launch({
+    headless: true,
+    args: tlsPin ? [`--ignore-certificate-errors-spki-list=${tlsPin}`] : [],
+});
 const boris = await browser.newPage();
 const anna1 = await browser.newPage();
 const anna2 = await browser.newPage();
 const timeout = { timeout: 12000 };
+const signalsDisabled = mode === 'lease-only' || mode === 'lease-only-retry';
 const trace = [];
-let borisConnections = 0;
-boris.on('websocket', () => { borisConnections++; });
+const borisConnections = [];
+boris.on('websocket', (connection) => borisConnections.push(new URL(connection.url())));
 anna1.on('response', (response) => {
     if (response.url().endsWith('/broadcasting/auth')) {
         trace.push(['auth HTTP', response.status(), response.request().postData()]);
@@ -43,7 +48,8 @@ try {
                 key: 'fixture-key',
                 wsHost: ws.hostname,
                 wsPort: Number(ws.port),
-                forceTLS: false,
+                wssPort: Number(ws.port),
+                forceTLS: ws.protocol === 'https:',
                 enabledTransports: ['ws'],
                 disableStats: true,
                 authEndpoint: '/broadcasting/auth',
@@ -65,8 +71,14 @@ try {
         await page.waitForFunction((count) => window.observed.here?.length === count &&
             window.observed.ready.size === 2, expectedCounts[index], timeout);
     }
-    if (mode === 'retry') {
-        assert.equal(borisConnections, 2, 'Echo should automatically reconnect after the one transient gateway failure');
+    if (mode === 'retry' || mode === 'lease-only-retry') {
+        assert.equal(borisConnections.length, 2, 'Echo should automatically reconnect after the one transient gateway failure');
+    }
+    const socketURL = new URL(socket);
+    if (socketURL.protocol === 'https:') {
+        const connection = borisConnections.at(-1);
+        assert.equal(connection.protocol, 'wss:');
+        assert.equal(connection.host, socketURL.host);
     }
     await boris.waitForFunction(() => window.observed.joined.length === 1, null, timeout);
     await anna1.waitForFunction(() => window.observed.foreignDenied === true, null, timeout);
@@ -93,7 +105,7 @@ try {
     const maxDelay = Number(revocationWindow);
     // The presence channel stays quiet while the fallback renews its lease.
     await boris.waitForFunction(() => window.observed.left.length >= 1, null,
-        mode === 'lease' ? { timeout: maxDelay } : timeout);
+        mode === 'lease' || signalsDisabled ? { timeout: maxDelay } : timeout);
     assert.ok(performance.now() - revokeStarted < maxDelay, 'presence removal exceeded the configured window');
     await publish('order', 'after');
     await publish('public', 'barrier');
@@ -126,20 +138,34 @@ try {
         window.echo.connector.pusher.channel('private-user.anna').subscribed, null, timeout);
     const csrfRejected = await anna1.request.post(revokeHost + '/logout');
     assert.equal(csrfRejected.status(), 419);
+    const loggedOutSocket = await anna1.evaluate(() => window.echo.socketId());
+    const logoutStarted = performance.now();
     const logout = await anna1.request.post(revokeHost + '/logout', {
         headers: { 'X-CSRF-TOKEN': await fixtureCSRF(anna1) },
     });
     assert.equal(logout.status(), 204, await logout.text());
     assert.equal(await (await anna1.request.get(host + '/whoami')).json(), '');
     assert.equal(await (await anna2.request.get(host + '/whoami')).json(), 'anna');
-    await publish('anna', 'after-session-revoked');
-    await publish('public', 'after-session-barrier');
-    await anna2.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
-        kind === 'private' && msg.id === 'after-session-revoked'), null, timeout);
-    await anna1.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
-        kind === 'public' && msg.id === 'after-session-barrier'), null, timeout);
-    assert.equal(await anna1.evaluate(() => window.observed.events.some(([kind, msg]) =>
-        kind === 'private' && msg.id === 'after-session-revoked')), false);
+    let probe = 0;
+    async function loggedOutSocketReceivedProbe() {
+        const id = `after-session-revoked-${++probe}`;
+        const barrier = `after-session-barrier-${probe}`;
+        await publish('anna', id);
+        await publish('public', barrier);
+        await anna2.waitForFunction((id) => window.observed.events.some(([kind, msg]) =>
+            kind === 'private' && msg.id === id), id, timeout);
+        await anna1.waitForFunction((barrier) => window.observed.events.some(([kind, msg]) =>
+            kind === 'public' && msg.id === barrier), barrier, timeout);
+        assert.equal(await anna1.evaluate(() => window.echo.socketId()), loggedOutSocket);
+        return anna1.evaluate((id) => window.observed.events.some(([kind, msg]) =>
+            kind === 'private' && msg.id === id), id);
+    }
+    if (signalsDisabled) {
+        const remaining = Math.max(1, maxDelay - (performance.now() - logoutStarted));
+        await expect.poll(loggedOutSocketReceivedProbe, { timeout: remaining, intervals: [250, 500, 1000] }).toBe(false);
+        assert.ok(performance.now() - logoutStarted < maxDelay, 'session revocation exceeded the configured window');
+    }
+    assert.equal(await loggedOutSocketReceivedProbe(), false);
 } catch (error) {
     console.error(JSON.stringify(trace));
     throw error;

@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
-import { fixtureCSRF, loginFixture } from './fixture-session.mjs';
+import { fixtureCSRF, loginFixture, refreshFixtureCSRF } from './fixture-session.mjs';
 
 const [host, socket] = process.argv.slice(2);
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
-const browser = await chromium.launch({ headless: true });
+const ws = new URL(socket);
+const socketOptions = {
+    broadcaster: 'reverb', key: 'fixture-key', wsHost: ws.hostname,
+    wsPort: Number(ws.port), wssPort: Number(ws.port), forceTLS: ws.protocol === 'https:',
+    enabledTransports: ['ws'], disableStats: true,
+};
+const tlsPin = process.env.FLINT_ECHO_TEST_TLS_SPKI;
+const browser = await chromium.launch({
+    headless: true,
+    args: tlsPin ? [`--ignore-certificate-errors-spki-list=${tlsPin}`] : [],
+});
 const page = await browser.newPage();
 const timeout = { timeout: 12000 };
 let reads = 0;
@@ -64,7 +74,69 @@ async function releaseOrderBody() {
     });
 }
 
+async function testAccountSwitch() {
+    const tab = await browser.newPage();
+    const connections = [];
+    tab.on('websocket', (connection) => connections.push(connection));
+    await loginFixture(tab, host, 'anna');
+    await tab.addScriptTag({ path: here('node_modules/pusher-js/dist/web/pusher.js') });
+    await tab.addScriptTag({ path: here('node_modules/laravel-echo/dist/echo.iife.js') });
+    await tab.evaluate((options) => {
+        const state = window.accountSwitch = { sockets: {}, personal: [], markers: [], denied: false };
+        window.connectPersonal = (user) => {
+            state.publicReady = false;
+            const echo = window.echo = new window.Echo.default(options);
+            echo.private('user.' + user)
+                .subscribed(() => { state.sockets[user] = echo.socketId(); })
+                .listen('.Fixture', ({ id }) => state.personal.push([user, id]));
+            echo.channel('public').subscribed(() => { state.publicReady = true; })
+                .listen('.Fixture', ({ id }) => state.markers.push(id));
+        };
+        window.connectPersonal('anna');
+    }, socketOptions);
+    await tab.waitForFunction(() => window.accountSwitch.sockets.anna, null, timeout);
+    const annaSocket = connections.at(-1);
+    assert.ok(annaSocket && !annaSocket.isClosed(), 'Anna should have an active socket before logout');
+    const publish = async (channel, id) => {
+        const response = await tab.request.post(host + '/publish?' + new URLSearchParams({ channel, id }));
+        assert.equal(response.status(), 204, await response.text());
+    };
+    await publish('anna', 'anna-before-logout');
+    await tab.waitForFunction(() => window.accountSwitch.personal.length === 1, null, timeout);
+
+    const logout = await tab.request.post(host + '/logout', {
+        headers: { 'X-CSRF-TOKEN': await fixtureCSRF(tab) },
+    });
+    assert.equal(logout.status(), 204, await logout.text());
+    await tab.evaluate(() => window.echo.disconnect());
+    await expect.poll(() => annaSocket.isClosed(), timeout).toBe(true);
+    assert.equal(await (await tab.request.get(host + '/whoami')).json(), '');
+    await refreshFixtureCSRF(tab);
+    await loginFixture(tab, host, 'boris', { inPlace: true });
+    assert.equal(await (await tab.request.get(host + '/whoami')).json(), 'boris');
+    await tab.evaluate(() => {
+        window.connectPersonal('boris');
+        window.echo.private('user.anna').error(() => { window.accountSwitch.denied = true; });
+    });
+    await tab.waitForFunction(() => window.accountSwitch.publicReady &&
+        window.accountSwitch.sockets.boris && window.accountSwitch.denied, null, timeout);
+    const sockets = await tab.evaluate(() => window.accountSwitch.sockets);
+    assert.match(sockets.anna, /^\d+\.\d+$/);
+    assert.match(sockets.boris, /^\d+\.\d+$/);
+    assert.notEqual(sockets.boris, sockets.anna);
+
+    await publish('anna', 'anna-after-switch');
+    await publish('boris', 'boris-after-switch');
+    await publish('public', 'account-switch-barrier');
+    await tab.waitForFunction(() => window.accountSwitch.markers.includes('account-switch-barrier'), null, timeout);
+    assert.deepEqual(await tab.evaluate(() => window.accountSwitch.personal), [
+        ['anna', 'anna-before-logout'], ['boris', 'boris-after-switch'],
+    ]);
+    await tab.close();
+}
+
 try {
+    await testAccountSwitch();
     const denied = await browser.newPage();
     await loginFixture(denied, host, 'anna');
     const deniedRead = await denied.request.get(host + '/order-state');
@@ -95,8 +167,7 @@ try {
     });
     await page.addScriptTag({ path: here('node_modules/pusher-js/dist/web/pusher.js') });
     await page.addScriptTag({ path: here('node_modules/laravel-echo/dist/echo.iife.js') });
-    await page.evaluate((socket) => {
-        const ws = new URL(socket);
+    await page.evaluate((socketOptions) => {
         const observed = window.observed = {
             revision: '', snapshots: [], events: [], sockets: [], personalSockets: [], personalEvents: [],
             foreignDenials: 0, orderRefusals: [],
@@ -227,8 +298,7 @@ try {
         }
 
         const echo = window.echo = new window.Echo.default({
-            broadcaster: 'reverb', key: 'fixture-key', wsHost: ws.hostname, wsPort: Number(ws.port),
-            forceTLS: false, enabledTransports: ['ws'], disableStats: true,
+            ...socketOptions,
             channelAuthorization: { customHandler: authorizeChannel },
         });
         const pusher = echo.connector.pusher;
@@ -290,7 +360,7 @@ try {
         echo.private('user.boris')
             .subscribed(() => observed.personalSockets.push(echo.socketId()))
             .listen('.Fixture', ({ id }) => observed.personalEvents.push(id));
-    }, socket);
+    }, socketOptions);
 
     await page.waitForFunction(() => window.observed.revision === 'initial' &&
         window.observed.personalSockets.includes(window.echo.socketId()), null, timeout);
@@ -436,10 +506,7 @@ try {
         headers: { 'X-CSRF-TOKEN': await fixtureCSRF(page) },
     });
     assert.equal(logout.status(), 204, await logout.text());
-    await page.evaluate(async () => {
-        const current = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html');
-        document.querySelector('meta[name="csrf-token"]').content = current.querySelector('meta[name="csrf-token"]').content;
-    });
+    await refreshFixtureCSRF(page);
     const authorizationRejected = page.waitForResponse((response) =>
         response.url() === host + '/broadcasting/auth' && response.status() === 403 &&
         new URLSearchParams(response.request().postData()).get('channel_name') === 'presence-order.42', timeout);

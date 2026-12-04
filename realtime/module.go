@@ -112,6 +112,9 @@ type Config struct {
 	Channel            func(context.Context, string) (ChannelAccess, error)
 	RegisterBinding    func(context.Context, Binding) error
 	NotifyInvalidation func(context.Context, Invalidation) error
+	// DisableInvalidationSignals relies on lease renewal and expiry for
+	// revocation. NotifyInvalidation is required when this option is false.
+	DisableInvalidationSignals bool
 }
 
 type Module struct {
@@ -125,7 +128,7 @@ func New(cfg Config) (*Module, error) {
 	}
 	if cfg.Panel == nil || !validAppID(cfg.AppID) || cfg.MaxRevocationDelay <= 0 ||
 		cfg.AppContext == nil || cfg.Identity == nil || cfg.ReadSession == nil || cfg.Channel == nil ||
-		cfg.RegisterBinding == nil || cfg.NotifyInvalidation == nil {
+		cfg.RegisterBinding == nil || (!cfg.DisableInvalidationSignals && cfg.NotifyInvalidation == nil) {
 		return nil, errors.New("flint realtime: invalid application, access window, or callbacks")
 	}
 	if !cfg.Autonomous {
@@ -337,9 +340,13 @@ func isDenial(err error) bool {
 
 // RevokeSession sends a prompt signal for one session. Invoke it after
 // invalidating that session in the source used by ReadSession.
+// With DisableInvalidationSignals it only validates the session reference.
 func (m *Module) RevokeSession(ctx context.Context, sessionRef string) error {
 	if sessionRef == "" || len(sessionRef) > 512 {
 		return errors.New("flint realtime: invalid session reference")
+	}
+	if m.cfg.DisableInvalidationSignals {
+		return nil
 	}
 	return m.cfg.NotifyInvalidation(ctx, Invalidation{AppID: m.cfg.AppID, SessionRef: sessionRef})
 }
@@ -347,7 +354,11 @@ func (m *Module) RevokeSession(ctx context.Context, sessionRef string) error {
 // Run publishes applied RCU changes until ctx is canceled. Run once per
 // application replica, after StartAccess. Delivery failures are retried as
 // an application-wide invalidation so no partially sent event is lost.
+// With DisableInvalidationSignals it returns immediately.
 func (m *Module) Run(ctx context.Context) error {
+	if m.cfg.DisableInvalidationSignals {
+		return nil
+	}
 	if !m.running.CompareAndSwap(false, true) {
 		return errors.New("flint realtime: invalidation worker is already running")
 	}

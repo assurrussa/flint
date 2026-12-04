@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -114,10 +114,10 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 	store.panel = flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
 		Source: source, Permissions: []string{"orders", "personal"}, RefreshInterval: time.Second,
 	}})
-	wsURL := strings.TrimPrefix(socket, "http://")
-	wsHost, wsPort, err := net.SplitHostPort(wsURL)
-	if err != nil {
-		t.Fatal(err)
+	wsURL, err := url.Parse(socket)
+	if err != nil || (wsURL.Scheme != "http" && wsURL.Scheme != "https") ||
+		wsURL.Hostname() == "" || wsURL.Port() == "" {
+		t.Fatalf("invalid gateway origin %q: %v", socket, err)
 	}
 	store.module, err = realtime.New(realtime.Config{
 		Panel: store.panel, AppID: appID, MaxRevocationDelay: revocationWindow,
@@ -141,7 +141,7 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 				return realtime.ChannelAccess{}, resource.ErrForbidden
 			}
 		},
-		RegisterBinding: register, NotifyInvalidation: notify,
+		RegisterBinding: register, NotifyInvalidation: notify, DisableInvalidationSignals: notify == nil,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +152,8 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 			"DATABASE_URL": sessions.databaseURL, "SESSION_DRIVER": "database", "BCRYPT_ROUNDS": "4",
 			"SESSION_COOKIE":       "echo_fixture_session",
 			"BROADCAST_CONNECTION": "reverb", "REVERB_APP_ID": appID, "REVERB_APP_KEY": appKey,
-			"REVERB_APP_SECRET": appSecret, "REVERB_HOST": wsHost, "REVERB_PORT": wsPort, "REVERB_SCHEME": "http",
+			"REVERB_APP_SECRET": appSecret, "REVERB_HOST": wsURL.Hostname(),
+			"REVERB_PORT": wsURL.Port(), "REVERB_SCHEME": wsURL.Scheme,
 		}),
 		Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{store.panel},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
@@ -180,8 +181,8 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 						channel = broadcast.Presence("order.42")
 					case "anna":
 						channel = broadcast.Private("user.anna")
-				case "boris":
-					channel = broadcast.Private("user.boris")
+					case "boris":
+						channel = broadcast.Private("user.boris")
 					case "public":
 						channel = broadcast.Public("public")
 					default:
@@ -220,7 +221,7 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 	if err := store.panel.WaitAccessReady(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if handleRevoke {
+	if handleRevoke && notify != nil {
 		go func() { _ = store.module.Run(accessCtx) }()
 	}
 	private, err := store.module.AuthorizationHandler(authToken)
@@ -234,14 +235,36 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 	return store
 }
 
+type revocationMode int
+
+const (
+	withSignals revocationMode = iota
+	lostSignal
+	withoutSignals
+)
+
 func TestEcho(t *testing.T) {
-	t.Run("embedded", func(t *testing.T) { testEcho(t, true, false) })
-	t.Run("standalone", func(t *testing.T) { testEcho(t, false, false) })
-	t.Run("standalone_lost_invalidation", func(t *testing.T) { testEcho(t, false, true) })
+	t.Run("embedded", func(t *testing.T) { testEcho(t, true, withSignals) })
+	t.Run("standalone", func(t *testing.T) { testEcho(t, false, withSignals) })
+	t.Run("standalone_lost_invalidation", func(t *testing.T) { testEcho(t, false, lostSignal) })
+	t.Run("embedded_lease_only", func(t *testing.T) {
+		t.Parallel()
+		testEcho(t, true, withoutSignals)
+	})
+	t.Run("standalone_lease_only", func(t *testing.T) {
+		t.Parallel()
+		testEcho(t, false, withoutSignals)
+	})
 	t.Run("standalone_restart", testStandaloneRestart)
 }
 
-func testEcho(t *testing.T, embedded, dropInvalidation bool) {
+func testEcho(t *testing.T, embedded bool, revocation revocationMode) {
+	t.Helper()
+	testEchoAt(t, embedded, revocation, nil)
+}
+
+func testEchoAt(t *testing.T, embedded bool, revocation revocationMode, browserSocket func(*testing.T, string) string) {
+	t.Helper()
 	source := &accessSource{}
 	sessions := newFixtureSessions(t)
 	first := listen(t)
@@ -264,17 +287,23 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
+		mode := "retry"
+		notify := func(_ context.Context, inv realtime.Invalidation) error {
+			return server.Invalidate(pusher.Invalidation(inv))
+		}
+		if revocation == withoutSignals {
+			notify = nil
+			mode = "lease-only-retry"
+		}
 		store = buildReplica(t, source, sessions, first.URL, first.URL,
 			func(_ context.Context, b realtime.Binding) error { return server.Register(pusher.Binding(b)) },
-			func(_ context.Context, inv realtime.Invalidation) error {
-				return server.Invalidate(pusher.Invalidation(inv))
-			}, true, nil)
+			notify, true, nil)
 		mux := http.NewServeMux()
 		mux.Handle("/app/", server)
 		mux.Handle("/apps/", server)
 		mux.Handle("/", store.handler)
 		first.mount(mux)
-		runBrowser(t, first.URL, first.URL, first.URL, "retry")
+		runBrowser(t, first.URL, first.URL, first.URL, mode)
 		return
 	}
 	second := listen(t)
@@ -288,7 +317,7 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 	notify := func(ctx context.Context, change realtime.Invalidation) error {
 		// Simulate a lost control-plane notification after Flint applies
 		// the new RCU generation. Session invalidations still work.
-		if dropInvalidation && change.MinGeneration == 2 {
+		if revocation == lostSignal && change.MinGeneration == 2 {
 			dropped.Add(1)
 			return nil
 		}
@@ -297,16 +326,27 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 		}
 		return control.Invalidate(ctx, change)
 	}
+	mode := "signal"
+	switch revocation {
+	case lostSignal:
+		mode = "lease"
+	case withoutSignals:
+		mode = "lease-only"
+		notify = nil
+	}
 	socket := "http://" + gateway.public
 	podOne := buildReplica(t, source, sessions, first.URL, socket, control.Register, notify, false, nil)
 	podTwo := buildReplica(t, source, sessions, second.URL, socket, control.Register, notify, true, nil)
 	first.mount(podOne.handler)
 	second.mount(podTwo.handler)
-	mode := "signal"
-	if dropInvalidation {
-		mode = "lease"
+	browserURL := socket
+	if browserSocket != nil {
+		browserURL = browserSocket(t, socket)
 	}
-	runBrowser(t, first.URL, socket, second.URL, mode)
+	runBrowser(t, first.URL, browserURL, second.URL, mode)
+	if revocation == withoutSignals {
+		return
+	}
 	select {
 	case ref := <-loggedOut:
 		if _, err := readFixtureSession(podOne.app.Context(t.Context()), ref); !errors.Is(err, resource.ErrForbidden) {
@@ -315,7 +355,7 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 	default:
 		t.Fatal("the second replica did not signal session revocation")
 	}
-	if dropInvalidation && dropped.Load() == 0 {
+	if revocation == lostSignal && dropped.Load() == 0 {
 		t.Fatal("the fixture did not drop the generation 2 notification")
 	}
 }
