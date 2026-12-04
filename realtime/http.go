@@ -96,10 +96,12 @@ type ControlClient struct {
 	http  *http.Client
 }
 
+// NewControlClient connects to an HTTPS or loopback HTTP gateway origin.
 func NewControlClient(origin, appID, token string) (*ControlClient, error) {
 	u, err := url.Parse(origin)
-	if err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
-		u.Path != "" && u.Path != "/" || u.Hostname() == "" || !validAppID(appID) || !validToken(token) {
+	if err != nil || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" ||
+		strings.Contains(origin, "#") || u.RawPath != "" || (u.Path != "" && u.Path != "/") ||
+		!validAppID(appID) || !validToken(token) {
 		return nil, errors.New("flint realtime: invalid control origin, application or token")
 	}
 	ip := net.ParseIP(u.Hostname())
@@ -108,7 +110,7 @@ func NewControlClient(origin, appID, token string) (*ControlClient, error) {
 		return nil, errors.New("flint realtime: control origin must use HTTPS or loopback HTTP")
 	}
 	return &ControlClient{
-		base: strings.TrimRight(origin, "/"), appID: appID, token: token,
+		base: strings.TrimSuffix(u.String(), "/"), appID: appID, token: token,
 		http: &http.Client{
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
@@ -145,8 +147,8 @@ func (c *ControlClient) post(ctx context.Context, appID, operation string, value
 		return err
 	}
 	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("flint realtime: %s returned HTTP %d", operation, response.StatusCode)
+	if response.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("flint realtime: %s returned HTTP %d, expected HTTP 204", operation, response.StatusCode)
 	}
 	return nil
 }
