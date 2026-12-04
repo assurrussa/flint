@@ -252,3 +252,44 @@ func TestAccessRevocationWindowAllowsForBackToBackSlowReads(t *testing.T) {
 		t.Fatalf("enough time for back-to-back slow reads: %v", err)
 	}
 }
+
+func TestSuperuserUsesCurrentOwnedPermissionsAndHostPolicy(t *testing.T) {
+	actor := flint.Principal{Namespace: "staff", Subject: "owner"}
+	const delegated = "billing.refund.approve"
+	list := flint.ResourcePermission("tasks", resource.List)
+	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Generation: 1, Members: []flint.Principal{actor}, Superusers: []flint.Principal{actor},
+	}}
+	policy := func(_ context.Context, request flint.AccessRequest, view flint.SnapshotView) (flint.AccessDecision, error) {
+		if owner, err := request.Superuser(); !owner || err != nil {
+			t.Errorf("host read system owner: %v %v", owner, err)
+		}
+		if grants, err := view.Grants(list); err != nil || grants.Mode != flint.AccessAll {
+			t.Errorf("new built-in permission did not grant all scopes: %+v %v", grants, err)
+		}
+		if grants, err := view.Grants(delegated); err != nil || grants.Mode != flint.AccessDeny {
+			t.Errorf("host-owned key received a Flint superuser grant: %+v %v", grants, err)
+		}
+		return flint.AccessDecision{Mode: flint.AccessDeny}, nil
+	}
+	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
+		Source: source, Permissions: []string{delegated},
+		Policies: &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{delegated: policy}},
+	}}, flint.CRUD(scopedAccessRegistration()))
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "owner_policy_"))
+	if err := panel.StartAccess(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
+	ctx := flint.WithPrincipal(client.Context(), actor)
+	if err := panel.CheckAccess(ctx, list, flint.ScopeRef{Kind: "crm.team", ID: "future-team"}); err != nil {
+		t.Errorf("owner was denied an owned permission in a future scope: %v", err)
+	}
+	if err := panel.CheckAccess(ctx, delegated); !errors.Is(err, resource.ErrForbidden) {
+		t.Errorf("delegated host denial was bypassed: %v", err)
+	}
+	if err := panel.CheckAccess(ctx, "unregistered"); !errors.Is(err, flint.ErrOperationUnavailable) {
+		t.Errorf("owner used an unregistered permission: %v", err)
+	}
+}

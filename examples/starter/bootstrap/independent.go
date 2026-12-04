@@ -1,0 +1,96 @@
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"time"
+
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/authhub"
+	"github.com/assurrussa/flint/authmail"
+)
+
+func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
+	panel.FirstAdminSetupToken = env.String("FIRST_ADMIN_SETUP_TOKEN", "")
+	if env.Bool("FLINT_ACCESS", false) {
+		panel.Access = &flint.AccessConfig{}
+	}
+
+	var sender flint.AuthMailSender
+	mailer := env.String("FLINT_AUTH_MAILER", "")
+	switch mailer {
+	case "":
+	case "notifyhub":
+		var err error
+		sender, err = authmail.NotifyHub(
+			env.String("NOTIFYHUB_URL", ""), env.String("NOTIFYHUB_PROJECT_KEY", ""), env.String("AUTH_MAIL_FROM", ""),
+		)
+		if err != nil {
+			return err
+		}
+	case "resend", "ses":
+		if env.String("MAIL_FROM_ADDRESS", "") == "" {
+			return errors.New("MAIL_FROM_ADDRESS is required for Flint's Laravel mail transport")
+		}
+		if mailer == "resend" && env.String("RESEND_API_KEY", "") == "" {
+			return errors.New("RESEND_API_KEY is required for Flint's Resend transport")
+		}
+		sender = authmail.Laravel(mailer)
+	default:
+		return errors.New("FLINT_AUTH_MAILER must be notifyhub, resend, ses or empty")
+	}
+	panel.AdminSecurity = flint.AdminSecurityConfig{
+		MFA:           flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
+		EmailFactor:   env.Bool("FLINT_MFA_EMAIL", false),
+		Mail:          sender,
+		RecoveryEmail: env.String("FLINT_RECOVERY_EMAIL", ""),
+		RecoveryToken: env.String("FLINT_RECOVERY_TOKEN", ""),
+	}
+	if issuer := env.String("FLINT_SSO_ISSUER", ""); issuer != "" {
+		panel.AdminSSO = authhub.New(authhub.Config{
+			Issuer:       issuer,
+			ClientID:     env.String("FLINT_SSO_CLIENT_ID", ""),
+			ClientSecret: env.String("FLINT_SSO_CLIENT_SECRET", ""),
+			ProjectID:    env.String("FLINT_SSO_PROJECT_ID", ""),
+			StorageKey:   env.String("FLINT_SSO_STORAGE_KEY", ""),
+			ReverseProxy: env.Bool("FLINT_SSO_REVERSE_PROXY", false),
+		})
+	}
+
+	return nil
+}
+
+func starterDatabaseURL(env *config.Env) string {
+	host := env.String("POSTGRES_HOST", "")
+	if host == "" {
+		return "sqlite:./starter.sqlite"
+	}
+	connection := url.URL{
+		Scheme:   "postgres",
+		Host:     host,
+		User:     url.UserPassword(env.String("POSTGRES_USER", ""), env.String("POSTGRES_PASSWORD", "")),
+		Path:     "/" + env.String("POSTGRES_DB", ""),
+		RawQuery: "sslmode=disable",
+	}
+
+	return connection.String()
+}
+
+func starterReadiness(r *web.Request, panel *flint.Panel) *web.Response {
+	if !panel.AccessReady() || !panel.AuthMailReady() {
+		return web.Text("Flint is starting").WithStatus(http.StatusServiceUnavailable)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+	defer cancel()
+	if _, err := db.Writer(ctx).SelectOne[int](ctx, "select 1"); err != nil {
+		return web.Text("Database unavailable").WithStatus(http.StatusServiceUnavailable)
+	}
+
+	return web.NoContent()
+}

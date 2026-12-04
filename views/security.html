@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="strict-origin">
+  <title>{{.Title}} · Flint</title>
+  <style>
+    :root {color-scheme: light dark; font: 1rem system-ui, sans-serif}
+    main {width: min(32rem, 100% - 2rem); margin: 3rem auto}
+    form {display: grid; gap: .8rem; margin: 1rem 0 1.5rem}
+    label {display: grid; gap: .25rem}
+    [hidden] {display: none}
+    input, select, button {padding: .65rem; font: inherit}
+    button {cursor: pointer}
+    code {overflow-wrap: anywhere; user-select: all}
+  </style>
+</head>
+<body>
+<main>
+  <h1>{{.Title}}</h1>
+  {{with .Message}}<p role="status">{{.}}</p>{{end}}
+  {{if .SSODenied}}
+    <p>AuthHub needs to verify a second factor before you can sign in to Flint.</p>
+    <p><a href="{{.SSOSettings}}">Set up two-step verification in AuthHub</a></p>
+    <p><a href="/admin/auth/sso?fresh=1">Start a fresh AuthHub sign-in</a></p>
+  {{end}}
+  {{if .SSO}}
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <input type="hidden" name="csrf" value="{{.SSOCSRF}}">
+      {{if .SSOFresh}}<input type="hidden" name="fresh" value="1">{{end}}
+      <button>{{if .Linking}}Link AuthHub account{{else}}Continue to AuthHub{{end}}</button>
+    </form>
+  {{end}}
+  {{if .Factor}}
+    {{if .SelectFactor}}
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label>Verification method <select name="kind"><option value="totp">Authenticator app</option>{{if .ShowEmail}}<option value="email">Email</option>{{end}}</select></label>
+      <button name="action" value="setup">Continue</button>
+    </form>
+    {{else}}
+      {{with .Secret}}<p>Enter this setup key in your authenticator and choose a time-based code.</p><p><code>{{.}}</code></p>{{end}}
+      {{if .RecoveryOnly}}<p>Email verification is unavailable. Use a saved recovery code to sign in.</p>{{end}}
+      {{if .EmailCode}}
+      <form method="post" action="{{.Action}}">{{csrfField}}
+        <button name="action" value="send">Send a new email code</button>
+      </form>
+      {{end}}
+      <form method="post" action="{{.Action}}">{{csrfField}}
+        <label>{{if .RecoveryOnly}}Recovery code{{else if eq .Mode "login"}}Verification or recovery code{{else}}Verification code{{end}} <input name="code" required autocomplete="one-time-code" maxlength="32"></label>
+        <button name="action" value="confirm">Verify</button>
+      </form>
+    {{end}}
+  {{end}}
+  {{if .Codes}}<p>Store these codes privately. Each works once.</p><ul>{{range .Codes}}<li><code>{{.}}</code></li>{{end}}</ul>{{end}}
+  {{if .Forgot}}
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label>Email <input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+      <button>Send reset link</button>
+    </form>
+  {{end}}
+  {{if .Reset}}
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label id="reset-token-label" {{if .HasResetToken}}hidden{{end}}>
+        Reset code <input id="reset-token" name="token" maxlength="52" autocomplete="one-time-code" {{if not .HasResetToken}}required{{end}}>
+      </label>
+      <label>New password <input type="password" name="password" minlength="12" required autocomplete="new-password"></label>
+      <label>Confirm password <input type="password" name="confirm" minlength="12" required autocomplete="new-password"></label>
+      <button>Save new password</button>
+    </form>
+    <p><a href="/admin/auth/forgot">Request a reset link</a></p>
+    <script>
+      (() => {
+        const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+        if (!token) return;
+        window.history.replaceState(null, '', window.location.pathname);
+        const input = document.getElementById('reset-token');
+        input.value = token;
+        document.getElementById('reset-token-label').hidden = true;
+      })();
+    </script>
+  {{end}}
+  {{if .Recover}}
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label>Administrator email <input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+      <label>Owner recovery token <input name="token" type="password" required maxlength="64" autocomplete="off"></label>
+      <button>Set up a replacement factor</button>
+    </form>
+  {{end}}
+  {{if .Account}}
+    <p>{{.Email}}</p>
+    {{if .SendFactor}}
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      <button name="action" value="send_reauth">Send a verification code to the current address</button>
+    </form>
+    {{end}}
+    {{if .HasSSO}}
+    <h2>AuthHub</h2>
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      {{if .MFA}}<label>Verification or recovery code <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
+      {{if .SSOLinked}}<button name="action" value="unlink_sso">Unlink AuthHub</button>{{else}}<button name="action" value="link_sso">Link AuthHub</button>{{end}}
+    </form>
+    {{end}}
+    <h2>Change password</h2>
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      {{if .MFA}}<label>Verification or recovery code <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
+      <label>New password <input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
+      <label>Confirm password <input name="confirm" type="password" minlength="12" required autocomplete="new-password"></label>
+      <button name="action" value="password">Change password</button>
+    </form>
+    {{if .Mail}}
+    {{with .PendingEmail}}
+    <h2 id="confirm-email">Confirm your new email</h2>
+    <p>Enter the code sent to {{.}}.</p>
+    <form method="post" action="{{$.Action}}">{{csrfField}}
+      <label>Code from the new email address <input name="code" required autocomplete="one-time-code" maxlength="6"></label>
+      <button name="action" value="confirm_email">Confirm email</button>
+    </form>
+    {{end}}
+    <h2>Change email</h2>
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      {{if .MFA}}<label>Verification or recovery code <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
+      <label>New email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+      <button name="action" value="email">Send code to the new address</button>
+    </form>
+    {{end}}
+    {{if .MFA}}
+    <h2>Two-step verification</h2>
+    <form method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      <label>Current factor or recovery code, if enrolled <input name="code" autocomplete="one-time-code" maxlength="32"></label>
+      <button name="action" value="setup_factor">Set up or replace a factor</button>
+      {{if .Optional}}<button name="action" value="disable_factor">Disable two-step verification</button>{{end}}
+    </form>
+    {{end}}
+  {{end}}
+  {{if .Continue}}<p><a href="{{.Continue}}">Continue</a></p>{{end}}
+  {{if .Login}}<p><a href="/admin/login">Back to sign in</a></p>{{else if not .Continue}}<p><a href="/admin">Back to Flint</a></p>{{end}}
+</main>
+</body>
+</html>

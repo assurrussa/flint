@@ -34,8 +34,12 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse))
 		sessions := web.MiddlewareFunc(adminauth.Sessions)
 		csrf := web.MiddlewareFunc(adminauth.CSRF)
+		authGroup := group.Middleware(sessions, csrf)
+		h.registerAdminSignIn(group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), sessions, csrf))
+		h.registerAdminSecurity(authGroup)
+		h.registerAdminSSO(authGroup)
+		h.registerAdminSetup(authGroup)
 		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), sessions, csrf)
-		registerAdminSignIn(panel)
 		group.Middleware(sessions, csrf).Post(panelweb.AdminLogoutPath, signOutAdmin).Name("flint.admin.logout")
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
@@ -181,7 +185,9 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 	}
 	decision := accessDecision{
 		panel: h.panel, principal: principal,
-		view:      SnapshotView{index: index, principal: principal, available: true, observation: observation},
+		view: SnapshotView{
+			index: index, permissions: h.operations.ownerPermissions, principal: principal, available: true, observation: observation,
+		},
 		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
 		policies: cfg.Policies, delegated: cfg.Delegated,
 	}

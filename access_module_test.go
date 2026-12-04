@@ -230,3 +230,39 @@ type readOnlyAccessSource struct{ snapshot flint.AccessSnapshot }
 func (s readOnlyAccessSource) Load(context.Context) (flint.AccessSnapshot, error) {
 	return s.snapshot, nil
 }
+
+func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
+	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
+	source := readOnlyAccessSource{flint.AccessSnapshot{
+		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
+	}}
+	const key = "reports.view"
+	cfg := flint.Config{
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil },
+		Access:           &flint.AccessConfig{Source: source},
+	}
+	reports := flint.Module{
+		ID: "reports",
+		Routes: []flint.Route{{
+			Method: http.MethodGet, Path: "/reports", Destination: key, Permission: key,
+			Handler: func(*web.Request) *web.Response { return web.NoContent() },
+		}},
+		Navigation: []flint.Navigation{{ID: key, Title: "Reports", Path: "/reports"}},
+	}
+	panel := flint.NewWithModules(cfg, flint.Access(), flint.Search(), reports)
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "owner_navigation_"))
+	if err := panel.StartAccess(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
+
+	client.Get("/admin/reports").AssertStatus(http.StatusNoContent)
+	page := client.Get("/admin/access").AssertOK().AssertInertia("Flint/Access")
+	for _, prop := range []string{"navigation", "searchItems"} {
+		items := page.Prop[[]flint.NavigationItem](prop)
+		if !slices.ContainsFunc(items, func(item flint.NavigationItem) bool { return item.ID == key }) {
+			t.Errorf("%s omitted the owner's registered resource", prop)
+		}
+	}
+}

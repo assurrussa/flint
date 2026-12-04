@@ -76,6 +76,15 @@ linters:
   settings:
     depguard:
       rules:
+        authhub-adapter:
+          files:
+            - "**/authhub/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint$
+            - github.com/assurrussa/gossoclient$
+            - go.laravel.com/db$
         core:
           files:
             - "**/resource/**.go"
@@ -153,6 +162,8 @@ linters:
             - "!**/internal/panel/**.go"
             - "!**/internal/panelweb/**.go"
             - "!**/internal/modules/**.go"
+            - "!**/authmail/**.go"
+            - "!**/authhub/**.go"
             - "!**/examples/starter/bootstrap/realtime.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
@@ -163,6 +174,16 @@ linters:
             - golang.org/x/mod
             - github.com/assurrussa/gocache/rcu$
             - github.com/redis/go-redis/v9$
+        authmail-adapter:
+          files:
+            - "**/authmail/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint$
+            - github.com/assurrussa/gonotify/transport$
+            - github.com/assurrussa/gonotify/transport/notifyhub$
+            - go.laravel.com
         starter-realtime:
           files:
             - "**/examples/starter/bootstrap/realtime.go"

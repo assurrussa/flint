@@ -31,7 +31,11 @@ func ValidatePrefix(prefix string) error {
 	if !prefixPattern.MatchString(prefix) {
 		return fmt.Errorf("flint: invalid table prefix %q", prefix)
 	}
-	for _, name := range []string{ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions} {
+	names := []string{
+		ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions,
+		"admin_factor", "admin_codes", "admin_proofs", "admin_spent", "admin_audit", "admin_outbox", "admin_sso_link",
+	}
+	for _, name := range names {
 		if len(prefix)+len(name)+len("_pkey") > maxIdentifierBytes {
 			return fmt.Errorf("flint: table prefix %q exceeds the identifier limit for %s", prefix, name)
 		}
