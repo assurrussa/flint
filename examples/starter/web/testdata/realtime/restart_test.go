@@ -17,8 +17,11 @@ import (
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/gowebsocket/pusher"
 	"github.com/assurrussa/gowebsocket/pusher/control"
+	"go.laravel.com/auth"
 	"go.laravel.com/broadcast"
 	"go.laravel.com/db"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
 )
 
 const lostRevision = "before-restart"
@@ -38,9 +41,16 @@ func testStandaloneRestart(t *testing.T) {
 	source := &accessSource{checkOrderEvents: true}
 	// Anna has a valid fixture session and panel membership, but lacks the order grant.
 	source.revoked.Store(true)
-	store := buildReplica(t, source, first.URL, socket, registry.Register, registry.Invalidate, false)
 	blocked := make(chan context.Context, 1)
 	accepted := make(chan struct{}, 1)
+	order := orderStateAPI{accepted: accepted, publisher: &broadcast.Reverb{
+		AppID: appID, Key: appKey, Secret: appSecret, URL: socket,
+		Client: &http.Client{Transport: gatewayHTTP200{}},
+	}}
+	store := buildReplica(t, source, newFixtureSessions(t), first.URL, socket, registry.Register, registry.Invalidate, false, order.routes)
+	order.panel = store.panel
+	seedOrderState(t, store.app.Context(t.Context()))
+	first.mount(store.handler)
 	var blockOnce atomic.Bool
 	policy, err := control.NewAuthorizationHandler(appID, authToken,
 		func(ctx context.Context, requests []pusher.AccessRequest) ([]pusher.AccessDecision, error) {
@@ -57,7 +67,6 @@ func testStandaloneRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	authorizer.mount(policy)
-	startOrderAPI(t, first, store, source, socket, accepted)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	cmd := exec.CommandContext(ctx, "node", "restart.mjs", first.URL, socket)
@@ -107,77 +116,78 @@ func testStandaloneRestart(t *testing.T) {
 	}
 }
 
-func startOrderAPI(t *testing.T, host *listener, store *replica, source *accessSource, socket string, accepted chan<- struct{}) {
+func seedOrderState(t *testing.T, ctx context.Context) {
 	t.Helper()
-	ctx := store.app.Context(t.Context())
 	if _, err := db.Exec(ctx, "create table fixture_orders (id integer primary key, revision text not null)"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, "insert into fixture_orders (id, revision) values (42, 'initial')"); err != nil {
 		t.Fatal(err)
 	}
-	publisher := &broadcast.Reverb{
-		AppID: appID, Key: appKey, Secret: appSecret, URL: socket,
-		Client: &http.Client{Transport: gatewayHTTP200{}},
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/order-state", func(w http.ResponseWriter, r *http.Request) {
-		ctx := store.app.Context(r.Context())
-		session, err := source.readSession(ctx, r.Header.Get("X-Test-Session"))
-		if err == nil {
-			ctx = flint.WithPrincipal(ctx, session.Principal)
-			err = store.panel.CheckAccess(ctx, "orders")
-		}
-		if err != nil {
-			status := http.StatusServiceUnavailable
-			if errors.Is(err, resource.ErrForbidden) || errors.Is(err, flint.ErrAccessDenied) {
-				status = http.StatusForbidden
-			}
-			http.Error(w, http.StatusText(status), status)
-			return
-		}
+}
 
-		if r.Method == http.MethodGet {
-			revision, err := db.SelectOne[string](ctx, "select revision from fixture_orders where id = 42")
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
+type orderStateAPI struct {
+	panel        *flint.Panel
+	publisher    *broadcast.Reverb
+	accepted     chan<- struct{}
+	failNextRead atomic.Bool
+}
+
+func (api *orderStateAPI) routes(r *routing.Router) {
+	r.Get("/order-state", api.allow(api.read))
+	r.Post("/order-state", api.allow(api.save))
+}
+
+func (api *orderStateAPI) allow(next func(*web.Request) *web.Response) func(*web.Request) *web.Response {
+	return func(r *web.Request) *web.Response {
+		user := auth.ID(r)
+		if user == "" {
+			return web.Abort(http.StatusUnauthorized)
+		}
+		ctx := flint.WithPrincipal(r, who(user))
+		if err := api.panel.CheckAccess(ctx, "orders"); err != nil {
+			if errors.Is(err, resource.ErrForbidden) || errors.Is(err, flint.ErrAccessDenied) {
+				return web.Abort(http.StatusForbidden)
 			}
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			_ = json.NewEncoder(w).Encode(orderState{Revision: revision})
-			return
+			return web.Abort(http.StatusServiceUnavailable)
 		}
-		if r.Method != http.MethodPost {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		var state orderState
-		if err := json.NewDecoder(r.Body).Decode(&state); err != nil || state.Revision == "" {
-			http.Error(w, "invalid fixture order", http.StatusBadRequest)
-			return
-		}
-		if _, err := db.Exec(ctx, "update fixture_orders set revision = ? where id = 42", state.Revision); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		payload, err := json.Marshal(state)
-		if err == nil {
-			err = publisher.Publish(ctx, broadcast.Message{
-				Name: "OrderChanged", Channels: []broadcast.Channel{broadcast.Presence("order.42")}, Data: payload,
-			})
-		}
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		if state.Revision == lostRevision {
-			accepted <- struct{}{}
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	mux.Handle("/", store.handler)
-	host.mount(mux)
+		return next(r)
+	}
+}
+
+func (api *orderStateAPI) read(r *web.Request) *web.Response {
+	if api.failNextRead.CompareAndSwap(true, false) {
+		return web.Abort(http.StatusServiceUnavailable)
+	}
+	revision, err := db.SelectOne[string](r, "select revision from fixture_orders where id = 42")
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(orderState{Revision: revision}).WithHeader("Cache-Control", "no-store")
+}
+
+func (api *orderStateAPI) save(r *web.Request) *web.Response {
+	var state orderState
+	if err := json.NewDecoder(r.Body).Decode(&state); err != nil || state.Revision == "" {
+		return web.Abort(http.StatusBadRequest)
+	}
+	if _, err := db.Exec(r, "update fixture_orders set revision = ? where id = 42", state.Revision); err != nil {
+		return web.Fail(err)
+	}
+	payload, err := json.Marshal(state)
+	if err == nil {
+		err = api.publisher.Publish(r, broadcast.Message{
+			Name: "OrderChanged", Channels: []broadcast.Channel{broadcast.Presence("order.42")}, Data: payload,
+		})
+	}
+	if err != nil {
+		return web.Fail(&web.Error{Status: http.StatusBadGateway, Err: err})
+	}
+	if state.Revision == lostRevision {
+		api.failNextRead.Store(true)
+		api.accepted <- struct{}{}
+	}
+	return web.NoContent()
 }
 
 type gatewayHTTP200 struct{}

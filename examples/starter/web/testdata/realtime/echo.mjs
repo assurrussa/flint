@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
+import { fixtureCSRF, loginFixture } from './fixture-session.mjs';
 
 const [host, socket, revokeHost, mode, revocationWindow] = process.argv.slice(2);
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -31,10 +32,10 @@ try {
     const expectedCounts = [1, 2, 2];
     for (const [index, page] of [boris, anna1, anna2].entries()) {
         const user = index === 0 ? 'boris' : 'anna';
-        await page.goto(host);
+        await loginFixture(page, host, user);
         await page.addScriptTag({ path: here('node_modules/pusher-js/dist/web/pusher.js') });
         await page.addScriptTag({ path: here('node_modules/laravel-echo/dist/echo.iife.js') });
-        await page.evaluate(({ socket, user, index }) => {
+        await page.evaluate(({ socket, user }) => {
             const ws = new URL(socket);
             window.observed = { here: null, joined: [], left: [], events: [], errors: [], ready: new Set() };
             window.echo = new window.Echo.default({
@@ -46,7 +47,6 @@ try {
                 enabledTransports: ['ws'],
                 disableStats: true,
                 authEndpoint: '/broadcasting/auth',
-                auth: { headers: { 'X-Test-Session': user + '-' + index } },
             });
             window.echo.join('order.42')
                 .here((members) => { window.observed.here = members; })
@@ -61,7 +61,7 @@ try {
             if (user === 'anna') {
                 window.echo.private('user.boris').error(() => { window.observed.foreignDenied = true; });
             }
-        }, { socket, user, index });
+        }, { socket, user });
         await page.waitForFunction((count) => window.observed.here?.length === count &&
             window.observed.ready.size === 2, expectedCounts[index], timeout);
     }
@@ -124,8 +124,14 @@ try {
         window.echo.connector.pusher.channel('presence-order.42').subscribed), false);
     await anna1.waitForFunction(() =>
         window.echo.connector.pusher.channel('private-user.anna').subscribed, null, timeout);
-    const logout = await fetch(revokeHost + '/logout-anna', { method: 'POST' });
-    assert.equal(logout.status, 204);
+    const csrfRejected = await anna1.request.post(revokeHost + '/logout');
+    assert.equal(csrfRejected.status(), 419);
+    const logout = await anna1.request.post(revokeHost + '/logout', {
+        headers: { 'X-CSRF-TOKEN': await fixtureCSRF(anna1) },
+    });
+    assert.equal(logout.status(), 204, await logout.text());
+    assert.equal(await (await anna1.request.get(host + '/whoami')).json(), '');
+    assert.equal(await (await anna2.request.get(host + '/whoami')).json(), 'anna');
     await publish('anna', 'after-session-revoked');
     await publish('public', 'after-session-barrier');
     await anna2.waitForFunction(() => window.observed.events.some(([kind, msg]) =>

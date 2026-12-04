@@ -1,37 +1,44 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
+import { fixtureCSRF, loginFixture } from './fixture-session.mjs';
 
 const [host, socket] = process.argv.slice(2);
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
 const timeout = { timeout: 12000 };
-const headers = { 'X-Test-Session': 'boris-0' };
 let reads = 0;
+let unavailableReads = 0;
 let holdNextRead = false;
 let heldState;
 let releaseRead;
 const readReleased = new Promise((resolve) => { releaseRead = resolve; });
 
 async function saveOrder(revision) {
-    const response = await fetch(host + '/order-state', {
-        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision }),
+    const response = await page.request.post(host + '/order-state', {
+        headers: { 'X-CSRF-TOKEN': await fixtureCSRF(page) },
+        data: { revision },
     });
-    assert.equal(response.status, 204, await response.text());
+    assert.equal(response.status(), 204, await response.text());
 }
 
 try {
-    const deniedHeaders = { 'X-Test-Session': 'anna-0' };
-    const deniedRead = await fetch(host + '/order-state', { headers: deniedHeaders });
-    assert.equal(deniedRead.status, 403, await deniedRead.text());
-    const deniedWrite = await fetch(host + '/order-state', {
-        method: 'POST', headers: { ...deniedHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision: 'denied' }),
+    const denied = await browser.newPage();
+    await loginFixture(denied, host, 'anna');
+    const deniedRead = await denied.request.get(host + '/order-state');
+    assert.equal(deniedRead.status(), 403, await deniedRead.text());
+    const deniedWrite = await denied.request.post(host + '/order-state', {
+        headers: { 'X-CSRF-TOKEN': await fixtureCSRF(denied) },
+        data: { revision: 'denied' },
     });
-    assert.equal(deniedWrite.status, 403, await deniedWrite.text());
+    assert.equal(deniedWrite.status(), 403, await deniedWrite.text());
+    await denied.close();
 
+    await loginFixture(page, host, 'boris');
+    page.on('response', (response) => {
+        if (response.url() === host + '/order-state' && response.status() === 503) unavailableReads++;
+    });
     await page.route(host + '/order-state', async (route) => {
         reads++;
         if (!holdNextRead) {
@@ -44,33 +51,60 @@ try {
         await readReleased;
         await route.fulfill({ response });
     });
-    await page.goto(host);
     await page.addScriptTag({ path: here('node_modules/pusher-js/dist/web/pusher.js') });
     await page.addScriptTag({ path: here('node_modules/laravel-echo/dist/echo.iife.js') });
-    await page.evaluate(({ socket, headers }) => {
+    await page.evaluate(({ socket, csrf }) => {
         const ws = new URL(socket);
         const observed = window.observed = { revision: '', snapshots: [], events: [], sockets: [] };
+        let canRead = false;
         let reading = false;
         let needsRead = false;
+        let subscription = 0;
+        let activeRead;
+        const initialDelay = 250;
+        let retryDelay = initialDelay;
 
         async function refreshOrder() {
+            if (!canRead) return;
             needsRead = true;
             if (reading) return;
             reading = true;
             try {
-                while (needsRead) {
+                while (canRead && needsRead) {
                     needsRead = false;
+                    const startedFor = subscription;
+                    activeRead = new AbortController();
                     try {
-                        const response = await fetch('/order-state', { headers });
-                        if (!response.ok) throw new Error(`Order read returned HTTP ${response.status}`);
+                        const response = await fetch('/order-state', { signal: activeRead.signal });
+                        if (startedFor !== subscription) continue;
+                        if (!response.ok) {
+                            const message = `Order read returned HTTP ${response.status}`;
+                            if (response.status === 401 || response.status === 403) {
+                                canRead = false;
+                                needsRead = false;
+                                observed.revision = '';
+                            }
+                            if (response.status === 408 || response.status === 429 || response.status >= 500) {
+                                throw new Error(message);
+                            }
+                            observed.readError = message;
+                            continue;
+                        }
                         const state = await response.json();
-                        if (!needsRead) {
+                        retryDelay = initialDelay;
+                        if (!needsRead && startedFor === subscription) {
                             observed.revision = state.revision;
                             observed.snapshots.push(state.revision);
                             delete observed.readError;
                         }
                     } catch (error) {
+                        if (startedFor !== subscription) continue;
                         observed.readError = error.message;
+                        needsRead = true;
+                        await new Promise((resolve) => setTimeout(resolve, retryDelay));
+                        retryDelay = Math.min(retryDelay * 2, 4000);
+                    } finally {
+                        activeRead = undefined;
                     }
                 }
             } finally {
@@ -81,27 +115,41 @@ try {
         const echo = new window.Echo.default({
             broadcaster: 'reverb', key: 'fixture-key', wsHost: ws.hostname, wsPort: Number(ws.port),
             forceTLS: false, enabledTransports: ['ws'], disableStats: true,
-            authEndpoint: '/broadcasting/auth', auth: { headers },
+            authEndpoint: '/broadcasting/auth', auth: { headers: { 'X-CSRF-TOKEN': csrf } },
+        });
+        echo.connector.pusher.connection.bind('state_change', ({ current }) => {
+            if (current === 'connected') return;
+            subscription++;
+            canRead = false;
+            needsRead = false;
+            activeRead?.abort();
         });
         echo.join('order.42')
             .subscribed(() => {
                 observed.sockets.push(echo.socketId());
+                subscription++;
+                canRead = true;
+                retryDelay = initialDelay;
                 void refreshOrder();
             })
             .listen('.OrderChanged', ({ revision }) => {
                 observed.events.push(revision);
                 void refreshOrder();
             });
-    }, { socket, headers });
+    }, { socket, csrf: await fixtureCSRF(page) });
 
     await page.waitForFunction(() => window.observed.revision === 'initial', null, timeout);
     const oldSocket = await page.evaluate(() => window.observed.sockets[0]);
     assert.match(oldSocket, /^\d+\.\d+$/);
+    const readsBeforeRestart = reads;
     await saveOrder('before-restart');
     await page.waitForFunction(() => window.observed.revision === 'before-restart', null, timeout);
     const newSocket = await page.evaluate(() => window.observed.sockets.at(-1));
     assert.match(newSocket, /^\d+\.\d+$/);
     assert.notEqual(newSocket, oldSocket);
+    assert.equal(unavailableReads, 1);
+    assert.equal(reads, readsBeforeRestart + 2);
+    assert.deepEqual(await page.evaluate(() => window.observed.events), []);
 
     await saveOrder('after-restart');
     await page.waitForFunction(() => window.observed.events.includes('after-restart') &&
