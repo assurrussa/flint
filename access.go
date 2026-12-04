@@ -363,6 +363,9 @@ func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRe
 			return nil, errors.Join(ErrAccessUnavailable, ErrAccessInvalid)
 		}
 	}
+	if len(grants) > 0 && !d.view.fresh() {
+		return nil, ErrAccessUnavailable
+	}
 	return slices.Clone(grants), nil
 }
 

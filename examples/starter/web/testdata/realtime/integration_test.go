@@ -21,12 +21,11 @@ import (
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/gowebsocket/pusher"
 	"go.laravel.com"
+	"go.laravel.com/auth"
 	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
-	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
-	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
@@ -44,7 +43,6 @@ const (
 
 type accessSource struct {
 	revoked          atomic.Bool
-	sessionEnded     atomic.Bool
 	checkOrderEvents bool
 }
 
@@ -73,18 +71,6 @@ func (s *accessSource) Load(context.Context) (flint.AccessSnapshot, error) {
 		},
 		Assignments: assignments,
 	}, nil
-}
-
-func (s *accessSource) readSession(_ context.Context, ref string) (realtime.Session, error) {
-	observedAt := time.Now()
-	user, index, _ := strings.Cut(ref, "-")
-	if ref == "anna-1" && s.sessionEnded.Load() {
-		return realtime.Session{}, resource.ErrForbidden
-	}
-	if (user != "anna" && user != "boris") || (index != "0" && index != "1" && index != "2") {
-		return realtime.Session{}, resource.ErrForbidden
-	}
-	return realtime.Session{Principal: who(user), ObservedAt: observedAt}, nil
 }
 
 type replica struct {
@@ -117,10 +103,11 @@ func (l *listener) mount(handler http.Handler) {
 	l.delegate.Store(&handler)
 }
 
-func buildReplica(t *testing.T, source *accessSource, host, socket string,
+func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, host, socket string,
 	register func(context.Context, realtime.Binding) error,
 	notify func(context.Context, realtime.Invalidation) error,
 	handleRevoke bool,
+	extraWeb func(*routing.Router),
 ) *replica {
 	t.Helper()
 	store := &replica{}
@@ -136,15 +123,14 @@ func buildReplica(t *testing.T, source *accessSource, host, socket string,
 		Panel: store.panel, AppID: appID, MaxRevocationDelay: revocationWindow,
 		AppContext: func(ctx context.Context) context.Context { return store.app.Context(ctx) },
 		Identity: func(r *web.Request) (realtime.Identity, error) {
-			ref := r.Header.Get("X-Test-Session")
-			user, _, _ := strings.Cut(ref, "-")
+			user := auth.ID(r)
 			target := r.PathValue("user")
-			if (user != "anna" && user != "boris") || target != "" && target != user {
+			if user == "" || target != "" && target != user {
 				return realtime.Identity{}, resource.ErrForbidden
 			}
-			return realtime.Identity{Principal: who(user), SessionRef: ref}, nil
+			return realtime.Identity{Principal: who(user), SessionRef: fixtureSessionRef(r.Session().ID())}, nil
 		},
-		ReadSession: source.readSession,
+		ReadSession: readFixtureSession,
 		Channel: func(_ context.Context, channel string) (realtime.ChannelAccess, error) {
 			switch channel {
 			case "presence-order.42":
@@ -162,22 +148,28 @@ func buildReplica(t *testing.T, source *accessSource, host, socket string,
 	}
 	store.app, err = laravel.New(laravel.Options{
 		Env: config.NewEnv(map[string]string{
-			"APP_ENV": "testing", "APP_URL": host, "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
-			"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "echo.sqlite"), "SESSION_DRIVER": "memory",
+			"APP_ENV": "testing", "APP_URL": host, "APP_KEY": sessions.key,
+			"DATABASE_URL": sessions.databaseURL, "SESSION_DRIVER": "database", "BCRYPT_ROUNDS": "4",
+			"SESSION_COOKIE":       "echo_fixture_session",
 			"BROADCAST_CONNECTION": "reverb", "REVERB_APP_ID": appID, "REVERB_APP_KEY": appKey,
 			"REVERB_APP_SECRET": appSecret, "REVERB_HOST": wsHost, "REVERB_PORT": wsPort, "REVERB_SCHEME": "http",
 		}),
 		Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{store.panel},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
-			m.Replace(middleware.ValidateCSRFToken{Except: []string{"broadcasting/auth"}})
+			m.Web.Append(auth.Session[fixtureUser]{})
 		},
 		Routes: laravel.Routes{
 			Channels: func(c *routing.Channels) {
 				store.module.RegisterPrivate(c, "user.{user}")
 				store.module.RegisterPresence(c, "order.42")
 			},
+			Web: func(r *routing.Router, _ *config.Config) {
+				fixtureSessionRoutes(r, store.module.RevokeSession, handleRevoke)
+				if extraWeb != nil {
+					extraWeb(r)
+				}
+			},
 			Bare: func(r *routing.Router, _ *config.Config) {
-				r.Get("/", func(*web.Request) *web.Response { return web.Text("echo compatibility fixture") })
 				r.Get("/generation", func(*web.Request) *web.Response {
 					return web.JSON(store.panel.AccessStatus().Generation)
 				})
@@ -206,13 +198,6 @@ func buildReplica(t *testing.T, source *accessSource, host, socket string,
 						}
 						return web.NoContent()
 					})
-					r.Post("/logout-anna", func(r *web.Request) *web.Response {
-						source.sessionEnded.Store(true)
-						if err := store.module.RevokeSession(r, "anna-1"); err != nil {
-							return web.Fail(err)
-						}
-						return web.NoContent()
-					})
 				}
 			},
 		},
@@ -221,6 +206,7 @@ func buildReplica(t *testing.T, source *accessSource, host, socket string,
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.app.Close() })
+	initializeFixtureSessions(t, store.app.Context(t.Context()))
 	accessCtx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
 	if err := store.panel.StartAccess(store.app.Context(accessCtx)); err != nil {
@@ -255,6 +241,7 @@ func TestEcho(t *testing.T) {
 
 func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 	source := &accessSource{}
+	sessions := newFixtureSessions(t)
 	first := listen(t)
 	if embedded {
 		var store *replica
@@ -275,11 +262,11 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
-		store = buildReplica(t, source, first.URL, first.URL,
+		store = buildReplica(t, source, sessions, first.URL, first.URL,
 			func(_ context.Context, b realtime.Binding) error { return server.Register(pusher.Binding(b)) },
 			func(_ context.Context, inv realtime.Invalidation) error {
 				return server.Invalidate(pusher.Invalidation(inv))
-			}, true)
+			}, true, nil)
 		mux := http.NewServeMux()
 		mux.Handle("/app/", server)
 		mux.Handle("/apps/", server)
@@ -294,22 +281,23 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notify := control.Invalidate
+	loggedOut := make(chan string, 1)
 	var dropped atomic.Int64
-	if dropInvalidation {
-		notify = func(ctx context.Context, change realtime.Invalidation) error {
-			// Simulate a lost control-plane notification after Flint applies
-			// the new RCU generation. Session invalidations still work.
-			if change.MinGeneration == 2 {
-				dropped.Add(1)
-				return nil
-			}
-			return control.Invalidate(ctx, change)
+	notify := func(ctx context.Context, change realtime.Invalidation) error {
+		// Simulate a lost control-plane notification after Flint applies
+		// the new RCU generation. Session invalidations still work.
+		if dropInvalidation && change.MinGeneration == 2 {
+			dropped.Add(1)
+			return nil
 		}
+		if change.SessionRef != "" {
+			loggedOut <- change.SessionRef
+		}
+		return control.Invalidate(ctx, change)
 	}
 	socket := "http://" + gateway.public
-	podOne := buildReplica(t, source, first.URL, socket, control.Register, notify, false)
-	podTwo := buildReplica(t, source, second.URL, socket, control.Register, notify, true)
+	podOne := buildReplica(t, source, sessions, first.URL, socket, control.Register, notify, false, nil)
+	podTwo := buildReplica(t, source, sessions, second.URL, socket, control.Register, notify, true, nil)
 	first.mount(podOne.handler)
 	second.mount(podTwo.handler)
 	mode := "signal"
@@ -317,6 +305,14 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 		mode = "lease"
 	}
 	runBrowser(t, first.URL, socket, second.URL, mode)
+	select {
+	case ref := <-loggedOut:
+		if _, err := readFixtureSession(podOne.app.Context(t.Context()), ref); !errors.Is(err, resource.ErrForbidden) {
+			t.Fatalf("the first replica still recognizes the session ended on the second: %v", err)
+		}
+	default:
+		t.Fatal("the second replica did not signal session revocation")
+	}
 	if dropInvalidation && dropped.Load() == 0 {
 		t.Fatal("the fixture did not drop the generation 2 notification")
 	}

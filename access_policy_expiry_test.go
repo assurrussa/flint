@@ -67,6 +67,39 @@ func TestSnapshotBasedGrantCannotFinishAfterExpiry(t *testing.T) {
 	})
 }
 
+func TestDelegatedGrantCannotFinishAfterMembershipExpires(t *testing.T) {
+	t.Parallel()
+	const permission = "orders.view"
+	for _, operation := range []struct {
+		name string
+		call func(context.Context, accessDecision) error
+	}{
+		{name: "check", call: func(ctx context.Context, decision accessDecision) error {
+			return decision.Check(ctx, permission)
+		}},
+		{name: "query", call: func(ctx context.Context, decision accessDecision) error {
+			_, err := decision.Grants(ctx, permission)
+			return err
+		}},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				view := freshPolicyView(t)
+				decision := accessDecision{view: view, principal: view.principal, delegated: map[string]AccessPolicy{
+					permission: func(context.Context, Principal) ([]ScopeRef, error) {
+						time.Sleep(time.Second)
+						return []ScopeRef{{}}, nil
+					},
+				}}
+				if err := operation.call(t.Context(), decision); !errors.Is(err, ErrAccessUnavailable) {
+					t.Fatalf("delegated grant after membership expiry: got %v, want ErrAccessUnavailable", err)
+				}
+			})
+		})
+	}
+}
+
 type policyExpirySource AccessSnapshot
 
 func (s policyExpirySource) Load(context.Context) (AccessSnapshot, error) {
