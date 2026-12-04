@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	laravel "go.laravel.com"
@@ -23,6 +24,8 @@ import (
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbaccache"
+	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -52,6 +55,8 @@ const (
 
 // Config describes the panel installed by the host application.
 type Config struct {
+	// Access enables role-based authorization and the local permission snapshot.
+	Access    *AccessConfig
 	Client    Client
 	ClientFS  fs.FS
 	LoginURL  string
@@ -105,6 +110,7 @@ type Panel struct {
 	modules    []Module
 	legacy     bool
 	operations atomic.Pointer[panelOperations]
+	accessMu   sync.Mutex
 }
 
 var _ laravel.Package = (*Panel)(nil)
@@ -127,6 +133,12 @@ func NewWithModules(cfg Config, modules ...Module) *Panel {
 
 func newPanel(cfg Config, modules []Module) *Panel {
 	cfg.Resources = slices.Clone(cfg.Resources)
+	if cfg.Access != nil {
+		access := *cfg.Access
+		access.Permissions = slices.Clone(access.Permissions)
+		access.Delegated = maps.Clone(access.Delegated)
+		cfg.Access = &access
+	}
 	if cfg.IndependentAuth && cfg.LoginURL == "" {
 		cfg.LoginURL = adminLoginURL
 	} else if cfg.LoginURL == "" {
@@ -195,6 +207,16 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	registrar.Assets("flint", bundle.files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
 	registrar.Commands(&prepareCommand{client: p.config.Client})
+	if p.config.Access != nil && p.config.Access.Source == nil {
+		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
+		registrar.Commands(rbacsql.BootstrapCommand(prefix, func(ctx context.Context, generation uint64) error {
+			bus, err := p.accessBus(ctx, prefix)
+			if err != nil {
+				return err
+			}
+			return rbaccache.Publish(ctx, bus, generation)
+		}))
+	}
 	handler.config.TablePrefix = prefix
 	handler.operations.prefix = prefix
 	register := func(router *routing.Router, cfg *config.Config) {
@@ -234,7 +256,7 @@ func (p *Panel) validate() error {
 	if p.config.AuthorizeAppearance != nil && p.config.AuthorizeAppearancePrincipal != nil {
 		return errors.New("flint: configure one project appearance authorization policy")
 	}
-	if !p.config.IndependentAuth && p.config.Authorize == nil && p.config.AuthorizePrincipal == nil {
+	if p.config.Access == nil && !p.config.IndependentAuth && p.config.Authorize == nil && p.config.AuthorizePrincipal == nil {
 		return errors.New("flint: panel authorization is required")
 	}
 
@@ -251,7 +273,7 @@ func (p *Panel) validate() error {
 		}
 	}
 
-	if p.legacy && !p.config.IndependentAuth && len(p.config.Resources) == 0 {
+	if p.legacy && p.config.Access == nil && !p.config.IndependentAuth && len(p.config.Resources) == 0 {
 		return errors.New("flint: at least one resource is required")
 	}
 
@@ -289,5 +311,8 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 		}
 	}
 
-	return &panelHandler{config: p.config, version: bundle.version, registry: registry, operations: operations}, nil
+	if err := p.compileAccess(operations, registry); err != nil {
+		return nil, err
+	}
+	return &panelHandler{panel: p, config: p.config, version: bundle.version, registry: registry, operations: operations}, nil
 }

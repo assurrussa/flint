@@ -1,3 +1,4 @@
+export { default as AccessPage } from './AccessPage.vue'
 export { default as AppearancePage } from './AppearancePage.vue'
 export { default as DashboardPage } from './DashboardPage.vue'
 export { default as ErrorPage } from './ErrorPage.vue'

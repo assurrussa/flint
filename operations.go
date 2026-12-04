@@ -3,6 +3,7 @@ package flint
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -24,10 +25,12 @@ var (
 )
 
 type panelOperations struct {
-	app        *config.Config
-	prefix     string
-	appearance *project.Service
-	resources  map[string]laravelmodel.Compiled
+	app         *config.Config
+	prefix      string
+	appearance  *project.Service
+	resources   map[string]laravelmodel.Compiled
+	permissions map[string]bool
+	access      atomic.Pointer[accessRuntime]
 }
 
 func verifiedPrincipal(ctx context.Context) (Principal, error) {
@@ -48,7 +51,7 @@ func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOp
 	if err != nil {
 		return nil, nil, err
 	}
-	if p.config.AuthorizePrincipal == nil {
+	if p.config.AuthorizePrincipal == nil && (p.config.Authorize != nil || p.config.Access == nil) {
 		return nil, nil, resource.ErrForbidden
 	}
 	if operations.app != config.From(ctx) {
@@ -56,10 +59,24 @@ func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOp
 	}
 
 	ctx = panelstore.WithPrefix(ctx, operations.prefix)
-	if err := p.config.AuthorizePrincipal(ctx, principal); err != nil {
+	if err := p.directHostPolicy(ctx, principal); err != nil {
+		return nil, nil, err
+	}
+	ctx, err = p.bindAccess(ctx, principal)
+	if err != nil {
 		return nil, nil, err
 	}
 	return ctx, operations, nil
+}
+
+func (p *Panel) directHostPolicy(ctx context.Context, principal Principal) error {
+	if p.config.AuthorizePrincipal != nil {
+		return p.config.AuthorizePrincipal(ctx, principal)
+	}
+	if p.config.Authorize != nil || p.config.Access == nil {
+		return resource.ErrForbidden
+	}
+	return nil
 }
 
 // ReadProjectAppearance returns the installed panel's shared appearance and
@@ -100,6 +117,7 @@ func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resour
 
 // UpdateRecord applies the supplied fields to a registered model. It applies
 // the same scope, edit policy, revision checks and transaction as the web panel.
+// A successful move can return an ID without values if the caller cannot read the destination.
 func (p *Panel) UpdateRecord(
 	ctx context.Context, key, id string, command resource.UpdateCommand,
 ) (resource.UpdateOutcome, error) {
@@ -120,4 +138,32 @@ func (p *Panel) resourceOperation(ctx context.Context, key string) (context.Cont
 		return nil, nil, ErrOperationUnavailable
 	}
 	return ctx, model, nil
+}
+
+// ListRecords returns one page under the resource's read policy and scope.
+func (p *Panel) ListRecords(ctx context.Context, key string, query resource.Query) (resource.Page, error) {
+	ctx, model, err := p.resourceOperation(ctx, key)
+	if err != nil {
+		return resource.Page{}, err
+	}
+	return model.List(ctx, query)
+}
+
+// CreateRecord validates and creates a record using the registered model operation.
+// It returns an ID without values if the caller cannot read the result.
+func (p *Panel) CreateRecord(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error) {
+	ctx, model, err := p.resourceOperation(ctx, key)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return model.Create(ctx, mutation)
+}
+
+// DeleteRecord removes an authorized record at the expected revision.
+func (p *Panel) DeleteRecord(ctx context.Context, key, id, revision string) error {
+	ctx, model, err := p.resourceOperation(ctx, key)
+	if err != nil {
+		return err
+	}
+	return model.Delete(ctx, id, revision)
 }

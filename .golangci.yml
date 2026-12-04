@@ -130,6 +130,8 @@ linters:
             - github.com/assurrussa/flint/appearance$
             - github.com/assurrussa/flint/internal/appearance$
             - github.com/assurrussa/flint/internal/appearance/project$
+            - github.com/assurrussa/flint/internal/accesscheck$
+            - github.com/assurrussa/flint/internal/rbac$
             - github.com/assurrussa/flint/internal/buildversion$
             - github.com/assurrussa/flint/internal/laravelmodel$
             - github.com/assurrussa/flint/internal/locale$
@@ -137,6 +139,14 @@ linters:
             - github.com/assurrussa/flint/internal/panelweb$
             - github.com/assurrussa/flint/resource$
             - go.laravel.com
+        rbac-domain:
+          files:
+            - "**/internal/rbac/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/panel$
+            - github.com/assurrussa/flint/internal/rbac$
         integration:
           files:
             - "!**/resource/**.go"
@@ -150,6 +160,8 @@ linters:
             - github.com/assurrussa/flint
             - go.laravel.com
             - golang.org/x/mod
+            - github.com/assurrussa/gocache/rcu$
+            - github.com/redis/go-redis/v9$
     errorlint:
       errorf: true
       asserts: true
