@@ -1,0 +1,255 @@
+# Flint
+
+Flint adds a model-backed admin panel to a Laravel Go application. Define a resource and its permitted fields in Go. The embedded React or Vue client supplies the dashboard, resource lists and forms, and appearance settings.
+
+## Add Flint to a Laravel application
+
+Use Go 1.27.4 and Laravel Go v0.1.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies the database driver, session, login route and a panel-level authorization function.
+
+```go
+flint.New(flint.Config{
+    Authorize: policies.Panel,
+    Resources: []flint.Registration{
+        flint.Model(flint.Resource[models.Category]{
+            Key: "categories",
+            Title: "Categories",
+            Fields: []flint.Field{{
+                Key: "name", Column: "display_name", Label: "Name", Kind: "text",
+                Read: true, Create: true, Update: true, Filter: true, Required: true,
+            }},
+            Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+        }, flint.ModelOptions[models.Category]{
+            Scope: policies.CategoryScope,
+            Authorize: policies.Category,
+        }),
+    },
+})
+```
+
+Run the host's `go run . migrate` command to install the tables for enabled Flint modules, including when upgrading an existing installation. Open `/admin` for the dashboard or `/admin/categories` for the example resource. Set `Client: flint.Vue` for the Vue panel. Use a plain HTML link from the host application to `/admin` so the browser loads the panel document. The default login destination is `/login`. You can set `LoginURL` and `HomeURL` for another local path. The `settings` resource key is reserved for the panel.
+
+`Scope` restricts which records a user may see. `Authorize` checks operations and receives the selected model for updates and deletes. Return `resource.ErrForbidden` for a denial. Declare only data the panel is allowed to expose. `Column` defaults to `Key`. URLs, filters, forms and errors use the public key. Flint validates the binding during application startup.
+
+Use an `int64` revision column to prevent overwriting concurrent changes. Every writer of the model must advance it. For legacy rows, use a nonnegative starting revision. A resource can explicitly permit last-write-wins or supply its own typed write callbacks. `AfterWrite` receives the transaction context. Use that context with the same database for any record that must commit or roll back alongside the change.
+
+The runnable consumer in [examples/starter](examples/starter) includes policies, migrations, local login, a host React page and one resource shared by both Flint clients. Its [environment template](examples/starter/.env.example) includes a working local configuration and the commonly used Laravel Go settings.
+
+### Identify the panel account
+
+Flint uses the authenticated Laravel user's ID by default. To use another identity provider, set `Config.ResolvePrincipal` to a function that returns the stable account identity from trusted authentication state. Flint resolves the principal once before panel authorization. Policies and profile callbacks can read it with `flint.PrincipalFrom(ctx)`. With a custom resolver, use that principal for panel authorization, resource scope, permissions and profile display. Laravel continues to expose the host session through its own authentication API.
+
+```go
+func resolvePanelPrincipal(r *web.Request) (flint.Principal, bool, error) {
+    account, found, err := staffSessions.Account(r)
+    if err != nil || !found {
+        return flint.Principal{}, false, err
+    }
+    return flint.Principal{Namespace: "staff", Subject: account.ID}, true, nil
+}
+```
+
+Use a stable namespace of up to 128 bytes from `a-z`, `0-9`, `.`, `_` and `-`. Flint reserves `laravel` for the host adapter and `flint-admin` for its own accounts. The subject can use up to 4096 bytes and must contain a non-whitespace character. Account IDs are case-sensitive. The resolver returns `found=false` for a guest and an error for a provider failure. `Config.Authorize` still controls panel access. The default adapter preserves existing language and appearance preferences.
+
+### Use Flint's separate sign-in
+
+Set `flint.Config{IndependentAuth: true}` in `flint.NewWithModules` or `flint.New`. Run the host commands below and open `/admin/login`.
+
+```sh
+go run . migrate
+go run . flint:admin:create editor@example.test
+```
+
+The command prompts twice for the administrator's password. Flint stores its own account and password hash. Use at least 12 characters and keep the password within bcrypt's 72-byte input limit. Application users keep signing in through the site's own form. With `IndependentAuth` set to false, Flint uses the existing Laravel-host sign-in.
+
+Flint uses the `flint_admin_session` cookie, scoped to `/admin` on the current host. The session expires after 120 minutes of inactivity. Production deployments should use HTTPS and set the application's public URL accordingly. Login rotates the cookie and CSRF token. Logging out from the panel revokes the server-side session in Flint. The site keeps its own cookie and session.
+
+Flint rejects requests that carry multiple cookies named `flint_admin_session`. Opening the public login page with conflicting cookies clears the cookie scopes that could reach the page and starts a fresh guest session.
+
+An independent account can sign into the panel. Use `flint.PrincipalFrom(ctx)` and the `flint-admin` namespace in any additional panel policy, model scope or business policy. The subject is the stable Flint account ID. Choose a deliberate mapping before exposing host records through CRUD. If you supply a profile module, read identity from the Flint principal. Flint otherwise adds a profile with the independent account's email and sign-out control. Configure a shared Laravel cache when login attempts need to be counted across application instances.
+
+### Configure Flint table names
+
+Flint uses the first nonempty value from `Config.TablePrefix` and `FLINT_TABLE_PREFIX` in the Laravel environment, with `flint_` as the default. Choose the prefix before the first Flint migration in a database. Changing the prefix later requires moving the tables explicitly because Laravel records which migrations have run.
+
+Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or underscores. The trailing underscore is part of the value. Laravel Go v0.1.0 normalizes environment values before Flint receives them. Surrounding whitespace can be stripped even from quoted values in a dotenv file. Flint validates the resolved prefix and checks `Config.TablePrefix` exactly as supplied. Flint validates all built-in SQL names at registration, including names for modules that are disabled. The prefix applies to Flint-owned tables. Application models and Laravel framework tables use their configured names.
+
+## Compose the panel
+
+Use `NewWithModules` when the host chooses which features to install. Without modules, the authenticated `/admin` page and Flint's error page are available with Ocean styling.
+
+```go
+flint.NewWithModules(
+    flint.Config{Authorize: policies.Panel},
+    flint.Dashboard(), flint.CRUD(category), flint.ProjectAppearance(policies.ProjectAppearance),
+    flint.Sidebar(), flint.Breadcrumbs(), flint.Version(),
+    flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Settings(),
+    flint.Profile(flint.ProfileOptions{Identity: profileIdentity, LogoutURL: "/logout"}),
+)
+```
+
+Each module can supply routes, migrations, navigation and UI slots. Add a `flint.Module` from the host or another package in place of a built-in module to replace it. The core owns `GET /admin`. A module can set `RootPage` to supply its content. Slot rendering follows `Order`, then component ID. A module's `Share` callback can pass data to a custom component through `PanelState.SlotProps` using that component's ID. Navigation and search use the registered destinations that the signed-in user is authorized to view.
+
+Set `Resource.Titles` and `Field.Labels` to supply host translations for `en` or `ru`. The language and personal color mode modules each store preferences by account. The native logout form uses the host's local POST route and CSRF protection. After enabling a module with migrations, run `go run . migrate` in the host application.
+
+### Settings
+
+`flint.Settings()` adds `/admin/settings` to the sidebar and profile menu when the user has an available section. `flint.PersonalTheme()` and `flint.Locale()` contribute their controls to **Interface**. `flint.ProjectAppearance()` contributes **Project appearance** at `/admin/settings/appearance`, which also works as a standalone page. The settings entry opens **Interface** when available, then **Project appearance**, then the first available host link.
+
+A host module can contribute a local link to its own account security page.
+
+```go
+flint.Module{
+    ID: "app.account-security",
+    Settings: []flint.Setting{{
+        ID: "app.account-security",
+        Group: flint.SettingSecurity,
+        Title: "Security",
+        Titles: map[string]string{"ru": "Безопасность"},
+        URL: "/account/security",
+        Authorize: policies.AccountSecurity,
+    }},
+}
+```
+
+`Setting.Authorize` controls whether the link or control appears. The host also enforces access at its routes. Use `SettingInterface` or `SettingAppearance` with a `Component` registered in the SDK `slots` map to add a control. The React and Vue SDKs export `SettingComponentProps` with the shell props, `setting`, and optional `data` from `PanelState.SlotProps[setting.ID]`. To replace a built-in control, override its slot ID in `flintBuild`. The built-in IDs are `flint.settings.theme`, `flint.settings.locale`, and `flint.settings.appearance`.
+
+## Declare CRUD filters
+
+Import `github.com/assurrussa/flint/crud` to declare exact filters and typed conditions. A model can supply a default list from a method on its zero value. An exact filter refers to a readable field by its public key, even when Laravel maps the field to a different column.
+
+```go
+func (*Category) FlintFilters() []crud.Filter[Category] {
+    return []crud.Filter[Category]{crud.Exact[Category]("name")}
+}
+```
+
+Set `Filters` in `flint.ModelOptions[Category]` to adapt those defaults for one resource or declare filters for an external model. Give each registration its own `Resource.Key` to expose it at a separate URL.
+
+```go
+options.Filters = []crud.Option[Category]{
+    crud.ExcludeFilters[Category]("name"),
+    crud.WithFilters(crud.Toggle("active", "Only active", func(
+        query *model.Builder[Category], enabled bool,
+    ) *model.Builder[Category] {
+        return query.WhereEq("enabled", enabled)
+    })),
+}
+```
+
+`Field.Filter` and `FlintFilters()` share the same namespace. Flint applies exclusions to inherited filters before adding resource filters. To replace an inherited key, exclude it and add its replacement. Duplicate effective keys fail application startup.
+
+Use `crud.Scope` for a predicate with a `bool`, `int64`, or `string` input. Flint validates `filter.<key>` parameters before invoking any condition. It applies each condition as a separate `AND` group on top of the application's access scope. The same predicates apply to rows and the result count.
+
+New filters skip empty and absent inputs and accept explicit `false` or `0`. Clearing a toggle omits its parameter. Older exact text filters declared with `Field.Filter` continue to match the empty string when a URL explicitly requests it.
+
+The resource list can refresh the current query, preview its readable fields, and delete an authorized row after confirmation. Versioned deletions use the row revision so a concurrent update requires another review.
+
+## Appearance
+
+Flint starts with the Ocean palette, a blue gradient on primary buttons, and a personal mode that follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the panel account so it follows the administrator across browsers.
+
+At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono in light and dark mode and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
+
+Light and dark themes can each set an accent, link color, and solid or gradient page background. Each color can use the selected palette again. Preview both modes before applying, or reset the full draft to Ocean. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled. The migration retains the saved palette and button fill.
+
+## Call panel operations from Go
+
+Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.AuthorizePrincipal` to check admission for both the browser and Go callers. Choose either `AuthorizePrincipal` or the legacy `Authorize` callback. Panels using the legacy callback serve browser requests. Use `AuthorizePrincipal` for direct operations with a shared host policy. Opt-in RBAC can also supply admission. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
+
+For shared appearance edits, install `flint.ProjectAppearanceWithPolicy(policies.ChangeAppearance)`. With `flint.New`, set `Config.AuthorizeAppearancePrincipal` instead. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
+
+Register a separate `*flint.Panel` for each Laravel application. Bind the caller's context to that application using `app.Context(ctx)`. Authenticate the producer of each command in the host adapter and pass the resulting identity with `flint.WithPrincipal`.
+
+```go
+func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
+    principal flint.Principal, palette string,
+) (appearance.Outcome, error) {
+    ctx = flint.WithPrincipal(app.Context(ctx), principal)
+    project, err := panel.ReadProjectAppearance(ctx)
+    if err != nil {
+        return appearance.Outcome{}, err
+    }
+    project.Palette = palette
+    return panel.SaveProjectAppearance(ctx, project)
+}
+```
+
+The public `github.com/assurrussa/flint/appearance` package defines the project, outcome and errors. Use `errors.As` to handle an `*appearance.ConflictError` and inspect `Current` before submitting another edit. A successful save returns the resulting settings and `Changed`. Missing identity returns `flint.ErrUnauthenticated`. Use the registered panel instance and enable the project appearance module before calling these methods.
+
+### Update a registered resource
+
+Use `ReadRecordForUpdate(ctx, key, id)` to retrieve a record and its revision before editing. The resource's `Scope` and `Authorize` callbacks run for both Go and browser calls. Host callbacks that support Go callers can obtain the identity with `flint.PrincipalFrom(ctx)` and resolve its team or other scope from application data.
+
+```go
+func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resource.UpdateOutcome, error) {
+    record, err := panel.ReadRecordForUpdate(ctx, "categories", id)
+    if err != nil {
+        return resource.UpdateOutcome{}, err
+    }
+    return panel.UpdateRecord(ctx, "categories", id, resource.UpdateCommand{
+        Revision: record.Revision,
+        Values:   map[string]any{"enabled": false},
+    })
+}
+```
+
+Pass strings for text fields, Booleans for Boolean fields, and signed Go integers for integer fields. An omitted key leaves the field unchanged. A `nil` value clears a nullable, nonrequired field. Zero values such as `false`, `0`, and `""` are explicit edits. Flint validates these values against the resource definition and returns the resulting record and `Changed`. Integer fields in the returned record use decimal strings, so send native Go integers when making a new patch.
+
+For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Put validation that must run for every transport in the model's shared `Update` callback.
+
+Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
+
+## Roles and permissions
+
+Enable opt-in panel membership, scoped roles, and shared permission checks with `Config.Access`. Add `flint.Access()` for the React or Vue management page. The [access guide](docs/access.md) covers bootstrap, startup readiness, host policies, background refresh and Redis.
+
+## Build a panel with custom components
+
+1. Select the client in your application configuration and run the package command `go run . flint:prepare-ui` from the application root. It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
+2. Place the component in that directory. In `vite.config.ts`, pass its ID and path in `flintBuild` with `fields`, `pages`, or `slots`. Reference the same ID in the field or module registration.
+3. Run `npm ci` and `npm run build` in the generated directory. Embed the resulting `dist` in the application's Go binary, select it as an `fs.FS` rooted at `dist`, and set `flint.Config.ClientFS` to that filesystem.
+4. Restart the application. Flint validates the client, contract and component registry at startup. The browser loads that bundle under `/admin`.
+
+If an existing custom bundle is unavailable, prepare the SDK before booting the host with `go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Use `-client react` for React.
+
+Custom bundles use client contract 3. To upgrade a contract 2 build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
+
+Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
+
+### Action feedback
+
+Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the bundled SDK to receive server-driven notifications.
+
+React and Vue render the same payload, including through a custom notification provider. A failure to reach the server uses a catalog supplied as an Inertia once prop. The panel loads a fresh catalog when the locale revision changes and uses it across visits. A confirmed deletion followed by a failed reload keeps its confirmed status and prompts the user to refresh. Diagnostics retain their separate permission checks.
+
+Flint compares decoded model fields and normalized appearance settings after applying authorization and revision checks. A valid request with the current values succeeds quietly and keeps the existing revision.
+
+Successful changes to the personal color mode or interface language are reflected directly in the panel. The panel shows a notification if saving or applying the preference fails.
+
+Both SDKs export `confirmAction({ title, confirmLabel, danger })` and `notify({ type, title?, message })` for custom components. Await confirmation before performing a destructive action. Notification types are `success`, `info`, `warning`, and `error`.
+
+The built-in confirmation and notification providers are enabled by default. Custom apps can replace either one with `mountFlint({ feedback: { confirm, notify } })`. A custom confirmation provider receives an `AbortSignal` so it can close its dialog on navigation. Set either provider to `false` to disable it. Disabled confirmation declines the action, and validation remains visible in the form when cards are disabled.
+
+### Server error diagnostics
+
+Server failures include a request ID that matches the server log. To enable technical details, set `Config.DiagnoseError` to a function that checks a dedicated permission on the current `*web.Request` and returns a `flint.Diagnostic{Code, Reason}` from a display-safe mapping of `flint.Failure.Err`. An empty diagnostic or a policy error keeps details from the response. Configuration is optional and works in production with application debug disabled. Error pages use session flash to keep details out of browser history. Without session middleware, pages show the request ID and JSON responses still use the policy. Keep SQL, credentials, submitted values, error chains, and stack traces out of the diagnostic description.
+
+Custom sidebar components receive `sidebarCollapsed` in their slot props. Use it to present icon navigation on desktop and retain accessible labels for each destination.
+
+See the [architecture](docs/architecture.md) for module ownership, the identity boundary and the implementation roadmap.
+
+## Build and check Flint
+
+```sh
+cd ui
+npm ci
+npm run check
+npm run build
+npm run pack-sdk
+cd ..
+golangci-lint fmt --diff
+golangci-lint run ./...
+go test ./...
+```
+
+Rebuild the embedded client assets and SDK archives after changing the client code. See the example for database and browser test settings.

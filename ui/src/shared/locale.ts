@@ -1,0 +1,376 @@
+import type { Router } from '@inertiajs/core'
+
+import type { FailureDetails, Localized, ShellProps } from './contracts.ts'
+import { notifyServer, readNotification } from './feedback.ts'
+import { rejectionNotice, requestJSON } from './request.ts'
+
+export type Language = 'en' | 'ru'
+export type Parameters = Record<string, string | number>
+
+const russian: Record<string, string> = {
+  'Access': 'Доступ',
+  'Access changed. Reload the latest state before editing.': 'Права доступа изменились. Загрузите актуальное состояние перед правкой.',
+  'Access saved.': 'Изменения доступа сохранены.',
+  'Access saved. Reload to see the latest state.': 'Изменения доступа сохранены. Обновите список, чтобы увидеть результат.',
+  'Add member': 'Добавить участника',
+  'Assign role': 'Назначить роль',
+  'Assigned roles': 'Назначения ролей',
+  'At least one global access manager must remain.': 'Должен остаться хотя бы один участник с глобальным правом управления доступом.',
+  'Could not confirm the save. Reload access before retrying.': 'Не удалось подтвердить сохранение. Обновите список перед повторной попыткой.',
+  'Could not refresh the access list.': 'Не удалось обновить список доступа.',
+  'Create role': 'Создать роль',
+  'Edit role': 'Изменить роль',
+  'Entire panel': 'Вся панель',
+  'Member': 'Участник',
+  'Member namespace': 'Источник участника',
+  'Member subject': 'ID участника',
+  'Members': 'Участники',
+  'No members.': 'Участников нет.',
+  'No permissions.': 'Разрешений нет.',
+  'No role assignments.': 'Назначений ролей нет.',
+  'No roles.': 'Ролей нет.',
+  'Permissions': 'Разрешения',
+  'Preserved permissions': 'Сохраняемые разрешения',
+  'Saving removes these retired permissions': 'При сохранении эти устаревшие разрешения будут удалены',
+  'Remove membership': 'Отозвать членство',
+  'Remove membership for {name}?': 'Отозвать членство «{name}»?',
+  'Revoke role': 'Отозвать роль',
+  'Revoke {role} from {name} in {scope}?': 'Отозвать роль «{role}» у «{name}» в области «{scope}»?',
+  'Role ID': 'ID роли',
+  'Role name': 'Название роли',
+  'Roles': 'Роли',
+  'Scope': 'Область',
+  'Scope ID': 'ID области',
+  'Scope kind': 'Тип области',
+  'Leave both scope fields empty for the entire panel.': 'Для доступа ко всей панели оставьте оба поля области пустыми.',
+  'The access provider is read-only.': 'Источник прав доступен только для чтения.',
+  'Access denied.': 'Доступ запрещён.',
+  'Actions': 'Действия',
+  'Active filters: {count}': 'Применено фильтров: {count}',
+  'Accent color': 'Цвет акцента',
+  'Administration': 'Администрирование',
+  'Any': 'Любое',
+  'Appearance': 'Оформление',
+  'Appearance settings': 'Настройки оформления',
+  'Apply': 'Применить',
+  'Apply draft to current revision': 'Применить черновик к текущей версии',
+  'Apply my changes': 'Применить мои изменения',
+  'Back to application': 'Вернуться в приложение',
+  'Background color': 'Цвет фона',
+  'Background end color': 'Конечный цвет фона',
+  'Background start color': 'Начальный цвет фона',
+  'Back to profile': 'К профилю',
+  'Breadcrumbs': 'Хлебные крошки',
+  'Cancel': 'Отмена',
+  'Close notification': 'Закрыть уведомление',
+  'Categories': 'Категории',
+  'Create': 'Создать',
+  'Discard changes': 'Отбросить изменения',
+  'Discard unsaved changes?': 'Отбросить несохранённые изменения?',
+  'Error': 'Ошибка',
+  'Error code': 'Код ошибки',
+  'Information': 'Информация',
+  'Leave page': 'Покинуть страницу',
+  'Notifications': 'Уведомления',
+  'Operation': 'Операция',
+  'Reload current settings': 'Загрузить текущие настройки',
+  'Request ID': 'Идентификатор запроса',
+  'Success': 'Успешно',
+  'Technical details': 'Технические детали',
+  'Warning': 'Внимание',
+  'Check the submitted fields.': 'Проверьте введённые данные.',
+  'Check the highlighted field.': 'Проверьте выделенное поле.',
+  'Check the highlighted fields ({count}).': 'Проверьте выделенные поля ({count}).',
+  'Delete “{name}”?': 'Удалить «{name}»?',
+  'Previous value': 'Предыдущее значение',
+  'Record deleted. Could not refresh the list.': 'Запись удалена. Не удалось обновить список.',
+  'Check colors in {mode} mode.': 'Проверьте цвета в режиме «{mode}».',
+  'Choose a supported button fill.': 'Выберите поддерживаемую заливку кнопок.',
+  'Choose a supported background fill.': 'Выберите поддерживаемую заливку фона.',
+  'Choose a supported palette.': 'Выберите поддерживаемую палитру.',
+  'Choose system, light, or dark.': 'Выберите системный, светлый или тёмный режим.',
+  'Clear filters': 'Сбросить фильтры',
+  'Clear value': 'Очистить значение',
+  'Colors for mode': 'Цвета для режима',
+  'Close navigation': 'Закрыть меню',
+  'Close': 'Закрыть',
+  'Close search': 'Закрыть поиск',
+  'Color mode': 'Цветовой режим',
+  'Compare your changes with the current record.': 'Сравните ваши изменения с текущей записью.',
+  'Could not confirm the save. Check the current project appearance before retrying.': 'Сохранение не подтверждено. Проверьте оформление проекта перед повторной попыткой.',
+  'Could not save project appearance.': 'Не удалось сохранить оформление проекта.',
+  'Could not save the language.': 'Не удалось сохранить язык.',
+  'Could not save your color mode.': 'Не удалось сохранить цветовой режим.',
+  'Could not refresh the list.': 'Не удалось обновить список.',
+  'Current palette is {palette}.': 'Текущая палитра — {palette}.',
+  'Current value': 'Текущее значение',
+  'Dashboard': 'Главная',
+  'Dark': 'Тёмный',
+  'Delete': 'Удалить',
+  'Delete current record': 'Удалить текущую запись',
+  'Delete this record?': 'Удалить эту запись?',
+  'Edit': 'Изменить',
+  'Edit record': 'Редактирование записи',
+  'Email': 'Электронная почта',
+  'Enabled': 'Включено',
+  'End color': 'Конечный цвет',
+  'Enter a color in #RRGGBB format.': 'Введите цвет в формате #RRGGBB.',
+  'Example link': 'Пример ссылки',
+  'Field': 'Поле',
+  'Fix the highlighted colors before applying.': 'Перед применением исправьте выделенные цвета.',
+  'Filter': 'Применить фильтры',
+  'Filters': 'Фильтры',
+  'From palette': 'Из палитры',
+  'Gradient': 'Градиент',
+  'Invalid filters. Check the URL or reset the filters.': 'Некорректные фильтры. Проверьте адрес или сбросьте фильтры.',
+  'Interface': 'Интерфейс',
+  'Interface language': 'Язык интерфейса',
+  'Language': 'Язык',
+  'Leave without applying appearance changes?': 'Выйти без применения изменений оформления?',
+  'Light': 'Светлый',
+  'Link color': 'Цвет ссылок',
+  'Mode colors': 'Цвета светлой и тёмной темы',
+  'Name': 'Имя',
+  'Navigation': 'Навигация',
+  'New record': 'Новая запись',
+  'Next': 'Далее',
+  'No': 'Нет',
+  'No matching pages.': 'Подходящих страниц нет.',
+  'No records found.': 'Записи не найдены.',
+  'No resources are available.': 'Нет доступных ресурсов.',
+  'Office': 'Офис',
+  'Office supplies': 'Канцелярские товары',
+  'Pick end color': 'Выбрать конечный цвет',
+  'Pick start color': 'Выбрать начальный цвет',
+  'Open navigation': 'Открыть меню',
+  'Pagination': 'Страницы',
+  'Page background': 'Фон страницы',
+  'Personal color mode': 'Личный цветовой режим',
+  'Personal settings': 'Личные настройки',
+  'Preview': 'Предпросмотр',
+  'Preview category filters': 'Пример фильтров категорий',
+  'Pick accent color': 'Выбрать цвет акцента',
+  'Pick background color': 'Выбрать цвет фона',
+  'Pick background end color': 'Выбрать конечный цвет фона',
+  'Pick background start color': 'Выбрать начальный цвет фона',
+  'Pick link color': 'Выбрать цвет ссылок',
+  'Preview color mode': 'Тема предпросмотра',
+  'Previous': 'Назад',
+  'Primary button fill': 'Заливка основных кнопок',
+  'Profile': 'Профиль',
+  'Project appearance': 'Оформление проекта',
+  'Project appearance changed': 'Оформление проекта изменилось',
+  'Project appearance saved.': 'Оформление проекта сохранено.',
+  'Project palette': 'Палитра проекта',
+  'Project settings': 'Настройки проекта',
+  'Record changed': 'Запись изменилась',
+  'Refresh': 'Обновить',
+  'Resources': 'Ресурсы',
+  'Reset appearance': 'Сбросить оформление',
+  'Reset colors for this mode': 'Сбросить цвета этого режима',
+  'Return to dashboard': 'Вернуться на главную',
+  'Review the current record before deleting it.': 'Просмотрите текущую запись перед удалением.',
+  'Role': 'Роль',
+  'Save': 'Сохранить',
+  'Search administration': 'Поиск по админке',
+  'Search by name': 'Поиск по названию',
+  'Search pages': 'Поиск страниц',
+  'Settings': 'Настройки',
+  'Sign out': 'Выйти',
+  'Solid color': 'Сплошной цвет',
+  'Start color': 'Начальный цвет',
+  'System': 'Системный',
+  'The operation could not be completed.': 'Не удалось выполнить действие.',
+  'The project appearance was updated. Your draft is still in the preview.': 'Оформление проекта обновилось. Ваш черновик всё ещё в предпросмотре.',
+  'The requested page could not be shown.': 'Не удалось показать запрошенную страницу.',
+  'The result could not be confirmed. Check the record before retrying.': 'Результат не подтверждён. Проверьте запись перед повторной попыткой.',
+  'The record changed. Review it before deleting.': 'Запись изменилась. Проверьте её перед удалением.',
+  'The record is no longer available.': 'Запись больше недоступна.',
+  'Use current settings': 'Использовать текущие настройки',
+  'Use palette color': 'Цвет из палитры',
+  'Use palette fill': 'Использовать заливку палитры',
+  'View': 'Просмотреть',
+  'View record': 'Просмотр записи',
+  'Yes': 'Да',
+  'Your change': 'Ваше изменение',
+  'Your session expired. Sign in again before retrying.': 'Сессия истекла. Войдите снова перед повторной попыткой.',
+  '{mode}. Switch to {next} mode': '{mode}. Переключить на режим «{next}»',
+  'development build': 'версия разработки',
+}
+
+const errors: Record<string, [string, string]> = {
+  invalid_filters: ['Invalid filters. Check the URL or reset the filters.', russian['Invalid filters. Check the URL or reset the filters.']!],
+  invalid_request: ['Invalid panel request.', 'Некорректный запрос к панели.'],
+  request_too_large: ['The panel request is too large.', 'Запрос к панели слишком большой.'],
+  delete_values: ['A delete request cannot contain field values.', 'Запрос на удаление не может содержать значения полей.'],
+  check_fields: ['Check the submitted fields.', russian['Check the submitted fields.']!],
+  record_changed: ['This record changed since you opened it.', 'Эта запись изменилась после открытия.'],
+  field_required: ['This field is required.', 'Это поле обязательно.'],
+  field_value_required: ['Enter a value for this field.', 'Введите значение.'],
+  invalid_text: ['Enter a valid text value.', 'Введите корректный текст.'],
+  invalid_textarea: ['Enter a valid text value.', 'Введите корректный текст.'],
+  invalid_boolean: ['Choose a valid boolean value.', 'Выберите «Да» или «Нет».'],
+  invalid_integer: ['Enter a valid integer.', 'Введите целое число.'],
+  field_readonly: ['This field cannot be changed.', 'Это поле нельзя изменить.'],
+  unknown_field: ['This field is unknown.', 'Неизвестное поле.'],
+  invalid_revision: ['The revision is invalid.', 'Некорректная версия.'],
+  invalid_palette: ['Choose a supported palette.', russian['Choose a supported palette.']!],
+  invalid_fill: ['Choose a supported button fill.', russian['Choose a supported button fill.']!],
+  invalid_background_fill: ['Choose a supported background fill.', russian['Choose a supported background fill.']!],
+  invalid_color: ['Enter a color in #RRGGBB format.', russian['Enter a color in #RRGGBB format.']!],
+  invalid_mode: ['Choose system, light, or dark.', russian['Choose system, light, or dark.']!],
+  appearance_changed: ['The project appearance changed since you opened it.', 'Оформление проекта изменилось после открытия.'],
+  appearance_forbidden: ['You cannot change the project appearance.', 'У вас нет права менять оформление проекта.'],
+  appearance_signin: ['Sign in to save your appearance.', 'Войдите, чтобы сохранить оформление.'],
+  session_expired: ['Your session expired. Sign in again before retrying.', russian['Your session expired. Sign in again before retrying.']!],
+  operation_failed: ['The operation could not be completed.', russian['The operation could not be completed.']!],
+  unconfirmed_mutation: ['The result could not be confirmed. Check the record before retrying.',
+    russian['The result could not be confirmed. Check the record before retrying.']!],
+  unauthenticated: ['Sign in to continue.', 'Войдите, чтобы продолжить.'],
+}
+
+function interpolate(message: string, parameters?: Parameters) {
+  return parameters ? message.replace(/\{(\w+)\}/g, (_, name) => String(parameters[name] ?? `{${name}}`)) : message
+}
+
+export function translate(language: Language, message: string, parameters?: Parameters) {
+  return interpolate(language === 'ru' && Object.hasOwn(russian, message) ? russian[message]! : message, parameters)
+}
+
+export function localized(language: Language, fallback: string, choices?: Localized) {
+  return choices?.[language] || fallback
+}
+
+export function localizedError(language: Language, fallback = '', code?: string, parameters?: Parameters) {
+  const message = code && Object.hasOwn(errors, code) ? errors[code] : undefined
+  if (!message) return fallback
+  return interpolate(language === 'ru' ? message[1] : fallback || message[0], parameters)
+}
+
+export function recordCount(language: Language, count: number) {
+  if (language === 'en') return `${count} ${count === 1 ? 'record' : 'records'}`
+  const form = new Intl.PluralRules('ru').select(count)
+  return `${count} ${form === 'one' ? 'запись' : form === 'few' ? 'записи' : 'записей'}`
+}
+
+interface LocaleState {
+  language: Language
+  revision: string
+  saving: boolean
+  error: string
+}
+
+let state: LocaleState = { language: 'en', revision: '0', saving: false, error: '' }
+let feedbackMessages: ShellProps['feedbackMessages']
+let localeRouter: Pick<Router, 'reload'> | undefined
+const subscribers = new Set<() => void>()
+
+function publish(patch: Partial<LocaleState>) {
+  state = { ...state, ...patch }
+  document.documentElement.lang = state.language
+  for (const subscriber of subscribers) subscriber()
+}
+
+function localePreference(language: unknown, revision: unknown): Pick<LocaleState, 'language' | 'revision'> | undefined {
+  if (language !== 'en' && language !== 'ru') return
+  if (typeof revision !== 'string' || !/^\d+$/.test(revision)) return
+  return { language, revision }
+}
+
+function hasCatalog(messages: unknown): messages is NonNullable<ShellProps['feedbackMessages']> {
+  return Boolean(messages && typeof messages === 'object' && !Array.isArray(messages))
+}
+
+function receive(locale: unknown, localeRevision: unknown, messages: ShellProps['feedbackMessages']) {
+  const preference = localePreference(locale, localeRevision)
+  if (!preference) return
+  const { language, revision } = preference
+  if (BigInt(revision) < BigInt(state.revision)) return
+  // A partial response can still contain the previous catalog after Inertia merges its props.
+  if (language !== state.language && (!hasCatalog(messages) || messages === feedbackMessages)) return
+  if (hasCatalog(messages)) feedbackMessages = messages
+  if (language !== state.language || revision !== state.revision) publish({ language, revision, error: '' })
+}
+
+function reloadCatalog(isActive: () => boolean) {
+  return new Promise<void>(resolve => {
+    let started = false
+    let fresh: ShellProps | undefined
+    localeRouter?.reload({
+      only: ['locale', 'localeRevision', 'feedbackMessages'],
+      preserveErrors: true,
+      showProgress: true,
+      onStart: () => { started = true },
+      onBeforeUpdate: page => {
+        const props = page.props as ShellProps
+        const key = `flint.feedbackMessages.${props.locale}.${props.localeRevision}`
+        if (isActive() && page.onceProps?.[key]?.prop === 'feedbackMessages' && hasCatalog(props.feedbackMessages)) {
+          fresh = props
+        }
+      },
+      onHttpException: () => false,
+      onNetworkError: () => false,
+      onFinish: visit => {
+        // onSuccess is skipped if the preserved editor errors are still present.
+        if (fresh && isActive() && !visit.cancelled && !visit.interrupted) {
+          receive(fresh.locale, fresh.localeRevision, fresh.feedbackMessages)
+        }
+        resolve()
+      },
+    })
+    // A host before hook can prevent the reload without calling onFinish.
+    if (!started) resolve()
+  })
+}
+
+export function feedbackMessage(key: string) {
+  return readNotification(feedbackMessages?.[key])
+}
+
+export const currentLocale = {
+  initialize(router: Pick<Router, 'reload'>, props: ShellProps) {
+    localeRouter = router
+    receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages)
+  },
+  getState: () => state,
+  subscribe(subscriber: () => void) {
+    subscribers.add(subscriber)
+    return () => { subscribers.delete(subscriber) }
+  },
+  receive(props: ShellProps) {
+    receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages)
+  },
+  async save(url: string, locale: Language) {
+    if (state.saving || state.language === locale) return
+    const source = typeof window === 'undefined' ? undefined : window.location.href
+    const isActive = () => source === undefined || window.location.href === source
+    publish({ saving: true, error: '' })
+    const reportFailure = (value?: unknown, details?: FailureDetails) => {
+      const notice = readNotification(value) ?? feedbackMessage('Could not confirm the language change.')
+      publish({ error: notice?.message ?? 'Could not save the language.' })
+      notifyServer(notice, details)
+    }
+    try {
+      const { response, data } = await requestJSON<Pick<ShellProps, 'locale' | 'localeRevision'> & { syncWarning?: unknown }>(
+        url, 'POST', { locale }, { 'X-Flint-Feedback-Catalog': 'inertia' },
+      )
+      const saved = localePreference(data.locale, data.localeRevision)
+      if (!response.ok || !saved) {
+        reportFailure(response.ok || response.status >= 500 ? undefined : readNotification(data.notification) ?? rejectionNotice(response.status), data)
+        return
+      }
+      if (BigInt(state.revision) < BigInt(saved.revision) && isActive()) {
+        await reloadCatalog(isActive).catch(() => {})
+      }
+      const synchronized = state.revision === saved.revision && state.language === saved.language && hasCatalog(feedbackMessages)
+      if (synchronized || BigInt(state.revision) > BigInt(saved.revision)) return
+      const warning = readNotification(data.syncWarning)
+      publish({ error: warning?.message ?? 'Could not update the panel language.' })
+      notifyServer(warning)
+    } catch {
+      reportFailure()
+    } finally {
+      publish({ saving: false })
+    }
+  },
+}

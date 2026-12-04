@@ -1,0 +1,129 @@
+.flint-confirm {
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: .9rem;
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 28%);
+  color: var(--flint-ink);
+  inline-size: min(29rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 2rem);
+  overflow-wrap: anywhere;
+  padding: 1.45rem;
+}
+.flint-confirm::backdrop { background: rgb(4 14 28 / 65%); }
+.flint-confirm h2 { font-size: 1.2rem; line-height: 1.35; margin: .65rem 0 0; }
+.flint-confirm p { color: var(--flint-muted); margin: .35rem 0 0; }
+.flint-confirm-icon {
+  align-items: center;
+  background: var(--flint-surface-muted);
+  border-radius: .65rem;
+  color: var(--flint-accent);
+  display: inline-flex;
+  block-size: 2.45rem;
+  inline-size: 2.45rem;
+  justify-content: center;
+}
+.flint-confirm-icon[data-danger="true"] { background: var(--flint-danger-surface); color: var(--flint-danger); }
+.flint-confirm-icon svg, .flint-notification-icon svg { inline-size: 1.2rem; block-size: 1.2rem; }
+.flint-confirm > .flint-feedback-close { position: absolute; inset: .45rem .45rem auto auto; }
+.flint-confirm-controls { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: end; margin-block-start: 1.3rem; }
+.flint-confirm-danger { background: light-dark(#a52d3b, #f4979b); color: light-dark(#fff, #241318); }
+
+.flint-notifications {
+  display: grid;
+  gap: .6rem;
+  position: fixed;
+  inset: calc(var(--flint-header-height, 3.875rem) + max(.6rem, env(safe-area-inset-top))) max(.9rem, env(safe-area-inset-right)) auto auto;
+  inline-size: min(25rem, calc(100% - 1.8rem));
+  max-block-size: calc(100dvh - var(--flint-header-height, 3.875rem) - 1.8rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .2rem;
+  pointer-events: none;
+  scrollbar-width: thin;
+  z-index: 2;
+}
+.flint-notifications:empty { display: none; }
+.flint-notification {
+  --flint-notification-accent: light-dark(#19734d, #85dfae);
+  align-items: start;
+  background: color-mix(in srgb, var(--flint-notification-accent) 9%, var(--flint-surface));
+  border: 1px solid var(--flint-border);
+  border-inline-start: .25rem solid var(--flint-notification-accent);
+  border-radius: .75rem;
+  box-shadow: 0 .35rem .85rem rgb(0 0 0 / 16%);
+  color: var(--flint-ink);
+  display: grid;
+  gap: .2rem .6rem;
+  grid-template-columns: 1.15rem minmax(0, 1fr) 1.75rem;
+  overflow-wrap: anywhere;
+  padding: .75rem;
+  pointer-events: auto;
+}
+.flint-notification[data-type="info"] { --flint-notification-accent: light-dark(#0e6295, #78d7ff); }
+.flint-notification[data-type="warning"] { --flint-notification-accent: var(--flint-warning); }
+.flint-notification[data-type="error"] { --flint-notification-accent: var(--flint-danger); }
+.flint-notification-icon { color: var(--flint-notification-accent); padding-block-start: .125rem; }
+.flint-notification-title { line-height: 1.5; }
+.flint-feedback-close { color: var(--flint-muted); }
+.flint-feedback-close svg { inline-size: .975rem; block-size: .975rem; }
+.flint-notification .flint-feedback-close {
+  grid-column: 3;
+  grid-row: 1;
+  margin-block: -.3rem;
+  min-block-size: 1.75rem;
+  min-inline-size: 1.75rem;
+  padding: .25rem;
+}
+.flint-notification-content { grid-column: 2 / -1; color: var(--flint-muted); font-size: .9rem; }
+.flint-notification-content p { margin: 0; }
+.flint-notification-content .flint-notification-id { margin-block-start: .35rem; font-size: .8rem; }
+.flint-notification-time {
+  background: color-mix(in srgb, var(--flint-notification-accent) 17%, var(--flint-surface));
+  border-radius: 1rem;
+  block-size: .22rem;
+  grid-column: 1 / -1;
+  margin-block-start: .55rem;
+  overflow: hidden;
+}
+.flint-notification-time::before {
+  animation: flint-notification-countdown var(--flint-notification-duration) linear both;
+  background: var(--flint-notification-accent);
+  block-size: 100%;
+  border-radius: inherit;
+  content: '';
+  display: block;
+  transform-origin: left;
+}
+.flint-notification[data-paused="true"] .flint-notification-time::before { animation-play-state: paused; }
+@keyframes flint-notification-countdown { to { transform: scaleX(0); } }
+
+.flint-technical-details { margin-block-start: .55rem; }
+.flint-technical-details summary { color: var(--flint-link); cursor: pointer; font-weight: 650; width: fit-content; }
+.flint-technical-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .6rem; margin: .55rem 0; }
+.flint-technical-details dd { margin: 0; overflow-wrap: anywhere; }
+.flint-technical-details p { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.flint-request-progress {
+  background: color-mix(in srgb, var(--flint-accent) 22%, transparent);
+  block-size: .18rem;
+  inset: 0 0 auto;
+  overflow: hidden;
+  pointer-events: none;
+  position: fixed;
+  z-index: 4;
+}
+.flint-request-progress::before {
+  animation: flint-request-loading 1.4s ease-in-out infinite;
+  background: var(--flint-accent);
+  block-size: 100%;
+  border-radius: 1rem;
+  content: '';
+  display: block;
+  inline-size: 42%;
+}
+@keyframes flint-request-loading { from { transform: translateX(-100%); } to { transform: translateX(245%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .flint-request-progress::before, .flint-notification-time::before { animation: none; }
+  .flint-notification-time::before { transform: scaleX(.7); }
+}

@@ -1,0 +1,67 @@
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const config = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+const output = join(root, 'sdk')
+const temp = await mkdtemp(join(tmpdir(), 'flint-sdk-'))
+
+try {
+  await mkdir(output, { recursive: true })
+  for (const client of ['react', 'vue']) {
+    const stage = join(temp, client)
+    await cp(join(root, 'src', client), join(stage, client), {
+      recursive: true,
+      filter: source => !source.endsWith('/entry.ts'),
+    })
+    await cp(join(root, 'src', 'shared'), join(stage, 'shared'), { recursive: true })
+    await copyFile(join(root, 'tools', 'build.mjs'), join(stage, 'build.mjs'))
+    await copyFile(join(root, 'tools', 'build.d.mts'), join(stage, 'build.d.mts'))
+
+    const framework = client === 'react' ? ['react', 'react-dom'] : ['vue']
+    const inertia = client === 'react' ? '@inertiajs/react' : '@inertiajs/vue3'
+    const plugin = '@vitejs/plugin-' + client
+    const peers = Object.fromEntries([...framework, inertia].map(name => [name, config.dependencies[name]]))
+    const entry = `./${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
+    const fieldProps = client === 'react' ? 'ReactFieldProps' : 'VueFieldProps'
+    const types = "export type { Field, FieldValue, SettingsSection, SettingItem, SettingComponentProps, ShellProps, SlotProps, " + fieldProps + " } from './shared/contracts.ts'\n"
+    await writeFile(join(stage, 'index.d.ts'), types +
+      `export { Shell, beginProgress, confirmAction, mountFlint, notify } from '${entry}'\n` +
+      `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
+
+    const packageJSON = {
+      name: '@assurrussa/flint-' + client,
+      version: '0.2.0',
+      type: 'module',
+      types: './index.d.ts',
+      exports: {
+        '.': { types: './index.d.ts', import: entry },
+        './build': { types: './build.d.mts', import: './build.mjs' },
+      },
+      peerDependencies: { ...peers, [plugin]: config.devDependencies[plugin], vite: config.devDependencies.vite },
+    }
+
+    await writeFile(join(stage, 'package.json'), JSON.stringify(packageJSON, null, 2) + '\n')
+    const result = execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--cache', join(temp, 'npm-cache')], {
+      cwd: stage,
+      encoding: 'utf8',
+    })
+    const [{ filename }] = JSON.parse(result)
+    const archive = join(stage, filename)
+    await copyFile(archive, join(output, `flint-${client}.tgz`))
+
+    const lockPath = join(root, 'scaffold', client, 'package-lock.json')
+    const lock = JSON.parse(await readFile(lockPath, 'utf8'))
+    const dependency = lock.packages['node_modules/' + packageJSON.name]
+    const integrity = createHash('sha512').update(await readFile(archive)).digest('base64')
+    dependency.version = packageJSON.version
+    dependency.integrity = 'sha512-' + integrity
+    await writeFile(lockPath, JSON.stringify(lock, null, 2) + '\n')
+  }
+} finally {
+  await rm(temp, { recursive: true, force: true })
+}

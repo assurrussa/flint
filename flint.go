@@ -1,0 +1,326 @@
+// Package flint registers an administrative panel in a Laravel Go application.
+package flint
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/modules/projectappearance"
+	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbaccache"
+	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/assurrussa/flint/resource"
+)
+
+const panelPath = panelweb.PanelPath
+
+// Resource describes a resource backed by a Laravel model.
+type Resource[T any] = resource.Definition[T]
+
+// Field declares a model field exposed to the panel.
+type Field = resource.Field
+
+// Concurrency configures the revision policy of a resource.
+type Concurrency = resource.Concurrency
+
+// ModelOptions configures model access and typed operation overrides.
+type ModelOptions[T any] = laravelmodel.Options[T]
+
+// Client selects the embedded browser client.
+type Client string
+
+const (
+	// React is the default client.
+	React Client = "react"
+	// Vue is the Vue client.
+	Vue Client = "vue"
+)
+
+// Config describes the panel installed by the host application.
+type Config struct {
+	// Access enables role-based authorization and the local permission snapshot.
+	Access    *AccessConfig
+	Client    Client
+	ClientFS  fs.FS
+	LoginURL  string
+	HomeURL   string
+	Authorize func(*web.Request) error
+	Resources []Registration
+	// AuthorizePrincipal checks panel access in every transport. Configure either
+	// this policy or Authorize. Direct operations require AuthorizePrincipal.
+	AuthorizePrincipal func(context.Context, Principal) error
+	// IndependentAuth enables Flint accounts and a separate browser session at /admin.
+	// Authorize can add an application policy for those accounts.
+	IndependentAuth bool
+	// ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication.
+	ResolvePrincipal func(*web.Request) (Principal, bool, error)
+	// TablePrefix overrides FLINT_TABLE_PREFIX for Flint-owned tables. Set it before migrating the database.
+	TablePrefix string
+	// AuthorizeAppearance grants permission to change the project palette and button fill.
+	// A nil callback denies project changes. Use resource.ErrForbidden for a denial.
+	AuthorizeAppearance func(*web.Request) error
+	// AuthorizeAppearancePrincipal grants edit access in every transport when
+	// New installs the project appearance module. NewWithModules lets the host
+	// set this policy through ProjectAppearanceWithPolicy.
+	AuthorizeAppearancePrincipal func(context.Context, Principal) error
+	// DiagnoseError grants request-scoped access to a curated internal failure
+	// description. A nil callback, an error, or an empty diagnostic withholds it.
+	// The host must check the current administrator's permission and return only
+	// content safe to include in a browser response.
+	DiagnoseError func(r *web.Request, failure Failure) (Diagnostic, error)
+}
+
+// Registration binds a typed declaration to the panel at startup.
+type Registration = panelweb.Registration
+
+// Model registers a model-backed resource.
+func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
+	definition.Titles = maps.Clone(definition.Titles)
+	definition.Fields = slices.Clone(definition.Fields)
+	for i, field := range definition.Fields {
+		definition.Fields[i].Labels = maps.Clone(field.Labels)
+	}
+	options.Filters = slices.Clone(options.Filters)
+
+	return panelweb.NewRegistration(func() (laravelmodel.Compiled, error) {
+		return laravelmodel.Compile(definition, options)
+	})
+}
+
+// Panel is a Laravel package that mounts a Flint administrative panel.
+type Panel struct {
+	config     Config
+	modules    []Module
+	legacy     bool
+	operations atomic.Pointer[panelOperations]
+	accessMu   sync.Mutex
+}
+
+var _ laravel.Package = (*Panel)(nil)
+
+// New prepares a panel with the compatibility set of built-in modules.
+func New(cfg Config) *Panel {
+	panel := newPanel(cfg, []Module{
+		Dashboard(), CRUD(cfg.Resources...),
+		projectappearance.New(cfg.AuthorizeAppearance, cfg.AuthorizeAppearancePrincipal), PersonalTheme(), Sidebar(),
+	})
+	panel.legacy = true
+
+	return panel
+}
+
+// NewWithModules prepares a panel with the requested modules. IndependentAuth adds a profile if needed.
+func NewWithModules(cfg Config, modules ...Module) *Panel {
+	return newPanel(cfg, modules)
+}
+
+func newPanel(cfg Config, modules []Module) *Panel {
+	cfg.Resources = slices.Clone(cfg.Resources)
+	if cfg.Access != nil {
+		access := *cfg.Access
+		access.Permissions = slices.Clone(access.Permissions)
+		access.Delegated = maps.Clone(access.Delegated)
+		if access.Policies != nil {
+			policies := *access.Policies
+			policies.ByPermission = maps.Clone(policies.ByPermission)
+			access.Policies = &policies
+		}
+		cfg.Access = &access
+	}
+	if cfg.IndependentAuth && cfg.LoginURL == "" {
+		cfg.LoginURL = adminLoginURL
+	} else if cfg.LoginURL == "" {
+		cfg.LoginURL = "/login"
+	}
+
+	if cfg.HomeURL == "" {
+		cfg.HomeURL = "/"
+	}
+
+	if cfg.Client == "" {
+		cfg.Client = React
+	}
+
+	owned := make([]Module, 0, len(modules)+1)
+	hasProfile := false
+	for _, module := range modules {
+		owned = append(owned, panelweb.CloneModule(module))
+		hasProfile = hasProfile || module.ID == panelweb.ProfileID
+	}
+
+	if cfg.IndependentAuth && !hasProfile {
+		owned = append(owned, Profile(ProfileOptions{Identity: independentProfile, LogoutURL: adminLogoutURL}))
+	}
+
+	return &Panel{config: cfg, modules: owned}
+}
+
+// Register validates the configuration before installing the panel.
+func (p *Panel) Register(registrar *laravel.Registrar) error {
+	if err := p.validate(); err != nil {
+		return err
+	}
+
+	prefix := p.config.TablePrefix
+	if prefix == "" {
+		prefix = registrar.Env().String("FLINT_TABLE_PREFIX", panelstore.DefaultPrefix)
+	}
+	if err := panelstore.ValidatePrefix(prefix); err != nil {
+		return err
+	}
+
+	bundle, err := loadBundle(p.config.Client, p.config.ClientFS)
+	if err != nil {
+		return err
+	}
+
+	handler, err := p.compile(bundle)
+	if err != nil {
+		return err
+	}
+
+	if p.config.IndependentAuth {
+		sessionConfig := registrar.Config().Session
+		if sessionConfig.Cookie == adminauth.SessionCookie {
+			return errors.New("flint: the Laravel session cookie conflicts with the independent Flint cookie")
+		}
+		if sessionConfig.Driver == "database" &&
+			(strings.EqualFold(sessionConfig.Table, prefix+panelstore.AdminSessions) ||
+				strings.EqualFold(sessionConfig.Table, prefix+panelstore.AdminAccounts)) {
+			return errors.New("flint: the Laravel session table conflicts with the independent Flint session table")
+		}
+	}
+
+	registrar.Views("flint", panelViews)
+	registrar.Assets("flint", bundle.files)
+	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
+	registrar.Commands(&prepareCommand{client: p.config.Client})
+	if p.config.Access != nil && p.config.Access.Source == nil {
+		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
+		registrar.Commands(rbacsql.BootstrapCommand(prefix, func(ctx context.Context, generation uint64) error {
+			bus, err := p.accessBus(ctx, prefix)
+			if err != nil {
+				return err
+			}
+			return rbaccache.Publish(ctx, bus, generation)
+		}))
+	}
+	handler.config.TablePrefix = prefix
+	handler.operations.prefix = prefix
+	register := func(router *routing.Router, cfg *config.Config) {
+		handler.register(router, cfg)
+		// Laravel also calls Register when collecting migrations. Publish only
+		// after the real application mounts the routes with its configuration.
+		handler.operations.app = cfg
+		p.operations.Store(handler.operations)
+	}
+	if p.config.IndependentAuth {
+		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
+		registrar.Commands(adminauth.CreateCommand(prefix))
+		registrar.Bare(register)
+	} else {
+		registrar.Web(register)
+	}
+
+	return nil
+}
+
+func bindMigrationPrefix(migrations []db.Migration, prefix string) []db.Migration {
+	bound := slices.Clone(migrations)
+	for i, migration := range migrations {
+		if migration.Run != nil {
+			bound[i].Run = func(ctx context.Context) error {
+				return migration.Run(panelstore.WithPrefix(ctx, prefix))
+			}
+		}
+	}
+	return bound
+}
+
+func (p *Panel) validate() error {
+	if p.config.Authorize != nil && p.config.AuthorizePrincipal != nil {
+		return errors.New("flint: configure one panel authorization policy")
+	}
+	if p.hasCustomAdmission() && (p.config.Authorize != nil || p.config.AuthorizePrincipal != nil) {
+		return errors.New("flint: configure one panel admission policy")
+	}
+	if p.config.AuthorizeAppearance != nil && p.config.AuthorizeAppearancePrincipal != nil {
+		return errors.New("flint: configure one project appearance authorization policy")
+	}
+	if p.config.Access == nil && !p.config.IndependentAuth && p.config.Authorize == nil && p.config.AuthorizePrincipal == nil {
+		return errors.New("flint: panel authorization is required")
+	}
+
+	if !panelweb.LocalURL(p.config.HomeURL) || !panelweb.LocalURL(p.config.LoginURL) {
+		return errors.New("flint: home and login URLs must be local absolute paths")
+	}
+
+	if p.config.IndependentAuth {
+		if p.config.ResolvePrincipal != nil {
+			return errors.New("flint: independent authentication supplies its own principal resolver")
+		}
+		if p.config.LoginURL != adminLoginURL {
+			return errors.New("flint: independent authentication uses /admin/login")
+		}
+	}
+
+	if p.legacy && p.config.Access == nil && !p.config.IndependentAuth && len(p.config.Resources) == 0 {
+		return errors.New("flint: at least one resource is required")
+	}
+
+	if !p.legacy && len(p.config.Resources) != 0 {
+		return errors.New("flint: pass resource registrations to the CRUD module with NewWithModules")
+	}
+
+	return nil
+}
+
+func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
+	modules := make([]Module, 0, len(p.modules))
+	operations := &panelOperations{resources: make(map[string]laravelmodel.Compiled)}
+	for _, module := range p.modules {
+		resolved, resources, err := admincrud.CompileWithResources(module, bundle.checkComponents)
+		if err != nil {
+			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
+		}
+		modules = append(modules, resolved)
+		maps.Copy(operations.resources, resources)
+		if service, ok := panelweb.ProjectAppearanceService(resolved); ok {
+			operations.appearance = &service
+		}
+	}
+	registry, err := compileRegistry(modules, bundle)
+	if err != nil {
+		return nil, err
+	}
+
+	if p.config.IndependentAuth {
+		for _, route := range registry.routes {
+			if route.Path == panelweb.AdminLoginPath || route.Path == panelweb.AdminLogoutPath {
+				return nil, fmt.Errorf("flint: independent authentication reserves %s%s", panelPath, route.Path)
+			}
+		}
+	}
+
+	if err := p.compileAccess(operations, registry); err != nil {
+		return nil, err
+	}
+	return &panelHandler{panel: p, config: p.config, version: bundle.version, registry: registry, operations: operations}, nil
+}

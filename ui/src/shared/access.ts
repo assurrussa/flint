@@ -1,0 +1,179 @@
+import { confirmAction, type ConfirmationRequest } from './feedback.ts'
+import { requestJSON } from './request.ts'
+
+export const accessURL = '/admin/access'
+
+export interface AccessPrincipal { Namespace: string; Subject: string }
+export interface AccessScope { kind: string; id: string }
+export interface AccessRole { id: string; name: string; permissions: string[] | null }
+export interface AccessAssignment { principal: AccessPrincipal; roleId: string; scope: AccessScope }
+export interface AccessData {
+  snapshot: {
+    generation: string
+    members: AccessPrincipal[] | null
+    roles: AccessRole[] | null
+    assignments: AccessAssignment[] | null
+  }
+  permissions: string[] | null
+  registeredPermissions: string[] | null
+  writable: boolean
+}
+
+type AccessChange =
+  | { operation: 'add_member' | 'remove_member'; principal: AccessPrincipal }
+  | { operation: 'put_role' | 'delete_role'; role: AccessRole }
+  | { operation: 'assign_role' | 'revoke_role'; assignment: AccessAssignment }
+
+const field = (form: FormData, name: string) => String(form.get(name) ?? '')
+
+export function principalKey(principal: AccessPrincipal) {
+  return JSON.stringify([principal.Namespace, principal.Subject])
+}
+
+export function principalLabel(principal: AccessPrincipal) {
+  return principal.Namespace + '/' + principal.Subject
+}
+
+export function assignmentKey(assignment: AccessAssignment) {
+  return JSON.stringify([principalKey(assignment.principal), assignment.roleId, assignment.scope.kind, assignment.scope.id])
+}
+
+export function memberChange(form: FormData): AccessChange {
+  return { operation: 'add_member', principal: { Namespace: field(form, 'namespace'), Subject: field(form, 'subject') } }
+}
+
+export function rolePermissionState(saved: AccessRole | undefined, data: AccessData) {
+  const assignable = data.permissions ?? []
+  const registered = data.registeredPermissions ?? []
+  const preserved: string[] = []
+  const retired: string[] = []
+  for (const permission of saved?.permissions ?? []) {
+    if (assignable.includes(permission)) continue
+    if (registered.includes(permission)) preserved.push(permission)
+    else retired.push(permission)
+  }
+  return { preserved, retired }
+}
+
+export function roleChange(form: FormData): AccessChange {
+  return { operation: 'put_role', role: {
+    id: field(form, 'roleId'),
+    name: field(form, 'roleName'),
+    permissions: form.getAll('permission').map(String),
+  } }
+}
+
+export function assignmentChange(form: FormData, members: AccessPrincipal[]): AccessChange | undefined {
+  const member = members.find(principal => principalKey(principal) === field(form, 'principal'))
+  if (!member) return
+  return { operation: 'assign_role', assignment: {
+    principal: member,
+    roleId: field(form, 'role'),
+    scope: { kind: field(form, 'scopeKind'), id: field(form, 'scopeId') },
+  } }
+}
+
+type Message = { kind: 'success' | 'error'; text: string }
+type AccessState = {
+  data: AccessData
+  busy: boolean
+  stale: boolean
+  message?: Message
+  version: number
+}
+
+const conflictMessage = 'Access changed. Reload the latest state before editing.'
+const refreshMessage = 'Could not refresh the access list.'
+const confirmedMessage = 'Access saved. Reload to see the latest state.'
+const unconfirmedMessage = 'Could not confirm the save. Reload access before retrying.'
+
+function writeMessage(status: number, code?: string) {
+  switch (code) {
+    case 'access_conflict': return conflictMessage
+    case 'access_last_manager': return 'At least one global access manager must remain.'
+    case 'access_read_only': return 'The access provider is read-only.'
+    case 'access_invalid': return 'Check the submitted fields.'
+    default:
+      if (status === 401) return 'Sign in to continue.'
+      if (status === 403) return 'Access denied.'
+      if (status === 419) return 'Your session expired. Sign in again before retrying.'
+      return 'The operation could not be completed.'
+  }
+}
+
+export function createAccessEditor(initial: AccessData) {
+  let state: AccessState = { data: initial, busy: false, stale: false, version: 0 }
+  const listeners = new Set<() => void>()
+
+  function set(patch: Partial<AccessState>) {
+    state = { ...state, ...patch }
+    for (const listener of listeners) listener()
+  }
+
+  async function load() {
+    const { response, data } = await requestJSON<AccessData>(accessURL, 'GET', undefined)
+    if (!response.ok || !data.snapshot) return false
+    set({
+      data: {
+        snapshot: data.snapshot,
+        permissions: data.permissions ?? [],
+        registeredPermissions: data.registeredPermissions ?? [],
+        writable: data.writable === true,
+      },
+      stale: false,
+      version: state.version + 1,
+    })
+    return true
+  }
+
+  async function refresh() {
+    if (state.busy) return
+    set({ busy: true, message: undefined })
+    try {
+      if (!await load()) set({ message: { kind: 'error', text: refreshMessage } })
+    } catch {
+      set({ message: { kind: 'error', text: refreshMessage } })
+    } finally {
+      set({ busy: false })
+    }
+  }
+
+  async function submit(change: AccessChange | undefined) {
+    if (!change || !state.data.writable || state.busy || state.stale) return
+    set({ busy: true, message: undefined })
+    let committed = false
+    try {
+      const { response, data } = await requestJSON<{ code?: string }>(accessURL, 'POST', {
+        ...change, expectedGeneration: state.data.snapshot.generation,
+      })
+      if (response.status >= 500) throw new Error('Access write outcome unavailable')
+      if (!response.ok) {
+        set({ stale: data.code === 'access_conflict', message: { kind: 'error', text: writeMessage(response.status, data.code) } })
+        return
+      }
+      committed = true
+      const refreshed = await load()
+      set({ stale: !refreshed, message: { kind: 'success', text: refreshed ? 'Access saved.' : confirmedMessage } })
+    } catch {
+      set({ stale: true, message: { kind: committed ? 'success' : 'error', text: committed ? confirmedMessage : unconfirmedMessage } })
+    } finally {
+      set({ busy: false })
+    }
+  }
+
+  async function remove(change: AccessChange, confirmation: ConfirmationRequest) {
+    const revision = state.version
+    if (await confirmAction(confirmation) && revision === state.version) await submit(change)
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    refresh,
+    submit,
+    remove,
+  }
+}

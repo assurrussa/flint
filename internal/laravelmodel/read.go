@@ -1,0 +1,247 @@
+package laravelmodel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"strconv"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+const (
+	pageSize = 25
+	maxPage  = 100_000
+)
+
+func (s *store[T]) Authorize(ctx context.Context, operation resource.Operation) error {
+	return s.authorize(ctx, operation, nil)
+}
+
+func (s *store[T]) scoped(ctx context.Context) *model.Builder[T] {
+	return model.Query[T]().Scope(func(query *model.Builder[T]) *model.Builder[T] {
+		return s.options.Scope(ctx, query)
+	})
+}
+
+func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Page, error) {
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return resource.Page{}, err
+	}
+	canCreate, err := s.permission(ctx, resource.Create, nil)
+	if err != nil {
+		return resource.Page{}, err
+	}
+	page := max(query.Page, 1)
+	if query.Page < 0 || page > maxPage {
+		return resource.Page{}, resource.ErrInvalidQuery
+	}
+	builder, err := s.filter(ctx, query.Filters)
+	if err != nil {
+		return resource.Page{}, err
+	}
+	total, err := builder.Count(ctx)
+	if err != nil {
+		return resource.Page{}, err
+	}
+	rows, err := builder.OrderBy(s.key.field.Column).Offset((page - 1) * pageSize).Limit(pageSize).Get(ctx)
+	if err != nil {
+		return resource.Page{}, err
+	}
+
+	records, err := s.records(ctx, rows)
+	if err != nil {
+		return resource.Page{}, err
+	}
+
+	return resource.Page{Records: records, Page: page, PageSize: pageSize, Total: total, CanCreate: canCreate}, nil
+}
+
+func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, error) {
+	out := make([]resource.Record, 0, len(rows))
+	for _, row := range rows {
+		record, err := s.project(ctx, row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, record)
+	}
+
+	return out, nil
+}
+
+func (s *store[T]) filter(ctx context.Context, filters map[string]string) (*model.Builder[T], error) {
+	predicates, err := s.prepareFilters(filters)
+	if err != nil {
+		return nil, err
+	}
+	builder, err := s.visible(ctx, s.scoped(ctx))
+	if err != nil {
+		return nil, err
+	}
+	for _, predicate := range predicates {
+		builder = builder.WhereGroup(predicate)
+	}
+
+	return builder, nil
+}
+
+func (b binding) parseFilter(raw string) (any, error) {
+	switch b.field.Kind {
+	case resource.Boolean:
+		return strconv.ParseBool(raw)
+	case resource.Integer:
+		return strconv.ParseInt(raw, 10, b.scalarType().Bits())
+	default:
+		return raw, nil
+	}
+}
+
+func (b binding) scalarType() reflect.Type {
+	if b.typ.Kind() == reflect.Pointer {
+		return b.typ.Elem()
+	}
+
+	return b.typ
+}
+
+func (s *store[T]) Form(ctx context.Context, id string, operation resource.Operation) (resource.Record, error) {
+	switch operation {
+	case resource.Create:
+		if err := s.Authorize(ctx, operation); err != nil {
+			return resource.Record{}, err
+		}
+
+		return resource.Record{Values: map[string]any{}}, nil
+	case resource.Update:
+		row, err := s.find(ctx, id, false)
+		if err != nil {
+			return resource.Record{}, err
+		}
+
+		if err := s.authorize(ctx, operation, &row); err != nil {
+			return resource.Record{}, err
+		}
+
+		return s.project(ctx, row)
+	default:
+		return resource.Record{}, resource.ErrForbidden
+	}
+}
+
+func (s *store[T]) find(ctx context.Context, id string, lock bool) (T, error) {
+	return s.findRow(ctx, id, lock, true)
+}
+
+func (s *store[T]) findRow(ctx context.Context, id string, lock, requireVisible bool) (T, error) {
+	var empty T
+	if s.key.typ.Kind() == reflect.String && !textID.MatchString(id) {
+		return empty, resource.ErrNotFound
+	}
+	builder := s.scoped(ctx)
+	if requireVisible {
+		var err error
+		builder, err = s.visible(ctx, builder)
+		if err != nil {
+			return empty, err
+		}
+	}
+	if lock {
+		builder = builder.LockForUpdate()
+	}
+	row, err := builder.Find(ctx, id)
+	if db.IsNotFound(err) {
+		return empty, resource.ErrNotFound
+	}
+	if err == nil && requireVisible {
+		err = s.checkVisibility(ctx, &row)
+	}
+	return row, err
+}
+
+func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) {
+	modelValue := reflect.ValueOf(row)
+	id, err := s.id(modelValue)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	canUpdate, err := s.permission(ctx, resource.Update, &row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	canDelete, err := s.permission(ctx, resource.Delete, &row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+
+	record := resource.Record{
+		ID: id, Values: s.visibleValues(modelValue), CanUpdate: canUpdate, CanDelete: canDelete,
+	}
+	if s.descriptor.Versioned {
+		record.Revision = strconv.FormatInt(modelValue.FieldByIndex(s.revision.index).Int(), 10)
+	}
+
+	return record, nil
+}
+
+func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
+	values := make(map[string]any, len(s.fields))
+	for _, field := range s.fields {
+		if field.field.Read {
+			value, err := row.FieldByIndexErr(field.index)
+			if err == nil {
+				values[field.field.Key] = field.publicValue(value)
+			} else {
+				values[field.field.Key] = nil
+			}
+		}
+	}
+
+	return values
+}
+
+func (b binding) publicValue(value reflect.Value) any {
+	if b.field.Kind != resource.Integer {
+		return value.Interface()
+	}
+	if value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			return nil
+		}
+		value = value.Elem()
+	}
+
+	return strconv.FormatInt(value.Int(), 10)
+}
+
+func (s *store[T]) id(row reflect.Value) (string, error) {
+	value := row.FieldByIndex(s.key.index)
+	if s.key.typ.Kind() != reflect.String {
+		return strconv.FormatInt(value.Int(), 10), nil
+	}
+	if !textID.MatchString(value.String()) {
+		return "", fmt.Errorf("resource %s has a record ID that cannot be used in a route", s.descriptor.Key)
+	}
+
+	return value.String(), nil
+}
+
+func (s *store[T]) permission(ctx context.Context, operation resource.Operation, row *T) (bool, error) {
+	if operation == resource.Delete && !s.deleteEnabled() {
+		return false, nil
+	}
+	err := s.authorize(ctx, operation, row)
+	if errors.Is(err, resource.ErrForbidden) {
+		return false, nil
+	}
+
+	return err == nil, err
+}
+
+func (s *store[T]) deleteEnabled() bool {
+	return s.descriptor.Versioned || s.options.Delete != nil || s.lastWriteWins
+}

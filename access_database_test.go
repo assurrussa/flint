@@ -1,0 +1,46 @@
+package flint_test
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint"
+)
+
+func TestAccessManagementUsesInstallationDatabase(t *testing.T) {
+	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{}})
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
+	client.Command("migrate --force").AssertSuccessful()
+	client.Command("flint:access:bootstrap staff owner").AssertSuccessful()
+	other, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "other.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close() })
+	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
+	ctx := flint.WithPrincipal(other.Context(client.Context()), owner)
+	if _, err := panel.ReadAccess(ctx); !errors.Is(err, flint.ErrAccessUnavailable) {
+		t.Fatalf("management before binding its writer = %v", err)
+	}
+	if err := panel.StartAccess(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
+
+	state, err := panel.ReadAccess(ctx)
+	if err != nil || state.Generation != 1 {
+		t.Fatalf("access catalogue under another business database context = %#v, %v", state, err)
+	}
+	_, err = panel.ChangeAccess(ctx, flint.AccessChange{
+		ExpectedGeneration: state.Generation, Operation: flint.AccessRemoveMember, Principal: owner,
+	})
+	if !errors.Is(err, flint.ErrAccessLastManager) {
+		t.Fatalf("management should still use installation database: %v", err)
+	}
+}

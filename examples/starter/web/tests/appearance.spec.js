@@ -1,0 +1,514 @@
+import { expect, test } from '@playwright/test';
+import { field, hostHeading, signIn } from './support.js';
+
+const appearanceURL = '/admin/settings/appearance';
+const interfaceURL = '/admin/settings/interface';
+const dashboardURL = '/admin';
+
+function modeResponse(page) {
+  return page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `${appearanceURL}/mode`
+  );
+}
+
+async function expectSavedMode(page, response, mode) {
+  expect(response.status()).toBe(200);
+  const data = await response.json();
+  expect(data).toMatchObject({ mode, modeRevision: expect.stringMatching(/^\d+$/) });
+  expect(data).not.toHaveProperty('notification');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', mode);
+  await expect(page.locator('.flint-notification[data-type="success"]')).toHaveCount(0);
+  return data;
+}
+
+async function setHeaderMode(page, expected) {
+  const button = page.getByRole('button', { name: /Switch to .* mode/ });
+  const root = page.locator('html');
+  const next = { system: 'light', light: 'dark', dark: 'system' };
+  let mode = await root.getAttribute('data-theme-mode');
+  if (mode === expected) return;
+  for (let remaining = 2; remaining > 0; remaining--) {
+    const target = next[mode];
+    const response = modeResponse(page);
+    await button.click();
+    await expectSavedMode(page, await response, target);
+    if (target === expected) return;
+    mode = target;
+  }
+  expect(mode).toBe(expected);
+}
+
+function html(page) {
+  return page.locator('html');
+}
+
+function settingsNav(page) {
+  return page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Settings', exact: true });
+}
+
+async function openAppearance(page) {
+  await settingsNav(page).click();
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Project appearance', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
+}
+
+function palette(page, name) {
+  return page.getByRole('radio', { name, exact: true });
+}
+
+function preview(page, mode) {
+  return page.locator(`.flint-previews [data-flint-preview][data-theme-mode="${mode}"]`);
+}
+
+async function openInterface(page) {
+  await page.getByRole('link', { name: 'Interface', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
+}
+
+async function saveProject(page) {
+  const saved = page.waitForResponse(res =>
+    res.request().method() === 'PATCH' && new URL(res.url()).pathname === appearanceURL
+  );
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  return saved;
+}
+
+test('dashboard and settings honor system mode and isolate personal mode', async ({ page, browser, baseURL }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await signIn(page);
+  await page.goto(dashboardURL);
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await expect(html(page)).toHaveAttribute('data-theme-mode', 'system');
+  await expect(html(page)).toHaveCSS('color-scheme', 'light dark');
+  await openAppearance(page);
+  await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
+
+  await openInterface(page);
+  const lightSaved = modeResponse(page);
+  await field(page, 'Personal color mode').selectOption('light');
+  await expectSavedMode(page, await lightSaved, 'light');
+  await page.reload();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
+  await expect(html(page)).toHaveCSS('color-scheme', 'light');
+
+  const editorSession = await browser.newContext({ baseURL, colorScheme: 'light' });
+  try {
+    const editor = await editorSession.newPage();
+    await signIn(editor, 'editor@example.test');
+    await editor.goto(appearanceURL);
+    await expect(editor.getByRole('radio')).toHaveCount(0);
+    await expect(preview(editor, 'light')).toBeVisible();
+    await expect(preview(editor, 'dark')).toBeVisible();
+    await openInterface(editor);
+    await expect(field(editor, 'Personal color mode')).toHaveValue('system');
+    await expect(editor.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
+    await setHeaderMode(editor, 'dark');
+    await expect(editor.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+    await editor.reload();
+    await expect(html(editor)).toHaveAttribute('data-theme-mode', 'dark');
+    await page.reload();
+    await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
+    const systemSaved = modeResponse(editor);
+    await field(editor, 'Personal color mode').selectOption('system');
+    await expectSavedMode(editor, await systemSaved, 'system');
+    await expect(html(editor)).toHaveCSS('color-scheme', 'light dark');
+  } finally {
+    await editorSession.close();
+  }
+
+  await setHeaderMode(page, 'system');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+  await page.emulateMedia({ colorScheme: 'light' });
+  const light = await html(page).evaluate(element => getComputedStyle(element).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html(page)).not.toHaveCSS('background-color', light);
+  await page.getByRole('link', { name: 'Back to application' }).click();
+  await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
+  await expect(html(page)).not.toHaveAttribute('data-palette', /.+/);
+});
+
+test('accepts newer mode from another session without restoring a stale history preference', async ({ page, browser, baseURL }) => {
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await setHeaderMode(page, 'light');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+  await page.reload();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
+
+  const otherSession = await browser.newContext({ baseURL });
+  try {
+    const other = await otherSession.newPage();
+    await signIn(other);
+    await other.goto(dashboardURL);
+    await expect(html(other)).toHaveAttribute('data-theme-mode', 'light');
+    await setHeaderMode(other, 'dark');
+    await expect(other.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+    await expect(html(other)).toHaveAttribute('data-theme-mode', 'dark');
+  } finally {
+    await otherSession.close();
+  }
+
+  await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', 'dark');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', 'dark');
+  await setHeaderMode(page, 'system');
+  await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
+});
+
+test('reconciles a color mode already saved in another tab without a success notification', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto(dashboardURL);
+  const other = await context.newPage();
+  try {
+    await other.goto(dashboardURL);
+    const switchToLight = candidate => candidate.getByRole('button', { name: 'System. Switch to Light mode' });
+    const saved = modeResponse(other);
+    await switchToLight(other).click();
+    const changed = await expectSavedMode(other, await saved, 'light');
+
+    const repeated = modeResponse(page);
+    await switchToLight(page).click();
+    const result = await repeated;
+    expect(result.ok()).toBeTruthy();
+    const unchanged = await result.json();
+    expect(unchanged).toEqual({ mode: 'light', modeRevision: changed.modeRevision });
+    await expect(html(page)).toHaveAttribute('data-theme-mode', 'light');
+    await expect(page.getByRole('button', { name: /Switch to Dark mode/ })).toBeEnabled();
+    await expect(page.locator('.flint-notification[data-type="success"]')).toHaveCount(0);
+  } finally {
+    await other.close();
+    await setHeaderMode(page, 'system');
+  }
+});
+
+test('keeps the project draft through a revision conflict and applies the shared gradient', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await palette(page, 'Violet').check();
+  await field(page, 'Primary button fill').selectOption('gradient');
+  await field(page, 'Start color').fill('#183560');
+  await field(page, 'End color').fill('#682248');
+  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await expect(preview(page, 'light')).toHaveAttribute('data-palette', 'violet');
+  await expect(preview(page, 'dark')).toHaveAttribute('data-palette', 'violet');
+
+  const second = await context.newPage();
+  try {
+    await second.goto(appearanceURL);
+    await palette(second, 'Emerald').check();
+    expect((await saveProject(second)).status()).toBe(200);
+    await expect(html(second)).toHaveAttribute('data-palette', 'emerald');
+  } finally {
+    await second.close();
+  }
+
+  expect((await saveProject(page)).status()).toBe(409);
+  await expect(palette(page, 'Violet')).toBeChecked();
+  await expect(field(page, 'Start color')).toHaveValue('#183560');
+  await expect(field(page, 'End color')).toHaveValue('#682248');
+  const retried = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === appearanceURL);
+  await page.getByRole('button', { name: 'Apply draft to current revision' }).click();
+  expect((await retried).status()).toBe(200);
+  await expect(html(page)).toHaveAttribute('data-palette', 'violet');
+
+  await page.goto('/admin/categories');
+  await expect(html(page)).toHaveAttribute('data-palette', 'violet');
+  await expect(page.getByRole('link', { name: 'New record' })).
+    toHaveCSS('background-image', /linear-gradient.*(?:rgb\(24, 53, 96\)|#183560)/);
+
+  await openAppearance(page);
+  await palette(page, 'Ocean').check();
+  await field(page, 'Primary button fill').selectOption('palette');
+  expect((await saveProject(page)).status()).toBe(200);
+  await page.reload();
+  await expect(field(page, 'Primary button fill')).toHaveValue('palette');
+  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+});
+
+test('accepting the current project clears a conflicting draft and its exit warning', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await palette(page, 'Violet').check();
+  const other = await context.newPage();
+  try {
+    await other.goto(appearanceURL);
+    await palette(other, 'Graphite').check();
+    expect((await saveProject(other)).status()).toBe(200);
+  } finally {
+    await other.close();
+  }
+
+  expect((await saveProject(page)).status()).toBe(409);
+  await page.getByRole('button', { name: 'Use current settings' }).click();
+  await page.getByRole('dialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard changes' }).click();
+  await expect(palette(page, 'Graphite')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  const dialogs = [];
+  page.on('dialog', dialog => {
+    dialogs.push(dialog.type());
+    return dialog.dismiss();
+  });
+  await page.getByRole('link', { name: 'Categories', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/categories$/);
+  expect(dialogs).toEqual([]);
+  await openAppearance(page);
+  await palette(page, 'Ocean').check();
+  expect((await saveProject(page)).status()).toBe(200);
+});
+
+test('applying a draft already saved by another tab clears it without success feedback', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await palette(page, 'Violet').check();
+  const other = await context.newPage();
+  try {
+    await other.goto(appearanceURL);
+    await palette(other, 'Violet').check();
+    const response = await saveProject(other);
+    expect(response.ok()).toBeTruthy();
+    const saved = await response.json();
+    expect(saved.notification).toMatchObject({ type: 'success' });
+    expect((await saveProject(page)).status()).toBe(409);
+
+    const retried = page.waitForResponse(response =>
+      response.request().method() === 'PATCH' && new URL(response.url()).pathname === appearanceURL
+    );
+    await page.getByRole('button', { name: 'Apply draft to current revision' }).click();
+    const result = await retried;
+    expect(result.ok()).toBeTruthy();
+    expect(await result.json()).toEqual({ project: saved.project });
+    await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Apply draft to current revision' })).toHaveCount(0);
+    await expect(page.getByText('Project appearance saved.', { exact: true })).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
+
+  await palette(page, 'Ocean').check();
+  expect((await saveProject(page)).ok()).toBeTruthy();
+});
+
+test('mobile navigation supports keyboard open, escape and follow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto(dashboardURL);
+  const toggle = page.getByRole('button', { name: 'Open navigation' });
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(settingsNav(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settingsNav(page)).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('dialog', { name: 'Navigation' });
+  await expect(menu.getByRole('button', { name: 'Close navigation' })).toBeFocused();
+  for (const name of ['Home', 'Categories', 'Settings']) {
+    await page.keyboard.press('Tab');
+    await expect(menu.getByRole('link', { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Interface', exact: true })).toBeVisible();
+});
+
+test('project appearance is independent across starter hosts', async ({ page, browser }, info) => {
+  test.skip(info.project.name !== 'react', 'requires the React and Vue hosts');
+  const otherBaseURL = `http://127.0.0.1:${process.env.FLINT_VUE_PORT ?? 17702}`;
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await palette(page, 'Graphite').check();
+  expect((await saveProject(page)).status()).toBe(200);
+
+  const otherContext = await browser.newContext({ baseURL: otherBaseURL });
+  try {
+    const other = await otherContext.newPage();
+    await signIn(other);
+    await other.goto(dashboardURL);
+    await expect(html(other)).toHaveAttribute('data-palette', 'ocean');
+  } finally {
+    await otherContext.close();
+  }
+
+  await palette(page, 'Ocean').check();
+  expect((await saveProject(page)).status()).toBe(200);
+});
+
+test('opens settings from the profile and applies a localized palette draft', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  await page.goto(dashboardURL);
+  await page.locator('summary[aria-label="Profile"]').click();
+  await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
+  const settings = page.getByRole('navigation', { name: 'Settings' });
+  await settings.getByRole('link', { name: 'Project appearance' }).click();
+  await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
+  for (const name of ['Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono']) {
+    await expect(palette(page, name)).toHaveCount(1);
+  }
+  await palette(page, 'Ocean').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(palette(page, 'Graphite')).toBeChecked();
+  await field(page, 'Primary button fill').selectOption('solid');
+  await field(page, 'Start color').fill('#FDE047');
+  await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await field(page, 'Primary button fill').selectOption('gradient');
+  await field(page, 'Start color').fill('#0af');
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  await expect(field(page, 'Start color')).toHaveAttribute('aria-invalid', 'true');
+  await field(page, 'Start color').fill('#FDE047');
+  await field(page, 'End color').fill('#FFFFFF');
+  for (const mode of ['light', 'dark']) {
+    await expect(preview(page, mode)).toBeVisible();
+    await expect(preview(page, mode)).toHaveAttribute('data-palette', 'graphite');
+    await expect(preview(page, mode).locator('.flint-button')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  }
+  await expect(preview(page, 'dark')).not.toHaveCSS('background-color',
+    await preview(page, 'light').evaluate(element => getComputedStyle(element).backgroundColor));
+  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+
+  await page.locator('summary[aria-label="Profile"]').click();
+  await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
+  await field(page, 'Interface language').selectOption('ru');
+  await expect(html(page)).toHaveAttribute('lang', 'ru');
+  await page.getByRole('link', { name: 'Оформление проекта', exact: true }).click();
+  await expect(palette(page, 'Graphite')).toBeChecked();
+  await expect(field(page, 'Начальный цвет')).toHaveValue('#FDE047');
+  const saved = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === appearanceURL);
+  await page.getByRole('button', { name: 'Применить', exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(html(page)).toHaveAttribute('data-palette', 'graphite');
+  await page.getByRole('link', { name: 'Интерфейс', exact: true }).click();
+  await field(page, 'Язык интерфейса').selectOption('en');
+  await expect(html(page)).toHaveAttribute('lang', 'en');
+  await page.getByRole('link', { name: 'Categories', exact: true }).click();
+  await expect(html(page)).toHaveAttribute('data-palette', 'graphite');
+  await expect(page.getByRole('link', { name: 'New record' })).toHaveCSS('background-image', /linear-gradient.*rgb\(253, 224, 71\)/);
+
+  await openAppearance(page);
+  await palette(page, 'Ocean').check();
+  await field(page, 'Primary button fill').selectOption('palette');
+  expect((await saveProject(page)).status()).toBe(200);
+});
+
+test('isolates the mobile preview and clears an abandoned draft after browser Back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto(dashboardURL);
+  await page.goto(appearanceURL);
+  const initialMode = await html(page).getAttribute('data-theme-mode');
+  await palette(page, 'Emerald').check();
+  const previewModes = page.getByRole('group', { name: 'Preview color mode' });
+  await expect(preview(page, 'light')).toBeVisible();
+  await expect(preview(page, 'dark')).toBeHidden();
+  await previewModes.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect(preview(page, 'dark')).toBeVisible();
+  await expect(preview(page, 'light')).toBeHidden();
+  await expect(html(page)).toHaveAttribute('data-theme-mode', initialMode);
+  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard changes' }).click();
+  await expect(palette(page, 'Ocean')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+
+  await palette(page, 'Emerald').check();
+  await openInterface(page);
+  await page.goBack();
+  await expect(palette(page, 'Emerald')).toBeChecked();
+  const kept = page.waitForEvent('dialog').then(async dialog => {
+    expect(dialog.type()).toBe('beforeunload');
+    await dialog.dismiss();
+  });
+  await page.evaluate(() => window.history.back());
+  await kept;
+  await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
+  await expect(palette(page, 'Emerald')).toBeChecked();
+
+  const abandoned = page.waitForEvent('dialog').then(dialog => dialog.accept());
+  await page.evaluate(() => window.history.back());
+  await abandoned;
+  await expect(page).toHaveURL(new RegExp(dashboardURL + '$'));
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await openAppearance(page);
+  await expect(palette(page, 'Ocean')).toBeChecked();
+});
+
+test('uses the themed confirmation when leaving changed settings from navigation', async ({ page }) => {
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await palette(page, 'Emerald').check();
+  const categories = page.getByRole('link', { name: 'Categories', exact: true });
+  const confirm = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
+  await categories.click();
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirm).not.toBeVisible();
+  await expect(categories).toBeFocused();
+  await expect(palette(page, 'Emerald')).toBeChecked();
+  await categories.click();
+  await confirm.getByRole('button', { name: 'Leave page' }).click();
+  await expect(page).toHaveURL(/\/admin\/categories$/);
+  await openAppearance(page);
+  await expect(palette(page, 'Ocean')).toBeChecked();
+});
+
+test('previews and persists independent backgrounds, links and accents for both modes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await setHeaderMode(page, 'system');
+  const canvas = await html(page).evaluate(element => getComputedStyle(element).backgroundColor);
+  const modes = page.getByRole('group', { name: 'Colors for mode' });
+
+  await field(page, 'Accent color').fill('#FFFFFF');
+  await field(page, 'Link color').fill('#123456');
+  await field(page, 'Page background').selectOption('solid');
+  await field(page, 'Background color').fill('#DCEEFF');
+  await expect(preview(page, 'light').locator('.flint-preview-link').first()).toHaveCSS('color', 'rgb(18, 52, 86)');
+
+  await modes.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect(field(page, 'Link color')).toHaveValue('');
+  await field(page, 'Link color').fill('#8DECF3');
+  await field(page, 'Page background').selectOption('gradient');
+  await field(page, 'Background start color').fill('#123');
+  await expect(field(page, 'Background start color')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  await field(page, 'Background start color').fill('#162A43');
+  await field(page, 'Background end color').fill('#233752');
+  await expect(preview(page, 'dark').locator('.flint-preview-link').first()).toHaveCSS('color', 'rgb(141, 236, 243)');
+  await expect(html(page)).toHaveCSS('background-color', canvas);
+  await expect(html(page)).toHaveCSS('background-image', 'none');
+
+  const response = await saveProject(page);
+  expect(response.status()).toBe(200);
+  const { project } = await response.json();
+  expect(project.light).toMatchObject({ accent: '#FFFFFF', link: '#123456', background: { fill: 'solid', start: '#DCEEFF' } });
+  expect(project.dark).toMatchObject({ link: '#8DECF3', background: { fill: 'gradient', start: '#162A43', end: '#233752' } });
+  await page.goto('/admin/categories');
+  await expect(html(page)).toHaveCSS('background-color', 'rgb(220, 238, 255)');
+  const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
+  await expect(breadcrumbs.getByRole('link', { name: 'Home' })).toHaveCSS('color', 'rgb(18, 52, 86)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html(page)).toHaveCSS('background-image', /linear-gradient.*rgb\(22, 42, 67\)/);
+  await expect(breadcrumbs.getByRole('link', { name: 'Home' })).toHaveCSS('color', 'rgb(141, 236, 243)');
+  await page.reload();
+  await expect(html(page)).toHaveCSS('background-image', /linear-gradient.*rgb\(22, 42, 67\)/);
+
+  await openAppearance(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  const active = page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Project appearance' });
+  await expect(active).not.toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(modes.getByRole('button', { name: 'Light', exact: true })).not.toHaveCSS('color', 'rgb(255, 255, 255)');
+  await page.getByRole('button', { name: 'Reset appearance', exact: true }).click();
+  expect((await saveProject(page)).status()).toBe(200);
+  await expect(html(page)).toHaveCSS('background-image', 'none');
+});

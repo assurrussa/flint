@@ -1,0 +1,55 @@
+# Flint Laravel Go starter
+
+This application owns its login form, users, database, and React homepage. It installs the Flint modules explicitly in `bootstrap/app.go`. Open `/admin` for the dashboard or `/admin/categories` for the typed Category resource and filters. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same panel with Vue. The Ocean palette, system color mode and English are the defaults.
+
+## Run the example
+
+From the repository root, enter the starter directory, build the host homepage and initialize a fresh database.
+
+```sh
+cd examples/starter
+npm --prefix web ci
+npm --prefix web run build
+go run . key:generate
+go run . migrate
+go run . db:seed
+go run . serve
+```
+
+On a fresh installation, `key:generate` creates `.env` from [the template](.env.example) and writes a new application key. Keep the generated `.env` private. For an existing installation with an application key, reuse the current `.env` and skip the key generation step. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
+
+Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. The local seed also adds `editor@example.test` with the same password. Both accounts can edit categories and set their own color mode. The administrator can change the shared palette and button fill at `/admin/settings/appearance`. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
+
+The local template uses database sessions, an in-memory cache and synchronous queues. Set a different port with `SERVER_PORT` and adjust `APP_URL` for the URL you open in the browser. Process environment variables take precedence over `.env`. The template also lists Laravel's common settings for read replicas, Redis and other services. `INERTIA_SSR` applies to host pages. Flint renders its panel client in the browser.
+
+The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first migration to use a different prefix. Include any trailing underscore in the value. Keep this setting stable for an existing database. Set `FLINT_CLIENT_DIR` to the built client directory when using a custom bundle.
+
+Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
+
+## Use a separate Flint login
+
+Set `FLINT_INDEPENDENT_AUTH=true` in the starter's `.env`. From the starter directory, migrate and provision a Flint account using the interactive password prompts.
+
+```sh
+go run . migrate
+go run . flint:admin:create staff@example.test
+go run . serve
+```
+
+Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and read-only project appearance. The category resources use the host's team policies and are available in the default host login mode.
+
+## Watch a category live
+
+Enable the pilot with `FLINT_REALTIME=true` and set `REVERB_APP_SECRET` to a separate random server secret. The pilot uses the starter's regular host login and database sessions. Build the host assets and run `go run . migrate` with the pilot enabled before starting the application. The embedded gateway uses `gowebsocket v0.4.0` and the application's origin from `APP_URL`.
+
+Open `/categories/1/live` for the seeded **Office** category. Open the same page in another tab and edit the category at `/admin/categories`. After a committed edit, the private channel signals the live views to read the record again. The state API checks the current session, panel access, and team on every read. Background reads leave the session's idle deadline in place. The gateway renews subscriptions against these same sources within the pilot's five-second access window. If channel authorization returns HTTP 419, use **Reload page** to get a fresh CSRF token.
+
+For HTTPS, set `APP_URL` to the browser-facing HTTPS origin. If a reverse proxy terminates TLS, list its IP or CIDR in `TRUSTED_PROXIES`, send `X-Forwarded-Proto: https` and forward the WebSocket upgrade on `/app/`. Echo uses WSS on the same origin. The local acceptance test runs the starter with a temporary SQLite database and an Nginx TLS proxy. With Chromium, `nginx`, `openssl` and `sqlite3` available, run `sh web/test-realtime-pilot.sh` from the starter directory.
+
+## Run the checks
+
+Run `go test ./examples/starter` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
+
+From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Set `FLINT_TEST_LEGACY_POLICIES=true` to exercise the original request-based panel and appearance callbacks in both clients. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
+
+Run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module and build both SDKs. In React and Vue the consumer replaces the sidebar, supplies its own description field, and overrides the project appearance control. The check verifies the custom components in Chromium and exercises startup errors for incompatible builds.

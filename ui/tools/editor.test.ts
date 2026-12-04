@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import type { FormProps } from '../src/shared/contracts.ts'
+import { createEditor } from '../src/shared/editor.ts'
+
+const resource: FormProps['resource'] = {
+  key: 'categories', title: 'Categories', url: '/admin/categories', fields: [], canCreate: true,
+}
+
+function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Array<{ status: number, body: object }>) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => null } })
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, 'document', descriptor)
+    else Reflect.deleteProperty(globalThis, 'document')
+  })
+  const requests: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (_: string, init: RequestInit) => {
+    requests.push(JSON.parse(String(init.body)))
+    const reply = replies.shift()
+    assert.ok(reply)
+    return Response.json(reply.body, { status: reply.status })
+  })
+  return requests
+}
+
+test('clean and reverted edits do not submit an update', async t => {
+  const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }])
+  const editor = createEditor({
+    resource, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { id: '1', revision: '1', values: { name: 'Initial' } },
+  }, () => {})
+
+  await editor.submit('save')
+  editor.set('name', 'Draft')
+  editor.set('name', 'Initial')
+  await editor.submit('save')
+  assert.deepEqual(requests, [])
+  assert.equal(editor.getState().busy, false)
+
+  editor.set('name', 'Saved')
+  await editor.submit('save')
+  assert.deepEqual(requests, [{ values: { name: 'Saved' }, revision: '1' }])
+})
+
+test('retry submits only changed fields with the new revision and latches success', async t => {
+  const latest = { id: '1', revision: '2', values: { name: 'Initial', description: 'Another edit' } }
+  const requests = mockRequest(t, [
+    { status: 409, body: { record: latest } },
+    { status: 200, body: { location: resource.url } },
+  ])
+  const visits: string[] = []
+  const editor = createEditor({
+    resource, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { ...latest, revision: '1', values: { name: 'Initial', description: 'Original' } },
+  }, url => visits.push(url))
+
+  editor.set('name', 'My edit')
+  editor.set('description', 'Original')
+  await editor.submit('save')
+  assert.equal(editor.getState().conflict?.record.revision, '2')
+  assert.equal(editor.getState().values.name, 'My edit')
+  await editor.submit('save')
+  await editor.submit('save', true)
+  assert.deepEqual(requests, [
+    { values: { name: 'My edit' }, revision: '1' },
+    { values: { name: 'My edit' }, revision: '2' },
+  ])
+  assert.deepEqual(visits, [resource.url])
+  assert.equal(editor.getState().busy, true)
+  await editor.submit('save', true)
+  assert.equal(requests.length, 2)
+})
+
+test('confirmed creation cannot be repeated while navigation is pending', async t => {
+  const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }])
+  const editor = createEditor({ resource, mode: 'create', submitUrl: resource.url }, () => {})
+  editor.set('name', 'First record')
+  await editor.submit('save')
+  await editor.submit('save')
+  assert.equal(requests.length, 1)
+})
+
+test('a factually successful write does not redirect an abandoned form', async t => {
+  mockRequest(t, [{ status: 200, body: { location: resource.url } }])
+  const location = { href: resource.url + '/create' }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+
+  const visits: string[] = []
+  const editor = createEditor({ resource, mode: 'create', submitUrl: resource.url }, url => visits.push(url))
+  const unsubscribe = editor.subscribe(() => {})
+  const pending = editor.submit('save')
+  unsubscribe()
+  location.href = '/admin/settings'
+  await pending
+
+  assert.deepEqual(visits, [])
+})
+
+test('a server error with unknown write outcome keeps the draft and prevents repeat creation', async t => {
+  const requests = mockRequest(t, [{ status: 500, body: { message: 'Server error' } }])
+  const editor = createEditor({ resource, mode: 'create', submitUrl: resource.url }, () => {})
+  editor.set('name', 'First record')
+  await editor.submit('save')
+  assert.equal(editor.getState().values.name, 'First record')
+  assert.match(editor.getState().message, /Check the record before retrying/)
+  await editor.submit('save')
+  assert.equal(requests.length, 1)
+})
+
+test('new page props and language changes cannot replace the revision of a dirty editor', async t => {
+  const original = { id: '1', revision: '1', values: { name: 'Initial' } }
+  const latest = { id: '1', revision: '2', values: { name: 'Changed elsewhere' } }
+  const requests = mockRequest(t, [
+    { status: 422, body: { errors: { name: 'This field is required.' }, errorCodes: { name: 'field_required' } } },
+    { status: 409, body: { record: latest } },
+  ])
+  const props: FormProps = { resource, mode: 'edit', submitUrl: resource.url + '/1', record: original }
+  const editor = createEditor(props, () => {})
+  editor.set('name', '')
+  await editor.submit('save')
+  assert.equal(editor.getState().errorCodes.name, 'field_required')
+  props.locale = 'ru'
+  props.record = latest
+  assert.equal(editor.getState().values.name, '')
+  editor.set('name', 'My change')
+  await editor.submit('save')
+  assert.deepEqual(requests, [
+    { values: { name: '' }, revision: '1' },
+    { values: { name: 'My change' }, revision: '1' },
+  ])
+  assert.equal(editor.getState().conflict?.record.revision, '2')
+})

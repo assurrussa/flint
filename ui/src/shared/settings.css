@@ -1,0 +1,45 @@
+.flint-settings {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(.9rem, 2.5vw, 1.6rem);
+}
+.flint-settings-back { flex: none; }
+.flint-settings-nav { display: grid; gap: .9rem; min-width: 0; }
+.flint-settings-group > p {
+  margin: 0 0 .28rem;
+  padding-inline: .65rem;
+  color: var(--flint-page-muted, var(--flint-muted));
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.flint-settings-group ul { list-style: none; padding: 0; margin: 0; }
+.flint-settings-group li + li { margin-block-start: .15rem; }
+.flint-settings-group a {
+  border: 1px solid transparent;
+  border-radius: .575rem;
+  color: var(--flint-page-ink, var(--flint-ink));
+  display: block;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  padding: .34rem .6rem;
+  text-decoration: none;
+}
+.flint-settings-group a:hover, .flint-settings-group a[aria-current="page"] {
+  background: var(--flint-surface-muted);
+  border-color: var(--flint-border);
+  color: var(--flint-ink);
+}
+.flint-settings-group a[aria-current="page"] { border-inline-start-color: var(--flint-accent); font-weight: 700; }
+.flint-settings-controls { display: grid; gap: .85rem; }
+.flint-settings-controls .flint-mode { display: grid; gap: .3rem; max-inline-size: 28rem; }
+.flint-settings-controls .flint-mode select { min-width: 0; }
+
+@container flint-main (max-width: 36rem) {
+  .flint-settings { grid-template-columns: minmax(0, 1fr); }
+  .flint-settings-nav { display: flex; flex-wrap: wrap; gap: .65rem 1rem; }
+  .flint-settings-group ul { display: flex; flex-wrap: wrap; gap: .25rem; }
+  .flint-settings-group li + li { margin-block-start: 0; }
+}

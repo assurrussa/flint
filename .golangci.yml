@@ -76,12 +76,102 @@ linters:
   settings:
     depguard:
       rules:
-        main:
+        core:
+          files:
+            - "**/resource/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/resource
+        appearance-usecase:
+          files:
+            - "**/flint/appearance/**.go"
+            - "**/internal/appearance/project/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/appearance$
+            - github.com/assurrussa/flint/internal/appearance/project$
+            - github.com/assurrussa/flint/internal/panel$
+            - github.com/assurrussa/flint/resource$
+        record-update:
+          files:
+            - "**/internal/recordupdate/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/recordupdate$
+            - github.com/assurrussa/flint/resource$
+        panel:
+          files:
+            - "**/internal/panel/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/panel$
+        panelweb:
+          files:
+            - "**/internal/panelweb/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/appearance$
+            - github.com/assurrussa/flint/internal/appearance$
+            - github.com/assurrussa/flint/internal/appearance/project$
+            - github.com/assurrussa/flint/internal/laravelmodel$
+            - github.com/assurrussa/flint/resource$
+            - go.laravel.com
+        modules:
+          files:
+            - "**/internal/modules/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/appearance$
+            - github.com/assurrussa/flint/internal/appearance$
+            - github.com/assurrussa/flint/internal/appearance/project$
+            - github.com/assurrussa/flint/internal/accesscheck$
+            - github.com/assurrussa/flint/internal/rbac$
+            - github.com/assurrussa/flint/internal/buildversion$
+            - github.com/assurrussa/flint/internal/laravelmodel$
+            - github.com/assurrussa/flint/internal/locale$
+            - github.com/assurrussa/flint/internal/panel$
+            - github.com/assurrussa/flint/internal/panelweb$
+            - github.com/assurrussa/flint/resource$
+            - go.laravel.com
+        rbac-domain:
+          files:
+            - "**/internal/rbac/**.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/panel$
+            - github.com/assurrussa/flint/internal/rbac$
+        integration:
+          files:
+            - "!**/resource/**.go"
+            - "!**/internal/panel/**.go"
+            - "!**/internal/panelweb/**.go"
+            - "!**/internal/modules/**.go"
+            - "!**/examples/starter/bootstrap/realtime.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
             - $gostd
             - github.com/assurrussa/flint
+            - go.laravel.com
+            - golang.org/x/mod
+            - github.com/assurrussa/gocache/rcu$
+            - github.com/redis/go-redis/v9$
+        starter-realtime:
+          files:
+            - "**/examples/starter/bootstrap/realtime.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint
+            - github.com/assurrussa/gowebsocket/pusher$
+            - go.laravel.com
     errorlint:
       errorf: true
       asserts: true
@@ -198,17 +288,16 @@ linters:
       - common-false-positives
       - legacy
       - std-error-handling
+    rules:
+      - path: '_test\.go$'
+        linters:
+          - goconst
     paths:
-      - resources/node_modules
+      - ui/node_modules
       - third_party$
       - builtin$
-      - examples$
 issues:
   max-same-issues: 0
-  exclude-rules:
-    - path: '.*_test\.go'
-      linters:
-        - goconst
 formatters:
   enable:
     - gci
@@ -227,4 +316,3 @@ formatters:
     paths:
       - third_party$
       - builtin$
-      - examples$
