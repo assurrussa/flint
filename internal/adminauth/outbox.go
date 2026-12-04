@@ -32,20 +32,25 @@ func enqueue(ctx context.Context, s Settings, to, event, subject, body string, s
 	if s.Mail == nil {
 		return "", nil
 	}
+	return EnqueueDelivery(ctx, Delivery{To: to, Event: event, Subject: subject, Text: body, Secret: secret, ExpiresAt: expires})
+}
+
+func EnqueueDelivery(ctx context.Context, message Delivery) (string, error) {
 	id := rand.Text()
-	message := Delivery{ID: id, To: to, Event: event, Subject: subject, Text: body, Secret: secret, ExpiresAt: expires}
+	message.ID = id
 	payload, err := seal(ctx, "mail", id, message)
 	if err != nil {
 		return "", err
 	}
 	err = securityTableQuery(ctx, AdminOutbox).Insert(ctx, db.Values{
-		"id": id, "operation": operationID(ctx), "event": event, payloadField: payload, secretField: secret,
-		statusField: mailQueued, leaseField: "", mailDueField: time.Now().Unix(), expiryField: expires.Unix(), attemptsField: 0,
+		"id": id, "operation": operationID(ctx), "event": message.Event, payloadField: payload, secretField: message.Secret,
+		statusField: mailQueued, leaseField: "", mailDueField: time.Now().Unix(),
+		expiryField: message.ExpiresAt.Unix(), attemptsField: 0,
 	})
 	return id, err
 }
 
-func cancelMail(ctx context.Context, id string) error {
+func CancelDelivery(ctx context.Context, id string) error {
 	if id == "" {
 		return nil
 	}
@@ -53,6 +58,8 @@ func cancelMail(ctx context.Context, id string) error {
 		Update(ctx, db.Values{statusField: "superseded", payloadField: nil, leaseField: ""})
 	return err
 }
+
+func cancelMail(ctx context.Context, id string) error { return CancelDelivery(ctx, id) }
 
 func canReplaceFailedMail(ctx context.Context, id string, now int64) (bool, error) {
 	if id == "" {
@@ -241,7 +248,7 @@ func settleMail(ctx context.Context, row outboxRow, key string, attempts int64, 
 }
 
 func addOutboxReceipt(ctx context.Context) error {
-	table := panelstore.Table(ctx, AdminOutbox)
+	table := outboxTable(ctx)
 	present, err := schema.HasColumn(ctx, table, mailReceiptField)
 	if err != nil || present {
 		return err
@@ -252,13 +259,13 @@ func addOutboxReceipt(ctx context.Context) error {
 }
 
 func indexActiveOutbox(ctx context.Context) error {
-	table := panelstore.Table(ctx, AdminOutbox)
+	table := outboxTable(ctx)
 	indexes := []struct{ suffix, field string }{
 		{"outbox_due", mailDueField},
 		{"outbox_expiry", expiryField},
 	}
 	for _, index := range indexes {
-		name := panelstore.Table(ctx, index.suffix)
+		name := panelstore.Table(ctx, outboxIndex(ctx, index.suffix))
 		present, err := schema.HasIndex(ctx, table, name)
 		if err != nil {
 			return err

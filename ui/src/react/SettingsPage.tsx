@@ -3,17 +3,18 @@ import type { ComponentType } from 'react'
 import registry from 'virtual:flint-slots'
 
 import type { SettingComponentProps, ShellProps } from '../shared/contracts.ts'
-import { localized } from '../shared/locale.ts'
-import { settingsNavigation, settingsSectionTitle } from '../shared/settings.ts'
+import { settingsSectionTitle } from '../shared/settings.ts'
 import '../shared/settings.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
+import { BrandEditor } from './BrandEditor.tsx'
+import { SettingsNavigation } from './SettingsNavigation.tsx'
 import { Shell } from './Shell.tsx'
 
 const slots = registry as Record<string, ComponentType<SettingComponentProps>>
 
 export function SettingsPage(props: ShellProps) {
-  const { language, t } = useLocale()
+  const { t } = useLocale()
   const { settingsItems = [], settingsSection } = props
   const sectionItems = settingsItems.filter(item => item.group === settingsSection)
   const title = t('Settings')
@@ -29,25 +30,7 @@ export function SettingsPage(props: ShellProps) {
         )}
       </header>
       <div className="flint-settings">
-        <nav className="flint-settings-nav" aria-label={title}>
-          {settingsNavigation(settingsItems).map(group => (
-            <div key={group.title} className="flint-settings-group">
-              <p>{t(group.title)}</p>
-              <ul>
-                {group.links.map(link => (
-                  <li key={link.id}>
-                    {link.section
-                      ? <Link href={link.url} preserveState preserveScroll
-                              aria-current={link.section === settingsSection ? 'page' : undefined}>
-                          {t(link.title)}
-                        </Link>
-                      : <a href={link.url}>{localized(language, link.title, link.titles)}</a>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        <SettingsNavigation {...props} />
         {settingsSection && (
           <section className="flint-panel flint-section" aria-labelledby="flint-settings-section">
             <h2 id="flint-settings-section">{t(settingsSectionTitle(settingsSection))}</h2>
@@ -57,6 +40,7 @@ export function SettingsPage(props: ShellProps) {
                 return Component && <Component key={item.id} {...props} setting={item} data={props.slotProps?.[item.id]} />
               })}
             </div>
+            {settingsSection === 'appearance' && <BrandEditor brand={props.brand} />}
           </section>
         )}
       </div>

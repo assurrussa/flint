@@ -41,7 +41,9 @@ func privateAdminResponse(r *web.Request, next web.Next) *web.Response {
 
 func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int) *web.Response {
 	s := h.config.AdminSecurity
+	attempt := h.formAttempt(r)
 	return web.View("flint::login", map[string]any{
+		"attempt": attempt.ID, "ssoURL": ssoFormURL(attempt.ID, false),
 		"message": message, "loginURL": adminLoginURL, "setupAvailable": h.adminSetupAvailable(r),
 		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r), "ssoEnabled": h.config.AdminSSO != nil,
 	}).WithStatus(status)
@@ -53,6 +55,8 @@ func (h *panelHandler) signInAdmin(r *web.Request) *web.Response {
 	var credentials struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
+		Remember string `json:"remember"`
+		Attempt  string `json:"attempt"`
 	}
 	if err := r.BindInto(&credentials); err != nil {
 		return h.adminLoginPage(r, invalid, http.StatusUnprocessableEntity)
@@ -73,18 +77,21 @@ func (h *panelHandler) signInAdmin(r *web.Request) *web.Response {
 		return h.adminLoginPage(r, invalid, http.StatusUnprocessableEntity)
 	}
 
+	attempt := h.loadAttempt(r, credentials.Attempt)
+	remember := credentials.Remember == "1"
 	settings := h.config.AdminSecurity
 	if settings.MFAOn() {
-		response := h.passwordFactor(r, account)
+		response := h.passwordFactor(r, account, remember, attempt)
 		if response != nil {
 			return response
 		}
 	}
-	setIndependentSession(r, account, false)
-	return authRedirect(panelPath)
+	return authRedirect(h.finishLogin(r, account, false, remember, attempt))
 }
 
-func (h *panelHandler) passwordFactor(r *web.Request, account adminauth.Account) *web.Response {
+func (h *panelHandler) passwordFactor(
+	r *web.Request, account adminauth.Account, remember bool, attempt loginAttempt,
+) *web.Response {
 	settings := h.config.AdminSecurity
 	factor, err := adminauth.ReadFactor(r.Context(), account.ID)
 	if err != nil {
@@ -97,10 +104,11 @@ func (h *panelHandler) passwordFactor(r *web.Request, account adminauth.Account)
 	if settings.MFA != MFARequired && factor.Kind == "" {
 		return nil
 	}
-	pending, err := startPending(r, account, "login")
+	pending, err := startPending(r, account, factorLoginMode)
 	if err != nil {
 		return authFailure(r, err)
 	}
+	pending.Remember, pending.ReturnAttempt = remember, attempt
 	if factor.Kind == "" {
 		pending.Mode = factorEnrollMode
 	} else {
@@ -178,9 +186,4 @@ func needsAdminSessionMFA(r *web.Request, settings adminauth.Settings, accountID
 		return settings.MFA == MFARequired, nil
 	}
 	return adminauth.RequiresSessionMFA(r.Context(), settings, accountID)
-}
-
-func independentProfile(r *web.Request) (ProfileIdentity, error) {
-	email, _ := r.Session().Value[string](adminEmailKey)
-	return ProfileIdentity{Name: email, Email: email}, nil
 }

@@ -1,81 +1,86 @@
+{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
 <!doctype html>
-<html lang="en">
+<html lang="{{$appearance.Locale}}" data-theme-mode="{{$appearance.Mode}}" data-palette="{{$appearance.Palette}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="strict-origin">
-  <title>{{.Title}} · Flint</title>
+  <title>{{call $t .Title}} · {{$appearance.Name}}</title>
   {{template "flint::auth-layout" .}}
 </head>
 <body class="auth-page">
-<main class="auth-card{{if or .Codes .Account}} auth-card--wide{{end}}" aria-labelledby="auth-title">
-  {{template "flint-auth-brand" .}}
-  <h1 id="auth-title">{{.Title}}</h1>
-  {{if not .Account}}{{with .Message}}<p class="auth-notice" role="status">{{.}}</p>{{end}}{{end}}
+{{if or .Forgot .Recover}}{{template "flint-auth-utilities" .}}{{end}}
+<main class="auth-frame{{if or .Codes .Account}} auth-frame--wide{{end}}" aria-labelledby="auth-title">
+  <header class="auth-heading">{{template "flint-auth-brand" .}}
+    <h1 id="auth-title">{{call $t .Title}}</h1>
+  </header>
+  <div class="auth-card">
+  {{if not .Account}}{{with .Message}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}{{end}}
   {{if .SSODenied}}
-    <p>AuthHub needs to verify a second factor before you can sign in to Flint.</p>
+    <p>{{call $t "AuthHub needs to verify a second factor before you can sign in to Flint."}}</p>
     <div class="auth-links">
-      <a href="{{.SSOSettings}}">Set up two-step verification in AuthHub</a>
-      <a href="/admin/auth/sso?fresh=1">Start a fresh AuthHub sign-in</a>
+      <a href="{{.SSOSettings}}">{{call $t "Set up two-step verification in AuthHub"}}</a>
+      <a href="{{.SSORetryURL}}">{{call $t "Start a fresh AuthHub sign-in"}}</a>
     </div>
   {{end}}
   {{if .SSO}}
     <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
       <input type="hidden" name="csrf" value="{{.SSOCSRF}}">
+      {{with .SSOAttempt}}<input type="hidden" name="attempt" value="{{.}}">{{end}}
       {{if .SSOFresh}}<input type="hidden" name="fresh" value="1">{{end}}
-      <button class="auth-button">{{if .Linking}}Link AuthHub account{{else}}Continue to AuthHub{{end}}</button>
+      <button class="auth-button">{{if .Linking}}{{call $t "Link AuthHub account"}}{{else}}{{call $t "Continue to AuthHub"}}{{end}}</button>
     </form>
   {{end}}
   {{if .Factor}}
     {{if .SelectFactor}}
     <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
-      <label>Verification method <select name="kind"><option value="totp">Authenticator app</option>{{if .ShowEmail}}<option value="email">Email</option>{{end}}</select></label>
-      <button class="auth-button" name="action" value="setup">Continue</button>
+      <label>{{call $t "Verification method"}} <select name="kind"><option value="totp">{{call $t "Authenticator app"}}</option>{{if .ShowEmail}}<option value="email">{{call $t "Email"}}</option>{{end}}</select></label>
+      <button class="auth-button" name="action" value="setup">{{call $t "Continue"}}</button>
     </form>
     {{else}}
       {{with .SetupQR}}
       <div class="auth-qr">
-        <p>Scan this QR code with your authenticator app.</p>
-        <img class="setup-qr" src="{{.}}" alt="QR code for your authenticator app">
+        <p>{{call $t "Scan this QR code with your authenticator app."}}</p>
+        <img class="setup-qr" src="{{.}}" alt="{{call $t "QR code for your authenticator app"}}">
       </div>
       {{end}}
       {{with .Secret}}
-      <p>{{if $.SetupQR}}Or enter{{else}}Enter{{end}} this setup key in your authenticator and choose a time-based code.</p>
+      <p>{{call $t "Enter this setup key in your authenticator and choose a time-based code."}}</p>
       <div class="auth-key"><code>{{.}}</code></div>
       {{end}}
-      {{if .RecoveryOnly}}<p>Email verification is unavailable. Use a saved recovery code to sign in.</p>{{end}}
+      {{if .RecoveryOnly}}<p>{{call $t "Email verification is unavailable. Use a saved recovery code to sign in."}}</p>{{end}}
       {{if .EmailCode}}
       <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
-        <button class="auth-button auth-button--secondary" name="action" value="send">Send a new email code</button>
+        <button class="auth-button auth-button--secondary" name="action" value="send">{{call $t "Send a new email code"}}</button>
       </form>
       {{end}}
       <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
-        <label>{{if .RecoveryOnly}}Recovery code{{else if eq .Mode "login"}}Verification or recovery code{{else}}Verification code{{end}} <input name="code" required autocomplete="one-time-code" maxlength="32"></label>
-        <button class="auth-button" name="action" value="confirm">Verify</button>
+        <label>{{if .RecoveryOnly}}{{call $t "Recovery code"}}{{else if eq .Mode "login"}}{{call $t "Verification or recovery code"}}{{else}}{{call $t "Verification code"}}{{end}} <input name="code" required autocomplete="one-time-code" maxlength="32"></label>
+        <button class="auth-button" name="action" value="confirm">{{call $t "Verify"}}</button>
       </form>
     {{end}}
   {{end}}
   {{if .Codes}}
-    <p>Store these codes privately. Each works once.</p>
+    <p>{{call $t "Store these codes privately. Each works once."}}</p>
     <ul class="auth-codes">{{range .Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
   {{end}}
   {{if .Forgot}}
     <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
-      <label>Email <input name="email" type="email" required autocomplete="username" maxlength="254"></label>
-      <button class="auth-button">Send reset link</button>
+      <label>{{call $t "Email"}} <input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+      <button class="auth-button">{{call $t "Send reset link"}}</button>
     </form>
   {{end}}
   {{if .Reset}}
     <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
       <label id="reset-token-label" {{if .HasResetToken}}hidden{{end}}>
-        Reset code <input id="reset-token" name="token" maxlength="52" autocomplete="one-time-code" {{if not .HasResetToken}}required{{end}}>
+        {{call $t "Reset code"}} <input id="reset-token" name="token" maxlength="52" autocomplete="one-time-code" {{if not .HasResetToken}}required{{end}}>
       </label>
-      <label>New password <input type="password" name="password" minlength="12" required autocomplete="new-password"></label>
-      <label>Confirm password <input type="password" name="confirm" minlength="12" required autocomplete="new-password"></label>
-      <button class="auth-button">Save new password</button>
+      <label>{{call $t "New password"}} <input type="password" name="password" minlength="12" required autocomplete="new-password"></label>
+      <label>{{call $t "Confirm password"}} <input type="password" name="confirm" minlength="12" required autocomplete="new-password"></label>
+      <button class="auth-button">{{call $t "Save new password"}}</button>
     </form>
-    <div class="auth-links"><a href="/admin/auth/forgot">Request a reset link</a></div>
+    <div class="auth-links"><a href="/admin/auth/forgot">{{call $t "Request a reset link"}}</a></div>
     <script>
       (() => {
         const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
@@ -89,18 +94,19 @@
   {{end}}
   {{if .Recover}}
     <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
-      <label>Administrator email <input name="email" type="email" required autocomplete="username" maxlength="254"></label>
-      <label>Owner recovery token <input name="token" type="password" required maxlength="64" autocomplete="off"></label>
-      <button class="auth-button">Set up a replacement factor</button>
+      <label>{{call $t "Administrator email"}} <input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+      <label>{{call $t "Owner recovery token"}} <input name="token" type="password" required maxlength="64" autocomplete="off"></label>
+      <button class="auth-button">{{call $t "Set up a replacement factor"}}</button>
     </form>
   {{end}}
   {{if .Account}}{{template "flint::security-account" .}}{{end}}
-  {{if .Continue}}<div class="auth-links"><a class="auth-button" href="{{.Continue}}">Continue</a></div>{{end}}
+  {{if .Continue}}<div class="auth-links"><a class="auth-button" href="{{.Continue}}">{{call $t "Continue"}}</a></div>{{end}}
   {{if .Login}}
-    <div class="auth-links"><a href="/admin/login">Back to sign in</a></div>
+    <div class="auth-links"><a href="/admin/login">{{call $t "Back to sign in"}}</a></div>
   {{else if not .Continue}}
-    <div class="auth-links"><a href="/admin">Back to Flint</a></div>
+    <div class="auth-links"><a href="/admin">{{call $t "Back to Flint"}}</a></div>
   {{end}}
+  </div>
 </main>
 </body>
 </html>

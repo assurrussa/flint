@@ -75,8 +75,8 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 		exp := now.Add(20 * time.Minute)
 		base := strings.TrimRight(config.From(tx).App.URL, "/")
 		link := base + "/admin/auth/reset#" + url.Values{"token": {token}}.Encode()
-		delivery, err := enqueue(tx, s, a.Email, "password_reset", "Reset your Flint password",
-			"Open this one-time link to reset your Flint password: "+link+"\n\nReset code: "+token, true, exp)
+		delivery, err := EnqueueTemplate(tx, s, a.Email, "password_reset", "password_reset",
+			MailData{Name: a.DisplayName, Link: link, Code: token}, true, exp)
 		if err != nil {
 			return err
 		}
@@ -204,7 +204,7 @@ func BeginReauth(ctx context.Context, s Settings, a Account, password string) er
 	if err != nil {
 		return err
 	}
-	if !ok || ref != a {
+	if !ok || !ref.sameSecurityState(a) {
 		return ErrInvalid
 	}
 	f, err := ReadFactor(ctx, a.ID)

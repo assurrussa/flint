@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test';
+
+test('independent login, account settings and the public project brand', async ({ page, context, browser, baseURL }) => {
+  const email = 'owner@example.test';
+  const password = 'starter-accounts-example';
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/admin/login?lang=ru&theme=dark');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.locator('html')).toHaveAttribute('data-theme-mode', 'dark');
+  await expect(page.getByLabel('Запомнить меня')).not.toBeChecked();
+  await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.ico');
+  await page.getByRole('link', { name: 'Создать первого администратора' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await page.getByLabel('Электронная почта').fill(email);
+  await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByLabel('Повторите пароль').fill(password);
+  await page.getByLabel('Токен установки').fill(process.env.FLINT_TEST_SETUP_TOKEN);
+  await page.getByRole('button', { name: 'Создать администратора' }).click();
+
+  await page.goto('/admin/login?lang=en');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Remember me').check();
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  const session = (await context.cookies()).find(cookie => cookie.name === 'flint_admin_session');
+  expect(session.expires).toBeGreaterThan(Date.now() / 1000);
+
+  await page.goto('/admin/settings/profile');
+  await page.getByText('Edit profile', { exact: true }).click();
+  await page.getByLabel('Display name').fill('Starter Owner');
+  await page.getByRole('button', { name: 'Save name' }).click();
+  await expect(page.getByRole('heading', { name: 'Starter Owner' })).toBeVisible();
+  await expect(page.locator('.flint-profile-avatar')).toHaveText('SO');
+  await page.locator('.flint-profile').getByRole('link', { name: 'Settings' }).click();
+  const nav = page.getByRole('navigation', { name: 'Settings' });
+  await nav.getByRole('link', { name: 'Account', exact: true }).click();
+  await expect(nav.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('aria-current', 'page');
+  await nav.getByRole('link', { name: 'Security' }).click();
+  await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', { name: 'Русский' }).click();
+  await expect(page.getByRole('heading', { name: 'Изменить пароль' })).toBeVisible();
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
+  await nav.getByRole('link', { name: 'Project appearance' }).click();
+
+  await page.getByRole('radio', { name: 'Violet', exact: true }).check();
+  await page.getByLabel('Primary button fill', { exact: true }).selectOption('solid');
+  await page.getByLabel('Start color', { exact: true }).fill('#36495D');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'violet');
+  await page.getByLabel('Brand name').fill('Starter Studio');
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+  await page.getByLabel('Light theme logo').setInputFiles({
+    name: 'studio.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  await page.getByRole('button', { name: 'Save brand' }).click();
+  await expect(page.getByLabel('Brand name')).toHaveValue('Starter Studio');
+  const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
+  guest.setDefaultTimeout(5000);
+  try {
+    await guest.goto('/admin/login?lang=ru&theme=dark');
+    await expect(guest.locator('.auth-brand')).toHaveText('Starter Studio');
+    await expect(guest.locator('html')).toHaveAttribute('data-palette', 'violet');
+    await expect(guest.locator('.auth-form button[type="submit"]')).toHaveCSS('background-image', /rgb\(54, 73, 93\)/);
+    const logo = guest.locator('.auth-brand img:visible');
+    await expect(logo).toHaveAttribute('src', /\/flint\/brand\/light\?v=/);
+    await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+
+    await guest.goto('/login');
+    await expect(guest.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(guest.locator('.auth-brand')).toHaveText('Starter Studio');
+    await expect(guest.locator('input[name="remember"]')).toHaveCount(0);
+    await guest.getByLabel('Электронная почта').fill('missing@example.test');
+    await guest.getByLabel('Пароль', { exact: true }).fill('unrecognized-password');
+    await guest.getByRole('button', { name: 'Войти' }).click();
+    await expect(guest.getByRole('alert')).toHaveText('Неверная почта или пароль.');
+    await guest.goto('/login?lang=en&theme=light');
+    await guest.goto('/admin/login');
+    await expect(guest.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(guest.locator('html')).toHaveAttribute('data-theme-mode', 'light');
+  } finally {
+    await guest.close();
+  }
+});

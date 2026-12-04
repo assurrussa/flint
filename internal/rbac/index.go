@@ -20,6 +20,7 @@ type Index struct {
 	members    map[panel.Principal][]grant
 	superusers map[panel.Principal]struct{}
 	roles      map[string]map[string]struct{}
+	roleNames  map[string]string
 }
 
 // NewIndex validates and indexes a complete snapshot before publication.
@@ -29,6 +30,7 @@ func NewIndex(snapshot Snapshot) (*Index, error) {
 		members:    make(map[panel.Principal][]grant, len(snapshot.Members)),
 		superusers: make(map[panel.Principal]struct{}, len(snapshot.Superusers)),
 		roles:      make(map[string]map[string]struct{}, len(snapshot.Roles)),
+		roleNames:  make(map[string]string, len(snapshot.Roles)),
 	}
 	for _, member := range snapshot.Members {
 		if index.Member(member) || !member.Valid() {
@@ -62,6 +64,7 @@ func (index *Index) addRole(role Role) error {
 		return err
 	}
 	index.roles[role.ID] = keys
+	index.roleNames[role.ID] = role.Name
 	return nil
 }
 
@@ -170,4 +173,22 @@ func (index *Index) HasManager() bool {
 		}
 	}
 	return false
+}
+
+type RoleAssignment struct {
+	Name  string
+	Scope ScopeRef
+}
+
+// ProfileRoles returns the principal's role names and assignment scopes.
+func (index *Index) ProfileRoles(principal panel.Principal) []RoleAssignment {
+	grants := index.members[principal]
+	roles := make([]RoleAssignment, 0, len(grants))
+	for _, grant := range grants {
+		roles = append(roles, RoleAssignment{Name: index.roleNames[grant.roleID], Scope: grant.scope})
+	}
+	slices.SortFunc(roles, func(a, b RoleAssignment) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Scope.Kind, b.Scope.Kind), cmp.Compare(a.Scope.ID, b.Scope.ID))
+	})
+	return roles
 }

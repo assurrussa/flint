@@ -44,7 +44,7 @@ func (p *Panel) IndependentSessionMiddleware(r *web.Request, next web.Next) *web
 		return web.Abort(http.StatusServiceUnavailable)
 	}
 	return privateAdminResponse(r.WithContext(ctx), func(request *web.Request) *web.Response {
-		return adminauth.Sessions(request, func(current *web.Request) *web.Response {
+		return adminauth.BackgroundSessions(request, func(current *web.Request) *web.Response {
 			return adminauth.CSRF(current, next)
 		})
 	})
@@ -102,7 +102,7 @@ func realtimeSessionRef(ctx context.Context, id string) string {
 }
 
 func (p *Panel) readIndependentRealtimeSession(ctx context.Context, id string) (IndependentRealtimeSession, error) {
-	observed := time.Now()
+	observed := date.Now(ctx)
 	current, deadline, err := adminauth.ReadRealtimeSession(ctx, id)
 	if errors.Is(err, adminauth.ErrInvalid) {
 		return IndependentRealtimeSession{}, resource.ErrForbidden

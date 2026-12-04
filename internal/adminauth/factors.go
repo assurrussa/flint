@@ -65,20 +65,26 @@ func NewTOTP() string {
 }
 
 func TOTPURL(email, secret string) string {
-	query := url.Values{secretField: {secret}, "issuer": {"Flint"}}
+	query := url.Values{secretField: {secret}, "issuer": {defaultBrand}}
 	u := url.URL{
-		Scheme: "otpauth", Host: FactorTOTP, Path: "/Flint:" + email,
-		RawPath: "/Flint:" + url.PathEscape(email), RawQuery: query.Encode(),
+		Scheme: "otpauth", Host: FactorTOTP, Path: "/" + defaultBrand + ":" + email,
+		RawPath: "/" + defaultBrand + ":" + url.PathEscape(email), RawQuery: query.Encode(),
 	}
 	return u.String()
 }
 
-func OTP() string {
-	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+func emailOTP(digits int) string {
+	limit := int64(1_000_000)
+	if digits == 8 {
+		limit = 100_000_000
+	} else {
+		digits = 6
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(limit))
 	if err != nil {
 		panic(err)
 	}
-	return fmt.Sprintf("%06d", n.Int64())
+	return fmt.Sprintf("%0*d", digits, n.Int64())
 }
 
 func validOTP(code string) bool {
@@ -346,7 +352,7 @@ func RequireFresh(ctx context.Context, account Account, password, factorCode, em
 	if err != nil {
 		return err
 	}
-	if !ok || ref != account {
+	if !ok || !ref.sameSecurityState(account) {
 		return ErrInvalid
 	}
 	factor, err := ReadFactor(ctx, account.ID)

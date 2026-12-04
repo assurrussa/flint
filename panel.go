@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"go.laravel.com/auth"
@@ -32,7 +33,7 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	group := router.Prefix(panelPath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
 	panel := group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization))
 	if h.config.IndependentAuth {
-		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse))
+		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(h.presentAdminAuth))
 		sessions := web.MiddlewareFunc(adminauth.Sessions)
 		csrf := web.MiddlewareFunc(adminauth.CSRF)
 		authGroup := group.Middleware(sessions, csrf)
@@ -40,7 +41,7 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 		h.registerAdminSecurity(authGroup)
 		h.registerAdminSSO(authGroup)
 		h.registerAdminSetup(authGroup)
-		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), sessions, csrf)
+		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), web.MiddlewareFunc(h.panelSessions), csrf)
 		group.Middleware(sessions, csrf).Post(panelweb.AdminLogoutPath, signOutAdmin).Name("flint.admin.logout")
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
@@ -51,6 +52,13 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	panel.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	})
+}
+
+func (h *panelHandler) panelSessions(r *web.Request, next web.Next) *web.Response {
+	if r.Method == http.MethodGet && r.Route().Name != rootRouteName && h.registry.routesByName[r.Route().Name].Page == "" {
+		return adminauth.BackgroundSessions(r, next)
+	}
+	return adminauth.Sessions(r, next)
 }
 
 func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next) *web.Response {
@@ -105,13 +113,20 @@ func (h *panelHandler) panelAdmission(r *web.Request) error {
 	return nil
 }
 
-func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) *web.Response {
+func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) (result *web.Response) {
 	err := h.panelAdmission(r)
 	route := h.registry.routesByName[r.Route().Name]
 	if err == nil && h.config.Access != nil {
 		r, err = h.bindWebAccess(r, route)
 	}
 	panelAuthorized := err == nil
+	if h.firstReturn(r) && panelAuthorized {
+		defer func() {
+			if result.Status == http.StatusForbidden || result.Status == http.StatusNotFound {
+				result = authRedirect(panelPath)
+			}
+		}()
+	}
 	if panelAuthorized {
 		err = routeAccess(r, route)
 	}
@@ -220,7 +235,13 @@ func (h *panelHandler) signIn(r *web.Request) *web.Response {
 		return panelweb.ResponseError(r, http.StatusUnauthorized, "Sign in to continue.")
 	}
 
-	return inertia.Location(h.config.LoginURL)
+	loginURL := h.config.LoginURL
+	if h.config.IndependentAuth && adminauth.ForegroundNavigation(r) && h.registry.routesByName[r.Route().Name].Page != "" {
+		if target := h.returnTarget(r.URL.RequestURI()); target != "" && target != panelPath {
+			loginURL += "?" + url.Values{"return_to": {target}}.Encode()
+		}
+	}
+	return inertia.Location(loginURL)
 }
 
 func isPanelMutation(r *web.Request) bool {
@@ -323,7 +344,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	h.registry.resolveNavigation(r, state)
 	for _, module := range h.registry.ordered {
 		if module.Share != nil {
-			if err := module.Share(r, state); err != nil {
+			if err := module.Share(panelweb.WithNoticeLocale(r, state.Locale), state); err != nil {
 				return err
 			}
 		}

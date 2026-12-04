@@ -8,8 +8,6 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/session"
-
-	"github.com/assurrussa/flint/internal/panelstore"
 )
 
 // ReadRealtimeSession observes the idle deadline without refreshing it.
@@ -49,13 +47,7 @@ func RefreshRealtimeBinding[T any](
 	if err != nil {
 		return zero, err
 	}
-	writer := db.Writer(ctx)
-	query := db.Table(panelstore.Table(ctx, panelstore.AdminSessions)).On(writer).WhereEq("id", id)
-	if writer.Dialect() == db.MySQL {
-		query = query.WhereRaw("BINARY payload = ?", snapshot.ciphertext)
-	} else {
-		query = query.WhereEq("payload", snapshot.ciphertext)
-	}
+	query := matchingSessionPayload(ctx, activeSessionRows(ctx).WhereEq("id", id), snapshot.ciphertext)
 	count, err := query.Update(ctx, db.Values{"payload": payload})
 	if err != nil {
 		return zero, err
@@ -76,25 +68,14 @@ func readAdminSession(ctx context.Context, id string, lock bool) (adminSessionSn
 	if !session.ValidID(id) {
 		return adminSessionSnapshot{}, ErrInvalid
 	}
-	type sessionRow struct {
-		ID           string
-		UserID       *string
-		Payload      string
-		LastActivity time.Time
-	}
-	query := db.Table(panelstore.Table(ctx, panelstore.AdminSessions)).On(db.Writer(ctx)).
-		Select("id", "user_id", "payload", "last_activity").WhereEq("id", id)
-	if lock {
-		query = query.LockForUpdate()
-	}
-	row, err := query.First[sessionRow](ctx)
+	row, err := sessionByID(ctx, id, lock)
 	if db.IsNotFound(err) {
 		return adminSessionSnapshot{}, ErrInvalid
 	}
 	if err != nil {
 		return adminSessionSnapshot{}, err
 	}
-	expires := row.LastActivity.Add(sessionLifetime)
+	expires := row.deadline()
 	if row.ID != id || row.UserID == nil || !date.Now(ctx).Before(expires) {
 		return adminSessionSnapshot{}, ErrInvalid
 	}

@@ -45,12 +45,22 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 	default:
 		return errors.New("FLINT_AUTH_MAILER must be notifyhub, resend, ses or empty")
 	}
+	var remember time.Duration
+	if raw := env.String("FLINT_REMEMBER_DURATION", ""); raw != "" {
+		var err error
+		remember, err = time.ParseDuration(raw)
+		if err != nil || remember <= 0 {
+			return errors.New("FLINT_REMEMBER_DURATION must be a positive Go duration")
+		}
+	}
 	panel.AdminSecurity = flint.AdminSecurityConfig{
-		MFA:           flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
-		EmailFactor:   env.Bool("FLINT_MFA_EMAIL", false),
-		Mail:          sender,
-		RecoveryEmail: env.String("FLINT_RECOVERY_EMAIL", ""),
-		RecoveryToken: env.String("FLINT_RECOVERY_TOKEN", ""),
+		RememberDuration: remember,
+		EmailDigits:      env.Int("FLINT_AUTH_CODE_DIGITS", 6),
+		MFA:              flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
+		EmailFactor:      env.Bool("FLINT_MFA_EMAIL", false),
+		Mail:             sender,
+		RecoveryEmail:    env.String("FLINT_RECOVERY_EMAIL", ""),
+		RecoveryToken:    env.String("FLINT_RECOVERY_TOKEN", ""),
 	}
 	if issuer := env.String("FLINT_SSO_ISSUER", ""); issuer != "" {
 		panel.AdminSSO = authhub.New(authhub.Config{

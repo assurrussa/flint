@@ -1,37 +1,43 @@
+{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
 <!doctype html>
-<html lang="en">
+<html lang="{{$appearance.Locale}}" data-theme-mode="{{$appearance.Mode}}" data-palette="{{$appearance.Palette}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="strict-origin">
-  <title>Sign in to Flint</title>
+  <title>{{call $t "Sign in"}} · {{$appearance.Name}}</title>
   {{template "flint::auth-layout" .}}
 </head>
 <body class="auth-page">
-  <main class="auth-card" aria-labelledby="auth-title">
-    {{template "flint-auth-brand" .}}
-    <h1 id="auth-title">Sign in to Flint</h1>
-    {{with .message}}<p class="auth-notice" role="alert">{{.}}</p>{{end}}
-    <form class="auth-form" method="post" action="{{.loginURL}}">
-      {{csrfField}}
-      <label>Email <input required name="email" type="email" autocomplete="username" maxlength="254"></label>
-      <label>Password <input required name="password" type="password" autocomplete="current-password"></label>
-      <button class="auth-button" type="submit">Sign in</button>
-    </form>
-    {{if .ssoEnabled}}
-    <div class="auth-alternate">
-      <div class="auth-divider">or</div>
-      <a class="auth-button auth-button--secondary" href="/admin/auth/sso">Sign in with AuthHub</a>
+  {{template "flint-auth-utilities" .}}
+  <main class="auth-frame" aria-labelledby="auth-title">
+    <header class="auth-heading">
+      {{template "flint-auth-brand" .}}
+      <h1 id="auth-title">{{call $t "Sign in"}}</h1>
+      <p>{{call $t "Sign in to the administration panel."}}</p>
+    </header>
+    <div class="auth-card">
+      {{with .message}}<p class="auth-notice" role="alert">{{call $t .}}</p>{{end}}
+      {{if .ssoEnabled}}<a class="auth-button auth-button--secondary auth-provider" href="{{.ssoURL}}">{{call $t "Sign in with SSO"}}</a>{{end}}
+      <form class="auth-form" method="post" action="{{.loginURL}}">
+        {{csrfField}}
+        {{with .attempt}}<input type="hidden" name="attempt" value="{{.}}">{{end}}
+        <label>{{call $t "Email"}} <input required name="email" type="email" autocomplete="username" maxlength="254"></label>
+        <label>{{call $t "Password"}} <input required name="password" type="password" autocomplete="current-password"></label>
+        <div class="auth-options">
+          <label class="auth-checkbox"><input type="checkbox" name="remember" value="1"> {{call $t "Remember me"}}</label>
+          {{if .mailEnabled}}<a href="/admin/auth/forgot">{{call $t "Forgot your password?"}}</a>{{end}}
+        </div>
+        <button class="auth-button" type="submit">{{call $t "Sign in"}}</button>
+      </form>
+      {{if or .recoveryAvailable .setupAvailable}}
+      <div class="auth-links">
+        {{if .recoveryAvailable}}<a href="/admin/auth/recover">{{call $t "Recover administrator access"}}</a>{{end}}
+        {{if .setupAvailable}}<a href="/admin/auth/register">{{call $t "Set up the first administrator"}}</a>{{end}}
+      </div>
+      {{end}}
     </div>
-    {{end}}
-    {{if or .mailEnabled .recoveryAvailable .setupAvailable}}
-    <div class="auth-links">
-      {{if .mailEnabled}}<a href="/admin/auth/forgot">Forgot your password?</a>{{end}}
-      {{if .recoveryAvailable}}<a href="/admin/auth/recover">Recover administrator access</a>{{end}}
-      {{if .setupAvailable}}<a href="/admin/auth/register">Set up the first administrator</a>{{end}}
-    </div>
-    {{end}}
   </main>
 </body>
 </html>
