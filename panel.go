@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -146,8 +147,12 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 		return r.WithContext(bound), err
 	}
 
-	if h.panel.hasCustomAdmission() {
-		if _, err := h.panel.authorizeAdmission(ctx, h.panel.snapshotView(principal), nil); err != nil {
+	cfg := h.config.Access
+	customAdmission := h.panel.hasCustomAdmission()
+	var admission admissionEvidence
+	if customAdmission {
+		admission, err = h.panel.authorizeAdmission(ctx, h.panel.snapshotView(principal), nil)
+		if err != nil {
 			return r, err
 		}
 	}
@@ -156,13 +161,29 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 	if r.Method == http.MethodPost && route.Permission == "" {
 		return r.WithContext(ctx), nil
 	}
+	observedAt := time.Now()
 	snapshot, index, err := h.panel.readAccess(ctx)
 	if err != nil {
 		return r, err
 	}
 	ctx = context.WithValue(ctx, authorizedAccessRead{}, snapshot)
+	observation := AccessObservation{Generation: index.Generation(), ObservedAt: observedAt}
+	if cfg.MaxAge > 0 {
+		observation.ValidUntil = observedAt.Add(cfg.MaxAge)
+	}
+	switch {
+	case !customAdmission:
+		admission = admissionEvidence{observation: observation, usedSnapshot: true}
+	case admission.usedSnapshot:
+		// Navigation may rely on both the admission snapshot and the
+		// authoritative generation read for the management page.
+		observation.ValidUntil = earlierTime(observation.ValidUntil, admission.observation.ValidUntil)
+	}
 	decision := accessDecision{
-		panel: h.panel, principal: principal, view: SnapshotView{index: index, principal: principal, available: true},
+		panel: h.panel, principal: principal,
+		view:      SnapshotView{index: index, principal: principal, available: true, observation: observation},
+		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
+		policies: cfg.Policies, delegated: cfg.Delegated,
 	}
 	return r.WithContext(accesscheck.Bind(ctx, decision)), nil
 }

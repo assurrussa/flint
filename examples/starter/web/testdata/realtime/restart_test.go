@@ -47,7 +47,7 @@ func testStandaloneRestart(t *testing.T) {
 		AppID: appID, Key: appKey, Secret: appSecret, URL: socket,
 		Client: &http.Client{Transport: gatewayHTTP200{}},
 	}}
-	store := buildReplica(t, source, newFixtureSessions(t), first.URL, socket, registry.Register, registry.Invalidate, false, order.routes)
+	store := buildReplica(t, source, newFixtureSessions(t), first.URL, socket, registry.Register, registry.Invalidate, true, order.routes)
 	order.panel = store.panel
 	seedOrderState(t, store.app.Context(t.Context()))
 	first.mount(store.handler)

@@ -3,7 +3,9 @@ package flint_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"testing"
+	"time"
 
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
@@ -101,6 +103,93 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 
 	change := flint.AccessChange{ExpectedGeneration: 9, Operation: flint.AccessRemoveMember, Principal: manager}
 	client.PostJSON(path, change).AssertStatus(http.StatusForbidden).AssertJSONPath("code", "access_read_only")
+}
+
+func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
+	const delegated, custom, denied = "reports.delegated", "reports.custom", "reports.denied"
+	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
+	roles := []flint.AccessRole{
+		{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage}},
+		{ID: "reader", Name: "Reader", Permissions: []string{denied}},
+	}
+	snapshot := flint.AccessSnapshot{
+		Generation: 9,
+		Members:    []flint.Principal{manager},
+		Roles:      roles,
+		Assignments: []flint.AccessAssignment{
+			{Principal: manager, RoleID: "reader"},
+			{Principal: manager, RoleID: "manager"},
+		},
+	}
+	source := &changingAccessSource{}
+	source.current.Store(&snapshot)
+	var cfg flint.Config
+	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil }
+	cfg.Access = &flint.AccessConfig{
+		Source: source, MaxAge: time.Minute, RefreshInterval: time.Hour,
+		Delegated: map[string]flint.AccessPolicy{
+			delegated: func(context.Context, flint.Principal) ([]flint.ScopeRef, error) { return []flint.ScopeRef{{}}, nil },
+		},
+		Policies: &flint.AccessPolicies{
+			Admission: func(_ context.Context, _ flint.AdmissionRequest, view flint.SnapshotView) (flint.AdmissionDecision, error) {
+				member, err := view.Member()
+				return flint.AdmissionDecision{Allowed: member}, err
+			},
+			Default: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+				return flint.AccessDecision{Mode: flint.AccessAll}, nil
+			},
+			ByPermission: map[string]flint.BusinessAccessPolicy{
+				custom: func(_ context.Context, _ flint.AccessRequest, view flint.SnapshotView) (flint.AccessDecision, error) {
+					observation, err := view.Observation()
+					if err != nil {
+						return flint.AccessDecision{}, err
+					}
+					if observation.Generation != snapshot.Generation || observation.ObservedAt.IsZero() || observation.ValidUntil.IsZero() {
+						t.Errorf("business policy received incomplete access observation: %+v", observation)
+					}
+					return flint.AccessDecision{Mode: flint.AccessAll}, nil
+				},
+				denied: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+					return flint.AccessDecision{Mode: flint.AccessDeny}, nil
+				},
+			},
+		},
+	}
+
+	reports := flint.Module{ID: "reports"}
+	for _, key := range []string{delegated, custom, denied} {
+		path := "/" + key
+		reports.Routes = append(reports.Routes, flint.Route{
+			Method: http.MethodGet, Path: path, Destination: key, Permission: key,
+			Handler: func(*web.Request) *web.Response { return web.NoContent() },
+		})
+		reports.Navigation = append(reports.Navigation, flint.Navigation{ID: key, Title: key, Path: path})
+	}
+	panel := flint.NewWithModules(cfg, flint.Access(), flint.Search(), reports)
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
+	if err := panel.StartAccess(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
+
+	const path = "/admin/access"
+	page := client.Get(path).AssertOK().AssertInertia("Flint/Access")
+	for _, prop := range []string{"navigation", "searchItems"} {
+		items := page.Prop[[]flint.NavigationItem](prop)
+		for _, key := range []string{delegated, custom, denied} {
+			visible := slices.ContainsFunc(items, func(item flint.NavigationItem) bool { return item.ID == key })
+			if want := key != denied; visible != want {
+				t.Errorf("%s visibility for %s = %t, want %t", prop, key, visible, want)
+			}
+		}
+	}
+
+	revoked := snapshot
+	revoked.Generation++
+	revoked.Assignments = []flint.AccessAssignment{{Principal: manager, RoleID: "reader"}}
+	source.current.Store(&revoked)
+	client.GetJSON(path).AssertStatus(http.StatusForbidden)
 }
 
 func TestAccessMutationAppliesRoutePermission(t *testing.T) {
