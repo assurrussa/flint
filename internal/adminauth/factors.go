@@ -66,7 +66,10 @@ func NewTOTP() string {
 
 func TOTPURL(email, secret string) string {
 	query := url.Values{secretField: {secret}, "issuer": {"Flint"}}
-	u := url.URL{Scheme: "otpauth", Host: FactorTOTP, Path: "/Flint:" + email, RawQuery: query.Encode()}
+	u := url.URL{
+		Scheme: "otpauth", Host: FactorTOTP, Path: "/Flint:" + email,
+		RawPath: "/Flint:" + url.PathEscape(email), RawQuery: query.Encode(),
+	}
 	return u.String()
 }
 

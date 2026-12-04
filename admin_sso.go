@@ -253,7 +253,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 
 func (h *panelHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof SSOProof) (int64, error) {
 	s, provider := h.config.AdminSecurity, h.config.AdminSSO
-	account, ok, err := h.securityAccount(r)
+	_, account, ok, err := h.securityAccount(r)
 	if adminAdmissionStatus(err) == http.StatusForbidden {
 		return 0, adminauth.ErrInvalid
 	}
@@ -351,7 +351,7 @@ func verifySSOProof(r *web.Request, provider AdminSSO, policy MFAPolicy, id int6
 
 func (h *panelHandler) startSSOLink(r *web.Request, account adminauth.Account, f securityForm) *web.Response {
 	if err := adminauth.AuthorizeLink(r.Context(), h.config.AdminSecurity, account, f.Current, f.Code); err != nil {
-		return authFailure(r, err)
+		return h.accountFailure(r, account, err)
 	}
 	r.Session().Put(ssoIntentKey, ssoIntent{ID: rand.Text(), Account: account, Expires: time.Now().Add(5 * time.Minute).Unix()})
 	return authRedirect(authPath("sso"))

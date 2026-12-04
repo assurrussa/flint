@@ -102,7 +102,7 @@ func (h *panelHandler) passwordFactor(r *web.Request, account adminauth.Account)
 		return authFailure(r, err)
 	}
 	if factor.Kind == "" {
-		pending.Mode = "enroll"
+		pending.Mode = factorEnrollMode
 	} else {
 		pending.Kind = factor.Kind
 	}

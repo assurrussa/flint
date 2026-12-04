@@ -357,5 +357,8 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 	if err := p.compileAccess(operations, registry); err != nil {
 		return nil, err
 	}
-	return &panelHandler{panel: p, config: p.config, version: bundle.version, registry: registry, operations: operations}, nil
+	return &panelHandler{
+		panel: p, config: p.config, version: bundle.version, registry: registry, operations: operations,
+		accountSecurityInShell: slices.Contains(bundle.pages, accountSecurityPage),
+	}, nil
 }

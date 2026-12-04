@@ -81,6 +81,7 @@ func TestEmailConfirmationCanResumeAndRetry(t *testing.T) {
 	const path = "/admin/auth/account"
 	const target = "changed-owner@example.test"
 	account := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, authenticated).AssertOK()
+	account.AssertHeader("Cache-Control", "private, no-store").AssertInertia("Flint/Settings/Security")
 	request := url.Values{
 		"action": {"email"}, "current": {recoveryPassword}, "email": {target}, "_token": {account.Request.Session().Token()},
 	}
@@ -96,6 +97,7 @@ func TestEmailConfirmationCanResumeAndRetry(t *testing.T) {
 	confirm := url.Values{"action": {"confirm_email"}, "code": {"invalid"}, "_token": {page.Request.Session().Token()}}
 	retry := sendAdminCookieRequest(t, client, http.MethodPost, path, confirm, authenticated).
 		AssertStatus(http.StatusUnprocessableEntity)
+	retry.AssertInertia("Flint/Settings/Security")
 	if !strings.Contains(retry.Body, "confirm_email") {
 		t.Fatal("a wrong code removed the confirmation form")
 	}
