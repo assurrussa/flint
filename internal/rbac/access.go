@@ -32,6 +32,7 @@ var (
 	ErrInvalid     = errors.New("flint: invalid access catalog data")
 	ErrLastManager = errors.New("flint: an active global access manager is required")
 	ErrUnavailable = errors.New("flint: access decisions unavailable")
+	ErrReadOnly    = errors.New("flint: access source is read-only")
 )
 
 // ScopeRef identifies one area in a host domain. Its zero value grants access across the panel.
