@@ -1,0 +1,148 @@
+// Package crud declares typed filters for Flint's Laravel-backed resources.
+package crud
+
+import (
+	"maps"
+	"slices"
+	"strconv"
+
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+// Value is a supported filter value. Integers are passed as signed decimal values.
+type Value interface {
+	string | bool | int64
+}
+
+// Predicate adds conditions to a query supplied by Flint.
+// Inside a filter it receives an isolated condition group, not an authorized query.
+type Predicate[T any] func(*model.Builder[T]) *model.Builder[T]
+
+// Filter describes an exact field binding or an application-defined predicate.
+type Filter[T any] struct {
+	descriptor resource.Filter
+	prepare    func(string) (Predicate[T], error)
+	exact      bool
+}
+
+// Exact filters a readable resource field by its public key.
+func Exact[T any](key string) Filter[T] {
+	return Filter[T]{descriptor: resource.Filter{Key: key}, exact: true}
+}
+
+// Scope filters a resource by a named, typed predicate. The callback must add
+// conditions to the supplied builder and return it. The callback is trusted host code.
+func Scope[T any, V Value](key, label string, where func(*model.Builder[T], V) *model.Builder[T]) Filter[T] {
+	var zero V
+	kind := filterKind(zero)
+	filter := Filter[T]{descriptor: resource.Filter{Key: key, Label: label, Kind: kind}}
+	if where == nil {
+		return filter
+	}
+	filter.prepare = func(raw string) (Predicate[T], error) {
+		value, err := parseValue(kind, raw)
+		if err != nil {
+			return nil, err
+		}
+		typed, ok := value.(V)
+		if !ok {
+			return nil, resource.ErrInvalidQuery
+		}
+
+		return func(query *model.Builder[T]) *model.Builder[T] { return where(query, typed) }, nil
+	}
+
+	return filter
+}
+
+// Toggle declares a boolean scope rendered as a checkbox. A checked box sends
+// true and clearing it omits the parameter. Explicit false still reaches where.
+func Toggle[T any](key, label string, where func(*model.Builder[T], bool) *model.Builder[T]) Filter[T] {
+	filter := Scope(key, label, where)
+	filter.descriptor.Kind = resource.Toggle
+
+	return filter
+}
+
+func filterKind[V Value](value V) string {
+	switch any(value).(type) {
+	case bool:
+		return resource.Boolean
+	case int64:
+		return resource.Integer
+	default:
+		return resource.Text
+	}
+}
+
+func parseValue(kind, raw string) (any, error) {
+	switch kind {
+	case resource.Boolean:
+		return strconv.ParseBool(raw)
+	case resource.Integer:
+		return strconv.ParseInt(raw, 10, 64)
+	default:
+		return raw, nil
+	}
+}
+
+// WithLabels adds localized labels for a named filter.
+func (f Filter[T]) WithLabels(labels map[string]string) Filter[T] {
+	f.descriptor.Labels = maps.Clone(labels)
+
+	return f
+}
+
+// Descriptor returns metadata for the list controls.
+func (f Filter[T]) Descriptor() resource.Filter {
+	metadata := f.descriptor
+	metadata.Labels = maps.Clone(metadata.Labels)
+
+	return metadata
+}
+
+// IsExact reports whether this filter is bound to a readable resource field.
+func (f Filter[T]) IsExact() bool { return f.exact }
+
+// IsScope reports whether this filter declares a predicate.
+func (f Filter[T]) IsScope() bool { return f.prepare != nil }
+
+// Prepare validates input and binds it to a named predicate without running it.
+func (f Filter[T]) Prepare(raw string) (Predicate[T], error) {
+	if f.prepare == nil {
+		return nil, resource.ErrInvalidQuery
+	}
+
+	return f.prepare(raw)
+}
+
+// Option changes the inherited filters for one resource registration.
+type Option[T any] struct {
+	with    []Filter[T]
+	exclude []string
+}
+
+// WithFilters adds filters to this resource, after applying exclusions.
+func WithFilters[T any](filters ...Filter[T]) Option[T] {
+	return Option[T]{with: slices.Clone(filters)}
+}
+
+// ExcludeFilters removes inherited exact or named filters by public key.
+func ExcludeFilters[T any](keys ...string) Option[T] {
+	return Option[T]{exclude: slices.Clone(keys)}
+}
+
+// FilterOptions collects all resource additions and exclusions. Exclusions apply
+// only to inherited filters, regardless of option order.
+func FilterOptions[T any](options []Option[T]) ([]Filter[T], []string) {
+	var with []Filter[T]
+	var exclude []string
+	for _, option := range options {
+		with = append(with, option.with...)
+		exclude = append(exclude, option.exclude...)
+	}
+
+	return with, exclude
+}

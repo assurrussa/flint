@@ -1,0 +1,161 @@
+package flint
+
+import (
+	"cmp"
+	"fmt"
+	"net/http"
+	"net/url"
+	"path"
+	"slices"
+	"strings"
+	"unicode"
+
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/panelweb"
+)
+
+// SettingGroup identifies a section of the settings navigation.
+type SettingGroup = panelweb.SettingGroup
+
+const (
+	SettingInterface  = panelweb.SettingInterface
+	SettingAppearance = panelweb.SettingAppearance
+	SettingSecurity   = panelweb.SettingSecurity
+)
+
+// Setting contributes a component or local host link to Settings.
+type Setting = panelweb.Setting
+
+func (reg *registry) compileSettings(modules []Module) error {
+	if !reg.modules[panelweb.SettingsID] {
+		return nil
+	}
+	reg.settingSlots = make(map[string]string)
+	seen := make(map[string]bool)
+	for _, module := range modules {
+		for _, item := range module.Settings {
+			if seen[item.ID] || !moduleID.MatchString(item.ID) || strings.TrimSpace(item.Title) == "" {
+				return fmt.Errorf("module %q: invalid or duplicate setting %q", module.ID, item.ID)
+			}
+			if reg.slotOwners[item.ID] != "" {
+				return fmt.Errorf("module %q: setting %q collides with a shell slot ID", module.ID, item.ID)
+			}
+			if err := validateSetting(item); err != nil {
+				return fmt.Errorf("module %q: setting %q: %w", module.ID, item.ID, err)
+			}
+			seen[item.ID] = true
+			if item.Component != "" {
+				reg.settingSlots[item.Component] = module.ID
+			}
+			reg.settings = append(reg.settings, item)
+		}
+	}
+	if err := reg.configureAppearanceSettings(); err != nil {
+		return err
+	}
+	slices.SortFunc(reg.settings, func(a, b Setting) int {
+		if order := cmp.Compare(a.Order, b.Order); order != 0 {
+			return order
+		}
+
+		return cmp.Compare(a.ID, b.ID)
+	})
+
+	return nil
+}
+
+func (reg *registry) configureAppearanceSettings() error {
+	hasAppearance := slices.ContainsFunc(reg.settings, func(item Setting) bool { return item.Group == SettingAppearance })
+	if !hasAppearance {
+		return nil
+	}
+	hub := reg.navByID[panelweb.SettingsID]
+	if route := reg.navRoutes[panelweb.AppearancePath]; route.Path != "" {
+		if hub.ID != "" && route.Destination == panelweb.AppearanceID {
+			for i, item := range reg.navigation {
+				if item.ID == panelweb.AppearanceID {
+					item.Parent = hub.ID
+					item.Hidden = true
+					reg.navByID[item.ID] = item
+					reg.navigation[i] = item
+					break
+				}
+			}
+		}
+
+		return nil
+	}
+
+	route := Route{
+		Method: http.MethodGet, Path: panelweb.AppearancePath, Page: panelweb.SettingsPage, Handler: panelweb.ProjectSettings,
+	}
+	if hub.ID != "" {
+		item := Navigation{
+			ID: panelweb.AppearanceID, Path: panelweb.AppearancePath, Title: "Project appearance",
+			Titles: map[string]string{"ru": "Оформление проекта"},
+			Parent: hub.ID, Hidden: true,
+		}
+		if err := reg.addNavigation([]Navigation{item}); err != nil {
+			return err
+		}
+		route.Destination = item.ID
+	}
+	reg.registerRoute(registeredRoute{
+		Route: route,
+		name:  "flint.route.settings.appearance",
+	})
+
+	return nil
+}
+
+func validateSetting(item Setting) error {
+	switch item.Group {
+	case SettingInterface, SettingAppearance:
+		if item.Component == "" || item.URL != "" {
+			return fmt.Errorf("%s requires a component without a URL", item.Group)
+		}
+	case SettingSecurity:
+		if item.Component != "" || !localSettingsURL(item.URL) {
+			return fmt.Errorf("%s requires a local host URL without a component", item.Group)
+		}
+	default:
+		return fmt.Errorf("unknown group %q", item.Group)
+	}
+
+	return nil
+}
+
+func localSettingsURL(value string) bool {
+	parsed, err := url.Parse(value)
+	return err == nil && parsed.Host == "" && strings.HasPrefix(value, "/") &&
+		!strings.HasPrefix(parsed.Path, "//") && !strings.Contains(parsed.Path, "\\") &&
+		strings.IndexFunc(parsed.Path, unicode.IsControl) == -1 &&
+		path.Clean(parsed.Path) != panelPath+panelweb.SettingsPath
+}
+
+func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {
+	if len(reg.settings) == 0 {
+		return nil
+	}
+	var items []panelweb.SettingItem
+	route := reg.navRoutes[panelweb.AppearancePath]
+	canViewAppearance := destinationAllowed(reg.navByID[route.Destination], r, route)
+	for _, setting := range reg.settings {
+		if setting.Group == SettingAppearance && !canViewAppearance {
+			continue
+		}
+		if setting.Authorize == nil || setting.Authorize(r) == nil {
+			items = append(items, panelweb.SettingItem{
+				ID: setting.ID, Group: setting.Group, Title: setting.Title, Titles: setting.Titles,
+				Component: setting.Component, URL: setting.URL,
+			})
+		}
+	}
+
+	return items
+}
+
+func hasSettingID(items []panelweb.SettingItem, id string) bool {
+	return slices.ContainsFunc(items, func(item panelweb.SettingItem) bool { return item.ID == id && item.Component != "" })
+}

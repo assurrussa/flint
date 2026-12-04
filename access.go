@@ -1,0 +1,645 @@
+package flint
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/redis"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/internal/rbaccache"
+	"github.com/assurrussa/flint/internal/rbacredis"
+	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/assurrussa/flint/resource"
+)
+
+type (
+	// ScopeRef identifies an application scope. Its zero value is panel-wide.
+	ScopeRef = rbac.ScopeRef
+	// AccessRole groups registered permission keys.
+	AccessRole = rbac.Role
+	// AccessAssignment gives a participant a role in a scope.
+	AccessAssignment = rbac.Assignment
+	// AccessSnapshot is a complete, consistent generation from an access source.
+	AccessSnapshot = rbac.Snapshot
+	// AccessChange describes one change at an expected generation.
+	AccessChange = rbac.Change
+	// AccessSource returns consistent generations for one panel installation.
+	AccessSource = rbac.Source
+	// AccessManager applies authoritative changes atomically, including the last-manager check.
+	AccessManager = rbac.Manager
+	// AccessBus broadcasts committed generations to every subscribing process.
+	AccessBus = rbaccache.Bus
+	// AccessStatus reports the local authorization runtime to host operations code.
+	AccessStatus = rbaccache.Status
+)
+
+const (
+	// AccessManage grants global administration of the access catalogue.
+	AccessManage = rbac.AccessManage
+	// AppearanceUpdate grants edits to project-wide appearance.
+	AppearanceUpdate = accesscheck.AppearanceUpdate
+	// AccessAddMember adds a participant to the panel.
+	AccessAddMember = rbac.AddMember
+	// AccessRemoveMember removes panel membership.
+	AccessRemoveMember = rbac.RemoveMember
+	// AccessPutRole creates or edits a role.
+	AccessPutRole = rbac.PutRole
+	// AccessDeleteRole deletes a role.
+	AccessDeleteRole = rbac.DeleteRole
+	// AccessAssignRole grants a role to a participant.
+	AccessAssignRole = rbac.AssignRole
+	// AccessRevokeRole removes a role assignment.
+	AccessRevokeRole = rbac.RevokeRole
+)
+
+var (
+	// ErrAccessUnavailable means an access decision could not be made.
+	ErrAccessUnavailable = rbac.ErrUnavailable
+	// ErrAccessDenied means the participant lacks the requested access.
+	ErrAccessDenied = rbac.ErrDenied
+	// ErrAccessReadOnly means the authoritative source does not support writes.
+	ErrAccessReadOnly = rbac.ErrReadOnly
+	// ErrAccessConflict means the catalogue changed since it was read.
+	ErrAccessConflict = rbac.ErrConflict
+	// ErrAccessInvalid means the change is invalid.
+	ErrAccessInvalid = rbac.ErrInvalid
+	// ErrAccessLastManager means a change would remove the final manager.
+	ErrAccessLastManager = rbac.ErrLastManager
+)
+
+// AccessPolicy returns the host's authoritative scopes for a delegated key.
+// An empty result denies the permission. A zero ScopeRef grants the whole panel.
+type AccessPolicy func(ctx context.Context, principal Principal) ([]ScopeRef, error)
+
+// AccessConfig opts a panel into RBAC.
+type AccessConfig struct {
+	// Source defaults to Flint's database store.
+	Source AccessSource
+	// Permissions declares additional permission keys for host operations.
+	Permissions []string
+	// Delegated binds registered business keys to host policies.
+	Delegated map[string]AccessPolicy
+	// Policies optionally replaces admission and business decisions.
+	Policies *AccessPolicies
+	// RefreshInterval defaults to 30 seconds. A zero MaxAge retains the last successful snapshot.
+	RefreshInterval time.Duration
+	MaxAge          time.Duration
+	// Bus is an optional host broadcast adapter. RedisConnection instead uses a named Laravel connection.
+	Bus             AccessBus
+	RedisConnection string
+	// InstallationID namespaces a Redis channel. Set the same ID on replicas and distinct IDs
+	// for installations sharing a Redis server. By default it uses environment and table prefix.
+	InstallationID string
+}
+
+// ResourcePermission returns the stable key for a registered resource operation.
+func ResourcePermission(key string, operation resource.Operation) string {
+	return accesscheck.ResourcePermission(key, string(operation))
+}
+
+type accessRuntime struct {
+	source   AccessSource
+	cache    *rbaccache.Cache
+	lifetime <-chan struct{}
+}
+
+func (p *Panel) newAccessSource(ctx context.Context, ops *panelOperations) AccessSource {
+	if p.config.Access.Source != nil {
+		return p.config.Access.Source
+	}
+	return rbacsql.New(ops.prefix, db.From(ctx))
+}
+
+func (p *Panel) accessBus(ctx context.Context, prefix string) (AccessBus, error) {
+	cfg := p.config.Access
+	if cfg.RedisConnection == "" {
+		return cfg.Bus, nil
+	}
+	client, err := redis.From(ctx).Client(cfg.RedisConnection)
+	if err != nil {
+		return nil, err
+	}
+	id := cfg.InstallationID
+	if id == "" {
+		id = string(config.From(ctx).App.Env) + ":" + prefix
+	}
+	return rbacredis.New(client, id)
+}
+
+func (p *Panel) startAccess(ctx context.Context, ops *panelOperations) (*accessRuntime, error) {
+	cfg := p.config.Access
+	bus, err := p.accessBus(ctx, ops.prefix)
+	if err != nil {
+		return nil, err
+	}
+	source := p.newAccessSource(ctx, ops)
+	cache, err := rbaccache.Start(ctx, source, rbaccache.Options{
+		RefreshInterval: cfg.RefreshInterval, MaxAge: cfg.MaxAge, Bus: bus,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &accessRuntime{source: source, cache: cache, lifetime: ctx.Done()}, nil
+}
+
+// StartAccess starts the local snapshot and subscription using the application's
+// context. Pass a context canceled at shutdown and call StopAccess before app.Close.
+func (p *Panel) StartAccess(ctx context.Context) error {
+	ops := p.operations.Load()
+	if ops == nil || ops.app != config.From(ctx) {
+		return ErrPanelNotRegistered
+	}
+	if p.config.Access == nil {
+		return ErrOperationUnavailable
+	}
+	if db.InTransaction(ctx) {
+		return ErrAccessInvalid
+	}
+	p.accessMu.Lock()
+	defer p.accessMu.Unlock()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if running := ops.access.Load(); running != nil {
+		select {
+		case <-running.lifetime:
+			running.cache.Close()
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		default:
+			return nil
+		}
+	}
+	runtime, err := p.startAccess(ctx, ops)
+	if err != nil {
+		return err
+	}
+	ops.access.Store(runtime)
+	return nil
+}
+
+// StopAccess cancels and joins Flint's background work.
+func (p *Panel) StopAccess() {
+	p.accessMu.Lock()
+	defer p.accessMu.Unlock()
+	if ops := p.operations.Load(); ops != nil {
+		if runtime := ops.access.Swap(nil); runtime != nil {
+			runtime.cache.Close()
+		}
+	}
+}
+
+// AccessReady reports whether this registered panel can authorize ordinary operations.
+// A panel with RBAC disabled requires no access snapshot.
+func (p *Panel) AccessReady() bool {
+	ops := p.operations.Load()
+	if ops == nil {
+		return false
+	}
+	if p.config.Access == nil {
+		return true
+	}
+	_, err := p.accessIndex()
+	return err == nil
+}
+
+// WaitAccessReady waits for a usable access snapshot after StartAccess.
+// Temporary load failures are retried by the background runtime. Waiting ends
+// at cancellation or shutdown, and works without a worker when RBAC is disabled.
+func (p *Panel) WaitAccessReady(ctx context.Context) error {
+	ops := p.operations.Load()
+	if ops == nil {
+		return ErrPanelNotRegistered
+	}
+	if p.config.Access == nil {
+		return nil
+	}
+	if runtime := ops.access.Load(); runtime != nil {
+		return runtime.cache.WaitReady(ctx)
+	}
+	return ErrAccessUnavailable
+}
+
+// AccessStatus gives the host diagnostics independently of RBAC admission.
+func (p *Panel) AccessStatus() AccessStatus {
+	if runtime := p.accessRuntime(); runtime != nil {
+		return runtime.cache.Status()
+	}
+	return AccessStatus{}
+}
+
+// WatchAccess observes coalesced local publications. On each signal, read
+// the current membership for the host's connections. Cancel ctx to unsubscribe.
+func (p *Panel) WatchAccess(ctx context.Context) <-chan struct{} {
+	if runtime := p.accessRuntime(); runtime != nil {
+		return runtime.cache.Watch(ctx)
+	}
+	stopped := make(chan struct{})
+	close(stopped)
+	return stopped
+}
+
+// AccessMembership reads the current local membership for a verified identity.
+// Intended for transports that own open connections. Session validity is checked by the host.
+func (p *Panel) AccessMembership(principal Principal) (bool, error) {
+	index, err := p.accessIndex()
+	if err != nil {
+		return false, err
+	}
+	return index.Member(principal), nil
+}
+
+// NotifyAccessChange schedules a local reload and publishes a committed generation.
+// Call it after a change committed outside Flint's management API.
+func (p *Panel) NotifyAccessChange(ctx context.Context, generation uint64) error {
+	if runtime := p.accessRuntime(); runtime != nil {
+		return runtime.cache.PublishChange(ctx, generation)
+	}
+	return ErrAccessUnavailable
+}
+
+func (p *Panel) accessRuntime() *accessRuntime {
+	if ops := p.operations.Load(); ops != nil {
+		return ops.access.Load()
+	}
+	return nil
+}
+
+func (runtime *accessRuntime) initialized() bool {
+	if runtime == nil {
+		return false
+	}
+	select {
+	case <-runtime.lifetime:
+		return false
+	default:
+		return runtime.cache.Initialized()
+	}
+}
+
+func (p *Panel) accessIndex() (*rbac.Index, error) {
+	if runtime := p.accessRuntime(); runtime != nil {
+		return runtime.cache.Current()
+	}
+	return nil, ErrAccessUnavailable
+}
+
+func (p *Panel) bindAccess(ctx context.Context, principal Principal) (context.Context, error) {
+	if p.config.Access == nil {
+		return ctx, nil
+	}
+	decision, err := p.accessFor(ctx, principal, nil)
+	if err != nil {
+		return ctx, err
+	}
+	return accesscheck.Bind(ctx, decision), nil
+}
+
+func (p *Panel) accessFor(ctx context.Context, principal Principal, socket *SocketAccess) (accessDecision, error) {
+	cfg := p.config.Access
+	decision := accessDecision{
+		panel: p, principal: principal, view: p.snapshotView(principal), socket: socket,
+		policies: cfg.Policies, delegated: cfg.Delegated,
+	}
+	decision.admission = decision.view.observation
+	if !p.allowsAutonomousColdStart() && !p.accessRuntime().initialized() {
+		return decision, ErrAccessUnavailable
+	}
+	admission, err := p.authorizeAdmission(ctx, decision.view, socket)
+	decision.admission = admission.observation
+	decision.admissionUsedSnapshot = admission.usedSnapshot
+	return decision, err
+}
+
+type accessDecision struct {
+	panel                 *Panel
+	principal             Principal
+	view                  SnapshotView
+	admission             AccessObservation
+	admissionUsedSnapshot bool
+	policies              *AccessPolicies
+	delegated             map[string]AccessPolicy
+	socket                *SocketAccess
+}
+
+func (d accessDecision) Grants(ctx context.Context, key string) ([]ScopeRef, error) {
+	if policy := d.businessPolicy(key); policy != nil {
+		grants, _, err := d.customGrant(ctx, policy, AccessRequest{Permission: key, Intent: AccessQueryGrants})
+		return grants, err
+	}
+	return d.legacyGrants(ctx, key)
+}
+
+func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRef, error) {
+	policy := d.delegated[key]
+	if err := d.view.use(); err != nil {
+		return nil, err
+	}
+	if policy == nil {
+		return d.view.index.Grants(d.principal, key), nil
+	}
+	if !d.view.index.Member(d.principal) {
+		return nil, resource.ErrForbidden
+	}
+	grants, err := policy(ctx, d.principal)
+	if isPolicyDenial(err) {
+		grants, err = nil, nil
+	}
+	if err == nil {
+		for _, scope := range grants {
+			if !scope.Valid() {
+				return nil, errors.Join(ErrAccessUnavailable, ErrAccessInvalid)
+			}
+		}
+	}
+	if !d.view.fresh() {
+		return nil, ErrAccessUnavailable
+	}
+	if err != nil {
+		return nil, errors.Join(ErrAccessUnavailable, err)
+	}
+	return slices.Clone(grants), nil
+}
+
+func isPolicyDenial(err error) bool {
+	return !errors.Is(err, ErrAccessUnavailable) &&
+		(errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied))
+}
+
+func (d accessDecision) Check(ctx context.Context, key string, scopes ...ScopeRef) error {
+	_, err := d.checkObserved(ctx, key, scopes)
+	return err
+}
+
+func (d accessDecision) checkObserved(ctx context.Context, key string, scopes []ScopeRef) (AccessObservation, error) {
+	if policy := d.businessPolicy(key); policy != nil {
+		grants, observation, err := d.customGrant(ctx, policy, AccessRequest{Permission: key, Scopes: scopes})
+		if err != nil {
+			return observation, err
+		}
+		return observation, matchAccessScope(grants, scopes)
+	}
+	observation := combineAccessObservation(d.admission, d.view.observation)
+	if d.delegated[key] == nil {
+		allowed, err := d.view.Allows(key, scopes...)
+		if err != nil {
+			return observation, err
+		}
+		if allowed {
+			return observation, nil
+		}
+		return observation, resource.ErrForbidden
+	}
+	grants, err := d.legacyGrants(ctx, key)
+	observation.ObservedAt = time.Time{} // Legacy delegated policies supply no freshness proof.
+	if err != nil {
+		return observation, err
+	}
+	return observation, matchAccessScope(grants, scopes)
+}
+
+func matchAccessScope(grants, scopes []ScopeRef) error {
+	for _, grant := range grants {
+		if grant.Global() || slices.Contains(scopes, grant) {
+			return nil
+		}
+	}
+	return resource.ErrForbidden
+}
+
+// CheckAccess checks a host operation under the same admission and scope rules as Flint.
+func (p *Panel) CheckAccess(ctx context.Context, permission string, scopes ...ScopeRef) error {
+	_, err := p.EvaluateAccess(ctx, AccessRequest{Permission: permission, Scopes: scopes})
+	return err
+}
+
+// EvaluateAccess checks a registered operation and returns its authorization
+// freshness. The caller supplies the verified principal in the Laravel app
+// context. Use Socket only for trusted socket metadata verified by an adapter.
+func (p *Panel) EvaluateAccess(ctx context.Context, request AccessRequest) (AccessObservation, error) {
+	ctx, ops, observation, err := p.operationContextFor(ctx, request.Socket)
+	if err != nil {
+		return observation, err
+	}
+	if !ops.permissions[request.Permission] || (request.Socket != nil && request.Permission == AccessManage) {
+		return observation, ErrOperationUnavailable
+	}
+	if decision, ok := accesscheck.From(ctx).(accessDecision); ok {
+		return decision.checkObserved(ctx, request.Permission, request.Scopes)
+	}
+	return observation, ErrOperationUnavailable
+}
+
+// CanManageAccess checks cached eligibility for displaying the access navigation.
+func (p *Panel) CanManageAccess(ctx context.Context) error {
+	if decision, ok := accesscheck.From(ctx).(accessDecision); ok && decision.panel == p &&
+		p.isVerifiedAccess(ctx, decision.principal) {
+		return decision.Check(ctx, AccessManage)
+	}
+	return p.CheckAccess(ctx, AccessManage)
+}
+
+func (p *Panel) isVerifiedAccess(ctx context.Context, principal Principal) bool {
+	actual, err := verifiedPrincipal(ctx)
+	ops := p.operations.Load()
+	return err == nil && actual == principal && ops != nil && ops.app == config.From(ctx)
+}
+
+// AccessPermissions returns all the permission keys registered for this panel.
+func (p *Panel) AccessPermissions() []string {
+	if ops := p.operations.Load(); ops != nil {
+		return slices.Sorted(maps.Keys(ops.permissions))
+	}
+	return nil
+}
+
+func (p *Panel) accessAssignablePermissions() []string {
+	return slices.DeleteFunc(p.AccessPermissions(), func(key string) bool {
+		return p.config.Access.Delegated[key] != nil
+	})
+}
+
+// AccessWritable reports whether the configured authoritative source accepts changes.
+func (p *Panel) AccessWritable() bool {
+	if p.config.Access == nil {
+		return false
+	}
+	_, writable := p.config.Access.Source.(AccessManager)
+	return p.config.Access.Source == nil || writable
+}
+
+type verifiedWebAccess struct{}
+
+type accessIdentity struct {
+	panel     *Panel
+	principal Principal
+}
+
+func (p *Panel) managementContext(ctx context.Context) (context.Context, Principal, *accessRuntime, error) {
+	ops := p.operations.Load()
+	if ops == nil {
+		return nil, Principal{}, nil, ErrPanelNotRegistered
+	}
+	if p.config.Access == nil {
+		return nil, Principal{}, nil, ErrOperationUnavailable
+	}
+	principal, err := verifiedPrincipal(ctx)
+	if err != nil {
+		return nil, Principal{}, nil, err
+	}
+	if ops.app != config.From(ctx) {
+		return nil, Principal{}, nil, ErrPanelNotRegistered
+	}
+	ctx = panelstore.WithPrefix(ctx, ops.prefix)
+	if identity, _ := ctx.Value(verifiedWebAccess{}).(accessIdentity); identity != (accessIdentity{p, principal}) {
+		if err := p.directHostPolicy(ctx, principal); err != nil {
+			return nil, Principal{}, nil, err
+		}
+		if p.hasCustomAdmission() {
+			if _, err := p.authorizeAdmission(ctx, p.snapshotView(principal), nil); err != nil {
+				return nil, Principal{}, nil, err
+			}
+		}
+	}
+	if db.InTransaction(ctx) {
+		return nil, Principal{}, nil, ErrAccessInvalid
+	}
+	runtime := ops.access.Load()
+	if !runtime.initialized() {
+		return nil, Principal{}, nil, ErrAccessUnavailable
+	}
+	return ctx, principal, runtime, nil
+}
+
+// ReadAccess reads the authoritative catalogue and checks the manager in the same generation.
+func (p *Panel) ReadAccess(ctx context.Context) (AccessSnapshot, error) {
+	if identity, ok := ctx.Value(verifiedWebAccess{}).(accessIdentity); ok && identity.panel == p &&
+		p.isVerifiedAccess(ctx, identity.principal) {
+		if snapshot, ok := ctx.Value(authorizedAccessRead{}).(AccessSnapshot); ok {
+			return snapshot, nil
+		}
+	}
+	snapshot, _, err := p.readAccess(ctx)
+	return snapshot, err
+}
+
+type authorizedAccessRead struct{}
+
+func (p *Panel) readAccess(ctx context.Context) (AccessSnapshot, *rbac.Index, error) {
+	ctx, principal, runtime, err := p.managementContext(ctx)
+	if err != nil {
+		return AccessSnapshot{}, nil, err
+	}
+	snapshot, err := runtime.source.Load(ctx)
+	if err != nil {
+		return AccessSnapshot{}, nil, errors.Join(ErrAccessUnavailable, err)
+	}
+	index, err := rbac.NewIndex(snapshot)
+	if err != nil {
+		return AccessSnapshot{}, nil, errors.Join(ErrAccessUnavailable, err)
+	}
+	if !index.Allows(principal, AccessManage) {
+		return AccessSnapshot{}, nil, ErrAccessDenied
+	}
+	return snapshot, index, nil
+}
+
+// ChangeAccess applies a change with a fresh authoritative check and publishes
+// its committed generation. Publish failure is recorded by the runtime.
+func (p *Panel) ChangeAccess(ctx context.Context, change AccessChange) (uint64, error) {
+	ctx, principal, runtime, err := p.managementContext(ctx)
+	if err != nil {
+		return 0, err
+	}
+	manager, writable := runtime.source.(AccessManager)
+	if !writable {
+		return 0, ErrAccessReadOnly
+	}
+	if err := change.Validate(); err != nil {
+		return 0, err
+	}
+	if change.Operation == rbac.PutRole {
+		for _, permission := range change.Role.Permissions {
+			if !p.operations.Load().permissions[permission] {
+				return 0, fmt.Errorf("%w: unknown permission %q", ErrAccessInvalid, permission)
+			}
+		}
+	}
+	generation, err := manager.Apply(ctx, principal, change)
+	if err != nil {
+		return 0, accessMutationError(err)
+	}
+	_ = runtime.cache.PublishChange(context.WithoutCancel(ctx), generation)
+	return generation, nil
+}
+
+func accessMutationError(err error) error {
+	switch {
+	case errors.Is(err, ErrAccessDenied), errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrUnauthenticated),
+		errors.Is(err, ErrAccessConflict), errors.Is(err, ErrAccessInvalid), errors.Is(err, ErrAccessLastManager),
+		errors.Is(err, ErrAccessReadOnly), errors.Is(err, ErrAccessUnavailable), errors.Is(err, context.Canceled):
+		return err
+	default:
+		return errors.Join(ErrAccessUnavailable, err)
+	}
+}
+
+func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
+	cfg := p.config.Access
+	if cfg == nil {
+		if registry.modules[accessModuleID] {
+			return errors.New("flint: Access module requires AccessConfig")
+		}
+		for _, route := range registry.routes {
+			if route.Permission != "" {
+				return fmt.Errorf("flint: permission %q requires AccessConfig", route.Permission)
+			}
+		}
+		return nil
+	}
+	if cfg.RefreshInterval < 0 || cfg.MaxAge < 0 || (cfg.Bus != nil && cfg.RedisConnection != "") {
+		return errors.New("flint: invalid access refresh or bus configuration")
+	}
+	keys := map[string]bool{AccessManage: true}
+	if ops.appearance != nil {
+		keys[AppearanceUpdate] = true
+	}
+	for key := range ops.resources {
+		for _, op := range []resource.Operation{resource.List, resource.Create, resource.Update, resource.Delete} {
+			keys[ResourcePermission(key, op)] = true
+		}
+	}
+	for _, route := range registry.routes {
+		if route.Permission != "" {
+			keys[route.Permission] = true
+		}
+	}
+	for _, key := range cfg.Permissions {
+		keys[key] = true
+	}
+	for key := range keys {
+		if !rbac.ValidPermission(key) {
+			return fmt.Errorf("flint: invalid permission %q", key)
+		}
+	}
+	for key, policy := range cfg.Delegated {
+		if key == AccessManage || !keys[key] || policy == nil {
+			return fmt.Errorf("flint: cannot delegate permission %q", key)
+		}
+	}
+	if err := cfg.validatePolicies(keys); err != nil {
+		return err
+	}
+	ops.permissions = keys
+	return nil
+}

@@ -1,0 +1,163 @@
+import type { Router } from '@inertiajs/core'
+
+import type { FailureDetails } from './contracts.ts'
+import { mountFeedbackView } from './feedbackView.ts'
+
+export interface ConfirmationRequest {
+  title: string
+  message?: string
+  confirmLabel: string
+  cancelLabel?: string
+  danger?: boolean
+  /** Interaction that opened the dialog, if it did not receive focus. */
+  trigger?: HTMLElement
+}
+
+export interface Notification extends FailureDetails {
+  type: 'success' | 'info' | 'warning' | 'error'
+  title?: string
+  message: string
+}
+
+export function readNotification(value: unknown): Notification | undefined {
+  if (!value || typeof value !== 'object') return
+  const { type, title, message } = value as Partial<Notification>
+  if (type !== 'success' && type !== 'info' && type !== 'warning' && type !== 'error') return
+  if (typeof title !== 'string' || !title.trim() || typeof message !== 'string' || !message.trim()) return
+  return { type, title, message }
+}
+
+export function notifyServer(value: unknown, details?: FailureDetails): void {
+  const notification = readNotification(value)
+  if (notification) notify({ ...notification, requestId: details?.requestId, diagnostic: details?.diagnostic })
+}
+
+export interface FeedbackOptions {
+  /** Custom confirmation provider. Close its view when the signal is aborted. */
+  confirm?: false | ((request: ConfirmationRequest, signal: AbortSignal) => boolean | Promise<boolean>)
+  /** Custom notification provider. Callers still render essential inline feedback. */
+  notify?: false | ((notification: Notification) => void)
+}
+
+export interface FlintMountOptions {
+  feedback?: FeedbackOptions
+}
+
+let active: ReturnType<typeof install> | undefined
+
+export function confirmAction(request: ConfirmationRequest): Promise<boolean> {
+  return active?.confirm(request) ?? Promise.resolve(false)
+}
+
+export function notify(notification: Notification): void {
+  active?.notify(notification)
+}
+
+export function beginProgress(): () => void {
+  return active?.beginProgress() ?? (() => {})
+}
+
+export function installFeedback(router: Pick<Router, 'on'>, translate: (message: string) => string, options: FeedbackOptions = {}) {
+  active?.dispose()
+  const installed = install(router, translate, options)
+  active = installed
+  return () => {
+    if (active !== installed) return
+    installed.dispose()
+    active = undefined
+  }
+}
+
+function install(router: Pick<Router, 'on'>, translate: (message: string) => string, options: FeedbackOptions) {
+  const view = mountFeedbackView(translate, options.notify === undefined)
+  const ask = options.confirm ?? view.confirm
+  const publish = options.notify ?? view.notify
+  let pending: AbortController | undefined
+  let requests = 0
+  let delay: ReturnType<typeof setTimeout> | undefined
+
+  function track() {
+    if (++requests === 1) delay = setTimeout(() => { view.progress.hidden = false }, 250)
+    let ended = false
+    return () => {
+      if (ended) return
+      ended = true
+      if (--requests !== 0) return
+      clearTimeout(delay)
+      view.progress.hidden = true
+    }
+  }
+
+  const visits = new Map<string, () => void>()
+  const off = [
+    router.on('start', ({ detail: { visit } }) => {
+      if (!visit.showProgress || visit.prefetch) return
+      pending?.abort()
+      visits.set(visit.id, track())
+    }),
+    router.on('finish', ({ detail: { visit } }) => {
+      visits.get(visit.id)?.()
+      visits.delete(visit.id)
+    }),
+    router.on('navigate', () => {
+      pending?.abort()
+      view.clearSensitive()
+    }),
+  ]
+
+  function resetPage() {
+    pending?.abort()
+    view.clear()
+  }
+  let hasHiddenDiagnostics = false
+  function hidePage() {
+    resetPage()
+    const details = document.querySelector<HTMLElement>('[data-flint-diagnostic]')
+    if (details) {
+      details.hidden = true
+      hasHiddenDiagnostics = true
+    }
+  }
+  function restorePage(event: PageTransitionEvent) {
+    if (event.persisted && hasHiddenDiagnostics) window.location.reload()
+  }
+  window.addEventListener('pagehide', hidePage)
+  window.addEventListener('pageshow', restorePage)
+
+  return {
+    confirm(request: ConfirmationRequest): Promise<boolean> {
+      if (!ask || pending) return Promise.resolve(false)
+      const source = window.location.href
+      const trigger = request.trigger ?? document.activeElement
+      const controller = new AbortController()
+      const { signal } = controller
+      pending = controller
+
+      return new Promise(resolve => {
+        function finish(confirmed: boolean) {
+          signal.removeEventListener('abort', cancel)
+          if (pending === controller) pending = undefined
+          resolve(confirmed === true && !signal.aborted && source === window.location.href && !!trigger?.isConnected)
+        }
+        function cancel() { finish(false) }
+        signal.addEventListener('abort', cancel, { once: true })
+        // Defer the invocation so provider exceptions use the same fail-closed path.
+        Promise.resolve().then(() => !signal.aborted && ask(request, signal)).then(finish, cancel)
+      })
+    },
+    notify(notification: Notification) {
+      if (!publish) return
+      // Feedback extensions must not turn a confirmed mutation into an unknown write.
+      try { publish(notification) } catch { console.error('Flint notification provider failed.') }
+    },
+    beginProgress: track,
+    dispose() {
+      resetPage()
+      for (const unsubscribe of off) unsubscribe()
+      window.removeEventListener('pagehide', hidePage)
+      window.removeEventListener('pageshow', restorePage)
+      clearTimeout(delay)
+      view.dispose()
+    },
+  }
+}

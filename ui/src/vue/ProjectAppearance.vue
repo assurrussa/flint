@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
+
+import {
+  appearanceErrorTarget, invalidColorMessage, modes, palettes, selectBackground, selectFill,
+  type PreviewMode, type ProjectEditor,
+} from '../shared/appearance.ts'
+import { localizedError } from '../shared/locale.ts'
+import { reloadSettingsDraft } from '../shared/settingsDraft.ts'
+import AppearanceColorField from './AppearanceColorField.vue'
+import AppearanceFillField from './AppearanceFillField.vue'
+import AppearancePreview from './AppearancePreview.vue'
+import Icon from './Icon.vue'
+import { useLocale } from './locale.ts'
+
+const { t, locale } = useLocale()
+const props = defineProps<{ editor: ProjectEditor }>()
+const id = useId()
+const state = shallowRef(props.editor.getState())
+watch(() => props.editor, (editor, _, cleanup) => {
+  state.value = editor.getState()
+  cleanup(editor.subscribe(() => { state.value = editor.getState() }))
+}, { immediate: true })
+
+const previewModes = ['light', 'dark'] as const
+const mode = ref<PreviewMode>('light')
+const busy = computed(() => state.value.busy || Boolean(state.value.unconfirmed))
+watch(() => state.value.errors, async errors => {
+  const target = appearanceErrorTarget(errors, id)
+  if (!target) return
+  if (target.mode) mode.value = target.mode
+  await nextTick()
+  document.getElementById(target.id)?.focus()
+})
+const modeOptions = computed(() => state.value.draft[mode.value])
+const background = computed(() => modeOptions.value?.background)
+const invalid = computed(() => Object.values(state.value.invalidColors).some(Boolean))
+const otherModeWithError = computed(() => previewModes.find(key => key !== mode.value &&
+  (Object.entries(state.value.invalidColors).some(([field, active]) => active && field.startsWith(key + '.')) ||
+   Object.entries(state.value.errors).some(([field, message]) => !!message && field.startsWith(key + '.')))))
+
+function fieldError(key: keyof typeof state.value.errors) {
+  const { errors, errorCodes, errorParams } = state.value
+  return localizedError(locale.value.language, errors[key], errorCodes[key], errorParams[key])
+}
+
+function colorError(key: keyof typeof state.value.invalidColors) {
+  return state.value.invalidColors[key] ? t(invalidColorMessage) : fieldError(key)
+}
+
+function backgroundColorChanged(key: 'start' | 'end', value: string) {
+  if (background.value) props.editor.setMode(mode.value, { background: { ...background.value, [key]: value } })
+}
+
+const startOnly = ['start'] as const
+const bothStops = ['start', 'end'] as const
+</script>
+
+<template>
+  <div class="flint-appearance-grid">
+    <form class="flint-project-form" novalidate @submit.prevent="editor.submit()">
+      <fieldset class="flint-palette-field" :disabled="busy"
+                :aria-describedby="state.errors.palette ? id + '-palette-error' : undefined">
+        <legend>{{ t('Project palette') }}</legend>
+        <div class="flint-palette-choices">
+          <label v-for="(name, key) in palettes" :key="key" class="flint-palette-choice">
+            <input :id="state.draft.palette === key ? id + '-palette' : undefined"
+                   class="flint-palette-radio" type="radio" :name="id + '-palette'" :value="key"
+                   :aria-invalid="!!state.errors.palette" :aria-describedby="state.errors.palette ? id + '-palette-error' : undefined"
+                   :checked="state.draft.palette === key" @change="editor.set({ palette: key })">
+            <span class="flint-palette-card">
+              <span class="flint-palette-swatch" :data-palette="key" data-theme-mode="light" aria-hidden="true">
+                <span class="flint-palette-swatch-menu"><span /></span>
+                <span class="flint-palette-swatch-button" />
+              </span>
+              <span class="flint-palette-name">{{ name }}<span class="flint-palette-check" aria-hidden="true">✓</span></span>
+            </span>
+          </label>
+        </div>
+        <p v-if="state.errors.palette" :id="id + '-palette-error'" class="flint-field-error">{{ fieldError('palette') }}</p>
+      </fieldset>
+
+      <AppearanceFillField :id="id + '-fill'" label="Primary button fill" :value="state.draft.fill"
+                           :disabled="busy" :error="fieldError('fill')"
+                           @change="fill => editor.set(selectFill(state.draft, fill))" />
+      <div v-if="state.draft.fill !== 'palette'" class="flint-color-stops">
+        <AppearanceColorField v-for="key in state.draft.fill === 'gradient' ? bothStops : startOnly" :key="key"
+                              :id="id + '-' + key" :value="state.draft[key]" :disabled="busy"
+                              :label="key === 'start' ? 'Start color' : 'End color'"
+                              :picker="key === 'start' ? 'Pick start color' : 'Pick end color'"
+                              :error="colorError(key)" @change="value => editor.set({ [key]: value })" />
+      </div>
+
+      <fieldset class="flint-mode-colors" :disabled="busy">
+        <legend>{{ t('Mode colors') }}</legend>
+        <div class="flint-mode-options" role="group" :aria-label="t('Colors for mode')">
+          <button v-for="key in previewModes" :key="key" type="button" :aria-pressed="mode === key" @click="mode = key">
+            <Icon :name="key === 'light' ? 'sun' : 'moon'" />{{ t(modes[key]) }}
+          </button>
+        </div>
+        <p v-if="otherModeWithError" class="flint-field-error" role="status">
+          {{ t('Check colors in {mode} mode.', { mode: t(modes[otherModeWithError]) }) }}
+        </p>
+        <div class="flint-color-stops">
+          <AppearanceColorField :id="id + '-accent'" label="Accent color" picker="Pick accent color" :value="modeOptions?.accent ?? ''"
+                                :disabled="busy" :error="colorError(`${mode}.accent`)" reset
+                                @change="value => editor.setMode(mode, { accent: value })" />
+          <AppearanceColorField :id="id + '-link'" label="Link color" picker="Pick link color" :value="modeOptions?.link ?? ''"
+                                :disabled="busy" :error="colorError(`${mode}.link`)" reset
+                                @change="value => editor.setMode(mode, { link: value })" />
+        </div>
+        <AppearanceFillField :id="id + '-background-fill'" label="Page background" :value="background?.fill ?? 'palette'"
+                             :disabled="busy" :error="fieldError(`${mode}.background.fill`)"
+                             @change="fill => editor.setMode(mode, { background: selectBackground(state.draft, mode, fill) })" />
+        <div v-if="background && background.fill !== 'palette'" class="flint-color-stops">
+          <AppearanceColorField v-for="key in background.fill === 'gradient' ? bothStops : startOnly" :key="key"
+                                :id="id + '-background-' + key" :value="background[key]" :disabled="busy"
+                                :label="background.fill === 'solid' ? 'Background color' : key === 'start' ? 'Background start color' : 'Background end color'"
+                                :picker="background.fill === 'solid' ? 'Pick background color' : key === 'start' ? 'Pick background start color' : 'Pick background end color'"
+                                :error="colorError(`${mode}.background.${key}`)" @change="value => backgroundColorChanged(key, value)" />
+        </div>
+        <button class="flint-color-reset flint-mode-reset" type="button"
+                :disabled="busy || (!modeOptions?.accent && !modeOptions?.link && (!background || background.fill === 'palette'))"
+                @click="editor.reset(mode)">
+          {{ t('Reset colors for this mode') }}
+        </button>
+      </fieldset>
+
+      <p v-if="invalid" class="flint-field-error" role="status">{{ t('Fix the highlighted colors before applying.') }}</p>
+      <section v-if="state.conflict" class="flint-conflict" role="alert">
+        <h3>{{ t('Project appearance changed') }}</h3>
+        <p class="flint-conflict-summary">
+          {{ t('The project appearance was updated. Your draft is still in the preview.') }}
+        </p>
+        <div class="flint-actions">
+          <button class="flint-button" type="button" :disabled="busy || invalid" @click="editor.submit(true)">
+            {{ t('Apply draft to current revision') }}
+          </button>
+          <button class="flint-button flint-button-secondary" type="button" :disabled="busy" @click="editor.discardChanges">
+            {{ t('Use current settings') }}
+          </button>
+        </div>
+      </section>
+      <p v-else-if="state.message" :class="state.error ? 'flint-alert' : 'flint-status'" role="status">{{ localizedError(locale.language, t(state.message), state.code) }}</p>
+      <div class="flint-actions">
+        <button class="flint-button" type="submit" :disabled="busy || !!state.conflict || !state.dirty || invalid">{{ t('Apply') }}</button>
+        <button class="flint-button flint-button-secondary" type="button" :disabled="busy || (!state.dirty && !state.conflict)"
+                @click="editor.discardChanges">{{ t('Cancel') }}</button>
+        <button class="flint-color-reset flint-reset-appearance" type="button" :disabled="busy"
+                @click="editor.reset()">
+          {{ t('Reset appearance') }}
+        </button>
+        <button v-if="state.unconfirmed" class="flint-button flint-button-secondary" type="button" @click="reloadSettingsDraft">
+          {{ t('Reload current settings') }}
+        </button>
+      </div>
+    </form>
+    <AppearancePreview :project="state.draft" />
+  </div>
+</template>

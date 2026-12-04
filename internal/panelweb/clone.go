@@ -1,0 +1,25 @@
+package panelweb
+
+import (
+	"maps"
+	"slices"
+)
+
+func CloneModule(module Module) Module {
+	module.Requires = slices.Clone(module.Requires)
+	module.Pages = slices.Clone(module.Pages)
+	module.Routes = slices.Clone(module.Routes)
+	module.Navigation = slices.Clone(module.Navigation)
+	for i, navigation := range module.Navigation {
+		module.Navigation[i].Titles = maps.Clone(navigation.Titles)
+	}
+	module.Slots = slices.Clone(module.Slots)
+	module.Settings = slices.Clone(module.Settings)
+	for i, setting := range module.Settings {
+		module.Settings[i].Titles = maps.Clone(setting.Titles)
+	}
+	module.Migrations = slices.Clone(module.Migrations)
+	module.resources = slices.Clone(module.resources)
+
+	return module
+}

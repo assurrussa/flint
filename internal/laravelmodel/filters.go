@@ -1,0 +1,179 @@
+package laravelmodel
+
+import (
+	"fmt"
+	"strings"
+
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/resource"
+)
+
+const maxFilterLength = 1024
+
+type filterBinding[T any] struct {
+	descriptor resource.Filter
+	prepare    func(string) (crud.Predicate[T], error)
+	legacy     bool
+}
+
+type filterModel[T any] interface {
+	FlintFilters() []crud.Filter[T]
+}
+
+// compileFilters uses one public namespace for inherited fields, model filters,
+// and resource additions. Exclusions apply before validating the effective set.
+func compileFilters[T any](fields []binding, options []crud.Option[T]) ([]filterBinding[T], error) {
+	added, excluded := crud.FilterOptions(options)
+	exclusions := make(map[string]bool, len(excluded))
+	for _, key := range excluded {
+		exclusions[key] = false
+	}
+	readable, legacy := compileLegacyFilters[T](fields, exclusions)
+	declarations := modelFilters(exclusions, added)
+	filters := make([]filterBinding[T], 0, len(legacy)+len(declarations))
+	filters = append(filters, legacy...)
+	for _, declared := range declarations {
+		filter, err := bindFilter(declared, readable)
+		if err != nil {
+			return nil, err
+		}
+		filters = append(filters, filter)
+	}
+	for _, key := range excluded {
+		if !exclusions[key] {
+			return nil, fmt.Errorf("excluded filter %q is not inherited", key)
+		}
+	}
+
+	return filters, uniqueFilters(filters)
+}
+
+func compileLegacyFilters[T any](fields []binding, exclusions map[string]bool) (map[string]binding, []filterBinding[T]) {
+	readable := make(map[string]binding, len(fields))
+	legacy := make([]filterBinding[T], 0, len(fields))
+	for i, field := range fields {
+		if field.field.Read {
+			readable[field.field.Key] = field
+		}
+		if !field.field.Filter {
+			continue
+		}
+		if excludedFilter(exclusions, field.field.Key) {
+			fields[i].field.Filter = false
+		} else {
+			legacy = append(legacy, exactFilter[T](field, true))
+		}
+	}
+
+	return readable, legacy
+}
+
+func modelFilters[T any](exclusions map[string]bool, added []crud.Filter[T]) []crud.Filter[T] {
+	provided, ok := any(new(T)).(filterModel[T])
+	if !ok {
+		return added
+	}
+	defaults := provided.FlintFilters()
+	result := make([]crud.Filter[T], 0, len(defaults)+len(added))
+	for _, filter := range defaults {
+		if !excludedFilter(exclusions, filter.Descriptor().Key) {
+			result = append(result, filter)
+		}
+	}
+
+	return append(result, added...)
+}
+
+func excludedFilter(exclusions map[string]bool, key string) bool {
+	if _, excluded := exclusions[key]; excluded {
+		exclusions[key] = true
+		return true
+	}
+
+	return false
+}
+
+func bindFilter[T any](filter crud.Filter[T], fields map[string]binding) (filterBinding[T], error) {
+	metadata := filter.Descriptor()
+	if !publicKey.MatchString(metadata.Key) {
+		return filterBinding[T]{}, fmt.Errorf("filter %q requires a valid public key", metadata.Key)
+	}
+	if filter.IsExact() {
+		field, exists := fields[metadata.Key]
+		if !exists {
+			return filterBinding[T]{}, fmt.Errorf("exact filter %q requires a readable field with the same key", metadata.Key)
+		}
+
+		return exactFilter[T](field, false), nil
+	}
+	if !filter.IsScope() || strings.TrimSpace(metadata.Label) == "" {
+		return filterBinding[T]{}, fmt.Errorf("filter %q requires a label and condition", metadata.Key)
+	}
+
+	return filterBinding[T]{descriptor: metadata, prepare: filter.Prepare}, nil
+}
+
+func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
+	kind := field.field.Kind
+	if kind == resource.Textarea {
+		kind = resource.Text
+	}
+
+	return filterBinding[T]{
+		descriptor: resource.Filter{Key: field.field.Key, Kind: kind, Label: field.field.Label, Labels: field.field.Labels},
+		legacy:     legacy,
+		prepare: func(raw string) (crud.Predicate[T], error) {
+			parsed, err := field.parseFilter(raw)
+			if err != nil {
+				return nil, err
+			}
+
+			return func(query *model.Builder[T]) *model.Builder[T] {
+				return query.WhereEq(field.field.Column, parsed)
+			}, nil
+		},
+	}
+}
+
+func uniqueFilters[T any](filters []filterBinding[T]) error {
+	seen := make(map[string]bool, len(filters))
+	for _, filter := range filters {
+		key := filter.descriptor.Key
+		if seen[key] {
+			return fmt.Errorf("duplicate filter key %q; exclude the inherited key to replace it", key)
+		}
+		seen[key] = true
+	}
+
+	return nil
+}
+
+func (s *store[T]) prepareFilters(values map[string]string) ([]crud.Predicate[T], error) {
+	predicates := make([]crud.Predicate[T], 0, len(values))
+	unmatched := len(values)
+	for _, filter := range s.filters {
+		value, provided := values[filter.descriptor.Key]
+		if !provided {
+			continue
+		}
+		unmatched--
+		if value == "" && !filter.legacy {
+			continue
+		}
+		if len(value) > maxFilterLength {
+			return nil, resource.ErrInvalidQuery
+		}
+		predicate, err := filter.prepare(value)
+		if err != nil {
+			return nil, resource.ErrInvalidQuery
+		}
+		predicates = append(predicates, predicate)
+	}
+	if unmatched != 0 {
+		return nil, resource.ErrInvalidQuery
+	}
+
+	return predicates, nil
+}

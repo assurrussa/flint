@@ -1,0 +1,332 @@
+// Package bootstrap assembles the example Laravel Go application.
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/inertia"
+	"go.laravel.com/model"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/examples/starter/database/migrations"
+	"github.com/assurrussa/flint/examples/starter/database/seeders"
+	"github.com/assurrussa/flint/examples/starter/handlers/sessions"
+	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/examples/starter/policies"
+	"github.com/assurrussa/flint/examples/starter/resources"
+	"github.com/assurrussa/flint/resource"
+)
+
+// Options builds the same application for local use and for integration tests.
+func Options(env *config.Env) laravel.Options {
+	env = applyExampleDefaults(env)
+	panel := flint.Config{IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
+	legacyPolicies := env.Bool("FLINT_TEST_LEGACY_POLICIES", false)
+	var pilot *categoryLivePilot
+	if env.Bool("FLINT_REALTIME", false) {
+		pilot = new(categoryLivePilot)
+		panel.Access = categoryLiveAccess()
+		env = categoryLiveEnv(env)
+	}
+	if name := env.String("FLINT_CLIENT", ""); name != "" {
+		panel.Client = flint.Client(name)
+	}
+	if directory := env.String("FLINT_CLIENT_DIR", ""); directory != "" {
+		panel.ClientFS = os.DirFS(directory)
+	}
+
+	var modules []flint.Module
+	if panel.IndependentAuth {
+		modules = []flint.Module{
+			flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearance(nil),
+			flint.Breadcrumbs(), flint.Version(), flint.Settings(),
+		}
+	} else {
+		panel.LoginURL = "/login"
+		if legacyPolicies {
+			panel.Authorize = policies.Panel
+		} else if pilot == nil {
+			panel.AuthorizePrincipal = policies.PanelPrincipal
+		}
+		if env.Bool("FLINT_DIAGNOSTICS", false) {
+			panel.DiagnoseError = diagnoseStarterError
+		}
+		modules = hostModules(env, legacyPolicies, pilot)
+	}
+	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
+		const customSidebarID = "starter.sidebar"
+		modules = append(modules, flint.Module{
+			ID:    customSidebarID,
+			Slots: []flint.Slot{{ID: customSidebarID, Position: flint.SlotSidebar, Order: 10}},
+			Share: func(_ *web.Request, state *flint.PanelState) error {
+				state.SlotProps[customSidebarID] = inertia.Props{"label": "Consumer navigation"}
+
+				return nil
+			},
+		})
+	} else {
+		modules = append(modules, flint.Sidebar())
+	}
+
+	appPanel := flint.NewWithModules(panel, modules...)
+	options := laravel.Options{
+		Env:        env,
+		Packages:   []laravel.Package{appPanel},
+		Routes:     laravel.Routes{Web: webRoutes},
+		Middleware: middleware,
+		Views:      resources.Views(),
+		Migrations: migrations.All,
+		Seeders:    seeders.All,
+		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
+		Register: func(registrar *laravel.Registrar) error {
+			root := env.String("APP_BASE_PATH", ".")
+			registrar.Assets("starter", os.DirFS(filepath.Join(root, "web", "dist")))
+			registrar.Bare(func(router *routing.Router, _ *config.Config) {
+				router.Handle("GET /favicon.ico", http.HandlerFunc(resources.Favicon))
+			})
+
+			return nil
+		},
+	}
+	if pilot != nil {
+		wireCategoryPilot(&options, pilot, appPanel, panel.IndependentAuth || legacyPolicies)
+	}
+	return options
+}
+
+func categoryLiveEnv(env *config.Env) *config.Env {
+	return env.With(map[string]string{
+		"BROADCAST_CONNECTION": "reverb",
+		"REVERB_APP_ID":        env.String("REVERB_APP_ID", "starter"),
+		"REVERB_APP_KEY":       env.String("REVERB_APP_KEY", "starter-live"),
+	})
+}
+
+func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel *flint.Panel, unsupportedAuth bool) {
+	pilot.panel = panel
+	register := options.Register
+	options.Register = func(registrar *laravel.Registrar) error {
+		if unsupportedAuth {
+			return errors.New("FLINT_REALTIME requires the starter's host login and principal policy")
+		}
+		if err := register(registrar); err != nil {
+			return err
+		}
+		return pilot.boot(registrar.Config())
+	}
+	options.Services = func(_ *config.Env, app *laravel.App) any {
+		pilot.app = app
+		return pilot
+	}
+	options.Routes.Channels = pilot.channels
+	options.Routes.Bare = func(route *routing.Router, _ *config.Config) { pilot.bareRoutes(route) }
+	options.Routes.Web = func(route *routing.Router, cfg *config.Config) {
+		webRoutes(route, cfg)
+		pilot.webRoutes(route)
+	}
+	if trusted := options.Env.String("TRUSTED_PROXIES", ""); trusted != "" {
+		options.Middleware = func(m *laravel.Middleware, cfg *config.Config) {
+			middleware(m, cfg)
+			m.Proxies = strings.FieldsFunc(trusted, func(c rune) bool { return c == ',' || c == ' ' })
+		}
+	}
+}
+
+func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot) []flint.Module {
+	registrations := []flint.Registration{categoryResource(
+		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
+	)}
+	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
+		registrations = append(registrations, archiveResource())
+	}
+	appearanceModule := flint.ProjectAppearanceWithPolicy(policies.AppearancePrincipal)
+	if legacyPolicies {
+		appearanceModule = flint.ProjectAppearance(policies.ProjectAppearance)
+	}
+	return []flint.Module{
+		flint.Dashboard(), flint.CRUD(registrations...), appearanceModule,
+		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
+			Identity: profileIdentity, LogoutURL: "/logout",
+		}),
+		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
+	}
+}
+
+var errExampleAudit = errors.New("example audit participant rejected the transaction")
+
+func diagnoseStarterError(r *web.Request, failure flint.Failure) (flint.Diagnostic, error) {
+	// The example project owner also holds its diagnostics permission.
+	if err := policies.ProjectAppearance(r); err != nil {
+		return flint.Diagnostic{}, err
+	}
+	switch {
+	case errors.Is(failure.Err, errExampleAudit):
+		return flint.Diagnostic{
+			Code: "category_audit_rejected", Reason: "The category audit rejected the transaction.",
+		}, nil
+	case errors.Is(failure.Err, context.DeadlineExceeded):
+		return flint.Diagnostic{
+			Code: "deadline_exceeded", Reason: "A server operation exceeded its deadline.",
+		}, nil
+	default:
+		return flint.Diagnostic{}, nil
+	}
+}
+
+func applyExampleDefaults(env *config.Env) *config.Env {
+	working, _ := os.Getwd()
+	defaults := map[string]string{
+		"APP_BASE_PATH":    working,
+		"APP_NAME":         "Flint example",
+		"APP_ENV":          "local",
+		"DATABASE_URL":     "sqlite:./starter.sqlite",
+		"SESSION_DRIVER":   "database",
+		"LOG_LEVEL":        "warn",
+		"QUEUE_CONNECTION": "sync",
+	}
+	for key := range defaults {
+		if _, ok := env.Lookup(key); ok {
+			delete(defaults, key)
+		}
+	}
+
+	return env.With(defaults)
+}
+
+func middleware(m *laravel.Middleware, _ *config.Config) {
+	m.Web.Append(auth.Session[models.User]{}, inertia.Middleware{
+		RootView: "app",
+		Version:  func(_ *web.Request) string { return "starter:host-react" },
+	})
+}
+
+func webRoutes(route *routing.Router, _ *config.Config) {
+	route.Get("/", home).Name("home")
+	route.Get("/login", sessions.Create).Name("login")
+	route.Post("/login", sessions.Store)
+	route.Post("/logout", sessions.Destroy)
+}
+
+func profileIdentity(r *web.Request) (flint.ProfileIdentity, error) {
+	user := auth.User[models.User](r)
+	if user == nil {
+		return flint.ProfileIdentity{}, auth.ErrUnauthenticated
+	}
+	name, role := "Editor", "Editor"
+	if user.Email == seeders.DemoEmail {
+		name, role = "Demo", "Administrator"
+	}
+
+	return flint.ProfileIdentity{Name: name, Email: user.Email, Role: role}, nil
+}
+
+func home(r *web.Request) *web.Response {
+	return inertia.Render("Host/Home", inertia.Props{"signedIn": auth.User[models.User](r) != nil})
+}
+
+func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) flint.Registration {
+	description := flint.Field{
+		Key: "description", Label: "Description", Kind: "textarea", Read: true, Create: true, Update: true,
+		Labels: map[string]string{"ru": "Описание"},
+	}
+	if customField {
+		description.Component = "demo.description"
+	}
+
+	return flint.Model(flint.Resource[models.Category]{
+		Key:    "categories",
+		Title:  "Categories",
+		Titles: map[string]string{"ru": "Категории"},
+		Fields: []flint.Field{
+			{
+				Key: "name", Column: "display_name", Label: "Name", Kind: "text",
+				Read: true, Create: true, Update: true, Required: true,
+				Labels: map[string]string{"ru": "Название"},
+			},
+			description,
+			{
+				Key: "enabled", Label: "Enabled", Kind: "boolean", Read: true, Create: true, Update: true,
+				Labels: map[string]string{"ru": "Активна"},
+			},
+		},
+		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+	}, flint.ModelOptions[models.Category]{
+		Scope:      policies.CategoryScope,
+		Authorize:  policies.Category,
+		AfterWrite: categoryAudit(failAudit, pilot),
+		Filters: []crud.Option[models.Category]{crud.WithFilters(crud.Toggle(
+			"active", "Only active", func(query *model.Builder[models.Category], active bool) *model.Builder[models.Category] {
+				return query.WhereEq("enabled", active)
+			},
+		).WithLabels(map[string]string{"ru": "Только активные"}))},
+	})
+}
+
+func archiveResource() flint.Registration {
+	return flint.Model(flint.Resource[models.Category]{
+		Key:   "archived-categories",
+		Title: "Archived categories",
+		Fields: []flint.Field{
+			{Key: "name", Column: "display_name", Label: "Name", Kind: "text", Read: true},
+		},
+	}, flint.ModelOptions[models.Category]{
+		Scope: func(ctx context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
+			return policies.CategoryScope(ctx, query).OrWhere("team_id", "=", 0)
+		},
+		Authorize: policies.Category,
+		Filters: []crud.Option[models.Category]{
+			crud.ExcludeFilters[models.Category]("name"),
+			crud.WithFilters(crud.Scope("enabled", "Enabled", func(
+				query *model.Builder[models.Category], enabled bool,
+			) *model.Builder[models.Category] {
+				return query.WhereEq("enabled", enabled).OrWhere("display_name", "=", "Other team")
+			}), crud.Scope("revision", "Revision", func(
+				query *model.Builder[models.Category], revision int64,
+			) *model.Builder[models.Category] {
+				return query.WhereEq("revision", revision)
+			})),
+		},
+	})
+}
+
+func categoryAudit(failAudit bool, pilot *categoryLivePilot) func(context.Context, resource.Operation, models.Category) error {
+	return func(ctx context.Context, operation resource.Operation, category models.Category) error {
+		change := models.CategoryChange{CategoryID: category.ID, Operation: string(operation)}
+		if err := model.Create(ctx, &change); err != nil {
+			return err
+		}
+		if failAudit && category.Name == "Rollback example" {
+			return errExampleAudit
+		}
+		if pilot != nil && operation == resource.Update {
+			return db.AfterCommit(ctx, func(ctx context.Context) error {
+				// A closed edit request does not cancel notification of a committed write.
+				publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+				defer cancel()
+				if err := pilot.publish(publishCtx, category.ID); err != nil {
+					slog.WarnContext(ctx, "could not notify live category viewers", "category_id", category.ID, "error", err)
+				}
+				return nil
+			})
+		}
+
+		return nil
+	}
+}

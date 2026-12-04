@@ -1,0 +1,169 @@
+import type { Appearance } from './appearance.ts'
+import type { Language } from './locale.ts'
+import type { Notification } from './feedback.ts'
+
+export type FieldValue = string | number | boolean | null
+export type Values = Record<string, FieldValue>
+export type Localized = Partial<Record<Language, string>>
+
+export interface Field {
+  key: string
+  label: string
+  labels?: Localized
+  kind: 'text' | 'textarea' | 'boolean' | 'integer' | string
+  read: boolean
+  create: boolean
+  update: boolean
+  nullable: boolean
+  required: boolean
+  filter: boolean
+  component?: string
+}
+
+export interface Filter {
+  key: string
+  label: string
+  labels?: Localized
+  kind: string
+}
+
+export interface Resource {
+  key: string
+  title: string
+  titles?: Localized
+  url: string
+  fields: Field[]
+  filters?: Filter[]
+  canCreate: boolean
+}
+
+export interface NavigationLink {
+  id?: string
+  title: string
+  titles?: Localized
+  url: string
+  active?: boolean
+}
+
+export interface Breadcrumb {
+  title: string
+  titles?: Localized
+  url?: string
+}
+
+export interface Profile {
+  name: string
+  email: string
+  role?: string
+  avatarUrl?: string
+  profileUrl: string
+  settingsUrl?: string
+  logoutUrl?: string
+}
+
+export type SettingsSection = 'interface' | 'appearance'
+
+export interface SettingItem {
+  id: string
+  group: SettingsSection | 'security'
+  title: string
+  titles?: Localized
+  component?: string
+  url?: string
+}
+
+export interface ShellProps {
+  navigation?: NavigationLink[]
+  searchItems?: NavigationLink[]
+  breadcrumbs?: Breadcrumb[]
+  homeUrl?: string
+  appearance?: Appearance
+  profile?: Profile
+  locale?: Language
+  localeRevision?: string
+  feedbackMessages?: Record<string, Notification>
+  localeUrl?: string
+  themeUrl?: string
+  activeUrl?: string
+  flintVersion?: string
+  slots?: Record<string, { id: string }[]>
+  slotProps?: Record<string, Record<string, unknown>>
+  settingsItems?: SettingItem[]
+  settingsSection?: SettingsSection
+}
+
+export interface SlotProps extends ShellProps {
+  data?: Record<string, unknown>
+  active?: string
+  sidebarCollapsed?: boolean
+  onNavigate?: (event: MouseEvent) => void
+}
+
+export interface SettingComponentProps extends SlotProps {
+  setting: SettingItem
+}
+
+export interface RecordData {
+  id: string
+  revision?: string
+  values: Values
+}
+
+export interface ListRecord extends RecordData {
+  editUrl?: string
+  deleteUrl?: string
+}
+
+export interface ListProps extends ShellProps {
+  resource: Resource
+  rows?: ListRecord[]
+  filters?: Record<string, string>
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface FormProps extends ShellProps {
+  nativeForms?: boolean
+  resource: Resource
+  mode: 'create' | 'edit'
+  record?: RecordData
+  submitUrl: string
+  deleteUrl?: string
+}
+
+export interface DiagnosticDetails {
+  operation: string
+  code: string
+  reason: string
+}
+
+export interface FailureDetails {
+  requestId?: string
+  diagnostic?: DiagnosticDetails
+}
+
+export interface ErrorProps extends ShellProps {
+  status?: number
+  error?: { status?: number, message?: string, requestId?: string }
+  code?: string
+  errorCode?: string
+  resetUrl?: string
+}
+
+export interface FieldProps {
+  id: string
+  field: Field
+  disabled: boolean
+  invalid?: boolean
+  errorId?: string
+}
+
+export interface ReactFieldProps extends FieldProps {
+  value: FieldValue
+  onChange: (value: FieldValue) => void
+}
+
+export interface VueFieldProps extends FieldProps {
+  modelValue: FieldValue
+}

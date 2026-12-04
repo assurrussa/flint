@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+  appearanceStyle, createProjectEditor, currentAppearance, primaryFillStyle, selectBackground, selectFill,
+  type Appearance, type ProjectAppearance,
+} from '../src/shared/appearance.ts'
+
+const ocean: ProjectAppearance = { palette: 'ocean', fill: 'palette', start: '', end: '', revision: '1' }
+
+test('primary fill safely handles light, dark and mixed custom colors', () => {
+  assert.deepEqual(primaryFillStyle(ocean), {})
+  assert.equal(primaryFillStyle({ ...ocean, fill: 'solid', start: '#FFFFFF' })['--flint-custom-foreground'], '#000')
+  assert.equal(primaryFillStyle({ ...ocean, fill: 'solid', start: '#191919' })['--flint-custom-foreground'], '#fff')
+  const gradient = primaryFillStyle({ ...ocean, fill: 'gradient', start: '#FFFFFF', end: '#000000' })
+  assert.equal(gradient['--flint-custom-foreground'], '#fff')
+  assert.match(gradient['--flint-custom-fill'], /135deg in srgb, #FFFFFF, #000000/)
+  // A 54% black overlay turns white into #757575, sufficient for white text.
+  assert.match(gradient['--flint-custom-fill'], /0 0 0 \/ 54%/)
+  assert.deepEqual(primaryFillStyle({ ...ocean, fill: 'gradient', start: '#FFFFFF', end: 'invalid' }), {})
+})
+
+test('fill reset keeps the selected palette and revision', () => {
+  const custom = selectFill({ ...ocean, palette: 'emerald' }, 'gradient')
+  assert.equal(custom.start, '#137358')
+  assert.equal(custom.end, '#0B4939')
+  assert.deepEqual(selectFill(custom, 'palette'), { ...ocean, palette: 'emerald' })
+})
+
+test('invalid HEX stays in the draft, uses the palette preview and blocks saving', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch')
+  const editor = createProjectEditor(ocean)
+  editor.set(selectFill(ocean, 'solid'))
+  assert.equal(editor.getState().dirty, true)
+
+  for (const start of ['#12', '#0af', '#00000x', '#000000\n']) {
+    editor.set({ start })
+    assert.equal(editor.getState().draft.start, start)
+    assert.equal(editor.getState().invalidColors.start, true)
+    assert.deepEqual(primaryFillStyle(editor.getState().draft), {})
+    await editor.submit()
+  }
+
+  assert.equal(fetch.mock.callCount(), 0)
+  editor.set({ start: '#FDE047' })
+  assert.equal(editor.getState().invalidColors.start, false)
+  assert.equal(primaryFillStyle(editor.getState().draft)['--flint-custom-foreground'], '#000')
+  editor.discard()
+  assert.deepEqual(editor.getState().draft, ocean)
+  assert.equal(editor.getState().dirty, false)
+})
+
+function response(body: object, status = 200) {
+  return Response.json(body, { status })
+}
+
+test('history preserves saved settings and fresher server revisions still apply', async t => {
+  const root = { dataset: {}, style: { setProperty() {}, removeProperty() {} } }
+  globalThis.document = { documentElement: root, querySelector: () => null } as unknown as Document
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+
+  const snapshot: Appearance = { project: ocean, mode: 'system', modeRevision: '0', canEditProject: true }
+  currentAppearance.receive(snapshot)
+  let complete!: (value: Response) => void
+  const request = new Promise<Response>(resolve => { complete = resolve })
+  const fetch = t.mock.method(globalThis, 'fetch', () => request)
+  const save = currentAppearance.setMode('dark')
+  void currentAppearance.setMode('light')
+  currentAppearance.receive(snapshot)
+  assert.equal(currentAppearance.getState().mode, 'dark')
+  assert.equal(fetch.mock.callCount(), 1)
+  complete(response({ mode: 'dark', modeRevision: '1' }))
+  await save
+  currentAppearance.receive(snapshot)
+  assert.equal(currentAppearance.getState().mode, 'dark')
+  currentAppearance.receive({ ...snapshot, mode: 'light', modeRevision: '2' })
+  assert.equal(currentAppearance.getState().mode, 'light')
+
+  const editor = createProjectEditor(snapshot.project)
+  editor.set({ palette: 'violet' })
+  const emer = { ...ocean, palette: 'emerald', revision: '2' } as const
+  const vio = { ...ocean, palette: 'violet', revision: '3' } as const
+  const bodies: string[] = []
+  fetch.mock.mockImplementation((_url, options) => {
+    bodies.push(options?.body as string)
+    return Promise.resolve(bodies.length === 1 ? response({ project: emer }, 409) : response({ project: vio }))
+  })
+  await editor.submit()
+  assert.equal(editor.getState().draft.palette, 'violet')
+  assert.equal(editor.getState().dirty, true)
+  assert.equal(editor.getState().conflict?.palette, 'emerald')
+  assert.equal(currentAppearance.getState().project.palette, 'emerald')
+  await editor.submit(true)
+  assert.equal(JSON.parse(bodies[1]).revision, '2')
+  assert.equal(editor.getState().dirty, false)
+  currentAppearance.receive(snapshot)
+  assert.equal(currentAppearance.getState().project.palette, 'violet')
+})
+
+test('only a clean editor receives a newer revision before editing', () => {
+  const editor = createProjectEditor(ocean)
+  const project = { ...ocean, palette: 'graphite', revision: '10' } as const
+  editor.receive(project)
+  assert.deepEqual(editor.getState().draft, project)
+  editor.set({ palette: 'mono' })
+  editor.receive({ ...project, palette: 'violet', revision: '11' })
+  assert.equal(editor.getState().draft.revision, '10')
+  assert.equal(editor.getState().draft.palette, 'mono')
+  editor.discard()
+  assert.deepEqual(editor.getState().draft, project)
+  assert.equal(editor.getState().dirty, false)
+})
+
+test('advanced preview colors are independent and invalid values never reach CSS', () => {
+  const style = appearanceStyle({
+    ...ocean,
+    light: { accent: '#154DAA', link: '#0000FF', background: { fill: 'solid', start: '#120F20', end: '' } },
+    dark: { accent: 'invalid', background: { fill: 'gradient', start: '#FFFFFF', end: '#000000' } },
+  })
+  assert.equal(style['--flint-custom-accent-light'], '#154DAA')
+  assert.equal(style['--flint-custom-link-light'], '#0000FF')
+  assert.equal(style['--flint-custom-accent-dark'], undefined)
+  assert.equal(style['--flint-custom-image-light'], undefined)
+  assert.equal(style['--flint-custom-page-ink-light'], '#fff')
+  assert.match(style['--flint-custom-image-dark'], /0 0 0 \/ 54%/)
+  assert.equal(style['--flint-custom-page-ink-dark'], '#fff')
+  assert.deepEqual(appearanceStyle(ocean), {})
+})
+
+test('overrides reject incomplete HEX and resetting a mode yields a clean draft', async t => {
+  const editor = createProjectEditor(ocean)
+  const fetch = t.mock.method(globalThis, 'fetch')
+  editor.setMode('light', { link: '#12' })
+  assert.equal(editor.getState().invalidColors['light.link'], true)
+  await editor.submit()
+  assert.equal(fetch.mock.callCount(), 0)
+  editor.setMode('light', { link: '' })
+  editor.setMode('light', { background: selectBackground(ocean, 'light', 'gradient') })
+  assert.equal(editor.getState().dirty, true)
+  editor.setMode('light', { background: selectBackground(ocean, 'light', 'palette') })
+  assert.equal(editor.getState().dirty, false)
+})

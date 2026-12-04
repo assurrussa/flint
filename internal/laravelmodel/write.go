@@ -1,0 +1,245 @@
+package laravelmodel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/recordupdate"
+	"github.com/assurrussa/flint/resource"
+)
+
+func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (resource.Record, error) {
+	if err := s.Authorize(ctx, resource.Create); err != nil {
+		return resource.Record{}, err
+	}
+	values, err := s.validate(resource.Create, mutation.Values)
+	if err != nil {
+		return resource.Record{}, err
+	}
+
+	var row T
+	modelValue := reflect.ValueOf(&row).Elem()
+	s.assign(modelValue, values, resource.Create)
+	if s.descriptor.Versioned {
+		modelValue.FieldByIndex(s.revision.index).SetInt(1)
+	}
+
+	create := s.options.Create
+	if create == nil {
+		create = model.Create[T]
+	}
+
+	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
+		if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
+			return resource.Record{}, err
+		}
+		if err := create(ctx, &row); err != nil {
+			return resource.Record{}, err
+		}
+
+		return s.after(ctx, resource.Create, row)
+	})
+}
+
+func (s *store[T]) Update(ctx context.Context, id string, mutation resource.Mutation) (resource.Record, error) {
+	outcome, err := s.UpdateWithOutcome(ctx, id, mutation)
+	return outcome.Record, err
+}
+
+func (s *store[T]) UpdateWithOutcome(
+	ctx context.Context, id string, mutation resource.Mutation,
+) (resource.UpdateOutcome, error) {
+	return s.update(ctx, id, mutation.Revision, func() (map[string]any, error) {
+		return s.validate(resource.Update, mutation.Values)
+	})
+}
+
+func (s *store[T]) UpdateRecord(
+	ctx context.Context, id string, command resource.UpdateCommand,
+) (resource.UpdateOutcome, error) {
+	return s.update(ctx, id, command.Revision, func() (map[string]any, error) {
+		return validateValues(s.fields, resource.Update, command.Values, binding.decodeValue)
+	})
+}
+
+func (s *store[T]) update(
+	ctx context.Context, id, revision string, validate func() (map[string]any, error),
+) (resource.UpdateOutcome, error) {
+	operations := recordupdate.Store[T]{
+		Lock: func(ctx context.Context, id string) (T, error) {
+			return s.find(ctx, id, true)
+		},
+		Authorize: func(ctx context.Context, row *T) error {
+			return s.authorize(ctx, resource.Update, row)
+		},
+		Revision:         s.version,
+		DiscardUnchanged: s.dropUnchanged,
+		Project:          s.project,
+		Write:            s.writeUpdate,
+		AfterWrite: func(ctx context.Context, row T) (resource.Record, error) {
+			return s.after(ctx, resource.Update, row)
+		},
+	}
+
+	return db.TransactionValue(ctx, func(ctx context.Context) (resource.UpdateOutcome, error) {
+		return recordupdate.Run(ctx, operations, id, revision, validate)
+	})
+}
+
+func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64) error {
+	if accesscheck.From(ctx) != nil && s.options.AccessScopes != nil {
+		candidate := *row
+		s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update)
+		if err := s.checkAccess(ctx, resource.Update, &candidate); err != nil {
+			return err
+		}
+	}
+	if s.descriptor.Versioned {
+		changes[s.revision.field.Column] = reflect.ValueOf(revision).Convert(s.revision.typ).Interface()
+	}
+	update := s.options.Update
+	if update == nil {
+		update = model.Update[T]
+	}
+
+	return update(ctx, row, changes)
+}
+
+func (s *store[T]) dropUnchanged(row T, values map[string]any) {
+	current := reflect.ValueOf(row)
+	for _, field := range s.fields {
+		value, supplied := values[field.field.Column]
+		if !supplied {
+			continue
+		}
+		stored, err := current.FieldByIndexErr(field.index)
+		if err == nil && reflect.DeepEqual(stored.Interface(), value) {
+			delete(values, field.field.Column)
+		}
+	}
+}
+
+func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
+	if !s.deleteEnabled() {
+		return resource.ErrForbidden
+	}
+	remove := s.options.Delete
+	if remove == nil {
+		remove = model.Delete[T]
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		row, err := s.prepareDelete(ctx, id, revision)
+		if err != nil {
+			return err
+		}
+		if err := remove(ctx, &row); err != nil {
+			return err
+		}
+
+		return s.notify(ctx, resource.Delete, row)
+	})
+}
+
+func (s *store[T]) after(ctx context.Context, operation resource.Operation, row T) (resource.Record, error) {
+	id, err := s.id(reflect.ValueOf(row))
+	if err != nil {
+		return resource.Record{}, err
+	}
+	scoped, err := s.findWritten(ctx, id, operation)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	if err := s.notify(ctx, operation, scoped); err != nil {
+		return resource.Record{}, err
+	}
+	if s.options.AfterWrite != nil && (operation == resource.Update || accesscheck.From(ctx) != nil) {
+		// The hook can change the stored row or move it out of scope.
+		scoped, err = s.findWritten(ctx, id, operation)
+		if err != nil {
+			return resource.Record{}, err
+		}
+	}
+
+	if err := s.checkVisibility(ctx, &scoped); errors.Is(err, resource.ErrNotFound) {
+		// Permission to write does not grant permission to read the resulting record.
+		return resource.Record{ID: id}, nil
+	} else if err != nil {
+		return resource.Record{}, err
+	}
+	return s.project(ctx, scoped)
+}
+
+func (s *store[T]) notify(ctx context.Context, operation resource.Operation, row T) error {
+	if s.options.AfterWrite == nil {
+		return nil
+	}
+
+	return s.options.AfterWrite(ctx, operation, row)
+}
+
+func (s *store[T]) prepareDelete(ctx context.Context, id, revision string) (T, error) {
+	row, err := s.find(ctx, id, true)
+	if err != nil {
+		return row, err
+	}
+	if err := s.authorize(ctx, resource.Delete, &row); err != nil {
+		return row, err
+	}
+	if err := s.checkRevision(ctx, row, revision); err != nil {
+		return row, err
+	}
+
+	return row, nil
+}
+
+func (s *store[T]) checkRevision(ctx context.Context, row T, revision string) error {
+	current, versioned := s.version(row)
+	if !versioned {
+		return nil
+	}
+
+	return recordupdate.CheckRevision(revision, current, func() (resource.Record, error) {
+		return s.project(ctx, row)
+	})
+}
+
+func (s *store[T]) version(row T) (int64, bool) {
+	if !s.descriptor.Versioned {
+		return 0, false
+	}
+
+	return reflect.ValueOf(row).FieldByIndex(s.revision.index).Int(), true
+}
+
+func (s *store[T]) assign(row reflect.Value, values db.Values, operation resource.Operation) {
+	for _, field := range s.fields {
+		value, exists := values[field.field.Column]
+		if !exists || !field.writable(operation) {
+			continue
+		}
+		parent := row
+		for _, index := range field.index[:len(field.index)-1] {
+			embedded := parent.Field(index)
+			if embedded.Kind() == reflect.Pointer {
+				if embedded.IsNil() {
+					embedded.Set(reflect.New(embedded.Type().Elem()))
+				}
+				embedded = embedded.Elem()
+			}
+			parent = embedded
+		}
+
+		parent.Field(field.index[len(field.index)-1]).Set(reflect.ValueOf(value))
+	}
+}
+
+func (s *store[T]) validate(operation resource.Operation, supplied map[string]json.RawMessage) (db.Values, error) {
+	return validateValues(s.fields, operation, supplied, binding.decode)
+}

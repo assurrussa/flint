@@ -1,0 +1,164 @@
+// Package resource declares Flint resources independently of HTTP and storage.
+package resource
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+)
+
+// Operation identifies a server-side resource permission.
+type Operation string
+
+const (
+	// List permits viewing the scoped collection.
+	List Operation = "list"
+	// Create permits creating a record.
+	Create Operation = "create"
+	// Update permits viewing an edit form and changing its record.
+	Update Operation = "update"
+	// Delete permits removing a record.
+	Delete Operation = "delete"
+)
+
+const (
+	// Text is a single-line string field.
+	Text = "text"
+	// Textarea is a multiline string field.
+	Textarea = "textarea"
+	// Boolean is a boolean field.
+	Boolean = "boolean"
+	// Integer is a signed integer field, represented as decimal text in clients.
+	Integer = "integer"
+	// Toggle is a boolean filter rendered as an optional checkbox.
+	Toggle = "toggle"
+)
+
+// Field declares a public form, list, or filter field. Column defaults to Key.
+type Field struct {
+	Key       string            `json:"key"`
+	Label     string            `json:"label"`
+	Kind      string            `json:"kind"`
+	Component string            `json:"component,omitempty"`
+	Read      bool              `json:"read"`
+	Create    bool              `json:"create"`
+	Update    bool              `json:"update"`
+	Filter    bool              `json:"filter"`
+	Required  bool              `json:"required"`
+	Nullable  bool              `json:"nullable"`
+	Column    string            `json:"-"`
+	Labels    map[string]string `json:"labels,omitempty"`
+}
+
+// Concurrency protects versioned writes or explicitly allows the last write.
+type Concurrency struct {
+	RevisionColumn string
+	LastWriteWins  bool
+}
+
+// Definition binds a resource declaration to its application model.
+type Definition[T any] struct {
+	Key         string
+	Title       string
+	Titles      map[string]string
+	Fields      []Field
+	Concurrency Concurrency
+}
+
+// Descriptor is the renderer-independent metadata exposed by a resource.
+type Descriptor struct {
+	Key       string            `json:"key"`
+	Title     string            `json:"title"`
+	Fields    []Field           `json:"fields"`
+	Filters   []Filter          `json:"filters"`
+	Versioned bool              `json:"versioned"`
+	Titles    map[string]string `json:"titles,omitempty"`
+}
+
+// Filter describes an allowlisted list control.
+type Filter struct {
+	Key    string            `json:"key"`
+	Label  string            `json:"label"`
+	Kind   string            `json:"kind"`
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
+// Query describes allowlisted filter values and a one-based page.
+type Query struct {
+	Filters map[string]string
+	Page    int
+}
+
+// Page carries scoped rows and pagination metadata.
+type Page struct {
+	Records   []Record `json:"records"`
+	Page      int      `json:"page"`
+	Total     int      `json:"total"`
+	PageSize  int      `json:"pageSize"`
+	CanCreate bool     `json:"canCreate"`
+}
+
+// Record exposes only fields approved for a particular operation.
+type Record struct {
+	ID        string         `json:"id"`
+	Revision  string         `json:"revision,omitempty"`
+	Values    map[string]any `json:"values"`
+	CanUpdate bool           `json:"canUpdate"`
+	CanDelete bool           `json:"canDelete"`
+}
+
+// Mutation retains presence, null, and zero-value distinctions.
+type Mutation struct {
+	Values   map[string]json.RawMessage `json:"values"`
+	Revision string                     `json:"revision,omitempty"`
+}
+
+// UpdateCommand changes the supplied public fields. Keys with nil values
+// explicitly clear nullable fields. An omitted key leaves its field unchanged.
+// Supported values are strings for text, bools, and signed integers. For a
+// field with a custom JSON or text decoder, supply its exact model scalar type
+// after decoding it in the caller's transport.
+type UpdateCommand struct {
+	Values   map[string]any
+	Revision string
+}
+
+// UpdateOutcome reports the current record and whether the update wrote it.
+type UpdateOutcome struct {
+	Record  Record
+	Changed bool
+}
+
+// Compiled is a validated resource ready to serve HTTP operations.
+type Compiled interface {
+	Definition() Descriptor
+	Authorize(ctx context.Context, operation Operation) error
+	List(ctx context.Context, query Query) (Page, error)
+	Form(ctx context.Context, id string, operation Operation) (Record, error)
+	Create(ctx context.Context, mutation Mutation) (Record, error)
+	Update(ctx context.Context, id string, mutation Mutation) (Record, error)
+	Delete(ctx context.Context, id string, revision string) error
+}
+
+var (
+	// ErrForbidden describes a denied operation.
+	ErrForbidden = errors.New("resource access denied")
+	// ErrNotFound describes an absent or out-of-scope record.
+	ErrNotFound = errors.New("record not found")
+	// ErrInvalidQuery describes an invalid list filter or page.
+	ErrInvalidQuery = errors.New("invalid resource query")
+)
+
+// ValidationError contains safe messages keyed by public field name.
+type ValidationError struct {
+	Fields map[string]string
+}
+
+func (*ValidationError) Error() string { return "invalid resource input" }
+
+// ConflictError reports a stale revision and provides fresh authorized values.
+type ConflictError struct {
+	Current Record
+}
+
+func (*ConflictError) Error() string { return "record changed since it was opened" }

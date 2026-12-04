@@ -1,0 +1,144 @@
+import { Link } from '@inertiajs/react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
+import type { ShellProps, SlotProps } from '../shared/contracts.ts'
+import { modeIcons } from '../shared/icons.ts'
+import { currentLocale, localized, type Language } from '../shared/locale.ts'
+import { closeDisclosure, handleDisclosure, initials, navigationIcon } from '../shared/navigation.ts'
+import { csrfToken } from '../shared/request.ts'
+import { Icon } from './Icon.tsx'
+import { useLocale } from './locale.ts'
+
+export { Search } from './Search.tsx'
+
+const languageOptions = { en: 'English', ru: 'Русский' } as const
+
+export function LocaleControl({ localeUrl }: ShellProps) {
+  const { language, saving, error, t } = useLocale()
+  const details = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (details.current) return handleDisclosure(details.current)
+  }, [localeUrl])
+  if (!localeUrl) return null
+  return (
+    <div className="flint-header-control">
+      <details ref={details} className="flint-locale" aria-busy={saving}>
+        <summary title={t('Language')}>
+          <Icon name="language" /><span className="flint-sr-only">{t('Language')} </span><span>{language.toUpperCase()}</span>
+        </summary>
+        <div className="flint-header-menu flint-locale-menu">
+          {(Object.keys(languageOptions) as Language[]).map(option => (
+            <button key={option} type="button" lang={option} disabled={saving} aria-pressed={language === option}
+                    onClick={() => {
+                      closeDisclosure(details.current)
+                      void currentLocale.save(localeUrl, option)
+                    }}>
+              {languageOptions[option]}{language === option && <Icon name="check" />}
+            </button>
+          ))}
+        </div>
+      </details>
+      {error && <span className="flint-header-error" role="status">{t(error)}</span>}
+    </div>
+  )
+}
+
+export function ThemeControl({ themeUrl }: ShellProps) {
+  const { mode, savingMode, modeError } = useSyncExternalStore(currentAppearance.subscribe, currentAppearance.getState)
+  const { t } = useLocale()
+  if (!themeUrl) return null
+  const next = nextMode(mode)
+  const label = t('{mode}. Switch to {next} mode', { mode: t(modes[mode]), next: t(modes[next]) })
+  return (
+    <div className="flint-header-control">
+      <button className="flint-icon-button" title={label} aria-label={label} disabled={savingMode}
+              onClick={() => void currentAppearance.setMode(next, themeUrl)} type="button">
+        <Icon name={modeIcons[mode]} />
+      </button>
+      {modeError && <span className="flint-header-error" role="status">{t(modeError)}</span>}
+    </div>
+  )
+}
+
+export function Account({ profile }: ShellProps) {
+  const { t } = useLocale()
+  const details = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (details.current) return handleDisclosure(details.current)
+  }, [!!profile])
+  if (!profile) return null
+  return (
+    <details ref={details} className="flint-account">
+      <summary aria-label={t('Profile')} title={t('Profile')}>
+        <span className="flint-avatar" aria-hidden="true">
+          {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : initials(profile.name, profile.email)}
+        </span>
+        <span className="flint-account-identity">
+          <strong>{profile.name || profile.email}</strong>
+          {profile.name && <span>{profile.email}</span>}
+          {profile.role && <small>{profile.role}</small>}
+        </span>
+        <Icon name="down" />
+      </summary>
+      <div className="flint-header-menu flint-account-menu">
+        <Link href={profile.profileUrl} onClick={() => closeDisclosure(details.current)}><Icon name="profile" />{t('Profile')}</Link>
+        {profile.settingsUrl && (
+          <Link href={profile.settingsUrl} onClick={() => closeDisclosure(details.current)}><Icon name="settings" />{t('Settings')}</Link>
+        )}
+        {profile.logoutUrl && (
+          <form action={profile.logoutUrl} method="post" data-flint-exit>
+            <input name="_token" type="hidden" value={csrfToken()} />
+            <button type="submit"><Icon name="logout" />{t('Sign out')}</button>
+          </form>
+        )}
+      </div>
+    </details>
+  )
+}
+
+export function Sidebar({ navigation = [], homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed }: SlotProps) {
+  const { language, t } = useLocale()
+  return (
+    <nav className="flint-nav" aria-label={t('Administration')}>
+      {navigation.map(link => {
+        const text = localized(language, link.title, link.titles)
+        return (
+          <Link key={link.id ?? link.url} href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
+                title={sidebarCollapsed ? text : undefined}
+                aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
+            <Icon name={navigationIcon(link.url)} />
+            <span className="flint-nav-label">{text}</span>
+          </Link>
+        )
+      })}
+      <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
+        <Icon name="back" /><span className="flint-nav-label">{t('Back to application')}</span>
+      </a>
+    </nav>
+  )
+}
+
+export function Breadcrumbs({ breadcrumbs }: ShellProps) {
+  const { language, t } = useLocale()
+  if (!breadcrumbs?.length) return null
+  return (
+    <nav className="flint-breadcrumbs" aria-label={t('Breadcrumbs')}>
+      <ol>
+        {breadcrumbs.map((crumb, index) => {
+          const last = index === breadcrumbs.length - 1
+          const title = localized(language, crumb.title, crumb.titles)
+          return <li key={index}>
+            {index > 0 && <Icon name="chevron" />}
+            {crumb.url && !last ? <Link href={crumb.url}>{title}</Link>
+              : <span aria-current={last ? 'page' : undefined}>{title}</span>}
+          </li>
+        })}
+      </ol>
+    </nav>
+  )
+}
+
+export function Version({ flintVersion }: ShellProps) {
+  const { t } = useLocale()
+  return <div className="flint-version">Flint · {flintVersion || t('development build')}</div>
+}

@@ -1,0 +1,34 @@
+import { createInertiaApp, router } from '@inertiajs/react'
+import type { ComponentType } from 'react'
+import { createRoot } from 'react-dom/client'
+import registry from 'virtual:flint-pages'
+
+import '../shared/style.css'
+import '../shared/feedback.css'
+import type { ShellProps } from '../shared/contracts.ts'
+import { installFeedback, type FlintMountOptions } from '../shared/feedback.ts'
+import { currentLocale, translate } from '../shared/locale.ts'
+import { installSettingsNavigation } from '../shared/settingsDraft.ts'
+
+export type { Field, FieldValue, ReactFieldProps, SettingComponentProps, SettingItem, SettingsSection, ShellProps, SlotProps } from '../shared/contracts.ts'
+export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
+export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '../shared/feedback.ts'
+export { Shell } from './Shell.tsx'
+
+const pages = registry as Record<string, ComponentType>
+
+export function mountFlint(options: FlintMountOptions = {}) {
+  return createInertiaApp({
+    progress: false,
+    resolve(name) {
+      if (!Object.hasOwn(pages, name)) throw new Error(`Unknown Flint page: ${name}`)
+      return pages[name]!
+    },
+    setup({ el, App, props }) {
+      currentLocale.initialize(router, props.initialPage.props as ShellProps)
+      installFeedback(router, message => translate(currentLocale.getState().language, message), options.feedback)
+      installSettingsNavigation(router)
+      createRoot(el).render(<App {...props} />)
+    },
+  })
+}
