@@ -183,10 +183,12 @@ func (m *Module) bind(r *web.Request, presence bool) (*broadcast.Member, error) 
 		return nil, denied()
 	}
 	identity, err := m.cfg.Identity(r)
-	if isDenial(err) {
+	switch {
+	case errors.Is(err, flint.ErrAccessUnavailable):
+		return nil, &web.Error{Status: http.StatusServiceUnavailable, Err: err}
+	case isDenial(err):
 		return nil, denied()
-	}
-	if err != nil {
+	case err != nil:
 		return nil, err
 	}
 	if !identity.Principal.Valid() || identity.SessionRef == "" || len(identity.SessionRef) > 512 {
@@ -325,6 +327,10 @@ func earlier(a, b time.Time) time.Time {
 }
 
 func isDenial(err error) bool {
+	// A failed access check may carry a denial from its underlying source.
+	if errors.Is(err, flint.ErrAccessUnavailable) {
+		return false
+	}
 	return errors.Is(err, resource.ErrForbidden) || errors.Is(err, flint.ErrAccessDenied) ||
 		errors.Is(err, flint.ErrUnauthenticated)
 }

@@ -54,14 +54,24 @@ func testStandaloneRestart(t *testing.T) {
 	var blockOnce atomic.Bool
 	policy, err := control.NewAuthorizationHandler(appID, authToken,
 		func(ctx context.Context, requests []pusher.AccessRequest) ([]pusher.AccessDecision, error) {
-			var order orderState
-			if event := requests[0].Event; event != nil && json.Unmarshal([]byte(event.Data), &order) == nil &&
-				order.Revision == lostRevision && blockOnce.CompareAndSwap(false, true) {
+			var state orderState
+			if event := requests[0].Event; event != nil && json.Unmarshal([]byte(event.Data), &state) == nil &&
+				state.Revision == lostRevision && blockOnce.CompareAndSwap(false, true) {
 				blocked <- ctx
 				<-ctx.Done()
 				return nil, ctx.Err()
 			}
-			return authorize(ctx, store.module, requests)
+			decisions, err := authorize(ctx, store.module, requests)
+			if err != nil {
+				return nil, err
+			}
+			for i, request := range requests {
+				if request.Event == nil && request.Channel == "presence-order.42" && decisions[i].Allowed &&
+					order.refuseNextSubscription.CompareAndSwap(true, false) {
+					decisions[i] = pusher.AccessDecision{Generation: decisions[i].Generation}
+				}
+			}
+			return decisions, nil
 		})
 	if err != nil {
 		t.Fatal(err)
@@ -127,15 +137,20 @@ func seedOrderState(t *testing.T, ctx context.Context) {
 }
 
 type orderStateAPI struct {
-	panel        *flint.Panel
-	publisher    *broadcast.Reverb
-	accepted     chan<- struct{}
-	failNextRead atomic.Bool
+	panel                  *flint.Panel
+	publisher              *broadcast.Reverb
+	accepted               chan<- struct{}
+	failNextRead           atomic.Bool
+	refuseNextSubscription atomic.Bool
 }
 
 func (api *orderStateAPI) routes(r *routing.Router) {
 	r.Get("/order-state", api.allow(api.read))
 	r.Post("/order-state", api.allow(api.save))
+	r.Post("/refuse-order-subscription", api.allow(func(*web.Request) *web.Response {
+		api.refuseNextSubscription.Store(true)
+		return web.NoContent()
+	}))
 }
 
 func (api *orderStateAPI) allow(next func(*web.Request) *web.Response) func(*web.Request) *web.Response {
