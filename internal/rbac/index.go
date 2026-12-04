@@ -1,7 +1,9 @@
 package rbac
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/assurrussa/flint/internal/panel"
@@ -73,6 +75,30 @@ func (index *Index) addAssignments(assignments []Assignment) error {
 
 // Generation returns the committed version of the indexed catalog.
 func (index *Index) Generation() uint64 { return index.generation }
+
+// ChangedPrincipals returns addresses for a consecutive change in membership or
+// assignments. An empty result requests reconciliation of the whole installation.
+func (index *Index) ChangedPrincipals(previous *Index) []panel.Principal {
+	if previous == nil || index.generation <= previous.generation || index.generation-previous.generation != 1 ||
+		!maps.EqualFunc(index.roles, previous.roles, maps.Equal[map[string]struct{}]) {
+		return nil
+	}
+	var changed []panel.Principal
+	for principal, grants := range index.members {
+		if old, exists := previous.members[principal]; !exists || !slices.Equal(grants, old) {
+			changed = append(changed, principal)
+		}
+	}
+	for principal := range previous.members {
+		if !index.Member(principal) {
+			changed = append(changed, principal)
+		}
+	}
+	slices.SortFunc(changed, func(a, b panel.Principal) int {
+		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Subject, b.Subject))
+	})
+	return changed
+}
 
 // Member reports whether the principal has active panel membership.
 func (index *Index) Member(principal panel.Principal) bool {

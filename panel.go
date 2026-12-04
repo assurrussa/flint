@@ -48,7 +48,7 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 }
 
 func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next) *web.Response {
-	if h.config.Access == nil || h.panel.accessRuntime().initialized() {
+	if h.config.Access == nil || h.panel.accessRuntime().initialized() || h.panel.allowsAutonomousColdStart() {
 		return next(r)
 	}
 	res := h.serverFailure(r, web.Abort(http.StatusServiceUnavailable), false)
@@ -146,6 +146,11 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 		return r.WithContext(bound), err
 	}
 
+	if h.panel.hasCustomAdmission() {
+		if _, err := h.panel.authorizeAdmission(ctx, h.panel.snapshotView(principal), nil); err != nil {
+			return r, err
+		}
+	}
 	// Management checks membership and access.manage on the authoritative source.
 	ctx = context.WithValue(ctx, verifiedWebAccess{}, accessIdentity{h.panel, principal})
 	if r.Method == http.MethodPost && route.Permission == "" {
@@ -156,7 +161,9 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 		return r, err
 	}
 	ctx = context.WithValue(ctx, authorizedAccessRead{}, snapshot)
-	decision := accessDecision{panel: h.panel, index: index, principal: principal, delegated: h.config.Access.Delegated}
+	decision := accessDecision{
+		panel: h.panel, principal: principal, view: SnapshotView{index: index, principal: principal, available: true},
+	}
 	return r.WithContext(accesscheck.Bind(ctx, decision)), nil
 }
 

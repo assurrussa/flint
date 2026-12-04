@@ -53,6 +53,7 @@ type Status struct {
 	Available    bool          `json:"available"`
 	Generation   uint64        `json:"generation"`
 	LoadedAt     time.Time     `json:"loadedAt"`
+	ObservedAt   time.Time     `json:"observedAt"`
 	Age          time.Duration `json:"age"`
 	LastError    string        `json:"lastError"`
 	BusEnabled   bool          `json:"busEnabled"`
@@ -62,8 +63,9 @@ type Status struct {
 }
 
 type snapshotEntry struct {
-	index    *rbac.Index
-	loadedAt time.Time
+	index      *rbac.Index
+	observedAt time.Time
+	loadedAt   time.Time
 }
 
 // Cache owns the RCU index, the local update feed and a bus subscription.
@@ -136,6 +138,7 @@ func (c *Cache) loader(source rbac.Source, gate <-chan struct{}) rcu.Loader[stri
 
 		ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
 		defer cancel()
+		observedAt := time.Now()
 		snapshot, err := source.Load(ctx)
 		if err != nil {
 			return nil, errLoadSnapshot
@@ -151,7 +154,7 @@ func (c *Cache) loader(source rbac.Source, gate <-chan struct{}) rcu.Loader[stri
 		if err != nil {
 			return nil, errBadSnapshot
 		}
-		return map[string]snapshotEntry{snapshotKey: {index: index, loadedAt: time.Now()}}, nil
+		return map[string]snapshotEntry{snapshotKey: {index: index, observedAt: observedAt, loadedAt: time.Now()}}, nil
 	}
 }
 
@@ -313,16 +316,44 @@ func (c *Cache) isAvailable(entry snapshotEntry, found bool) bool {
 		return false
 	default:
 	}
-	return found && (c.options.MaxAge == 0 || time.Since(entry.loadedAt) < c.options.MaxAge)
+	return found && (c.options.MaxAge == 0 || time.Since(entry.observedAt) < c.options.MaxAge)
 }
 
 // Current returns one published generation for a complete authorization decision.
 func (c *Cache) Current() (*rbac.Index, error) {
-	entry, found := c.values.Get(snapshotKey)
-	if !c.isAvailable(entry, found) {
-		return nil, rbac.ErrUnavailable
+	index, _, _, err := c.CurrentObserved()
+	if err != nil {
+		return nil, err
 	}
-	return entry.index, nil
+	return index, nil
+}
+
+// CurrentObserved returns one published generation and its authoritative read window.
+// The expired generation is returned as metadata for consumers fencing older results.
+func (c *Cache) CurrentObserved() (index *rbac.Index, observedAt, validUntil time.Time, err error) {
+	entry, found := c.values.Get(snapshotKey)
+	if found && c.options.MaxAge > 0 {
+		validUntil = entry.observedAt.Add(c.options.MaxAge)
+	}
+	if !c.isAvailable(entry, found) {
+		return entry.index, entry.observedAt, validUntil, rbac.ErrUnavailable
+	}
+	return entry.index, entry.observedAt, validUntil, nil
+}
+
+// Latest returns the last published generation, including expired snapshots.
+// It is for comparing generations, never for making authorization decisions.
+func (c *Cache) Latest() *rbac.Index {
+	entry, _ := c.values.Get(snapshotKey)
+	return entry.index
+}
+
+// RefreshBudget is the maximum scheduled interval plus the reader deadline.
+func RefreshBudget(configured time.Duration) (interval, readTimeout time.Duration) {
+	if configured == 0 {
+		configured = defaultRefresh
+	}
+	return configured, refreshTimeout
 }
 
 // Initialized reports whether this runtime has ever published a validated snapshot.
@@ -367,11 +398,11 @@ func (c *Cache) WaitReady(ctx context.Context) error {
 func (c *Cache) Status() Status {
 	entry, found := c.values.Get(snapshotKey)
 	status := Status{
-		Available: c.isAvailable(entry, found), LoadedAt: entry.loadedAt,
+		Available: c.isAvailable(entry, found), LoadedAt: entry.loadedAt, ObservedAt: entry.observedAt,
 		BusEnabled: c.options.Bus != nil, BusConnected: c.busConnected.Load(),
 	}
 	if found {
-		status.Generation, status.Age = entry.index.Generation(), time.Since(entry.loadedAt)
+		status.Generation, status.Age = entry.index.Generation(), time.Since(entry.observedAt)
 	}
 	if message := c.lastError.Load(); message != nil {
 		status.LastError = *message

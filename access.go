@@ -88,6 +88,8 @@ type AccessConfig struct {
 	Permissions []string
 	// Delegated binds registered business keys to host policies.
 	Delegated map[string]AccessPolicy
+	// Policies optionally replaces admission and business decisions.
+	Policies *AccessPolicies
 	// RefreshInterval defaults to 30 seconds. A zero MaxAge retains the last successful snapshot.
 	RefreshInterval time.Duration
 	MaxAge          time.Duration
@@ -296,28 +298,56 @@ func (p *Panel) bindAccess(ctx context.Context, principal Principal) (context.Co
 	if p.config.Access == nil {
 		return ctx, nil
 	}
-	index, err := p.accessIndex()
+	decision, err := p.accessFor(ctx, principal, nil)
 	if err != nil {
 		return ctx, err
 	}
-	if !index.Member(principal) {
-		return ctx, resource.ErrForbidden
-	}
-	decision := accessDecision{panel: p, index: index, principal: principal, delegated: p.config.Access.Delegated}
 	return accesscheck.Bind(ctx, decision), nil
+}
+
+func (p *Panel) accessFor(ctx context.Context, principal Principal, socket *SocketAccess) (accessDecision, error) {
+	cfg := p.config.Access
+	decision := accessDecision{
+		panel: p, principal: principal, view: p.snapshotView(principal), socket: socket,
+		policies: cfg.Policies, delegated: cfg.Delegated,
+	}
+	decision.admission = decision.view.observation
+	if !p.allowsAutonomousColdStart() && !p.accessRuntime().initialized() {
+		return decision, ErrAccessUnavailable
+	}
+	var err error
+	decision.admission, err = p.authorizeAdmission(ctx, decision.view, socket)
+	return decision, err
 }
 
 type accessDecision struct {
 	panel     *Panel
-	index     *rbac.Index
 	principal Principal
+	view      SnapshotView
+	admission AccessObservation
+	policies  *AccessPolicies
 	delegated map[string]AccessPolicy
+	socket    *SocketAccess
 }
 
 func (d accessDecision) Grants(ctx context.Context, key string) ([]ScopeRef, error) {
+	if policy := d.businessPolicy(key); policy != nil {
+		grants, _, err := d.customGrant(ctx, policy, AccessRequest{Permission: key, Intent: AccessQueryGrants})
+		return grants, err
+	}
+	return d.legacyGrants(ctx, key)
+}
+
+func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRef, error) {
 	policy := d.delegated[key]
+	if err := d.view.use(); err != nil {
+		return nil, err
+	}
 	if policy == nil {
-		return d.index.Grants(d.principal, key), nil
+		return d.view.index.Grants(d.principal, key), nil
+	}
+	if !d.view.index.Member(d.principal) {
+		return nil, resource.ErrForbidden
 	}
 	grants, err := policy(ctx, d.principal)
 	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied) {
@@ -335,16 +365,38 @@ func (d accessDecision) Grants(ctx context.Context, key string) ([]ScopeRef, err
 }
 
 func (d accessDecision) Check(ctx context.Context, key string, scopes ...ScopeRef) error {
-	if d.delegated[key] == nil {
-		if d.index.Allows(d.principal, key, scopes...) {
-			return nil
+	_, err := d.checkObserved(ctx, key, scopes)
+	return err
+}
+
+func (d accessDecision) checkObserved(ctx context.Context, key string, scopes []ScopeRef) (AccessObservation, error) {
+	if policy := d.businessPolicy(key); policy != nil {
+		grants, observation, err := d.customGrant(ctx, policy, AccessRequest{Permission: key, Scopes: scopes})
+		if err != nil {
+			return observation, err
 		}
-		return resource.ErrForbidden
+		return observation, matchAccessScope(grants, scopes)
 	}
-	grants, err := d.Grants(ctx, key)
+	observation := combineAccessObservation(d.admission, d.view.observation)
+	if d.delegated[key] == nil {
+		allowed, err := d.view.Allows(key, scopes...)
+		if err != nil {
+			return observation, err
+		}
+		if allowed {
+			return observation, nil
+		}
+		return observation, resource.ErrForbidden
+	}
+	grants, err := d.legacyGrants(ctx, key)
+	observation.ObservedAt = time.Time{} // Legacy delegated policies supply no freshness proof.
 	if err != nil {
-		return err
+		return observation, err
 	}
+	return observation, matchAccessScope(grants, scopes)
+}
+
+func matchAccessScope(grants, scopes []ScopeRef) error {
 	for _, grant := range grants {
 		if grant.Global() || slices.Contains(scopes, grant) {
 			return nil
@@ -355,17 +407,25 @@ func (d accessDecision) Check(ctx context.Context, key string, scopes ...ScopeRe
 
 // CheckAccess checks a host operation under the same admission and scope rules as Flint.
 func (p *Panel) CheckAccess(ctx context.Context, permission string, scopes ...ScopeRef) error {
-	ctx, ops, err := p.operationContext(ctx)
+	_, err := p.EvaluateAccess(ctx, AccessRequest{Permission: permission, Scopes: scopes})
+	return err
+}
+
+// EvaluateAccess checks a registered operation and returns its authorization
+// freshness. The caller supplies the verified principal in the Laravel app
+// context. Use Socket only for trusted socket metadata verified by an adapter.
+func (p *Panel) EvaluateAccess(ctx context.Context, request AccessRequest) (AccessObservation, error) {
+	ctx, ops, observation, err := p.operationContextFor(ctx, request.Socket)
 	if err != nil {
-		return err
+		return observation, err
 	}
-	if !ops.permissions[permission] {
-		return ErrOperationUnavailable
+	if !ops.permissions[request.Permission] || (request.Socket != nil && request.Permission == AccessManage) {
+		return observation, ErrOperationUnavailable
 	}
-	if decision := accesscheck.From(ctx); decision != nil {
-		return decision.Check(ctx, permission, scopes...)
+	if decision, ok := accesscheck.From(ctx).(accessDecision); ok {
+		return decision.checkObserved(ctx, request.Permission, request.Scopes)
 	}
-	return ErrOperationUnavailable
+	return observation, ErrOperationUnavailable
 }
 
 // CanManageAccess checks cached eligibility for displaying the access navigation.
@@ -432,6 +492,11 @@ func (p *Panel) managementContext(ctx context.Context) (context.Context, Princip
 	if identity, _ := ctx.Value(verifiedWebAccess{}).(accessIdentity); identity != (accessIdentity{p, principal}) {
 		if err := p.directHostPolicy(ctx, principal); err != nil {
 			return nil, Principal{}, nil, err
+		}
+		if p.hasCustomAdmission() {
+			if _, err := p.authorizeAdmission(ctx, p.snapshotView(principal), nil); err != nil {
+				return nil, Principal{}, nil, err
+			}
 		}
 	}
 	if db.InTransaction(ctx) {
@@ -559,6 +624,9 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 		if key == AccessManage || !keys[key] || policy == nil {
 			return fmt.Errorf("flint: cannot delegate permission %q", key)
 		}
+	}
+	if err := cfg.validatePolicies(keys); err != nil {
+		return err
 	}
 	ops.permissions = keys
 	return nil
