@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
 	"go.laravel.com/session"
@@ -48,7 +50,7 @@ var (
 
 const (
 	ssoIntentKey     = "flint.admin.sso_intent"
-	ssoSessionKey    = "flint.admin.sso_session"
+	ssoSessionKey    = adminauth.SSOSessionKey
 	ssoCallbackRoute = "/auth/sso/callback"
 	AdminSSOCallback = panelPath + ssoCallbackRoute
 )
@@ -123,25 +125,33 @@ func (h *panelHandler) prepareSSO(r *web.Request, fresh bool, status int) *web.R
 		return w.response(nil)
 	}
 	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
-	linking := intent.ID != "" && intent.Expires > time.Now().Unix()
+	linking := intent.ID != "" && intent.Expires > date.Now(r).Unix()
+	attempt := h.loadAttempt(r, r.URL.Query().Get("attempt"))
 	return w.response(authPage("Sign in with AuthHub", map[string]any{
-		"SSO": true, viewAction: authPath("sso"), "SSOCSRF": csrf, "SSOFresh": fresh,
+		"SSO": true, "SSOAttempt": attempt.ID, viewAction: authPath("sso"), "SSOCSRF": csrf, "SSOFresh": fresh,
 		"SSOSettings": h.config.AdminSSO.FactorSettingsURL(), "Linking": linking, viewLogin: true,
 	}, status))
 }
 
 func (h *panelHandler) ssoBegin(r *web.Request) *web.Response {
 	var f struct {
-		CSRF  string `json:"csrf"`
-		Fresh string `json:"fresh"`
+		CSRF    string `json:"csrf"`
+		Fresh   string `json:"fresh"`
+		Attempt string `json:"attempt"`
 	}
 	if err := r.BindInto(&f); err != nil || f.CSRF == "" {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
 	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
 	target := "/"
-	if intent.ID != "" && intent.Expires > time.Now().Unix() {
+	var attempt loginAttempt
+	if intent.ID != "" && intent.Expires > date.Now(r).Unix() {
 		target = ssoIntentReturn(intent.ID)
+	} else {
+		attempt = h.loadAttempt(r, f.Attempt)
+		if attempt.ID != "" {
+			target = ssoLoginReturn(attempt.ID)
+		}
 	}
 	if err := closeRequestBody(r.Request); err != nil {
 		return authFailure(r, err)
@@ -152,6 +162,9 @@ func (h *panelHandler) ssoBegin(r *web.Request) *web.Response {
 	httpRequest.Form, httpRequest.PostForm = values, values
 	w := newSSOResponse()
 	h.config.AdminSSO.Begin(w, httpRequest, f.Fresh == "1")
+	if w.status >= http.StatusMultipleChoices && w.status < http.StatusBadRequest {
+		trackAttemptState(r, attempt.ID, w.Header().Get("Location"))
+	}
 	return w.response(nil)
 }
 
@@ -176,7 +189,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		}
 		h.auditSSO(ctx, r, 0, outcome)
 		if errors.Is(err, ErrSSOMFA) {
-			return w.response(h.ssoMFARequired())
+			return w.response(h.ssoMFARequired(h.ssoAttemptForState(r).ID))
 		}
 		return w.response(nil)
 	}
@@ -186,9 +199,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		r.Session().Forget(ssoIntentKey)
 	}
 	deny := func(status int, outcome string) *web.Response {
-		if err := provider.Discard(ctx, proof); err != nil {
-			h.auditSSO(ctx, r, 0, "cleanup_failed")
-		}
+		h.discardCallback(ctx, r, 0, proof)
 		h.auditSSO(ctx, r, 0, outcome)
 		return w.response(authPage("AuthHub access denied", map[string]any{
 			viewMessage: "Return to Flint to link an account or start a fresh sign-in.",
@@ -196,13 +207,17 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		}, status))
 	}
 	if h.config.AdminSecurity.MFA == MFARequired && !proof.MFA {
-		if err := provider.Discard(ctx, proof); err != nil {
-			h.auditSSO(ctx, r, 0, "cleanup_failed")
-		}
+		h.discardCallback(ctx, r, 0, proof)
 		h.auditSSO(ctx, r, 0, "mfa_required")
-		return w.response(h.ssoMFARequired())
+		return w.response(h.ssoMFARequired(h.ssoAttemptForProof(r, proof).ID))
 	}
-	if proof.ReturnPath != "/" {
+	var attempt loginAttempt
+	if strings.HasPrefix(proof.ReturnPath, "/?"+ssoLoginQuery+"=") {
+		attempt = h.ssoAttemptForProof(r, proof)
+		if attempt.ID == "" {
+			return deny(http.StatusForbidden, "stale_login_attempt")
+		}
+	} else if proof.ReturnPath != "/" {
 		id, err := h.completeSSOLink(r, intent, proof)
 		switch {
 		case errors.Is(err, adminauth.ErrInvalid):
@@ -210,9 +225,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		case err != nil:
 			return deny(http.StatusServiceUnavailable, "unavailable")
 		default:
-			if err := provider.Discard(ctx, proof); err != nil {
-				h.auditSSO(ctx, r, id, "cleanup_failed")
-			}
+			h.discardCallback(ctx, r, id, proof)
 			h.auditSSO(ctx, r, id, "linked")
 			return w.response(authRedirect(authPath("account")))
 		}
@@ -245,10 +258,16 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		return deny(http.StatusServiceUnavailable, "unavailable")
 	}
 	adminauth.LogSecurity(ctx, "sso_login", "accepted")
-	setIndependentSession(r, account, proof.MFA)
+	target := h.finishLogin(r, account, proof.MFA, false, attempt)
 	proof.Transient = nil
 	r.Session().Put(ssoSessionKey, proof)
-	return w.response(authRedirect(panelPath))
+	return w.response(authRedirect(target))
+}
+
+func (h *panelHandler) discardCallback(ctx context.Context, r *web.Request, id int64, proof SSOProof) {
+	if err := h.config.AdminSSO.Discard(ctx, proof); err != nil {
+		h.auditSSO(ctx, r, id, "cleanup_failed")
+	}
 }
 
 func (h *panelHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof SSOProof) (int64, error) {
@@ -260,12 +279,12 @@ func (h *panelHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof S
 	if err != nil {
 		return 0, err
 	}
-	if !ok || account != intent.Account || intent.ID == "" || intent.Expires <= time.Now().Unix() ||
+	if !ok || account != intent.Account || intent.ID == "" || intent.Expires <= date.Now(r).Unix() ||
 		proof.ReturnPath != ssoIntentReturn(intent.ID) {
 		return 0, adminauth.ErrInvalid
 	}
 	revalidate := func(ctx context.Context) error {
-		if time.Now().Unix() >= intent.Expires {
+		if date.Now(ctx).Unix() >= intent.Expires {
 			return adminauth.ErrInvalid
 		}
 		if err := checkLinkSession(ctx, r.Session().ID(), intent); err != nil {
@@ -297,9 +316,20 @@ func checkLinkSession(ctx context.Context, id string, intent ssoIntent) error {
 	return nil
 }
 
-func (h *panelHandler) ssoMFARequired() *web.Response {
+func (h *panelHandler) ssoAttemptForProof(r *web.Request, proof SSOProof) loginAttempt {
+	if id, ok := strings.CutPrefix(proof.ReturnPath, "/?"+ssoLoginQuery+"="); ok {
+		attempt := h.loadAttempt(r, id)
+		if attempt.ID != "" && proof.ReturnPath == ssoLoginReturn(attempt.ID) {
+			return attempt
+		}
+	}
+	return loginAttempt{}
+}
+
+func (h *panelHandler) ssoMFARequired(attempt string) *web.Response {
 	return authPage("AuthHub MFA required", map[string]any{
-		"SSODenied": true, "SSOSettings": h.config.AdminSSO.FactorSettingsURL(), viewLogin: true,
+		"SSODenied": true, "SSOSettings": h.config.AdminSSO.FactorSettingsURL(),
+		"SSORetryURL": ssoFormURL(attempt, true), viewLogin: true,
 	}, http.StatusUnauthorized)
 }
 
@@ -353,7 +383,7 @@ func (h *panelHandler) startSSOLink(r *web.Request, account adminauth.Account, f
 	if err := adminauth.AuthorizeLink(r.Context(), h.config.AdminSecurity, account, f.Current, f.Code); err != nil {
 		return h.accountFailure(r, account, err)
 	}
-	r.Session().Put(ssoIntentKey, ssoIntent{ID: rand.Text(), Account: account, Expires: time.Now().Add(5 * time.Minute).Unix()})
+	r.Session().Put(ssoIntentKey, ssoIntent{ID: rand.Text(), Account: account, Expires: date.Now(r).Add(5 * time.Minute).Unix()})
 	return authRedirect(authPath("sso"))
 }
 
@@ -361,4 +391,8 @@ func (h *panelHandler) startSSOLink(r *web.Request, account adminauth.Account, f
 // server-side intent and is never used as a response destination.
 func ssoIntentReturn(id string) string {
 	return "/?" + url.Values{"flint_sso_intent": {id}}.Encode()
+}
+
+func ssoLoginReturn(id string) string {
+	return "/?" + url.Values{ssoLoginQuery: {id}}.Encode()
 }

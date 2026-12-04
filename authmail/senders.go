@@ -62,7 +62,7 @@ func (s laravelSender) Send(ctx context.Context, delivery flint.AuthMailDelivery
 	defer cancel()
 	err := provider.Send(ctx, &mail.Email{
 		ID: delivery.ID, From: mail.Addr(cfg.FromAddress, cfg.FromName), To: []mail.Address{mail.Addr(delivery.To)},
-		Subject: delivery.Subject, Text: delivery.Text,
+		Subject: delivery.Subject, Text: delivery.Text, HTML: delivery.HTML,
 	})
 	if err == nil {
 		return nil
@@ -138,7 +138,7 @@ func (s notifyHubSender) SendWithReceipt(ctx context.Context, delivery flint.Aut
 		Priority:       priority,
 		ExpiresAt:      &delivery.ExpiresAt,
 		Email: &transport.EmailMessage{
-			From: s.from, To: []string{delivery.To}, Subject: delivery.Subject, Text: delivery.Text,
+			From: s.from, To: []string{delivery.To}, Subject: delivery.Subject, Text: delivery.Text, HTML: delivery.HTML,
 		},
 	})
 	if err == nil && receipt.ID != "" {

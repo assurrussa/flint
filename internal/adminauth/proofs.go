@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.laravel.com/db"
@@ -14,6 +15,7 @@ import (
 type Proof struct {
 	ID, Purpose, Digest, Target, DeliveryID string
 	AccountID, Version, ExpiresAt, Attempts int64
+	Sends, LastSentAt                       int64
 }
 
 func BeginFactor(ctx context.Context, account Account) (string, error) {
@@ -79,34 +81,41 @@ func IssueCode(ctx context.Context, s Settings, account Account, id, purpose, ta
 			return err
 		}
 		now := time.Now()
-		exp, attempts, err := replacementWindow(tx, p, account, purpose, now)
+		window, err := replacementWindow(p, account, purpose, now)
 		if err != nil {
 			return err
 		}
 
+		if err := reserveAdminCodeSend(tx, target, now); err != nil {
+			return err
+		}
 		if err := cancelMail(tx, p.DeliveryID); err != nil {
 			return err
 		}
-		code := OTP()
+		code := emailOTP(s.EmailDigits)
+		for p.Digest != "" && matches(tx, "mail-code", id, code, p.Digest) {
+			code = emailOTP(s.EmailDigits)
+		}
 		d, err := digest(tx, "mail-code", id, code)
 		if err != nil {
 			return err
 		}
-		delivery, err := enqueue(tx, s, target, purpose+"_code", "Your Flint confirmation code",
-			"Your Flint confirmation code is "+code+".", true, exp)
+		delivery, err := EnqueueTemplate(tx, s, target, purpose+"_code", "code",
+			MailData{Name: account.DisplayName, Code: code, Purpose: purpose}, true, window.expires)
 		if err != nil {
 			return err
 		}
 		err = securityTableQuery(tx, AdminProofs).UpdateOrInsert(tx, db.Values{"id": id}, db.Values{
-			purposeField: purpose, accountIDField: account.ID, versionField: account.SecurityVersion, expiryField: exp.Unix(),
-			attemptsField: attempts, digestField: d, targetField: target, deliveryIDField: delivery,
+			purposeField: purpose, accountIDField: account.ID, versionField: account.SecurityVersion, expiryField: window.expires.Unix(),
+			attemptsField: window.attempts, digestField: d, targetField: target, deliveryIDField: delivery,
+			codeSendsField: window.sends + 1, codeLastSentField: now.UnixMilli(),
 		})
 		if err != nil {
 			return err
 		}
 		if purpose == "email_change" {
-			_, err := enqueue(tx, s, account.Email, "email_change_requested", "Flint email change requested",
-				"A change of your Flint email address was requested.", false, now.Add(24*time.Hour))
+			_, err := EnqueueTemplate(tx, s, account.Email, "email_change_requested", "email_change_requested",
+				MailData{Name: account.DisplayName}, false, now.Add(24*time.Hour))
 			if err != nil {
 				return err
 			}
@@ -115,31 +124,35 @@ func IssueCode(ctx context.Context, s Settings, account Account, id, purpose, ta
 	})
 }
 
-func replacementWindow(ctx context.Context, p Proof, a Account, purpose string, now time.Time) (time.Time, int64, error) {
+type mailCodeWindow struct {
+	expires         time.Time
+	attempts, sends int64
+}
+
+func replacementWindow(p Proof, a Account, purpose string, now time.Time) (mailCodeWindow, error) {
 	if p.ID == "" || p.Version != a.SecurityVersion || p.ExpiresAt <= now.Unix() {
 		if purpose == "factor" {
-			return time.Time{}, 0, ErrExpired
+			return mailCodeWindow{}, ErrExpired
 		}
-		return now.Add(PendingLifetime), 0, nil
+		return mailCodeWindow{expires: now.Add(PendingLifetime)}, nil
 	}
 	if p.Purpose != purpose || p.AccountID != a.ID || p.Attempts >= MaxAttempts {
-		return time.Time{}, 0, ErrExpired
+		return mailCodeWindow{}, ErrExpired
 	}
-	if p.DeliveryID == "" {
-		return time.Unix(p.ExpiresAt, 0), p.Attempts, nil
+	expires := time.Unix(p.ExpiresAt, 0)
+	sends, lastSent := p.Sends, p.LastSentAt
+	if sends == 0 && p.DeliveryID != "" {
+		// A delivery queued before the upgrade already used the first send.
+		sends, lastSent = 1, expires.Add(-PendingLifetime).UnixMilli()
 	}
-	row, err := securityTableQuery(ctx, AdminOutbox).WhereEq("id", p.DeliveryID).First[outboxRow](ctx)
-	if err != nil && !db.IsNotFound(err) {
-		return time.Time{}, 0, err
+	if sends >= codeSendLimit || sends > 0 && now.Before(time.UnixMilli(lastSent).Add(codeResendDelay)) {
+		return mailCodeWindow{}, ErrSendLimited
 	}
-	if row.ID != "" && row.Attempts == 0 && row.DueAt > now.Add(-30*time.Second).Unix() {
-		return time.Time{}, 0, ErrUnavailable
-	}
-	return time.Unix(p.ExpiresAt, 0), p.Attempts, nil
+	return mailCodeWindow{expires: expires, attempts: p.Attempts, sends: sends}, nil
 }
 
 func consumeMailCode(ctx context.Context, id, code string) (bool, error) {
-	if !validOTP(code) {
+	if (len(code) != 6 && len(code) != 8) || strings.Trim(code, "0123456789") != "" {
 		return false, nil
 	}
 	p, err := securityTableQuery(ctx, AdminProofs).WhereEq("id", id).First[Proof](ctx)
@@ -165,9 +178,8 @@ func tokenDigest(token string) string {
 func changed(ctx context.Context, s Settings, a Account, event string) error {
 	outcome := "mail_disabled"
 	if s.Mail != nil {
-		_, err := enqueue(ctx, s, a.Email, event, "Your Flint account security settings changed",
-			"Your Flint account changed ("+event+"). Contact the installation owner if you did not authorize it.",
-			false, time.Now().Add(24*time.Hour))
+		_, err := EnqueueTemplate(ctx, s, a.Email, event, "security_changed",
+			MailData{Name: a.DisplayName}, false, time.Now().Add(24*time.Hour))
 		if err != nil {
 			return err
 		}

@@ -16,7 +16,12 @@ func Migrations() []db.Migration {
 		{Name: "2026_12_04_000001_create_flint_admin_sessions_table", Run: migrateSessions},
 	}
 	migrations = append(migrations, securityMigrations()...)
-	return append(migrations, db.Migration{Name: "2026_12_04_010010_flint_admin_proof_indexes", Run: migrateProofIndexes})
+	migrations = append(migrations, mailLimitMigrations()...)
+	migrations = append(migrations, ProfileMigration)
+	return append(migrations,
+		db.Migration{Name: "2026_12_04_010010_flint_admin_proof_indexes", Run: migrateProofIndexes},
+		db.Migration{Name: "2026_12_05_010100_flint_admin_session_deadlines", Run: migrateSessionDeadlines},
+	)
 }
 
 func migrateAccounts(ctx context.Context) error {

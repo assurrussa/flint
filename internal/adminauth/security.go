@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -40,17 +41,24 @@ const (
 )
 
 type Settings struct {
-	MFA           Policy
-	EmailFactor   bool
-	Mail          Sender
-	RecoveryEmail string
-	RecoveryToken string
+	// Templates overlays the built-in mail files using en/ and ru/ directories.
+	Templates fs.FS
+	// EmailDigits sets the length of new email codes. Zero defaults to six.
+	EmailDigits int
+	mailCatalog *mailCatalog
+	// RememberDuration is the fixed lifetime of a remembered local login; zero uses seven days.
+	RememberDuration time.Duration
+	MFA              Policy
+	EmailFactor      bool
+	Mail             Sender
+	RecoveryEmail    string
+	RecoveryToken    string
 }
 
 type Delivery struct {
-	ID, To, Event, Subject, Text string
-	ExpiresAt                    time.Time
-	Secret                       bool
+	ID, To, Event, Subject, Text, HTML string
+	ExpiresAt                          time.Time
+	Secret                             bool
 }
 
 type Sender interface {
@@ -64,10 +72,17 @@ var (
 	ErrUnknownDelivery = errors.New("flint auth mail: unknown outcome")
 	ErrInvalid         = errors.New("flint: invalid authentication proof")
 	ErrExpired         = errors.New("flint: authentication proof expired")
+	ErrSendLimited     = errors.New("flint: confirmation code delivery limit reached")
 	ErrUnavailable     = errors.New("flint: authentication operation unavailable")
 )
 
 func (s Settings) Validate(origin string) error {
+	if s.EmailDigits != 0 && s.EmailDigits != 6 && s.EmailDigits != 8 {
+		return errors.New("flint: email codes must use six or eight digits")
+	}
+	if s.RememberDuration != 0 && s.RememberDuration < time.Second {
+		return errors.New("flint: remember duration must be at least one second")
+	}
 	switch s.MFA {
 	case "", Off, Optional, Required:
 	default:
@@ -140,21 +155,23 @@ func securityMigrations() []db.Migration {
 			t.String("outcome").Length(48)
 			t.BigInteger("created_at")
 		}),
-		securityTable("010007", AdminOutbox, func(t *schema.Blueprint) {
-			t.String("id").Length(64).Primary()
-			t.String("operation").Length(64)
-			t.String("event").Length(48)
-			t.LongText(payloadField).Nullable()
-			t.Boolean(secretField)
-			t.String("status").Length(24)
-			t.String(leaseField).Length(64)
-			t.BigInteger("due_at")
-			t.BigInteger(expiryField)
-			t.BigInteger(attemptsField)
-		}),
+		securityTable("010007", AdminOutbox, outboxColumns),
 		{Name: "2026_12_04_010011_flint_admin_outbox_active", Run: indexActiveOutbox},
 		{Name: "2026_12_04_010012_flint_admin_outbox_receipt", Run: addOutboxReceipt},
 	}
+}
+
+func outboxColumns(t *schema.Blueprint) {
+	t.String("id").Length(64).Primary()
+	t.String("operation").Length(64)
+	t.String("event").Length(48)
+	t.LongText(payloadField).Nullable()
+	t.Boolean(secretField)
+	t.String("status").Length(24)
+	t.String(leaseField).Length(64)
+	t.BigInteger("due_at")
+	t.BigInteger(expiryField)
+	t.BigInteger(attemptsField)
 }
 
 func securityTable(number, suffix string, columns func(*schema.Blueprint)) db.Migration {
@@ -169,6 +186,9 @@ func securityTable(number, suffix string, columns func(*schema.Blueprint)) db.Mi
 }
 
 func securityTableQuery(ctx context.Context, name string) *db.Query {
+	if name == AdminOutbox {
+		return db.Table(outboxTable(ctx)).On(db.Writer(ctx))
+	}
 	return db.Table(panelstore.Table(ctx, name)).On(db.Writer(ctx))
 }
 
@@ -299,7 +319,8 @@ func randomBytes(n int) []byte {
 }
 
 func (s Settings) Configured() bool {
-	return s.MFA != "" || s.EmailFactor || s.Mail != nil || s.RecoveryToken != "" || s.RecoveryEmail != ""
+	return s.RememberDuration != 0 || s.MFA != "" || s.EmailFactor || s.Mail != nil ||
+		s.RecoveryToken != "" || s.RecoveryEmail != "" || s.EmailDigits != 0 || s.Templates != nil
 }
 
 const (

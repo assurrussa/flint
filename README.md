@@ -203,7 +203,7 @@ Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.Er
 
 Enable opt-in panel membership, scoped roles, and shared permission checks with `Config.Access`. Add `flint.Access()` for the React or Vue management page. The [access guide](docs/access.md) covers bootstrap, startup readiness, host policies, background refresh and Redis.
 
-For independent administrators, see [administrator authentication](docs/admin-auth.md).
+For independent administrators, see [administrator authentication](docs/admin-auth.md). To send and verify one-time email codes for application actions, see [host confirmations](docs/otp.md).
 It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 
 ## Build a panel with custom components

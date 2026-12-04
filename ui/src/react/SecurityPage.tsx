@@ -5,11 +5,12 @@ import type { ShellProps } from '../shared/contracts.ts'
 import '../shared/security.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
+import { SettingsNavigation } from './SettingsNavigation.tsx'
 import { Shell } from './Shell.tsx'
 
-export function SecurityPage({ accountHTML, ...props }: ShellProps & { accountHTML: string }) {
+export function SecurityPage({ accountHTML, accountSection, ...props }: ShellProps & { accountHTML: string, accountSection?: string }) {
   const { t } = useLocale()
-  const title = t('Account security')
+  const title = t('Settings')
 
   useEffect(() => {
     if (window.location.hash === '#confirm-email') document.getElementById('confirm-email')?.scrollIntoView()
@@ -25,8 +26,14 @@ export function SecurityPage({ accountHTML, ...props }: ShellProps & { accountHT
           </Link>
         )}
       </header>
-      {/* Flint renders this fragment from its own escaped server template. */}
-      <div className="flint-security-content" dangerouslySetInnerHTML={{ __html: accountHTML }} />
+      <div className="flint-settings">
+        <SettingsNavigation {...props} accountSection={accountSection} />
+        <section className="flint-security-content">
+          <h2>{t(accountSection === 'account' ? 'Account' : 'Security')}</h2>
+          {/* The server escapes all values inside this Flint-owned fragment. */}
+          <div dangerouslySetInnerHTML={{ __html: accountHTML }} />
+        </section>
+      </div>
     </Shell>
   )
 }

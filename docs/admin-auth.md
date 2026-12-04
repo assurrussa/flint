@@ -59,6 +59,27 @@ If all factors are lost, set an account-specific recovery token and open
 TOTP has been confirmed. At commit Flint revokes the old factors and sessions
 and permanently consumes that token. Keep the newly issued recovery codes.
 
+## Profile, brand and saved sign-in
+
+Independent administrators can edit their display name in Profile. Account
+settings contain the verified email change and AuthHub link. Security settings
+contain the password and authenticator controls available to the current session.
+
+The project appearance module supplies the public brand for login and the panel.
+A holder of `AppearanceUpdate` can edit its name, colors and light and dark
+logos. Logos accept PNG and WebP up to 1 MiB and 1024 × 1024 pixels and are
+served as PNG from revisioned URLs. The host serves the application favicon at
+`/favicon.ico`.
+
+Ordinary local sign-in has a browser-session cookie, a two-hour inactivity
+limit and a 24-hour absolute limit. Selecting **Remember me** after successful
+local sign-in keeps the session for up to seven days by default. Configure this
+with `AdminSecurityConfig.RememberDuration`. Required MFA completes before Flint
+issues a persistent cookie. Background reads and realtime keepalives do not
+extend inactivity. Sessions from before the upgrade retain the remaining time
+up to their last activity plus two hours. AuthHub owns its own token rotation
+and central session lifetime.
+
 ## Configure mail and AuthHub
 
 With optional mail configured, the host runs `panel.RunAuthMail(app.Context(ctx))`
@@ -85,6 +106,22 @@ Flint clears the encrypted body and retains NotifyHub's `receipt_id` alongside
 the local delivery and operation IDs. Use the receipt ID to look up the
 notification in NotifyHub. Acceptance by the mail provider and receipt in the
 inbox have separate checks.
+
+Choose the length of new email codes with `AdminSecurityConfig.EmailDigits`
+(6 by default or 8). Authenticator apps continue to use six-digit TOTP. Flint allows three sends per
+challenge and recipient within five minutes, with at least 60 seconds between
+sends for an active challenge.
+The separate [host confirmation API](otp.md) is also available without
+independent administrator accounts.
+
+The project can pass an `fs.FS` in `AdminSecurityConfig.Templates`. Put
+overrides at paths such as `ru/code/subject.tmpl` or
+`en/password_reset/html.tmpl`. Each of `code`, `password_reset`,
+`email_change_requested` and `security_changed` has a subject, plain-text
+and HTML template. The project can override individual files. Render data
+includes `.Brand`, the available display `.Name`, and fields relevant to the
+message, such as `.Code`, `.Purpose`, `.Link` or `.Change`. Flint validates both languages during registration
+and stores the rendered content in the encrypted outbox.
 
 AuthHub is an explicit provider set through `flint.Config.AdminSSO`.
 Apply its migrations, then call `panel.ReadyAdminSSO(app.Context(ctx))`

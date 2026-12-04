@@ -173,7 +173,9 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	}
 
 	if cfg.IndependentAuth && !hasProfile {
-		owned = append(owned, Profile(ProfileOptions{Identity: independentProfile, LogoutURL: adminLogoutURL}))
+		owned = append(owned, Profile(ProfileOptions{
+			Identity: independentProfile, LogoutURL: adminLogoutURL, UpdateName: updateIndependentProfile,
+		}))
 	}
 
 	return &Panel{config: cfg, modules: owned}
@@ -207,6 +209,11 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 
 	if p.config.IndependentAuth {
+		prepared, err := handler.config.AdminSecurity.PrepareTemplates()
+		if err != nil {
+			return err
+		}
+		handler.config.AdminSecurity = prepared
 		sessionConfig := registrar.Config().Session
 		if sessionConfig.Cookie == adminauth.SessionCookie {
 			return errors.New("flint: the Laravel session cookie conflicts with the independent Flint cookie")
@@ -232,6 +239,15 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			return rbaccache.Publish(ctx, bus, generation)
 		}))
 	}
+	if handler.registry.modules[panelweb.AppearanceID] {
+		registrar.Bare(func(router *routing.Router, _ *config.Config) {
+			for _, mode := range []string{"light", "dark"} {
+				router.Get("/flint/brand/"+mode, func(r *web.Request) *web.Response {
+					return projectappearance.ServeBrandLogo(r.WithContext(panelstore.WithPrefix(r.Context(), prefix)), mode)
+				}).Name("flint.brand." + mode)
+			}
+		})
+	}
 	handler.config.TablePrefix = prefix
 	handler.operations.prefix = prefix
 	register := func(router *routing.Router, cfg *config.Config) {
@@ -245,7 +261,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
 		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
 		registrar.Commands(p.adminProvisionCommands(prefix)...)
-		registrar.Commands(adminauth.PasswordCommand(prefix, p.config.AdminSecurity))
+		registrar.Commands(adminauth.PasswordCommand(prefix, handler.config.AdminSecurity))
 		if p.config.AdminSSO != nil {
 			registrar.Migrations(bindMigrationPrefix([]db.Migration{adminauth.SSOLinkMigration()}, prefix)...)
 			registrar.Migrations(p.config.AdminSSO.Migrations()...)

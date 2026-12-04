@@ -25,13 +25,14 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 	handler := appearanceHandler{service: service, legacy: legacy}
 	module := panelweb.Module{
 		ID: panelweb.AppearanceID, Pages: []string{panelweb.AppearancePage},
-		Migrations: []db.Migration{appearance.ProjectMigration, appearance.ThemeOverridesMigration},
+		Migrations: []db.Migration{appearance.ProjectMigration, appearance.ThemeOverridesMigration, appearance.BrandMigration},
 		Routes: []panelweb.Route{
 			{
 				Method: http.MethodGet, Path: panelweb.AppearancePath, Page: panelweb.AppearancePage,
 				Destination: panelweb.AppearanceID, Handler: panelweb.ProjectSettings,
 			},
 			{Method: http.MethodPatch, Path: panelweb.AppearancePath, Handler: handler.save},
+			{Method: http.MethodPost, Path: brandPath, Handler: handler.saveBrand},
 		},
 		Navigation: []panelweb.Navigation{{
 			ID: panelweb.AppearanceID, Title: "Appearance", Titles: map[string]string{"ru": "Оформление"},
@@ -49,6 +50,15 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 			view := &panelweb.StateData(state).Appearance
 			view.Project = project
 			view.CanEditProject = handler.webService(r).CanSave(r.Context()) == nil
+			public, err := appearance.ReadBrand(r.Context())
+			if err != nil {
+				return err
+			}
+			if view.CanEditProject {
+				public.EditURL = panelweb.PanelPath + brandPath
+			}
+			state.Props["brand"] = public
+			state.ViewData["brandName"] = public.Name
 
 			return nil
 		},
@@ -104,16 +114,7 @@ func (h appearanceHandler) webService(r *web.Request) project.Service {
 func (h appearanceHandler) save(r *web.Request) *web.Response {
 	execute, err := h.webService(r).PrepareSave(r.Context())
 	if err != nil {
-		if errors.Is(err, rbac.ErrUnavailable) {
-			return web.Abort(http.StatusServiceUnavailable)
-		}
-		if errors.Is(err, resource.ErrForbidden) {
-			return panelweb.CodedResponseError(
-				r, http.StatusForbidden, "appearance_forbidden", "You cannot change the project appearance.",
-			)
-		}
-
-		return web.Fail(err)
+		return appearanceRejection(r, err)
 	}
 
 	input, invalid := panelweb.ReadJSON[appearance.Project](r)
@@ -131,6 +132,16 @@ func (h appearanceHandler) save(r *web.Request) *web.Response {
 		response.Notification = panelweb.Notice(r, "success", "Project appearance saved.")
 	}
 	return web.JSON(response)
+}
+
+func appearanceRejection(r *web.Request, err error) *web.Response {
+	if errors.Is(err, rbac.ErrUnavailable) {
+		return web.Abort(http.StatusServiceUnavailable)
+	}
+	if errors.Is(err, resource.ErrForbidden) {
+		return panelweb.CodedResponseError(r, http.StatusForbidden, "appearance_forbidden", "You cannot change the project appearance.")
+	}
+	return web.Fail(err)
 }
 
 type projectResponse struct {

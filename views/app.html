@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="{{csrfToken}}">
-  <title>Flint</title>
+  <title>{{or .Data.brandName "Flint"}}</title>
+  <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
   <script type="module" src="{{vendorAsset "flint" "app.js"}}"></script>
   {{.Head}}

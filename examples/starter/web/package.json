@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "test": "vite build && playwright test"
+    "test": "vite build && playwright test",
+    "test:accounts": "FLINT_TEST_INDEPENDENT_AUTH=1 playwright test"
   },
   "dependencies": {
     "@inertiajs/react": "3.8.0",

@@ -33,14 +33,15 @@ func ValidatePrefix(prefix string) error {
 	}
 	names := []string{
 		ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions,
-		"admin_factor", "admin_codes", "admin_proofs", "admin_spent", "admin_audit", "admin_outbox", "admin_sso_link",
+		"admin_factor", "admin_codes", "admin_proofs", "admin_spent", "admin_audit", "admin_outbox",
+		"admin_sso_link", "admin_mail_cap",
 	}
 	for _, name := range names {
 		if len(prefix)+len(name)+len("_pkey") > maxIdentifierBytes {
 			return fmt.Errorf("flint: table prefix %q exceeds the identifier limit for %s", prefix, name)
 		}
 	}
-	for _, name := range []string{AdminEmailIndex, AdminExpiryIndex} {
+	for _, name := range []string{AdminEmailIndex, AdminExpiryIndex, "mail_budget_exp_idx"} {
 		if len(prefix)+len(name) > maxIdentifierBytes {
 			return fmt.Errorf("flint: table prefix %q exceeds the identifier limit for %s", prefix, name)
 		}
