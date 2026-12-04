@@ -60,7 +60,14 @@ func (p *Panel) IndependentRealtimeIdentity(r *web.Request) (IndependentRealtime
 	if err != nil {
 		return IndependentRealtimeSession{}, err
 	}
-	return p.readIndependentRealtimeSession(ctx, r.Session().ID())
+	id := r.Session().ID()
+	current, err := p.readIndependentRealtimeSession(ctx, id)
+	if errors.Is(err, resource.ErrForbidden) && r.Session().Exists(ssoSessionKey) {
+		// A valid browser has the provider cookie needed for renewal. Delivery
+		// sees only the signed proof that was saved before granting the channel.
+		return p.renewRealtimeSSO(r.WithContext(ctx), id)
+	}
+	return current, err
 }
 
 // ReadIndependentRealtimeSession checks a previous binding using the writer
@@ -103,27 +110,16 @@ func (p *Panel) readIndependentRealtimeSession(ctx context.Context, id string) (
 	if err != nil {
 		return IndependentRealtimeSession{}, errors.Join(ErrAccessUnavailable, err)
 	}
-	if current.Exists(pendingKey) {
-		return IndependentRealtimeSession{}, resource.ErrForbidden
-	}
-	subject, _ := current.Value[string](session.UserIDKey)
-	accountID, err := strconv.ParseInt(subject, 10, 64)
-	if err != nil || accountID <= 0 {
-		return IndependentRealtimeSession{}, resource.ErrForbidden
-	}
-	account, err := adminauth.Find(ctx, accountID)
-	if db.IsNotFound(err) {
-		return IndependentRealtimeSession{}, resource.ErrForbidden
-	}
+	account, err := realtimeSessionAccount(ctx, current)
 	if err != nil {
-		return IndependentRealtimeSession{}, errors.Join(ErrAccessUnavailable, err)
+		return IndependentRealtimeSession{}, err
 	}
-	version, _ := current.Value[int64](adminVersionKey)
 	mfa, _ := current.Value[bool](adminMFAKey)
-	if version != account.SecurityVersion || p.config.AdminSecurity.MFA == MFARequired && !mfa {
-		return IndependentRealtimeSession{}, resource.ErrForbidden
+	sso := current.Exists(ssoSessionKey)
+	if err := p.checkRealtimeMFA(ctx, account, sso, mfa); err != nil {
+		return IndependentRealtimeSession{}, err
 	}
-	if current.Exists(ssoSessionKey) {
+	if sso {
 		deadline, err = p.realtimeSSODeadline(ctx, current, account, deadline)
 		if err != nil {
 			return IndependentRealtimeSession{}, err
@@ -136,6 +132,77 @@ func (p *Panel) readIndependentRealtimeSession(ctx context.Context, id string) (
 		Principal:  Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)},
 		SessionRef: realtimeSessionRef(ctx, id), ObservedAt: observed, ExpiresAt: deadline,
 	}, nil
+}
+
+func realtimeSessionAccount(ctx context.Context, current *session.Session) (adminauth.Account, error) {
+	if current.Exists(pendingKey) {
+		return adminauth.Account{}, resource.ErrForbidden
+	}
+	subject, _ := current.Value[string](session.UserIDKey)
+	accountID, err := strconv.ParseInt(subject, 10, 64)
+	if err != nil || accountID <= 0 {
+		return adminauth.Account{}, resource.ErrForbidden
+	}
+	account, err := adminauth.Find(ctx, accountID)
+	if db.IsNotFound(err) {
+		return adminauth.Account{}, resource.ErrForbidden
+	}
+	if err != nil {
+		return adminauth.Account{}, errors.Join(ErrAccessUnavailable, err)
+	}
+	version, _ := current.Value[int64](adminVersionKey)
+	if version != account.SecurityVersion {
+		return adminauth.Account{}, resource.ErrForbidden
+	}
+	return account, nil
+}
+
+func (p *Panel) renewRealtimeSSO(r *web.Request, id string) (IndependentRealtimeSession, error) {
+	renew := func(current *session.Session) (SSOProof, error) {
+		account, err := realtimeSessionAccount(r.Context(), current)
+		if err != nil {
+			return SSOProof{}, err
+		}
+		binding, ok := current.Value[SSOProof](ssoSessionKey)
+		if !ok {
+			return SSOProof{}, resource.ErrForbidden
+		}
+		proof, allowed, err := verifySSOProof(r, p.config.AdminSSO, p.config.AdminSecurity.MFA, account.ID, binding)
+		if err != nil {
+			return SSOProof{}, err
+		}
+		if !allowed || !date.Now(r.Context()).Before(proof.Deadline) {
+			return SSOProof{}, resource.ErrForbidden
+		}
+		return proof, nil
+	}
+	proof, err := adminauth.RefreshRealtimeBinding(r.Context(), id, ssoSessionKey, renew)
+	if errors.Is(err, adminauth.ErrInvalid) || errors.Is(err, resource.ErrForbidden) {
+		return IndependentRealtimeSession{}, resource.ErrForbidden
+	}
+	if err != nil {
+		return IndependentRealtimeSession{}, errors.Join(ErrAccessUnavailable, err)
+	}
+	r.Session().Put(ssoSessionKey, proof)
+	return p.readIndependentRealtimeSession(r.Context(), id)
+}
+
+func (p *Panel) checkRealtimeMFA(ctx context.Context, account adminauth.Account, sso, verified bool) error {
+	if verified {
+		return nil
+	}
+	needed := p.config.AdminSecurity.MFA == MFARequired
+	if !sso {
+		var err error
+		needed, err = adminauth.RequiresSessionMFA(ctx, p.config.AdminSecurity, account.ID)
+		if err != nil {
+			return errors.Join(ErrAccessUnavailable, err)
+		}
+	}
+	if needed {
+		return resource.ErrForbidden
+	}
+	return nil
 }
 
 func (p *Panel) realtimeSSODeadline(

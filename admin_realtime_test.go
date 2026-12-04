@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
@@ -74,6 +75,73 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 	waitForAccess(t, p)
 
 	exerciseIndependentRealtime(t, setup, module, &captured)
+}
+
+func TestIndependentRealtimeRenewsOnlyTheSameSSOLogin(t *testing.T) {
+	stub := &testSSOProvider{mfa: true}
+	p := flint.NewWithModules(flint.Config{
+		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired}, AdminSSO: stub,
+	})
+	app := newRealtimeSSOBrowser(t, p)
+	client := app.Client.WithoutRedirects()
+	local, codes := enrollSSOBrowserTOTP(t, client)
+	startTestSSOLink(t, client, local, codes[0])
+	sendTestSSOBegin(t, client, local, false)
+	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+	page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
+	guest := flintWireCookie(t, page)
+	sendTestSSOBegin(t, client, guest, false)
+	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect("/admin")
+	cookie := flintWireCookie(t, signed)
+	form := url.Values{"_token": {signed.Request.Session().Token()}}
+	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, cookie).AssertNoContent()
+
+	fresh := stub.verified
+	app.TravelTo(fresh.Deadline.Add(time.Second))
+	fresh.Deadline = fresh.Deadline.Add(time.Minute)
+	fresh.Binding = "refreshed-test-binding"
+	stub.verified = fresh
+	stub.verified.Login = "different-provider-login"
+	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, cookie).AssertForbidden()
+	stub.verified = fresh
+	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, cookie).AssertNoContent()
+
+	app.TravelTo(fresh.Deadline.Add(time.Second))
+	stub.verified.Deadline = fresh.Deadline.Add(time.Minute)
+	stub.beforeVerify = func() {
+		stub.beforeVerify = nil
+		sendAdminCookieRequest(t, client, http.MethodPost, "/admin/logout", form, cookie).AssertRedirect(recoveryLogin)
+	}
+	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, cookie).AssertForbidden()
+	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, cookie).AssertRedirect(recoveryLogin)
+}
+
+func newRealtimeSSOBrowser(t *testing.T, p *flint.Panel) *laraveltest.Client {
+	t.Helper()
+	options := appearanceAppOptions(t, p, "test_realtime_sso_")
+	options.Routes.Bare = func(router *routing.Router, _ *config.Config) {
+		group := router.Middleware(web.MiddlewareFunc(p.IndependentSessionMiddleware))
+		group.Post(realtimeAuthEndpoint, func(r *web.Request) *web.Response {
+			identity, err := p.IndependentRealtimeIdentity(r)
+			if err != nil {
+				return web.Abort(http.StatusForbidden)
+			}
+			// The production channel authorizer reads durable state again in the
+			// same request, before the ordinary session middleware can save it.
+			current, err := p.ReadIndependentRealtimeSession(r.Context(), identity.SessionRef)
+			if err != nil || current.Principal != identity.Principal {
+				return web.Abort(http.StatusForbidden)
+			}
+			return web.NoContent()
+		})
+	}
+	app := laraveltest.New(t, options, laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"}))
+	app.Command("migrate --force").AssertSuccessful()
+	app.Command("flint:admin:create "+recoveryEmail,
+		laraveltest.Answer("Administrator password", recoveryPassword),
+		laraveltest.Answer("Repeat the administrator password", recoveryPassword),
+	).AssertSuccessful()
+	return app
 }
 
 func exerciseIndependentRealtime(t *testing.T, setup *laraveltest.Client, module *realtime.Module, captured *realtime.Binding) {

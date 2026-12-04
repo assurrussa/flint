@@ -7,10 +7,12 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
+	"go.laravel.com/session"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -167,7 +169,6 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 	w := newSSOResponse()
 	proof, err := provider.Callback(w, r.Request)
 	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
-	r.Session().Forget(ssoIntentKey)
 	if err != nil {
 		outcome := "denied"
 		if errors.Is(err, ErrSSOMFA) {
@@ -178,6 +179,11 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 			return h.ssoMFARequired()
 		}
 		return w.response(nil)
+	}
+	// Only a verified callback for this linking attempt can change its intent.
+	// The provider consumes OIDC state, including on a rejected callback.
+	if intent.ID != "" && proof.ReturnPath == ssoIntentReturn(intent.ID) {
+		r.Session().Forget(ssoIntentKey)
 	}
 	deny := func(status int, outcome string) *web.Response {
 		if err := provider.Discard(ctx, proof); err != nil {
@@ -229,6 +235,12 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 	if err != nil {
 		return deny(http.StatusServiceUnavailable, "unavailable")
 	}
+	if err := h.independentAdmission(r, account.ID); err != nil {
+		if adminAdmissionStatus(err) == http.StatusForbidden {
+			return deny(http.StatusForbidden, "access_denied")
+		}
+		return deny(http.StatusServiceUnavailable, "unavailable")
+	}
 	if err := adminauth.Audit(ctx, account.ID, "sso_login", "accepted"); err != nil {
 		return deny(http.StatusServiceUnavailable, "unavailable")
 	}
@@ -241,7 +253,10 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 
 func (h *panelHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof SSOProof) (int64, error) {
 	s, provider := h.config.AdminSecurity, h.config.AdminSSO
-	account, ok, err := independentAccount(r, s, provider)
+	account, ok, err := h.securityAccount(r)
+	if adminAdmissionStatus(err) == http.StatusForbidden {
+		return 0, adminauth.ErrInvalid
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -253,6 +268,9 @@ func (h *panelHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof S
 		if time.Now().Unix() >= intent.Expires {
 			return adminauth.ErrInvalid
 		}
+		if err := checkLinkSession(ctx, r.Session().ID(), intent); err != nil {
+			return err
+		}
 		if err := provider.Check(ctx, proof); err != nil {
 			return adminauth.ErrInvalid
 		}
@@ -263,6 +281,20 @@ func (h *panelHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof S
 		return 0, adminauth.ErrInvalid
 	}
 	return account.ID, err
+}
+
+func checkLinkSession(ctx context.Context, id string, intent ssoIntent) error {
+	current, err := adminauth.LockLinkSession(ctx, id)
+	if err != nil {
+		return err
+	}
+	saved, ok := current.Value[ssoIntent](ssoIntentKey)
+	subject, _ := current.Value[string](session.UserIDKey)
+	version, _ := current.Value[int64](adminVersionKey)
+	if !ok || saved != intent || subject != strconv.FormatInt(intent.Account.ID, 10) || version != intent.Account.SecurityVersion {
+		return adminauth.ErrInvalid
+	}
+	return nil
 }
 
 func (h *panelHandler) ssoMFARequired() *web.Response {
@@ -284,30 +316,37 @@ func validateSSOSession(r *web.Request, provider AdminSSO, policy MFAPolicy, id 
 	if !ok {
 		return !r.Session().Exists(ssoSessionKey), nil
 	}
+	proof, valid, err := verifySSOProof(r, provider, policy, id, binding)
+	if valid {
+		r.Session().Put(ssoSessionKey, proof)
+	}
+	return valid, err
+}
+
+func verifySSOProof(r *web.Request, provider AdminSSO, policy MFAPolicy, id int64, binding SSOProof) (SSOProof, bool, error) {
 	if provider == nil {
-		return false, nil
+		return SSOProof{}, false, nil
 	}
 	p, err := provider.Verify(r.Request)
 	switch {
 	case errors.Is(err, ErrSSOUnavailable):
-		return false, err
+		return SSOProof{}, false, err
 	case err != nil:
-		return false, nil //nolint:nilerr // Provider denial is ordinary unauthenticated state.
+		return SSOProof{}, false, nil //nolint:nilerr // Provider denial is ordinary unauthenticated state.
 	}
 	if p.Login != binding.Login || p.Issuer != binding.Issuer || p.Subject != binding.Subject ||
 		policy == MFARequired && !p.MFA {
-		return false, nil
+		return SSOProof{}, false, nil
 	}
 	link, err := adminauth.FindSSOLink(r.Context(), p.Issuer, p.Subject)
 	if db.IsNotFound(err) {
-		return false, nil
+		return SSOProof{}, false, nil
 	}
 	if err == nil && link.AccountID == id {
-		p.ReturnPath = ""
-		r.Session().Put(ssoSessionKey, p)
-		return true, nil
+		p.ReturnPath, p.Transient = "", nil
+		return p, true, nil
 	}
-	return false, err
+	return SSOProof{}, false, err
 }
 
 func (h *panelHandler) startSSOLink(r *web.Request, account adminauth.Account, f securityForm) *web.Response {

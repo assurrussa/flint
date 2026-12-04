@@ -10,12 +10,16 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panelstore"
 )
 
 var (
@@ -60,7 +64,13 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	if len(secret) != 2 {
 		t.Fatal("TOTP enrollment did not render the test factor seed")
 	}
-	confirm := url.Values{"action": {"confirm"}, "code": {browserTOTP(t, secret[1])}, "_token": {page.Request.Session().Token()}}
+	confirm := url.Values{"action": {"confirm"}, "code": {"wrong"}, "_token": {page.Request.Session().Token()}}
+	bad := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, confirm, pending).
+		AssertStatus(http.StatusUnprocessableEntity)
+	if !strings.Contains(bad.Body, `name="code"`) || strings.Contains(bad.Body, secret[1]) {
+		t.Fatal("retry must keep the form and avoid echoing the enrollment seed")
+	}
+	confirm.Set("code", browserTOTP(t, secret[1]))
 	completed := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, confirm, pending).AssertOK()
 	authenticated := flintWireCookie(t, completed)
 	if pending.Value == authenticated.Value || authenticated.Value == guest.Value {
@@ -91,6 +101,43 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 			sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
 		}
 	}
+}
+
+func TestOptionalMFARejectsOldPasswordOnlySessionForEnrolledAccount(t *testing.T) {
+	const prefix = "policy_transition_"
+	initial := flint.NewWithModules(flint.Config{
+		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFAOff},
+	})
+	options := appearanceAppOptions(t, initial, prefix)
+	env := laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
+	off := laraveltest.New(t, options, env)
+	off.Command("migrate --force").AssertSuccessful()
+	off.Command("flint:admin:create "+recoveryEmail,
+		laraveltest.Answer("Administrator password", recoveryPassword),
+		laraveltest.Answer("Repeat the administrator password", recoveryPassword),
+	).AssertSuccessful()
+	ctx := panelstore.WithPrefix(off.Context(), prefix)
+	account, err := adminauth.FindEmail(ctx, recoveryEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	challenge, err := adminauth.BeginFactor(ctx, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := adminauth.NewTOTP()
+	if _, err := adminauth.CompleteFactor(ctx, adminauth.Settings{MFA: adminauth.Optional},
+		account, challenge, adminauth.FactorTOTP, secret, browserTOTP(t, secret), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	cookie := loginForCookie(t, off.Client.WithoutRedirects())
+	next := flint.NewWithModules(flint.Config{
+		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFAOptional},
+	})
+	options.Packages = []laravel.Package{next}
+	optional := laraveltest.New(t, options, env).Client.WithoutRedirects()
+	sendAdminCookieRequest(t, optional, http.MethodGet, "/admin", nil, cookie).AssertRedirect(recoveryLogin)
 }
 
 func browserTOTP(t *testing.T, base32Secret string) string {

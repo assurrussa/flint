@@ -50,8 +50,6 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 		return ErrUnavailable
 	}
 	ctx = WithOperation(ctx)
-	token := rand.Text() + rand.Text()
-	exp := time.Now().Add(20 * time.Minute)
 	id := stableProofID(a, "reset")
 	return db.Transaction(ctx, func(tx context.Context) error {
 		if err := lockAccount(tx, a); err != nil {
@@ -61,13 +59,21 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 		if err != nil && !db.IsNotFound(err) {
 			return err
 		}
+		now := time.Now()
+		// Repeated public requests must not invalidate a link the owner
+		// already received or keep adding messages to the same mailbox.
+		if old.Version == a.SecurityVersion && old.ExpiresAt > now.Unix() {
+			return nil
+		}
 		if err := cancelMail(tx, old.DeliveryID); err != nil {
 			return err
 		}
+		token := rand.Text() + rand.Text()
+		exp := now.Add(20 * time.Minute)
 		base := strings.TrimRight(config.From(tx).App.URL, "/")
-		link := base + "/admin/auth/reset?" + url.Values{"token": {token}}.Encode()
+		link := base + "/admin/auth/reset#" + url.Values{"token": {token}}.Encode()
 		delivery, err := enqueue(tx, s, a.Email, "password_reset", "Reset your Flint password",
-			"Open this one-time link to reset your Flint password: "+link, true, exp)
+			"Open this one-time link to reset your Flint password: "+link+"\n\nReset code: "+token, true, exp)
 		if err != nil {
 			return err
 		}
@@ -139,7 +145,22 @@ func StartEmailChange(ctx context.Context, s Settings, a Account, password, code
 	})
 }
 
+// PendingEmailChange returns the destination of this account's live email change.
+func PendingEmailChange(ctx context.Context, s Settings, a Account) (string, error) {
+	if s.Mail == nil {
+		return "", nil
+	}
+	proof, err := liveProof(ctx, a, stableProofID(a, "email_change"), "email_change")
+	if IsDenied(err) {
+		return "", nil
+	}
+	return proof.Target, err
+}
+
 func ConfirmEmailChange(ctx context.Context, s Settings, a Account, code string) error {
+	if s.Mail == nil {
+		return ErrUnavailable
+	}
 	ctx = WithOperation(ctx)
 	var rejected bool
 	err := db.Transaction(ctx, func(tx context.Context) error {

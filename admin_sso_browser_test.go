@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
 )
 
 const (
@@ -31,6 +33,8 @@ type testSSOProvider struct {
 	returnPath                      string
 	verified                        flint.SSOProof
 	discarded                       []flint.SSOProof
+	beforeCallback                  func()
+	beforeVerify                    func()
 }
 
 func (p *testSSOProvider) Validate(origin string, requireMFA bool) error {
@@ -70,6 +74,9 @@ func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (flin
 		return flint.SSOProof{}, errors.New("test provider login is not pending")
 	}
 	p.pending = false
+	if p.beforeCallback != nil {
+		p.beforeCallback()
+	}
 	if p.requireMFA && !p.mfa {
 		w.WriteHeader(http.StatusUnauthorized)
 		return flint.SSOProof{}, flint.ErrSSOMFA
@@ -84,6 +91,9 @@ func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (flin
 }
 
 func (p *testSSOProvider) Verify(*http.Request) (flint.SSOProof, error) {
+	if p.beforeVerify != nil {
+		p.beforeVerify()
+	}
 	if p.verified.Binding == "" {
 		return flint.SSOProof{}, errors.New("test provider session is closed")
 	}
@@ -93,7 +103,8 @@ func (p *testSSOProvider) Verify(*http.Request) (flint.SSOProof, error) {
 }
 
 func (p *testSSOProvider) Check(_ context.Context, proof flint.SSOProof) error {
-	if proof != p.verified {
+	if proof.Login != p.verified.Login || proof.Binding != p.verified.Binding || proof.Subject != p.verified.Subject ||
+		proof.Issuer != p.verified.Issuer || !proof.Deadline.Equal(p.verified.Deadline) {
 		return errors.New("test provider proof no longer matches its login")
 	}
 	return nil
@@ -175,11 +186,71 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	assertSSODiscard(t, stub, "test-login-5", "/")
 }
 
-func newSSOBrowser(t *testing.T, stub *testSSOProvider) *webtest.Client {
-	t.Helper()
-	p := flint.NewWithModules(flint.Config{
-		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired}, AdminSSO: stub,
+func TestIndependentSSODeniesRemovedPanelAccess(t *testing.T) {
+	var blocked atomic.Bool
+	stub := &testSSOProvider{mfa: true}
+	client := newSSOBrowser(t, stub, func(context.Context, flint.Principal) error {
+		if blocked.Load() {
+			return resource.ErrForbidden
+		}
+		return nil
 	})
+	local, codes := enrollSSOBrowserTOTP(t, client)
+	startTestSSOLink(t, client, local, codes[0])
+	sendTestSSOBegin(t, client, local, false)
+	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+
+	blocked.Store(true)
+	page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
+	guest := flintWireCookie(t, page)
+	sendTestSSOBegin(t, client, guest, false)
+	denied := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest)
+	denied.AssertForbidden().AssertHeaderMissing("Location")
+	assertSSODiscard(t, stub, "test-login-2", "/")
+	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, guest).AssertRedirect(recoveryLogin)
+}
+
+func TestIndependentSSOLinkRequiresOriginalLiveSession(t *testing.T) {
+	stub := &testSSOProvider{mfa: true}
+	client := newSSOBrowser(t, stub)
+	local, codes := enrollSSOBrowserTOTP(t, client)
+	csrf := startTestSSOLink(t, client, local, codes[0])
+	// A callback without provider state must not perturb the local link intent.
+	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertStatus(http.StatusBadRequest)
+	sendTestSSOBegin(t, client, local, false)
+	if stub.returnPath == "/" {
+		t.Fatal("invalid callback removed the local linking attempt")
+	}
+	stub.beforeCallback = func() {
+		// The linking HTTP request has already loaded the local session. End it
+		// before the provider callback returns to the Flint admission flow.
+		logout := url.Values{"_token": {csrf}}
+		sendAdminCookieRequest(t, client, http.MethodPost, "/admin/logout", logout, local).AssertRedirect(recoveryLogin)
+	}
+	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertForbidden()
+	assertSSODiscard(t, stub, "test-login-1", stub.returnPath)
+}
+
+func startTestSSOLink(t *testing.T, client *webtest.Client, local *http.Cookie, code string) string {
+	t.Helper()
+	page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, local).AssertOK()
+	csrf := page.Request.Session().Token()
+	link := url.Values{"action": {"link_sso"}, "current": {recoveryPassword}, "code": {code}, "_token": {csrf}}
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestAccountPath, link, local).AssertRedirect(ssotestPath)
+	return csrf
+}
+
+func newSSOBrowser(
+	t *testing.T, stub *testSSOProvider, authorize ...func(context.Context, flint.Principal) error,
+) *webtest.Client {
+	t.Helper()
+	cfg := flint.Config{
+		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired}, AdminSSO: stub,
+	}
+	if len(authorize) > 0 {
+		cfg.AuthorizePrincipal = authorize[0]
+	}
+	p := flint.NewWithModules(cfg)
 	app := laraveltest.New(t, appearanceAppOptions(t, p, "test_sso_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))

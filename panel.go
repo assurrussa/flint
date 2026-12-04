@@ -185,7 +185,9 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 	}
 	decision := accessDecision{
 		panel: h.panel, principal: principal,
-		view:      SnapshotView{index: index, principal: principal, available: true, observation: observation},
+		view: SnapshotView{
+			index: index, permissions: h.operations.ownerPermissions, principal: principal, available: true, observation: observation,
+		},
 		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
 		policies: cfg.Policies, delegated: cfg.Delegated,
 	}

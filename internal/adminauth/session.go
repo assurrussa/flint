@@ -59,6 +59,9 @@ func Sessions(r *web.Request, next web.Next) *web.Response {
 		if err := store.CollectGarbage(r); err != nil {
 			r.Report(err)
 		}
+		if err := pruneExpiredProofs(r); err != nil {
+			r.Report(err)
+		}
 	}
 
 	response := next(panelweb.WithServerSession(r))
