@@ -13,6 +13,7 @@ const pages = {
   'Flint/Settings/Appearance': 'AppearancePage',
   'Flint/Settings/Index': 'SettingsPage',
   'Flint/Settings/Profile': 'ProfilePage',
+  'Flint/Settings/Security': 'SecurityPage',
 }
 
 const slots = {

@@ -1,11 +1,15 @@
 package flint_test
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha1" // #nosec G505 -- The test generates a standard RFC 6238 authenticator code.
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"html"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,8 +26,11 @@ import (
 	"github.com/assurrussa/flint/internal/panelstore"
 )
 
+const testTOTPQRSource = "data:image/png;base64,"
+
 var (
 	testTOTPSecret   = regexp.MustCompile(`<code>([A-Z2-7]{32})</code>`)
+	testTOTPQR       = regexp.MustCompile(`<img\b[^>]*\ssrc="` + testTOTPQRSource + `([^"]+)"[^>]*>`)
 	testRecoveryCode = regexp.MustCompile(`<code>([0-9a-f]{32})</code>`)
 )
 
@@ -57,16 +64,31 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	client.Do(api).AssertStatus(http.StatusUnauthorized)
 
 	page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK()
+	assertNoTOTPSetup(t, page.Body)
 	selectFactor := url.Values{"action": {"setup"}, "kind": {"totp"}, "_token": {page.Request.Session().Token()}}
 	sendAdminCookieRequest(t, client, http.MethodPost, factorPath, selectFactor, pending).AssertRedirect(factorPath)
-	page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK()
+	page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK().
+		AssertHeader("Cache-Control", "private, no-store")
 	secret := testTOTPSecret.FindStringSubmatch(page.Body)
 	if len(secret) != 2 {
 		t.Fatal("TOTP enrollment did not render the test factor seed")
 	}
+	qr := testTOTPQR.FindAllStringSubmatch(page.Body, 2)
+	if len(qr) != 1 || !strings.Contains(qr[0][0], `alt="QR code for your authenticator app"`) {
+		t.Fatal("TOTP enrollment did not render one accessible QR image")
+	}
+	data, err := base64.StdEncoding.DecodeString(html.UnescapeString(qr[0][1]))
+	if err != nil {
+		t.Fatal("TOTP QR image is not valid base64")
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil || img.Bounds().Empty() || img.Bounds().Dx() != img.Bounds().Dy() {
+		t.Fatal("TOTP QR image is not a square PNG")
+	}
 	confirm := url.Values{"action": {"confirm"}, "code": {"wrong"}, "_token": {page.Request.Session().Token()}}
 	bad := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, confirm, pending).
 		AssertStatus(http.StatusUnprocessableEntity)
+	assertNoTOTPSetup(t, bad.Body)
 	if !strings.Contains(bad.Body, `name="code"`) || strings.Contains(bad.Body, secret[1]) {
 		t.Fatal("retry must keep the form and avoid echoing the enrollment seed")
 	}
@@ -91,6 +113,7 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 		login.AssertRedirect(factorPath)
 		pending = flintWireCookie(t, login)
 		page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK()
+		assertNoTOTPSetup(t, page.Body)
 		recoverLogin := url.Values{"action": {"confirm"}, "code": {code[1]}, "_token": {page.Request.Session().Token()}}
 		response := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, recoverLogin, pending)
 		if attempt == 0 {
@@ -100,6 +123,13 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 			response.AssertStatus(http.StatusUnprocessableEntity)
 			sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
 		}
+	}
+}
+
+func assertNoTOTPSetup(t *testing.T, body string) {
+	t.Helper()
+	if strings.Contains(body, testTOTPQRSource) || testTOTPSecret.MatchString(body) {
+		t.Fatal("factor page exposed TOTP setup material outside enrollment")
 	}
 }
 

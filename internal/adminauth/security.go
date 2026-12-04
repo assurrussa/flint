@@ -153,6 +153,7 @@ func securityMigrations() []db.Migration {
 			t.BigInteger(attemptsField)
 		}),
 		{Name: "2026_12_04_010011_flint_admin_outbox_active", Run: indexActiveOutbox},
+		{Name: "2026_12_04_010012_flint_admin_outbox_receipt", Run: addOutboxReceipt},
 	}
 }
 

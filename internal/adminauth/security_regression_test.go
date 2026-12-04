@@ -221,6 +221,48 @@ func processSecurityDelivery(t *testing.T, ctx context.Context, mailer Sender) {
 	}
 }
 
+func TestPasswordResetReplacesOnlyDefinitivelyFailedDelivery(t *testing.T) {
+	var attempt int
+	sender := queueTestSender{send: func(context.Context, Delivery) error {
+		attempt++
+		if attempt == 1 {
+			return errors.New("synthetic permanent rejection")
+		}
+		return ErrUnknownDelivery
+	}}
+	settings := Settings{Mail: sender}
+	_, ctx, account := setupSecurityTest(t, settings)
+	readProof := func() Proof {
+		t.Helper()
+		if err := BeginReset(ctx, settings, account); err != nil {
+			t.Fatal(err)
+		}
+		current, err := liveProof(ctx, account, stableProofID(account, "reset"), "reset")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return current
+	}
+	first := readProof()
+	if next := readProof(); next != first {
+		t.Fatal("a repeated request replaced a queued reset")
+	}
+	processSecurityDelivery(t, ctx, sender)
+	assertOutboxState(t, ctx, first.DeliveryID, mailFailed, false)
+	if next := readProof(); next != first {
+		t.Fatal("a repeated request replaced the failed reset before its retry cooldown")
+	}
+	readyOutbox(t, ctx, first.DeliveryID)
+	replacement := readProof()
+	if replacement.DeliveryID == first.DeliveryID || replacement.Digest == first.Digest {
+		t.Fatal("a definitively failed delivery did not release the reset request")
+	}
+	processSecurityDelivery(t, ctx, sender)
+	if next := readProof(); next != replacement {
+		t.Fatal("a repeated request replaced a reset whose delivery was uncertain")
+	}
+}
+
 func TestConcurrentTOTPConsumeAndAtomicOwnerRecovery(t *testing.T) {
 	forEachSecurityDB(t, func(t *testing.T, dsn string, driver db.Driver) {
 		t.Helper()

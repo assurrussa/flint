@@ -164,18 +164,39 @@ func (p *Panel) publishAdminOwnerChange(ctx context.Context, prefix string, gene
 func (p *Panel) adminProvisionCommands(prefix string) []laravel.Command {
 	return []laravel.Command{
 		adminauth.FirstAdminCommand(prefix, func(ctx context.Context, email, digest string) error {
-			const action = "admin.setup.cli"
-			ctx = adminauth.WithOperation(ctx)
-			generation, err := rbacsql.ProvisionAdmin(ctx, p.setupUsesBuiltInAccess(), false, email, digest, auditAdminProvision(action))
-			if err != nil {
-				return err
-			}
-			adminauth.LogSecurity(ctx, action, "succeeded")
-			p.publishAdminOwnerChange(context.WithoutCancel(ctx), prefix, generation)
-			return nil
+			return p.provisionCLIAdmin(ctx, prefix, email, digest)
 		}),
 		&adminOwnerCommand{panel: p, prefix: prefix},
 	}
+}
+
+func (p *Panel) provisionCLIAdmin(ctx context.Context, prefix, email, digest string) error {
+	const createAction, setupAction = "admin.create.cli", "admin.setup.cli"
+	ctx = adminauth.WithOperation(ctx)
+	tryAdditional := func() (bool, error) {
+		created, err := rbacsql.ProvisionAdditionalAdmin(ctx, email, digest, auditAdminProvision(createAction))
+		if created && err == nil {
+			adminauth.LogSecurity(ctx, createAction, "succeeded")
+		}
+		return created, err
+	}
+	if created, err := tryAdditional(); created || err != nil {
+		return err
+	}
+	generation, err := rbacsql.ProvisionAdmin(ctx, p.setupUsesBuiltInAccess(), false,
+		email, digest, auditAdminProvision(setupAction))
+	if errors.Is(err, rbacsql.ErrAdminSetupClosed) {
+		// Web setup or another CLI command may have created the owner in between.
+		if created, retryErr := tryAdditional(); created || retryErr != nil {
+			return retryErr
+		}
+	}
+	if err != nil {
+		return err
+	}
+	adminauth.LogSecurity(ctx, setupAction, "succeeded")
+	p.publishAdminOwnerChange(context.WithoutCancel(ctx), prefix, generation)
+	return nil
 }
 
 type adminOwnerCommand struct {
