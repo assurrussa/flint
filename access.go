@@ -197,6 +197,37 @@ func (p *Panel) StopAccess() {
 	}
 }
 
+// AccessReady reports whether this registered panel can authorize ordinary operations.
+// A panel with RBAC disabled requires no access snapshot.
+func (p *Panel) AccessReady() bool {
+	ops := p.operations.Load()
+	if ops == nil {
+		return false
+	}
+	if p.config.Access == nil {
+		return true
+	}
+	_, err := p.accessIndex()
+	return err == nil
+}
+
+// WaitAccessReady waits for a usable access snapshot after StartAccess.
+// Temporary load failures are retried by the background runtime. Waiting ends
+// at cancellation or shutdown, and works without a worker when RBAC is disabled.
+func (p *Panel) WaitAccessReady(ctx context.Context) error {
+	ops := p.operations.Load()
+	if ops == nil {
+		return ErrPanelNotRegistered
+	}
+	if p.config.Access == nil {
+		return nil
+	}
+	if runtime := ops.access.Load(); runtime != nil {
+		return runtime.cache.WaitReady(ctx)
+	}
+	return ErrAccessUnavailable
+}
+
 // AccessStatus gives the host diagnostics independently of RBAC admission.
 func (p *Panel) AccessStatus() AccessStatus {
 	if runtime := p.accessRuntime(); runtime != nil {
@@ -240,6 +271,18 @@ func (p *Panel) accessRuntime() *accessRuntime {
 		return ops.access.Load()
 	}
 	return nil
+}
+
+func (runtime *accessRuntime) initialized() bool {
+	if runtime == nil {
+		return false
+	}
+	select {
+	case <-runtime.lifetime:
+		return false
+	default:
+		return runtime.cache.Initialized()
+	}
 }
 
 func (p *Panel) accessIndex() (*rbac.Index, error) {
@@ -394,15 +437,11 @@ func (p *Panel) managementContext(ctx context.Context) (context.Context, Princip
 	if db.InTransaction(ctx) {
 		return nil, Principal{}, nil, ErrAccessInvalid
 	}
-	if runtime := ops.access.Load(); runtime != nil {
-		return ctx, principal, runtime, nil
-	}
-	// An unstarted built-in store has no application writer bound to it yet.
-	// A caller's context may explicitly select an unrelated business database.
-	if p.config.Access.Source == nil {
+	runtime := ops.access.Load()
+	if !runtime.initialized() {
 		return nil, Principal{}, nil, ErrAccessUnavailable
 	}
-	return ctx, principal, &accessRuntime{source: p.config.Access.Source}, nil
+	return ctx, principal, runtime, nil
 }
 
 // ReadAccess reads the authoritative catalogue and checks the manager in the same generation.
@@ -449,9 +488,6 @@ func (p *Panel) ChangeAccess(ctx context.Context, change AccessChange) (uint64, 
 	if !writable {
 		return 0, ErrAccessReadOnly
 	}
-	if runtime.cache == nil && (p.config.Access.Bus != nil || p.config.Access.RedisConnection != "") {
-		return 0, ErrAccessUnavailable
-	}
 	if err := change.Validate(); err != nil {
 		return 0, err
 	}
@@ -466,9 +502,7 @@ func (p *Panel) ChangeAccess(ctx context.Context, change AccessChange) (uint64, 
 	if err != nil {
 		return 0, accessMutationError(err)
 	}
-	if runtime.cache != nil {
-		_ = runtime.cache.PublishChange(context.WithoutCancel(ctx), generation)
-	}
+	_ = runtime.cache.PublishChange(context.WithoutCancel(ctx), generation)
 	return generation, nil
 }
 

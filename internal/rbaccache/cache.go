@@ -68,10 +68,11 @@ type snapshotEntry struct {
 
 // Cache owns the RCU index, the local update feed and a bus subscription.
 type Cache struct {
-	options Options
-	values  *rcu.Cache[string, snapshotEntry]
-	cancel  context.CancelFunc
-	done    chan struct{}
+	options  Options
+	values   *rcu.Cache[string, snapshotEntry]
+	cancel   context.CancelFunc
+	stopping <-chan struct{}
+	done     chan struct{}
 
 	busConnected atomic.Bool
 	busError     atomic.Pointer[string]
@@ -101,8 +102,9 @@ func Start(ctx context.Context, source rbac.Source, opts Options) (*Cache, error
 
 	ctx, cancel := context.WithCancel(ctx)
 	cache := &Cache{
-		options: opts, cancel: cancel, done: make(chan struct{}), awaitingInitial: opts.Bus != nil,
-		firstAck: make(chan struct{}, 1), wake: make(chan struct{}, 1), watchers: make(map[chan struct{}]func() bool),
+		options: opts, cancel: cancel, stopping: ctx.Done(), done: make(chan struct{}),
+		awaitingInitial: opts.Bus != nil,
+		firstAck:        make(chan struct{}, 1), wake: make(chan struct{}, 1), watchers: make(map[chan struct{}]func() bool),
 	}
 	// The library starts its first load immediately. Gate that load until the
 	// Redis subscription is acknowledged or the startup wait has elapsed.
@@ -307,7 +309,7 @@ func (c *Cache) reportRefresh(ctx context.Context, err error) {
 
 func (c *Cache) isAvailable(entry snapshotEntry, found bool) bool {
 	select {
-	case <-c.done:
+	case <-c.stopping:
 		return false
 	default:
 	}
@@ -321,6 +323,44 @@ func (c *Cache) Current() (*rbac.Index, error) {
 		return nil, rbac.ErrUnavailable
 	}
 	return entry.index, nil
+}
+
+// Initialized reports whether this runtime has ever published a validated snapshot.
+func (c *Cache) Initialized() bool {
+	_, found := c.values.Get(snapshotKey)
+	return found
+}
+
+// WaitReady waits for a currently usable snapshot, including across failed loads.
+func (c *Cache) WaitReady(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := c.Current(); err == nil {
+		return nil
+	}
+
+	watchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	updates := c.Watch(watchCtx)
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-c.stopping:
+			return rbac.ErrUnavailable
+		case _, open := <-updates:
+			if !open {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				return rbac.ErrUnavailable
+			}
+			if _, err := c.Current(); err == nil {
+				return ctx.Err()
+			}
+		}
+	}
 }
 
 // Status reports the last installed snapshot, even if access checks have expired.

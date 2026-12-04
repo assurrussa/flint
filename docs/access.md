@@ -8,16 +8,21 @@ Install `flint.Access()` in `NewWithModules` to add the Access page to React and
 
 For built-in storage, enable `Access` on the host's panel, run its migrations, then run the host command `flint:access:bootstrap NAMESPACE SUBJECT` with the exact ID of a verified account. Bootstrap grants global `access.manage` and is safe to repeat. When a broadcast bus is configured, it also sends the committed generation to running panels. Provision independent login credentials separately with `flint:admin:create EMAIL`. The namespace for those credentials is `flint-admin`, and the subject is the account's stored ID.
 
-Bind the runtime to the host's server context. After constructing the Laravel app and before serving requests, start the worker as shown below. Defer `StopAccess` after the app's close defer, so Flint joins the worker and closes its subscription before the app closes its database and Redis clients. Use a context canceled on server shutdown. CLI and migration discovery can register the panel without starting the worker. Starting access binds the installation writer for built-in management. Management can use that writer while the first snapshot is loading or after a snapshot expires.
+Bind the runtime to the host's server context. After constructing the Laravel app and before serving requests, start the worker as shown below. Defer `StopAccess` after the app's close defer, so Flint joins the worker and closes its subscription before the app closes its database and Redis clients. Use a context canceled on server shutdown. CLI and migration discovery can register the panel without starting the worker. Starting access binds the installation writer for built-in management. The panel admits traffic after the first successful publication of an access snapshot. The loader retries temporary failures. The Access page, its Go operations and independent sign-in remain unavailable during initial loading. The bootstrap CLI can initialize the catalogue during this period.
 
 ```go
 if err := panel.StartAccess(app.Context(ctx)); err != nil {
     return err
 }
 defer panel.StopAccess()
+if err := panel.WaitAccessReady(ctx); err != nil {
+    return err
+}
 
 return app.Serve(ctx, addr)
 ```
+
+For a host that serves operational routes during startup, start the worker and serve immediately. Keep liveness tied to process health. In the host's readiness handler return 503 when `panel.AccessReady()` is false or another required component is unavailable. Return success once all checks pass. Keep the readiness handler outside `/admin`. A waiting caller can use its own deadline without stopping the loader. [Kubernetes readiness probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#readiness-probe)
 
 With the built-in source, the loader reads the catalogue and its generation in one transaction on the writer pool. This works with `DB_WRITE_URL` and `DB_READ_HOSTS` configured. The snapshot holds the members, roles and assignments for the panel. Size it for a staff or operator catalogue with hundreds or thousands of participants. Its memory and reload costs grow with the number of memberships, assignments and role permissions.
 
@@ -31,6 +36,12 @@ Declare host permissions in `AccessConfig.Permissions`. Assign a global requirem
 
 A WebSocket or event adapter verifies identity and session validity independently. It checks the current permissions before each command or protected delivery. `WatchAccess(ctx)` emits a coalesced local notification on publication. The adapter reads `AccessMembership` from memory for its active principals and closes connections whose membership was revoked, using code 1008 for WebSocket. A revoked individual permission ends its operation or subscription. An unavailable snapshot suspends protected delivery.
 
+### Use Laravel Go policies
+
+Laravel Go exposes typed authorization policies through `auth.Ability`. To reuse a host policy for a write, resolve the host actor from the verified `Principal` and call the policy in `AuthorizePrincipal` or `ModelOptions.Authorize`, depending on what it protects. In the pinned Laravel Go v0.1.0, `auth.Allows(actor, ability)` runs the policy with an explicit actor, so the adapter can also use it outside HTTP. Return `resource.ErrForbidden` for a denied model operation and propagate infrastructure errors. The host controls any mapping from independent Flint accounts to its own actors. [Laravel Go authorization](https://laravel.com/go/docs/authorization)
+
+A host that already uses an ACL can return permitted scopes for selected keys through `AccessConfig.Delegated`. A normal denial returns an empty scope set. To own the whole membership and role catalogue, provide an `AccessSource` that maps the host's data into Flint snapshots. Each installation defines its identity and permission mappings explicitly.
+
 ## Manage rights and observe propagation
 
 `ReadAccess` reads from the authoritative source and verifies global `access.manage`. `ChangeAccess` requires the generation from that read. Built-in mutations use a separate writer transaction and reject a surrounding Laravel transaction. A conflicting generation returns `ErrAccessConflict` and HTTP 409. The built-in store prevents a change that would leave the catalogue without a global manager.
@@ -39,6 +50,6 @@ To use an external catalogue, implement `AccessSource` for full consistent gener
 
 Configure `AccessConfig.RedisConnection` using a named Laravel Redis connection or provide a custom broadcast `AccessBus`. Set a distinct `InstallationID` for each installation sharing Redis. Replicas of an installation use the same ID. Start the local runtime before changing permissions when a broadcast bus is configured. If omitted, the Redis channel uses the Laravel environment and Flint table prefix. Each process subscribes independently and reloads from the source after commit. A successful change means it has committed. Each process applies it when its local snapshot is replaced.
 
-The refresh interval defaults to 30 seconds. `MaxAge=0` keeps using the latest successful snapshot even through a prolonged source outage. A positive `MaxAge` makes ordinary protected requests fail with 503 after expiry until the next successful reload. Startup requires a successful snapshot for ordinary requests. If Redis is down at startup, the worker waits briefly, loads from the source and relies on the timer until subscribing. A restored subscription triggers a reload.
+The refresh interval defaults to 30 seconds. `MaxAge=0` keeps using the latest successful snapshot even through a prolonged source outage. A positive `MaxAge` makes ordinary protected requests fail with 503 after expiry until the next successful reload. Startup requires a successful snapshot for panel traffic. If a snapshot expires later, Access management can still use the authoritative source for recovery. If Redis is down at startup, the worker waits briefly, loads from the source and relies on the timer until subscribing. A restored subscription triggers a reload.
 
 Expose `AccessStatus()` through the host's authenticated operations or health interface. It gives the local generation, snapshot age, last successful reload and sanitized source and bus diagnostics. This interface remains usable while the authorization snapshot is unavailable.

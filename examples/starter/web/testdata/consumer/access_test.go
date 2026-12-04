@@ -36,11 +36,8 @@ func TestConsumerAccessContract(t *testing.T) {
 	t.Cleanup(panel.StopAccess)
 	ctx, cancel := context.WithTimeout(client.Context(), 3*time.Second)
 	defer cancel()
-	updates := panel.WatchAccess(ctx)
-	for !panel.AccessStatus().Available {
-		if _, ok := <-updates; !ok {
-			t.Fatal("RBAC snapshot was not published")
-		}
+	if err := panel.WaitAccessReady(ctx); err != nil {
+		t.Fatalf("RBAC snapshot was not published: %v", err)
 	}
 	if err := panel.CheckAccess(flint.WithPrincipal(ctx, owner), permission, target); err != nil {
 		t.Fatal(err)

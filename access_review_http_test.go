@@ -38,6 +38,7 @@ func TestAccessMutationRequiresAnExplicitGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
 
 	client.GetJSON(path).AssertOK().
 		AssertJSONPath("registeredPermissions", []string{"access.manage", "reports.review"}).

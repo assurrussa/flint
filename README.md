@@ -199,7 +199,7 @@ Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.Er
 
 ## Roles and permissions
 
-Enable opt-in panel membership, scoped roles, and shared permission checks with `Config.Access`. Add `flint.Access()` for the React or Vue management page. The [access guide](docs/access.md) covers bootstrap, host integration, background refresh and Redis.
+Enable opt-in panel membership, scoped roles, and shared permission checks with `Config.Access`. Add `flint.Access()` for the React or Vue management page. The [access guide](docs/access.md) covers bootstrap, startup readiness, host policies, background refresh and Redis.
 
 ## Build a panel with custom components
 

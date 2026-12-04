@@ -28,13 +28,16 @@ type panelHandler struct {
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	group := router.Prefix(panelPath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
+	panel := group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization))
 	if h.config.IndependentAuth {
-		group = group.Middleware(
-			web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(adminauth.Sessions), web.MiddlewareFunc(adminauth.CSRF),
-		)
-		registerAdminSignIn(group)
+		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse))
+		sessions := web.MiddlewareFunc(adminauth.Sessions)
+		csrf := web.MiddlewareFunc(adminauth.CSRF)
+		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), sessions, csrf)
+		registerAdminSignIn(panel)
+		group.Middleware(sessions, csrf).Post(panelweb.AdminLogoutPath, signOutAdmin).Name("flint.admin.logout")
 	}
-	panel := group.Middleware(web.MiddlewareFunc(h.access))
+	panel = panel.Middleware(web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.root).Name(rootRouteName)
 	for _, route := range h.registry.routes {
 		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
@@ -42,6 +45,14 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	panel.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	})
+}
+
+func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next) *web.Response {
+	if h.config.Access == nil || h.panel.accessRuntime().initialized() {
+		return next(r)
+	}
+	res := h.serverFailure(r, web.Abort(http.StatusServiceUnavailable), false)
+	return res.WithHeader("Cache-Control", "private, no-store")
 }
 
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {

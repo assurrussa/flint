@@ -28,7 +28,6 @@ func registerAdminSignIn(group *routing.Router) {
 	group.Post(panelweb.AdminLoginPath, signInAdmin).
 		Middleware(middleware.ThrottlePerMinute(8).WithBucket("flint.admin.login")).
 		Name("flint.admin.authenticate")
-	group.Post(panelweb.AdminLogoutPath, signOutAdmin).Name("flint.admin.logout")
 }
 
 func privateAdminResponse(r *web.Request, next web.Next) *web.Response {

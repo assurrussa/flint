@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/assurrussa/flint/internal/panel"
@@ -259,6 +260,86 @@ func TestSnapshotExpiryAndRecovery(t *testing.T) {
 			_ = waitGeneration(t, cache, 2)
 		})
 	}
+}
+
+func TestWaitReadyWaitsPastFailedInitialLoad(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		catalog := &catalog{}
+		catalog.unavailable.Store(true)
+		load := &source{catalog: catalog}
+		cache := start(t, load, rbaccache.Options{RefreshInterval: time.Hour})
+		synctest.Wait()
+		if cache.Initialized() || cache.Status().LastError == "" {
+			t.Fatal("failed load unexpectedly initialized cache or did not report its failure")
+		}
+
+		first := waitingForReady(t, t.Context(), cache)
+		second := waitingForReady(t, t.Context(), cache)
+		if calls := load.calls.Load(); calls != 1 {
+			t.Fatalf("readiness waiters caused source reads: %d calls", calls)
+		}
+
+		catalog.unavailable.Store(false)
+		cache.Notify(0)
+		for _, pending := range []<-chan error{first, second} {
+			if err := <-pending; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if status := cache.Status(); !cache.Initialized() || !status.Available || status.Generation != 0 {
+			t.Fatalf("empty generation is ready after a successful load: %+v", status)
+		}
+	})
+}
+
+func TestWaitReadyRespectsExpiryCancellationAndShutdown(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		runCtx, stop := context.WithCancel(t.Context())
+		defer stop()
+		cache, err := rbaccache.Start(runCtx, &source{catalog: &catalog{}}, rbaccache.Options{
+			RefreshInterval: time.Hour, MaxAge: time.Second,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cache.Close()
+		if err := cache.WaitReady(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+
+		time.Sleep(2 * time.Second)
+		if !cache.Initialized() || cache.Status().Available {
+			t.Fatal("expiration must keep initialization history and clear readiness")
+		}
+
+		waitCtx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		caller := waitingForReady(t, waitCtx, cache)
+		runtime := waitingForReady(t, t.Context(), cache)
+		cancel()
+		if err := <-caller; !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled readiness wait: %v", err)
+		}
+		stop()
+		if err := <-runtime; !errors.Is(err, rbac.ErrUnavailable) {
+			t.Fatalf("readiness wait on shutdown: %v", err)
+		}
+	})
+}
+
+func waitingForReady(t *testing.T, ctx context.Context, cache *rbaccache.Cache) <-chan error {
+	t.Helper()
+	result := make(chan error, 1)
+	go func() { result <- cache.WaitReady(ctx) }()
+	synctest.Wait()
+	select {
+	case err := <-result:
+		t.Fatalf("readiness wait returned before a usable snapshot: %v", err)
+	default:
+	}
+	return result
 }
 
 func TestWatcherCoalescesAndClosesWithRuntime(t *testing.T) {
