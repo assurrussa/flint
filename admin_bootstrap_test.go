@@ -49,4 +49,16 @@ func TestFirstAdminSetupBrowser(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodPost, setupPath, form, cookie).AssertStatus(http.StatusNotFound)
 	signed := loginForCookie(t, client)
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, signed).AssertOK()
+
+	const second = "another-admin@example.test"
+	setup.Command("flint:admin:create "+second,
+		laraveltest.Answer("Administrator password", recoveryPassword),
+		laraveltest.Answer("Repeat the administrator password", recoveryPassword),
+	).AssertSuccessful()
+	login = sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+	credentials := adminCredentials(login.Request.Session().Token())
+	credentials.Set("email", second)
+	cookie = flintWireCookie(t, login)
+	sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, credentials, cookie).AssertRedirect("/admin")
+	sendAdminCookieRequest(t, client, http.MethodGet, setupPath, nil).AssertStatus(http.StatusNotFound)
 }

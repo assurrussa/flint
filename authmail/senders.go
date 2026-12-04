@@ -118,8 +118,13 @@ func (notifyHubSender) CanRetryUnknown() bool { return true }
 func (notifyHubSender) HandsOffDelivery() bool { return true }
 
 func (s notifyHubSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+	_, err := s.SendWithReceipt(ctx, delivery)
+	return err
+}
+
+func (s notifyHubSender) SendWithReceipt(ctx context.Context, delivery flint.AuthMailDelivery) (string, error) {
 	if !usable(delivery) {
-		return errInvalid
+		return "", errInvalid
 	}
 	priority := transport.PriorityNormal
 	if delivery.Secret {
@@ -137,9 +142,9 @@ func (s notifyHubSender) Send(ctx context.Context, delivery flint.AuthMailDelive
 		},
 	})
 	if err == nil && receipt.ID != "" {
-		return nil
+		return receipt.ID, nil
 	}
-	return notifyHubOutcome(err)
+	return "", notifyHubOutcome(err)
 }
 
 func notifyHubOutcome(err error) error {
@@ -151,16 +156,12 @@ func notifyHubOutcome(err error) error {
 		errors.Is(err, transport.ErrPayloadTooLarge) || errors.Is(err, transport.ErrNotFound) {
 		return errRejected
 	}
-	if request, ok := errors.AsType[*transport.RequestError](err); ok {
-		switch {
-		case request.StatusCode == http.StatusServiceUnavailable:
-			return flint.ErrAuthMailRetry
-		case request.StatusCode >= http.StatusBadRequest && request.StatusCode < http.StatusInternalServerError:
-			return errRejected
-		}
+	if request, ok := errors.AsType[*transport.RequestError](err); ok &&
+		request.StatusCode >= http.StatusBadRequest && request.StatusCode < http.StatusInternalServerError {
+		return errRejected
 	}
-	// Failed I/O or an invalid acknowledgment can occur after the handoff
-	// committed. Reconcile with the original key and avoid leaking responses.
+	// Failed I/O, a gateway 5xx or an invalid acknowledgment can occur after
+	// the handoff commits. Reconcile with the original key and avoid leaking responses.
 	return flint.ErrAuthMailUnknown
 }
 

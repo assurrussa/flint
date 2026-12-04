@@ -15,14 +15,15 @@ import (
 )
 
 const (
-	pollInterval    = time.Second
-	deliveryTimeout = 10 * time.Second
-	maxDeliveries   = 6
+	pollInterval        = time.Second
+	mailCleanupInterval = time.Minute
+	deliveryTimeout     = 10 * time.Second
+	maxDeliveries       = 6
 )
 
 type outboxRow struct {
 	ID, Operation, Event, Status, Lease string
-	Payload                             sql.NullString
+	Payload, ReceiptID                  sql.NullString
 	Attempts, DueAt, ExpiresAt          int64
 	Secret                              bool
 }
@@ -53,18 +54,30 @@ func cancelMail(ctx context.Context, id string) error {
 	return err
 }
 
+func canReplaceFailedMail(ctx context.Context, id string, now int64) (bool, error) {
+	if id == "" {
+		return false, nil
+	}
+	// The last delivery claim leaves a short cooldown in due_at, even
+	// for a terminal failure. This bounds repeat requests while mail is down.
+	return securityTableQuery(ctx, AdminOutbox).WhereEq("id", id).WhereEq(statusField, mailFailed).
+		WhereNull(payloadField).WhereLe(mailDueField, now).Exists(ctx)
+}
+
 var pendingMailStates = []string{mailQueued, retryState, mailSending, mailReconciling}
 
 const (
-	mailQueued      = "queued"
-	mailSending     = "sending"
-	mailReconciling = "reconciling"
-	mailUnknown     = "unknown"
-	mailFailed      = "failed"
-	mailExpired     = "expired"
-	mailAccepted    = "accepted"
-	mailHandedOff   = "handed_off"
-	mailDueField    = "due_at"
+	mailQueued        = "queued"
+	mailSending       = "sending"
+	mailReconciling   = "reconciling"
+	mailUnknown       = "unknown"
+	mailFailed        = "failed"
+	mailExpired       = "expired"
+	mailAccepted      = "accepted"
+	mailHandedOff     = "handed_off"
+	mailDueField      = "due_at"
+	mailReceiptField  = "receipt_id"
+	mailReceiptLength = 32
 )
 
 func activeOutbox(ctx context.Context) *db.Query {
@@ -128,6 +141,7 @@ func claimedMail(ctx context.Context, id, key string) *db.Query {
 
 type deliveryOutcome struct {
 	status     string
+	receiptID  string
 	retry      bool
 	retryAfter time.Duration
 }
@@ -142,12 +156,19 @@ func sendMail(ctx context.Context, sender Sender, row outboxRow, ambiguous, reco
 	}
 	attempt, cancel := context.WithDeadline(ctx, deliveryDeadline(message.ExpiresAt))
 	defer cancel()
-	err = sender.Send(attempt, message)
+	var receiptID string
+	if withReceipt, ok := sender.(interface {
+		SendWithReceipt(ctx context.Context, delivery Delivery) (string, error)
+	}); ok {
+		receiptID, err = withReceipt.SendWithReceipt(attempt, message)
+	} else {
+		err = sender.Send(attempt, message)
+	}
 	switch {
 	case err == nil:
 		handoff, _ := sender.(interface{ HandsOffDelivery() bool })
 		if handoff != nil && handoff.HandsOffDelivery() {
-			return deliveryOutcome{status: mailHandedOff}
+			return deliveryOutcome{status: mailHandedOff, receiptID: sanitizedMailReceipt(receiptID)}
 		}
 		return deliveryOutcome{status: mailAccepted}
 	case errors.Is(err, ErrRetryDelivery):
@@ -164,6 +185,19 @@ func sendMail(ctx context.Context, sender Sender, row outboxRow, ambiguous, reco
 	}
 }
 
+// NotifyHub uses 16 random bytes encoded as lowercase hex for notification IDs.
+func sanitizedMailReceipt(id string) string {
+	if len(id) != mailReceiptLength {
+		return ""
+	}
+	for _, char := range id {
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
+			return ""
+		}
+	}
+	return id
+}
+
 func failedState(ambiguous bool) string {
 	if ambiguous {
 		return mailUnknown
@@ -176,6 +210,9 @@ func settleMail(ctx context.Context, row outboxRow, key string, attempts int64, 
 	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	values := db.Values{statusField: outcome.status, payloadField: nil, leaseField: ""}
+	if outcome.receiptID != "" {
+		values[mailReceiptField] = outcome.receiptID
+	}
 	delay := max(time.Duration(1<<min(row.Attempts, 5))*time.Second, outcome.retryAfter)
 	// due_at has second resolution. Round up so a gateway's Retry-After
 	// is never shortened by truncation.
@@ -192,14 +229,26 @@ func settleMail(ctx context.Context, row outboxRow, key string, attempts int64, 
 		return err
 	}
 	if n == 1 {
-		slog.InfoContext(ctx, "Flint auth mail", "operation", row.Operation, "event", row.Event, "outcome", values[statusField])
+		slog.InfoContext(ctx, "Flint auth mail", "operation", row.Operation, "event", row.Event,
+			"delivery", row.ID, "outcome", values[statusField], "receipt_id", outcome.receiptID)
 	} else {
 		// Supersession/expiry can race with a request already on the wire.
 		// Keep the newer row state and record the result without its payload.
 		slog.InfoContext(ctx, "Flint auth mail", "operation", row.Operation, "event", row.Event,
-			"outcome", outcome.status, "settlement", "lease_lost")
+			"delivery", row.ID, "outcome", outcome.status, "receipt_id", outcome.receiptID, "settlement", "lease_lost")
 	}
 	return nil
+}
+
+func addOutboxReceipt(ctx context.Context) error {
+	table := panelstore.Table(ctx, AdminOutbox)
+	present, err := schema.HasColumn(ctx, table, mailReceiptField)
+	if err != nil || present {
+		return err
+	}
+	return schema.Alter(ctx, table, func(b *schema.Blueprint) {
+		b.String(mailReceiptField).Length(mailReceiptLength).Nullable()
+	})
 }
 
 func indexActiveOutbox(ctx context.Context) error {
@@ -240,6 +289,22 @@ func RunMail(ctx context.Context, sender Sender, ready func(bool)) error {
 				timer.Stop()
 			case <-timer.C:
 			}
+		}
+	}
+	return ctx.Err()
+}
+
+// RunMailCleanup retires expired payloads without invoking a sender.
+func RunMailCleanup(ctx context.Context) error {
+	ticker := time.NewTicker(mailCleanupInterval)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if err := expireMail(ctx, time.Now().Unix()); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Flint auth mail expiry failed")
+		}
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
 		}
 	}
 	return ctx.Err()

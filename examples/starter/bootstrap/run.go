@@ -94,15 +94,15 @@ func runIndependentStarter(options laravel.Options) (err error) {
 		}
 		defer panel.StopAccess()
 	}
+	runMail := panel.RunAuthMail
 	if options.Env.String("FLINT_AUTH_MAILER", "") == "" {
-		return app.Run(ctx)
+		runMail = panel.RunAuthMailCleanup
 	}
-
 	mailStopped := make(chan error, 1)
 	go func() {
-		workerErr := panel.RunAuthMail(ctx)
+		workerErr := runMail(ctx)
 		if workerErr == nil && ctx.Err() == nil {
-			workerErr = errors.New("flint: authmail worker stopped unexpectedly")
+			workerErr = errors.New("flint: auth mail maintenance stopped unexpectedly")
 		}
 		mailStopped <- workerErr
 		cancel()

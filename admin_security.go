@@ -47,6 +47,17 @@ func (p *Panel) RunAuthMail(ctx context.Context) error {
 	return adminauth.RunMail(ctx, sender, p.authMailReady.Store)
 }
 
+// RunAuthMailCleanup clears expired outbox payloads without sending mail.
+// Run it instead of RunAuthMail when independent authentication has no transport.
+// Supply the server's Laravel application context and join it on shutdown.
+func (p *Panel) RunAuthMailCleanup(ctx context.Context) error {
+	operations := p.operations.Load()
+	if operations == nil || !p.config.IndependentAuth {
+		return errors.New("flint: register the independent panel before running auth mail cleanup")
+	}
+	return adminauth.RunMailCleanup(panelstore.WithPrefix(ctx, operations.prefix))
+}
+
 // AuthMailReady reports the outbox database's last observed status.
 func (p *Panel) AuthMailReady() bool {
 	return p.config.AdminSecurity.Mail == nil || p.authMailReady.Load()

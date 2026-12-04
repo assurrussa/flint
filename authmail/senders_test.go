@@ -96,8 +96,14 @@ func TestNotifyHubRepeatsTheExactQueueHandoff(t *testing.T) {
 		err.Error() != flint.ErrAuthMailUnknown.Error() {
 		t.Fatalf("malformed receipt returned %v", err)
 	}
-	if err := sender.Send(t.Context(), delivery); err != nil {
-		t.Fatalf("duplicate receipt retains ownership even when downstream outcome is unknown: %v", err)
+	withReceipt, ok := sender.(interface {
+		SendWithReceipt(ctx context.Context, delivery flint.AuthMailDelivery) (string, error)
+	})
+	if !ok {
+		t.Fatal("NotifyHub did not expose its handoff receipt")
+	}
+	if receipt, err := withReceipt.SendWithReceipt(t.Context(), delivery); err != nil || receipt != gatewayNotificationID {
+		t.Fatalf("duplicate receipt must identify the original handoff even when downstream outcome is unknown: %v", err)
 	}
 	notice := delivery
 	notice.ID = "delivery-two"
@@ -124,11 +130,13 @@ func TestNotifyHubRepeatsTheExactQueueHandoff(t *testing.T) {
 	}
 }
 
+const gatewayNotificationID = "5176df811ae11d60437e54f93490560a"
+
 func writeGatewayReceipt(t *testing.T, w http.ResponseWriter, status int, duplicate bool, deliveryStatus string) {
 	t.Helper()
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(transport.Receipt{
-		ID: "gateway-notification", Duplicate: duplicate,
+		ID: gatewayNotificationID, Duplicate: duplicate,
 		Deliveries: []transport.DeliveryReceipt{{ID: "gateway-delivery", Status: deliveryStatus}},
 	}); err != nil {
 		t.Error(err)
@@ -143,6 +151,7 @@ func TestNotifyHubHonorsQuotaAndRejectsRetiredRoute(t *testing.T) {
 	}{
 		{"quota", http.StatusTooManyRequests, flint.ErrAuthMailRetry},
 		{"retired", http.StatusGone, errRejected},
+		{"unavailable", http.StatusServiceUnavailable, flint.ErrAuthMailUnknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

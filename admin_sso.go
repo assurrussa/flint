@@ -176,7 +176,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		}
 		h.auditSSO(ctx, r, 0, outcome)
 		if errors.Is(err, ErrSSOMFA) {
-			return h.ssoMFARequired()
+			return w.response(h.ssoMFARequired())
 		}
 		return w.response(nil)
 	}
@@ -200,7 +200,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 			h.auditSSO(ctx, r, 0, "cleanup_failed")
 		}
 		h.auditSSO(ctx, r, 0, "mfa_required")
-		return h.ssoMFARequired()
+		return w.response(h.ssoMFARequired())
 	}
 	if proof.ReturnPath != "/" {
 		id, err := h.completeSSOLink(r, intent, proof)
