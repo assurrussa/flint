@@ -106,17 +106,13 @@ try {
         let transportGeneration = 0;
         let orderGrant;
         let orderSubscription;
-        let reading = false;
-        let needsRead = false;
-        let activeRead;
         const activeAuthorizations = new Map();
         const initialDelay = 250;
-        let retryDelay = initialDelay;
 
         function stopReading() {
+            const subscription = orderSubscription;
             orderSubscription = undefined;
-            needsRead = false;
-            activeRead?.abort();
+            subscription?.controller.abort();
         }
 
         function denyOrder(message) {
@@ -135,19 +131,31 @@ try {
             return attempt && isCurrentTransport(attempt) && pusher.channel(orderName) === attempt.channel;
         }
 
+        function waitForReadRetry(delay, signal) {
+            return new Promise((resolve) => {
+                const timer = setTimeout(finish, delay);
+                function finish() {
+                    clearTimeout(timer);
+                    signal.removeEventListener('abort', finish);
+                    resolve();
+                }
+                signal.addEventListener('abort', finish, { once: true });
+            });
+        }
+
         async function refreshOrder() {
-            if (!isCurrentOrder(orderSubscription)) return;
-            needsRead = true;
-            if (reading) return;
-            reading = true;
+            const subscription = orderSubscription;
+            const isCurrent = () => orderSubscription === subscription && isCurrentOrder(subscription);
+            if (!isCurrent()) return;
+            subscription.needsRead = true;
+            if (subscription.reading) return;
+            subscription.reading = true;
+            const { signal } = subscription.controller;
             try {
-                while (needsRead && isCurrentOrder(orderSubscription)) {
-                    needsRead = false;
-                    const subscription = orderSubscription;
-                    const isCurrent = () => orderSubscription === subscription && isCurrentOrder(subscription);
-                    activeRead = new AbortController();
+                while (subscription.needsRead && isCurrent()) {
+                    subscription.needsRead = false;
                     try {
-                        const response = await fetch('/order-state', { signal: activeRead.signal });
+                        const response = await fetch('/order-state', { signal });
                         if (!isCurrent()) continue;
                         if (!response.ok) {
                             const message = `Order read returned HTTP ${response.status}`;
@@ -163,8 +171,8 @@ try {
                         }
                         const state = await response.json();
                         if (!isCurrent()) continue;
-                        retryDelay = initialDelay;
-                        if (!needsRead) {
+                        subscription.retryDelay = initialDelay;
+                        if (!subscription.needsRead) {
                             observed.revision = state.revision;
                             observed.snapshots.push(state.revision);
                             delete observed.readError;
@@ -172,16 +180,14 @@ try {
                     } catch (error) {
                         if (!isCurrent()) continue;
                         observed.readError = error.message;
-                        needsRead = true;
-                        const delay = retryDelay;
-                        retryDelay = Math.min(retryDelay * 2, 4000);
-                        await new Promise((resolve) => setTimeout(resolve, delay));
-                    } finally {
-                        activeRead = undefined;
+                        subscription.needsRead = true;
+                        const delay = subscription.retryDelay;
+                        subscription.retryDelay = Math.min(delay * 2, 4000);
+                        await waitForReadRetry(delay, signal);
                     }
                 }
             } finally {
-                reading = false;
+                subscription.reading = false;
             }
         }
 
@@ -240,29 +246,46 @@ try {
         });
         function joinOrder() {
             const order = echo.join(orderChannel);
-            order.subscribed(() => {
-                    if (orderGrant?.channel !== order.subscription || !isCurrentOrder(orderGrant)) return;
-                    observed.sockets.push(echo.socketId());
-                    orderSubscription = orderGrant;
-                    retryDelay = initialDelay;
-                    void refreshOrder();
-                })
-                .listen('.OrderChanged', ({ revision }) => {
-                    if (orderSubscription?.channel !== order.subscription || !isCurrentOrder(orderSubscription)) return;
-                    observed.events.push(revision);
-                    void refreshOrder();
-                })
-                .error((error) => {
-                    if (error?.type !== 'SubscriptionRefused' || error.status !== 4300 ||
-                        orderGrant?.channel !== order.subscription || !isCurrentOrder(orderGrant)) return;
-                    observed.orderRefusals.push(error);
-                    denyOrder('Order subscription refused by the gateway');
-                });
+            function onSubscribed() {
+                if (orderGrant?.channel !== order.subscription || !isCurrentOrder(orderGrant)) return;
+                observed.sockets.push(echo.socketId());
+                stopReading();
+                orderSubscription = {
+                    ...orderGrant,
+                    controller: new AbortController(),
+                    needsRead: false,
+                    reading: false,
+                    retryDelay: initialDelay,
+                };
+                void refreshOrder();
+            }
+            function onChanged({ revision }) {
+                if (orderSubscription?.channel !== order.subscription || !isCurrentOrder(orderSubscription)) return;
+                observed.events.push(revision);
+                void refreshOrder();
+            }
+            function onError(error) {
+                if (error?.type !== 'SubscriptionRefused' || error.status !== 4300 ||
+                    orderGrant?.channel !== order.subscription || !isCurrentOrder(orderGrant)) return;
+                observed.orderRefusals.push(error);
+                denyOrder('Order subscription refused by the gateway');
+            }
+            order.listen('.pusher:subscription_succeeded', onSubscribed)
+                .listen('.OrderChanged', onChanged)
+                .listen('.pusher:subscription_error', onError);
+            return () => {
+                // Pusher can reuse a pending channel and its authorization on the next join.
+                order.stopListening('.pusher:subscription_succeeded', onSubscribed)
+                    .stopListening('.OrderChanged', onChanged)
+                    .stopListening('.pusher:subscription_error', onError);
+                stopReading();
+                echo.leave(orderChannel);
+            };
         }
-        joinOrder();
+        let leaveOrder = joinOrder();
         window.rejoinOrder = () => {
-            echo.leave(orderChannel);
-            joinOrder();
+            leaveOrder();
+            leaveOrder = joinOrder();
         };
         echo.private('user.boris')
             .subscribed(() => observed.personalSockets.push(echo.socketId()))
@@ -335,10 +358,43 @@ try {
     ]);
     assert.deepEqual(await page.evaluate(() => window.observed.events), ['before-close', 'after-restart', 'read-started', 'during-read']);
 
+    const readsBeforeRejoin = reads;
+    const beforeRejoin = await page.evaluate(() => ({
+        subscriptions: window.observed.sockets.length,
+        snapshots: window.observed.snapshots.length,
+    }));
+    await holdNextOrderBody();
+    await saveOrder('before-rejoin');
+    assert.deepEqual(await page.evaluate(() => window.orderBody.ready), { revision: 'before-rejoin' });
+    await page.evaluate(() => {
+        window.rejoinOrder();
+        window.rejoinOrder();
+    });
+    await page.waitForFunction((subscriptions) => window.observed.sockets.length > subscriptions,
+        beforeRejoin.subscriptions, timeout);
+    assert.equal(await page.evaluate(() => window.observed.sockets.length), beforeRejoin.subscriptions + 1);
+    await page.waitForFunction(() => window.observed.revision === 'before-rejoin', null, timeout);
+    await releaseOrderBody();
+    assert.deepEqual(await page.evaluate((snapshots) => ({
+        snapshots: window.observed.snapshots.slice(snapshots),
+        aborted: window.orderBody.signal.aborted,
+        socket: window.echo.socketId(),
+    }), beforeRejoin.snapshots), { snapshots: ['before-rejoin'], aborted: true, socket: newSocket });
+    assert.equal(reads, readsBeforeRejoin + 2);
+
+    await saveOrder('after-rejoin');
+    await page.waitForFunction(() => window.observed.revision === 'after-rejoin', null, timeout);
+    assert.equal(await page.evaluate(() => window.observed.events.filter((revision) => revision === 'after-rejoin').length), 1);
+    assert.equal(reads, readsBeforeRejoin + 3);
+    const personalAfterRejoin = await page.request.post(host + '/publish?channel=boris&id=after-order-rejoin');
+    assert.equal(personalAfterRejoin.status(), 204, await personalAfterRejoin.text());
+    await page.waitForFunction(() => window.observed.personalEvents.includes('after-order-rejoin'), null, timeout);
+    assert.equal(await page.evaluate(() => window.echo.socketId()), newSocket);
+
     await holdNextOrderBody();
     await saveOrder('before-refusal');
     assert.deepEqual(await page.evaluate(() => window.orderBody.ready), { revision: 'before-refusal' });
-    assert.equal(await page.evaluate(() => window.observed.revision), 'during-read');
+    assert.equal(await page.evaluate(() => window.observed.revision), 'after-rejoin');
     const readsBeforeRefusal = reads;
     const armed = await page.request.post(host + '/refuse-order-subscription', {
         headers: { 'X-CSRF-TOKEN': await fixtureCSRF(page) },
