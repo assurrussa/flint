@@ -12,8 +12,16 @@ Use this optional package when Flint permissions protect a Pusher private or pre
 
 ## Decide what a lease can authorize
 
-For ordinary channels, one answer permits delivery of events on that channel until the observed state expires. The gateway checks the lease in memory before writing each frame. Set `ChannelAccess.CheckEvent` if the policy examines the event name or payload. The publisher then checks recipients in batches, and the result applies only to that event and subscription. Give a channel only payloads its audience may see.
+For ordinary channels, one answer permits delivery of events on that channel until the observed state expires. The gateway checks the lease in memory before writing each frame. Set `ChannelAccess.CheckEvent` if the policy examines the event name or payload. The gateway then checks recipients in batches, and the result applies only to that event and subscription. Give a channel only payloads its audience may see.
 
 `MaxRevocationDelay` defaults to 60 seconds and bounds how long an old observation can support delivery. This is measured from the start of the source read, including when the Flint policy later reads that same RCU snapshot. A cached host or session decision must carry its actual observation time. A temporarily unavailable source cannot renew a lease. Flint checks that the configured snapshot refresh interval and read timeout fit the window when the module is constructed. If using `Autonomous`, the application's admission and business policies must both derive their freshness from their own sources.
 
 A change notification pauses affected protected subscriptions as soon as the gateway receives it. Expired presence members are removed by a background check even when no business events are published. The originating socket remains open if it still has other subscriptions. Echo can retain its old local subscription state until a reconnect or a new subscription attempt. See [Flint access policies](../docs/access.md) for the defaults and the policy override contract.
+
+## Reload current state after connecting
+
+Commit application changes before publishing an event. HTTP 200 from the standalone gateway confirms in-memory acceptance. If the process restarts before sending an accepted event, it loses that event along with its sockets and subscriptions. The application database remains the source for current state.
+
+After each successful Echo subscription, including after reconnect, read current state from the application API. Check the caller's current session and access on each API request. Treat realtime events as signals to read again. If an event arrives during a read, discard the older response and read again when the active request finishes. The [standalone restart fixture](../examples/starter/web/testdata/realtime/restart.mjs) demonstrates this flow with real Echo.
+
+A temporary HTTP error from `/broadcasting/auth` requires the application to leave and join again or reconnect. Echo reports the authorization error and waits for another subscription attempt. The gateway can send close code `4100` after the client sends `pusher:subscribe` and the gateway hits a temporary failure, such as a full presence roster. Echo then reconnects with backoff. After a permanent gateway refusal, other subscriptions on the socket can continue. Try the refused subscription again on a new connection once its authorization or configuration is corrected.
