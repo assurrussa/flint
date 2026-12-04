@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbaccache"
 )
 
@@ -15,8 +16,8 @@ type AccessInvalidation struct {
 	Principals []Principal
 }
 
-// WatchAccessChanges observes locally published generations. A missed or
-// ambiguous change reconciles the whole installation. Cancel ctx to stop.
+// WatchAccessChanges observes locally published generations. The first,
+// missed, or ambiguous change reconciles the whole installation. Cancel ctx to stop.
 func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidation {
 	result := make(chan AccessInvalidation)
 	runtime := p.accessRuntime()
@@ -24,10 +25,12 @@ func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidatio
 		close(result)
 		return result
 	}
-	previous := runtime.cache.Latest()
 	feed := runtime.cache.Watch(ctx)
 	go func() {
 		defer close(result)
+		// A restarted watcher cannot know which generation its downstream
+		// consumer has seen. Reconcile the latest publication first.
+		var previous *rbac.Index
 		for range feed {
 			current := runtime.cache.Latest()
 			if current == nil || (previous != nil && current.Generation() <= previous.Generation()) {
@@ -59,9 +62,12 @@ func (p *Panel) ValidateAccessRevocationDelay(delay, reserve time.Duration) erro
 	if cfg.MaxAge > 0 {
 		window = min(window, cfg.MaxAge)
 	}
-	if interval < 0 || window <= interval || window-interval <= read || window-interval-read <= reserve {
-		return fmt.Errorf("%w: access freshness %s must exceed refresh %s, read timeout %s and renewal reserve %s combined",
-			ErrAccessInvalid, window, interval, read, reserve)
+	// A scheduled read may wait for the previous read to finish when the
+	// source timeout exceeds the configured refresh interval.
+	startGap := max(interval, read)
+	if interval < 0 || window <= startGap || window-startGap <= read || window-startGap-read <= reserve {
+		return fmt.Errorf("%w: access freshness %s must exceed start gap %s + read timeout %s + renewal reserve %s",
+			ErrAccessInvalid, window, startGap, read, reserve)
 	}
 	return nil
 }

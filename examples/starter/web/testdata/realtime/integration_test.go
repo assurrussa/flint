@@ -3,12 +3,14 @@ package echo_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -35,6 +37,9 @@ const (
 	appSecret    = "fixture-secret"
 	controlToken = "fixture-binding-Control-token-2026"
 	authToken    = "fixture-app-Authorization-token-2026"
+	// Allow a read already in progress, a fresh read and the renewal reserve
+	// without bypassing production configuration checks.
+	revocationWindow = 40 * time.Second
 )
 
 type accessSource struct {
@@ -115,7 +120,7 @@ func buildReplica(t *testing.T, source *accessSource, host, socket string,
 		t.Fatal(err)
 	}
 	store.module, err = realtime.New(realtime.Config{
-		Panel: store.panel, AppID: appID, MaxRevocationDelay: 25 * time.Second,
+		Panel: store.panel, AppID: appID, MaxRevocationDelay: revocationWindow,
 		AppContext: func(ctx context.Context) context.Context { return store.app.Context(ctx) },
 		Identity: func(r *web.Request) (realtime.Identity, error) {
 			ref := r.Header.Get("X-Test-Session")
@@ -184,7 +189,7 @@ func buildReplica(t *testing.T, source *accessSource, host, socket string,
 					default:
 						return web.Abort(http.StatusBadRequest)
 					}
-					if err := broadcast.SendNow(r, channel, "Fixture", map[string]string{"id": r.URL.Query().Get("id")}); err != nil {
+					if err := broadcast.SendNow(broadcast.ToOthers(r), channel, "Fixture", map[string]string{"id": r.URL.Query().Get("id")}); err != nil {
 						return web.Fail(err)
 					}
 					return web.NoContent()
@@ -238,20 +243,25 @@ func buildReplica(t *testing.T, source *accessSource, host, socket string,
 }
 
 func TestEcho(t *testing.T) {
-	t.Run("embedded", func(t *testing.T) { testEcho(t, true) })
-	t.Run("standalone", func(t *testing.T) { testEcho(t, false) })
+	t.Run("embedded", func(t *testing.T) { testEcho(t, true, false) })
+	t.Run("standalone", func(t *testing.T) { testEcho(t, false, false) })
+	t.Run("standalone_lost_invalidation", func(t *testing.T) { testEcho(t, false, true) })
 }
 
-func testEcho(t *testing.T, embedded bool) {
+func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 	source := &accessSource{}
 	first := listen(t)
 	if embedded {
 		var store *replica
+		var failedOnce atomic.Bool
 		server, err := pusher.New(pusher.Config{
 			AllowedOrigins: []string{first.URL},
 			Apps: []pusher.App{{
 				ID: appID, Key: appKey, Secret: appSecret, Protected: true,
 				Authorize: func(ctx context.Context, requests []pusher.AccessRequest) ([]pusher.AccessDecision, error) {
+					if failedOnce.CompareAndSwap(false, true) {
+						return nil, errors.New("fixture: transient authorization failure")
+					}
 					input := make([]realtime.AccessRequest, len(requests))
 					for i, req := range requests {
 						var event *realtime.Event
@@ -287,7 +297,7 @@ func testEcho(t *testing.T, embedded bool) {
 		mux.Handle("/apps/", server)
 		mux.Handle("/", store.handler)
 		first.mount(mux)
-		runBrowser(t, first.URL, first.URL, first.URL)
+		runBrowser(t, first.URL, first.URL, first.URL, "retry")
 		return
 	}
 	second := listen(t)
@@ -296,15 +306,36 @@ func testEcho(t *testing.T, embedded bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	podOne := buildReplica(t, source, first.URL, "http://"+socket, control.Register, control.Invalidate, false)
-	podTwo := buildReplica(t, source, second.URL, "http://"+socket, control.Register, control.Invalidate, true)
+	notify := control.Invalidate
+	var dropped atomic.Int64
+	if dropInvalidation {
+		notify = func(ctx context.Context, change realtime.Invalidation) error {
+			// Simulate a lost control-plane notification after Flint applies
+			// the new RCU generation. Session invalidations still work.
+			if change.MinGeneration == 2 {
+				dropped.Add(1)
+				return nil
+			}
+			return control.Invalidate(ctx, change)
+		}
+	}
+	podOne := buildReplica(t, source, first.URL, "http://"+socket, control.Register, notify, false)
+	podTwo := buildReplica(t, source, second.URL, "http://"+socket, control.Register, notify, true)
 	first.mount(podOne.handler)
 	second.mount(podTwo.handler)
-	runBrowser(t, first.URL, "http://"+socket, second.URL)
+	mode := "signal"
+	if dropInvalidation {
+		mode = "lease"
+	}
+	runBrowser(t, first.URL, "http://"+socket, second.URL, mode)
+	if dropInvalidation && dropped.Load() == 0 {
+		t.Fatal("the fixture did not drop the generation 2 notification")
+	}
 }
 
 func runBrowser(t *testing.T, args ...string) {
 	t.Helper()
+	args = append(args, strconv.FormatInt(revocationWindow.Milliseconds(), 10))
 	cmd := exec.CommandContext(t.Context(), "node", append([]string{"echo.mjs"}, args...)...)
 	data, err := cmd.CombinedOutput()
 	if err != nil {

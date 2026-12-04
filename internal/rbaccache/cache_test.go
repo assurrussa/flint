@@ -41,6 +41,29 @@ func TestFreshnessStartsBeforeReadingSnapshot(t *testing.T) {
 	})
 }
 
+func TestPeriodicRefreshStartsFromInitialObservation(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		catalog := &catalog{}
+		catalog.generation.Store(1)
+		cache := start(t, &source{catalog: catalog, beforeLoad: func(context.Context) {
+			time.Sleep(12 * time.Second)
+		}}, rbaccache.Options{RefreshInterval: 30 * time.Second, MaxAge: 50 * time.Second})
+		if err := cache.WaitReady(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		initial := cache.Status()
+		catalog.generation.Store(2)
+		// By the initial observation's expiry, the periodic refresh should
+		// have read and published generation 2 even without a notification.
+		time.Sleep(time.Until(initial.ObservedAt.Add(50 * time.Second)))
+		index, err := cache.Current()
+		if err != nil || index.Generation() != 2 {
+			t.Fatalf("periodic refresh left a freshness gap: index %v, error %v", index, err)
+		}
+	})
+}
+
 var member = panel.Principal{Namespace: "laravel", Subject: "operator"}
 
 type catalog struct {

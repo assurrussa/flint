@@ -196,6 +196,14 @@ func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.
 	t.Cleanup(panel.StopAccess)
 	waitForAccess(t, panel)
 	changes := panel.WatchAccessChanges(t.Context())
+	select {
+	case baseline := <-changes:
+		if baseline.Generation != 1 || len(baseline.Principals) != 0 {
+			t.Fatalf("wanted an installation-wide baseline, got %+v", baseline)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("warm watcher did not reconcile the published generation")
+	}
 	roles := []flint.AccessRole{{ID: "reader", Name: "Reader", Permissions: []string{"reports.read"}}}
 	for _, step := range []struct {
 		generation uint64
@@ -231,5 +239,16 @@ func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.
 	}
 	if err := panel.ValidateAccessRevocationDelay(45*time.Second, 5*time.Second); !errors.Is(err, flint.ErrAccessInvalid) {
 		t.Fatalf("rejected timeout: %v", err)
+	}
+}
+
+func TestAccessRevocationWindowAllowsForBackToBackSlowReads(t *testing.T) {
+	t.Parallel()
+	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{RefreshInterval: time.Second}})
+	if err := panel.ValidateAccessRevocationDelay(25*time.Second, 5*time.Second); !errors.Is(err, flint.ErrAccessInvalid) {
+		t.Fatalf("short window accepted despite the source read timeout: %v", err)
+	}
+	if err := panel.ValidateAccessRevocationDelay(40*time.Second, 5*time.Second); err != nil {
+		t.Fatalf("enough time for back-to-back slow reads: %v", err)
 	}
 }

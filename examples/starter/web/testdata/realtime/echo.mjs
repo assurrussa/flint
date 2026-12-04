@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 
-const [host, socket, revokeHost] = process.argv.slice(2);
+const [host, socket, revokeHost, mode, revocationWindow] = process.argv.slice(2);
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const browser = await chromium.launch({ headless: true });
 const boris = await browser.newPage();
@@ -10,6 +10,8 @@ const anna1 = await browser.newPage();
 const anna2 = await browser.newPage();
 const timeout = { timeout: 12000 };
 const trace = [];
+let borisConnections = 0;
+boris.on('websocket', () => { borisConnections++; });
 anna1.on('response', (response) => {
     if (response.url().endsWith('/broadcasting/auth')) {
         trace.push(['auth HTTP', response.status(), response.request().postData()]);
@@ -34,7 +36,7 @@ try {
         await page.addScriptTag({ path: here('node_modules/laravel-echo/dist/echo.iife.js') });
         await page.evaluate(({ socket, user, index }) => {
             const ws = new URL(socket);
-            window.observed = { here: null, joined: [], left: [], events: [], errors: [], ready: [] };
+            window.observed = { here: null, joined: [], left: [], events: [], errors: [], ready: new Set() };
             window.echo = new window.Echo.default({
                 broadcaster: 'reverb',
                 key: 'fixture-key',
@@ -52,29 +54,47 @@ try {
                 .leaving((member) => window.observed.left.push(member))
                 .listen('.Fixture', (message) => window.observed.events.push(['order', message]))
                 .error((error) => window.observed.errors.push(error));
-            window.echo.channel('public').subscribed(() => window.observed.ready.push('public'))
+            window.echo.channel('public').subscribed(() => window.observed.ready.add('public'))
                 .listen('.Fixture', (message) => window.observed.events.push(['public', message]));
-            window.echo.private('user.' + user).subscribed(() => window.observed.ready.push('private'))
+            window.echo.private('user.' + user).subscribed(() => window.observed.ready.add('private'))
                 .listen('.Fixture', (message) => window.observed.events.push(['private', message]));
             if (user === 'anna') {
                 window.echo.private('user.boris').error(() => { window.observed.foreignDenied = true; });
             }
         }, { socket, user, index });
         await page.waitForFunction((count) => window.observed.here?.length === count &&
-            window.observed.ready.length === 2, expectedCounts[index], timeout);
+            window.observed.ready.size === 2, expectedCounts[index], timeout);
+    }
+    if (mode === 'retry') {
+        assert.equal(borisConnections, 2, 'Echo should automatically reconnect after the one transient gateway failure');
     }
     await boris.waitForFunction(() => window.observed.joined.length === 1, null, timeout);
     await anna1.waitForFunction(() => window.observed.foreignDenied === true, null, timeout);
-    const publish = async (channel, id) => {
-        const response = await fetch(host + '/publish?' + new URLSearchParams({ channel, id }), { method: 'POST' });
+    const publish = async (channel, id, headers) => {
+        const response = await fetch(host + '/publish?' + new URLSearchParams({ channel, id }), { method: 'POST', headers });
         assert.equal(response.status, 204, await response.text());
     };
+    const socketID = await anna1.evaluate(() => window.echo.socketId());
+    assert.match(socketID, /^\d+\.\d+$/);
+    await publish('public', 'except-anna1', { 'X-Socket-ID': socketID });
+    await publish('public', 'exclusion-barrier');
+    for (const page of [boris, anna1, anna2]) {
+        await page.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
+            kind === 'public' && msg.id === 'exclusion-barrier'), null, timeout);
+        assert.equal(await page.evaluate(() => window.observed.events.some(([kind, msg]) =>
+            kind === 'public' && msg.id === 'except-anna1')), page !== anna1);
+    }
     await publish('order', 'initial');
     await anna1.waitForFunction(() => window.observed.events.some(([kind, msg]) =>
         kind === 'order' && msg.id === 'initial'), null, timeout);
+    const revokeStarted = performance.now();
     const response = await fetch(revokeHost + '/revoke', { method: 'POST' });
     assert.equal(response.status, 204);
-    await boris.waitForFunction(() => window.observed.left.length === 1, null, timeout);
+    const maxDelay = Number(revocationWindow);
+    // The presence channel stays quiet while the fallback renews its lease.
+    await boris.waitForFunction(() => window.observed.left.length >= 1, null,
+        mode === 'lease' ? { timeout: maxDelay } : timeout);
+    assert.ok(performance.now() - revokeStarted < maxDelay, 'presence removal exceeded the configured window');
     await publish('order', 'after');
     await publish('public', 'barrier');
     await publish('anna', 'personal');

@@ -161,11 +161,13 @@ func (c *Cache) loader(source rbac.Source, gate <-chan struct{}) rcu.Loader[stri
 func (c *Cache) run(ctx context.Context, gate chan<- struct{}, busDone <-chan struct{}) {
 	defer c.finish(busDone)
 	c.waitForBus(ctx)
-	close(gate)
-	c.reportRefresh(ctx, c.values.WaitInitial(ctx))
-
+	// Freshness begins when reading the source. Starting the ticker after
+	// publication would add the entire initial read to the first interval.
 	timer := time.NewTicker(c.options.RefreshInterval)
 	defer timer.Stop()
+
+	close(gate)
+	c.reportRefresh(ctx, c.values.WaitInitial(ctx))
 	for {
 		select {
 		case <-ctx.Done():
