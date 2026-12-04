@@ -23,6 +23,47 @@ async function saveOrder(revision) {
     assert.equal(response.status(), 204, await response.text());
 }
 
+async function holdNextOrderBody() {
+    await page.evaluate(() => {
+        const fetchOrder = window.fetch;
+        let received;
+        let release;
+        const ready = new Promise((resolve) => { received = resolve; });
+        const held = new Promise((resolve) => { release = resolve; });
+        window.fetch = async (resource, options) => {
+            if (resource !== '/order-state') return fetchOrder(resource, options);
+            window.fetch = fetchOrder;
+            const response = await fetchOrder(resource, options);
+            const readBody = response.json.bind(response);
+            response.json = async () => {
+                const body = await readBody();
+                received(body);
+                await held;
+                return body;
+            };
+            window.orderBody.signal = options.signal;
+            return response;
+        };
+        window.orderBody = { ready, release };
+    });
+}
+
+async function releaseOrderBody() {
+    await page.evaluate(async () => {
+        window.orderBody.release();
+        // Let the awaiting application process the buffered JSON with the page clock still paused.
+        await new Promise((resolve) => {
+            const task = new MessageChannel();
+            task.port1.onmessage = () => {
+                task.port1.close();
+                task.port2.close();
+                resolve();
+            };
+            task.port2.postMessage(null);
+        });
+    });
+}
+
 try {
     const denied = await browser.newPage();
     await loginFixture(denied, host, 'anna');
@@ -35,6 +76,7 @@ try {
     assert.equal(deniedWrite.status(), 403, await deniedWrite.text());
     await denied.close();
 
+    await page.clock.install();
     await loginFixture(page, host, 'boris');
     page.on('response', (response) => {
         if (response.url() === host + '/order-state' && response.status() === 503) unavailableReads++;
@@ -56,44 +98,57 @@ try {
     await page.evaluate((socket) => {
         const ws = new URL(socket);
         const observed = window.observed = {
-            revision: '', snapshots: [], events: [], sockets: [], personalSockets: [], foreignDenials: 0,
+            revision: '', snapshots: [], events: [], sockets: [], personalSockets: [], personalEvents: [],
+            foreignDenials: 0, orderRefusals: [],
         };
         const orderChannel = 'order.42';
-        let canRead = false;
+        const orderName = `presence-${orderChannel}`;
+        let transportGeneration = 0;
+        let orderGrant;
+        let orderSubscription;
         let reading = false;
         let needsRead = false;
-        let subscription = 0;
         let activeRead;
         const activeAuthorizations = new Map();
         const initialDelay = 250;
         let retryDelay = initialDelay;
 
         function stopReading() {
-            subscription++;
-            canRead = false;
+            orderSubscription = undefined;
             needsRead = false;
             activeRead?.abort();
         }
 
         function denyOrder(message) {
             stopReading();
+            orderGrant = undefined;
             observed.revision = '';
             observed.readError = message;
         }
 
+        function isCurrentTransport(attempt) {
+            // On an unexpected close, pusher-js abandons the connection before changing state or socket_id.
+            return attempt.transport && attempt.transport === manager.connection && attempt.generation === transportGeneration;
+        }
+
+        function isCurrentOrder(attempt) {
+            return attempt && isCurrentTransport(attempt) && pusher.channel(orderName) === attempt.channel;
+        }
+
         async function refreshOrder() {
-            if (!canRead) return;
+            if (!isCurrentOrder(orderSubscription)) return;
             needsRead = true;
             if (reading) return;
             reading = true;
             try {
-                while (canRead && needsRead) {
+                while (needsRead && isCurrentOrder(orderSubscription)) {
                     needsRead = false;
-                    const startedFor = subscription;
+                    const subscription = orderSubscription;
+                    const isCurrent = () => orderSubscription === subscription && isCurrentOrder(subscription);
                     activeRead = new AbortController();
                     try {
                         const response = await fetch('/order-state', { signal: activeRead.signal });
-                        if (startedFor !== subscription) continue;
+                        if (!isCurrent()) continue;
                         if (!response.ok) {
                             const message = `Order read returned HTTP ${response.status}`;
                             if (response.status === 401 || response.status === 403) {
@@ -107,18 +162,20 @@ try {
                             continue;
                         }
                         const state = await response.json();
+                        if (!isCurrent()) continue;
                         retryDelay = initialDelay;
-                        if (!needsRead && startedFor === subscription) {
+                        if (!needsRead) {
                             observed.revision = state.revision;
                             observed.snapshots.push(state.revision);
                             delete observed.readError;
                         }
                     } catch (error) {
-                        if (startedFor !== subscription) continue;
+                        if (!isCurrent()) continue;
                         observed.readError = error.message;
                         needsRead = true;
-                        await new Promise((resolve) => setTimeout(resolve, retryDelay));
+                        const delay = retryDelay;
                         retryDelay = Math.min(retryDelay * 2, 4000);
+                        await new Promise((resolve) => setTimeout(resolve, delay));
                     } finally {
                         activeRead = undefined;
                     }
@@ -129,35 +186,37 @@ try {
         }
 
         async function authorizeChannel({ socketId, channelName }, callback) {
-            const key = `${socketId}:${channelName}`;
-            activeAuthorizations.get(key)?.abort();
-            const attempt = new AbortController();
-            activeAuthorizations.set(key, attempt);
-            const isCurrent = () => activeAuthorizations.get(key) === attempt && echo.socketId() === socketId;
+            const attempt = { transport: manager.connection, generation: transportGeneration, channel: pusher.channel(channelName) };
+            if (attempt.transport?.id !== socketId) return;
+            activeAuthorizations.get(channelName)?.abort();
+            const authorization = new AbortController();
+            activeAuthorizations.set(channelName, authorization);
+            const isCurrent = () => activeAuthorizations.get(channelName) === authorization &&
+                isCurrentTransport(attempt) && pusher.channel(channelName) === attempt.channel;
             let grant = null;
             let failure = null;
+            let status;
             try {
                 const csrf = document.querySelector('meta[name="csrf-token"]').content;
                 const response = await fetch('/broadcasting/auth', {
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': csrf },
                     body: new URLSearchParams({ socket_id: socketId, channel_name: channelName }),
-                    signal: attempt.signal,
+                    signal: authorization.signal,
                 });
-                if (!isCurrent()) return;
-                if (!response.ok) {
-                    const message = `Channel authorization returned HTTP ${response.status}`;
-                    if (channelName === `presence-${orderChannel}` && (response.status === 401 || response.status === 403)) {
-                        denyOrder(message);
-                    }
-                    throw new Error(message);
-                }
-                grant = await response.json();
+                status = response.status;
+                if (!response.ok) throw new Error(`Channel authorization returned HTTP ${status}`);
+                if (isCurrent()) grant = await response.json();
             } catch (error) {
                 failure = error;
             }
-            if (!isCurrent()) return;
-            activeAuthorizations.delete(key);
+            const current = isCurrent();
+            if (activeAuthorizations.get(channelName) === authorization) activeAuthorizations.delete(channelName);
+            if (!current) return;
+            if (channelName === orderName) {
+                if (status === 401 || status === 403) denyOrder(failure.message);
+                if (failure === null) orderGrant = attempt;
+            }
             callback(failure, grant);
         }
 
@@ -166,26 +225,48 @@ try {
             forceTLS: false, enabledTransports: ['ws'], disableStats: true,
             channelAuthorization: { customHandler: authorizeChannel },
         });
-        echo.connector.pusher.connection.bind('state_change', ({ current }) => {
-            if (current === 'connected') return;
+        const pusher = echo.connector.pusher;
+        const manager = pusher.connection;
+        function stopTransportWork() {
+            transportGeneration++;
             stopReading();
+            orderGrant = undefined;
             for (const attempt of activeAuthorizations.values()) attempt.abort();
             activeAuthorizations.clear();
+        }
+        manager.bind('connecting_in', stopTransportWork);
+        manager.bind('state_change', ({ current }) => {
+            if (current !== 'connected') stopTransportWork();
         });
-        echo.join(orderChannel)
-            .subscribed(() => {
-                observed.sockets.push(echo.socketId());
-                subscription++;
-                canRead = true;
-                retryDelay = initialDelay;
-                void refreshOrder();
-            })
-            .listen('.OrderChanged', ({ revision }) => {
-                if (!canRead) return;
-                observed.events.push(revision);
-                void refreshOrder();
-            });
-        echo.private('user.boris').subscribed(() => observed.personalSockets.push(echo.socketId()));
+        function joinOrder() {
+            const order = echo.join(orderChannel);
+            order.subscribed(() => {
+                    if (orderGrant?.channel !== order.subscription || !isCurrentOrder(orderGrant)) return;
+                    observed.sockets.push(echo.socketId());
+                    orderSubscription = orderGrant;
+                    retryDelay = initialDelay;
+                    void refreshOrder();
+                })
+                .listen('.OrderChanged', ({ revision }) => {
+                    if (orderSubscription?.channel !== order.subscription || !isCurrentOrder(orderSubscription)) return;
+                    observed.events.push(revision);
+                    void refreshOrder();
+                })
+                .error((error) => {
+                    if (error?.type !== 'SubscriptionRefused' || error.status !== 4300 ||
+                        orderGrant?.channel !== order.subscription || !isCurrentOrder(orderGrant)) return;
+                    observed.orderRefusals.push(error);
+                    denyOrder('Order subscription refused by the gateway');
+                });
+        }
+        joinOrder();
+        window.rejoinOrder = () => {
+            echo.leave(orderChannel);
+            joinOrder();
+        };
+        echo.private('user.boris')
+            .subscribed(() => observed.personalSockets.push(echo.socketId()))
+            .listen('.Fixture', ({ id }) => observed.personalEvents.push(id));
     }, socket);
 
     await page.waitForFunction(() => window.observed.revision === 'initial' &&
@@ -197,8 +278,34 @@ try {
     });
     await page.waitForFunction(() => window.observed.foreignDenials === 1, null, timeout);
     assert.equal(await page.evaluate(() => window.observed.revision), 'initial');
+
+    await holdNextOrderBody();
+    await saveOrder('before-close');
+    assert.deepEqual(await page.evaluate(() => window.orderBody.ready), { revision: 'before-close' });
     const readsBeforeRestart = reads;
+    await page.evaluate(() => {
+        const manager = window.echo.connector.pusher.connection;
+        window.closeGap = new Promise((resolve) => {
+            manager.bind('connecting_in', function observeClose() {
+                manager.unbind('connecting_in', observeClose);
+                resolve({ state: manager.state, connected: manager.connection !== null, socketId: manager.socket_id });
+            });
+        });
+    });
+    // Pause the reconnect timer while the real gateway process exits and closes its socket.
+    await page.clock.pauseAt(new Date(Date.now() + 5000));
     await saveOrder('before-restart');
+    assert.deepEqual(await page.evaluate(() => window.closeGap), {
+        state: 'connected', connected: false, socketId: oldSocket,
+    });
+    await releaseOrderBody();
+    assert.deepEqual(await page.evaluate(() => ({
+        aborted: window.orderBody.signal.aborted,
+        state: window.echo.connector.pusher.connection.state,
+        revision: window.observed.revision,
+        snapshots: window.observed.snapshots,
+    })), { aborted: true, state: 'connected', revision: 'initial', snapshots: ['initial'] });
+    await page.clock.resume();
     await page.waitForFunction(() => window.observed.revision === 'before-restart' &&
         window.observed.personalSockets.includes(window.echo.socketId()) && window.observed.foreignDenials >= 2, null, timeout);
     const newSocket = await page.evaluate(() => window.observed.sockets.at(-1));
@@ -206,12 +313,12 @@ try {
     assert.notEqual(newSocket, oldSocket);
     assert.equal(unavailableReads, 1);
     assert.equal(reads, readsBeforeRestart + 2);
-    assert.deepEqual(await page.evaluate(() => window.observed.events), []);
+    assert.deepEqual(await page.evaluate(() => window.observed.events), ['before-close']);
 
     await saveOrder('after-restart');
     await page.waitForFunction(() => window.observed.events.includes('after-restart') &&
         window.observed.revision === 'after-restart', null, timeout);
-    assert.deepEqual(await page.evaluate(() => window.observed.events), ['after-restart']);
+    assert.deepEqual(await page.evaluate(() => window.observed.events), ['before-close', 'after-restart']);
 
     const readsBeforeRace = reads;
     holdNextRead = true;
@@ -226,7 +333,44 @@ try {
     assert.deepEqual(await page.evaluate(() => window.observed.snapshots), [
         'initial', 'before-restart', 'after-restart', 'during-read',
     ]);
-    assert.deepEqual(await page.evaluate(() => window.observed.events), ['after-restart', 'read-started', 'during-read']);
+    assert.deepEqual(await page.evaluate(() => window.observed.events), ['before-close', 'after-restart', 'read-started', 'during-read']);
+
+    await holdNextOrderBody();
+    await saveOrder('before-refusal');
+    assert.deepEqual(await page.evaluate(() => window.orderBody.ready), { revision: 'before-refusal' });
+    assert.equal(await page.evaluate(() => window.observed.revision), 'during-read');
+    const readsBeforeRefusal = reads;
+    const armed = await page.request.post(host + '/refuse-order-subscription', {
+        headers: { 'X-CSRF-TOKEN': await fixtureCSRF(page) },
+    });
+    assert.equal(armed.status(), 204, await armed.text());
+    const authorizationAllowed = page.waitForResponse((response) =>
+        response.url() === host + '/broadcasting/auth' && response.status() === 200 &&
+        new URLSearchParams(response.request().postData()).get('channel_name') === 'presence-order.42', timeout);
+    await page.evaluate(() => window.rejoinOrder());
+    await authorizationAllowed;
+    await page.waitForFunction(() => window.observed.orderRefusals.length === 1, null, timeout);
+    await releaseOrderBody();
+    assert.deepEqual(await page.evaluate(() => ({
+        socket: window.echo.socketId(),
+        personalSubscribed: window.echo.connector.pusher.channel('private-user.boris').subscribed,
+        aborted: window.orderBody.signal.aborted,
+        revision: window.observed.revision,
+        error: window.observed.readError,
+    })), { socket: newSocket, personalSubscribed: true, aborted: true, revision: '', error: 'Order subscription refused by the gateway' });
+    assert.equal(reads, readsBeforeRefusal);
+    const personal = await page.request.post(host + '/publish?channel=boris&id=after-order-refusal');
+    assert.equal(personal.status(), 204, await personal.text());
+    await page.waitForFunction(() => window.observed.personalEvents.includes('after-order-refusal'), null, timeout);
+    assert.equal(await page.evaluate(() => window.echo.socketId()), newSocket);
+
+    await page.evaluate(() => {
+        const pusher = window.echo.connector.pusher;
+        pusher.disconnect();
+        pusher.connect();
+    });
+    await page.waitForFunction(() => window.observed.revision === 'before-refusal' &&
+        window.observed.personalSockets.includes(window.echo.socketId()), null, timeout);
 
     // Log out during a transport outage and refresh the CSRF token for the
     // new anonymous session. Echo must clear the state on channel auth denial.

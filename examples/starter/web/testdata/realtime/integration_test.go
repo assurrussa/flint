@@ -180,6 +180,8 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 						channel = broadcast.Presence("order.42")
 					case "anna":
 						channel = broadcast.Private("user.anna")
+				case "boris":
+					channel = broadcast.Private("user.boris")
 					case "public":
 						channel = broadcast.Public("public")
 					default:
