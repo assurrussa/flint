@@ -234,6 +234,40 @@ func TestRealtimeBrowserIdentityErrorClassification(t *testing.T) {
 	}
 }
 
+func TestRealtimeInvalidationSignalsAreOptOut(t *testing.T) {
+	config := realtimeConfig(t, new(flint.Panel))
+	config.NotifyInvalidation = nil
+	if _, err := realtime.New(config); err == nil {
+		t.Fatal("expected a missing notifier to fail with default options")
+	}
+
+	config.DisableInvalidationSignals = true
+	module, err := realtime.New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := module.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := module.RevokeSession(t.Context(), "session"); err != nil {
+		t.Fatal(err)
+	}
+	if err := module.RevokeSession(t.Context(), ""); err == nil {
+		t.Fatal("expected invalid session reference to fail")
+	}
+
+	withoutRegistration := config
+	withoutRegistration.RegisterBinding = nil
+	if _, err := realtime.New(withoutRegistration); err == nil {
+		t.Fatal("subscription binding still requires registration")
+	}
+
+	config.Autonomous = false
+	if _, err := realtime.New(config); !errors.Is(err, flint.ErrAccessInvalid) {
+		t.Fatalf("expected RCU configuration validation with signals disabled, got %v", err)
+	}
+}
+
 func realtimeConfig(t *testing.T, panel *flint.Panel) realtime.Config {
 	t.Helper()
 	return realtime.Config{
