@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,6 +98,9 @@ func Options(env *config.Env) laravel.Options {
 		Register: func(registrar *laravel.Registrar) error {
 			root := env.String("APP_BASE_PATH", ".")
 			registrar.Assets("starter", os.DirFS(filepath.Join(root, "web", "dist")))
+			registrar.Bare(func(router *routing.Router, _ *config.Config) {
+				router.Handle("GET /favicon.ico", http.HandlerFunc(resources.Favicon))
+			})
 
 			return nil
 		},
