@@ -98,7 +98,7 @@ func starterReadiness(r *web.Request, panel *flint.Panel) *web.Response {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 	defer cancel()
-	if _, err := db.Writer(ctx).SelectOne[int](ctx, "select 1"); err != nil {
+	if _, err := db.SelectOne[int](db.Writer(ctx), "select 1"); err != nil {
 		return web.Text("Database unavailable").WithStatus(http.StatusServiceUnavailable)
 	}
 

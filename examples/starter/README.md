@@ -50,7 +50,8 @@ To replace an existing administrator's password from a console, run `go run . fl
 With the standard Dokploy network, Compose resolves `dokploy-traefik` at
 startup and trusts its private address so login limits use each visitor's IP.
 An explicit `TRUSTED_PROXIES` list of IP addresses or CIDRs overrides the
-lookup. If the Docker name cannot be resolved, the starter logs a warning
+lookup. Laravel Go v0.2.0 treats `TRUSTED_PROXIES=*` as trust for the immediate peer. List each trusted proxy address or CIDR for a multi-hop setup.
+If the Docker name cannot be resolved, the starter logs a warning
 and uses the direct peer address. Restart Flint if Traefik is recreated with
 a different address. [Dokploy Traefik setup](https://docs.dokploy.com/docs/core/manual-installation)
 

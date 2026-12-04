@@ -187,9 +187,9 @@ func securityTable(number, suffix string, columns func(*schema.Blueprint)) db.Mi
 
 func securityTableQuery(ctx context.Context, name string) *db.Query {
 	if name == AdminOutbox {
-		return db.Table(outboxTable(ctx)).On(db.Writer(ctx))
+		return db.Table(outboxTable(ctx)).On(db.From(ctx).Writer())
 	}
-	return db.Table(panelstore.Table(ctx, name)).On(db.Writer(ctx))
+	return db.Table(panelstore.Table(ctx, name)).On(db.From(ctx).Writer())
 }
 
 type operationKey struct{}

@@ -81,7 +81,7 @@ func (s *Service) tableMigration(sequence, suffix, expiryIndex string, columns f
 }
 
 func (s *Service) table(ctx context.Context, suffix string) *db.Query {
-	return db.Table(s.prefix + suffix).On(db.Writer(ctx))
+	return db.Table(s.prefix + suffix).On(db.From(ctx).Writer())
 }
 
 func (s *Service) rows(ctx context.Context) *db.Query { return s.table(ctx, challengeTable) }
