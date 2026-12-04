@@ -67,7 +67,7 @@ var (
 	// ErrAccessDenied means the participant lacks the requested access.
 	ErrAccessDenied = rbac.ErrDenied
 	// ErrAccessReadOnly means the authoritative source does not support writes.
-	ErrAccessReadOnly = errors.New("flint: access source is read-only")
+	ErrAccessReadOnly = rbac.ErrReadOnly
 	// ErrAccessConflict means the catalogue changed since it was read.
 	ErrAccessConflict = rbac.ErrConflict
 	// ErrAccessInvalid means the change is invalid.
