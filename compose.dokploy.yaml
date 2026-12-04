@@ -67,7 +67,11 @@ services:
     expose:
       - "8080"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      test:
+        - CMD-SHELL
+        - |
+          authority=$${APP_URL#*://}
+          wget -Y off -q -O /dev/null --header "Host: $${authority%%/*}" http://127.0.0.1:8080/healthz
       interval: 5s
       timeout: 3s
       start_period: 20s
