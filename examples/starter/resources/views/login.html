@@ -5,17 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sign in to the Flint example</title>
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    {{template "host.theme"}}
 </head>
 <body>
-    <main>
+    {{template "host.header"}}
+    <main class="host-login host-card">
         <h1>Sign in to the Flint example</h1>
-        <form method="post" action="/login">
+        <form class="host-form" method="post" action="/login">
             {{csrfField}}
-            {{with error "email"}}<p role="alert">{{.}}</p>{{end}}
-            <p><label>Email <input required name="email" type="email" autocomplete="username"></label></p>
-            <p><label>Password <input required name="password" type="password" autocomplete="current-password"></label></p>
-            <button type="submit">Sign in</button>
+            {{$emailError := error "email"}}
+            <label for="host-email">Email</label>
+            <input id="host-email" name="email" type="email" autocomplete="username" value="{{old "email"}}" required{{if $emailError}} aria-invalid="true" aria-describedby="host-email-error"{{end}}>
+            {{with $emailError}}<p class="host-error" id="host-email-error" role="alert">{{.}}</p>{{end}}
+            {{$passwordError := error "password"}}
+            <label for="host-password">Password</label>
+            <input id="host-password" name="password" type="password" autocomplete="current-password" required{{if $passwordError}} aria-invalid="true" aria-describedby="host-password-error"{{end}}>
+            {{with $passwordError}}<p class="host-error" id="host-password-error" role="alert">{{.}}</p>{{end}}
+            <button class="host-button host-button-primary" type="submit">Sign in</button>
         </form>
+        <footer class="host-login-footer">
+            <a href="/admin">Open Flint admin <span aria-hidden="true">→</span></a>
+        </footer>
     </main>
 </body>
 </html>

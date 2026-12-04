@@ -1,0 +1,71 @@
+<div class="security-account">
+  {{with .Message}}<p class="security-message" role="status">{{.}}</p>{{end}}
+  <p class="security-current-email">{{.Email}}</p>
+  {{if .SendFactor}}
+  <section class="security-section" aria-labelledby="security-verification-heading">
+    <h2 id="security-verification-heading">Verify with your current email</h2>
+    <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      <button class="security-action security-action--secondary" name="action" value="send_reauth">Send a verification code to the current address</button>
+    </form>
+  </section>
+  {{end}}
+  {{if .HasSSO}}
+  <section class="security-section" aria-labelledby="security-authhub-heading">
+    <h2 id="security-authhub-heading">AuthHub</h2>
+    <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      {{if .MFA}}<label>Verification or recovery code <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
+      {{if .SSOLinked}}
+      <button class="security-action security-action--secondary" name="action" value="unlink_sso">Unlink AuthHub</button>
+      {{else}}
+      <button class="security-action" name="action" value="link_sso">Link AuthHub</button>
+      {{end}}
+    </form>
+  </section>
+  {{end}}
+  <section class="security-section" aria-labelledby="security-password-heading">
+    <h2 id="security-password-heading">Change password</h2>
+    <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      {{if .MFA}}<label>Verification or recovery code <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
+      <label>New password <input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
+      <label>Confirm password <input name="confirm" type="password" minlength="12" required autocomplete="new-password"></label>
+      <button class="security-action" name="action" value="password">Change password</button>
+    </form>
+  </section>
+  {{if .Mail}}
+    {{with .PendingEmail}}
+    <section class="security-section" aria-labelledby="confirm-email">
+      <h2 id="confirm-email">Confirm your new email</h2>
+      <p>Enter the code sent to {{.}}.</p>
+      <form class="security-form" method="post" action="{{$.Action}}">{{csrfField}}
+        <label>Code from the new email address <input name="code" required autocomplete="one-time-code" maxlength="6"></label>
+        <button class="security-action" name="action" value="confirm_email">Confirm email</button>
+      </form>
+    </section>
+    {{end}}
+  <section class="security-section" aria-labelledby="security-email-heading">
+    <h2 id="security-email-heading">Change email</h2>
+    <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      {{if .MFA}}<label>Verification or recovery code <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
+      <label>New email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+      <button class="security-action" name="action" value="email">Send code to the new address</button>
+    </form>
+  </section>
+  {{end}}
+  {{if .MFA}}
+  <section class="security-section" aria-labelledby="security-factor-heading">
+    <h2 id="security-factor-heading">Two-step verification</h2>
+    <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
+      <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      <label>Current factor or recovery code, if enrolled <input name="code" autocomplete="one-time-code" maxlength="32"></label>
+      <div class="security-actions">
+        <button class="security-action" name="action" value="setup_factor">Set up or replace a factor</button>
+        {{if .Optional}}<button class="security-action security-action--secondary" name="action" value="disable_factor">Disable two-step verification</button>{{end}}
+      </div>
+    </form>
+  </section>
+  {{end}}
+</div>

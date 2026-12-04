@@ -176,6 +176,7 @@ const russian: Record<string, string> = {
   'Search by name': 'Поиск по названию',
   'Search pages': 'Поиск страниц',
   'Security': 'Безопасность',
+  'Account security': 'Безопасность аккаунта',
   'Settings': 'Настройки',
   'Sign out': 'Выйти',
   'Solid color': 'Сплошной цвет',

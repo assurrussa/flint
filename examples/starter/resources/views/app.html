@@ -5,8 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="flint-example-shell" content="host-react">
     <title>Flint example host</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    {{template "host.theme"}}
     {{.Head}}
     <script type="module" src="{{vendorAsset "starter" "host.js"}}"></script>
 </head>
-<body>{{.Body}}</body>
+<body>
+    {{template "host.header"}}
+    {{.Body}}
+</body>
 </html>
