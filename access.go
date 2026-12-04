@@ -74,6 +74,8 @@ var (
 	ErrAccessInvalid = rbac.ErrInvalid
 	// ErrAccessLastManager means a change would remove the final manager.
 	ErrAccessLastManager = rbac.ErrLastManager
+	// ErrAccessLastSuperuser means a change would remove the final active superuser.
+	ErrAccessLastSuperuser = rbac.ErrLastSuperuser
 )
 
 // AccessPolicy returns the host's authoritative scopes for a delegated key.
@@ -115,6 +117,9 @@ type accessRuntime struct {
 func (p *Panel) newAccessSource(ctx context.Context, ops *panelOperations) AccessSource {
 	if p.config.Access.Source != nil {
 		return p.config.Access.Source
+	}
+	if p.config.IndependentAuth {
+		return rbacsql.NewWithIndependentOwners(ops.prefix, db.From(ctx))
 	}
 	return rbacsql.New(ops.prefix, db.From(ctx))
 }
@@ -346,7 +351,7 @@ func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRe
 		return nil, err
 	}
 	if policy == nil {
-		return d.view.index.Grants(d.principal, key), nil
+		return d.view.grants(key), nil
 	}
 	if !d.view.index.Member(d.principal) {
 		return nil, resource.ErrForbidden
@@ -587,6 +592,7 @@ func accessMutationError(err error) error {
 	switch {
 	case errors.Is(err, ErrAccessDenied), errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrUnauthenticated),
 		errors.Is(err, ErrAccessConflict), errors.Is(err, ErrAccessInvalid), errors.Is(err, ErrAccessLastManager),
+		errors.Is(err, ErrAccessLastSuperuser),
 		errors.Is(err, ErrAccessReadOnly), errors.Is(err, ErrAccessUnavailable), errors.Is(err, context.Canceled):
 		return err
 	default:
@@ -641,5 +647,17 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 		return err
 	}
 	ops.permissions = keys
+	ops.ownerPermissions = cfg.superuserPermissions(keys)
 	return nil
+}
+
+func (cfg *AccessConfig) superuserPermissions(keys map[string]bool) map[string]bool {
+	permissions := map[string]bool{AccessManage: true}
+	d := accessDecision{policies: cfg.Policies, delegated: cfg.Delegated}
+	for key := range keys {
+		if d.businessPolicy(key) == nil && cfg.Delegated[key] == nil {
+			permissions[key] = true
+		}
+	}
+	return permissions
 }

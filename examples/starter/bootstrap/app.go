@@ -38,6 +38,10 @@ import (
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
+	var adminErr error
+	if panel.IndependentAuth {
+		adminErr = configureIndependentAuth(env, &panel)
+	}
 	legacyPolicies := env.Bool("FLINT_TEST_LEGACY_POLICIES", false)
 	var pilot *categoryLivePilot
 	if env.Bool("FLINT_REALTIME", false) {
@@ -87,15 +91,27 @@ func Options(env *config.Env) laravel.Options {
 
 	appPanel := flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
-		Env:        env,
-		Packages:   []laravel.Package{appPanel},
-		Routes:     laravel.Routes{Web: webRoutes},
-		Middleware: middleware,
+		Env:      env,
+		Packages: []laravel.Package{appPanel},
+		Routes: laravel.Routes{Web: webRoutes, Bare: func(route *routing.Router, _ *config.Config) {
+			route.Get("/healthz", func(r *web.Request) *web.Response {
+				return starterReadiness(r, appPanel).WithHeader("Cache-Control", "no-store")
+			})
+		}},
+		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			middleware(m, cfg)
+			if trusted := env.String("TRUSTED_PROXIES", ""); trusted != "" {
+				m.Proxies = strings.FieldsFunc(trusted, func(c rune) bool { return c == ',' || c == ' ' })
+			}
+		},
 		Views:      resources.Views(),
 		Migrations: migrations.All,
 		Seeders:    seeders.All,
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
 		Register: func(registrar *laravel.Registrar) error {
+			if adminErr != nil {
+				return adminErr
+			}
 			root := env.String("APP_BASE_PATH", ".")
 			registrar.Assets("starter", os.DirFS(filepath.Join(root, "web", "dist")))
 			registrar.Bare(func(router *routing.Router, _ *config.Config) {
@@ -136,16 +152,14 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 		return pilot
 	}
 	options.Routes.Channels = pilot.channels
-	options.Routes.Bare = func(route *routing.Router, _ *config.Config) { pilot.bareRoutes(route) }
+	bare := options.Routes.Bare
+	options.Routes.Bare = func(route *routing.Router, cfg *config.Config) {
+		bare(route, cfg)
+		pilot.bareRoutes(route)
+	}
 	options.Routes.Web = func(route *routing.Router, cfg *config.Config) {
 		webRoutes(route, cfg)
 		pilot.webRoutes(route)
-	}
-	if trusted := options.Env.String("TRUSTED_PROXIES", ""); trusted != "" {
-		options.Middleware = func(m *laravel.Middleware, cfg *config.Config) {
-			middleware(m, cfg)
-			m.Proxies = strings.FieldsFunc(trusted, func(c rune) bool { return c == ',' || c == ' ' })
-		}
 	}
 }
 
@@ -196,7 +210,7 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 		"APP_BASE_PATH":    working,
 		"APP_NAME":         "Flint example",
 		"APP_ENV":          "local",
-		"DATABASE_URL":     "sqlite:./starter.sqlite",
+		"DATABASE_URL":     starterDatabaseURL(env),
 		"SESSION_DRIVER":   "database",
 		"LOG_LEVEL":        "warn",
 		"QUEUE_CONNECTION": "sync",

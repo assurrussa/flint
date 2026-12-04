@@ -1,0 +1,145 @@
+package flint_test
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint"
+)
+
+type accountRecoveryMailbox chan flint.AuthMailDelivery
+
+func (accountRecoveryMailbox) Validate() error { return nil }
+
+func (m accountRecoveryMailbox) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+	select {
+	case m <- delivery:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (m accountRecoveryMailbox) requireEvent(t *testing.T, event string) flint.AuthMailDelivery {
+	t.Helper()
+	timeout := time.NewTimer(5 * time.Second)
+	defer timeout.Stop()
+	for {
+		select {
+		case msg := <-m:
+			if msg.Event == event {
+				return msg
+			}
+		case <-timeout.C:
+			t.Fatalf("mail worker did not deliver %s", event)
+		}
+	}
+}
+
+func startAccountRecoveryTest(t *testing.T) (*laraveltest.Client, accountRecoveryMailbox) {
+	t.Helper()
+	mailbox := make(accountRecoveryMailbox, 8)
+	panel := flint.NewWithModules(flint.Config{
+		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{Mail: mailbox},
+	})
+	app := laraveltest.New(t, appearanceAppOptions(t, panel, "recovery_forms_"), laraveltest.Env(map[string]string{
+		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
+	}))
+	app.Command("migrate --force").AssertSuccessful()
+	app.Command("flint:admin:create "+recoveryEmail,
+		laraveltest.Answer("Administrator password", recoveryPassword),
+		laraveltest.Answer("Repeat the administrator password", recoveryPassword),
+	).AssertSuccessful()
+	ctx, cancel := context.WithCancel(app.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = panel.RunAuthMail(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return app, mailbox
+}
+
+func TestEmailConfirmationCanResumeAndRetry(t *testing.T) {
+	app, mailbox := startAccountRecoveryTest(t)
+	client := app.Client.WithoutRedirects()
+	page := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+	guest := flintWireCookie(t, page)
+	loginForm := adminCredentials(page.Request.Session().Token())
+	login := sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, loginForm, guest).AssertRedirect("/admin")
+	authenticated := flintWireCookie(t, login)
+
+	const path = "/admin/auth/account"
+	const target = "changed-owner@example.test"
+	account := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, authenticated).AssertOK()
+	request := url.Values{
+		"action": {"email"}, "current": {recoveryPassword}, "email": {target}, "_token": {account.Request.Session().Token()},
+	}
+	sendAdminCookieRequest(t, client, http.MethodPost, path, request, authenticated).
+		AssertRedirect(path + "#confirm-email")
+	codeMail := mailbox.requireEvent(t, "email_change_code")
+	code := strings.TrimSuffix(strings.TrimPrefix(codeMail.Text, "Your Flint confirmation code is "), ".")
+	page = sendAdminCookieRequest(t, client, http.MethodGet, path, nil, authenticated).AssertOK()
+	if !strings.Contains(page.Body, target) || !strings.Contains(page.Body, "confirm_email") {
+		t.Fatal("returning to account settings lost the pending confirmation form")
+	}
+
+	confirm := url.Values{"action": {"confirm_email"}, "code": {"invalid"}, "_token": {page.Request.Session().Token()}}
+	retry := sendAdminCookieRequest(t, client, http.MethodPost, path, confirm, authenticated).
+		AssertStatus(http.StatusUnprocessableEntity)
+	if !strings.Contains(retry.Body, "confirm_email") {
+		t.Fatal("a wrong code removed the confirmation form")
+	}
+	confirm.Set("code", code)
+	sendAdminCookieRequest(t, client, http.MethodPost, path, confirm, authenticated).AssertRedirect(recoveryLogin)
+}
+
+func TestPasswordResetRetryKeepsBearerOutOfURLAndHTML(t *testing.T) {
+	app, mailbox := startAccountRecoveryTest(t)
+	client := app.Client.WithoutRedirects()
+	const forgotPath = "/admin/auth/forgot"
+	page := sendAdminCookieRequest(t, client, http.MethodGet, forgotPath, nil).AssertOK()
+	guest := flintWireCookie(t, page)
+	forgot := url.Values{"email": {recoveryEmail}, "_token": {page.Request.Session().Token()}}
+	sendAdminCookieRequest(t, client, http.MethodPost, forgotPath, forgot, guest).AssertStatus(http.StatusAccepted)
+	message := mailbox.requireEvent(t, "password_reset")
+	line, _, _ := strings.Cut(message.Text, "\n")
+	link, err := url.Parse(strings.TrimPrefix(line, "Open this one-time link to reset your Flint password: "))
+	if err != nil || link.RawQuery != "" {
+		t.Fatal("reset link contains a bearer in the HTTP query")
+	}
+	fragment, err := url.ParseQuery(link.Fragment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := fragment.Get("token")
+	if len(token) != 52 {
+		t.Fatal("reset link has no usable fragment bearer")
+	}
+	const newPassword = "different-reset-password"
+	page = sendAdminCookieRequest(t, client, http.MethodGet, link.Path, nil, guest).AssertOK()
+	form := url.Values{
+		"password": {newPassword}, "confirm": {"mistyped"}, "token": {token}, "_token": {page.Request.Session().Token()},
+	}
+	retry := sendAdminCookieRequest(t, client, http.MethodPost, link.Path, form, guest).
+		AssertStatus(http.StatusUnprocessableEntity)
+	if !strings.Contains(retry.Body, "Passwords do not match.") || !strings.Contains(retry.Body, "Save new password") {
+		t.Fatal("a password mismatch removed the reset form")
+	}
+	if strings.Contains(retry.Body, token) || strings.Contains(retry.Body, newPassword) {
+		t.Fatal("retry HTML exposed the reset bearer or new password")
+	}
+
+	form.Del("token")
+	form.Set("confirm", newPassword)
+	sendAdminCookieRequest(t, client, http.MethodPost, link.Path, form, guest).AssertRedirect(recoveryLogin)
+}

@@ -31,6 +31,11 @@ func (store *Store) Apply(ctx context.Context, actor panel.Principal, change rba
 		if change.ExpectedGeneration != generation-1 {
 			return rbac.ErrConflict
 		}
+		if store.independentOwners && change.Operation == rbac.RemoveMember {
+			if err := store.removeOwnerMembership(ctx, tx, actor, change.Principal); err != nil {
+				return err
+			}
+		}
 		if err := store.apply(ctx, tx, change); err != nil {
 			return err
 		}
@@ -72,6 +77,11 @@ func (store *Store) mutate(ctx context.Context, mutate func(*sql.Tx, uint64) err
 }
 
 func (store *Store) managerExists(ctx context.Context, tx *sql.Tx, memberKey string) (bool, error) {
+	if store.independentOwners {
+		if owner, err := store.ownerExists(ctx, tx, memberKey); err != nil || owner {
+			return owner, err
+		}
+	}
 	query := "SELECT EXISTS (SELECT 1 FROM " + store.table(assignmentsTable) + " a JOIN " +
 		store.table(membersTable) + " m ON m.member_key = a.member_key JOIN " +
 		store.table(rolesTable) + " r ON r.role_id = a.role_id JOIN " + store.table(permissionsTable) +
@@ -152,6 +162,17 @@ func (store *Store) deleteRole(ctx context.Context, tx *sql.Tx, roleID string) e
 
 func (store *Store) assign(ctx context.Context, tx *sql.Tx, assignment rbac.Assignment) error {
 	member := principalKey(assignment.Principal)
+	if store.independentOwners {
+		owner, err := store.ownerExists(ctx, tx, member)
+		if err != nil {
+			return err
+		}
+		if owner {
+			if err := store.addMember(ctx, tx, assignment.Principal); err != nil {
+				return err
+			}
+		}
+	}
 	query := "SELECT EXISTS (SELECT 1 FROM " + store.table(membersTable) +
 		" WHERE member_key = ?) AND EXISTS (SELECT 1 FROM " + store.table(rolesTable) + " WHERE role_id = ?)"
 	var valid bool

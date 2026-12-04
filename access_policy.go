@@ -84,7 +84,13 @@ type AccessRequest struct {
 	Intent     AccessIntent
 	Scopes     []ScopeRef
 	Socket     *SocketAccess
+
+	snapshot SnapshotView
 }
+
+// Superuser reads the system role from the policy's current Flint snapshot.
+// Calling it opts the decision into the snapshot availability and freshness rules.
+func (r AccessRequest) Superuser() (bool, error) { return r.snapshot.Superuser() }
 
 // SocketAccessAction distinguishes subscription admission from event delivery.
 type SocketAccessAction uint8
@@ -120,10 +126,19 @@ type AccessObservation struct {
 // snapshot cannot supply grants. Reads never switch to a different generation.
 type SnapshotView struct {
 	index       *rbac.Index
+	permissions map[string]bool
 	principal   Principal
 	observation AccessObservation
 	available   bool
 	used        *atomic.Bool
+}
+
+// Superuser reports the system role from the same generation as other grants.
+func (v SnapshotView) Superuser() (bool, error) {
+	if err := v.use(); err != nil {
+		return false, err
+	}
+	return v.index.Superuser(v.principal), nil
 }
 
 // Member checks admission under Flint's ordinary snapshot policy.
@@ -139,7 +154,8 @@ func (v SnapshotView) Allows(permission string, scopes ...ScopeRef) (bool, error
 	if err := v.use(); err != nil {
 		return false, err
 	}
-	return v.index.Allows(v.principal, permission, scopes...), nil
+	return (v.permissions[permission] && v.index.Superuser(v.principal)) ||
+		v.index.Allows(v.principal, permission, scopes...), nil
 }
 
 // Grants returns an explicit grant under Flint's ordinary snapshot policy.
@@ -147,7 +163,7 @@ func (v SnapshotView) Grants(permission string) (AccessDecision, error) {
 	if err := v.use(); err != nil {
 		return AccessDecision{}, err
 	}
-	scopes := v.index.Grants(v.principal, permission)
+	scopes := v.grants(permission)
 	result := AccessDecision{ObservedAt: v.observation.ObservedAt, ValidUntil: v.observation.ValidUntil}
 	switch {
 	case len(scopes) == 0:
@@ -158,6 +174,13 @@ func (v SnapshotView) Grants(permission string) (AccessDecision, error) {
 		result.Mode, result.Scopes = AccessScopes, scopes
 	}
 	return result, nil
+}
+
+func (v SnapshotView) grants(permission string) []ScopeRef {
+	if v.permissions[permission] && v.index.Superuser(v.principal) {
+		return []ScopeRef{{}}
+	}
+	return v.index.Grants(v.principal, permission)
 }
 
 // Observation describes the available snapshot's source observation.
@@ -185,6 +208,9 @@ func (v SnapshotView) use() error {
 
 func (p *Panel) snapshotView(principal Principal) SnapshotView {
 	view := SnapshotView{principal: principal}
+	if ops := p.operations.Load(); ops != nil {
+		view.permissions = ops.ownerPermissions
+	}
 	if runtime := p.accessRuntime(); runtime != nil {
 		index, observedAt, validUntil, err := runtime.cache.CurrentObserved()
 		if index != nil {
@@ -304,6 +330,7 @@ func (d accessDecision) customGrant(
 	request.Principal = d.principal
 	request.Scopes = slices.Clone(request.Scopes)
 	request.Socket = cloneSocketAccess(d.socket)
+	request.snapshot = view
 	result, err := policy(ctx, request, view)
 	if isPolicyDenial(err) {
 		result, err = AccessDecision{}, nil

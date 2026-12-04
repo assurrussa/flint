@@ -139,6 +139,10 @@ func accessResponseError(r *web.Request, err error) *web.Response {
 		return panelweb.CodedResponseError(
 			r, http.StatusConflict, "access_last_manager", "At least one global access manager must remain.",
 		)
+	case errors.Is(err, rbac.ErrLastSuperuser):
+		return panelweb.CodedResponseError(
+			r, http.StatusConflict, "access_last_superuser", "At least one active superuser must remain.",
+		)
 	case errors.Is(err, rbac.ErrInvalid):
 		return panelweb.CodedResponseError(r, http.StatusUnprocessableEntity, "access_invalid", "Check the submitted fields.")
 	case errors.Is(err, rbac.ErrReadOnly):

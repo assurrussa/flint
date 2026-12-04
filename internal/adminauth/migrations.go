@@ -11,10 +11,12 @@ import (
 
 // Migrations installs Flint's administrator catalog and server-side session store.
 func Migrations() []db.Migration {
-	return []db.Migration{
+	migrations := []db.Migration{
 		{Name: "2026_12_04_000000_create_flint_admin_accounts_table", Run: migrateAccounts},
 		{Name: "2026_12_04_000001_create_flint_admin_sessions_table", Run: migrateSessions},
 	}
+	migrations = append(migrations, securityMigrations()...)
+	return append(migrations, db.Migration{Name: "2026_12_04_010010_flint_admin_proof_indexes", Run: migrateProofIndexes})
 }
 
 func migrateAccounts(ctx context.Context) error {
@@ -74,4 +76,31 @@ func migrateSessions(ctx context.Context) error {
 	return schema.Alter(ctx, name, func(table *schema.Blueprint) {
 		table.Index("last_activity").Name(index)
 	})
+}
+
+func migrateProofIndexes(ctx context.Context) error {
+	table := panelstore.Table(ctx, AdminProofs)
+	indexes := []struct {
+		name    string
+		columns []string
+	}{
+		{"admin_proof_at", []string{expiryField, "id"}},
+		{"admin_proof_q", []string{purposeField, digestField}},
+	}
+	for _, index := range indexes {
+		name := panelstore.Table(ctx, index.name)
+		exists, err := schema.HasIndex(ctx, table, name)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			err = schema.Alter(ctx, table, func(table *schema.Blueprint) {
+				table.Index(index.columns...).Name(name)
+			})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

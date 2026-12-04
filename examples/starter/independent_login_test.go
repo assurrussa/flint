@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
+	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -376,10 +377,14 @@ func testAccessSignIn(t *testing.T, independent, admitted bool) {
 	namespace, table, email := "laravel", "users", seeders.DemoEmail
 	if independent {
 		namespace, table, email = "flint-admin", "flint_admin_accounts", independentEmail
-		setup.Command("flint:admin:create "+independentEmail,
-			laraveltest.Answer("Administrator password", independentSecret),
-			laraveltest.Answer("Repeat the administrator password", independentSecret),
-		).AssertSuccessful()
+		if admitted {
+			setup.Command("flint:admin:create "+independentEmail,
+				laraveltest.Answer("Administrator password", independentSecret),
+				laraveltest.Answer("Repeat the administrator password", independentSecret),
+			).AssertSuccessful()
+		} else {
+			insertLegacyAdministrator(t, setup.Context(), table, email)
+		}
 	}
 	account, err := db.Table(table).WhereEq("email", email).First[struct{ ID int64 }](setup.Context())
 	if err != nil {
@@ -404,4 +409,16 @@ func testAccessSignIn(t *testing.T, independent, admitted bool) {
 		want = http.StatusOK
 	}
 	browser.get("/admin").wantStatus(t, want)
+}
+
+// An independent account on an upgraded database retains its prior membership.
+func insertLegacyAdministrator(t *testing.T, ctx context.Context, table, email string) {
+	t.Helper()
+	digest, err := hash.Make(ctx, independentSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table(table).Insert(ctx, db.Values{"email": email, "password_hash": digest}); err != nil {
+		t.Fatal(err)
+	}
 }

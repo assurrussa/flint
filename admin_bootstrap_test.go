@@ -1,0 +1,52 @@
+package flint_test
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint"
+)
+
+func TestFirstAdminSetupBrowser(t *testing.T) {
+	const setupPath = "/admin/auth/register"
+	token := strings.Repeat("a4", 32)
+	panel := flint.NewWithModules(flint.Config{IndependentAuth: true, FirstAdminSetupToken: token})
+	setup := laraveltest.New(t, appearanceAppOptions(t, panel, "setup_browser_"), laraveltest.Env(map[string]string{
+		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
+	}))
+	setup.Command("migrate --force").AssertSuccessful()
+	client := setup.Client.WithoutRedirects()
+	login := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+	if !strings.Contains(login.Body, setupPath) || strings.Contains(login.Body, token) {
+		t.Fatal("login did not advertise setup or exposed the setup token")
+	}
+
+	page := sendAdminCookieRequest(t, client, http.MethodGet, setupPath, nil).AssertOK()
+	cookie := flintWireCookie(t, page)
+	form := url.Values{
+		"_token":       {page.Request.Session().Token()},
+		"email":        {recoveryEmail},
+		"password":     {recoveryPassword},
+		"confirmation": {recoveryPassword},
+		"token":        {strings.Repeat("b3", 32)},
+	}
+	bad := sendAdminCookieRequest(t, client, http.MethodPost, setupPath, form, cookie).AssertStatus(http.StatusUnprocessableEntity)
+	if strings.Contains(bad.Body, form.Get("token")) {
+		t.Fatal("setup form reflected an invalid token")
+	}
+	form.Set("token", token)
+	sendAdminCookieRequest(t, client, http.MethodPost, setupPath, form, cookie).AssertRedirect(recoveryLogin)
+	login = sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+	if strings.Contains(login.Body, setupPath) {
+		t.Fatal("login still advertised a closed registration")
+	}
+	cookie = flintWireCookie(t, login)
+	form.Set("_token", login.Request.Session().Token())
+	sendAdminCookieRequest(t, client, http.MethodPost, setupPath, form, cookie).AssertStatus(http.StatusNotFound)
+	signed := loginForCookie(t, client)
+	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, signed).AssertOK()
+}
