@@ -14,3 +14,4 @@ output/playwright
 node_modules
 tmp/
 examples/starter/.env
+/.env

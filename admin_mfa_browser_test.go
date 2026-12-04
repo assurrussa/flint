@@ -1,0 +1,110 @@
+package flint_test
+
+import (
+	"crypto/hmac"
+	"crypto/sha1" // #nosec G505 -- The test generates a standard RFC 6238 authenticator code.
+	"encoding/base32"
+	"encoding/binary"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"testing"
+	"time"
+
+	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint"
+)
+
+var (
+	testTOTPSecret   = regexp.MustCompile(`<code>([A-Z2-7]{32})</code>`)
+	testRecoveryCode = regexp.MustCompile(`<code>([0-9a-f]{32})</code>`)
+)
+
+func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
+	const factorPath = "/admin/auth/factor"
+	p := flint.NewWithModules(flint.Config{
+		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+	})
+	setup := laraveltest.New(t, appearanceAppOptions(t, p, "required_mfa_"), laraveltest.Env(map[string]string{
+		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
+	}))
+	setup.Command("migrate --force").AssertSuccessful()
+	setup.Command("flint:admin:create "+recoveryEmail,
+		laraveltest.Answer("Administrator password", recoveryPassword),
+		laraveltest.Answer("Repeat the administrator password", recoveryPassword),
+	).AssertSuccessful()
+	client := setup.Client.WithoutRedirects()
+	page := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+	guest := flintWireCookie(t, page)
+	form := adminCredentials(page.Request.Session().Token())
+	login := sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, form, guest)
+	login.AssertRedirect(factorPath)
+	pending := flintWireCookie(t, login)
+	if guest.Value == pending.Value {
+		t.Fatal("password did not rotate guest session")
+	}
+	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
+	api := httptest.NewRequestWithContext(t.Context(), http.MethodGet, recoveryOrigin+"/admin", nil)
+	api.Header.Set("Accept", "application/json")
+	api.AddCookie(pending)
+	client.Do(api).AssertStatus(http.StatusUnauthorized)
+
+	page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK()
+	selectFactor := url.Values{"action": {"setup"}, "kind": {"totp"}, "_token": {page.Request.Session().Token()}}
+	sendAdminCookieRequest(t, client, http.MethodPost, factorPath, selectFactor, pending).AssertRedirect(factorPath)
+	page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK()
+	secret := testTOTPSecret.FindStringSubmatch(page.Body)
+	if len(secret) != 2 {
+		t.Fatal("TOTP enrollment did not render the test factor seed")
+	}
+	confirm := url.Values{"action": {"confirm"}, "code": {browserTOTP(t, secret[1])}, "_token": {page.Request.Session().Token()}}
+	completed := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, confirm, pending).AssertOK()
+	authenticated := flintWireCookie(t, completed)
+	if pending.Value == authenticated.Value || authenticated.Value == guest.Value {
+		t.Fatal("successful factor did not rotate pending session")
+	}
+	code := testRecoveryCode.FindStringSubmatch(completed.Body)
+	if len(code) != 2 {
+		t.Fatal("successful TOTP enrollment did not show recovery codes")
+	}
+	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
+	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, authenticated).AssertOK()
+
+	for attempt := range 2 {
+		page = sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+		guest = flintWireCookie(t, page)
+		form = adminCredentials(page.Request.Session().Token())
+		login = sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, form, guest)
+		login.AssertRedirect(factorPath)
+		pending = flintWireCookie(t, login)
+		page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK()
+		recoverLogin := url.Values{"action": {"confirm"}, "code": {code[1]}, "_token": {page.Request.Session().Token()}}
+		response := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, recoverLogin, pending)
+		if attempt == 0 {
+			response.AssertRedirect("/admin")
+			sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, flintWireCookie(t, response)).AssertOK()
+		} else {
+			response.AssertStatus(http.StatusUnprocessableEntity)
+			sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
+		}
+	}
+}
+
+func browserTOTP(t *testing.T, base32Secret string) string {
+	t.Helper()
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(base32Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var message [8]byte
+	binary.BigEndian.PutUint64(message[:], uint64(time.Now().Unix()/30))
+	mac := hmac.New(sha1.New, key) // RFC 6238 HOTP used only for test credentials.
+	_, _ = mac.Write(message[:])
+	sum := mac.Sum(nil)
+	start := int(sum[19] & 15)
+	code := (binary.BigEndian.Uint32(sum[start:start+4]) & 0x7fffffff) % 1000000
+	return fmt.Sprintf("%06d", code)
+}

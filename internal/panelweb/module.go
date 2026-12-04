@@ -14,6 +14,7 @@ const (
 	PanelPath        = "/admin"
 	AdminLoginPath   = "/login"
 	AdminLogoutPath  = "/logout"
+	AdminAccountPath = "/auth/account"
 	ResourceIDPrefix = "flint.resource."
 	AppearanceID     = "flint.appearance"
 	AppearancePath   = "/settings/appearance"

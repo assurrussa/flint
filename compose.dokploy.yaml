@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-flint}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-flint}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  admin:
+    build:
+      context: .
+      dockerfile: examples/starter/Dockerfile
+      args:
+        FLINT_SOURCE_REVISION: ${FLINT_SOURCE_REVISION:-}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:?set APP_URL to the public HTTPS origin}
+      APP_KEY: ${APP_KEY:?set APP_KEY}
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8080"
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-flint}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-flint}
+      DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-10}
+      LOG_LEVEL: info
+      LOG_CHANNEL: stderr
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      FLINT_CLIENT: react
+      FLINT_INDEPENDENT_AUTH: "true"
+      FLINT_ACCESS: "true"
+      FIRST_ADMIN_SETUP_TOKEN: ${FIRST_ADMIN_SETUP_TOKEN:-}
+      FLINT_MFA_MODE: ${FLINT_MFA_MODE:-required}
+      FLINT_MFA_EMAIL: ${FLINT_MFA_EMAIL:-false}
+      FLINT_RECOVERY_EMAIL: ${FLINT_RECOVERY_EMAIL:-}
+      FLINT_RECOVERY_TOKEN: ${FLINT_RECOVERY_TOKEN:-}
+      FLINT_AUTH_MAILER: ${FLINT_AUTH_MAILER:-}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:-}
+      NOTIFYHUB_URL: ${NOTIFYHUB_URL:-}
+      NOTIFYHUB_PROJECT_KEY: ${NOTIFYHUB_PROJECT_KEY:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      FLINT_SSO_ISSUER: ${FLINT_SSO_ISSUER:-}
+      FLINT_SSO_CLIENT_ID: ${FLINT_SSO_CLIENT_ID:-}
+      FLINT_SSO_CLIENT_SECRET: ${FLINT_SSO_CLIENT_SECRET:-}
+      FLINT_SSO_PROJECT_ID: ${FLINT_SSO_PROJECT_ID:-}
+      FLINT_SSO_STORAGE_KEY: ${FLINT_SSO_STORAGE_KEY:-}
+      FLINT_SSO_REVERSE_PROXY: ${FLINT_SSO_REVERSE_PROXY:-true}
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      retries: 10
+    networks:
+      - default
+      - dokploy-network
+    labels:
+      traefik.docker.network: dokploy-network
+
+volumes:
+  postgres_data:
+
+networks:
+  dokploy-network:
+    external: true

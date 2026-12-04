@@ -11,10 +11,10 @@ import (
 
 // Migrations installs Flint's administrator catalog and server-side session store.
 func Migrations() []db.Migration {
-	return []db.Migration{
+	return append([]db.Migration{
 		{Name: "2026_12_04_000000_create_flint_admin_accounts_table", Run: migrateAccounts},
 		{Name: "2026_12_04_000001_create_flint_admin_sessions_table", Run: migrateSessions},
-	}
+	}, securityMigrations()...)
 }
 
 func migrateAccounts(ctx context.Context) error {

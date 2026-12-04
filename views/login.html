@@ -29,6 +29,10 @@
       <label>Password <input required name="password" type="password" autocomplete="current-password"></label>
       <button type="submit">Sign in</button>
     </form>
+    {{if .ssoEnabled}}<p><a href="/admin/auth/sso">Sign in with AuthHub</a></p>{{end}}
+    {{if .mailEnabled}}<p><a href="/admin/auth/forgot">Forgot your password?</a></p>{{end}}
+    {{if .recoveryAvailable}}<p><a href="/admin/auth/recover">Recover administrator access</a></p>{{end}}
+    {{if .setupAvailable}}<p><a href="/admin/auth/register">Set up the first administrator</a></p>{{end}}
   </main>
 </body>
 </html>
