@@ -19,7 +19,7 @@ const (
 )
 
 func (s *store[T]) Authorize(ctx context.Context, operation resource.Operation) error {
-	return s.options.Authorize(ctx, operation, nil)
+	return s.authorize(ctx, operation, nil)
 }
 
 func (s *store[T]) scoped(ctx context.Context) *model.Builder[T] {
@@ -79,7 +79,10 @@ func (s *store[T]) filter(ctx context.Context, filters map[string]string) (*mode
 	if err != nil {
 		return nil, err
 	}
-	builder := s.scoped(ctx)
+	builder, err := s.visible(ctx, s.scoped(ctx))
+	if err != nil {
+		return nil, err
+	}
 	for _, predicate := range predicates {
 		builder = builder.WhereGroup(predicate)
 	}
@@ -120,7 +123,7 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 			return resource.Record{}, err
 		}
 
-		if err := s.options.Authorize(ctx, operation, &row); err != nil {
+		if err := s.authorize(ctx, operation, &row); err != nil {
 			return resource.Record{}, err
 		}
 
@@ -131,11 +134,22 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 }
 
 func (s *store[T]) find(ctx context.Context, id string, lock bool) (T, error) {
+	return s.findRow(ctx, id, lock, true)
+}
+
+func (s *store[T]) findRow(ctx context.Context, id string, lock, requireVisible bool) (T, error) {
 	var empty T
 	if s.key.typ.Kind() == reflect.String && !textID.MatchString(id) {
 		return empty, resource.ErrNotFound
 	}
 	builder := s.scoped(ctx)
+	if requireVisible {
+		var err error
+		builder, err = s.visible(ctx, builder)
+		if err != nil {
+			return empty, err
+		}
+	}
 	if lock {
 		builder = builder.LockForUpdate()
 	}
@@ -143,7 +157,9 @@ func (s *store[T]) find(ctx context.Context, id string, lock bool) (T, error) {
 	if db.IsNotFound(err) {
 		return empty, resource.ErrNotFound
 	}
-
+	if err == nil && requireVisible {
+		err = s.checkVisibility(ctx, &row)
+	}
 	return row, err
 }
 
@@ -218,7 +234,7 @@ func (s *store[T]) permission(ctx context.Context, operation resource.Operation,
 	if operation == resource.Delete && !s.deleteEnabled() {
 		return false, nil
 	}
-	err := s.options.Authorize(ctx, operation, row)
+	err := s.authorize(ctx, operation, row)
 	if errors.Is(err, resource.ErrForbidden) {
 		return false, nil
 	}

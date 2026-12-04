@@ -1,3 +1,4 @@
+export { AccessPage } from './AccessPage.tsx'
 export { AppearancePage } from './AppearancePage.tsx'
 export { DashboardPage } from './DashboardPage.tsx'
 export { FormPage } from './FormPage.tsx'

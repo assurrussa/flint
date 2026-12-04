@@ -1,0 +1,126 @@
+package rbac
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/assurrussa/flint/internal/panel"
+)
+
+type grant struct {
+	roleID string
+	scope  ScopeRef
+}
+
+// Index owns an immutable view of one validated generation.
+type Index struct {
+	generation uint64
+	members    map[panel.Principal][]grant
+	roles      map[string]map[string]struct{}
+}
+
+// NewIndex validates and indexes a complete snapshot before publication.
+func NewIndex(snapshot Snapshot) (*Index, error) {
+	index := &Index{
+		generation: snapshot.Generation,
+		members:    make(map[panel.Principal][]grant, len(snapshot.Members)),
+		roles:      make(map[string]map[string]struct{}, len(snapshot.Roles)),
+	}
+	for _, member := range snapshot.Members {
+		if index.Member(member) || !member.Valid() {
+			return nil, fmt.Errorf("%w: member", ErrInvalid)
+		}
+		index.members[member] = nil
+	}
+	for _, role := range snapshot.Roles {
+		if err := index.addRole(role); err != nil {
+			return nil, err
+		}
+	}
+	if err := index.addAssignments(snapshot.Assignments); err != nil {
+		return nil, err
+	}
+	return index, nil
+}
+
+func (index *Index) addRole(role Role) error {
+	if _, exists := index.roles[role.ID]; exists {
+		return fmt.Errorf("%w: duplicate role", ErrInvalid)
+	}
+	keys, err := roleKeys(role)
+	if err != nil {
+		return err
+	}
+	index.roles[role.ID] = keys
+	return nil
+}
+
+func (index *Index) addAssignments(assignments []Assignment) error {
+	seen := make(map[Assignment]struct{}, len(assignments))
+	for _, assignment := range assignments {
+		_, roleExists := index.roles[assignment.RoleID]
+		_, duplicate := seen[assignment]
+		if !validAssignment(assignment) || !roleExists || duplicate || !index.Member(assignment.Principal) {
+			return fmt.Errorf("%w: role assignment", ErrInvalid)
+		}
+		seen[assignment] = struct{}{}
+		index.members[assignment.Principal] = append(index.members[assignment.Principal], grant{
+			roleID: assignment.RoleID, scope: assignment.Scope,
+		})
+	}
+	return nil
+}
+
+// Generation returns the committed version of the indexed catalog.
+func (index *Index) Generation() uint64 { return index.generation }
+
+// Member reports whether the principal has active panel membership.
+func (index *Index) Member(principal panel.Principal) bool {
+	_, active := index.members[principal]
+	return active
+}
+
+// Allows reports whether any assignment covers the operation's target. Pass
+// each trusted ancestor alongside the target. An empty list requires a global grant.
+func (index *Index) Allows(principal panel.Principal, key string, scopes ...ScopeRef) bool {
+	for _, grant := range index.members[principal] {
+		if _, allowed := index.roles[grant.roleID][key]; allowed && (grant.scope.Global() || slices.Contains(scopes, grant.scope)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Grants returns the distinct assigned scopes for a permission. A single
+// zero-value scope represents a global grant.
+func (index *Index) Grants(principal panel.Principal, key string) []ScopeRef {
+	var scopes []ScopeRef
+	var seen map[ScopeRef]struct{}
+	for _, grant := range index.members[principal] {
+		if _, allowed := index.roles[grant.roleID][key]; !allowed {
+			continue
+		}
+		if grant.scope.Global() {
+			return []ScopeRef{{}}
+		}
+		if _, duplicate := seen[grant.scope]; duplicate {
+			continue
+		}
+		if seen == nil {
+			seen = make(map[ScopeRef]struct{})
+		}
+		seen[grant.scope] = struct{}{}
+		scopes = append(scopes, grant.scope)
+	}
+	return scopes
+}
+
+// HasManager reports whether any active member has global catalog management rights.
+func (index *Index) HasManager() bool {
+	for principal := range index.members {
+		if index.Allows(principal, AccessManage) {
+			return true
+		}
+	}
+	return false
+}

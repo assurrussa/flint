@@ -12,6 +12,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -183,16 +184,17 @@ func (h resourceHandler) recordURL(id string) string {
 }
 
 func (h resourceHandler) create(r *web.Request) *web.Response {
-	mutation, err := panelweb.ReadJSON[resource.Mutation](r)
-	if err != nil {
-		return err
+	mutation, invalid := panelweb.ReadJSON[resource.Mutation](r)
+	if invalid != nil {
+		return invalid
 	}
 
-	if _, err := h.resource.Create(r, mutation); err != nil {
+	record, err := h.resource.Create(r, mutation)
+	if err != nil {
 		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(r, h.base, "Record created.")
+	return mutationSuccess(r, h.writeLocation(record), "Record created.")
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
@@ -207,9 +209,16 @@ func (h resourceHandler) update(r *web.Request) *web.Response {
 	}
 
 	if outcome.Changed {
-		return mutationSuccess(r, h.base, "Record updated.")
+		return mutationSuccess(r, h.writeLocation(outcome.Record), "Record updated.")
 	}
 	return mutationSuccess(r, h.base, "")
+}
+
+func (h resourceHandler) writeLocation(record resource.Record) string {
+	if record.Values == nil {
+		return panelweb.PanelPath
+	}
+	return h.base
 }
 
 func (h resourceHandler) delete(r *web.Request) *web.Response {
@@ -269,6 +278,8 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 			message = "The record changed. Review it before deleting."
 		}
 		return h.mutationFailure(r, http.StatusConflict, response, panelweb.Notice(r, "warning", message))
+	case errors.Is(err, rbac.ErrUnavailable):
+		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, resource.ErrForbidden):
 		return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
 	case errors.Is(err, resource.ErrNotFound):

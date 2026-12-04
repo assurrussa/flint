@@ -1,6 +1,7 @@
 package flint
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -10,6 +11,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -17,6 +19,7 @@ import (
 )
 
 type panelHandler struct {
+	panel      *Panel
 	config     Config
 	version    string
 	registry   *registry
@@ -53,7 +56,7 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 			return h.signIn(request)
 		}
 
-		r = request.WithContext(WithPrincipal(request.Context(), principal))
+		r = withAccessPanel(request.WithContext(WithPrincipal(request.Context(), principal)), h.panel)
 		return h.authorized(r, next, &authorized)
 	}).Respond(r)
 	if res.Status >= http.StatusInternalServerError {
@@ -87,24 +90,27 @@ func (h *panelHandler) panelAdmission(r *web.Request) error {
 
 func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) *web.Response {
 	err := h.panelAdmission(r)
+	route := h.registry.routesByName[r.Route().Name]
+	if err == nil && h.config.Access != nil {
+		r, err = h.bindWebAccess(r, route)
+	}
 	panelAuthorized := err == nil
 	if panelAuthorized {
-		route := h.registry.routesByName[r.Route().Name]
-		if route.Authorize != nil {
-			err = route.Authorize(r)
-		}
+		err = routeAccess(r, route)
 	}
 	switch {
 	case err == nil:
 		*authorized = true
-		if isPanelMutation(r) {
+		if isPanelMutation(r) || (h.isAccessRoute(route) && r.Method == http.MethodPost) {
 			return next(r)
 		}
 
 		return h.render(r, next, true)
+	case errors.Is(err, ErrAccessUnavailable):
+		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, auth.ErrUnauthenticated):
 		return h.signIn(r)
-	case errors.Is(err, resource.ErrForbidden):
+	case errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrAccessDenied):
 		denied := func(r *web.Request) *web.Response {
 			return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
 		}
@@ -116,6 +122,51 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *boo
 	default:
 		return web.Fail(err)
 	}
+}
+
+func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*web.Request, error) {
+	ctx := r.Context()
+	principal, err := verifiedPrincipal(ctx)
+	if err != nil {
+		return r, err
+	}
+	if !h.isAccessRoute(route) {
+		bound, err := h.panel.bindAccess(ctx, principal)
+		return r.WithContext(bound), err
+	}
+
+	// Management checks membership and access.manage on the authoritative source.
+	ctx = context.WithValue(ctx, verifiedWebAccess{}, accessIdentity{h.panel, principal})
+	if r.Method == http.MethodPost && route.Permission == "" {
+		return r.WithContext(ctx), nil
+	}
+	snapshot, index, err := h.panel.readAccess(ctx)
+	if err != nil {
+		return r, err
+	}
+	ctx = context.WithValue(ctx, authorizedAccessRead{}, snapshot)
+	decision := accessDecision{panel: h.panel, index: index, principal: principal, delegated: h.config.Access.Delegated}
+	return r.WithContext(accesscheck.Bind(ctx, decision)), nil
+}
+
+func (h *panelHandler) isAccessRoute(route registeredRoute) bool {
+	return h.registry.modules[accessModuleID] && route.Destination == accessModuleID && route.Path == accessPath
+}
+
+func routeAccess(r *web.Request, route registeredRoute) error {
+	if route.Permission != "" {
+		decision := accesscheck.From(r.Context())
+		if decision == nil {
+			return ErrAccessUnavailable
+		}
+		if err := decision.Check(r.Context(), route.Permission); err != nil {
+			return err
+		}
+	}
+	if route.Authorize != nil {
+		return route.Authorize(r)
+	}
+	return nil
 }
 
 func (h *panelHandler) signIn(r *web.Request) *web.Response {
@@ -175,6 +226,9 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 		// Report errors from building shared props through Laravel, just like
 		// errors returned by the panel's route handler.
 		return web.Handler(func(*web.Request) *web.Response { return web.Fail(err) }).Respond(r)
+	}
+	if authorized && r.Route().Name == rootRouteName {
+		panelweb.DeliverFormFeedback(r, state.Props)
 	}
 	for key, value := range state.Props {
 		inertia.Share(r, key, value)
@@ -291,7 +345,7 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 
 func destinationAllowed(destination Navigation, r *web.Request, route registeredRoute) bool {
 	return (destination.Authorize == nil || destination.Authorize(r) == nil) &&
-		(route.Authorize == nil || route.Authorize(r) == nil)
+		routeAccess(r, route) == nil
 }
 
 func publicDestination(destination Navigation) NavigationItem {

@@ -1,0 +1,110 @@
+package laravelmodel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/resource"
+)
+
+func (s *store[T]) permissionKey(operation resource.Operation) string {
+	return accesscheck.ResourcePermission(s.descriptor.Key, string(operation))
+}
+
+func (s *store[T]) authorize(ctx context.Context, operation resource.Operation, row *T) error {
+	if err := s.checkAccess(ctx, operation, row); err != nil {
+		return err
+	}
+	return s.options.Authorize(ctx, operation, row)
+}
+
+func (s *store[T]) checkAccess(ctx context.Context, operation resource.Operation, row *T) error {
+	decision := accesscheck.From(ctx)
+	if decision == nil {
+		return nil
+	}
+	key := s.permissionKey(operation)
+	if row == nil {
+		return s.checkOperationGrant(ctx, decision, operation)
+	}
+	if s.options.AccessScopes == nil {
+		return decision.Check(ctx, key)
+	}
+	scopes, err := s.options.AccessScopes(ctx, *row)
+	if err != nil {
+		return err
+	}
+	if len(scopes) == 0 {
+		return resource.ErrForbidden
+	}
+	for _, scope := range scopes {
+		if scope.Global() || !scope.Valid() {
+			return fmt.Errorf("resource %s: invalid resolved scope", s.descriptor.Key)
+		}
+	}
+	return decision.Check(ctx, key, scopes...)
+}
+
+func (s *store[T]) checkOperationGrant(ctx context.Context, decision accesscheck.Decision, op resource.Operation) error {
+	grants, err := decision.Grants(ctx, s.permissionKey(op))
+	if err != nil {
+		return err
+	}
+	if s.options.AccessScopes != nil && len(grants) != 0 {
+		return nil
+	}
+	if slices.ContainsFunc(grants, rbac.ScopeRef.Global) {
+		return nil
+	}
+	return resource.ErrForbidden
+}
+
+func (s *store[T]) visible(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
+	decision := accesscheck.From(ctx)
+	if decision == nil {
+		return query, nil
+	}
+	grants, err := decision.Grants(ctx, s.permissionKey(resource.List))
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(grants, rbac.ScopeRef.Global) {
+		return query, nil
+	}
+	if len(grants) == 0 || s.options.AccessScopeQuery == nil {
+		return query.WhereRaw("1 = 0"), nil
+	}
+	predicate, err := s.options.AccessScopeQuery(ctx, grants)
+	if err != nil {
+		return nil, err
+	}
+	if predicate == nil {
+		return query.WhereRaw("1 = 0"), nil
+	}
+	return query.WhereExists(predicate), nil
+}
+
+func (s *store[T]) findWritten(ctx context.Context, id string, operation resource.Operation) (T, error) {
+	if accesscheck.From(ctx) == nil {
+		return s.find(ctx, id, false)
+	}
+	row, err := s.findRow(ctx, id, false, false)
+	if err != nil {
+		return row, err
+	}
+	return row, s.checkAccess(ctx, operation, &row)
+}
+
+func (s *store[T]) checkVisibility(ctx context.Context, row *T) error {
+	err := s.checkAccess(ctx, resource.List, row)
+	if errors.Is(err, resource.ErrForbidden) {
+		return resource.ErrNotFound
+	}
+	return err
+}

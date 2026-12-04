@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -27,6 +28,12 @@ type Options[T any] struct {
 	// Authorize grants an operation by returning nil. List and Create receive
 	// no record. Return resource.ErrForbidden for an ordinary denial.
 	Authorize func(context.Context, resource.Operation, *T) error
+	// AccessScopes resolves a stored row or a write candidate with validated fields
+	// to its exact scope followed by verified ancestors. Omit for panel-wide records.
+	AccessScopes func(ctx context.Context, row T) ([]rbac.ScopeRef, error)
+	// AccessScopeQuery builds a correlated EXISTS subquery for the typed scopes
+	// granted to the current reader. It must match AccessScopes for the queried model.
+	AccessScopeQuery func(ctx context.Context, grants []rbac.ScopeRef) (*db.Query, error)
 	// Create replaces model.Create. It must populate the stored ID.
 	Create func(context.Context, *T) error
 	// Update replaces model.Update. It receives validated changed columns,
@@ -76,6 +83,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	}
 	if options.Scope == nil || options.Authorize == nil {
 		return nil, fmt.Errorf("resource %q requires a scope and authorization policy", def.Key)
+	}
+	if (options.AccessScopes == nil) != (options.AccessScopeQuery == nil) {
+		return nil, fmt.Errorf("resource %q requires both RBAC scope adapters", def.Key)
 	}
 	compiled, err := compileModel(def, options)
 	if err != nil {

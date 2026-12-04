@@ -64,8 +64,10 @@ type Route struct {
 	Path        string
 	Page        string
 	Destination string
-	Authorize   func(*web.Request) error
-	Handler     web.Handler
+	// Permission requires a global RBAC grant for this route.
+	Permission string
+	Authorize  func(*web.Request) error
+	Handler    web.Handler
 }
 
 // Navigation declares an authorized destination or a breadcrumb. Hidden

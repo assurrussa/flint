@@ -152,7 +152,7 @@ Light and dark themes can each set an accent, link color, and solid or gradient 
 
 ## Call panel operations from Go
 
-Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.AuthorizePrincipal` to check admission for both the browser and Go callers. Choose either `AuthorizePrincipal` or the legacy `Authorize` callback. Panels using the legacy callback serve browser requests. Direct Go calls require `AuthorizePrincipal`. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
+Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.AuthorizePrincipal` to check admission for both the browser and Go callers. Choose either `AuthorizePrincipal` or the legacy `Authorize` callback. Panels using the legacy callback serve browser requests. Use `AuthorizePrincipal` for direct operations with a shared host policy. Opt-in RBAC can also supply admission. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
 
 For shared appearance edits, install `flint.ProjectAppearanceWithPolicy(policies.ChangeAppearance)`. With `flint.New`, set `Config.AuthorizeAppearancePrincipal` instead. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
 
@@ -196,6 +196,10 @@ Pass strings for text fields, Booleans for Boolean fields, and signed Go integer
 For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Put validation that must run for every transport in the model's shared `Update` callback.
 
 Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
+
+## Roles and permissions
+
+Enable opt-in panel membership, scoped roles, and shared permission checks with `Config.Access`. Add `flint.Access()` for the React or Vue management page. The [access guide](docs/access.md) covers bootstrap, host integration, background refresh and Redis.
 
 ## Build a panel with custom components
 

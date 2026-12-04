@@ -3,11 +3,13 @@ package laravelmodel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/recordupdate"
 	"github.com/assurrussa/flint/resource"
 )
@@ -23,7 +25,7 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 
 	var row T
 	modelValue := reflect.ValueOf(&row).Elem()
-	s.assign(modelValue, values)
+	s.assign(modelValue, values, resource.Create)
 	if s.descriptor.Versioned {
 		modelValue.FieldByIndex(s.revision.index).SetInt(1)
 	}
@@ -34,6 +36,9 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 	}
 
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
+		if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
+			return resource.Record{}, err
+		}
 		if err := create(ctx, &row); err != nil {
 			return resource.Record{}, err
 		}
@@ -71,7 +76,7 @@ func (s *store[T]) update(
 			return s.find(ctx, id, true)
 		},
 		Authorize: func(ctx context.Context, row *T) error {
-			return s.options.Authorize(ctx, resource.Update, row)
+			return s.authorize(ctx, resource.Update, row)
 		},
 		Revision:         s.version,
 		DiscardUnchanged: s.dropUnchanged,
@@ -88,6 +93,13 @@ func (s *store[T]) update(
 }
 
 func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64) error {
+	if accesscheck.From(ctx) != nil && s.options.AccessScopes != nil {
+		candidate := *row
+		s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update)
+		if err := s.checkAccess(ctx, resource.Update, &candidate); err != nil {
+			return err
+		}
+	}
 	if s.descriptor.Versioned {
 		changes[s.revision.field.Column] = reflect.ValueOf(revision).Convert(s.revision.typ).Interface()
 	}
@@ -140,21 +152,27 @@ func (s *store[T]) after(ctx context.Context, operation resource.Operation, row 
 	if err != nil {
 		return resource.Record{}, err
 	}
-	scoped, err := s.find(ctx, id, false)
+	scoped, err := s.findWritten(ctx, id, operation)
 	if err != nil {
 		return resource.Record{}, err
 	}
 	if err := s.notify(ctx, operation, scoped); err != nil {
 		return resource.Record{}, err
 	}
-	if operation == resource.Update && s.options.AfterWrite != nil {
+	if s.options.AfterWrite != nil && (operation == resource.Update || accesscheck.From(ctx) != nil) {
 		// The hook can change the stored row or move it out of scope.
-		scoped, err = s.find(ctx, id, false)
+		scoped, err = s.findWritten(ctx, id, operation)
 		if err != nil {
 			return resource.Record{}, err
 		}
 	}
 
+	if err := s.checkVisibility(ctx, &scoped); errors.Is(err, resource.ErrNotFound) {
+		// Permission to write does not grant permission to read the resulting record.
+		return resource.Record{ID: id}, nil
+	} else if err != nil {
+		return resource.Record{}, err
+	}
 	return s.project(ctx, scoped)
 }
 
@@ -171,7 +189,7 @@ func (s *store[T]) prepareDelete(ctx context.Context, id, revision string) (T, e
 	if err != nil {
 		return row, err
 	}
-	if err := s.options.Authorize(ctx, resource.Delete, &row); err != nil {
+	if err := s.authorize(ctx, resource.Delete, &row); err != nil {
 		return row, err
 	}
 	if err := s.checkRevision(ctx, row, revision); err != nil {
@@ -200,10 +218,10 @@ func (s *store[T]) version(row T) (int64, bool) {
 	return reflect.ValueOf(row).FieldByIndex(s.revision.index).Int(), true
 }
 
-func (s *store[T]) assign(row reflect.Value, values db.Values) {
+func (s *store[T]) assign(row reflect.Value, values db.Values, operation resource.Operation) {
 	for _, field := range s.fields {
 		value, exists := values[field.field.Column]
-		if !exists || !field.field.Create {
+		if !exists || !field.writable(operation) {
 			continue
 		}
 		parent := row

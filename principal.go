@@ -35,6 +35,10 @@ func (h *panelHandler) resolvePrincipal(r *web.Request) (resolved Principal, adm
 			return Principal{Namespace: panel.LaravelNamespace, Subject: id}, true, nil
 		}
 
+		if h.config.Access != nil {
+			return Principal{}, false, nil
+		}
+
 		// A host can authorize a stateless panel without a Laravel account.
 		return Principal{}, true, nil
 	}

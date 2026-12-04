@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 )
@@ -118,13 +121,27 @@ type starterBrowser struct {
 	base   *url.URL
 }
 
-func openStarterBrowser(t *testing.T, options laravel.Options) starterBrowser {
+func openStarterBrowser(t *testing.T, options laravel.Options, panel ...*flint.Panel) starterBrowser {
 	t.Helper()
 	app, err := laravel.New(options)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = app.Close() })
+	if len(panel) > 0 {
+		if err := panel[0].StartAccess(app.Context(t.Context())); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(panel[0].StopAccess)
+		deadline, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		updates := panel[0].WatchAccess(deadline)
+		for !panel[0].AccessStatus().Available {
+			if _, ok := <-updates; !ok {
+				t.Fatal("no access snapshot at startup")
+			}
+		}
+	}
 	server := httptest.NewServer(app)
 	t.Cleanup(server.Close)
 	base, err := url.Parse(server.URL)
@@ -329,4 +346,65 @@ func tokenMatch(t *testing.T, pattern *regexp.Regexp, body string) string {
 		t.Fatal("response lacks a CSRF token")
 	}
 	return match[1]
+}
+
+func TestAccessMembershipInBothSignInModes(t *testing.T) {
+	cases := []struct {
+		name        string
+		independent bool
+		admitted    bool
+	}{
+		{"host member", false, true},
+		{"host outsider", false, false},
+		{"independent member", true, true},
+		{"independent outsider", true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) { testAccessSignIn(t, tc.independent, tc.admitted) })
+	}
+}
+
+func testAccessSignIn(t *testing.T, independent, admitted bool) {
+	t.Helper()
+	options := bootstrap.Options(config.NewEnv(map[string]string{
+		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_ENV": "testing", "APP_URL": "http://127.0.0.1",
+		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"), "SESSION_DRIVER": "cookie",
+	}))
+	panel := flint.NewWithModules(flint.Config{IndependentAuth: independent, Access: &flint.AccessConfig{}})
+	options.Packages = []laravel.Package{panel}
+	setup := laraveltest.New(t, options)
+	setup.Command("migrate --force").AssertSuccessful()
+	setup.Command("db:seed --force").AssertSuccessful()
+
+	namespace, table, email := "laravel", "users", seeders.DemoEmail
+	if independent {
+		namespace, table, email = "flint-admin", "flint_admin_accounts", independentEmail
+		setup.Command("flint:admin:create "+independentEmail,
+			laraveltest.Answer("Administrator password", independentSecret),
+			laraveltest.Answer("Repeat the administrator password", independentSecret),
+		).AssertSuccessful()
+	}
+	account, err := db.Table(table).WhereEq("email", email).First[struct{ ID int64 }](setup.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !admitted {
+		// A role for the exact ID in another namespace never grants access.
+		namespace = "other"
+	}
+	setup.Command("flint:access:bootstrap " + namespace + " " + strconv.FormatInt(account.ID, 10)).AssertSuccessful()
+
+	browser := openStarterBrowser(t, options, panel)
+	if independent {
+		browser.loginAdmin("")
+	} else {
+		token := formToken(t, browser.get("/login").body)
+		browser.postForm("/login", url.Values{"email": {email}, "password": {seeders.DemoPassword}, "_token": {token}}).
+			wantRedirect(t, "/")
+	}
+	want := http.StatusForbidden
+	if admitted {
+		want = http.StatusOK
+	}
+	browser.get("/admin").wantStatus(t, want)
 }
