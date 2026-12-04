@@ -4,8 +4,11 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -34,6 +37,13 @@ import (
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
+	legacyPolicies := env.Bool("FLINT_TEST_LEGACY_POLICIES", false)
+	var pilot *categoryLivePilot
+	if env.Bool("FLINT_REALTIME", false) {
+		pilot = new(categoryLivePilot)
+		panel.Access = categoryLiveAccess()
+		env = categoryLiveEnv(env)
+	}
 	if name := env.String("FLINT_CLIENT", ""); name != "" {
 		panel.Client = flint.Client(name)
 	}
@@ -49,16 +59,15 @@ func Options(env *config.Env) laravel.Options {
 		}
 	} else {
 		panel.LoginURL = "/login"
-		legacyPolicies := env.Bool("FLINT_TEST_LEGACY_POLICIES", false)
 		if legacyPolicies {
 			panel.Authorize = policies.Panel
-		} else {
+		} else if pilot == nil {
 			panel.AuthorizePrincipal = policies.PanelPrincipal
 		}
 		if env.Bool("FLINT_DIAGNOSTICS", false) {
 			panel.DiagnoseError = diagnoseStarterError
 		}
-		modules = hostModules(env, legacyPolicies)
+		modules = hostModules(env, legacyPolicies, pilot)
 	}
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
@@ -75,9 +84,10 @@ func Options(env *config.Env) laravel.Options {
 		modules = append(modules, flint.Sidebar())
 	}
 
-	return laravel.Options{
+	appPanel := flint.NewWithModules(panel, modules...)
+	options := laravel.Options{
 		Env:        env,
-		Packages:   []laravel.Package{flint.NewWithModules(panel, modules...)},
+		Packages:   []laravel.Package{appPanel},
 		Routes:     laravel.Routes{Web: webRoutes},
 		Middleware: middleware,
 		Views:      resources.Views(),
@@ -91,11 +101,53 @@ func Options(env *config.Env) laravel.Options {
 			return nil
 		},
 	}
+	if pilot != nil {
+		wireCategoryPilot(&options, pilot, appPanel, panel.IndependentAuth || legacyPolicies)
+	}
+	return options
 }
 
-func hostModules(env *config.Env, legacyPolicies bool) []flint.Module {
+func categoryLiveEnv(env *config.Env) *config.Env {
+	return env.With(map[string]string{
+		"BROADCAST_CONNECTION": "reverb",
+		"REVERB_APP_ID":        env.String("REVERB_APP_ID", "starter"),
+		"REVERB_APP_KEY":       env.String("REVERB_APP_KEY", "starter-live"),
+	})
+}
+
+func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel *flint.Panel, unsupportedAuth bool) {
+	pilot.panel = panel
+	register := options.Register
+	options.Register = func(registrar *laravel.Registrar) error {
+		if unsupportedAuth {
+			return errors.New("FLINT_REALTIME requires the starter's host login and principal policy")
+		}
+		if err := register(registrar); err != nil {
+			return err
+		}
+		return pilot.boot(registrar.Config())
+	}
+	options.Services = func(_ *config.Env, app *laravel.App) any {
+		pilot.app = app
+		return pilot
+	}
+	options.Routes.Channels = pilot.channels
+	options.Routes.Bare = func(route *routing.Router, _ *config.Config) { pilot.bareRoutes(route) }
+	options.Routes.Web = func(route *routing.Router, cfg *config.Config) {
+		webRoutes(route, cfg)
+		pilot.webRoutes(route)
+	}
+	if trusted := options.Env.String("TRUSTED_PROXIES", ""); trusted != "" {
+		options.Middleware = func(m *laravel.Middleware, cfg *config.Config) {
+			middleware(m, cfg)
+			m.Proxies = strings.FieldsFunc(trusted, func(c rune) bool { return c == ',' || c == ' ' })
+		}
+	}
+}
+
+func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot) []flint.Module {
 	registrations := []flint.Registration{categoryResource(
-		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false),
+		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())
@@ -185,7 +237,7 @@ func home(r *web.Request) *web.Response {
 	return inertia.Render("Host/Home", inertia.Props{"signedIn": auth.User[models.User](r) != nil})
 }
 
-func categoryResource(customField, failAudit bool) flint.Registration {
+func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) flint.Registration {
 	description := flint.Field{
 		Key: "description", Label: "Description", Kind: "textarea", Read: true, Create: true, Update: true,
 		Labels: map[string]string{"ru": "Описание"},
@@ -214,7 +266,7 @@ func categoryResource(customField, failAudit bool) flint.Registration {
 	}, flint.ModelOptions[models.Category]{
 		Scope:      policies.CategoryScope,
 		Authorize:  policies.Category,
-		AfterWrite: categoryAudit(failAudit),
+		AfterWrite: categoryAudit(failAudit, pilot),
 		Filters: []crud.Option[models.Category]{crud.WithFilters(crud.Toggle(
 			"active", "Only active", func(query *model.Builder[models.Category], active bool) *model.Builder[models.Category] {
 				return query.WhereEq("enabled", active)
@@ -250,7 +302,7 @@ func archiveResource() flint.Registration {
 	})
 }
 
-func categoryAudit(failAudit bool) func(context.Context, resource.Operation, models.Category) error {
+func categoryAudit(failAudit bool, pilot *categoryLivePilot) func(context.Context, resource.Operation, models.Category) error {
 	return func(ctx context.Context, operation resource.Operation, category models.Category) error {
 		change := models.CategoryChange{CategoryID: category.ID, Operation: string(operation)}
 		if err := model.Create(ctx, &change); err != nil {
@@ -258,6 +310,17 @@ func categoryAudit(failAudit bool) func(context.Context, resource.Operation, mod
 		}
 		if failAudit && category.Name == "Rollback example" {
 			return errExampleAudit
+		}
+		if pilot != nil && operation == resource.Update {
+			return db.AfterCommit(ctx, func(ctx context.Context) error {
+				// A closed edit request does not cancel notification of a committed write.
+				publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+				defer cancel()
+				if err := pilot.publish(publishCtx, category.ID); err != nil {
+					slog.WarnContext(ctx, "could not notify live category viewers", "category_id", category.ID, "error", err)
+				}
+				return nil
+			})
 		}
 
 		return nil

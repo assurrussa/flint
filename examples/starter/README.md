@@ -38,6 +38,14 @@ go run . serve
 
 Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and read-only project appearance. The category resources use the host's team policies and are available in the default host login mode.
 
+## Watch a category live
+
+Enable the pilot with `FLINT_REALTIME=true` and set `REVERB_APP_SECRET` to a separate random server secret. The pilot uses the starter's regular host login and database sessions. Build the host assets and run `go run . migrate` with the pilot enabled before starting the application. The embedded gateway uses `gowebsocket v0.4.0` and the application's origin from `APP_URL`.
+
+Open `/categories/1/live` for the seeded **Office** category. Open the same page in another tab and edit the category at `/admin/categories`. After a committed edit, the private channel signals the live views to read the record again. The state API checks the current session, panel access, and team on every read. Background reads leave the session's idle deadline in place. The gateway renews subscriptions against these same sources within the pilot's five-second access window. If channel authorization returns HTTP 419, use **Reload page** to get a fresh CSRF token.
+
+For HTTPS, set `APP_URL` to the browser-facing HTTPS origin. If a reverse proxy terminates TLS, list its IP or CIDR in `TRUSTED_PROXIES`, send `X-Forwarded-Proto: https` and forward the WebSocket upgrade on `/app/`. Echo uses WSS on the same origin. The local acceptance test runs the starter with a temporary SQLite database and an Nginx TLS proxy. With Chromium, `nginx`, `openssl` and `sqlite3` available, run `sh web/test-realtime-pilot.sh` from the starter directory.
+
 ## Run the checks
 
 Run `go test ./examples/starter` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.

@@ -2,12 +2,13 @@
 package main
 
 import (
-	laravel "go.laravel.com"
+	"os"
+
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
 func main() {
-	laravel.Run(bootstrap.Options(config.ReadEnv(".")))
+	os.Exit(bootstrap.Run(config.ReadEnv(".")))
 }
