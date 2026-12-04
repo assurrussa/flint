@@ -3,6 +3,7 @@ package flint
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.laravel.com/middleware"
@@ -12,7 +13,10 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 )
 
-const pendingKey = "flint.admin.pending"
+const (
+	pendingKey    = "flint.admin.pending"
+	resetTokenKey = "flint.admin.reset_token"
+)
 
 type pendingFactor struct {
 	Account                                adminauth.Account
@@ -90,11 +94,31 @@ func (h *panelHandler) factorPage(r *web.Request) *web.Response {
 	if !ok {
 		return authRedirect(adminLoginURL)
 	}
+	return h.renderFactor(p, "", http.StatusOK)
+}
+
+func (h *panelHandler) renderFactor(p pendingFactor, message string, status int) *web.Response {
+	emailEnabled := h.config.AdminSecurity.EmailFactor
 	return authPage("Two-step verification", map[string]any{
-		"Factor": true, "Kind": p.Kind, "ShowEmail": h.config.AdminSecurity.EmailFactor && p.RecoveryDigest == "",
+		"Factor": true, "Kind": p.Kind, "ShowEmail": emailEnabled && p.RecoveryDigest == "",
 		"SelectFactor": p.Kind == "", "Secret": p.Secret, viewAction: authPath("factor"),
-		"EmailCode": p.Kind == adminauth.FactorEmail, "Mode": p.Mode, viewLogin: true,
-	}, http.StatusOK)
+		"EmailCode": p.Kind == adminauth.FactorEmail && emailEnabled, "Mode": p.Mode, viewLogin: true,
+		"RecoveryOnly": p.Mode == "login" && p.Kind == adminauth.FactorEmail && !emailEnabled, viewMessage: message,
+	}, status)
+}
+
+func (h *panelHandler) factorFailure(r *web.Request, p pendingFactor, err error) *web.Response {
+	if errors.Is(err, adminauth.ErrExpired) {
+		r.Session().Invalidate()
+		return authPage("Verification expired", map[string]any{
+			viewMessage: "Start again to request a new verification.", viewLogin: true,
+		}, http.StatusUnprocessableEntity)
+	}
+	if !adminauth.IsDenied(err) {
+		return authFailure(r, err)
+	}
+	p.Secret = ""
+	return h.renderFactor(p, "Check the verification code and try again.", http.StatusUnprocessableEntity)
 }
 
 func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
@@ -126,14 +150,14 @@ func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
 	}
 	if p.Mode == "login" {
 		if err := adminauth.CompleteLogin(ctx, p.Account, s, p.ID, form.Code); err != nil {
-			return authFailure(r, err)
+			return h.factorFailure(r, p, err)
 		}
 		setIndependentSession(r, p.Account, true)
 		return authRedirect(panelPath)
 	}
 	codes, err := adminauth.CompleteFactor(ctx, s, p.Account, p.ID, p.Kind, p.Secret, form.Code, p.RecoveryDigest)
 	if err != nil {
-		return authFailure(r, err)
+		return h.factorFailure(r, p, err)
 	}
 	p.Account.SecurityVersion++
 	if p.RecoveryDigest == "" {
@@ -163,12 +187,29 @@ func selectAdminFactor(s adminauth.Settings, p *pendingFactor, kind string) erro
 }
 
 func (h *panelHandler) accountPage(r *web.Request) *web.Response {
-	a, ok, err := independentAccount(r, h.config.AdminSecurity, h.config.AdminSSO)
+	a, ok, err := h.securityAccount(r)
 	if err != nil {
-		return authFailure(r, err)
+		return web.Abort(adminAdmissionStatus(err))
 	}
 	if !ok {
 		return authRedirect(adminLoginURL)
+	}
+	return h.renderAccount(r, a, "", http.StatusOK)
+}
+
+func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, message string, status int) *web.Response {
+	s := h.config.AdminSecurity
+	target, err := adminauth.PendingEmailChange(r.Context(), s, a)
+	if err != nil {
+		return authFailure(r, err)
+	}
+	sendFactor := false
+	if s.EmailFactor {
+		factor, err := adminauth.ReadFactor(r.Context(), a.ID)
+		if err != nil {
+			return authFailure(r, err)
+		}
+		sendFactor = factor.Kind == adminauth.FactorEmail
 	}
 	linked := false
 	if h.config.AdminSSO != nil {
@@ -179,17 +220,17 @@ func (h *panelHandler) accountPage(r *web.Request) *web.Response {
 	}
 	return authPage("Account security", map[string]any{
 		"Account": true, "Email": a.Email, viewAction: authPath("account"), "MFA": h.config.AdminSecurity.MFAOn(),
-		"Mail": h.config.AdminSecurity.Mail != nil, "Optional": h.config.AdminSecurity.MFA == MFAOptional,
-		"SendFactor": h.config.AdminSecurity.EmailFactor, "Continue": panelPath,
+		"Mail": s.Mail != nil, "Optional": s.MFA == MFAOptional,
+		"SendFactor": sendFactor, "Continue": panelPath, "PendingEmail": target, viewMessage: message,
 		"HasSSO": h.config.AdminSSO != nil, "SSOLinked": linked,
-	}, http.StatusOK)
+	}, status)
 }
 
 func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 	s := h.config.AdminSecurity
-	a, ok, err := independentAccount(r, s, h.config.AdminSSO)
+	a, ok, err := h.securityAccount(r)
 	if err != nil {
-		return authFailure(r, err)
+		return web.Abort(adminAdmissionStatus(err))
 	}
 	if !ok {
 		return authRedirect(adminLoginURL)
@@ -218,10 +259,13 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 	case "email":
 		err = adminauth.StartEmailChange(ctx, s, a, form.Current, form.Code, form.Email)
 		if err == nil {
-			return authPage("Confirm your new email", map[string]any{"ConfirmEmail": true, viewAction: authPath("account")}, http.StatusOK)
+			return authRedirect(authPath("account") + "#confirm-email")
 		}
 	case "confirm_email":
 		err = adminauth.ConfirmEmailChange(ctx, s, a, form.Code)
+		if adminauth.IsDenied(err) {
+			return h.renderAccount(r, a, "The address or code could not be confirmed.", http.StatusUnprocessableEntity)
+		}
 	case "send_reauth":
 		err = adminauth.BeginReauth(ctx, s, a, form.Current)
 		if err == nil {
@@ -275,21 +319,41 @@ func (h *panelHandler) forgotSubmit(r *web.Request) *web.Response {
 }
 
 func (h *panelHandler) resetPage(r *web.Request) *web.Response {
-	token := r.URL.Query().Get("token")
-	if len(token) != 52 {
-		return authFailure(r, adminauth.ErrInvalid)
-	}
+	return renderReset(r.Session().Exists(resetTokenKey), "", http.StatusOK)
+}
+
+func renderReset(hasToken bool, message string, status int) *web.Response {
 	return authPage("Choose a new password", map[string]any{
-		"Reset": true, viewAction: authPath("reset"), "Token": token, viewLogin: true,
-	}, http.StatusOK)
+		"Reset": true, viewAction: authPath("reset"), "HasResetToken": hasToken, viewLogin: true, viewMessage: message,
+	}, status)
 }
 
 func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 	var form securityForm
-	if err := r.BindInto(&form); err != nil || form.Password != form.Confirm {
+	if err := r.BindInto(&form); err != nil {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
-	if err := adminauth.CompleteReset(r.Context(), h.config.AdminSecurity, form.Token, form.Password); err != nil {
+	token := strings.TrimSpace(form.Token)
+	if token == "" {
+		token, _ = r.Session().Value[string](resetTokenKey)
+	}
+	if len(token) != 52 {
+		return renderReset(false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
+	}
+	if form.Password != form.Confirm || !adminauth.ValidPassword(form.Password) {
+		r.Session().Put(resetTokenKey, token)
+		message := "Use at least 12 characters and at most 72 bytes."
+		if form.Password != form.Confirm {
+			message = "Passwords do not match."
+		}
+		return renderReset(true, message, http.StatusUnprocessableEntity)
+	}
+	err := adminauth.CompleteReset(r.Context(), h.config.AdminSecurity, token, form.Password)
+	if adminauth.IsDenied(err) {
+		r.Session().Forget(resetTokenKey)
+		return renderReset(false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)
+	}
+	if err != nil {
 		return authFailure(r, err)
 	}
 	r.Session().Invalidate()

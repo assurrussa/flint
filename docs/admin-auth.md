@@ -15,9 +15,10 @@ Use a random 32-byte hex token and remove it after setup. The same one-time
 operation also runs on the first `flint:admin:create EMAIL`. Account creation,
 system superuser status and the setup fence commit together.
 
-An upgrade with existing accounts closes web setup. An installation owner
-can provision or appoint an existing account with the CLI, including
-`flint:admin:owner EMAIL`. Superusers get the Flint-managed rights of
+An upgrade with existing accounts closes web setup. If the account catalog
+becomes empty after setup, the installation owner can recover it with
+`flint:admin:create EMAIL`. An existing account can be appointed
+with `flint:admin:owner EMAIL`. Superusers get the Flint-managed rights of
 existing and newly registered resources. They are still subject to host
 admission and delegated business policies. When an installation has a
 superuser, Flint's supported access mutations preserve at least one active
@@ -45,7 +46,9 @@ password, email and factor changes. The new email takes effect after its
 one-time code is confirmed. Flint notifies the former address and ends old
 sessions. A password reset or `flint:admin:password EMAIL` also ends old
 sessions while retaining enrolled factors. The CLI asks for the new
-password interactively.
+password interactively. Repeating a password reset request keeps the current
+link usable until it expires. New reset links carry the token in a browser
+fragment and submit it with the password form.
 
 If all factors are lost, set an account-specific recovery token and open
 `/admin/auth/recover`. The existing factors stay active until the replacement
@@ -59,17 +62,21 @@ alongside its server and joins it before closing Laravel. Use
 `panel.AuthMailReady()` in readiness. CLI and HTTP changes write their
 notification with the account transaction. The worker sends it after
 commit. The outbox uses the application key and supports Laravel's
-previous application keys while they are configured. Keep them available
-until outstanding messages and factor ciphertext can still be read.
+previous application keys while they are configured. In the Compose starter,
+set `APP_PREVIOUS_KEYS` to the comma-separated previous keys. Keep a previous
+key available while persisted factors or pending mail still use it.
 Delivered and expired messages retain only delivery metadata in the
 active outbox. Backups and prior database log records follow the database's
 retention policy. With mail disabled, the audit records that fact and
 operations requiring email are unavailable.
 
 Choose the built-in Laravel Resend or SES transport through `authmail.Laravel`,
-or configure `authmail.NotifyHub` for confidential NotifyHub delivery. A
-successful provider response records acceptance. Check the recipient's
-inbox separately when testing delivery.
+or configure `authmail.NotifyHub` with a gateway that accepts
+`POST /v1/notifications`. Flint gives security messages that contain secrets
+high priority and passes their original expiry. NotifyHub encrypts pending
+bodies. A successful queue receipt transfers delivery ownership to NotifyHub.
+Flint retains the local receipt state and clears the encrypted body. Acceptance
+by the mail provider and receipt in the inbox have separate checks.
 
 AuthHub is an explicit provider set through `flint.Config.AdminSSO`.
 Apply its migrations, then call `panel.ReadyAdminSSO(app.Context(ctx))`

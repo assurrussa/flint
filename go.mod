@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/assurrussa/gocache v0.2.2
-	github.com/assurrussa/gonotify v0.6.0
+	github.com/assurrussa/gonotify v0.7.1
 	github.com/assurrussa/gossoclient v0.7.0
 	github.com/assurrussa/gowebsocket v0.4.0
 	github.com/redis/go-redis/v9 v9.23.0

@@ -11,6 +11,7 @@
     main {width: min(32rem, 100% - 2rem); margin: 3rem auto}
     form {display: grid; gap: .8rem; margin: 1rem 0 1.5rem}
     label {display: grid; gap: .25rem}
+    [hidden] {display: none}
     input, select, button {padding: .65rem; font: inherit}
     button {cursor: pointer}
     code {overflow-wrap: anywhere; user-select: all}
@@ -40,13 +41,14 @@
     </form>
     {{else}}
       {{with .Secret}}<p>Enter this setup key in your authenticator and choose a time-based code.</p><p><code>{{.}}</code></p>{{end}}
+      {{if .RecoveryOnly}}<p>Email verification is unavailable. Use a saved recovery code to sign in.</p>{{end}}
       {{if .EmailCode}}
       <form method="post" action="{{.Action}}">{{csrfField}}
         <button name="action" value="send">Send a new email code</button>
       </form>
       {{end}}
       <form method="post" action="{{.Action}}">{{csrfField}}
-        <label>{{if eq .Mode "login"}}Verification or recovery code{{else}}Verification code{{end}} <input name="code" required autocomplete="one-time-code" maxlength="32"></label>
+        <label>{{if .RecoveryOnly}}Recovery code{{else if eq .Mode "login"}}Verification or recovery code{{else}}Verification code{{end}} <input name="code" required autocomplete="one-time-code" maxlength="32"></label>
         <button name="action" value="confirm">Verify</button>
       </form>
     {{end}}
@@ -60,11 +62,24 @@
   {{end}}
   {{if .Reset}}
     <form method="post" action="{{.Action}}">{{csrfField}}
-      <input name="token" type="hidden" value="{{.Token}}">
+      <label id="reset-token-label" {{if .HasResetToken}}hidden{{end}}>
+        Reset code <input id="reset-token" name="token" maxlength="52" autocomplete="one-time-code" {{if not .HasResetToken}}required{{end}}>
+      </label>
       <label>New password <input type="password" name="password" minlength="12" required autocomplete="new-password"></label>
       <label>Confirm password <input type="password" name="confirm" minlength="12" required autocomplete="new-password"></label>
       <button>Save new password</button>
     </form>
+    <p><a href="/admin/auth/forgot">Request a reset link</a></p>
+    <script>
+      (() => {
+        const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+        if (!token) return;
+        window.history.replaceState(null, '', window.location.pathname);
+        const input = document.getElementById('reset-token');
+        input.value = token;
+        document.getElementById('reset-token-label').hidden = true;
+      })();
+    </script>
   {{end}}
   {{if .Recover}}
     <form method="post" action="{{.Action}}">{{csrfField}}
@@ -98,6 +113,14 @@
       <button name="action" value="password">Change password</button>
     </form>
     {{if .Mail}}
+    {{with .PendingEmail}}
+    <h2 id="confirm-email">Confirm your new email</h2>
+    <p>Enter the code sent to {{.}}.</p>
+    <form method="post" action="{{$.Action}}">{{csrfField}}
+      <label>Code from the new email address <input name="code" required autocomplete="one-time-code" maxlength="6"></label>
+      <button name="action" value="confirm_email">Confirm email</button>
+    </form>
+    {{end}}
     <h2>Change email</h2>
     <form method="post" action="{{.Action}}">{{csrfField}}
       <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
@@ -115,13 +138,6 @@
       {{if .Optional}}<button name="action" value="disable_factor">Disable two-step verification</button>{{end}}
     </form>
     {{end}}
-  {{end}}
-  {{if .ConfirmEmail}}
-    <form method="post" action="{{.Action}}">{{csrfField}}
-      <label>Code from the new email address <input name="code" required autocomplete="one-time-code" maxlength="6"></label>
-      <button name="action" value="confirm_email">Confirm email</button>
-    </form>
-    <p><a href="/admin/auth/account">Return to account security</a></p>
   {{end}}
   {{if .Continue}}<p><a href="{{.Continue}}">Continue</a></p>{{end}}
   {{if .Login}}<p><a href="/admin/login">Back to sign in</a></p>{{else if not .Continue}}<p><a href="/admin">Back to Flint</a></p>{{end}}

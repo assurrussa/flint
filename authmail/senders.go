@@ -78,8 +78,8 @@ func (s laravelSender) Send(ctx context.Context, delivery flint.AuthMailDelivery
 	return flint.ErrAuthMailUnknown
 }
 
-// NotifyHub sends confidential email with a stable idempotency key through the
-// gateway's synchronous provider handoff API.
+// NotifyHub hands rendered email to NotifyHub's encrypted delivery queue.
+// Keep the configured site and sender stable while Flint has pending mail.
 func NotifyHub(baseURL, projectKey, from string) (flint.AuthMailSender, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil || strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/v1/confidential-email") {
@@ -96,12 +96,12 @@ func NotifyHub(baseURL, projectKey, from string) (flint.AuthMailSender, error) {
 	return sender, nil
 }
 
-type confidentialSender interface {
-	SendConfidentialEmail(ctx context.Context, req notifyhub.ConfidentialEmailRequest) (notifyhub.ConfidentialEmailReceipt, error)
+type notificationSubmitter interface {
+	Submit(ctx context.Context, req transport.Request) (transport.Receipt, error)
 }
 
 type notifyHubSender struct {
-	client confidentialSender
+	client notificationSubmitter
 	from   string
 }
 
@@ -114,36 +114,61 @@ func (s notifyHubSender) Validate() error {
 
 func (notifyHubSender) CanRetryUnknown() bool { return true }
 
+// HandsOffDelivery reports that success means the gateway owns the queued message.
+func (notifyHubSender) HandsOffDelivery() bool { return true }
+
 func (s notifyHubSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
 	if !usable(delivery) {
 		return errInvalid
 	}
-	receipt, err := s.client.SendConfidentialEmail(ctx, notifyhub.ConfidentialEmailRequest{
+	priority := transport.PriorityNormal
+	if delivery.Secret {
+		priority = transport.PriorityHigh
+	}
+	ctx, cancel := context.WithDeadline(ctx, delivery.ExpiresAt)
+	defer cancel()
+	receipt, err := s.client.Submit(ctx, transport.Request{
 		IdempotencyKey: "flint:auth:" + delivery.ID,
 		Event:          "flint." + delivery.Event,
-		ExpiresAt:      delivery.ExpiresAt,
-		Email:          transport.EmailMessage{From: s.from, To: []string{delivery.To}, Subject: delivery.Subject, Text: delivery.Text},
+		Priority:       priority,
+		ExpiresAt:      &delivery.ExpiresAt,
+		Email: &transport.EmailMessage{
+			From: s.from, To: []string{delivery.To}, Subject: delivery.Subject, Text: delivery.Text,
+		},
 	})
-	if err == nil && receipt.Status == notifyhub.StatusAccepted {
+	if err == nil && receipt.ID != "" {
 		return nil
 	}
-	if failure, ok := errors.AsType[*notifyhub.ConfidentialEmailError](err); ok {
-		switch failure.Outcome {
-		case notifyhub.OutcomeRetryable:
+	return notifyHubOutcome(err)
+}
+
+func notifyHubOutcome(err error) error {
+	if quota, ok := errors.AsType[*transport.QuotaError](err); ok {
+		return retryMailAfterError{delay: quota.RetryAfter}
+	}
+	if errors.Is(err, transport.ErrInvalidRequest) || errors.Is(err, transport.ErrExpired) ||
+		errors.Is(err, transport.ErrUnauthorized) || errors.Is(err, transport.ErrIdempotencyConflict) ||
+		errors.Is(err, transport.ErrPayloadTooLarge) || errors.Is(err, transport.ErrNotFound) {
+		return errRejected
+	}
+	if request, ok := errors.AsType[*transport.RequestError](err); ok {
+		switch {
+		case request.StatusCode == http.StatusServiceUnavailable:
 			return flint.ErrAuthMailRetry
-		case notifyhub.OutcomeNotSent:
-			if failure.StatusCode == http.StatusTooManyRequests || failure.Code == "context_done" {
-				return flint.ErrAuthMailRetry
-			}
+		case request.StatusCode >= http.StatusBadRequest && request.StatusCode < http.StatusInternalServerError:
 			return errRejected
-		case notifyhub.OutcomeRejected, notifyhub.OutcomeSimulated:
-			return errRejected
-		case notifyhub.OutcomeUnknown:
-			return flint.ErrAuthMailUnknown
 		}
 	}
+	// Failed I/O or an invalid acknowledgment can occur after the handoff
+	// committed. Reconcile with the original key and avoid leaking responses.
 	return flint.ErrAuthMailUnknown
 }
+
+type retryMailAfterError struct{ delay time.Duration }
+
+func (e retryMailAfterError) Error() string             { return flint.ErrAuthMailRetry.Error() }
+func (e retryMailAfterError) Unwrap() error             { return flint.ErrAuthMailRetry }
+func (e retryMailAfterError) RetryAfter() time.Duration { return e.delay }
 
 func usable(delivery flint.AuthMailDelivery) bool {
 	return delivery.ID != "" && delivery.Event != "" && bareEmail(delivery.To) &&

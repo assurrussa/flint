@@ -43,6 +43,23 @@ func (f Factor) Allowed(s Settings) bool {
 	return f.Kind == FactorTOTP || f.Kind == FactorEmail && s.EmailFactor
 }
 
+// RequiresSessionMFA reports if a local session needs a verified second factor.
+func RequiresSessionMFA(ctx context.Context, settings Settings, accountID int64) (bool, error) {
+	switch settings.MFA {
+	case Required:
+		return true, nil
+	case Optional:
+		factor, err := ReadFactor(ctx, accountID)
+		return factor.Kind != "", err
+	default:
+		return false, nil
+	}
+}
+
+func (f Factor) canVerify(s Settings, code string) bool {
+	return s.MFAOn() && (f.Allowed(s) || f.Kind == FactorEmail && len(code) == 32)
+}
+
 func NewTOTP() string {
 	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(randomBytes(20))
 }
@@ -294,8 +311,9 @@ func CompleteLogin(ctx context.Context, account Account, settings Settings, chal
 		if err != nil {
 			return err
 		}
-		if !factor.Allowed(settings) {
-			return ErrInvalid
+		if !factor.canVerify(settings, code) {
+			rejected = true
+			return rejectProof(tx, p, "login_mfa")
 		}
 		ok, err := consumeFactor(tx, factor, challengeID, code)
 		if err != nil {
@@ -332,11 +350,11 @@ func RequireFresh(ctx context.Context, account Account, password, factorCode, em
 	if err != nil {
 		return err
 	}
-	if !settings.MFAOn() || !factor.Allowed(settings) {
-		if settings.MFA == Required || settings.MFAOn() && factor.Kind != "" {
-			return ErrInvalid
-		}
+	if !settings.MFAOn() || (settings.MFA != Required && factor.Kind == "") {
 		return nil
+	}
+	if !factor.canVerify(settings, factorCode) {
+		return ErrInvalid
 	}
 	if factor.Kind == FactorEmail && len(factorCode) != 32 {
 		proof, err := liveProof(ctx, account, emailProof, "reauth")

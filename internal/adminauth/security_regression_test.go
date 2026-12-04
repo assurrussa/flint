@@ -125,23 +125,8 @@ func TestResetAndEmailChangeConsumeLatestDelivery(t *testing.T) {
 	mailer := &securityTestMailer{}
 	s := Settings{Mail: mailer}
 	_, ctx, account := setupSecurityTest(t, s)
-	if err := BeginReset(ctx, s, account); err != nil {
-		t.Fatal(err)
-	}
-	processSecurityDelivery(t, ctx, mailer)
-	link := strings.TrimPrefix(mailer.delivered[0].Text, "Open this one-time link to reset your Flint password: ")
-	target, err := url.Parse(link)
-	if err != nil || target.Host != "flint-auth.test" {
-		t.Fatal("reset email did not provide a correctly pinned link")
-	}
-	token := target.Query().Get("token")
 	const updated = "new-from-reset-password"
-	if err := CompleteReset(ctx, s, token, updated); err != nil {
-		t.Fatal(err)
-	}
-	if err := CompleteReset(ctx, s, token, updated); !IsDenied(err) {
-		t.Fatalf("reset proof was reusable: %v", err)
-	}
+	verifyPasswordReset(t, ctx, s, account, mailer, updated)
 	current, ok, err := Authenticate(ctx, account.Email, updated)
 	if err != nil || !ok || current.SecurityVersion != account.SecurityVersion+1 {
 		t.Fatalf("reset did not revoke old sessions: %v %v", ok, err)
@@ -178,12 +163,54 @@ func TestResetAndEmailChangeConsumeLatestDelivery(t *testing.T) {
 	if !validOTP(code) {
 		t.Fatal("no six-digit code was sent to the replacement email")
 	}
+	if target, err := PendingEmailChange(ctx, s, current); err != nil || target != targetEmail {
+		t.Fatalf("missing pending address: %v", err)
+	}
+	if err := ConfirmEmailChange(ctx, Settings{}, current, code); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("disabled mail still confirmed the address: %v", err)
+	}
+	if target, err := PendingEmailChange(ctx, Settings{}, current); err != nil || target != "" {
+		t.Fatalf("disabled mail offered pending address: %v", err)
+	}
 	if err := ConfirmEmailChange(ctx, s, current, code); err != nil {
 		t.Fatal(err)
 	}
 	accountAfter, err := FindEmail(ctx, targetEmail)
 	if err != nil || accountAfter.ID != account.ID || accountAfter.SecurityVersion != current.SecurityVersion+1 {
 		t.Fatalf("email change lost identity or didn't revoke sessions: %+v %v", accountAfter, err)
+	}
+}
+
+func verifyPasswordReset(
+	t *testing.T, ctx context.Context, s Settings, account Account, mailer *securityTestMailer, updated string,
+) {
+	t.Helper()
+	if err := BeginReset(ctx, s, account); err != nil {
+		t.Fatal(err)
+	}
+	processSecurityDelivery(t, ctx, mailer)
+	if err := BeginReset(ctx, s, account); err != nil {
+		t.Fatal(err)
+	}
+	if processed, err := deliverNext(ctx, mailer); processed || err != nil {
+		t.Fatal("a duplicate public request queued another reset email")
+	}
+	link, _, _ := strings.Cut(mailer.delivered[0].Text, "\n")
+	link = strings.TrimPrefix(link, "Open this one-time link to reset your Flint password: ")
+	target, err := url.Parse(link)
+	if err != nil || target.Host != "flint-auth.test" || target.RawQuery != "" {
+		t.Fatal("reset email did not provide a correctly pinned link without query secrets")
+	}
+	fragment, err := url.ParseQuery(target.Fragment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := fragment.Get("token")
+	if err := CompleteReset(ctx, s, token, updated); err != nil {
+		t.Fatal(err)
+	}
+	if err := CompleteReset(ctx, s, token, updated); !IsDenied(err) {
+		t.Fatalf("reset proof was reusable: %v", err)
 	}
 }
 

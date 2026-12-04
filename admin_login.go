@@ -90,21 +90,21 @@ func (h *panelHandler) passwordFactor(r *web.Request, account adminauth.Account)
 	if err != nil {
 		return authFailure(r, err)
 	}
-	if factor.Kind != "" && !factor.Allowed(settings) {
+	if factor.Kind != "" && factor.Kind != adminauth.FactorEmail && !factor.Allowed(settings) {
 		const message = "The enrolled factor is unavailable. Use owner recovery or contact the installation owner."
 		return h.adminLoginPage(r, message, http.StatusForbidden)
 	}
-	if settings.MFA != MFARequired && !factor.Allowed(settings) {
+	if settings.MFA != MFARequired && factor.Kind == "" {
 		return nil
 	}
 	pending, err := startPending(r, account, "login")
 	if err != nil {
 		return authFailure(r, err)
 	}
-	if factor.Allowed(settings) {
-		pending.Kind = factor.Kind
-	} else {
+	if factor.Kind == "" {
 		pending.Mode = "enroll"
+	} else {
+		pending.Kind = factor.Kind
 	}
 	r.Session().Put(pendingKey, pending)
 	return authRedirect(authPath("factor"))
@@ -147,9 +147,19 @@ func independentAccount(r *web.Request, settings adminauth.Settings, provider Ad
 	}
 	version, _ := r.Session().Value[int64](adminVersionKey)
 	mfa, _ := r.Session().Value[bool](adminMFAKey)
-	if db.IsNotFound(err) || version != account.SecurityVersion || settings.MFA == MFARequired && !mfa {
+	if db.IsNotFound(err) || version != account.SecurityVersion {
 		r.Session().Invalidate()
 		return adminauth.Account{}, false, nil
+	}
+	if !mfa {
+		required, err := needsAdminSessionMFA(r, settings, account.ID)
+		if err != nil {
+			return account, false, err
+		}
+		if required {
+			r.Session().Invalidate()
+			return adminauth.Account{}, false, nil
+		}
 	}
 	valid, err := validateSSOSession(r, provider, settings.MFA, account.ID)
 	if err != nil {
@@ -161,6 +171,13 @@ func independentAccount(r *web.Request, settings adminauth.Settings, provider Ad
 	}
 	r.Session().Put(adminEmailKey, account.Email)
 	return account, true, nil
+}
+
+func needsAdminSessionMFA(r *web.Request, settings adminauth.Settings, accountID int64) (bool, error) {
+	if r.Session().Exists(ssoSessionKey) {
+		return settings.MFA == MFARequired, nil
+	}
+	return adminauth.RequiresSessionMFA(r.Context(), settings, accountID)
 }
 
 func independentProfile(r *web.Request) (ProfileIdentity, error) {
