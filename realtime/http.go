@@ -19,9 +19,10 @@ import (
 const ControlPrefix = "/_gowebsocket/v1/apps/"
 
 const (
-	maxBatch       = 128
-	maxControlBody = 2 << 20
-	controlTimeout = 3 * time.Second
+	maxBatch            = 128
+	maxControlBody      = 2 << 20
+	controlTimeout      = 3 * time.Second
+	invalidationTimeout = 5 * time.Second
 )
 
 type checkBatch struct {
@@ -109,21 +110,21 @@ func NewControlClient(origin, appID, token string) (*ControlClient, error) {
 	return &ControlClient{
 		base: strings.TrimRight(origin, "/"), appID: appID, token: token,
 		http: &http.Client{
-			Timeout:       controlTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}, nil
 }
 
 func (c *ControlClient) Register(ctx context.Context, binding Binding) error {
-	return c.post(ctx, binding.AppID, "bindings", binding)
+	return c.post(ctx, binding.AppID, "bindings", binding, controlTimeout)
 }
 
 func (c *ControlClient) Invalidate(ctx context.Context, signal Invalidation) error {
-	return c.post(ctx, signal.AppID, "invalidations", signal)
+	// The gateway can wait for a committed socket write before acknowledging.
+	return c.post(ctx, signal.AppID, "invalidations", signal, invalidationTimeout)
 }
 
-func (c *ControlClient) post(ctx context.Context, appID, operation string, value any) error {
+func (c *ControlClient) post(ctx context.Context, appID, operation string, value any, timeout time.Duration) error {
 	if appID != c.appID {
 		return errors.New("flint realtime: control request for another application")
 	}
@@ -131,6 +132,8 @@ func (c *ControlClient) post(ctx context.Context, appID, operation string, value
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+ControlPrefix+appID+"/"+operation, bytes.NewReader(body))
 	if err != nil {
 		return err

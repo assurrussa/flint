@@ -43,8 +43,9 @@ const (
 )
 
 type accessSource struct {
-	revoked      atomic.Bool
-	sessionEnded atomic.Bool
+	revoked          atomic.Bool
+	sessionEnded     atomic.Bool
+	checkOrderEvents bool
 }
 
 func who(subject string) flint.Principal {
@@ -72,6 +73,18 @@ func (s *accessSource) Load(context.Context) (flint.AccessSnapshot, error) {
 		},
 		Assignments: assignments,
 	}, nil
+}
+
+func (s *accessSource) readSession(_ context.Context, ref string) (realtime.Session, error) {
+	observedAt := time.Now()
+	user, index, _ := strings.Cut(ref, "-")
+	if ref == "anna-1" && s.sessionEnded.Load() {
+		return realtime.Session{}, resource.ErrForbidden
+	}
+	if (user != "anna" && user != "boris") || (index != "0" && index != "1" && index != "2") {
+		return realtime.Session{}, resource.ErrForbidden
+	}
+	return realtime.Session{Principal: who(user), ObservedAt: observedAt}, nil
 }
 
 type replica struct {
@@ -131,20 +144,11 @@ func buildReplica(t *testing.T, source *accessSource, host, socket string,
 			}
 			return realtime.Identity{Principal: who(user), SessionRef: ref}, nil
 		},
-		ReadSession: func(_ context.Context, ref string) (realtime.Session, error) {
-			user, index, _ := strings.Cut(ref, "-")
-			if ref == "anna-1" && source.sessionEnded.Load() {
-				return realtime.Session{}, resource.ErrForbidden
-			}
-			if (user != "anna" && user != "boris") || (index != "0" && index != "1" && index != "2") {
-				return realtime.Session{}, resource.ErrForbidden
-			}
-			return realtime.Session{Principal: who(user), ObservedAt: time.Now()}, nil
-		},
+		ReadSession: source.readSession,
 		Channel: func(_ context.Context, channel string) (realtime.ChannelAccess, error) {
 			switch channel {
 			case "presence-order.42":
-				return realtime.ChannelAccess{Permission: "orders"}, nil
+				return realtime.ChannelAccess{Permission: "orders", CheckEvent: source.checkOrderEvents}, nil
 			case "private-user.anna", "private-user.boris":
 				return realtime.ChannelAccess{Permission: "personal"}, nil
 			default:
@@ -246,6 +250,7 @@ func TestEcho(t *testing.T) {
 	t.Run("embedded", func(t *testing.T) { testEcho(t, true, false) })
 	t.Run("standalone", func(t *testing.T) { testEcho(t, false, false) })
 	t.Run("standalone_lost_invalidation", func(t *testing.T) { testEcho(t, false, true) })
+	t.Run("standalone_restart", testStandaloneRestart)
 }
 
 func testEcho(t *testing.T, embedded, dropInvalidation bool) {
@@ -262,24 +267,7 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 					if failedOnce.CompareAndSwap(false, true) {
 						return nil, errors.New("fixture: transient authorization failure")
 					}
-					input := make([]realtime.AccessRequest, len(requests))
-					for i, req := range requests {
-						var event *realtime.Event
-						if req.Event != nil {
-							event = &realtime.Event{Name: req.Event.Name, Data: req.Event.Data}
-						}
-						input[i] = realtime.AccessRequest{
-							AppID: req.AppID, SocketID: req.SocketID, Channel: req.Channel,
-							Principal: req.Principal, SessionRef: req.SessionRef, Event: event,
-							MinGeneration: req.MinGeneration, PresenceUserID: req.PresenceUserID,
-						}
-					}
-					res, err := store.module.Authorize(ctx, input)
-					out := make([]pusher.AccessDecision, len(res))
-					for i := range res {
-						out[i] = pusher.AccessDecision(res[i])
-					}
-					return out, err
+					return authorize(ctx, store.module, requests)
 				},
 			}},
 		})
@@ -301,8 +289,8 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 		return
 	}
 	second := listen(t)
-	socket, internal := startGateway(t, first.URL, second.URL)
-	control, err := realtime.NewControlClient("http://"+internal, appID, controlToken)
+	gateway := startGateway(t, first.URL, second.URL, gatewayAddresses{})
+	control, err := realtime.NewControlClient("http://"+gateway.control, appID, controlToken)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,18 +307,40 @@ func testEcho(t *testing.T, embedded, dropInvalidation bool) {
 			return control.Invalidate(ctx, change)
 		}
 	}
-	podOne := buildReplica(t, source, first.URL, "http://"+socket, control.Register, notify, false)
-	podTwo := buildReplica(t, source, second.URL, "http://"+socket, control.Register, notify, true)
+	socket := "http://" + gateway.public
+	podOne := buildReplica(t, source, first.URL, socket, control.Register, notify, false)
+	podTwo := buildReplica(t, source, second.URL, socket, control.Register, notify, true)
 	first.mount(podOne.handler)
 	second.mount(podTwo.handler)
 	mode := "signal"
 	if dropInvalidation {
 		mode = "lease"
 	}
-	runBrowser(t, first.URL, "http://"+socket, second.URL, mode)
+	runBrowser(t, first.URL, socket, second.URL, mode)
 	if dropInvalidation && dropped.Load() == 0 {
 		t.Fatal("the fixture did not drop the generation 2 notification")
 	}
+}
+
+func authorize(ctx context.Context, module *realtime.Module, requests []pusher.AccessRequest) ([]pusher.AccessDecision, error) {
+	input := make([]realtime.AccessRequest, len(requests))
+	for i, req := range requests {
+		var event *realtime.Event
+		if req.Event != nil {
+			event = &realtime.Event{Name: req.Event.Name, Data: req.Event.Data}
+		}
+		input[i] = realtime.AccessRequest{
+			AppID: req.AppID, SocketID: req.SocketID, Channel: req.Channel,
+			Principal: req.Principal, SessionRef: req.SessionRef, Event: event,
+			MinGeneration: req.MinGeneration, PresenceUserID: req.PresenceUserID,
+		}
+	}
+	res, err := module.Authorize(ctx, input)
+	out := make([]pusher.AccessDecision, len(res))
+	for i := range res {
+		out[i] = pusher.AccessDecision(res[i])
+	}
+	return out, err
 }
 
 func runBrowser(t *testing.T, args ...string) {
@@ -343,33 +353,63 @@ func runBrowser(t *testing.T, args ...string) {
 	}
 }
 
-func startGateway(t *testing.T, browserOrigin, authorizerOrigin string) (string, string) {
+type gatewayAddresses struct {
+	public, control string
+}
+
+type gatewayProcess struct {
+	gatewayAddresses
+	cmd    *exec.Cmd
+	done   chan struct{}
+	err    error
+	killed bool
+}
+
+func (p *gatewayProcess) kill() error {
+	if err := p.cmd.Process.Kill(); err != nil {
+		return err
+	}
+	p.killed = true
+	<-p.done
+	return nil
+}
+
+func startGateway(t *testing.T, browserOrigin, authorizerOrigin string, addresses gatewayAddresses) *gatewayProcess {
 	t.Helper()
 	output, err := os.CreateTemp(t.TempDir(), "gateway-*.log")
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := output.Name()
-	ws := exec.Command("./gowebsocket", "-config", gatewayConfig(t, browserOrigin, authorizerOrigin))
-	ws.Stderr = output
-	err = ws.Start()
+	process := &gatewayProcess{
+		cmd:  exec.Command("./gowebsocket", "-config", gatewayConfig(t, browserOrigin, authorizerOrigin, addresses)),
+		done: make(chan struct{}),
+	}
+	process.cmd.Stderr = output
+	err = process.cmd.Start()
 	_ = output.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
+	go func() {
+		process.err = process.cmd.Wait()
+		close(process.done)
+	}()
 	t.Cleanup(func() {
-		exited := make(chan error, 1)
-		go func() { exited <- ws.Wait() }()
-		_ = ws.Process.Signal(os.Interrupt)
 		select {
-		case err := <-exited:
-			if err != nil && !t.Failed() {
-				t.Errorf("gateway exited: %v", err)
+		case <-process.done:
+		default:
+			_ = process.cmd.Process.Signal(os.Interrupt)
+			select {
+			case <-process.done:
+			case <-time.After(12 * time.Second):
+				_ = process.cmd.Process.Kill()
+				<-process.done
+				t.Error("gateway did not shut down")
 			}
-		case <-time.After(12 * time.Second):
-			_ = ws.Process.Kill()
-			<-exited
-			t.Error("gateway did not shut down")
+		}
+		if process.err != nil && !process.killed && !t.Failed() {
+			t.Errorf("gateway exited: %v", process.err)
 		}
 		if t.Failed() {
 			data, _ := os.ReadFile(path)
@@ -379,6 +419,11 @@ func startGateway(t *testing.T, browserOrigin, authorizerOrigin string) (string,
 
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
+		select {
+		case <-process.done:
+			t.Fatalf("gateway exited before opening its listeners: %v", process.err)
+		default:
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -390,19 +435,23 @@ func startGateway(t *testing.T, browserOrigin, authorizerOrigin string) (string,
 			}
 		}
 		if len(origins) == 2 {
-			return origins[0], origins[1]
+			process.gatewayAddresses = gatewayAddresses{public: origins[0], control: origins[1]}
+			return process
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("gowebsocket did not open its two listeners")
-	return "", ""
+	return nil
 }
 
-func gatewayConfig(t *testing.T, browser, authorizer string) string {
+func gatewayConfig(t *testing.T, browser, authorizer string, addresses gatewayAddresses) string {
 	t.Helper()
+	if addresses == (gatewayAddresses{}) {
+		addresses = gatewayAddresses{public: "127.0.0.1:0", control: "127.0.0.1:0"}
+	}
 	data, err := json.Marshal(map[string]any{
-		"public":         map[string]string{"address": "127.0.0.1:0"},
-		"control":        map[string]string{"address": "127.0.0.1:0"},
+		"public":         map[string]string{"address": addresses.public},
+		"control":        map[string]string{"address": addresses.control},
 		"allowedOrigins": []string{browser},
 		"apps": []map[string]string{{
 			"id": appID, "key": appKey, "secret": appSecret, "controlToken": controlToken,
