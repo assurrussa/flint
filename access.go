@@ -353,18 +353,20 @@ func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRe
 	}
 	grants, err := policy(ctx, d.principal)
 	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied) {
-		return nil, nil
+		grants, err = nil, nil
+	}
+	if err == nil {
+		for _, scope := range grants {
+			if !scope.Valid() {
+				return nil, errors.Join(ErrAccessUnavailable, ErrAccessInvalid)
+			}
+		}
+	}
+	if !d.view.fresh() {
+		return nil, ErrAccessUnavailable
 	}
 	if err != nil {
 		return nil, errors.Join(ErrAccessUnavailable, err)
-	}
-	for _, scope := range grants {
-		if !scope.Valid() {
-			return nil, errors.Join(ErrAccessUnavailable, ErrAccessInvalid)
-		}
-	}
-	if len(grants) > 0 && !d.view.fresh() {
-		return nil, ErrAccessUnavailable
 	}
 	return slices.Clone(grants), nil
 }

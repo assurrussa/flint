@@ -10,6 +10,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbaccache"
+	"github.com/assurrussa/flint/resource"
 )
 
 func TestSnapshotViewRejectsReadAtExpiry(t *testing.T) {
@@ -67,6 +68,61 @@ func TestSnapshotBasedGrantCannotFinishAfterExpiry(t *testing.T) {
 	})
 }
 
+func TestPolicyDenialRequiresFreshSnapshotEvidence(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		useSnapshot bool
+		policyErr   error
+		wantErr     error
+	}{
+		{name: "snapshot denied", useSnapshot: true, wantErr: ErrAccessUnavailable},
+		{name: "snapshot denied with error", useSnapshot: true, policyErr: resource.ErrForbidden, wantErr: ErrAccessUnavailable},
+		{name: "snapshot unauthenticated", useSnapshot: true, policyErr: ErrUnauthenticated, wantErr: ErrAccessUnavailable},
+		{name: "autonomous denied", wantErr: resource.ErrForbidden},
+		{name: "autonomous denied with error", policyErr: resource.ErrForbidden, wantErr: resource.ErrForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				view := freshPolicyView(t)
+				matches := func(err error) bool {
+					// The gateway must see an unavailable source without a denial cause.
+					return errors.Is(err, tc.wantErr) && (!tc.useSnapshot || !errors.Is(err, tc.policyErr))
+				}
+				deny := func(snapshot SnapshotView) error {
+					if tc.useSnapshot {
+						if _, err := snapshot.Grants("orders.view"); err != nil {
+							t.Fatal(err)
+						}
+					}
+					time.Sleep(time.Second)
+					return tc.policyErr
+				}
+				panel := NewWithModules(Config{Access: &AccessConfig{Policies: &AccessPolicies{
+					Admission: func(_ context.Context, _ AdmissionRequest, snapshot SnapshotView) (AdmissionDecision, error) {
+						return AdmissionDecision{}, deny(snapshot)
+					},
+				}}})
+				if _, err := panel.authorizeAdmission(t.Context(), view, nil); !matches(err) {
+					t.Errorf("admission denial: got %v, want %v", err, tc.wantErr)
+				}
+
+				view = freshPolicyView(t)
+				decision := accessDecision{
+					view: view, principal: view.principal,
+					policies: &AccessPolicies{Default: func(_ context.Context, _ AccessRequest, snapshot SnapshotView) (AccessDecision, error) {
+						return AccessDecision{}, deny(snapshot)
+					}},
+				}
+				if err := decision.Check(t.Context(), "orders.view"); !matches(err) {
+					t.Errorf("business denial: got %v, want %v", err, tc.wantErr)
+				}
+			})
+		})
+	}
+}
+
 func TestDelegatedGrantCannotFinishAfterMembershipExpires(t *testing.T) {
 	t.Parallel()
 	const permission = "orders.view"
@@ -98,6 +154,23 @@ func TestDelegatedGrantCannotFinishAfterMembershipExpires(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestDelegatedDenialCannotFinishAfterMembershipExpires(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const permission = "orders.view"
+		view := freshPolicyView(t)
+		decision := accessDecision{view: view, principal: view.principal, delegated: map[string]AccessPolicy{
+			permission: func(context.Context, Principal) ([]ScopeRef, error) {
+				time.Sleep(time.Second)
+				return nil, ErrAccessDenied
+			},
+		}}
+		if _, err := decision.Grants(t.Context(), permission); !errors.Is(err, ErrAccessUnavailable) {
+			t.Fatalf("delegated denial after membership expiry: got %v, want ErrAccessUnavailable", err)
+		}
+	})
 }
 
 type policyExpirySource AccessSnapshot

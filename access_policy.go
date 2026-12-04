@@ -235,15 +235,15 @@ func (p *Panel) authorizeAdmission(ctx context.Context, view SnapshotView, socke
 		var used atomic.Bool
 		view.used = &used
 		result, err := policies.Admission(ctx, AdmissionRequest{Principal: view.principal, Socket: cloneSocketAccess(socket)}, view)
+		evidence.usedSnapshot = used.Load()
+		if evidence.usedSnapshot && !view.fresh() {
+			return evidence, ErrAccessUnavailable
+		}
 		if err != nil {
 			return evidence, err
 		}
 		if !result.Allowed {
 			return evidence, resource.ErrForbidden
-		}
-		evidence.usedSnapshot = used.Load()
-		if evidence.usedSnapshot && !view.fresh() {
-			return evidence, ErrAccessUnavailable
 		}
 		evidence.observation = view.hostObservation(result.ObservedAt, result.ValidUntil, evidence.usedSnapshot)
 		return evidence, nil
@@ -306,18 +306,21 @@ func (d accessDecision) customGrant(
 	request.Socket = cloneSocketAccess(d.socket)
 	result, err := policy(ctx, request, view)
 	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied) {
-		return nil, AccessObservation{Generation: view.observation.Generation}, nil
+		result, err = AccessDecision{}, nil
+	}
+	var grant []ScopeRef
+	if err == nil {
+		grant, err = explicitScopes(result)
+		if err != nil {
+			return nil, AccessObservation{}, err
+		}
+	}
+	usedSnapshot := used.Load()
+	if (usedSnapshot || d.admissionUsedSnapshot) && !view.fresh() {
+		return nil, view.observation, ErrAccessUnavailable
 	}
 	if err != nil {
 		return nil, AccessObservation{Generation: view.observation.Generation}, errors.Join(ErrAccessUnavailable, err)
-	}
-	grant, err := explicitScopes(result)
-	if err != nil {
-		return nil, AccessObservation{}, err
-	}
-	usedSnapshot := used.Load()
-	if len(grant) > 0 && (usedSnapshot || d.admissionUsedSnapshot) && !view.fresh() {
-		return nil, view.observation, ErrAccessUnavailable
 	}
 	observation := combineAccessObservation(d.admission, view.hostObservation(result.ObservedAt, result.ValidUntil, usedSnapshot))
 	return grant, observation, nil

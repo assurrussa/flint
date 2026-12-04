@@ -55,13 +55,16 @@ try {
     await page.addScriptTag({ path: here('node_modules/laravel-echo/dist/echo.iife.js') });
     await page.evaluate((socket) => {
         const ws = new URL(socket);
-        const observed = window.observed = { revision: '', snapshots: [], events: [], sockets: [] };
+        const observed = window.observed = {
+            revision: '', snapshots: [], events: [], sockets: [], personalSockets: [], foreignDenials: 0,
+        };
+        const orderChannel = 'order.42';
         let canRead = false;
         let reading = false;
         let needsRead = false;
         let subscription = 0;
         let activeRead;
-        let activeAuthorization;
+        const activeAuthorizations = new Map();
         const initialDelay = 250;
         let retryDelay = initialDelay;
 
@@ -126,10 +129,11 @@ try {
         }
 
         async function authorizeChannel({ socketId, channelName }, callback) {
-            activeAuthorization?.abort();
+            const key = `${socketId}:${channelName}`;
+            activeAuthorizations.get(key)?.abort();
             const attempt = new AbortController();
-            activeAuthorization = attempt;
-            const isCurrent = () => activeAuthorization === attempt && echo.socketId() === socketId;
+            activeAuthorizations.set(key, attempt);
+            const isCurrent = () => activeAuthorizations.get(key) === attempt && echo.socketId() === socketId;
             let grant = null;
             let failure = null;
             try {
@@ -143,7 +147,7 @@ try {
                 if (!isCurrent()) return;
                 if (!response.ok) {
                     const message = `Channel authorization returned HTTP ${response.status}`;
-                    if (response.status === 401 || response.status === 403) {
+                    if (channelName === `presence-${orderChannel}` && (response.status === 401 || response.status === 403)) {
                         denyOrder(message);
                     }
                     throw new Error(message);
@@ -153,7 +157,7 @@ try {
                 failure = error;
             }
             if (!isCurrent()) return;
-            activeAuthorization = undefined;
+            activeAuthorizations.delete(key);
             callback(failure, grant);
         }
 
@@ -165,10 +169,10 @@ try {
         echo.connector.pusher.connection.bind('state_change', ({ current }) => {
             if (current === 'connected') return;
             stopReading();
-            activeAuthorization?.abort();
-            activeAuthorization = undefined;
+            for (const attempt of activeAuthorizations.values()) attempt.abort();
+            activeAuthorizations.clear();
         });
-        echo.join('order.42')
+        echo.join(orderChannel)
             .subscribed(() => {
                 observed.sockets.push(echo.socketId());
                 subscription++;
@@ -181,14 +185,22 @@ try {
                 observed.events.push(revision);
                 void refreshOrder();
             });
+        echo.private('user.boris').subscribed(() => observed.personalSockets.push(echo.socketId()));
     }, socket);
 
-    await page.waitForFunction(() => window.observed.revision === 'initial', null, timeout);
+    await page.waitForFunction(() => window.observed.revision === 'initial' &&
+        window.observed.personalSockets.includes(window.echo.socketId()), null, timeout);
     const oldSocket = await page.evaluate(() => window.observed.sockets[0]);
     assert.match(oldSocket, /^\d+\.\d+$/);
+    await page.evaluate(() => {
+        window.echo.private('user.anna').error(() => window.observed.foreignDenials++);
+    });
+    await page.waitForFunction(() => window.observed.foreignDenials === 1, null, timeout);
+    assert.equal(await page.evaluate(() => window.observed.revision), 'initial');
     const readsBeforeRestart = reads;
     await saveOrder('before-restart');
-    await page.waitForFunction(() => window.observed.revision === 'before-restart', null, timeout);
+    await page.waitForFunction(() => window.observed.revision === 'before-restart' &&
+        window.observed.personalSockets.includes(window.echo.socketId()) && window.observed.foreignDenials >= 2, null, timeout);
     const newSocket = await page.evaluate(() => window.observed.sockets.at(-1));
     assert.match(newSocket, /^\d+\.\d+$/);
     assert.notEqual(newSocket, oldSocket);
@@ -229,7 +241,8 @@ try {
         document.querySelector('meta[name="csrf-token"]').content = current.querySelector('meta[name="csrf-token"]').content;
     });
     const authorizationRejected = page.waitForResponse((response) =>
-        response.url() === host + '/broadcasting/auth' && response.status() === 403, timeout);
+        response.url() === host + '/broadcasting/auth' && response.status() === 403 &&
+        new URLSearchParams(response.request().postData()).get('channel_name') === 'presence-order.42', timeout);
     await page.evaluate(() => window.echo.connector.pusher.connect());
     await authorizationRejected;
     await page.waitForFunction(() => window.observed.revision === '' &&
