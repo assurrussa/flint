@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	laravel "go.laravel.com"
@@ -100,9 +99,7 @@ func Options(env *config.Env) laravel.Options {
 		}},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			middleware(m, cfg)
-			if trusted := env.String("TRUSTED_PROXIES", ""); trusted != "" {
-				m.Proxies = strings.FieldsFunc(trusted, func(c rune) bool { return c == ',' || c == ' ' })
-			}
+			configureTrustedProxies(m, env.String("TRUSTED_PROXIES", ""))
 		},
 		Views:      resources.Views(),
 		Migrations: migrations.All,
