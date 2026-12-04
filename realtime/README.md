@@ -34,10 +34,10 @@ A temporary HTTP error from `/broadcasting/auth` requires the application to lea
 
 ## Verify the integration
 
-From the Flint repository root, set `GOWEBSOCKET_VERSION` to the gateway tag or Go pseudo-version you want to verify.
+From the Flint repository root, run the fixture against `gowebsocket` v0.4.0 or pass the gateway version you want to verify.
 
 ```sh
-sh examples/starter/web/test-echo-integration.sh "$GOWEBSOCKET_VERSION"
+sh examples/starter/web/test-echo-integration.sh v0.4.0
 ```
 
 The fixture loads the gateway from the public Go module proxy and uses Flint from the current checkout. Set `FLINT_ECHO_TEST_NGINX=1` to also verify a protected subscription over WSS through a loopback nginx reverse proxy. This check requires `nginx` and `openssl` in addition to the fixture's Chromium and Node.js prerequisites.

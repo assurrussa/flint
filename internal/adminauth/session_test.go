@@ -2,6 +2,7 @@ package adminauth_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"testing"
@@ -31,6 +32,23 @@ type sessionStatus struct {
 	CSRF  string `json:"csrf"`
 	User  string `json:"user"`
 	Flash string `json:"flash"`
+}
+
+func TestDuplicateSessionCookiesAreRejectedBeforeSessionSetup(t *testing.T) {
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, sessionTestPath, nil)
+	request.Header.Add("Cookie", adminauth.SessionCookie+"=first")
+	request.Header.Add("Cookie", adminauth.SessionCookie+"=second")
+	r := web.NewRequest(request)
+
+	// This request has no application or database context. The cookie check
+	// must complete before the session middleware needs either dependency.
+	response := adminauth.Sessions(r, func(*web.Request) *web.Response {
+		t.Fatal("a request with duplicate cookies reached the handler")
+		return nil
+	})
+	if response.Status != 419 || r.HasSession() {
+		t.Fatalf("want HTTP 419 without a session, got status %d, session %t", response.Status, r.HasSession())
+	}
 }
 
 func TestSessionCookieNamespaceCSRFAndExpiry(t *testing.T) {

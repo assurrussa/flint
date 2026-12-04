@@ -1,4 +1,4 @@
-package realtime
+package realtime_test
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/assurrussa/flint/realtime"
 )
 
 const (
@@ -19,7 +21,7 @@ func TestNewControlClientRejectsNonOriginURLs(t *testing.T) {
 	const origin = "https://gateway.example"
 	for _, suffix := range []string{"?", "?name=value", "#", "#/section", "/%2F", "/control"} {
 		url := origin + suffix
-		if _, err := NewControlClient(url, testAppID, testToken); err == nil {
+		if _, err := realtime.NewControlClient(url, testAppID, testToken); err == nil {
 			t.Errorf("accepted non-origin URL %q", url)
 		}
 	}
@@ -29,13 +31,13 @@ func TestControlClientRequiresNoContent(t *testing.T) {
 	t.Parallel()
 	operations := []struct {
 		name string
-		call func(*ControlClient, context.Context) error
+		call func(*realtime.ControlClient, context.Context) error
 	}{
-		{"bindings", func(client *ControlClient, ctx context.Context) error {
-			return client.Register(ctx, Binding{AppID: testAppID})
+		{"bindings", func(client *realtime.ControlClient, ctx context.Context) error {
+			return client.Register(ctx, realtime.Binding{AppID: testAppID})
 		}},
-		{"invalidations", func(client *ControlClient, ctx context.Context) error {
-			return client.Invalidate(ctx, Invalidation{AppID: testAppID})
+		{"invalidations", func(client *realtime.ControlClient, ctx context.Context) error {
+			return client.Invalidate(ctx, realtime.Invalidation{AppID: testAppID})
 		}},
 	}
 	for _, operation := range operations {
@@ -43,7 +45,7 @@ func TestControlClientRequiresNoContent(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%d", operation.name, status), func(t *testing.T) {
 				t.Parallel()
 				mux := http.NewServeMux()
-				mux.HandleFunc("POST "+ControlPrefix+testAppID+"/"+operation.name, func(w http.ResponseWriter, r *http.Request) {
+				mux.HandleFunc("POST "+realtime.ControlPrefix+testAppID+"/"+operation.name, func(w http.ResponseWriter, r *http.Request) {
 					if r.Header.Get("Authorization") != "Bearer "+testToken {
 						http.Error(w, "missing authorization", http.StatusUnauthorized)
 						return
@@ -52,7 +54,7 @@ func TestControlClientRequiresNoContent(t *testing.T) {
 				})
 				server := httptest.NewServer(mux)
 				t.Cleanup(server.Close)
-				client, err := NewControlClient(server.URL+"/", testAppID, testToken)
+				client, err := realtime.NewControlClient(server.URL+"/", testAppID, testToken)
 				if err != nil {
 					t.Fatal(err)
 				}
