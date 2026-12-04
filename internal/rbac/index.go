@@ -18,6 +18,7 @@ type grant struct {
 type Index struct {
 	generation uint64
 	members    map[panel.Principal][]grant
+	superusers map[panel.Principal]struct{}
 	roles      map[string]map[string]struct{}
 }
 
@@ -26,6 +27,7 @@ func NewIndex(snapshot Snapshot) (*Index, error) {
 	index := &Index{
 		generation: snapshot.Generation,
 		members:    make(map[panel.Principal][]grant, len(snapshot.Members)),
+		superusers: make(map[panel.Principal]struct{}, len(snapshot.Superusers)),
 		roles:      make(map[string]map[string]struct{}, len(snapshot.Roles)),
 	}
 	for _, member := range snapshot.Members {
@@ -38,6 +40,12 @@ func NewIndex(snapshot Snapshot) (*Index, error) {
 		if err := index.addRole(role); err != nil {
 			return nil, err
 		}
+	}
+	for _, principal := range snapshot.Superusers {
+		if !index.Member(principal) || index.Superuser(principal) {
+			return nil, fmt.Errorf("%w: superuser must be a distinct active member", ErrInvalid)
+		}
+		index.superusers[principal] = struct{}{}
 	}
 	if err := index.addAssignments(snapshot.Assignments); err != nil {
 		return nil, err
@@ -85,7 +93,8 @@ func (index *Index) ChangedPrincipals(previous *Index) []panel.Principal {
 	}
 	var changed []panel.Principal
 	for principal, grants := range index.members {
-		if old, exists := previous.members[principal]; !exists || !slices.Equal(grants, old) {
+		if old, exists := previous.members[principal]; !exists || !slices.Equal(grants, old) ||
+			index.Superuser(principal) != previous.Superuser(principal) {
 			changed = append(changed, principal)
 		}
 	}
@@ -100,6 +109,12 @@ func (index *Index) ChangedPrincipals(previous *Index) []panel.Principal {
 	return changed
 }
 
+// Superuser reports the system role separately from ordinary role assignments.
+func (index *Index) Superuser(principal panel.Principal) bool {
+	_, allowed := index.superusers[principal]
+	return allowed
+}
+
 // Member reports whether the principal has active panel membership.
 func (index *Index) Member(principal panel.Principal) bool {
 	_, active := index.members[principal]
@@ -109,6 +124,9 @@ func (index *Index) Member(principal panel.Principal) bool {
 // Allows reports whether any assignment covers the operation's target. Pass
 // each trusted ancestor alongside the target. An empty list requires a global grant.
 func (index *Index) Allows(principal panel.Principal, key string, scopes ...ScopeRef) bool {
+	if key == AccessManage && index.Superuser(principal) {
+		return true
+	}
 	for _, grant := range index.members[principal] {
 		if _, allowed := index.roles[grant.roleID][key]; allowed && (grant.scope.Global() || slices.Contains(scopes, grant.scope)) {
 			return true
@@ -120,6 +138,9 @@ func (index *Index) Allows(principal panel.Principal, key string, scopes ...Scop
 // Grants returns the distinct assigned scopes for a permission. A single
 // zero-value scope represents a global grant.
 func (index *Index) Grants(principal panel.Principal, key string) []ScopeRef {
+	if key == AccessManage && index.Superuser(principal) {
+		return []ScopeRef{{}}
+	}
 	var scopes []ScopeRef
 	var seen map[ScopeRef]struct{}
 	for _, grant := range index.members[principal] {

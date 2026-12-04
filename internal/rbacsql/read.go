@@ -24,6 +24,31 @@ func (store *Store) readMembers(ctx context.Context, tx *sql.Tx) ([]panel.Princi
 	})
 }
 
+func (store *Store) includeOwners(ctx context.Context, tx *sql.Tx, snapshot *rbac.Snapshot) error {
+	query := "SELECT o.account_id FROM " + store.activeOwners() + " ORDER BY o.account_id"
+	owners, err := collect(ctx, tx, query, func(row *sql.Rows) (panel.Principal, error) {
+		var id int64
+		if err := row.Scan(&id); err != nil {
+			return panel.Principal{}, err
+		}
+		return adminPrincipal(id), nil
+	})
+	if err != nil {
+		return err
+	}
+	snapshot.Superusers = owners
+	known := make(map[panel.Principal]struct{}, len(snapshot.Members))
+	for _, member := range snapshot.Members {
+		known[member] = struct{}{}
+	}
+	for _, owner := range owners {
+		if _, found := known[owner]; !found {
+			snapshot.Members = append(snapshot.Members, owner)
+		}
+	}
+	return nil
+}
+
 func (store *Store) readRoles(ctx context.Context, tx *sql.Tx) ([]rbac.Role, error) {
 	query := "SELECT role_id, display_name FROM " + store.table(rolesTable) + " ORDER BY role_id"
 	roles, err := collect(ctx, tx, query, func(row *sql.Rows) (rbac.Role, error) {

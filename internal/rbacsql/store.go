@@ -28,8 +28,9 @@ const (
 
 // Store reads and changes one installation's access catalog.
 type Store struct {
-	prefix string
-	writer *db.DB
+	prefix            string
+	writer            *db.DB
+	independentOwners bool
 }
 
 var _ rbac.Manager = (*Store)(nil)
@@ -37,6 +38,11 @@ var _ rbac.Manager = (*Store)(nil)
 // New uses the application database and Flint table prefix for the installation.
 func New(prefix string, writer *db.DB) *Store {
 	return &Store{prefix: prefix, writer: writer}
+}
+
+// NewWithIndependentOwners includes the system owner role of independent Flint accounts.
+func NewWithIndependentOwners(prefix string, writer *db.DB) *Store {
+	return &Store{prefix: prefix, writer: writer, independentOwners: true}
 }
 
 func (store *Store) table(suffix string) string {
@@ -126,7 +132,13 @@ func (store *Store) load(ctx context.Context, tx *sql.Tx) (rbac.Snapshot, error)
 		return rbac.Snapshot{}, err
 	}
 
-	return rbac.Snapshot{Generation: generation, Members: members, Roles: roles, Assignments: assignments}, nil
+	snapshot := rbac.Snapshot{Generation: generation, Members: members, Roles: roles, Assignments: assignments}
+	if store.independentOwners {
+		if err := store.includeOwners(ctx, tx, &snapshot); err != nil {
+			return rbac.Snapshot{}, err
+		}
+	}
+	return snapshot, nil
 }
 
 func collect[T any](ctx context.Context, tx *sql.Tx, query string, scan func(*sql.Rows) (T, error)) ([]T, error) {

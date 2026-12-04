@@ -27,12 +27,13 @@ const (
 
 // Typed access failures are independent of protocol.
 var (
-	ErrDenied      = errors.New("flint: access denied")
-	ErrConflict    = errors.New("flint: access catalog changed")
-	ErrInvalid     = errors.New("flint: invalid access catalog data")
-	ErrLastManager = errors.New("flint: an active global access manager is required")
-	ErrUnavailable = errors.New("flint: access decisions unavailable")
-	ErrReadOnly    = errors.New("flint: access source is read-only")
+	ErrDenied        = errors.New("flint: access denied")
+	ErrConflict      = errors.New("flint: access catalog changed")
+	ErrInvalid       = errors.New("flint: invalid access catalog data")
+	ErrLastManager   = errors.New("flint: an active global access manager is required")
+	ErrLastSuperuser = errors.New("flint: an active superuser is required")
+	ErrUnavailable   = errors.New("flint: access decisions unavailable")
+	ErrReadOnly      = errors.New("flint: access source is read-only")
 )
 
 // ScopeRef identifies one area in a host domain. Its zero value grants access across the panel.
@@ -68,6 +69,7 @@ type Assignment struct {
 type Snapshot struct {
 	Generation  uint64            `json:"generation,string"`
 	Members     []panel.Principal `json:"members"`
+	Superusers  []panel.Principal `json:"superusers,omitempty"`
 	Roles       []Role            `json:"roles"`
 	Assignments []Assignment      `json:"assignments"`
 }

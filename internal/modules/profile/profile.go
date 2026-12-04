@@ -29,6 +29,7 @@ type view struct {
 	ProfileURL  string `json:"profileUrl"`
 	SettingsURL string `json:"settingsUrl,omitempty"`
 	LogoutURL   string `json:"logoutUrl,omitempty"`
+	SecurityURL string `json:"securityUrl,omitempty"`
 }
 
 // New adds the account menu and a read-only profile page.
@@ -62,13 +63,16 @@ func New(options Options) panelweb.Module {
 				return err
 			}
 			logoutURL := options.LogoutURL
+			securityURL := ""
 			if panelweb.HasServerSession(r) {
 				logoutURL = panelweb.PanelPath + panelweb.AdminLogoutPath
+				securityURL = panelweb.PanelPath + panelweb.AdminAccountPath
 			}
 			state.Props["profile"] = view{
 				Identity:    identity,
 				ProfileURL:  panelweb.PanelPath + panelweb.ProfilePath,
 				LogoutURL:   logoutURL,
+				SecurityURL: securityURL,
 				SettingsURL: panelweb.ProfileSettingsURL(state),
 			}
 

@@ -69,6 +69,12 @@ type Config struct {
 	// IndependentAuth enables Flint accounts and a separate browser session at /admin.
 	// Authorize can add an application policy for those accounts.
 	IndependentAuth bool
+	// AdminSecurity configures independent login, recovery and optional mail.
+	AdminSecurity AdminSecurityConfig
+	// AdminSSO is an optional external browser identity provider for IndependentAuth.
+	AdminSSO AdminSSO
+	// FirstAdminSetupToken enables one-time browser setup for an empty installation.
+	FirstAdminSetupToken string
 	// ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication.
 	ResolvePrincipal func(*web.Request) (Principal, bool, error)
 	// TablePrefix overrides FLINT_TABLE_PREFIX for Flint-owned tables. Set it before migrating the database.
@@ -106,11 +112,12 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 
 // Panel is a Laravel package that mounts a Flint administrative panel.
 type Panel struct {
-	config     Config
-	modules    []Module
-	legacy     bool
-	operations atomic.Pointer[panelOperations]
-	accessMu   sync.Mutex
+	config        Config
+	modules       []Module
+	legacy        bool
+	operations    atomic.Pointer[panelOperations]
+	accessMu      sync.Mutex
+	authMailReady atomic.Bool
 }
 
 var _ laravel.Package = (*Panel)(nil)
@@ -177,6 +184,9 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if err := p.validate(); err != nil {
 		return err
 	}
+	if err := p.validateIndependent(registrar.Config().App.URL); err != nil {
+		return err
+	}
 
 	prefix := p.config.TablePrefix
 	if prefix == "" {
@@ -233,12 +243,37 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	if p.config.IndependentAuth {
 		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
-		registrar.Commands(adminauth.CreateCommand(prefix))
+		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
+		registrar.Commands(p.adminProvisionCommands(prefix)...)
+		registrar.Commands(adminauth.PasswordCommand(prefix, p.config.AdminSecurity))
+		if p.config.AdminSSO != nil {
+			registrar.Migrations(bindMigrationPrefix([]db.Migration{adminauth.SSOLinkMigration()}, prefix)...)
+			registrar.Migrations(p.config.AdminSSO.Migrations()...)
+		}
 		registrar.Bare(register)
 	} else {
 		registrar.Web(register)
 	}
 
+	return nil
+}
+
+func (p *Panel) validateIndependent(origin string) error {
+	if err := validateAdminSetup(p.config); err != nil {
+		return err
+	}
+	if !p.config.IndependentAuth {
+		if p.config.AdminSecurity.Configured() || p.config.AdminSSO != nil {
+			return errors.New("flint: admin security requires IndependentAuth")
+		}
+		return nil
+	}
+	if err := p.config.AdminSecurity.Validate(origin); err != nil {
+		return err
+	}
+	if p.config.AdminSSO != nil {
+		return p.config.AdminSSO.Validate(origin, p.config.AdminSecurity.MFA == MFARequired)
+	}
 	return nil
 }
 
@@ -313,7 +348,7 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 
 	if p.config.IndependentAuth {
 		for _, route := range registry.routes {
-			if route.Path == panelweb.AdminLoginPath || route.Path == panelweb.AdminLogoutPath {
+			if isAdminAuthRoute(route.Path) {
 				return nil, fmt.Errorf("flint: independent authentication reserves %s%s", panelPath, route.Path)
 			}
 		}

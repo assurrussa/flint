@@ -59,6 +59,7 @@ export interface Profile {
   profileUrl: string
   settingsUrl?: string
   logoutUrl?: string
+  securityUrl?: string
 }
 
 export type SettingsSection = 'interface' | 'appearance'

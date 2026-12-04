@@ -85,6 +85,9 @@ export function Account({ profile }: ShellProps) {
         {profile.settingsUrl && (
           <Link href={profile.settingsUrl} onClick={() => closeDisclosure(details.current)}><Icon name="settings" />{t('Settings')}</Link>
         )}
+        {profile.securityUrl && (
+          <a href={profile.securityUrl}><Icon name="lock" />{t('Security')}</a>
+        )}
         {profile.logoutUrl && (
           <form action={profile.logoutUrl} method="post" data-flint-exit>
             <input name="_token" type="hidden" value={csrfToken()} />
