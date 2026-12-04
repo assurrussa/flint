@@ -23,12 +23,14 @@ const (
 	stubIssuer         = "https://authhub.example.test"
 	stubSubject        = "provider-user-63"
 	stubCSRF           = "sdk-test-csrf"
+	stubCallbackCSP    = "default-src 'none'"
 	ssotestPath        = "/admin/auth/sso"
 	ssotestAccountPath = "/admin/auth/account"
 )
 
 type testSSOProvider struct {
 	requireMFA, mfa, pending, fresh bool
+	returnPasswordOnlyProof         bool
 	starts                          int
 	returnPath                      string
 	verified                        flint.SSOProof
@@ -69,6 +71,8 @@ func (p *testSSOProvider) Begin(w http.ResponseWriter, r *http.Request, fresh bo
 }
 
 func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (flint.SSOProof, error) {
+	w.Header().Set("Content-Security-Policy", stubCallbackCSP)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if !p.pending {
 		w.WriteHeader(http.StatusBadRequest)
 		return flint.SSOProof{}, errors.New("test provider login is not pending")
@@ -77,7 +81,7 @@ func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (flin
 	if p.beforeCallback != nil {
 		p.beforeCallback()
 	}
-	if p.requireMFA && !p.mfa {
+	if p.requireMFA && !p.mfa && !p.returnPasswordOnlyProof {
 		w.WriteHeader(http.StatusUnauthorized)
 		return flint.SSOProof{}, flint.ErrSSOMFA
 	}
@@ -88,6 +92,33 @@ func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (flin
 		Transient: "test-callback-" + login, MFA: p.mfa, Deadline: time.Now().Add(time.Minute),
 	}
 	return p.verified, nil
+}
+
+func TestIndependentSSOMFARequiredPreservesCallbackHeaders(t *testing.T) {
+	for _, tc := range []struct {
+		name                    string
+		returnPasswordOnlyProof bool
+		wantDiscarded           int
+	}{
+		{name: "provider rejects password-only callback"},
+		{name: "Flint rejects password-only proof", returnPasswordOnlyProof: true, wantDiscarded: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &testSSOProvider{returnPasswordOnlyProof: tc.returnPasswordOnlyProof}
+			client := newSSOBrowser(t, stub)
+			page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
+			guest := flintWireCookie(t, page)
+			sendTestSSOBegin(t, client, guest, false)
+			denied := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest)
+			denied.AssertStatus(http.StatusUnauthorized).
+				AssertHeader("Content-Security-Policy", stubCallbackCSP).
+				AssertHeader("X-Content-Type-Options", "nosniff").
+				AssertHeaderMissing("Location")
+			if !strings.Contains(denied.Body, stub.FactorSettingsURL()) || len(stub.discarded) != tc.wantDiscarded {
+				t.Fatal("MFA-required response lost factor settings or did not clean up exactly the completed proof")
+			}
+		})
+	}
 }
 
 func (p *testSSOProvider) Verify(*http.Request) (flint.SSOProof, error) {

@@ -22,6 +22,7 @@ const (
 var (
 	ErrAdminSetupClosed  = errors.New("flint: first administrator setup is closed")
 	ErrAdminOwnerMissing = errors.New("flint: no administrator uses that email address")
+	errAdminEmailInUse   = errors.New("flint: an administrator already uses this email address")
 )
 
 type adminSetupState struct {
@@ -101,17 +102,38 @@ func ProvisionAdmin(
 		if exists {
 			return 0, ErrAdminSetupClosed
 		}
-		id, err := accounts.InsertGetID(ctx, db.Values{"email": email, "password_hash": passwordHash})
-		if err != nil {
-			return 0, err
-		}
-		if audit != nil {
-			if err := audit(ctx, id); err != nil {
-				return 0, err
-			}
-		}
-		return id, nil
+		return insertAdmin(ctx, email, passwordHash, audit)
 	})
+}
+
+// ProvisionAdditionalAdmin creates a regular account only in an existing
+// installation. An empty catalog must still use the atomic owner bootstrap.
+func ProvisionAdditionalAdmin(
+	ctx context.Context, email, passwordHash string, audit func(context.Context, int64) error,
+) (bool, error) {
+	return db.TransactionValue(ctx, func(ctx context.Context) (bool, error) {
+		state, err := lockAdminSetup(ctx)
+		if err != nil || !state.Complete {
+			return false, err
+		}
+		exists, err := adminAccounts(ctx).Exists(ctx)
+		if err != nil || !exists {
+			return false, err
+		}
+		_, err = insertAdmin(ctx, email, passwordHash, audit)
+		return err == nil, err
+	})
+}
+
+func insertAdmin(ctx context.Context, email, passwordHash string, audit func(context.Context, int64) error) (int64, error) {
+	id, err := adminAccounts(ctx).InsertGetID(ctx, db.Values{"email": email, "password_hash": passwordHash})
+	if db.IsUniqueViolation(err) {
+		return 0, errAdminEmailInUse
+	}
+	if err == nil && audit != nil {
+		err = audit(ctx, id)
+	}
+	return id, err
 }
 
 // DesignateAdminOwner explicitly grants the system role to an existing account.
@@ -160,11 +182,7 @@ func changeAdminOwner(
 			}
 			generation = row.Generation
 		}
-		setup := panelstore.Table(ctx, adminSetupTable)
-		if _, err := writer.Exec(ctx, "UPDATE "+setup+" SET revision = revision + 1 WHERE singleton_id = 1"); err != nil {
-			return 0, err
-		}
-		state, err := adminSetupRow(ctx).First[adminSetupState](ctx)
+		state, err := lockAdminSetup(ctx)
 		if err != nil {
 			return 0, err
 		}
@@ -181,6 +199,14 @@ func changeAdminOwner(
 		_, err = adminSetupRow(ctx).Update(ctx, db.Values{"complete": true})
 		return generation, err
 	})
+}
+
+func lockAdminSetup(ctx context.Context) (adminSetupState, error) {
+	setup := panelstore.Table(ctx, adminSetupTable)
+	if _, err := db.Writer(ctx).Exec(ctx, "UPDATE "+setup+" SET revision = revision + 1 WHERE singleton_id = 1"); err != nil {
+		return adminSetupState{}, err
+	}
+	return adminSetupRow(ctx).First[adminSetupState](ctx)
 }
 
 func addAdminOwner(ctx context.Context, id int64) error {

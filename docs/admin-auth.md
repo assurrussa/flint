@@ -15,14 +15,17 @@ Use a random 32-byte hex token and remove it after setup. The same one-time
 operation also runs on the first `flint:admin:create EMAIL`. Account creation,
 system superuser status and the setup fence commit together.
 
-An upgrade with existing accounts closes web setup. If the account catalog
-becomes empty after setup, the installation owner can recover it with
-`flint:admin:create EMAIL`. An existing account can be appointed
-with `flint:admin:owner EMAIL`. Superusers get the Flint-managed rights of
-existing and newly registered resources. They are still subject to host
-admission and delegated business policies. When an installation has a
-superuser, Flint's supported access mutations preserve at least one active
-owner. [Access policies](access.md)
+An upgrade with existing accounts closes web setup. The CLI can create
+additional accounts without granting the superuser role. If the account catalog
+becomes empty after setup, `flint:admin:create EMAIL` restores an owner. Use
+`flint:admin:owner EMAIL` to appoint an existing account.
+
+With built-in Flint Access, superusers get the Flint-managed rights of existing
+and newly registered resources. Host admission and delegated business policies
+still apply. The built-in catalog preserves at least one active owner through
+supported access mutations. With a custom `Access.Source`, the host supplies
+grants and owner status for `flint-admin` identities through that source.
+[Access policies](access.md)
 
 ## Protect and recover an account
 
@@ -47,7 +50,8 @@ one-time code is confirmed. Flint notifies the former address and ends old
 sessions. A password reset or `flint:admin:password EMAIL` also ends old
 sessions while retaining enrolled factors. The CLI asks for the new
 password interactively. Repeating a password reset request keeps the current
-link usable until it expires. New reset links carry the token in a browser
+link usable until it expires. A confirmed local delivery failure allows a new
+request to replace that link. New reset links carry the token in a browser
 fragment and submit it with the password form.
 
 If all factors are lost, set an account-specific recovery token and open
@@ -65,18 +69,22 @@ commit. The outbox uses the application key and supports Laravel's
 previous application keys while they are configured. In the Compose starter,
 set `APP_PREVIOUS_KEYS` to the comma-separated previous keys. Keep a previous
 key available while persisted factors or pending mail still use it.
-Delivered and expired messages retain only delivery metadata in the
-active outbox. Backups and prior database log records follow the database's
-retention policy. With mail disabled, the audit records that fact and
-operations requiring email are unavailable.
+Delivered and expired messages retain only delivery metadata in the active
+outbox. With mail disabled, the starter runs expiry cleanup without a sender.
+An embedding host can run `panel.RunAuthMailCleanup(app.Context(ctx))` for the
+same behavior. Cleanup resumes when the application restarts. Backups and
+prior database log records follow the database's retention policy. Operations
+requiring email are unavailable while mail is disabled.
 
 Choose the built-in Laravel Resend or SES transport through `authmail.Laravel`,
 or configure `authmail.NotifyHub` with a gateway that accepts
 `POST /v1/notifications`. Flint gives security messages that contain secrets
 high priority and passes their original expiry. NotifyHub encrypts pending
 bodies. A successful queue receipt transfers delivery ownership to NotifyHub.
-Flint retains the local receipt state and clears the encrypted body. Acceptance
-by the mail provider and receipt in the inbox have separate checks.
+Flint clears the encrypted body and retains NotifyHub's `receipt_id` alongside
+the local delivery and operation IDs. Use the receipt ID to look up the
+notification in NotifyHub. Acceptance by the mail provider and receipt in the
+inbox have separate checks.
 
 AuthHub is an explicit provider set through `flint.Config.AdminSSO`.
 Apply its migrations, then call `panel.ReadyAdminSSO(app.Context(ctx))`
@@ -86,8 +94,10 @@ limit. Register the exact callback
 `https://<flint-host>/admin/auth/sso/callback` with the issuer. Finish the
 local account login and link an AuthHub account from security settings.
 Panel access continues to depend on that exact issuer and subject. When
-Flint requires MFA, AuthHub must supply signed `amr=mfa`. If MFA has not been
-set up in AuthHub, configure it there and explicitly start a fresh sign-in.
+Flint requires MFA, AuthHub must supply signed `amr=mfa`. In `optional` mode,
+local enrollment governs password sign-in and AuthHub applies its own policy
+to SSO. If MFA has not been set up in AuthHub, configure it there and explicitly
+start a fresh sign-in.
 Limit backend access to the trusted HTTPS ingress when enabling proxy mode.
 
 Flint keeps security audit events and logs a shared operation ID. Audit and

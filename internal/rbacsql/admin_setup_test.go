@@ -67,7 +67,6 @@ func verifyAtomicSetup(t *testing.T, database *db.DB, prefix string) {
 	t.Helper()
 	ctx := database.Context(panelstore.WithPrefix(t.Context(), prefix))
 	store := rbacsql.NewWithIndependentOwners(prefix, database)
-	accountTable := db.Table(prefix + panelstore.AdminAccounts).On(database)
 	if available, err := rbacsql.AdminSetupAvailable(ctx); !available || err != nil {
 		t.Fatalf("before initial account: available=%v err=%v", available, err)
 	}
@@ -121,11 +120,9 @@ func verifyAtomicSetup(t *testing.T, database *db.DB, prefix string) {
 		t.Fatalf("last owner removal: %v", err)
 	}
 
-	secondID, err := accountTable.InsertGetID(ctx, db.Values{"email": "existing@example.test", "password_hash": "test-digest"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	generation, err = rbacsql.DesignateAdminOwner(ctx, true, "existing@example.test", nil)
+	const secondEmail = "existing@example.test"
+	secondID := verifyAdditionalAdmin(t, ctx, store, secondEmail, generation)
+	generation, err = rbacsql.DesignateAdminOwner(ctx, true, secondEmail, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,4 +154,28 @@ func verifyAtomicSetup(t *testing.T, database *db.DB, prefix string) {
 	if _, err := rbacsql.ProvisionAdmin(ctx, true, false, "new@example.test", "test-digest", nil); err != nil {
 		t.Fatalf("CLI recovery of empty setup: %v", err)
 	}
+}
+
+func verifyAdditionalAdmin(t *testing.T, ctx context.Context, store *rbacsql.Store, email string, generation uint64) int64 {
+	t.Helper()
+	const digest = "test-digest"
+	auditFailure := errors.New("synthetic audit failure")
+	created, err := rbacsql.ProvisionAdditionalAdmin(ctx, email, digest, func(context.Context, int64) error {
+		return auditFailure
+	})
+	if created || !errors.Is(err, auditFailure) {
+		t.Fatalf("additional account audit rollback: created=%v err=%v", created, err)
+	}
+	var accountID int64
+	created, err = rbacsql.ProvisionAdditionalAdmin(ctx, email, digest, func(_ context.Context, id int64) error {
+		accountID = id
+		return nil
+	})
+	if err != nil || !created || accountID == 0 {
+		t.Fatalf("additional account: created=%v id=%d err=%v", created, accountID, err)
+	}
+	if catalog := read(t, ctx, store); catalog.Generation != generation || len(catalog.Superusers) != 1 {
+		t.Fatalf("additional account changed owner privileges: %+v", catalog)
+	}
+	return accountID
 }

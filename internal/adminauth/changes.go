@@ -60,10 +60,13 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 			return err
 		}
 		now := time.Now()
-		// Repeated public requests must not invalidate a link the owner
-		// already received or keep adding messages to the same mailbox.
+		// Only replace a live proof when its delivery definitely failed.
+		// A queued or uncertain delivery might still reach the owner.
 		if old.Version == a.SecurityVersion && old.ExpiresAt > now.Unix() {
-			return nil
+			retry, err := canReplaceFailedMail(tx, old.DeliveryID, now.Unix())
+			if err != nil || !retry {
+				return err
+			}
 		}
 		if err := cancelMail(tx, old.DeliveryID); err != nil {
 			return err
