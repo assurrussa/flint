@@ -85,6 +85,7 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
 	source.err = errors.New("source unavailable")
 	if _, err := panel.ChangeAccess(ctx, change); !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, source.err) {
 		t.Fatalf("source error = %v", err)

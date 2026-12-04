@@ -144,16 +144,8 @@ func waitForAccess(t *testing.T, panel *flint.Panel) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	watch := panel.WatchAccess(ctx)
-	for !panel.AccessStatus().Available {
-		select {
-		case _, open := <-watch:
-			if !open {
-				t.Fatal("access watcher closed before initial publication")
-			}
-		case <-ctx.Done():
-			t.Fatal("access snapshot not ready")
-		}
+	if err := panel.WaitAccessReady(ctx); err != nil {
+		t.Fatalf("access snapshot not ready: %v", err)
 	}
 }
 

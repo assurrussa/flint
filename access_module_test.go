@@ -41,7 +41,7 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 		t.Fatal(err)
 	}
 	t.Cleanup(panel.StopAccess)
-	// Management can read the writer as soon as it is bound. It need not wait for the snapshot.
+	waitForAccess(t, panel)
 	client.Get(path).AssertOK().AssertInertia("Flint/Access").AssertProp("accessData.snapshot.generation", "1")
 	client.GetJSON(path).AssertOK().AssertJSONPath("writable", true)
 	client.WithHeader("X-Test-Subject", "outsider").GetJSON(path).AssertStatus(http.StatusForbidden)
@@ -88,6 +88,11 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 
 	panel := flint.NewWithModules(cfg, flint.Access())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
+	if err := panel.StartAccess(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
 	const path = "/admin/access"
 	client.GetJSON(path).AssertOK().
 		AssertJSONPath("permissions", []string{flint.AccessManage, "reports.view"}).
@@ -119,6 +124,11 @@ func TestAccessMutationAppliesRoutePermission(t *testing.T) {
 
 	panel := flint.NewWithModules(cfg, module)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
+	if err := panel.StartAccess(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
 	change := flint.AccessChange{ExpectedGeneration: 1, Operation: flint.AccessAddMember, Principal: actor}
 	client.PostJSON("/admin/access", change).AssertStatus(http.StatusForbidden)
 	if source.applied != 0 {

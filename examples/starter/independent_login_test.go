@@ -135,11 +135,8 @@ func openStarterBrowser(t *testing.T, options laravel.Options, panel ...*flint.P
 		t.Cleanup(panel[0].StopAccess)
 		deadline, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
-		updates := panel[0].WatchAccess(deadline)
-		for !panel[0].AccessStatus().Available {
-			if _, ok := <-updates; !ok {
-				t.Fatal("no access snapshot at startup")
-			}
+		if err := panel[0].WaitAccessReady(deadline); err != nil {
+			t.Fatalf("no access snapshot at startup: %v", err)
 		}
 	}
 	server := httptest.NewServer(app)
