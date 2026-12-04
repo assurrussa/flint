@@ -53,7 +53,7 @@ try {
     });
     await page.addScriptTag({ path: here('node_modules/pusher-js/dist/web/pusher.js') });
     await page.addScriptTag({ path: here('node_modules/laravel-echo/dist/echo.iife.js') });
-    await page.evaluate(({ socket, csrf }) => {
+    await page.evaluate((socket) => {
         const ws = new URL(socket);
         const observed = window.observed = { revision: '', snapshots: [], events: [], sockets: [] };
         let canRead = false;
@@ -61,8 +61,22 @@ try {
         let needsRead = false;
         let subscription = 0;
         let activeRead;
+        let activeAuthorization;
         const initialDelay = 250;
         let retryDelay = initialDelay;
+
+        function stopReading() {
+            subscription++;
+            canRead = false;
+            needsRead = false;
+            activeRead?.abort();
+        }
+
+        function denyOrder(message) {
+            stopReading();
+            observed.revision = '';
+            observed.readError = message;
+        }
 
         async function refreshOrder() {
             if (!canRead) return;
@@ -80,9 +94,8 @@ try {
                         if (!response.ok) {
                             const message = `Order read returned HTTP ${response.status}`;
                             if (response.status === 401 || response.status === 403) {
-                                canRead = false;
-                                needsRead = false;
-                                observed.revision = '';
+                                denyOrder(message);
+                                continue;
                             }
                             if (response.status === 408 || response.status === 429 || response.status >= 500) {
                                 throw new Error(message);
@@ -112,17 +125,48 @@ try {
             }
         }
 
-        const echo = new window.Echo.default({
+        async function authorizeChannel({ socketId, channelName }, callback) {
+            activeAuthorization?.abort();
+            const attempt = new AbortController();
+            activeAuthorization = attempt;
+            const isCurrent = () => activeAuthorization === attempt && echo.socketId() === socketId;
+            let grant = null;
+            let failure = null;
+            try {
+                const csrf = document.querySelector('meta[name="csrf-token"]').content;
+                const response = await fetch('/broadcasting/auth', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf },
+                    body: new URLSearchParams({ socket_id: socketId, channel_name: channelName }),
+                    signal: attempt.signal,
+                });
+                if (!isCurrent()) return;
+                if (!response.ok) {
+                    const message = `Channel authorization returned HTTP ${response.status}`;
+                    if (response.status === 401 || response.status === 403) {
+                        denyOrder(message);
+                    }
+                    throw new Error(message);
+                }
+                grant = await response.json();
+            } catch (error) {
+                failure = error;
+            }
+            if (!isCurrent()) return;
+            activeAuthorization = undefined;
+            callback(failure, grant);
+        }
+
+        const echo = window.echo = new window.Echo.default({
             broadcaster: 'reverb', key: 'fixture-key', wsHost: ws.hostname, wsPort: Number(ws.port),
             forceTLS: false, enabledTransports: ['ws'], disableStats: true,
-            authEndpoint: '/broadcasting/auth', auth: { headers: { 'X-CSRF-TOKEN': csrf } },
+            channelAuthorization: { customHandler: authorizeChannel },
         });
         echo.connector.pusher.connection.bind('state_change', ({ current }) => {
             if (current === 'connected') return;
-            subscription++;
-            canRead = false;
-            needsRead = false;
-            activeRead?.abort();
+            stopReading();
+            activeAuthorization?.abort();
+            activeAuthorization = undefined;
         });
         echo.join('order.42')
             .subscribed(() => {
@@ -133,10 +177,11 @@ try {
                 void refreshOrder();
             })
             .listen('.OrderChanged', ({ revision }) => {
+                if (!canRead) return;
                 observed.events.push(revision);
                 void refreshOrder();
             });
-    }, { socket, csrf: await fixtureCSRF(page) });
+    }, socket);
 
     await page.waitForFunction(() => window.observed.revision === 'initial', null, timeout);
     const oldSocket = await page.evaluate(() => window.observed.sockets[0]);
@@ -170,6 +215,26 @@ try {
         'initial', 'before-restart', 'after-restart', 'during-read',
     ]);
     assert.deepEqual(await page.evaluate(() => window.observed.events), ['after-restart', 'read-started', 'during-read']);
+
+    // Log out during a transport outage and refresh the CSRF token for the
+    // new anonymous session. Echo must clear the state on channel auth denial.
+    const readsBeforeLogout = reads;
+    await page.evaluate(() => window.echo.connector.pusher.disconnect());
+    const logout = await page.request.post(host + '/logout', {
+        headers: { 'X-CSRF-TOKEN': await fixtureCSRF(page) },
+    });
+    assert.equal(logout.status(), 204, await logout.text());
+    await page.evaluate(async () => {
+        const current = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html');
+        document.querySelector('meta[name="csrf-token"]').content = current.querySelector('meta[name="csrf-token"]').content;
+    });
+    const authorizationRejected = page.waitForResponse((response) =>
+        response.url() === host + '/broadcasting/auth' && response.status() === 403, timeout);
+    await page.evaluate(() => window.echo.connector.pusher.connect());
+    await authorizationRejected;
+    await page.waitForFunction(() => window.observed.revision === '' &&
+        window.observed.readError === 'Channel authorization returned HTTP 403', null, timeout);
+    assert.equal(reads, readsBeforeLogout);
 } catch (error) {
     console.error(await page.evaluate(() => JSON.stringify(window.observed)).catch(() => undefined));
     throw error;
