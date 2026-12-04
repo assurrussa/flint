@@ -116,8 +116,8 @@ type AccessObservation struct {
 }
 
 // SnapshotView lets a policy read one immutable generation of Flint's usual
-// grants. Keep the view within the policy call. Reads fail if a usable snapshot
-// was unavailable when the operation began.
+// grants. Keep the view within the policy call. An unavailable or expired
+// snapshot cannot supply grants. Reads never switch to a different generation.
 type SnapshotView struct {
 	index       *rbac.Index
 	principal   Principal
@@ -168,8 +168,13 @@ func (v SnapshotView) Observation() (AccessObservation, error) {
 	return v.observation, nil
 }
 
+func (v SnapshotView) fresh() bool {
+	until := v.observation.ValidUntil
+	return v.available && (until.IsZero() || time.Now().Before(until))
+}
+
 func (v SnapshotView) use() error {
-	if !v.available {
+	if !v.fresh() {
 		return ErrAccessUnavailable
 	}
 	if v.used != nil {
@@ -218,32 +223,43 @@ func (v SnapshotView) hostObservation(observedAt, until time.Time, used bool) Ac
 	return result
 }
 
-func (p *Panel) authorizeAdmission(ctx context.Context, view SnapshotView, socket *SocketAccess) (AccessObservation, error) {
+type admissionEvidence struct {
+	observation  AccessObservation
+	usedSnapshot bool
+}
+
+func (p *Panel) authorizeAdmission(ctx context.Context, view SnapshotView, socket *SocketAccess) (admissionEvidence, error) {
+	evidence := admissionEvidence{observation: view.observation}
 	policies := p.config.Access.Policies
 	if policies != nil && policies.Admission != nil {
 		var used atomic.Bool
 		view.used = &used
 		result, err := policies.Admission(ctx, AdmissionRequest{Principal: view.principal, Socket: cloneSocketAccess(socket)}, view)
 		if err != nil {
-			return view.observation, err
+			return evidence, err
 		}
 		if !result.Allowed {
-			return view.observation, resource.ErrForbidden
+			return evidence, resource.ErrForbidden
 		}
-		return view.hostObservation(result.ObservedAt, result.ValidUntil, used.Load()), nil
+		evidence.usedSnapshot = used.Load()
+		if evidence.usedSnapshot && !view.fresh() {
+			return evidence, ErrAccessUnavailable
+		}
+		evidence.observation = view.hostObservation(result.ObservedAt, result.ValidUntil, evidence.usedSnapshot)
+		return evidence, nil
 	}
 	member, err := view.Member()
 	if err != nil {
-		return view.observation, err
+		return evidence, err
 	}
 	if !member {
-		return view.observation, resource.ErrForbidden
+		return evidence, resource.ErrForbidden
 	}
-	observation := view.observation
+	evidence.usedSnapshot = true
 	if socket != nil && p.config.AuthorizePrincipal != nil {
-		observation.ObservedAt = time.Time{}
+		evidence.observation.ObservedAt = time.Time{}
 	}
-	return observation, nil
+	return evidence, nil
 }
 
 func (p *Panel) hasCustomAdmission() bool {
@@ -281,6 +297,9 @@ func (d accessDecision) customGrant(
 ) ([]ScopeRef, AccessObservation, error) {
 	var used atomic.Bool
 	view := d.view
+	if d.admissionUsedSnapshot && !view.fresh() {
+		return nil, view.observation, ErrAccessUnavailable
+	}
 	view.used = &used
 	request.Principal = d.principal
 	request.Scopes = slices.Clone(request.Scopes)
@@ -296,7 +315,11 @@ func (d accessDecision) customGrant(
 	if err != nil {
 		return nil, AccessObservation{}, err
 	}
-	observation := combineAccessObservation(d.admission, view.hostObservation(result.ObservedAt, result.ValidUntil, used.Load()))
+	usedSnapshot := used.Load()
+	if len(grant) > 0 && (usedSnapshot || d.admissionUsedSnapshot) && !view.fresh() {
+		return nil, view.observation, ErrAccessUnavailable
+	}
+	observation := combineAccessObservation(d.admission, view.hostObservation(result.ObservedAt, result.ValidUntil, usedSnapshot))
 	return grant, observation, nil
 }
 

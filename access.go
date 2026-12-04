@@ -315,19 +315,21 @@ func (p *Panel) accessFor(ctx context.Context, principal Principal, socket *Sock
 	if !p.allowsAutonomousColdStart() && !p.accessRuntime().initialized() {
 		return decision, ErrAccessUnavailable
 	}
-	var err error
-	decision.admission, err = p.authorizeAdmission(ctx, decision.view, socket)
+	admission, err := p.authorizeAdmission(ctx, decision.view, socket)
+	decision.admission = admission.observation
+	decision.admissionUsedSnapshot = admission.usedSnapshot
 	return decision, err
 }
 
 type accessDecision struct {
-	panel     *Panel
-	principal Principal
-	view      SnapshotView
-	admission AccessObservation
-	policies  *AccessPolicies
-	delegated map[string]AccessPolicy
-	socket    *SocketAccess
+	panel                 *Panel
+	principal             Principal
+	view                  SnapshotView
+	admission             AccessObservation
+	admissionUsedSnapshot bool
+	policies              *AccessPolicies
+	delegated             map[string]AccessPolicy
+	socket                *SocketAccess
 }
 
 func (d accessDecision) Grants(ctx context.Context, key string) ([]ScopeRef, error) {
