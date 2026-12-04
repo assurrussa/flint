@@ -164,6 +164,7 @@ linters:
             - "!**/internal/modules/**.go"
             - "!**/authmail/**.go"
             - "!**/authhub/**.go"
+            - "!**/admin_totp_qr.go"
             - "!**/examples/starter/bootstrap/realtime.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
@@ -174,6 +175,15 @@ linters:
             - golang.org/x/mod
             - github.com/assurrussa/gocache/rcu$
             - github.com/redis/go-redis/v9$
+        admin-totp-qr:
+          files:
+            - "**/admin_totp_qr.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint/internal/adminauth$
+            - github.com/boombuler/barcode$
+            - github.com/boombuler/barcode/qr$
         authmail-adapter:
           files:
             - "**/authmail/**.go"

@@ -20,11 +20,12 @@ import (
 )
 
 type panelHandler struct {
-	panel      *Panel
-	config     Config
-	version    string
-	registry   *registry
-	operations *panelOperations
+	panel                  *Panel
+	config                 Config
+	version                string
+	registry               *registry
+	operations             *panelOperations
+	accountSecurityInShell bool
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {

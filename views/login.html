@@ -4,35 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="strict-origin">
   <title>Sign in to Flint</title>
-  <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-    body { display: grid; min-height: 100svh; margin: 0; place-items: center; background: Canvas; color: CanvasText; }
-    main { box-sizing: border-box; width: min(100%, 27rem); padding: 2rem; }
-    h1 { margin: 0 0 1.5rem; font-size: 1.6rem; }
-    form { display: grid; gap: 1rem; }
-    label { display: grid; gap: .35rem; font-weight: 600; }
-    input, button { box-sizing: border-box; min-height: 2.75rem; border-radius: .45rem; font: inherit; }
-    input { width: 100%; padding: .5rem .75rem; border: 1px solid GrayText; }
-    button { border: 0; padding: .5rem 1rem; background: #1e50bb; color: white; font-weight: 600; cursor: pointer; }
-    input:focus-visible, button:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
-    [role="alert"] { margin: 0; border-inline-start: .2rem solid currentColor; padding-inline-start: .6rem; }
-  </style>
+  {{template "flint::auth-layout" .}}
 </head>
-<body>
-  <main>
-    <h1>Sign in to Flint</h1>
-    <form method="post" action="{{.loginURL}}">
+<body class="auth-page">
+  <main class="auth-card" aria-labelledby="auth-title">
+    {{template "flint-auth-brand" .}}
+    <h1 id="auth-title">Sign in to Flint</h1>
+    {{with .message}}<p class="auth-notice" role="alert">{{.}}</p>{{end}}
+    <form class="auth-form" method="post" action="{{.loginURL}}">
       {{csrfField}}
-      {{with .message}}<p role="alert">{{.}}</p>{{end}}
       <label>Email <input required name="email" type="email" autocomplete="username" maxlength="254"></label>
       <label>Password <input required name="password" type="password" autocomplete="current-password"></label>
-      <button type="submit">Sign in</button>
+      <button class="auth-button" type="submit">Sign in</button>
     </form>
-    {{if .ssoEnabled}}<p><a href="/admin/auth/sso">Sign in with AuthHub</a></p>{{end}}
-    {{if .mailEnabled}}<p><a href="/admin/auth/forgot">Forgot your password?</a></p>{{end}}
-    {{if .recoveryAvailable}}<p><a href="/admin/auth/recover">Recover administrator access</a></p>{{end}}
-    {{if .setupAvailable}}<p><a href="/admin/auth/register">Set up the first administrator</a></p>{{end}}
+    {{if .ssoEnabled}}
+    <div class="auth-alternate">
+      <div class="auth-divider">or</div>
+      <a class="auth-button auth-button--secondary" href="/admin/auth/sso">Sign in with AuthHub</a>
+    </div>
+    {{end}}
+    {{if or .mailEnabled .recoveryAvailable .setupAvailable}}
+    <div class="auth-links">
+      {{if .mailEnabled}}<a href="/admin/auth/forgot">Forgot your password?</a>{{end}}
+      {{if .recoveryAvailable}}<a href="/admin/auth/recover">Recover administrator access</a>{{end}}
+      {{if .setupAvailable}}<a href="/admin/auth/register">Set up the first administrator</a>{{end}}
+    </div>
+    {{end}}
   </main>
 </body>
 </html>
