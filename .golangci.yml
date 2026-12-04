@@ -153,6 +153,7 @@ linters:
             - "!**/internal/panel/**.go"
             - "!**/internal/panelweb/**.go"
             - "!**/internal/modules/**.go"
+            - "!**/examples/starter/bootstrap/realtime.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
@@ -162,6 +163,15 @@ linters:
             - golang.org/x/mod
             - github.com/assurrussa/gocache/rcu$
             - github.com/redis/go-redis/v9$
+        starter-realtime:
+          files:
+            - "**/examples/starter/bootstrap/realtime.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint
+            - github.com/assurrussa/gowebsocket/pusher$
+            - go.laravel.com
     errorlint:
       errorf: true
       asserts: true

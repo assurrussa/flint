@@ -4,8 +4,8 @@ export default defineConfig({
   base: '/vendor/starter/',
   build: {
     rolldownOptions: {
-      input: 'host.js',
-      output: { entryFileNames: 'host.js', codeSplitting: false },
+      input: { host: 'host.js', 'category-live': 'category-live.js' },
+      output: { entryFileNames: '[name].js' },
     },
   },
 });

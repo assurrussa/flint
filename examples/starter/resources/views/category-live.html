@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{csrfToken}}">
+    <title>Live category</title>
+    <script type="module" src="{{vendorAsset "starter" "category-live.js"}}"></script>
+</head>
+<body>
+    <main id="category-live" data-app-key="{{.appKey}}" data-category="{{.category}}" data-state-url="{{.stateURL}}">
+        <a href="/admin/categories">Categories</a>
+        <h1>Live category</h1>
+        <p id="category-status" role="status">Connecting…</p>
+        <dl id="category-state" hidden>
+            <dt>Name</dt>
+            <dd id="category-name"></dd>
+            <dt>Revision</dt>
+            <dd id="category-revision"></dd>
+        </dl>
+        <button id="category-reconnect" type="button" hidden>Reconnect</button>
+    </main>
+</body>
+</html>

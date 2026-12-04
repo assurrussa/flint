@@ -1,0 +1,63 @@
+package bootstrap //nolint:testpackage // Verify browser Origin normalization without opening a gateway listener.
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"go.laravel.com/config"
+)
+
+func TestCategoryBrowserOrigin(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		address string
+		origin  string
+	}{
+		{address: "https://Admin.Example.test:443/", origin: "https://admin.example.test"},
+		{address: "http://localhost:80", origin: "http://localhost"},
+		{address: "http://127.0.0.1:8080", origin: "http://127.0.0.1:8080"},
+		{address: "https://[2001:0db8::1]:8443", origin: "https://[2001:db8::1]:8443"},
+		{address: "https://[::1]:443", origin: "https://[::1]"},
+		{address: "https://*.example.test"},
+		{address: "https://admin.example.test/path"},
+		{address: "https://admin.example.test/?"},
+		{address: "https://admin.example.test/#"},
+		{address: "https://user@admin.example.test"},
+		{address: "https://admin.example.test:"},
+		{address: "https://admin.example.test:0"},
+		{address: "https://admin.example.test:65536"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.address, func(t *testing.T) {
+			t.Parallel()
+			got, err := categoryBrowserOrigin(tc.address)
+			if tc.origin == "" {
+				if !errors.Is(err, errCategoryOrigin) {
+					t.Fatalf("expected an invalid origin error, got %q and %v", got, err)
+				}
+				return
+			}
+			if err != nil || got != tc.origin {
+				t.Fatalf("got %q and %v, want %q", got, err, tc.origin)
+			}
+		})
+	}
+}
+
+func TestCategoryPilotBootRejectsInvalidPublicKey(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"contains/slash", strings.Repeat("x", 129)} {
+		cfg := config.FromEnv(config.NewEnv(map[string]string{
+			"APP_URL":              "https://admin.example.test",
+			"BROADCAST_CONNECTION": "reverb",
+			"REVERB_APP_ID":        "starter",
+			"REVERB_APP_KEY":       key,
+			"REVERB_APP_SECRET":    "server-side-test-secret",
+			"SESSION_DRIVER":       "database",
+		}))
+		if err := new(categoryLivePilot).boot(cfg); err == nil || !strings.Contains(err.Error(), "REVERB_APP_KEY") {
+			t.Fatalf("boot accepted an invalid app key or gave the wrong error: %v", err)
+		}
+	}
+}
