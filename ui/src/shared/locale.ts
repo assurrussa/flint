@@ -15,6 +15,7 @@ const russian: Record<string, string> = {
   'Add member': 'Добавить участника',
   'Assign role': 'Назначить роль',
   'Assigned roles': 'Назначения ролей',
+  'A role with this ID already exists.': 'Роль с таким ID уже существует.',
   'At least one global access manager must remain.': 'Должен остаться хотя бы один участник с глобальным правом управления доступом.',
   'Could not confirm the save. Reload access before retrying.': 'Не удалось подтвердить сохранение. Обновите список перед повторной попыткой.',
   'Could not refresh the access list.': 'Не удалось обновить список доступа.',

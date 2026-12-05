@@ -107,7 +107,7 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
         </ul>}
         {writable && <form key={editingRole?.id ?? ''} onSubmit={event => {
           event.preventDefault()
-          void editor.submit(roleChange(new FormData(event.currentTarget)))
+          void editor.submit(roleChange(new FormData(event.currentTarget), editingRole))
         }}>
           <fieldset disabled={disabled}>
             <legend>{t(editingRole ? 'Edit role' : 'Create role')}</legend>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createAccessEditor, rolePermissionState, type AccessData } from '../src/shared/access.ts'
+import { createAccessEditor, roleChange, rolePermissionState, type AccessData } from '../src/shared/access.ts'
 
 const accessData: AccessData = {
   snapshot: { generation: '9007199254740993', members: [], roles: [], assignments: [] },
@@ -62,4 +62,29 @@ test('only registered delegated permissions are preserved when editing a role', 
     id: 'manager', name: 'Manager', permissions: ['access.manage', 'reports.review', 'reports.retired'],
   }, accessData), { preserved: ['reports.review'], retired: ['reports.retired'] })
   assert.deepEqual(rolePermissionState(undefined, accessData), { preserved: [], retired: [] })
+})
+
+test('a duplicate role ID does not disable the create form or turn it into an edit', async t => {
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => null } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+  const form = new FormData()
+  form.set('roleId', 'editor')
+  form.set('roleName', 'Editor')
+  const requests = t.mock.method(globalThis, 'fetch', async (_url: string, request: RequestInit) => {
+    if (request.method === 'GET') return Response.json(accessData)
+    const body = JSON.parse(String(request.body))
+    assert.equal(body.operation, 'create_role')
+    return body.role.id === 'editor'
+      ? Response.json({ code: 'access_role_exists' }, { status: 409 })
+      : Response.json({ generation: '9007199254740994' })
+  })
+  const editor = createAccessEditor(accessData)
+  await editor.submit(roleChange(form))
+  assert.equal(editor.getState().message?.text, 'A role with this ID already exists.')
+  assert.equal(editor.getState().stale, false)
+  assert.equal(editor.getState().data.snapshot.generation, accessData.snapshot.generation)
+  form.set('roleId', 'new-editor')
+  await editor.submit(roleChange(form))
+  assert.equal(editor.getState().message?.text, 'Access saved.')
+  assert.equal(requests.mock.callCount(), 3)
 })
