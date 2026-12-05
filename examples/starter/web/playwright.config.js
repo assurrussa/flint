@@ -48,6 +48,7 @@ export default defineConfig({
       ...(independent && {
         FLINT_INDEPENDENT_AUTH: 'true',
         FLINT_ACCESS: 'true',
+        FLINT_ROLE_PREVIEW: 'true',
         FIRST_ADMIN_SETUP_TOKEN: process.env.FLINT_TEST_SETUP_TOKEN,
       }),
       FLINT_CLIENT_DIR: directory ?? '',

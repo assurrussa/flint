@@ -84,6 +84,9 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 		}
 
 		r = withAccessPanel(request.WithContext(WithPrincipal(request.Context(), principal)), h.panel)
+		if h.registry.modules[rolePreviewID] {
+			r = r.WithContext(context.WithValue(r.Context(), rolePreviewPanelKey{}, h))
+		}
 		return h.authorized(r, next, &authorized)
 	}).Respond(r)
 	if res.Status >= http.StatusInternalServerError {
@@ -166,6 +169,9 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 	}
 	if !h.isAccessRoute(route) {
 		bound, err := h.panel.bindAccess(ctx, principal)
+		if err == nil && h.registry.modules[rolePreviewID] && route.Path == rolePreviewPath && route.Method == http.MethodGet {
+			bound = context.WithValue(bound, verifiedWebAccess{}, accessIdentity{h.panel, principal})
+		}
 		return r.WithContext(bound), err
 	}
 

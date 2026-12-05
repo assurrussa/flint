@@ -62,7 +62,7 @@ go run . flint:admin:create staff@example.test
 go run . serve
 ```
 
-Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. Set `FLINT_ACCESS=true` to enable the **Access** page at `/admin/access` for owners and global access managers. With the flag off this page is not installed. The category resources use the host's team policies and are available in the default host login mode.
+Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. Set `FLINT_ACCESS=true` to enable the **Access** page at `/admin/access` for owners and global access managers. With the flag off this page is not installed. Set `FLINT_ROLE_PREVIEW=true` as well to add a read-only Role preview in the profile menu. The category resources use the host's team policies and are available in the default host login mode.
 
 To replace an existing administrator's password from a console, run `go run . flint:admin:password staff@example.test`. Flint prompts for the new password with input hidden, revokes the account's sessions and preserves its factors. The HTTP worker delivers the queued security notification when auth mail is configured.
 

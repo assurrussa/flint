@@ -73,3 +73,20 @@ Configure `AccessConfig.RedisConnection` using a named Laravel Redis connection 
 The refresh interval defaults to 30 seconds. `MaxAge=0` keeps using the latest successful snapshot through a prolonged source outage. A positive `MaxAge` starts at the beginning of the successful source read. Operations that need the snapshot return 503 after expiry until the next successful reload. Access management can still use the authoritative source for recovery. If Redis is down at startup, the worker waits briefly, loads from the source and relies on the timer until subscribing. A restored subscription triggers a reload.
 
 Expose `AccessStatus()` through the host's authenticated operations or health interface. It gives the local generation, snapshot observation, last successful reload and sanitized source and bus diagnostics. This interface remains usable while the authorization snapshot is unavailable. `WatchAccessChanges(ctx)` observes applied generations. It reports participant changes when they can be attributed safely. A changed role, a generation gap or an ambiguous update requests a full recheck.
+
+## Optional role preview
+
+Install `flint.RolePreview()` alongside your RBAC configuration and a profile module
+to add **Role preview** to the account menu. The starter opts in with
+`FLINT_INDEPENDENT_AUTH=true`, `FLINT_ACCESS=true`, and `FLINT_ROLE_PREVIEW=true`.
+The new global permission is `flint.AccessPreview` (`access.preview`); independent
+owners have it automatically under Flint's built-in policy. Assign it explicitly
+to other roles when needed. It does not grant `access.manage`. The endpoint rechecks
+the viewer against the same committed catalog used for the preview.
+
+Select an existing role to see a panel-wide simulation. The preview never assumes
+a member's identity, loads live records, invokes host resource handlers, or changes
+grants. Record-specific and host policy decisions are marked as dependent on
+application rules rather than presented as definitive. Click the active preview
+badge and confirm exit to return to the unchanged page. The inactive module
+registers neither the endpoint nor its menu item.
