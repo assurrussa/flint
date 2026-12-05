@@ -1,0 +1,128 @@
+/* Same geometry for a resource action, account form and server-rendered login. */
+:root {
+  --flint-control-height: 2.4rem;
+  --flint-control-radius: .4rem;
+  --flint-control-font: .9375rem;
+  --flint-field-font: var(--flint-control-font);
+  --flint-form-gap: .8rem;
+}
+
+:is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action) {
+  appearance: none;
+  align-items: center;
+  background-color: var(--flint-accent-light);
+  background-image: var(--flint-primary-fill);
+  /* Paint every gradient layer once, across the border too. A repeating
+     padding-box paints the opposite stop along the 1px transparent edge. */
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: var(--flint-control-radius);
+  color: var(--flint-primary-foreground);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--flint-control-font);
+  font-weight: 600;
+  gap: .4rem;
+  justify-content: center;
+  line-height: 1.3;
+  max-inline-size: 100%;
+  min-height: var(--flint-control-height);
+  overflow-wrap: anywhere;
+  padding: .35rem .85rem;
+  text-align: center;
+  text-decoration: none;
+}
+.flint-button svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+:is(.flint-button-secondary, .auth-button--secondary, :where(.auth-card, .flint-security-content) .security-action--secondary) {
+  background: var(--flint-surface-muted);
+  border-color: var(--flint-border);
+  color: var(--flint-ink);
+}
+.flint-button-danger { background: var(--flint-surface); border-color: var(--flint-danger-border); color: var(--flint-danger); }
+:is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):disabled {
+  background: var(--flint-surface-muted);
+  border-color: var(--flint-border);
+  color: var(--flint-muted);
+  cursor: not-allowed;
+}
+
+:is(.flint-field, .flint-account-form, .auth-card, :where(.flint-security-content) .security-form)
+  :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="color"]), textarea, select),
+.flint-mode select {
+  background: var(--flint-input-background);
+  border: 1px solid var(--flint-input-border);
+  border-radius: var(--flint-control-radius);
+  color: var(--flint-ink);
+  display: block;
+  font-size: var(--flint-field-font);
+  font-weight: 400;
+  line-height: 1.4;
+  min-height: var(--flint-control-height);
+  min-inline-size: 0;
+  padding: .35rem .65rem;
+}
+:is(.flint-field, .flint-account-form, .auth-card, :where(.flint-security-content) .security-form)
+  :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="color"]), textarea, select) { width: 100%; }
+:is(.flint-field, .flint-account-form) input[type="file"] {
+  color: var(--flint-muted);
+  cursor: pointer;
+  font-size: var(--flint-control-font);
+  overflow: hidden;
+  padding: 0;
+  text-overflow: ellipsis;
+}
+:is(.flint-field, .flint-account-form) input[type="file"]:disabled { cursor: not-allowed; opacity: .7; }
+/* Keep the real input, native picker, localized label and selected filename. */
+:is(.flint-field, .flint-account-form) input[type="file"]::file-selector-button {
+  appearance: none;
+  background: var(--flint-surface-muted);
+  border: 0;
+  border-inline-end: 1px solid var(--flint-border);
+  border-radius: 0;
+  color: var(--flint-ink);
+  cursor: inherit;
+  font: inherit;
+  font-weight: 600;
+  margin: 0;
+  margin-inline-end: .65rem;
+  min-height: calc(var(--flint-control-height) - 2px);
+  padding: .35rem .7rem;
+}
+@media (hover: hover) {
+  :is(.flint-button-secondary, .auth-button--secondary, :where(.auth-card, .flint-security-content) .security-action--secondary):not(:disabled):hover,
+  :is(.flint-field, .flint-account-form) input[type="file"]:not(:disabled):hover::file-selector-button {
+    background-color: var(--flint-hover);
+  }
+  .flint-button-danger:not(:disabled):hover { background-color: var(--flint-danger-surface); }
+  :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):not(:disabled):hover {
+    border-color: color-mix(in srgb, currentColor 36%, transparent);
+  }
+}
+:is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):not(:disabled):active {
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 16%);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):not(
+    .flint-button-secondary, .flint-button-danger, .flint-confirm-danger, .security-action--secondary, .auth-button--secondary, .auth-button--sso, :disabled
+  ) {
+    background-position: 25% 40%;
+    background-size: 145% 145%;
+    transition: background-position 220ms ease;
+  }
+  :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):not(
+    .flint-button-secondary, .flint-button-danger, .flint-confirm-danger, .security-action--secondary, .auth-button--secondary, .auth-button--sso, :disabled
+  ):is(:hover, :focus-visible) { background-position: 75% 60%; }
+}
+@media (pointer: coarse) {
+  :root {
+    --flint-control-height: max(44px, 2.4rem);
+    /* Keep iOS from zooming in when an editable field receives focus. */
+    --flint-field-font: max(16px, 1rem);
+  }
+}
+@media (forced-colors: active) {
+  :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action) { border-color: ButtonText; }
+  :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):disabled { border-color: GrayText; }
+}
