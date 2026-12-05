@@ -5,6 +5,7 @@ import "go.laravel.com/web"
 // RouteSource is an immutable route declaration presented to module extensions.
 type RouteSource struct {
 	Route
+	Name       string
 	Navigation Navigation
 }
 

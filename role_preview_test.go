@@ -87,6 +87,9 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 						Method: http.MethodGet, Path: "/reports", Page: "Flint/Dashboard", Destination: "example.reports",
 						ReadOnlyView: true, Permission: "reports.view", Handler: func(r *web.Request) *web.Response {
 							reads.Add(1)
+							if r.Route().Name != "flint.route.example.reports.0" {
+								t.Errorf("expected the original route name, got %q", r.Route().Name)
+							}
 							if _, err := panel.ReadAccess(r.Context()); !errors.Is(err, resource.ErrForbidden) {
 								t.Errorf("host callback bypassed the preview catalogue restriction: %v", err)
 							}

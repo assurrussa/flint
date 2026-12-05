@@ -54,45 +54,11 @@ func rolePreviewRoutes(sources []panelweb.RouteSource) ([]Route, error) {
 		if source.ReadOnlyView && source.Method != http.MethodGet {
 			return nil, fmt.Errorf("only GET routes may opt into preview: %q", source.Path)
 		}
-		path := previewRoutePath
-		if source.Path != "/" {
-			path += source.Path
-		}
 		if source.Method != http.MethodGet || (!source.ReadOnlyView && source.Path != "/") {
 			continue
 		}
-		handler := source.Handler
-		if source.Path == "/" {
-			page := source.Page
-			if page != "Flint/Dashboard" {
-				page = rootPage
-			}
-			handler = func(*web.Request) *web.Response { return inertia.Render(page) }
-		}
-		route := Route{
-			Method: http.MethodGet, Path: path, Destination: source.Destination,
-			Handler: handler, Permission: source.Permission,
-			Authorize: func(r *web.Request) error {
-				if check := source.Navigation.Authorize; check != nil {
-					if err := check(r); err != nil {
-						return err
-					}
-				}
-				if check := source.Authorize; check != nil {
-					return check(r)
-				}
-				return nil
-			},
-		}
 		documents[source.Path] = true
-		panelweb.PrepareRoute(&route, func(r *web.Request, safeReturn func(string) string) (*web.Request, *web.Response) {
-			view, err := bindRolePreview(r, safeReturn, documents)
-			if err != nil {
-				return r, readViewFailure(err)
-			}
-			return view, nil
-		})
-		routes = append(routes, route)
+		routes = append(routes, rolePreviewRoute(source, documents))
 	}
 	for _, method := range []string{
 		http.MethodGet, http.MethodOptions, http.MethodPost, http.MethodPatch,
@@ -109,6 +75,47 @@ func rolePreviewRoutes(sources []panelweb.RouteSource) ([]Route, error) {
 		})
 	}
 	return routes, nil
+}
+
+func rolePreviewRoute(source panelweb.RouteSource, documents map[string]bool) Route {
+	path := previewRoutePath
+	if source.Path != "/" {
+		path += source.Path
+	}
+	handler := source.Handler
+	if source.Path == "/" {
+		page := source.Page
+		if page != "Flint/Dashboard" {
+			page = rootPage
+		}
+		handler = func(*web.Request) *web.Response { return inertia.Render(page) }
+	}
+	route := Route{
+		Method: http.MethodGet, Path: path, Destination: source.Destination,
+		Handler: handler, Permission: source.Permission,
+		Authorize: func(r *web.Request) error {
+			if check := source.Navigation.Authorize; check != nil {
+				if err := check(r); err != nil {
+					return err
+				}
+			}
+			if check := source.Authorize; check != nil {
+				return check(r)
+			}
+			return nil
+		},
+	}
+	panelweb.PrepareRoute(&route, func(r *web.Request, safeReturn func(string) string) (*web.Request, *web.Response) {
+		view, err := bindRolePreview(r, safeReturn, documents)
+		if err != nil {
+			return r, readViewFailure(err)
+		}
+		matched := view.Route()
+		matched.Name = source.Name
+		view.SetRoute(matched)
+		return view, nil
+	})
+	return route
 }
 
 func rolePreviewAccess(r *web.Request) (accessDecision, error) {

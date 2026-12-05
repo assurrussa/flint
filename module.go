@@ -239,12 +239,12 @@ func (reg *registry) expandRoutes() error {
 		}
 		if sources == nil {
 			sources = make([]panelweb.RouteSource, 0, len(reg.routes)+1)
-			sources = append(sources, panelweb.RouteSource{Route: Route{
+			sources = append(sources, panelweb.RouteSource{Name: rootRouteName, Route: Route{
 				Method: http.MethodGet, Path: "/", Page: reg.root, Destination: HomeDestination,
 			}})
 			for _, route := range reg.routes {
 				sources = append(sources, panelweb.RouteSource{
-					Route: route.Route, Navigation: reg.navByID[route.Destination],
+					Route: route.Route, Name: route.name, Navigation: reg.navByID[route.Destination],
 				})
 			}
 		}

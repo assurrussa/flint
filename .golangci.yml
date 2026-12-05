@@ -124,6 +124,7 @@ linters:
           list-mode: strict
           allow:
             - $gostd
+            - github.com/assurrussa/flint/internal/accesscheck$
             - github.com/assurrussa/flint/appearance$
             - github.com/assurrussa/flint/internal/appearance$
             - github.com/assurrussa/flint/internal/appearance/project$
@@ -163,6 +164,7 @@ linters:
             - "!**/internal/panelweb/**.go"
             - "!**/internal/modules/**.go"
             - "!**/authhub/**.go"
+            - "!**/role_preview_boundary_test.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
@@ -180,6 +182,15 @@ linters:
             - github.com/boombuler/barcode$
             - github.com/boombuler/barcode/qr$
             - golang.org/x/image/webp$
+        preview-boundary-test:
+          files:
+            - "**/role_preview_boundary_test.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - go/ast$
+            - go/parser$
+            - go/token$
     errorlint:
       errorf: true
       asserts: true
