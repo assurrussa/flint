@@ -36,7 +36,10 @@ the same table prefix. A resend keeps the original expiry and
 remaining attempts. Use `Prune` from the host's maintenance runner to clear
 expired records even when the application is idle.
 
-The email adapter accepts the same template overrides as independent Flint
+The standalone adapter registers its own Laravel Mail view namespace: for
+`TablePrefix: "team_"`, use `vendor/flint-otp-mail-team_/ru/code/body.html`
+in the application views. Its templates do not collide with panel mail.
+The email adapter also accepts the same legacy template overrides as independent Flint
 authentication through `authmail.OTPConfig.Templates`. The public API keeps
 channel delivery behind `otp.Outbox`. The current confirmation channel is
 email. [Mail settings](admin-auth.md#configure-mail-and-authhub)
