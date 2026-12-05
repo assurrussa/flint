@@ -51,6 +51,7 @@ var (
 const (
 	ssoIntentKey     = "flint.admin.sso_intent"
 	ssoSessionKey    = adminauth.SSOSessionKey
+	ssoSignInFlow    = "sign-in"
 	ssoCallbackRoute = "/auth/sso/callback"
 	AdminSSOCallback = panelPath + ssoCallbackRoute
 )
@@ -114,6 +115,15 @@ func (w *ssoResponse) response(r *web.Response) *web.Response {
 	return r
 }
 
+func (w *ssoResponse) preparedPage(r *web.Response) *web.Response {
+	// A successful prepare supplies the browser cookie to Flint's own page.
+	// The provider's response policy applies when serving its own response.
+	for _, cookie := range w.header.Values("Set-Cookie") {
+		r.Header.Add("Set-Cookie", cookie)
+	}
+	return r
+}
+
 func (h *panelHandler) ssoPage(r *web.Request) *web.Response {
 	return h.prepareSSO(r, r.URL.Query().Get("fresh") == "1", http.StatusOK)
 }
@@ -127,7 +137,7 @@ func (h *panelHandler) prepareSSO(r *web.Request, fresh bool, status int) *web.R
 	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
 	linking := intent.ID != "" && intent.Expires > date.Now(r).Unix()
 	attempt := h.loadAttempt(r, r.URL.Query().Get("attempt"))
-	return w.response(authPage("Sign in with AuthHub", map[string]any{
+	return w.preparedPage(authPage("Sign in with AuthHub", map[string]any{
 		"SSO": true, "SSOAttempt": attempt.ID, viewAction: authPath("sso"), "SSOCSRF": csrf, "SSOFresh": fresh,
 		"SSOSettings": h.config.AdminSSO.FactorSettingsURL(), "Linking": linking, viewLogin: true,
 	}, status))
@@ -138,6 +148,7 @@ func (h *panelHandler) ssoBegin(r *web.Request) *web.Response {
 		CSRF    string `json:"csrf"`
 		Fresh   string `json:"fresh"`
 		Attempt string `json:"attempt"`
+		Flow    string `json:"flow"`
 	}
 	if err := r.BindInto(&f); err != nil || f.CSRF == "" {
 		return authFailure(r, adminauth.ErrInvalid)
@@ -145,7 +156,7 @@ func (h *panelHandler) ssoBegin(r *web.Request) *web.Response {
 	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
 	target := "/"
 	var attempt loginAttempt
-	if intent.ID != "" && intent.Expires > date.Now(r).Unix() {
+	if f.Flow != ssoSignInFlow && intent.ID != "" && intent.Expires > date.Now(r).Unix() {
 		target = ssoIntentReturn(intent.ID)
 	} else {
 		attempt = h.loadAttempt(r, f.Attempt)

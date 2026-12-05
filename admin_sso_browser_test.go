@@ -24,6 +24,7 @@ const (
 	stubSubject        = "provider-user-63"
 	stubCSRF           = "sdk-test-csrf"
 	stubCallbackCSP    = "default-src 'none'"
+	stubBrowserCookie  = "test-sdk-browser"
 	ssotestPath        = "/admin/auth/sso"
 	ssotestAccountPath = "/admin/auth/account"
 )
@@ -51,7 +52,17 @@ func (*testSSOProvider) Migrations() []db.Migration  { return nil }
 func (*testSSOProvider) Ready(context.Context) error { return nil }
 func (*testSSOProvider) FactorSettingsURL() string   { return stubIssuer + "/sso/mfa" }
 
-func (*testSSOProvider) Prepare(http.ResponseWriter, *http.Request) string { return stubCSRF }
+func (*testSSOProvider) Prepare(w http.ResponseWriter, r *http.Request) string {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return ""
+	}
+	w.Header().Set("Content-Security-Policy", stubCallbackCSP)
+	http.SetCookie(w, &http.Cookie{
+		Name: stubBrowserCookie, Value: "prepared", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	})
+	return stubCSRF
+}
 
 func (p *testSSOProvider) Begin(w http.ResponseWriter, r *http.Request, fresh bool) {
 	if r.PostForm.Get("csrf") != stubCSRF {
@@ -96,6 +107,34 @@ func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (flin
 		Transient: "test-callback-" + login, MFA: p.mfa, Deadline: time.Now().Add(time.Minute),
 	}
 	return p.verified, nil
+}
+
+func TestIndependentSSOPreparesDirectSignInOnLogin(t *testing.T) {
+	stub := new(testSSOProvider)
+	client := newSSOBrowser(t, stub).WithHeader("Accept", "text/html").WithHeader("Sec-Fetch-Site", "same-origin")
+	entry := recoveryLogin + "?return_to=" + url.QueryEscape("/admin/settings/profile#details")
+	page := sendAdminCookieRequest(t, client, http.MethodGet, entry, nil).AssertOK().
+		AssertCookiePresent(stubBrowserCookie).AssertHeaderMissing("Content-Security-Policy").
+		AssertSeeHTML(`<form method="post" action="/admin/auth/sso">`).
+		AssertSeeHTML(`name="csrf" value="` + stubCSRF + `"`).AssertSee("Sign in with SSO")
+	if stub.starts != 0 {
+		t.Fatal("rendering the login page started an SSO attempt")
+	}
+	attempt := renderedAttempt.FindStringSubmatch(page.Body)
+	if len(attempt) != 2 {
+		t.Fatal("direct SSO form did not render a return attempt")
+	}
+	guest := flintWireCookie(t, page)
+	form := url.Values{"_token": {"stale"}, "csrf": {stubCSRF}, "attempt": {attempt[1]}, "flow": {"sign-in"}}
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).
+		AssertRedirect(recoveryLogin + "?attempt=" + url.QueryEscape(attempt[1]))
+	form.Set("_token", page.Request.Session().Token())
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(flint.AdminSSOCallback)
+	if stub.starts != 1 || stub.returnPath != "/?flint_login_attempt="+attempt[1] {
+		t.Fatal("direct login did not start SSO with the original return attempt")
+	}
+	sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil, guest).AssertOK().
+		AssertCookiePresent(stubBrowserCookie).AssertHeaderMissing("Content-Security-Policy").AssertSee("Continue to AuthHub")
 }
 
 func TestIndependentSSOMFARequiredPreservesCallbackHeaders(t *testing.T) {
@@ -208,8 +247,10 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	if len(attempt) != 2 {
 		t.Fatal("SSO login form lost its destination")
 	}
-	prepared := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath+"?attempt="+attempt[1], nil, guest).AssertOK()
-	form = url.Values{"_token": {prepared.Request.Session().Token()}, "csrf": {stubCSRF}, "attempt": {attempt[1]}, "remember": {"1"}}
+	form = url.Values{
+		"_token": {loginForm.Request.Session().Token()}, "csrf": {stubCSRF}, "attempt": {attempt[1]},
+		"flow": {"sign-in"}, "remember": {"1"},
+	}
 	stale := url.Values{"_token": {"stale-token"}, "attempt": {attempt[1]}, "fresh": {"1"}}
 	browser := client.WithHeader("Accept", "text/html").WithHeader("Sec-Fetch-Site", "same-origin")
 	sendAdminCookieRequest(t, browser, http.MethodPost, ssotestPath, stale, guest).
@@ -231,7 +272,8 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	}
 
 	stub.mfa, stub.authorizationState = true, ""
-	prepared = sendAdminCookieRequest(t, client, http.MethodGet, retry, nil, guest).AssertOK()
+	prepared := sendAdminCookieRequest(t, client, http.MethodGet, retry, nil, guest).AssertOK()
+	form.Del("flow")
 	form.Set("_token", prepared.Request.Session().Token())
 	form.Set("fresh", "1")
 	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(flint.AdminSSOCallback)
