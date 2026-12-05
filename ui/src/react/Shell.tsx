@@ -11,7 +11,6 @@ import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { installRolePreview } from '../shared/rolePreview.ts'
-import { Breadcrumbs, Sidebar } from './ShellSlots.tsx'
 
 interface Props extends ShellProps {
   active?: string
@@ -20,11 +19,10 @@ interface Props extends ShellProps {
 }
 
 const slots = registry as Record<string, ComponentType<SlotProps>>
-const previewSlots: Record<string, ComponentType<SlotProps>> = { 'flint.sidebar': Sidebar, 'flint.breadcrumbs': Breadcrumbs }
 
 function Slot({ entries, props }: { entries?: { id: string }[], props: SlotProps }) {
   return entries?.map(({ id }) => {
-    const Component = (props.rolePreview ? previewSlots : slots)[id]
+    const Component = slots[id]
     return Component && <Component key={id} {...props} data={props.slotProps?.[id]} />
   })
 }
@@ -76,7 +74,7 @@ export function Shell({ title, children, ...props }: Props) {
       {props.rolePreviewUrl && <div className="flint-role-mount" ref={preview} />}
       {hasSidebar && (
         <aside className="flint-sidebar" id="flint-sidebar">
-          <Brand brand={props.brand} href={props.rolePreview?.dashboardUrl} expanded={!closed} onToggle={toggleSidebar} />
+          <Brand brand={props.brand} expanded={!closed} onToggle={toggleSidebar} />
           <Slot entries={configured.sidebar} props={{ ...props, sidebarCollapsed: closed }} />
           <div className="flint-sidebar-footer">{footer}</div>
         </aside>
@@ -98,7 +96,7 @@ export function Shell({ title, children, ...props }: Props) {
         <dialog id="flint-navigation-dialog" className="flint-menu" aria-label={t('Navigation')} ref={dialog}
                 onClick={event => { if (event.target === event.currentTarget) closeNavigation(dialog.current) }}>
           <div className="flint-menu-body">
-            <Brand brand={props.brand} href={props.rolePreview?.dashboardUrl} onClose={() => closeNavigation(dialog.current)} />
+            <Brand brand={props.brand} onClose={() => closeNavigation(dialog.current)} />
             <Slot entries={configured.sidebar} props={{ ...props, onNavigate: event => {
               if (!keyboardModifiesClick(event)) closeNavigation(dialog.current, true)
             } }} />
@@ -115,12 +113,12 @@ export function Shell({ title, children, ...props }: Props) {
   )
 }
 
-function Brand({ brand, href, expanded, onToggle, onClose }: { brand?: ProjectBrand, href?: string, expanded?: boolean, onToggle?: () => void, onClose?: () => void }) {
+function Brand({ brand, expanded, onToggle, onClose }: { brand?: ProjectBrand, expanded?: boolean, onToggle?: () => void, onClose?: () => void }) {
   const { t } = useLocale()
   const toggleLabel = t(expanded ? 'Close navigation' : 'Open navigation')
   return (
     <div className="flint-brand-row">
-      <Link className="flint-brand" href={href || panelURL()}
+      <Link className="flint-brand" href={panelURL()}
             onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) onClose?.() }}>
         {brand?.logoLightUrl || brand?.logoDarkUrl ? <>
           <img className="brand-logo brand-logo-light" src={brand.logoLightUrl || brand.logoDarkUrl} alt="" />

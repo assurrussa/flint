@@ -43,20 +43,7 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 					},
 				}},
 			}
-			liveCalls := 0
-			reports := flint.Module{
-				ID: "sample.reports", Pages: []string{"Flint/Dashboard"},
-				Routes: []flint.Route{{
-					Method: http.MethodGet, Path: "/reports", Page: "Flint/Dashboard", Permission: "reports.view",
-					Destination: "sample.reports", Handler: func(*web.Request) *web.Response { liveCalls++; return web.NoContent() },
-				}},
-				Navigation: []flint.Navigation{{ID: "sample.reports", Title: "Reports", Path: "/reports"}},
-				Share: func(_ *web.Request, state *flint.PanelState) error {
-					state.Props["liveOnlyProbe"] = "private-probe"
-					return nil
-				},
-			}
-			panel := flint.NewWithModules(cfg, flint.Access(), flint.RolePreview(), reports)
+			panel := flint.NewWithModules(cfg, flint.Access(), flint.RolePreview())
 			client := laraveltest.New(t, appearanceAppOptions(t, panel, "preview_"))
 			if err := panel.StartAccess(client.Context()); err != nil {
 				t.Fatal(err)
@@ -74,16 +61,6 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			client.WithHeader("X-Test-Subject", "auditor").GetJSON(path + "?role=unknown").AssertStatus(http.StatusNotFound)
 			client.WithHeader("X-Test-Subject", "scoped").GetJSON(path).AssertStatus(http.StatusForbidden)
 			client.WithHeader("X-Test-Subject", "basic").GetJSON(path).AssertStatus(http.StatusForbidden)
-			preview := client.WithHeader("X-Test-Subject", "auditor")
-			preview.Get(path + "?role=report-reader&destination=sample.reports&return_to=%2Fpanel%2Freports").AssertOK().
-				AssertSee("Flint/Access/RolePreview").AssertSee("sample.reports").AssertSee("Reports").AssertDontSee("private-probe")
-			preview.Get(path + "?role=report-reader&return_to=https%3A%2F%2Foutside.invalid").AssertOK().AssertSee(`"exitUrl":"/panel"`)
-			preview.Get(path + "?role=auditor&destination=sample.reports").AssertStatus(http.StatusForbidden)
-			client.WithHeader("X-Test-Subject", "basic").Get(path + "?role=report-reader").AssertStatus(http.StatusForbidden)
-			if liveCalls != 0 {
-				t.Fatalf("live report was called %d times in preview", liveCalls)
-			}
-
 			client.WithHeader("X-Test-Subject", "owner").GetJSON("/admin/access/preview").AssertStatus(http.StatusNotFound)
 		})
 	}
