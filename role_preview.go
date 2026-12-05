@@ -214,7 +214,7 @@ func bindRolePreview(r *web.Request, safeReturn func(string) string, documents m
 		Setting: func(setting Setting) bool {
 			return setting.ShowReadOnly && setting.Group != SettingSecurity
 		},
-		Props: func(language string, customClient bool, props inertia.Props) {
+		Props: func(language string, props inertia.Props) {
 			label, exit := "Role preview", "Exit preview"
 			if language == "ru" {
 				label, exit = "Режим просмотра ролей", "Выйти из предпросмотра"
@@ -224,10 +224,6 @@ func bindRolePreview(r *web.Request, safeReturn func(string) string, documents m
 			}
 			props["dashboardUrl"] = previewBase
 			props["homeUrl"] = ""
-			if customClient {
-				props["readOnly"] = true
-				props["rolePreviewReturn"] = target
-			}
 		},
 	})
 	return r.WithContext(ctx), nil
