@@ -53,7 +53,7 @@ export default defineConfig({
         FIRST_ADMIN_SETUP_TOKEN: process.env.FLINT_TEST_SETUP_TOKEN,
       }),
       ...(process.env.FLINT_TEST_ADMIN_DIRECTORY === '1' && {
-        FLINT_ACCESS_DIRECTORY: 'true', FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
+        FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
       }),
       FLINT_CLIENT_DIR: directory ?? '',
       FLINT_CUSTOM_FIELD: directory ? 'true' : 'false',

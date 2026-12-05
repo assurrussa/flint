@@ -99,6 +99,7 @@ export interface ShellProps {
   breadcrumbs?: Breadcrumb[]
   homeUrl?: string
   appearance?: Appearance
+  rolePreviewUrl?: string
   profile?: Profile
   brand?: Brand
   locale?: Language
