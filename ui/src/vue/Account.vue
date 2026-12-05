@@ -6,15 +6,26 @@ import { closeDisclosure, handleDisclosure, initials } from '../shared/navigatio
 import { csrfToken } from '../shared/request.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
-import { requestRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
+import { installRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
 
-defineProps<SlotProps>()
+const props = defineProps<SlotProps>()
 const details = useTemplateRef<HTMLDetailsElement>('details')
 const { t, locale } = useLocale()
+const preview = useTemplateRef<HTMLDivElement>('preview')
+let picker: ReturnType<typeof installRolePreview> | undefined
+watch([preview, () => props.rolePreviewUrl, () => locale.value.language], ([container, endpoint, language], _, cleanup) => {
+  if (!container || !endpoint) return
+  const installed = installRolePreview(container, endpoint, t, language)
+  picker = installed
+  cleanup(() => {
+    picker = undefined
+    installed.dispose()
+  })
+}, { flush: 'post' })
 function openPreview(event: MouseEvent) {
   const trigger = details.value?.querySelector('summary') ?? event.currentTarget as HTMLElement
   closeDisclosure(details.value)
-  requestRolePreview(trigger)
+  void picker?.open(trigger)
 }
 watch(details, (element, _, cleanup) => {
   if (element) cleanup(handleDisclosure(element))
@@ -49,4 +60,5 @@ watch(details, (element, _, cleanup) => {
       </form>
     </div>
   </details>
+  <div v-if="profile && rolePreviewUrl" ref="preview" class="flint-role-mount" />
 </template>

@@ -114,7 +114,8 @@ must treat the bound permissions as authoritative and must not redirect to a
 mutation. The host must not mount routes under Flint's preview URL namespace.
 Custom components must use the URLs returned in page props, not hard-coded
 links to the live panel. `Module.ShareReadOnly` is a separate opt-in for read-only shared
-props. Personal account pages, host security links and unmarked custom GETs remain outside preview.
-The banner always offers **Change role** and **Exit preview**, even if the role
-has no visible destinations. Switching keeps the original return target. Exit
-returns to that panel page when its URL is safe, or to the panel home otherwise.
+props. Personal account pages, host security links and unmarked custom GETs
+remain outside preview. The banner offers only **Exit preview**, even if the role
+has no visible destinations. Exit returns to the original panel page when safe,
+or to panel home. To select another role, exit first and open the picker again.
+Preview forms use the ordinary page contracts; the backend omits write action URLs.

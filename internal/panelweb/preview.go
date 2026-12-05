@@ -34,10 +34,9 @@ func ModuleReadView(module Module) *ReadView { return module.readView }
 type layoutNoticeKey struct{}
 
 type LayoutNotice struct {
-	Text        string `json:"text"`
-	LinkURL     string `json:"linkUrl"`
-	LinkLabel   string `json:"linkLabel"`
-	ActionLabel string `json:"actionLabel,omitempty"`
+	Text      string `json:"text"`
+	LinkURL   string `json:"linkUrl"`
+	LinkLabel string `json:"linkLabel"`
 }
 
 func WithLayoutNotice(ctx context.Context, notice func(string) LayoutNotice) context.Context {

@@ -37,19 +37,19 @@ function apply(event: MouseEvent) {
     <div class="flint-edit">
       <a class="flint-link-back" :href="resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
       <header class="flint-heading"><h1>{{ title }}</h1></header>
-      <form ref="form" class="flint-panel flint-form" @submit.prevent="!readOnly && editor.submit('save')">
+      <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save')">
         <p v-if="message" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
         <EditorField v-for="field in formFields(props)" :key="field.key" :field="field"
-                     :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || readOnly"
+                     :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || !submitUrl"
                      @update:model-value="editor.set(field.key, $event)" />
         <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
         <div class="flint-actions">
-          <button class="flint-button" type="submit" :disabled="readOnly || state.busy || !!state.conflict || !hasRecordChanges(mode, state.changed)">
+          <button v-if="submitUrl" class="flint-button" type="submit" :disabled="state.busy || !!state.conflict || !hasRecordChanges(mode, state.changed)">
             {{ t('Save') }}
           </button>
           <a :href="resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
           <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
-                  :disabled="readOnly || state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">{{ t('Delete') }}</button>
+                  :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">{{ t('Delete') }}</button>
         </div>
       </form>
     </div>
