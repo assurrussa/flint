@@ -77,6 +77,8 @@ linters:
     depguard:
       rules:
         main:
+          files:
+            - "!**/role_preview_boundary_test.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
@@ -92,6 +94,15 @@ linters:
             - github.com/assurrussa/gossoclient
             - github.com/redis/go-redis/v9
             - github.com/boombuler/barcode
+        preview-boundary-test:
+          files:
+            - "**/role_preview_boundary_test.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - go/ast$
+            - go/parser$
+            - go/token$
     errorlint:
       errorf: true
       asserts: true

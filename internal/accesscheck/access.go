@@ -25,3 +25,16 @@ func From(ctx context.Context) Decision {
 	decision, _ := ctx.Value(key{}).(Decision)
 	return decision
 }
+
+// mutationDecision is an optional request-level ceiling, independent of the
+// permission and scope required by the particular mutation.
+type mutationDecision interface {
+	AllowsMutation() bool
+}
+
+// AllowsMutation reports whether a request has mutation capabilities.
+// Admission, operation permissions and record scopes still have to pass.
+func AllowsMutation(ctx context.Context) bool {
+	decision, restricted := From(ctx).(mutationDecision)
+	return !restricted || decision.AllowsMutation()
+}

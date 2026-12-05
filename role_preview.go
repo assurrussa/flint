@@ -1,11 +1,13 @@
 package flint
 
 import (
-	"context"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
+	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
@@ -27,15 +29,9 @@ const (
 // the account-menu entry.
 func RolePreview() Module {
 	module := Module{
-		ID:            "flint.role-preview",
-		Routes:        []Route{{Method: http.MethodGet, Path: rolePreviewPath, Permission: AccessPreview, Handler: serveRolePreview}},
-		ShareReadOnly: true,
+		ID:     "flint.role-preview",
+		Routes: []Route{{Method: http.MethodGet, Path: rolePreviewPath, Permission: AccessPreview, Handler: serveRolePreview}},
 		Share: func(r *web.Request, state *PanelState) error {
-			if entry, ok := r.Context().Value(rolePickerKey{}).(rolePicker); ok {
-				state.Props["rolePreviewUrl"] = entry.endpoint
-				state.Props["rolePreviewReturn"] = entry.returnTo
-				return nil
-			}
 			if path := PanelURL(r, rolePreviewPath); r.URL.Path != path {
 				if _, err := rolePreviewAccess(r); err == nil {
 					state.Props["rolePreviewUrl"] = path
@@ -44,16 +40,83 @@ func RolePreview() Module {
 			return nil
 		},
 	}
-	panelweb.SetReadView(&module, panelweb.ReadView{
-		Namespace: roleViewPath, Pattern: previewRoutePath, Bind: bindRolePreview,
-	})
+	panelweb.SetRouteExtension(&module, rolePreviewRoutes)
 	return module
 }
 
-type (
-	rolePickerKey struct{}
-	rolePicker    struct{ endpoint, returnTo string }
-)
+func rolePreviewRoutes(sources []panelweb.RouteSource) ([]panelweb.DerivedRoute, error) {
+	var routes []panelweb.DerivedRoute
+	documents := make(map[string]bool)
+	for _, source := range sources {
+		if source.Path == roleViewPath || strings.HasPrefix(source.Path, roleViewPath+"/") {
+			return nil, fmt.Errorf("route %q overlaps the role preview namespace", source.Path)
+		}
+		if source.ReadOnlyView && source.Method != http.MethodGet {
+			return nil, fmt.Errorf("only GET routes may opt into preview: %q", source.Path)
+		}
+		if source.Method != http.MethodGet || (!source.ReadOnlyView && source.Path != "/") {
+			continue
+		}
+		documents[source.Path] = true
+		routes = append(routes, rolePreviewRoute(source, documents))
+	}
+	for _, method := range []string{
+		http.MethodGet, http.MethodOptions, http.MethodPost, http.MethodPatch,
+		http.MethodPut, http.MethodDelete, http.MethodConnect, http.MethodTrace,
+	} {
+		routes = append(routes, panelweb.DerivedRoute{Route: Route{
+			Method: method, Path: roleViewPath + "/{rolePreviewRemainder...}",
+			Handler: func(r *web.Request) *web.Response {
+				if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+					return web.Abort(http.StatusNotFound)
+				}
+				return web.Abort(http.StatusForbidden)
+			},
+		}})
+	}
+	return routes, nil
+}
+
+func rolePreviewRoute(source panelweb.RouteSource, documents map[string]bool) panelweb.DerivedRoute {
+	path := previewRoutePath
+	if source.Path != "/" {
+		path += source.Path
+	}
+	handler := source.Handler
+	if source.Path == "/" {
+		page := source.Page
+		if page != "Flint/Dashboard" {
+			page = rootPage
+		}
+		handler = func(*web.Request) *web.Response { return inertia.Render(page) }
+	}
+	route := Route{
+		Method: http.MethodGet, Path: path, Destination: source.Destination,
+		Handler: handler, Permission: source.Permission,
+		Authorize: func(r *web.Request) error {
+			if check := source.Navigation.Authorize; check != nil {
+				if err := check(r); err != nil {
+					return err
+				}
+			}
+			if check := source.Authorize; check != nil {
+				return check(r)
+			}
+			return nil
+		},
+	}
+	panelweb.PrepareRoute(&route, func(r *web.Request, safeReturn func(string) string) (*web.Request, *web.Response) {
+		view, err := bindRolePreview(r, safeReturn, documents)
+		if err != nil {
+			return r, readViewFailure(err)
+		}
+		matched := view.Route()
+		matched.Name = source.Name
+		view.SetRoute(matched)
+		return view, nil
+	})
+	return panelweb.DerivedRoute{Route: route, Document: source.Document}
+}
 
 func rolePreviewAccess(r *web.Request) (accessDecision, error) {
 	decision, err := rolePreviewGrant(r)
@@ -111,7 +174,7 @@ func roleViewBase(r *web.Request, role, encodedReturn string) string {
 	return PanelURL(r, roleViewPath+"/"+role+"/"+encodedReturn)
 }
 
-func bindRolePreview(r *web.Request, safeReturn func(string) string) (*web.Request, error) {
+func bindRolePreview(r *web.Request, safeReturn func(string) string, documents map[string]bool) (*web.Request, error) {
 	decision, err := rolePreviewAccess(r)
 	if err != nil {
 		return r, err
@@ -136,19 +199,42 @@ func bindRolePreview(r *web.Request, safeReturn func(string) string) (*web.Reque
 	// Narrow, never replace, the real viewer's grants and record scopes.
 	// External, user-dependent policies cannot be replayed as a bare role.
 	viewer := decision
+	decision.mutationDenied = true
 	decision.limitPermission = func(key string) bool {
 		return viewer.view.index.RoleAllows(role.ID, key) &&
 			viewer.delegated[key] == nil && viewer.businessPolicy(key) == nil
 	}
 	ctx := accesscheck.Bind(r.Context(), decision)
-	ctx = context.WithValue(ctx, rolePickerKey{}, rolePicker{endpoint: PanelURL(r, rolePreviewPath), returnTo: target})
 	ctx = panelweb.WithBasePath(ctx, roleViewBase(r, role.ID, rawReturn))
-	ctx = panelweb.WithLayoutNotice(ctx, func(language string) panelweb.LayoutNotice {
-		label, exit, change := "Preview as", "Exit preview", "Change role"
-		if language == "ru" {
-			label, exit, change = "Просмотр как", "Выйти из предпросмотра", "Сменить роль"
-		}
-		return panelweb.LayoutNotice{Text: label + ": " + role.Name, LinkURL: target, LinkLabel: exit, ActionLabel: change}
+	previewBase := panelweb.BasePath(ctx)
+	ctx = panelweb.WithPresentation(ctx, panelweb.Presentation{
+		Document: func(path string) bool { return documents[path] },
+		Module:   func(module Module) bool { return module.ShareReadOnly },
+		Slot:     func(slot Slot) bool { return slot.ShowReadOnly },
+		Setting: func(setting Setting) bool {
+			return setting.ShowReadOnly && setting.Group != SettingSecurity
+		},
+		Props: func(language string, props inertia.Props) {
+			label, exit := "Role preview", "Exit preview"
+			if language == "ru" {
+				label, exit = "Режим просмотра ролей", "Выйти из предпросмотра"
+			}
+			props["layoutNotice"] = map[string]string{
+				"text": label + ": " + role.Name, "linkUrl": target, "linkLabel": exit,
+			}
+			props["dashboardUrl"] = previewBase
+			props["homeUrl"] = ""
+		},
 	})
 	return r.WithContext(ctx), nil
+}
+
+func readViewFailure(err error) *web.Response {
+	if errors.Is(err, resource.ErrNotFound) {
+		return web.Abort(http.StatusNotFound)
+	}
+	if isPolicyDenial(err) {
+		return web.Abort(http.StatusForbidden)
+	}
+	return web.Abort(http.StatusServiceUnavailable)
 }

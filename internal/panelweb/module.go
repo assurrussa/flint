@@ -57,7 +57,7 @@ type Module struct {
 	// It must use the bound access decision and must not expose personal actions.
 	ShareReadOnly bool
 	resources     []Registration
-	readView      *ReadView
+	extendRoutes  RouteExtension
 	nativePages   []string
 
 	projectAppearance *project.Service
@@ -89,6 +89,7 @@ type Route struct {
 	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
 	// The handler and its callbacks must not write or redirect to a live action.
 	ReadOnlyView bool
+	prepare      func(*web.Request, func(string) string) (*web.Request, *web.Response)
 }
 
 // Navigation declares an authorized destination or a breadcrumb. Hidden

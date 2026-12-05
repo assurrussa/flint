@@ -51,12 +51,11 @@ type (
 
 type registeredRoute struct {
 	Route
-	name       string
-	nativePage bool
+	name     string
+	document bool
 }
 
 type registry struct {
-	readView     *panelweb.ReadView
 	basePath     string
 	root         string
 	modules      map[string]bool
@@ -100,14 +99,10 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
 	}
-	if view := reg.readView; view != nil {
-		for _, route := range reg.routes {
-			if route.Path == view.Namespace || strings.HasPrefix(route.Path, view.Namespace+"/") {
-				return nil, fmt.Errorf("flint: route %q overlaps the read-only view namespace", route.Path)
-			}
-		}
-	}
 	if err := reg.compileSettings(ordered); err != nil {
+		return nil, fmt.Errorf("flint: %w", err)
+	}
+	if err := reg.expandRoutes(); err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
 	}
 	if err := reg.finish(bundle); err != nil {
@@ -164,12 +159,6 @@ func orderModules(modules []Module) ([]Module, error) {
 }
 
 func (reg *registry) add(module Module) error {
-	if view := panelweb.ModuleReadView(module); view != nil {
-		if reg.readView != nil {
-			return errors.New("only one read-only view module can be installed")
-		}
-		reg.readView = view
-	}
 	reg.modules[module.ID] = true
 	if module.Validate != nil {
 		if err := module.Validate(); err != nil {
@@ -225,11 +214,6 @@ func (reg *registry) addRoutes(module Module) error {
 		if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
 			return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
 		}
-		if route.ReadOnlyView {
-			if route.Method != http.MethodGet {
-				return fmt.Errorf("only GET routes may opt into role preview: %q", route.Path)
-			}
-		}
 		if route.Page != "" && reg.pages[route.Page] != module.ID {
 			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)
 		}
@@ -242,14 +226,48 @@ func (reg *registry) addRoutes(module Module) error {
 		}
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
 		reg.registerRoute(registeredRoute{
-			Route: route, name: name, nativePage: route.Method == http.MethodGet && panelweb.IsNativePage(module, route.Path),
+			Route: route, name: name, document: route.Method == http.MethodGet && panelweb.IsNativePage(module, route.Path),
 		})
 	}
 
 	return nil
 }
 
+func (reg *registry) expandRoutes() error {
+	var sources []panelweb.RouteSource
+	for _, module := range reg.ordered {
+		extend := panelweb.ModuleRouteExtension(module)
+		if extend == nil {
+			continue
+		}
+		if sources == nil {
+			sources = make([]panelweb.RouteSource, 0, len(reg.routes)+1)
+			sources = append(sources, panelweb.RouteSource{Name: rootRouteName, Document: true, Route: Route{
+				Method: http.MethodGet, Path: "/", Page: reg.root, Destination: HomeDestination,
+			}})
+			for _, route := range reg.routes {
+				sources = append(sources, panelweb.RouteSource{
+					Route: route.Route, Name: route.name, Navigation: reg.navByID[route.Destination], Document: route.document,
+				})
+			}
+		}
+		routes, err := extend(slices.Clone(sources))
+		if err != nil {
+			return fmt.Errorf("module %q: %w", module.ID, err)
+		}
+		for i, route := range routes {
+			if route.Method == "" || !panelRelativePath(route.Path) || route.Path == "/" || route.Handler == nil {
+				return fmt.Errorf("module %q: invalid derived route %q", module.ID, route.Path)
+			}
+			name := "flint.extension." + module.ID + "." + strconv.Itoa(i)
+			reg.registerRoute(registeredRoute{Route: route.Route, name: name, document: route.Document})
+		}
+	}
+	return nil
+}
+
 func (reg *registry) registerRoute(route registeredRoute) {
+	route.document = route.document || route.Page != ""
 	reg.routes = append(reg.routes, route)
 	reg.routesByName[route.name] = route
 	if strings.EqualFold(route.Method, http.MethodGet) {

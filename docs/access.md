@@ -101,7 +101,7 @@ to a host policy are not simulated. Write routes are not installed in this view.
 
 The module supplies only a permission ceiling to the existing `Check` and
 `Grants` methods. The same backend route, navigation and element callbacks
-run in both modes; there is no separate browser rule engine. Without the module
+run in both modes through the ordinary route registry; there is no separate browser rule engine. The Access extension owns route selection and the exit notice. CRUD and other modules receive ordinary action capabilities and do not inspect preview state. Without the module
 there is no read-only mount and no permission ceiling. A module can build an
 element's props with `panel.CheckAccess(r.Context(), "reports.export") == nil`
 in either mode. Use `Grants` through the existing resource layer when the
@@ -114,7 +114,15 @@ must treat the bound permissions as authoritative and must not redirect to a
 mutation. The host must not mount routes under Flint's preview URL namespace.
 Custom components must use the URLs returned in page props, not hard-coded
 links to the live panel. `Module.ShareReadOnly` is a separate opt-in for read-only shared
-props. Personal account pages, host security links and unmarked custom GETs remain outside preview.
-The banner always offers **Change role** and **Exit preview**, even if the role
-has no visible destinations. Switching keeps the original return target. Exit
-returns to that panel page when its URL is safe, or to the panel home otherwise.
+props. Personal account pages, host security links and unmarked custom GETs
+remain outside preview. The banner offers only **Exit preview**, even if the role
+has no visible destinations. Exit returns to the original panel page when safe,
+or to panel home. To select another role, exit first and open the picker again.
+Preview forms use the ordinary page contracts. The backend omits write action URLs.
+
+In a custom handler or share hook, authorize the action and call
+`flint.PanelMutationURL(r, "/reports")` to build its URL. An empty result
+means the request cannot mutate. Render the control only when the URL is
+present and enforce authorization in the mutation handler.
+
+Use `layoutNotice.linkUrl` for the exit target.

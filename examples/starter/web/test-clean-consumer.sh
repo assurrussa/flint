@@ -142,22 +142,22 @@ VITE
     npm --prefix "$output" ci --no-audit --no-fund
     npm --prefix "$output" run build
 
-    cp -R "$output/dist" "$temporary/v2-$client"
-    python3 - "$temporary/v2-$client/flint-manifest.json" <<'PYTHON'
+    cp -R "$output/dist" "$temporary/v3-$client"
+    python3 - "$temporary/v3-$client/flint-manifest.json" <<'PYTHON'
 import json
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
 manifest = json.loads(path.read_text())
-path.write_text(json.dumps({key: 2 if key == "contract" else manifest[key]
-                            for key in ("client", "contract", "components")}))
+manifest["contract"] = 3
+path.write_text(json.dumps(manifest))
 PYTHON
-    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v2-$client" "$temporary/starter" route:list >"$temporary/v2.log" 2>&1; then
-        printf '%s\n' 'Flint accepted an incompatible v2 bundle.' >&2
+    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v3-$client" "$temporary/starter" route:list >"$temporary/v3.log" 2>&1; then
+        printf '%s\n' 'Flint accepted an incompatible v3 bundle.' >&2
         exit 1
     fi
-    grep -F 'contract 3' "$temporary/v2.log"
+    grep -F "expected $client client contract 4, got \"$client\" contract 3" "$temporary/v3.log"
 
     FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web test -- --grep 'external SDK' --project="custom-$client"

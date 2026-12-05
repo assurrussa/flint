@@ -84,7 +84,7 @@ function flintRegistry(client, options) {
         fileName: 'flint-manifest.json',
         source: JSON.stringify({
           client,
-          contract: 3,
+          contract: 4,
           components: keys(registries.fields),
           pages: keys(registries.pages),
           slots: keys(registries.slots),

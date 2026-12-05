@@ -1,10 +1,10 @@
-import { requestRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
+import { installRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
 import { Link } from '@inertiajs/react'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
 import type { NavigationLink, ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
-import { currentLocale, localized, type Language } from '../shared/locale.ts'
+import { currentLocale, localized, translate, type Language } from '../shared/locale.ts'
 import { closeDisclosure, groupedNavigation, handleDisclosure, initials, navigationIcon } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
@@ -64,46 +64,60 @@ export function ThemeControl({ themeUrl }: ShellProps) {
 export function Account({ profile, rolePreviewUrl }: ShellProps) {
   const { t, language } = useLocale()
   const details = useRef<HTMLDetailsElement>(null)
+  const preview = useRef<HTMLDivElement>(null)
+  const picker = useRef<ReturnType<typeof installRolePreview> | null>(null)
   useEffect(() => {
     if (details.current) return handleDisclosure(details.current)
   }, [!!profile])
+  useEffect(() => {
+    if (!preview.current || !rolePreviewUrl) return
+    const installed = installRolePreview(preview.current, rolePreviewUrl, message => translate(language, message), language)
+    picker.current = installed
+    return () => {
+      picker.current = null
+      installed.dispose()
+    }
+  }, [!!profile, rolePreviewUrl, language])
   if (!profile) return null
   const name = profile.name || profile.email
   return (
-    <details ref={details} className="flint-account">
-      <summary aria-label={t('Profile')} title={name}>
-        <span className="flint-avatar" aria-hidden="true">
-          {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : initials(profile.name, profile.email)}
-        </span>
-        <span className="flint-account-identity">
-          <strong>{name}</strong>
-          {profile.name && profile.name !== profile.email && <span>{profile.email}</span>}
-          {profile.role && <small>{profile.role}</small>}
-        </span>
-        <Icon name="down" />
-      </summary>
-      <div className="flint-header-menu flint-account-menu">
-        <strong className="flint-account-menu-name">{name}</strong>
-        <Link href={profile.profileUrl} onClick={() => closeDisclosure(details.current)}><Icon name="profile" />{t('Profile')}</Link>
-        {profile.settingsUrl && (
-          <Link href={profile.settingsUrl} onClick={() => closeDisclosure(details.current)}><Icon name="settings" />{t('Settings')}</Link>
-        )}
-        {profile.securityUrl && (
-          <a href={profile.securityUrl}><Icon name="lock" />{t('Security')}</a>
-        )}
-        {rolePreviewUrl && <button type="button" onClick={event => {
-          const focusTarget = details.current?.querySelector('summary') ?? event.currentTarget
-          closeDisclosure(details.current)
-          requestRolePreview(focusTarget)
-        }}><Icon name="eye" />{rolePreviewLabel(language)}</button>}
-        {profile.logoutUrl && (
-          <form action={profile.logoutUrl} method="post" data-flint-exit>
-            <input name="_token" type="hidden" value={csrfToken()} />
-            <button type="submit"><Icon name="logout" />{t('Sign out')}</button>
-          </form>
-        )}
-      </div>
-    </details>
+    <>
+      <details ref={details} className="flint-account">
+        <summary aria-label={t('Profile')} title={name}>
+          <span className="flint-avatar" aria-hidden="true">
+            {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : initials(profile.name, profile.email)}
+          </span>
+          <span className="flint-account-identity">
+            <strong>{name}</strong>
+            {profile.name && profile.name !== profile.email && <span>{profile.email}</span>}
+            {profile.role && <small>{profile.role}</small>}
+          </span>
+          <Icon name="down" />
+        </summary>
+        <div className="flint-header-menu flint-account-menu">
+          <strong className="flint-account-menu-name">{name}</strong>
+          <Link href={profile.profileUrl} onClick={() => closeDisclosure(details.current)}><Icon name="profile" />{t('Profile')}</Link>
+          {profile.settingsUrl && (
+            <Link href={profile.settingsUrl} onClick={() => closeDisclosure(details.current)}><Icon name="settings" />{t('Settings')}</Link>
+          )}
+          {profile.securityUrl && (
+            <a href={profile.securityUrl}><Icon name="lock" />{t('Security')}</a>
+          )}
+          {rolePreviewUrl && <button type="button" onClick={event => {
+            const focusTarget = details.current?.querySelector('summary') ?? event.currentTarget
+            closeDisclosure(details.current)
+            void picker.current?.open(focusTarget)
+          }}><Icon name="eye" />{rolePreviewLabel(language)}</button>}
+          {profile.logoutUrl && (
+            <form action={profile.logoutUrl} method="post" data-flint-exit>
+              <input name="_token" type="hidden" value={csrfToken()} />
+              <button type="submit"><Icon name="logout" />{t('Sign out')}</button>
+            </form>
+          )}
+        </div>
+      </details>
+      {rolePreviewUrl && <div className="flint-role-mount" ref={preview} />}
+    </>
   )
 }
 

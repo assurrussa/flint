@@ -8,6 +8,8 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
 )
 
 const (
@@ -69,10 +71,12 @@ func SupportsInertiaForms(r *web.Request) bool {
 	return r.HasSession() && (HasServerSession(r) || config.From(r).Session.Driver != "cookie")
 }
 
-func FlashNotice(r *web.Request, notice *Notification) {
-	if r.HasSession() {
-		inertia.Flash(r, NoticeFlash, notice)
+func FlashNotice(r *web.Request, notice *Notification) bool {
+	if !r.HasSession() || !accesscheck.AllowsMutation(r.Context()) {
+		return false
 	}
+	inertia.Flash(r, NoticeFlash, notice)
+	return true
 }
 
 func PanelRejection(r *web.Request, status int, message string) *web.Response {

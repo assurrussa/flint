@@ -8,6 +8,8 @@ import (
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
 )
 
 const (
@@ -71,6 +73,9 @@ func RedirectForm(r *web.Request, target string, result FormResult, notice *Noti
 }
 
 func DeliverFormFeedback(r *web.Request, props inertia.Props) {
+	if !accesscheck.AllowsMutation(r.Context()) {
+		return
+	}
 	id := r.Header.Get(formIDHeader)
 	if id == "" || r.Method != http.MethodGet || r.Header.Get("X-Inertia") == "" || !r.HasSession() {
 		return

@@ -4,6 +4,8 @@ import (
 	"context"
 	"regexp"
 	"strings"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
 )
 
 type basePathKey struct{}
@@ -32,4 +34,13 @@ func URL(base, path string) string {
 		return base
 	}
 	return strings.TrimSuffix(base, "/") + path
+}
+
+// MutationURL publishes an already-authorized action only when this request
+// may mutate. The handler must still enforce authorization on submission.
+func MutationURL(ctx context.Context, url string) string {
+	if !accesscheck.AllowsMutation(ctx) {
+		return ""
+	}
+	return url
 }

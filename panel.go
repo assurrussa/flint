@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"go.laravel.com/auth"
@@ -49,9 +48,6 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.root).Name(rootRouteName)
-	if view := h.registry.readView; view != nil {
-		h.registerReadView(panel, view)
-	}
 	for _, route := range h.registry.routes {
 		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
 	}
@@ -62,9 +58,8 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 
 func (h *panelHandler) panelSessions(r *web.Request, next web.Next) *web.Response {
 	if r.Method == http.MethodGet {
-		name := strings.TrimPrefix(r.Route().Name, readViewRoutePrefix)
-		route := h.registry.routesByName[name]
-		if name != rootRouteName && route.Page == "" && !route.nativePage {
+		name := r.Route().Name
+		if name != rootRouteName && !h.registry.routesByName[name].document {
 			return adminauth.BackgroundSessions(r, next)
 		}
 	}
@@ -79,24 +74,29 @@ func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next
 	return res.WithHeader("Cache-Control", "private, no-store")
 }
 
+type panelAccessState struct {
+	request    *web.Request
+	authorized bool
+}
+
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
-	authorized := false
-	previewRoute := strings.HasPrefix(r.Route().Name, readViewRoutePrefix)
+	state := panelAccessState{request: r}
 	res := web.Handler(func(request *web.Request) *web.Response {
 		principal, admitted, err := h.resolvePrincipal(request)
 		if err != nil {
-			r = h.identityFailureRequest(request)
+			state.request = h.identityFailureRequest(request)
 			return principalFailure(request, err)
 		}
 		if !admitted {
 			return h.signIn(request)
 		}
 
-		r = withAccessPanel(request.WithContext(WithPrincipal(request.Context(), principal)), h.panel)
-		return h.authorized(r, next, &authorized)
+		state.request = withAccessPanel(request.WithContext(WithPrincipal(request.Context(), principal)), h.panel)
+		return h.authorized(&state, next)
 	}).Respond(r)
-	if res.Status >= http.StatusInternalServerError && (!previewRoute || !authorized) {
-		res = h.serverFailure(r, res, authorized && !previewRoute)
+	r = state.request
+	if res.Status >= http.StatusInternalServerError {
+		res = h.serverFailure(r, res, state.authorized)
 	}
 	if res.Status >= http.StatusBadRequest && res.Status < http.StatusInternalServerError &&
 		r.Method != http.MethodGet && r.Method != http.MethodHead && panelweb.IsInertiaForm(r) {
@@ -124,17 +124,23 @@ func (h *panelHandler) panelAdmission(r *web.Request) error {
 	return nil
 }
 
-func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) (result *web.Response) {
-	if strings.HasPrefix(r.Route().Name, readViewRoutePrefix) {
-		return h.authorizeReadView(r, next, authorized)
-	}
+func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (result *web.Response) {
+	r := state.request
 	err := h.panelAdmission(r)
 	route := h.registry.routesByName[r.Route().Name]
 	if err == nil && h.config.Access != nil {
 		r, err = h.bindWebAccess(r, route)
 	}
+	if prepare := panelweb.RoutePreparation(route.Route); err == nil && prepare != nil {
+		var failure *web.Response
+		r, failure = prepare(r, h.returnTarget)
+		if failure != nil {
+			return failure
+		}
+	}
+	state.request = r
 	panelAuthorized := err == nil
-	if h.firstReturn(r) && panelAuthorized {
+	if accesscheck.AllowsMutation(r.Context()) && h.firstReturn(r) && panelAuthorized {
 		defer func() {
 			if result.Status == http.StatusForbidden || result.Status == http.StatusNotFound {
 				result = authRedirect(h.url("/"))
@@ -146,7 +152,7 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *boo
 	}
 	switch {
 	case err == nil:
-		*authorized = true
+		state.authorized = true
 		if isPanelMutation(r) || (h.isAccessRoute(route) && r.Method == http.MethodPost) {
 			return next(r)
 		}
@@ -156,6 +162,8 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *boo
 		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, auth.ErrUnauthenticated):
 		return h.signIn(r)
+	case errors.Is(err, resource.ErrNotFound):
+		return web.Abort(http.StatusNotFound)
 	case errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrAccessDenied):
 		denied := func(r *web.Request) *web.Response {
 			return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
@@ -309,9 +317,6 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 		return response
 	})
 	if failure != nil {
-		if panelweb.ReadOnly(r.Context()) {
-			return h.serverFailure(r, failure, false)
-		}
 		return failure
 	}
 
@@ -330,7 +335,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 		// errors returned by the panel's route handler.
 		return web.Handler(func(*web.Request) *web.Response { return web.Fail(err) }).Respond(r)
 	}
-	if authorized && !panelweb.ReadOnly(r.Context()) && r.Route().Name == rootRouteName {
+	if authorized && r.Route().Name == rootRouteName {
 		panelweb.DeliverFormFeedback(r, state.Props)
 	}
 	for key, value := range state.Props {
@@ -346,7 +351,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 		r = notificationView(r, state)
 	}
 	r = panelweb.WithNoticeLocale(r, state.Locale)
-	if authorized && !panelweb.ReadOnly(r.Context()) && h.config.IndependentAuth &&
+	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.IndependentAuth &&
 		r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
 		panelweb.FlashNotice(r, panelweb.Notice(r, "warning", guestAuthNotice))
 		r.Session().Forget(guestAuthNoticeKey)
@@ -373,7 +378,7 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	state.Props["locale"] = state.Locale
 	state.Props["localeRevision"] = state.LocaleRevision
 	state.Props["feedbackMessages"] = panelweb.FeedbackMessagesProp(state.Locale, state.LocaleRevision)
-	state.Props["nativeForms"] = !panelweb.ReadOnly(r.Context()) && panelweb.SupportsInertiaForms(r)
+	state.Props["nativeForms"] = accesscheck.AllowsMutation(r.Context()) && panelweb.SupportsInertiaForms(r)
 	state.Props["appearance"] = runtime.Appearance
 	state.ViewData["locale"] = state.Locale
 	state.ViewData["palette"] = runtime.Appearance.Project.Palette
@@ -386,9 +391,9 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	runtime := panelweb.StateData(state)
 	runtime.Settings = h.registry.visibleSettings(r)
 	h.registry.resolveNavigation(r, state)
-	readonly := panelweb.ReadOnly(r.Context())
+	presentation := panelweb.CurrentPresentation(r.Context())
 	for _, module := range h.registry.ordered {
-		if module.Share != nil && (!readonly || module.ShareReadOnly) {
+		if module.Share != nil && (presentation.Module == nil || presentation.Module(module)) {
 			if err := module.Share(panelweb.WithNoticeLocale(r, state.Locale), state); err != nil {
 				return err
 			}
@@ -396,9 +401,20 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 	state.Props["navigation"] = state.Navigation
 	state.Props["activeUrl"] = state.ActiveURL
-	state.Props["slots"] = h.registry.slots
-	if readonly {
-		h.shareReadOnlyLayout(r, state)
+	slots := h.registry.slots
+	if presentation.Slot != nil {
+		slots = make(map[string][]Slot, len(h.registry.slots))
+		for position, available := range h.registry.slots {
+			for _, slot := range available {
+				if presentation.Slot(slot) {
+					slots[position] = append(slots[position], slot)
+				}
+			}
+		}
+	}
+	state.Props["slots"] = slots
+	if presentation.Props != nil {
+		presentation.Props(state.Locale, state.Props)
 	}
 	for id := range state.SlotProps {
 		if h.registry.slotOwners[id] == "" && !hasSettingID(runtime.Settings, id) {
@@ -486,8 +502,8 @@ func destinationAllowed(destination Navigation, r *web.Request, route registered
 }
 
 func destinationAccess(destination Navigation, r *web.Request, route registeredRoute) error {
-	if panelweb.ReadOnly(r.Context()) && destination.ID != "" && !destination.Group &&
-		destination.ID != HomeDestination && !route.ReadOnlyView {
+	presentation := panelweb.CurrentPresentation(r.Context())
+	if presentation.Document != nil && destination.Path != "" && !presentation.Document(destination.Path) {
 		return resource.ErrForbidden
 	}
 	if destination.Authorize != nil {
