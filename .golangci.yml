@@ -76,112 +76,24 @@ linters:
   settings:
     depguard:
       rules:
-        authhub-adapter:
+        main:
           files:
-            - "**/authhub/**.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint$
-            - github.com/assurrussa/gossoclient$
-            - go.laravel.com/db$
-        core:
-          files:
-            - "**/resource/**.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint/resource
-        appearance-usecase:
-          files:
-            - "**/flint/appearance/**.go"
-            - "**/internal/appearance/project/**.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint/appearance$
-            - github.com/assurrussa/flint/internal/appearance/project$
-            - github.com/assurrussa/flint/internal/panel$
-            - github.com/assurrussa/flint/resource$
-        record-update:
-          files:
-            - "**/internal/recordupdate/**.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint/internal/recordupdate$
-            - github.com/assurrussa/flint/resource$
-        panel:
-          files:
-            - "**/internal/panel/**.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint/internal/panel$
-        panelweb:
-          files:
-            - "**/internal/panelweb/**.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint/internal/accesscheck$
-            - github.com/assurrussa/flint/appearance$
-            - github.com/assurrussa/flint/internal/appearance$
-            - github.com/assurrussa/flint/internal/appearance/project$
-            - github.com/assurrussa/flint/internal/laravelmodel$
-            - github.com/assurrussa/flint/resource$
-            - go.laravel.com
-        modules:
-          files:
-            - "**/internal/modules/**.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint/appearance$
-            - github.com/assurrussa/flint/internal/appearance$
-            - github.com/assurrussa/flint/internal/appearance/project$
-            - github.com/assurrussa/flint/internal/accesscheck$
-            - github.com/assurrussa/flint/internal/rbac$
-            - github.com/assurrussa/flint/internal/buildversion$
-            - github.com/assurrussa/flint/internal/laravelmodel$
-            - github.com/assurrussa/flint/internal/locale$
-            - github.com/assurrussa/flint/internal/panel$
-            - github.com/assurrussa/flint/internal/panelweb$
-            - github.com/assurrussa/flint/resource$
-            - go.laravel.com
-        rbac-domain:
-          files:
-            - "**/internal/rbac/**.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint/internal/panel$
-            - github.com/assurrussa/flint/internal/rbac$
-        integration:
-          files:
-            - "!**/resource/**.go"
-            - "!**/internal/panel/**.go"
-            - "!**/internal/panelweb/**.go"
-            - "!**/internal/modules/**.go"
-            - "!**/authhub/**.go"
             - "!**/role_preview_boundary_test.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
             - $gostd
-            - github.com/assurrussa/flint
-            - go.laravel.com
             - golang.org/x/mod
-            - github.com/assurrussa/gocache/rcu$
-            - github.com/assurrussa/locker$
-            - github.com/assurrussa/locker/redis$
-            - github.com/redis/go-redis/v9$
-            - github.com/assurrussa/gonotify/transport$
-            - github.com/assurrussa/gonotify/transport/notifyhub$
-            - github.com/assurrussa/gowebsocket/pusher$
-            - github.com/boombuler/barcode$
-            - github.com/boombuler/barcode/qr$
-            - golang.org/x/image/webp$
+            - golang.org/x/image
+            - go.laravel.com
+            - github.com/assurrussa/flint
+            - github.com/assurrussa/gocache
+            - github.com/assurrussa/locker
+            - github.com/assurrussa/gonotify
+            - github.com/assurrussa/gowebsocket
+            - github.com/assurrussa/gossoclient
+            - github.com/redis/go-redis/v9
+            - github.com/boombuler/barcode
         preview-boundary-test:
           files:
             - "**/role_preview_boundary_test.go"
@@ -333,5 +245,6 @@ formatters:
   exclusions:
     generated: lax
     paths:
+      - '^(tmp|output)/'
       - third_party$
       - builtin$

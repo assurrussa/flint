@@ -260,7 +260,7 @@ It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 
 If an existing custom bundle is unavailable, prepare the SDK before booting the host with `go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Use `-client react` for React.
 
-Custom bundles use client contract 3. To upgrade a contract 2 build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
+Custom bundles use client contract 4. Forms use server-provided action URLs to decide which controls to render. To upgrade an older build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
 
 Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
 
@@ -307,23 +307,29 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
-From the repository root, use Go 1.27.4, Node 24, npm, GNU Make (including
-macOS's system make), and golangci-lint v2 built with Go 1.27.4 or later.
+From the repository root, use Go 1.27.4, Node 24, npm, and GNU Make (including
+macOS's system make).
 
 ```sh
 make deps
+make lint-install
 make browser-install
 make check
 ```
 
-`make check` runs the Go suite (including SQLite integration tests), Go format
-and lint checks, UI type checks/tests, and Chromium with both React and Vue
-(host login, separate admin accounts, and notification preferences). No live
-providers or external databases are needed. Run the checks separately with
-`make test`, `make fmt-check`, `make lint`, `make test-ui`, `make test-browser`,
-`make test-browser-accounts`, or `make test-notifications`. Run `make ui-build`
-before browser checks if you changed the UI; it regenerates both embedded
-bundles and SDK archives. Browser checks exercise those embedded assets.
+`make lint-install` builds the pinned golangci-lint version into the ignored
+`.cache/tools` directory. The Make targets use it when installed and otherwise
+look for `golangci-lint` on `PATH`. The configured formatters, including
+gofumpt and gci, come with golangci-lint. Run `make fmt` to apply the same
+formatting rules that `make fmt-check` verifies.
+
+`make check` runs the Go suite (including SQLite integration tests), `go vet`,
+format and lint checks, UI type checks and tests, and Chromium scenarios with
+React and Vue. The browser suite covers host login, separate admin accounts,
+the admin directory, and notification preferences. No live providers or external
+databases are needed. The individual check targets are listed by `make help`.
+Run `make ui-build` before browser checks if you changed the UI. It regenerates
+the embedded bundles and SDK archives that the browser checks use.
 
 Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 `make check-all` to require them alongside the normal checks. For each engine,

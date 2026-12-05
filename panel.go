@@ -57,8 +57,11 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 }
 
 func (h *panelHandler) panelSessions(r *web.Request, next web.Next) *web.Response {
-	if r.Method == http.MethodGet && r.Route().Name != rootRouteName && h.registry.routesByName[r.Route().Name].Page == "" {
-		return adminauth.BackgroundSessions(r, next)
+	if r.Method == http.MethodGet {
+		name := r.Route().Name
+		if name != rootRouteName && !h.registry.routesByName[name].document {
+			return adminauth.BackgroundSessions(r, next)
+		}
 	}
 	return adminauth.Sessions(r, next)
 }

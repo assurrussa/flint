@@ -44,8 +44,8 @@ func RolePreview() Module {
 	return module
 }
 
-func rolePreviewRoutes(sources []panelweb.RouteSource) ([]Route, error) {
-	var routes []Route
+func rolePreviewRoutes(sources []panelweb.RouteSource) ([]panelweb.DerivedRoute, error) {
+	var routes []panelweb.DerivedRoute
 	documents := make(map[string]bool)
 	for _, source := range sources {
 		if source.Path == roleViewPath || strings.HasPrefix(source.Path, roleViewPath+"/") {
@@ -64,7 +64,7 @@ func rolePreviewRoutes(sources []panelweb.RouteSource) ([]Route, error) {
 		http.MethodGet, http.MethodOptions, http.MethodPost, http.MethodPatch,
 		http.MethodPut, http.MethodDelete, http.MethodConnect, http.MethodTrace,
 	} {
-		routes = append(routes, Route{
+		routes = append(routes, panelweb.DerivedRoute{Route: Route{
 			Method: method, Path: roleViewPath + "/{rolePreviewRemainder...}",
 			Handler: func(r *web.Request) *web.Response {
 				if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
@@ -72,12 +72,12 @@ func rolePreviewRoutes(sources []panelweb.RouteSource) ([]Route, error) {
 				}
 				return web.Abort(http.StatusForbidden)
 			},
-		})
+		}})
 	}
 	return routes, nil
 }
 
-func rolePreviewRoute(source panelweb.RouteSource, documents map[string]bool) Route {
+func rolePreviewRoute(source panelweb.RouteSource, documents map[string]bool) panelweb.DerivedRoute {
 	path := previewRoutePath
 	if source.Path != "/" {
 		path += source.Path
@@ -115,7 +115,7 @@ func rolePreviewRoute(source panelweb.RouteSource, documents map[string]bool) Ro
 		view.SetRoute(matched)
 		return view, nil
 	})
-	return route
+	return panelweb.DerivedRoute{Route: route, Document: source.Document}
 }
 
 func rolePreviewAccess(r *web.Request) (accessDecision, error) {

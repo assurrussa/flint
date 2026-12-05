@@ -16,11 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/realtime"
-	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/gowebsocket/pusher"
-	"go.laravel.com"
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
@@ -28,6 +25,10 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/realtime"
+	"github.com/assurrussa/flint/resource"
 )
 
 const (
@@ -500,7 +501,7 @@ func gatewayConfig(t *testing.T, browser, authorizer string, addresses gatewayAd
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "gateway.json")
-	if err := os.WriteFile(path, data, 0600); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
