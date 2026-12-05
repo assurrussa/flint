@@ -200,8 +200,9 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 		t.Fatal("the verified local account did not receive the explicit link")
 	}
 
-	const targetPage = "/admin/settings/profile"
-	loginURL := recoveryLogin + "?return_to=" + url.QueryEscape(targetPage)
+	const targetPage = "/admin/settings/profile?page=2"
+	const targetWithAnchor = targetPage + "#profile-details"
+	loginURL := recoveryLogin + "?return_to=" + url.QueryEscape(targetWithAnchor)
 	loginForm := sendAdminCookieRequest(t, client, http.MethodGet, loginURL, nil, guest).AssertOK()
 	attempt := renderedAttempt.FindStringSubmatch(loginForm.Body)
 	if len(attempt) != 2 {
@@ -230,7 +231,7 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	form.Set("_token", prepared.Request.Session().Token())
 	form.Set("fresh", "1")
 	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(flint.AdminSSOCallback)
-	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect(targetPage)
+	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect(targetWithAnchor)
 	if !stub.fresh {
 		t.Fatal("MFA retry did not ask the provider for fresh sign-in")
 	}

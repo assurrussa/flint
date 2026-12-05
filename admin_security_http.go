@@ -206,11 +206,16 @@ func selectAdminFactor(s adminauth.Settings, p *pendingFactor, kind string) erro
 func (h *panelHandler) accountPage(r *web.Request) *web.Response {
 	r, a, ok, err := h.securityAccount(r)
 	if err != nil {
-		return web.Abort(adminAdmissionStatus(err))
+		status := adminAdmissionStatus(err)
+		if status == http.StatusForbidden && h.firstReturn(r) {
+			return authRedirect(panelPath)
+		}
+		return web.Abort(status)
 	}
 	if !ok {
-		return authRedirect(adminLoginURL)
+		return authRedirect(h.loginReturningTo(r.URL.RequestURI()))
 	}
+	h.firstReturn(r)
 	return h.renderAccount(r, a, "", http.StatusOK)
 }
 
@@ -302,6 +307,9 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 		return web.Abort(adminAdmissionStatus(err))
 	}
 	if !ok {
+		if response := enhancedSignInRequired(r); response != nil {
+			return response
+		}
 		return authRedirect(adminLoginURL)
 	}
 	var form securityForm

@@ -1,0 +1,71 @@
+package adminauth
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+
+	"go.laravel.com/crypt"
+	"go.laravel.com/session"
+	"go.laravel.com/view"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/panelstore"
+)
+
+const (
+	// SessionBindingHeader carries the original page's opaque Flint session binding.
+	SessionBindingHeader = "X-Flint-Session-Binding"
+	// CSRFRecoveryHeader tells the client whether it may refresh a rejected form.
+	CSRFRecoveryHeader = "X-Flint-CSRF-Recovery"
+	// CSRFTokenHeader supplies the current token for a verified same-session retry.
+	CSRFTokenHeader = "X-Flint-CSRF-Token" // #nosec G101 -- This constant identifies the HTTP header.
+
+	csrfSameSession    = "same-session"
+	csrfSessionChanged = "session-changed"
+	csrfUnavailable    = "unavailable"
+)
+
+type loadedSessionIDKey struct{}
+
+func bindCSRFRecovery(r *web.Request, encrypter *crypt.Encrypter, loadedID string) *web.Request {
+	r = r.WithContext(context.WithValue(r.Context(), loadedSessionIDKey{}, loadedID))
+	return view.Share(r, "flintSessionBinding", func() string {
+		return csrfSessionBinding(r, encrypter)
+	})
+}
+
+func csrfSessionBinding(r *web.Request, encrypter *crypt.Encrypter) string {
+	current := r.Session()
+	user, _ := current.Value[string](session.UserIDKey)
+	authority := panelstore.Table(r, panelstore.AdminSessions) + "\x00" + sessionCookieName(r) + "\x00" + user
+	return digestWithKey(encrypter.Keys()[0], "csrf-session-binding", authority, current.ID())
+}
+
+// csrfRecovery classifies opt-in requests before token validation, so an
+// enhanced retry cannot run under a different session even with its token.
+func csrfRecovery(r *web.Request) string {
+	header := r.Header.Values(SessionBindingHeader)
+	if len(header) == 0 {
+		return ""
+	}
+	if len(header) != 1 || len(header[0]) != sha256.Size*2 || r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+		return csrfUnavailable
+	}
+	if _, err := hex.DecodeString(header[0]); err != nil {
+		return csrfUnavailable
+	}
+	loadedID, _ := r.Context().Value(loadedSessionIDKey{}).(string)
+	if loadedID == "" || loadedID != r.Session().ID() {
+		return csrfSessionChanged
+	}
+	encrypter, err := crypt.From(r)
+	if err != nil {
+		return csrfUnavailable
+	}
+	if subtle.ConstantTimeCompare([]byte(header[0]), []byte(csrfSessionBinding(r, encrypter))) != 1 {
+		return csrfSessionChanged
+	}
+	return csrfSameSession
+}
