@@ -37,3 +37,23 @@ func TestGuestStyleUsesValidatedProjectColors(t *testing.T) {
 		t.Fatal("invalid theme input reached the guest stylesheet")
 	}
 }
+
+func TestGuestStyleUsesReadableLinksAndGradientShade(t *testing.T) {
+	css := string(appearance.AuthStyle(appearance.Project{
+		Fill: "gradient", Start: "#0B00BC", End: "#111E4F",
+		Dark: &appearance.ModeTheme{Accent: "#FF7A05"},
+	}))
+	for _, token := range []string{
+		"--flint-custom-link-light:#0B00BC",
+		"--flint-custom-accent-ink-dark:#000",
+		"--flint-custom-accent-shade-dark:#fff",
+		"--flint-custom-link-dark:#",
+	} {
+		if !strings.Contains(css, token) {
+			t.Errorf("guest styles are missing %s", token)
+		}
+	}
+	if strings.Contains(css, "--flint-custom-link-dark:#0B00BC") {
+		t.Fatal("original dark blue is unreadable in dark mode")
+	}
+}

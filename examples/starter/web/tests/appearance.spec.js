@@ -512,3 +512,36 @@ test('previews and persists independent backgrounds, links and accents for both 
   expect((await saveProject(page)).status()).toBe(200);
   await expect(html(page)).toHaveCSS('background-image', 'none');
 });
+
+test('keeps the orange primary gradient and makes a dark blue link readable on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await signIn(page);
+  await page.goto(appearanceURL);
+  await setHeaderMode(page, 'system');
+  await page.getByRole('group', { name: 'Colors for mode' }).getByRole('button', { name: 'Dark', exact: true }).click();
+  await field(page, 'Accent color').fill('#FF7A05');
+  await field(page, 'Link color').fill('#0B00BC');
+  const response = await saveProject(page);
+  expect((await response.json()).project.dark).toMatchObject({ accent: '#FF7A05', link: '#0B00BC' });
+
+  await page.goto('/admin/categories');
+  const primary = page.getByRole('link', { name: 'New record' });
+  await expect(primary).toHaveCSS('background-image', /linear-gradient\(135deg in srgb, rgb\(255, 122, 5\), color\(srgb/);
+  await expect(primary).toHaveCSS('color', 'rgb(0, 0, 0)');
+  const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
+  await expect(refresh).toHaveCSS('background-image', 'none');
+  const link = page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Home' });
+  const measure = await link.evaluate(element => {
+    const channels = color => color.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const luminance = color => channels(color)
+      .map(x => x / 255)
+      .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)
+      .reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i], 0);
+    const front = getComputedStyle(element).color;
+    const background = getComputedStyle(document.documentElement).backgroundColor;
+    return { front, ratio: (luminance(front) + .05) / (luminance(background) + .05) };
+  });
+  expect(measure.front).not.toBe('rgb(11, 0, 188)');
+  expect(measure.ratio).toBeGreaterThanOrEqual(4.5);
+});

@@ -663,3 +663,16 @@ button, input, textarea, select { font: inherit; }
 .flint-role-list { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; }
 .flint-role-list li { border-radius: .45rem; border: 1px solid var(--flint-border); background: var(--flint-surface-muted); padding: .12rem .55rem; }
 .flint-role-list small { margin-inline-start: .45rem; color: var(--flint-muted); }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .flint-button:not(.flint-button-secondary, .flint-button-danger, :disabled),
+  .flint-security-content .security-action:not(.security-action--secondary, :disabled) {
+    background-position: 25% 40%;
+    background-size: 145% 145%;
+    transition: background-position 220ms ease;
+  }
+  .flint-button:not(.flint-button-secondary, .flint-button-danger, :disabled):is(:hover, :focus-visible),
+  .flint-security-content .security-action:not(.security-action--secondary, :disabled):is(:hover, :focus-visible) {
+    background-position: 75% 60%;
+  }
+}

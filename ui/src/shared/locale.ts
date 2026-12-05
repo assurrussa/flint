@@ -49,8 +49,8 @@ const russian: Record<string, string> = {
   'Actions': 'Действия',
   'Active filters: {count}': 'Применено фильтров: {count}',
   'Accent color': 'Цвет акцента',
-  'The accent sets the base colors for this mode. Custom links, background and button fill take precedence.':
-    'Акцент задаёт основные цвета режима. Цвета ссылок, фона и заливки кнопок можно задать отдельно.',
+  'Links use the first button color or the theme accent unless you select a link color. Flint adjusts the tone for contrast.':
+    'Ссылки используют первый цвет кнопки или акцент темы, если не задан свой цвет. Flint подбирает тон для контраста.',
   'Administration': 'Администрирование',
   'Any': 'Любое',
   'Appearance': 'Оформление',
