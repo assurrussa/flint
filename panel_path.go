@@ -21,3 +21,10 @@ func (h *panelHandler) url(path string) string {
 func PanelURL(r *web.Request, path string) string {
 	return panelweb.URL(panelweb.BasePath(r.Context()), path)
 }
+
+// PanelMutationURL returns a panel-relative action URL when the request has
+// mutation capabilities, or an empty string for a read-only request. Check
+// permission for the action before sharing the URL and when handling it.
+func PanelMutationURL(r *web.Request, path string) string {
+	return panelweb.MutationURL(r.Context(), PanelURL(r, path))
+}

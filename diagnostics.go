@@ -109,7 +109,7 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 		page := web.Handler(func(r *web.Request) *web.Response {
 			props := inertia.Props{"error": data, "homeUrl": h.config.HomeURL}
 			if presentation := panelweb.CurrentPresentation(r.Context()); presentation.Props != nil {
-				presentation.Props(panelweb.NoticeLocale(r), props)
+				presentation.Props(panelweb.NoticeLocale(r), h.config.ClientFS != nil, props)
 			}
 			return inertia.Render(errorPage, props).WithStatus(data.Status).Then(func(*web.Request, *web.Response) error {
 				rendered = true

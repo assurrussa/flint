@@ -118,4 +118,13 @@ props. Personal account pages, host security links and unmarked custom GETs
 remain outside preview. The banner offers only **Exit preview**, even if the role
 has no visible destinations. Exit returns to the original panel page when safe,
 or to panel home. To select another role, exit first and open the picker again.
-Preview forms use the ordinary page contracts; the backend omits write action URLs.
+Preview forms use the ordinary page contracts. The backend omits write action URLs.
+
+In a custom handler or share hook, authorize the action and call
+`flint.PanelMutationURL(r, "/reports")` to build its URL. An empty result
+means the request cannot mutate. Render the control only when the URL is
+present and enforce authorization in the mutation handler.
+
+For compatibility, preview pages served with `Config.ClientFS` still include
+the optional SDK props `readOnly` and `rolePreviewReturn`. New extensions can
+use action URLs for controls and `layoutNotice.linkUrl` for the exit target.

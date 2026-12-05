@@ -13,7 +13,7 @@ type Presentation struct {
 	Slot     func(Slot) bool
 	Setting  func(Setting) bool
 	Document func(string) bool
-	Props    func(string, inertia.Props)
+	Props    func(language string, customClient bool, props inertia.Props)
 }
 
 type presentationKey struct{}
