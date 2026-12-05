@@ -50,6 +50,8 @@ Set `FLINT_AUTH_MAILER=mailpit`, keep `APP_ENV=local` and `SERVER_HOST=127.0.0.1
 
 When running multiple independent Flint previews on the same loopback host, set a distinct `FLINT_LOCAL_ADMIN_SESSION_SUFFIX` for each, such as `react` and `vue`. Browsers share cookies across ports on the same host.
 
+In a development build the panel footer shows the short Git revision when available. For a local `go run`, pass the branch with `FLINT_SOURCE_BRANCH="$(git branch --show-current)" go run . serve`.
+
 ## Deploy the React starter on Dokploy
 
 1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and AutoDeploy. Use the standard Dokploy network for the public `admin` service. PostgreSQL stays on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
@@ -82,6 +84,8 @@ To test AuthHub, register a separate client with the exact callback `https://<fl
 For emergency recovery in Dokploy, generate a new secret with `openssl rand -hex 32`, set `FLINT_RECOVERY_EMAIL` to the existing account and `FLINT_RECOVERY_TOKEN` to that secret, then redeploy. Complete recovery and confirm the new authenticator in the browser. Remove both settings after recovery. The stored record prevents reuse of a consumed secret.
 
 Use `FLINT_SOURCE_REVISION` only for builds whose source context lacks ordinary Git checkout metadata. Supply the full commit SHA for that exact checkout. The build rejects a missing or malformed revision. Restore a prior image with the existing volume only while its binary supports the migrated schema. Enable mandatory MFA only after any previous process capable of password-only authentication has stopped.
+
+The container embeds the source revision and detects the branch from a symbolic Git checkout. Set the optional `FLINT_SOURCE_BRANCH` build argument when building from a detached checkout or a source archive. Release builds with a Flint version tag display that version.
 
 ## Watch a category live
 

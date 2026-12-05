@@ -67,20 +67,22 @@ export function Account({ profile }: ShellProps) {
     if (details.current) return handleDisclosure(details.current)
   }, [!!profile])
   if (!profile) return null
+  const name = profile.name || profile.email
   return (
     <details ref={details} className="flint-account">
-      <summary aria-label={t('Profile')} title={t('Profile')}>
+      <summary aria-label={t('Profile')} title={name}>
         <span className="flint-avatar" aria-hidden="true">
           {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : initials(profile.name, profile.email)}
         </span>
         <span className="flint-account-identity">
-          <strong>{profile.name || profile.email}</strong>
+          <strong>{name}</strong>
           {profile.name && profile.name !== profile.email && <span>{profile.email}</span>}
           {profile.role && <small>{profile.role}</small>}
         </span>
         <Icon name="down" />
       </summary>
       <div className="flint-header-menu flint-account-menu">
+        <strong className="flint-account-menu-name">{name}</strong>
         <Link href={profile.profileUrl} onClick={() => closeDisclosure(details.current)}><Icon name="profile" />{t('Profile')}</Link>
         {profile.settingsUrl && (
           <Link href={profile.settingsUrl} onClick={() => closeDisclosure(details.current)}><Icon name="settings" />{t('Settings')}</Link>
@@ -141,7 +143,16 @@ export function Breadcrumbs({ breadcrumbs }: ShellProps) {
   )
 }
 
-export function Version({ flintVersion }: ShellProps) {
+export function Version({ flintVersion, flintDevelopment }: ShellProps) {
   const { t } = useLocale()
-  return <div className="flint-version">Flint · {flintVersion || t('development build')}</div>
+  return (
+    <div className="flint-version">
+      <span>Flint · {flintVersion || t('development build')}</span>
+      {!flintVersion && flintDevelopment?.revision && <div className="flint-version-source">
+        {flintDevelopment.branch && <bdi>{flintDevelopment.branch}</bdi>}
+        <code>{flintDevelopment.revision}</code>
+        {flintDevelopment.modified && <span>{t('uncommitted changes')}</span>}
+      </div>}
+    </div>
+  )
 }

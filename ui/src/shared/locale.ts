@@ -212,6 +212,7 @@ const russian: Record<string, string> = {
   'Your session expired. Sign in again before retrying.': 'Сессия истекла. Войдите снова перед повторной попыткой.',
   '{mode}. Switch to {next} mode': '{mode}. Переключить на режим «{next}»',
   'development build': 'версия разработки',
+  'uncommitted changes': 'несохранённые в Git изменения',
 }
 
 const errors: Record<string, [string, string]> = {
