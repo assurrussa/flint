@@ -10,6 +10,24 @@ export type Parameters = Record<string, string | number>
 
 const russian: Record<string, string> = {
   'Access': 'Доступ',
+  'Access sections': 'Разделы управления доступом',
+  'Assignments': 'Назначения',
+
+  'Help: {name}': 'Справка: {name}',
+  'Use the account’s identity source, such as flint-admin for a local Flint account.':
+    'Укажите источник учётной записи. Например, flint-admin для локального администратора Flint.',
+  'Enter the existing account’s ID in that identity source, not its name. For example: 1.':
+    'Введите ID существующей учётной записи в выбранном источнике, а не её имя. Например: 1.',
+  'Entire panel applies everywhere. One application scope applies only to a type and ID your app recognises, for example team / 42.':
+    '«Вся панель» действует везде. Одна область действует только для типа и ID, известных вашему приложению, например team / 42.',
+  'This deletes the role and removes all its assignments.':
+    'Роль будет удалена, а все её назначения отозваны.',
+  'This removes panel access and all role assignments for this member. The account is not deleted.':
+    'Участник потеряет доступ к панели и все назначенные роли. Учётная запись не удаляется.',
+  'This removes only this role assignment in the selected scope. Other assignments and the account are unchanged.':
+    'Отзывается только это назначение роли в выбранной области. Другие назначения и учётная запись не изменятся.',
+  'Define what someone can do. Assign the role to a member under Assignments to grant access.':
+    'Роль определяет, что можно делать. Чтобы выдать эти права, назначьте её участнику на вкладке «Назначения».',
   'Access changed. Reload the latest state before editing.': 'Права доступа изменились. Загрузите актуальное состояние перед правкой.',
   'Access saved.': 'Изменения доступа сохранены.',
   'Access saved. Reload to see the latest state.': 'Изменения доступа сохранены. Обновите список, чтобы увидеть результат.',
