@@ -26,6 +26,12 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 	mailer := env.String("FLINT_AUTH_MAILER", "")
 	switch mailer {
 	case "":
+	case "mailpit":
+		var err error
+		sender, err = newMailpitSender(env.String("FLINT_AUTH_MAILPIT_ADDR", "127.0.0.1:8025"))
+		if err != nil {
+			return err
+		}
 	case "notifyhub":
 		var err error
 		sender, err = authmail.NotifyHub(
@@ -43,7 +49,7 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 		}
 		sender = authmail.Laravel(mailer)
 	default:
-		return errors.New("FLINT_AUTH_MAILER must be notifyhub, resend, ses or empty")
+		return errors.New("FLINT_AUTH_MAILER must be mailpit, notifyhub, resend, ses or empty")
 	}
 	var remember time.Duration
 	if raw := env.String("FLINT_REMEMBER_DURATION", ""); raw != "" {

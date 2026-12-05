@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -77,6 +78,15 @@ var (
 )
 
 func (s Settings) Validate(origin string) error {
+	return s.validate(origin, false)
+}
+
+// ValidateIndependentSettings permits an explicitly local sender in a local app.
+func ValidateIndependentSettings(s Settings, origin string, local bool) error {
+	return s.validate(origin, local)
+}
+
+func (s Settings) validate(origin string, local bool) error {
 	if s.EmailDigits != 0 && s.EmailDigits != 6 && s.EmailDigits != 8 {
 		return errors.New("flint: email codes must use six or eight digits")
 	}
@@ -97,15 +107,30 @@ func (s Settings) Validate(origin string) error {
 			return errors.New("flint: recovery requires an administrator email and a 32-byte hex token")
 		}
 	}
-	if s.Mail == nil {
+	return validateMail(s.Mail, origin, local)
+}
+
+func validateMail(sender Sender, origin string, local bool) error {
+	if sender == nil {
 		return nil
 	}
+	_, localOnly := sender.(interface{ LocalPreviewOnly() })
+	if localOnly && !local {
+		return errors.New("flint: preview auth mail requires APP_ENV=local")
+	}
 	u, err := url.Parse(origin)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
-		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
+		u.ForceQuery || u.RawQuery != "" || strings.Contains(origin, "#") ||
+		(u.Scheme != "https" && (!localOnly || u.Scheme != "http")) {
 		return errors.New("flint: auth mail requires an HTTPS APP_URL origin")
 	}
-	return s.Mail.Validate()
+	if localOnly {
+		address, err := netip.ParseAddr(u.Hostname())
+		if err != nil || address.Zone() != "" || !address.IsLoopback() {
+			return errors.New("flint: preview auth mail requires a loopback APP_URL origin")
+		}
+	}
+	return sender.Validate()
 }
 
 func (s Settings) MFAOn() bool { return s.MFA == Optional || s.MFA == Required }
