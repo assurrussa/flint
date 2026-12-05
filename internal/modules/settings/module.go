@@ -39,9 +39,9 @@ func settingsRedirect(r *web.Request) *web.Response {
 	items, _ := panelweb.RequestSettings(r)
 	switch {
 	case panelweb.HasSettingGroup(items, panelweb.SettingInterface):
-		return web.Redirect(panelweb.PanelPath + panelweb.InterfacePath)
+		return web.Redirect(panelweb.URL(panelweb.BasePath(r.Context()), panelweb.InterfacePath))
 	case panelweb.HasSettingGroup(items, panelweb.SettingAppearance):
-		return web.Redirect(panelweb.PanelPath + panelweb.AppearancePath)
+		return web.Redirect(panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AppearancePath))
 	case len(items) > 0:
 		return inertia.Location(items[0].URL)
 	default:

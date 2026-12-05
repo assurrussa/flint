@@ -1,8 +1,9 @@
+import { panelURL } from './panelPath.ts'
 import { appearanceURL } from './appearance.ts'
 import type { Localized, Profile, SettingItem, SettingsSection } from './contracts.ts'
 
 const sections = {
-  interface: { title: 'Interface', url: '/admin/settings/interface' },
+  interface: { title: 'Interface', url: panelURL('/settings/interface') },
   appearance: { title: 'Project appearance', url: appearanceURL },
 } satisfies Record<SettingsSection, { title: string, url: string }>
 

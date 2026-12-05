@@ -1,3 +1,4 @@
+import { panelURL } from './panelPath.ts'
 import type { Router } from '@inertiajs/core'
 
 import type { FailureDetails, Localized, ShellProps } from './contracts.ts'
@@ -338,7 +339,7 @@ function reloadCatalog(isActive: () => boolean) {
     let fresh: ShellProps | undefined
     const only = ['locale', 'localeRevision', 'feedbackMessages']
     // Account controls are server-rendered, including labels and validation messages.
-    if (globalThis.location?.pathname === '/admin/auth/account') only.push('accountHTML')
+    if (globalThis.location?.pathname === panelURL('/auth/account')) only.push('accountHTML')
     localeRouter?.reload({
       only,
       preserveErrors: true,

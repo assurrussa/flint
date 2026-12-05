@@ -43,6 +43,7 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-dokploy-traefik}
       FLINT_AUTO_MIGRATE: ${FLINT_AUTO_MIGRATE:-true}
       FLINT_CLIENT: react
+      FLINT_BASE_PATH: ${FLINT_BASE_PATH:-/admin}
       FLINT_INDEPENDENT_AUTH: "true"
       FLINT_ACCESS: "true"
       FIRST_ADMIN_SETUP_TOKEN: ${FIRST_ADMIN_SETUP_TOKEN:-}

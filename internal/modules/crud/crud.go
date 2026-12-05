@@ -69,7 +69,7 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 	createID := id + ".create"
 	editID := id + ".edit"
 	path := "/" + definition.Key
-	h := resourceHandler{resource: compiled, base: panelweb.PanelPath + path}
+	h := resourceHandler{resource: compiled, base: path}
 	canList := func(r *web.Request) error { return compiled.Authorize(r, resource.List) }
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{

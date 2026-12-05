@@ -393,7 +393,7 @@ func (p *categoryLivePilot) page(r *web.Request) *web.Response {
 	}
 	return web.View("category-live", map[string]any{
 		"appKey": p.config.Apps[0].Key, "category": category.ID,
-		"stateURL": fmt.Sprintf("/categories/%d/live/state", category.ID),
+		"categoriesURL": p.panel.URL("/categories"), "stateURL": fmt.Sprintf("/categories/%d/live/state", category.ID),
 	}).WithHeader("Cache-Control", "private, no-store")
 }
 

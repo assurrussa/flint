@@ -41,16 +41,16 @@ func RenderSettings(items []SettingItem, section SettingGroup) *web.Response {
 	return inertia.Render(SettingsPage, inertia.Props{"settingsItems": items, "settingsSection": section})
 }
 
-func ProfileSettingsURL(state *PanelState) string {
+func ProfileSettingsURL(r *web.Request, state *PanelState) string {
 	if state.HasModule(SettingsID) {
 		if len(StateData(state).Settings) != 0 {
-			return PanelPath + SettingsPath
+			return URL(BasePath(r.Context()), SettingsPath)
 		}
 
 		return ""
 	}
 	for _, item := range state.Navigation {
-		if item.URL == PanelPath+AppearancePath {
+		if item.URL == URL(BasePath(r.Context()), AppearancePath) {
 			return item.URL
 		}
 	}

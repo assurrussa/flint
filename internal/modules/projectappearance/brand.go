@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/appearance"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 const brandPath = "/settings/brand"
@@ -51,7 +52,7 @@ func (h appearanceHandler) saveBrand(r *web.Request) *web.Response {
 	if !saved {
 		return web.Text("The brand changed. Reload settings and try again.").WithStatus(http.StatusConflict)
 	}
-	return web.Redirect("/admin/settings/appearance").WithStatus(http.StatusSeeOther)
+	return web.Redirect(panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AppearancePath)).WithStatus(http.StatusSeeOther)
 }
 
 func brandUpload(upload *web.Upload, remove string) (*string, bool) {

@@ -52,7 +52,7 @@ func loopbackOnly(m *laravel.Middleware, cfg *config.Config) {
 	}))
 }
 
-func previewSignIn(router *routing.Router, password string) {
+func previewSignIn(router *routing.Router, password, panelHome string) {
 	expected := sha256.Sum256([]byte(password))
 	router.Get("/login", func(r *web.Request) *web.Response {
 		return web.HTML(`<!doctype html><html lang="en"><title>Preview sign-in</title>
@@ -68,7 +68,7 @@ func previewSignIn(router *routing.Router, password string) {
 		}
 		r.Session().Regenerate()
 		r.Session().Put(previewSessionKey, true)
-		return web.Redirect("/admin").WithStatus(http.StatusSeeOther)
+		return web.Redirect(panelHome).WithStatus(http.StatusSeeOther)
 	})
 }
 

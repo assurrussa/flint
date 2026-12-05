@@ -130,3 +130,9 @@ To test the independent starter's Access page on all three supported databases, 
 From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Set `FLINT_TEST_LEGACY_POLICIES=true` to exercise the original request-based panel and appearance callbacks in both clients. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
 
 Run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module and build both SDKs. In React and Vue the consumer replaces the sidebar, supplies its own description field, and overrides the project appearance control. The check verifies the custom components in Chromium and exercises startup errors for incompatible builds.
+
+To move the panel while keeping the example website and external routes separate,
+set `FLINT_BASE_PATH=/panel`. A root mount (`FLINT_BASE_PATH=/`) reserves `/`
+for Flint and moves the example website and its own sign-in to `/site` and
+`/site/login`. If you use AuthHub, register the new callback before switching,
+for example `https://your-host.example/panel/auth/sso/callback`.

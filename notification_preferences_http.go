@@ -21,11 +21,10 @@ import (
 
 const (
 	notificationPath = "/settings/notifications"
-	notificationURL  = panelPath + notificationPath
 	preferencesFlash = "flint.notifications.feedback"
 )
 
-func (c *NotificationPreferencesConfig) module() Module {
+func (c *NotificationPreferencesConfig) module(base string) Module {
 	module := Module{
 		ID:         "flint.notifications",
 		Validate:   c.validate,
@@ -55,7 +54,7 @@ func (c *NotificationPreferencesConfig) module() Module {
 	module.Settings = []Setting{{
 		ID: "flint.settings.notifications", Group: SettingSecurity,
 		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
-		Order: 60, URL: notificationURL, Authorize: identity,
+		Order: 60, URL: panelweb.URL(base, notificationPath), Authorize: identity,
 	}}
 	return module
 }
@@ -132,7 +131,7 @@ func notificationView(r *web.Request, state *PanelState) *web.Request {
 
 func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
 	if r.Header.Get("X-Inertia") != "" {
-		return inertia.Location(notificationURL)
+		return inertia.Location(PanelURL(r, notificationPath))
 	}
 	principal, _ := PrincipalFrom(r)
 	contacts, err := c.VerifiedContacts(r, principal)
@@ -151,7 +150,7 @@ func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
 	_, telegram := c.probeContact(r, contacts)
 	feedback, _ := r.Session().Value[string](preferencesFlash)
 	return web.View("flint::notification-preferences", map[string]any{
-		"Rows": rows, "Lang": lang, "Russian": lang == "ru", "Action": notificationURL,
+		"Rows": rows, "Lang": lang, "Russian": lang == "ru", "Action": PanelURL(r, notificationPath),
 		"TelegramTest": telegram, "Feedback": feedback,
 	})
 }
@@ -192,7 +191,7 @@ func (c *NotificationPreferencesConfig) save(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	r.Session().Flash(preferencesFlash, "saved")
-	return authRedirect(notificationURL)
+	return authRedirect(PanelURL(r, notificationPath))
 }
 
 func (c *NotificationPreferencesConfig) probeContact(
@@ -230,5 +229,5 @@ func (c *NotificationPreferencesConfig) testTelegram(r *web.Request) *web.Respon
 		return web.Fail(err)
 	}
 	r.Session().Flash(preferencesFlash, "accepted")
-	return authRedirect(notificationURL)
+	return authRedirect(PanelURL(r, notificationPath))
 }

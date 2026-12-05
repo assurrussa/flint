@@ -1,3 +1,4 @@
+import { panelURL } from './panelPath.ts'
 type RequestHeaders = Record<string, string>
 type ReadHeader = (name: string) => string | null | undefined
 
@@ -12,12 +13,12 @@ export function csrfToken() {
 }
 
 function isAdminPath(path: string) {
-  return path === '/admin' || path.startsWith('/admin/')
+  return path === panelURL('/') || path.startsWith(panelURL('') + '/')
 }
 
 function isReturnDocument(path: string) {
-  return path === '/admin/auth/account' || (isAdminPath(path) &&
-    !/^\/admin\/(?:auth|api|login|logout|setup|broadcasting|assets)(?:\/|$)/.test(path))
+  return path === panelURL('/auth/account') || (isAdminPath(path) &&
+    !/^(?:auth|api|login|logout|setup|broadcasting|assets)(?:\/|$)/.test(path.slice(panelURL('').length + 1)))
 }
 
 function safeHash(hash: string) {
@@ -25,7 +26,7 @@ function safeHash(hash: string) {
 }
 
 function returnTo(source: URL): string {
-  if (source.pathname !== '/admin/login') {
+  if (source.pathname !== panelURL('/login')) {
     return isReturnDocument(source.pathname) ? source.pathname + source.search + safeHash(source.hash) : ''
   }
 
@@ -45,7 +46,7 @@ function returnTo(source: URL): string {
 
 export function csrfSignInURL(source: URL) {
   const target = returnTo(source)
-  return target ? '/admin/login?' + new URLSearchParams({ return_to: target }) : '/admin/login'
+  return target ? panelURL('/login') + '?' + new URLSearchParams({ return_to: target }) : panelURL('/login')
 }
 
 function adminDocument(action: string) {

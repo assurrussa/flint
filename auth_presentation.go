@@ -111,10 +111,10 @@ func rememberGuestPreferences(r *web.Request, response *web.Response) *web.Respo
 }
 
 func (h *panelHandler) presentAdminAuth(r *web.Request, next web.Next) *web.Response {
-	if r.Method == http.MethodPost && r.URL.Path == panelPath+"/settings/brand" {
+	if r.Method == http.MethodPost && r.URL.Path == PanelURL(r, "/settings/brand") {
 		limitBrandUploads(r)
 	}
-	if r.URL.Path != adminLoginURL && !strings.HasPrefix(r.URL.Path, panelPath+"/auth/") {
+	if r.URL.Path != h.config.LoginURL && !strings.HasPrefix(r.URL.Path, PanelURL(r, "/auth/")) {
 		return next(r)
 	}
 	return rememberGuestPreferences(r, next(guestPresentation(r, h.registry.modules[panelweb.AppearanceID])))

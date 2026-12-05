@@ -3,6 +3,7 @@ package authhub_test
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,5 +74,24 @@ func checkStoreMigrations(t *testing.T, dsn string, driver db.Driver) {
 	}
 	if err != nil {
 		t.Fatalf("published SDK could not open migrated store: %v", err)
+	}
+}
+
+func TestProviderBindsConfiguredCallback(t *testing.T) {
+	p := authhub.New(authhub.Config{
+		Issuer: "https://identity.example.test", ClientID: "test-client",
+		ClientSecret: "fixture", StorageKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+	})
+	const origin = "https://panel.example.test"
+	for _, candidate := range []string{"//outside.example.test/callback", "/staff/../auth/sso/callback", "/fresh?next=x"} {
+		if err := p.ValidateCallback(origin, candidate, false); err == nil {
+			t.Fatalf("accepted invalid callback path %q", candidate)
+		}
+	}
+	if err := p.ValidateCallback(origin, "/staff/auth/sso/callback", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Validate(origin, false); err == nil {
+		t.Fatal("reused provider with a different callback")
 	}
 }

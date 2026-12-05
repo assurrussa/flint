@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"html"
 	"net/http"
 	"os"
 
@@ -39,6 +40,7 @@ func options(password string) laravel.Options {
 	// This is the only Flint wiring. A real application supplies its own
 	// login and admission policy; omit ResolvePrincipal to use Laravel Auth.
 	admin := flint.NewWithModules(flint.Config{
+		BasePath:         os.Getenv("FLINT_MINIMAL_BASE_PATH"),
 		Client:           flint.Client(os.Getenv("FLINT_MINIMAL_CLIENT")),
 		ResolvePrincipal: previewPrincipal,
 		AuthorizePrincipal: func(_ context.Context, principal flint.Principal) error {
@@ -54,16 +56,20 @@ func options(password string) laravel.Options {
 		Packages:   []laravel.Package{admin},
 		Middleware: loopbackOnly,
 		Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {
-			router.Get("/", func(*web.Request) *web.Response {
+			hostHome := "/"
+			if admin.URL("/") == "/" {
+				hostHome = "/site"
+			}
+			router.Get(hostHome, func(*web.Request) *web.Response {
 				body := `<!doctype html><html lang="en"><title>My Laravel app</title>
 <h1>My Laravel app</h1><p>This page belongs to the host.</p>
-<p><a href="/admin">Open Flint</a></p>`
+<p><a href="` + html.EscapeString(admin.URL("/")) + `">Open Flint</a></p>`
 				if extra {
-					body += `<p><a href="/admin/about">About</a></p>`
+					body += `<p><a href="` + html.EscapeString(admin.URL("/about")) + `">About</a></p>`
 				}
 				return web.HTML(body)
 			})
-			previewSignIn(router, password)
+			previewSignIn(router, password, admin.URL("/"))
 		}},
 	}
 }
@@ -79,7 +85,7 @@ func aboutModule() flint.Module {
 			Method: http.MethodGet, Path: path, Destination: id,
 			Handler: func(r *web.Request) *web.Response {
 				if r.Header.Get("X-Inertia") != "" {
-					return inertia.Location("/admin" + path)
+					return inertia.Location(flint.PanelURL(r, path))
 				}
 
 				return web.HTML(`<!doctype html><html lang="en"><meta charset="utf-8">
@@ -87,7 +93,7 @@ func aboutModule() flint.Module {
 <title>About Flint preview</title><main>
 <h1>About this panel</h1>
 <p>This page is provided by an optional Go module in the host application.</p>
-<p><a href="/admin">Back to Flint</a> · <a href="/">Host homepage</a></p>
+<p><a href="` + html.EscapeString(flint.PanelURL(r, "/")) + `">Back to Flint</a></p>
 </main>`)
 			},
 		}},

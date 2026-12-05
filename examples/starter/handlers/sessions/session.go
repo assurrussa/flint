@@ -20,12 +20,14 @@ func (f *login) Rules() validation.Rules {
 }
 
 // Create displays the example host's login form.
-func Create(prefix string) func(*web.Request) *web.Response {
-	return func(r *web.Request) *web.Response { return flint.GuestAuthView(r, prefix, "login", nil) }
+func Create(prefix, signIn, panelHome string) func(*web.Request) *web.Response {
+	return func(r *web.Request) *web.Response {
+		return flint.GuestAuthView(r, prefix, "login", map[string]string{"signInURL": signIn, "panelURL": panelHome})
+	}
 }
 
 // Store authenticates with the example host's Laravel session.
-func Store(r *web.Request) *web.Response {
+func Store(r *web.Request, site string) *web.Response {
 	form, err := r.Validate[login]()
 	if err != nil {
 		return web.Fail(err)
@@ -34,14 +36,14 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.Redirect("/")
+	return web.Redirect(site)
 }
 
 // Destroy ends the host session and returns to the login page.
-func Destroy(r *web.Request) *web.Response {
+func Destroy(r *web.Request, signIn string) *web.Response {
 	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
 	}
 
-	return web.Redirect("/login")
+	return web.Redirect(signIn)
 }
