@@ -28,7 +28,7 @@ func previewEnv() *config.Env {
 		port = "8000"
 	}
 	key := make([]byte, 32)
-	rand.Read(key) // crypto/rand always fills the buffer or terminates the process.
+	_, _ = rand.Read(key) // crypto/rand always fills the buffer or terminates the process.
 	return config.NewEnv(map[string]string{
 		"APP_ENV":        "local",
 		"APP_NAME":       "Flint minimal",

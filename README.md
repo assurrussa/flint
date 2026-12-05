@@ -7,6 +7,11 @@ Flint adds a model-backed admin panel to a Laravel Go application. Define a reso
 - **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
 - **Try or deploy the full application:** [the Flint starter](examples/starter) remains the single full starter for Go and Dokploy. It includes independent accounts, Access, theme editing, deploy configuration and optional integrations.
 
+From the repository root, run `make minimal-react` or `make minimal-vue`.
+For the full starter, run `make starter-assets` and `make starter-init` once on a fresh
+checkout, then `make starter-react` or `make starter-vue`. Run `make help` for the
+available local commands.
+
 ## Add Flint to a Laravel application
 
 Use Go 1.27.4 and Laravel Go v0.2.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
@@ -280,16 +285,33 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
+From the repository root, use Go 1.27.4, Node 24, npm, GNU Make (including
+macOS's system make), and golangci-lint v2 built with Go 1.27.4 or later.
+
 ```sh
-cd ui
-npm ci
-npm run check
-npm run build
-npm run pack-sdk
-cd ..
-golangci-lint fmt --diff
-golangci-lint run ./...
-go test ./...
+make deps
+make browser-install
+make check
 ```
 
-Rebuild the embedded client assets and SDK archives after changing the client code. See the example for database and browser test settings.
+`make check` runs the Go suite (including SQLite integration tests), Go format
+and lint checks, UI type checks/tests, and Chromium with both React and Vue
+(host login, separate admin accounts, and notification preferences). No live
+providers or external databases are needed. Run the checks separately with
+`make test`, `make fmt-check`, `make lint`, `make test-ui`, `make test-browser`,
+`make test-browser-accounts`, or `make test-notifications`. Run `make ui-build`
+before browser checks if you changed the UI; it regenerates both embedded
+bundles and SDK archives. Browser checks exercise those embedded assets.
+
+Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
+`make check-all` to require them alongside the normal checks. For each engine,
+set the `FLINT_TEST_{POSTGRES,MYSQL}_URL` starter DSN and the separate DSNs
+listed by `make test-integration-db`. It fails early if any of those required
+DSNs are missing. Use **dedicated disposable databases**; tests run migrations,
+write fixtures, and may clean up tables. Redis and the PostgreSQL replica
+scenarios remain opt-in via their test environment variables.
+
+Run `make test-realtime` (local TLS/browser), `make test-echo` (published
+GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`), and `make test-consumer`
+(release-shaped package and SDKs) when changing those integrations. See
+[the starter checks](examples/starter#run-the-checks) for their prerequisites.
