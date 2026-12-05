@@ -50,6 +50,7 @@ func main() {
 	}
 	opts.Packages = []laravel.Package{flint.NewWithModules(cfg,
 		flint.Dashboard(), flint.PersonalTheme(), flint.Settings(), flint.Sidebar(),
+		flint.ProjectAppearanceWithPolicy(policies.AppearancePrincipal),
 		flint.Profile(flint.ProfileOptions{Identity: func(*web.Request) (flint.ProfileIdentity, error) {
 			return flint.ProfileIdentity{Name: "Synthetic fixture"}, nil
 		}}))}

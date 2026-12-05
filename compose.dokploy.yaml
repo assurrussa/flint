@@ -41,6 +41,7 @@ services:
       LOG_LEVEL: info
       LOG_CHANNEL: stderr
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-dokploy-traefik}
+      FLINT_AUTO_MIGRATE: ${FLINT_AUTO_MIGRATE:-true}
       FLINT_CLIENT: react
       FLINT_INDEPENDENT_AUTH: "true"
       FLINT_ACCESS: "true"

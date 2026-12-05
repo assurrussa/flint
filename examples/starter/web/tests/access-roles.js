@@ -64,6 +64,32 @@ async function checkGroupedPicker(page, roles, info) {
   await page.reload(); // after the fixture all mutations below go to the actual local catalogue
 }
 
+async function checkInactivePermissions(page, roles, row, id) {
+  const inactive = 'resource.categories.update';
+  await page.route('**/admin/access', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const saved = data.snapshot.roles.map(role => role.id === id
+      ? { ...role, permissions: [...role.permissions, inactive] }
+      : role);
+    await route.fulfill({ response, json: { ...data, snapshot: { ...data.snapshot, roles: saved } } });
+  }, { times: 1 });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  const available = roles.getByRole('group', { name: 'Permissions', exact: true });
+  await expect(available.getByRole('checkbox', { name: /resource\.categories\.update$/ })).toHaveCount(0);
+  const revoke = roles.getByRole('group', { name: 'Inactive permissions', exact: true })
+    .getByRole('checkbox', { name: /Remove from role.*resource\.categories\.update/ });
+  await expect(revoke).toBeVisible();
+  await expect(revoke).not.toBeChecked();
+  const removals = () => revoke.evaluate(input => new FormData(input.form).getAll('removeDormantPermission'));
+  expect(await removals()).toEqual([]);
+  await revoke.check();
+  expect(await removals()).toEqual([inactive]);
+  await roles.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.reload(); // no fixture grant is ever submitted
+}
+
 export async function checkAccessRoles(page, info) {
   await page.goto('/admin/access');
   const roles = page.getByRole('region', { name: 'Roles', exact: true });
@@ -103,6 +129,7 @@ export async function checkAccessRoles(page, info) {
   await save.click();
   await expect(row).toContainText('Renamed editor');
   await expect(row).toContainText('appearance.update');
+  await checkInactivePermissions(page, roles, row, id);
 
   const assignments = page.getByRole('region', { name: 'Assigned roles' });
   await assignments.getByLabel('Member', { exact: true }).selectOption({ index: 1 });

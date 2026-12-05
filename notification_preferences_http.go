@@ -26,6 +26,14 @@ const (
 )
 
 func (c *NotificationPreferencesConfig) module() Module {
+	module := Module{
+		ID:         "flint.notifications",
+		Validate:   c.validate,
+		Migrations: []db.Migration{notificationMigration()},
+	}
+	if c.Headless {
+		return module
+	}
 	identity := func(r *web.Request) error {
 		p, ok := PrincipalFrom(r)
 		if !ok || !p.Valid() {
@@ -42,15 +50,14 @@ func (c *NotificationPreferencesConfig) module() Module {
 			Method: http.MethodPost, Path: notificationPath + "/test", Authorize: identity, Handler: c.testTelegram,
 		})
 	}
-	return Module{
-		ID: "flint.notifications", Requires: []string{panelweb.SettingsID}, Validate: c.validate,
-		Migrations: []db.Migration{notificationMigration()}, Routes: routes,
-		Settings: []Setting{{
-			ID: "flint.settings.notifications", Group: SettingSecurity,
-			Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
-			Order: 60, URL: notificationURL, Authorize: identity,
-		}},
-	}
+	module.Requires = []string{panelweb.SettingsID}
+	module.Routes = routes
+	module.Settings = []Setting{{
+		ID: "flint.settings.notifications", Group: SettingSecurity,
+		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
+		Order: 60, URL: notificationURL, Authorize: identity,
+	}}
+	return module
 }
 
 type notificationOption struct {
@@ -176,31 +183,12 @@ func (c *NotificationPreferencesConfig) save(r *web.Request) *web.Response {
 	if !preferenceForm(r, "event", notifyChannel) {
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
-	kind, err := c.kind(r.PostForm.Get("event"))
-	if err != nil {
-		return web.Abort(http.StatusUnprocessableEntity)
-	}
 	principal, _ := PrincipalFrom(r)
-	choice := r.PostForm.Get(notifyChannel)
-	switch choice {
-	case preferenceDefault:
-	case preferenceOff:
-		if kind.Required {
-			return web.Abort(http.StatusUnprocessableEntity)
-		}
-	default:
-		if !slices.Contains(kind.Channels, choice) {
-			return web.Abort(http.StatusUnprocessableEntity)
-		}
-		contacts, err := c.VerifiedContacts(r, principal)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if _, ok := verifiedContact(contacts, choice); !ok {
-			return web.Abort(http.StatusUnprocessableEntity)
-		}
-	}
-	if err := saveNotificationChoice(r, principal, kind.ID, choice); err != nil {
+	err := c.set(r, principal, r.PostForm.Get("event"), r.PostForm.Get(notifyChannel))
+	switch {
+	case errors.Is(err, ErrNotificationKind), errors.Is(err, ErrNotificationChoice), errors.Is(err, ErrNotificationNoRoute):
+		return web.Abort(http.StatusUnprocessableEntity)
+	case err != nil:
 		return web.Fail(err)
 	}
 	r.Session().Flash(preferencesFlash, "saved")
