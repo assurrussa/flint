@@ -16,6 +16,7 @@
       <h1 id="auth-title">{{call $t "Set up the first administrator"}}</h1>
     </header>
     <div class="auth-card">
+    {{template "flint-auth-notice" .}}
     {{with .message}}<p class="auth-notice" role="alert">{{call $t .}}</p>{{end}}
     <form class="auth-form" method="post" action="{{.setupURL}}">
       {{csrfField}}

@@ -41,6 +41,15 @@ func TestAuthMailTemplatesValidateOverridesAndEscapeValues(t *testing.T) {
 	}
 }
 
+func TestPasswordResetTemplateValidationUsesConfiguredLifetime(t *testing.T) {
+	settings := Settings{PasswordResetMinutes: 30, Templates: fstest.MapFS{
+		"en/password_reset/txt.tmpl": &fstest.MapFile{Data: []byte(`{{if eq .ValidMinutes 30}}{{.Typo}}{{else}}Reset{{end}}`)},
+	}}
+	if _, err := settings.PrepareTemplates(); err == nil || !strings.Contains(err.Error(), "en/password_reset") {
+		t.Fatalf("preflight should render with the configured lifetime: %v", err)
+	}
+}
+
 func TestEmailCodeKeepsItsLengthAfterConfigurationChanges(t *testing.T) {
 	mailer := &securityTestMailer{}
 	settings := Settings{Mail: mailer, EmailDigits: 8}
@@ -64,6 +73,63 @@ func TestEmailCodeKeepsItsLengthAfterConfigurationChanges(t *testing.T) {
 	settings.EmailDigits = 6
 	if err := ConfirmEmailChange(ctx, settings, account, code); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPasswordResetKeepsItsLifetimeAndRendersManualLink(t *testing.T) {
+	for _, tc := range []struct {
+		language, validity, singleUse  string
+		configuredMinutes, wantMinutes int
+	}{
+		{"en", "60 minutes", "once with either", 0, 60},
+		{"ru", "17 мин.", "один раз", 17, 17},
+	} {
+		t.Run(tc.language, func(t *testing.T) {
+			mailer := &securityTestMailer{}
+			settings := Settings{Mail: mailer, PasswordResetMinutes: tc.configuredMinutes}
+			_, ctx, account := setupSecurityTest(t, settings)
+			ctx = WithMailPresentation(ctx, tc.language, "Flint")
+			before := time.Now()
+			if err := BeginReset(ctx, settings, account); err != nil {
+				t.Fatal(err)
+			}
+			after := time.Now()
+			id := stableProofID(account, "reset")
+			proof, err := liveProof(ctx, account, id, "reset")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantTTL := time.Duration(tc.wantMinutes) * time.Minute
+			if proof.ExpiresAt < before.Add(wantTTL).Unix() || proof.ExpiresAt > after.Add(wantTTL).Unix() {
+				t.Fatal("persisted reset proof did not receive the configured lifetime")
+			}
+			settings.PasswordResetMinutes = 1
+			if err := BeginReset(ctx, settings, account); err != nil {
+				t.Fatal(err)
+			}
+			current, err := liveProof(ctx, account, id, "reset")
+			if err != nil || current != proof {
+				t.Fatalf("configuration change replaced an already issued proof: %v", err)
+			}
+			processSecurityDelivery(t, ctx, mailer)
+			assertPasswordResetMail(t, mailer.delivered[0], proof.ExpiresAt, tc.validity, tc.singleUse)
+		})
+	}
+}
+
+func assertPasswordResetMail(t *testing.T, mail Delivery, expiry int64, validity, singleUse string) {
+	t.Helper()
+	if mail.ExpiresAt.Unix() != expiry {
+		t.Fatal("reset email and proof have different expiry")
+	}
+	manualURL := "https://flint-auth.test" + ManualPasswordResetPath
+	if !strings.Contains(mail.Text, manualURL+"\n") || !strings.Contains(mail.HTML, `href="`+manualURL+`"`) {
+		t.Fatal("reset email must include a manual link without a bearer token")
+	}
+	for _, body := range []string{mail.Text, mail.HTML} {
+		if !strings.Contains(body, validity) || !strings.Contains(body, singleUse) {
+			t.Fatal("reset email must explain its configured lifetime and single use")
+		}
 	}
 }
 

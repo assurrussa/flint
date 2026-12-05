@@ -28,7 +28,10 @@ func WithMailPresentation(ctx context.Context, language, brand string) context.C
 	return context.WithValue(ctx, mailContextKey{}, mailPresentation{language, brand})
 }
 
-type MailData struct{ Brand, Name, Code, Link, Change, Purpose string }
+type MailData struct {
+	Brand, Name, Code, Link, ManualLink, Change, Purpose string
+	ValidMinutes                                         int
+}
 
 type mailCatalog struct{ en, ru templates.PreloadableRenderer }
 
@@ -82,13 +85,16 @@ func (o mailOverlay) ReadDir(name string) ([]fs.DirEntry, error) {
 	return entries, nil
 }
 
-func (catalog mailCatalog) validate() error {
+func (catalog mailCatalog) validate(resetMinutes int) error {
 	samples := [...]struct {
 		kind string
 		data MailData
 	}{
 		{"code", MailData{Code: "004567", Purpose: "contact"}},
-		{"password_reset", MailData{Code: "example-reset-code", Link: "https://example.test/admin/auth/reset#token=example"}},
+		{"password_reset", MailData{
+			Code: "example-reset-code", Link: "https://example.test" + PasswordResetPath + "#token=example",
+			ManualLink: "https://example.test" + ManualPasswordResetPath, ValidMinutes: resetMinutes,
+		}},
 		{"email_change_requested", MailData{}},
 		{"security_changed", MailData{Change: "Your sign-in method changed."}},
 	}
@@ -133,7 +139,7 @@ func (s Settings) PrepareTemplates() (Settings, error) {
 		return s, nil
 	}
 	catalog := newMailCatalog(s.Templates)
-	if err := catalog.validate(); err != nil {
+	if err := catalog.validate(s.passwordResetMinutes()); err != nil {
 		return s, err
 	}
 	s.mailCatalog = &catalog

@@ -94,7 +94,8 @@ func (p *Panel) independentRealtimeContext(ctx context.Context) (context.Context
 	if ops == nil || ops.app != config.From(ctx) {
 		return nil, ErrPanelNotRegistered
 	}
-	return panelstore.WithPrefix(ctx, ops.prefix), nil
+	ctx = panelstore.WithPrefix(ctx, ops.prefix)
+	return adminauth.WithSessionCookie(ctx, ops.adminSessionCookie), nil
 }
 
 func realtimeSessionRef(ctx context.Context, id string) string {

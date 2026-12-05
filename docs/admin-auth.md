@@ -51,7 +51,10 @@ sessions. A password reset or `flint:admin:password EMAIL` also ends old
 sessions while retaining enrolled factors. The CLI asks for the new
 password interactively. Repeating a password reset request keeps the current
 link usable until it expires. A confirmed local delivery failure allows a new
-request to replace that link. New reset links carry the token in a browser
+request to replace that link. The link and manual code are two ways to use the
+same one-time proof. It expires 60 minutes after the request by default.
+Set `AdminSecurityConfig.PasswordResetMinutes` to change the lifetime for
+newly issued proofs. Automatic reset links carry the token in a browser
 fragment and submit it with the password form.
 
 If all factors are lost, set an account-specific recovery token and open
@@ -120,8 +123,10 @@ overrides at paths such as `ru/code/subject.tmpl` or
 `email_change_requested` and `security_changed` has a subject, plain-text
 and HTML template. The project can override individual files. Render data
 includes `.Brand`, the available display `.Name`, and fields relevant to the
-message, such as `.Code`, `.Purpose`, `.Link` or `.Change`. Flint validates both languages during registration
-and stores the rendered content in the encrypted outbox.
+message, such as `.Code`, `.Purpose`, `.Link` or `.Change`. Reset templates
+also receive `.ManualLink` for the manual entry form and `.ValidMinutes`
+for the lifetime. Flint validates both languages during registration and
+stores the rendered content in the encrypted outbox.
 
 AuthHub is an explicit provider set through `flint.Config.AdminSSO`.
 Apply its migrations, then call `panel.ReadyAdminSSO(app.Context(ctx))`

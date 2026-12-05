@@ -16,6 +16,7 @@
     <h1 id="auth-title">{{call $t .Title}}</h1>
   </header>
   <div class="auth-card">
+  {{template "flint-auth-notice" .}}
   {{if not .Account}}{{with .Message}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}{{end}}
   {{if .SSODenied}}
     <p>{{call $t "AuthHub needs to verify a second factor before you can sign in to Flint."}}</p>
@@ -71,26 +72,36 @@
       <button class="auth-button">{{call $t "Send reset link"}}</button>
     </form>
   {{end}}
+  {{if and (not .Reset) .ManualCodeURL}}
+    <div class="auth-links"><a href="{{.ManualCodeURL}}">{{call $t "Enter a reset code"}}</a></div>
+  {{end}}
   {{if .Reset}}
     <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
       <label id="reset-token-label" {{if .HasResetToken}}hidden{{end}}>
-        {{call $t "Reset code"}} <input id="reset-token" name="token" maxlength="52" autocomplete="one-time-code" {{if not .HasResetToken}}required{{end}}>
+        {{call $t "Reset code"}} <input id="reset-token" name="token" maxlength="52" autocomplete="one-time-code" spellcheck="false" {{if not .HasResetToken}}required{{end}}>
       </label>
       <label>{{call $t "New password"}} <input type="password" name="password" minlength="12" required autocomplete="new-password"></label>
       <label>{{call $t "Confirm password"}} <input type="password" name="confirm" minlength="12" required autocomplete="new-password"></label>
       <button class="auth-button">{{call $t "Save new password"}}</button>
     </form>
-    <div class="auth-links"><a href="/admin/auth/forgot">{{call $t "Request a reset link"}}</a></div>
+    <div class="auth-links">
+      {{with .ManualCodeURL}}<a id="reset-manual-entry" href="{{.}}" {{if not $.HasResetToken}}hidden{{end}}>{{call $t "Enter a reset code"}}</a>{{end}}
+      <a href="/admin/auth/forgot">{{call $t "Request a reset link"}}</a>
+    </div>
+    {{if .ManualCodeURL}}
     <script>
       (() => {
         const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
         if (!token) return;
         window.history.replaceState(null, '', window.location.pathname);
         const input = document.getElementById('reset-token');
+        if (token.length !== input.maxLength) return;
         input.value = token;
         document.getElementById('reset-token-label').hidden = true;
+        document.getElementById('reset-manual-entry').hidden = false;
       })();
     </script>
+    {{end}}
   {{end}}
   {{if .Recover}}
     <form class="auth-form" method="post" action="{{.Action}}">{{csrfField}}
