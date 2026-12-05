@@ -91,22 +91,28 @@ func (p Package) store(app *laravel.Registrar) (locker.Store, func(context.Conte
 }
 
 func redisStore(connection string) (locker.Store, func(context.Context), error) {
-	var once sync.Once
+	var bindOnce sync.Once
+	var manager *laravelredis.Connections
+	var mu sync.Mutex
 	var client lockerredis.Client
-	var connectErr error
 	store, err := lockerredis.NewSharded(func(context.Context, string) (lockerredis.Client, error) {
-		return client, connectErr
-	})
-	// Bind the Laravel-owned client when From has the application's context.
-	// All operations on a lease must use the same Redis server.
-	bind := func(ctx context.Context) {
-		once.Do(func() {
-			pooled, err := laravelredis.Manager(ctx).Client(connection)
+		mu.Lock()
+		defer mu.Unlock()
+		if client == nil {
+			pooled, err := manager.Client(connection)
 			if err != nil {
-				connectErr = fmt.Errorf("flint locks: invalid Redis connection %q", connection)
-				return
+				return nil, fmt.Errorf("flint locks: invalid Redis connection %q", connection)
 			}
+			// Once selected, every operation must use the same Redis pool.
 			client = pooled
+		}
+		return client, nil
+	})
+	// From captures the Laravel manager. Resolve its named pool on use so a
+	// configuration error can be corrected before the first successful selection.
+	bind := func(ctx context.Context) {
+		bindOnce.Do(func() {
+			manager = laravelredis.Manager(ctx)
 		})
 	}
 	return store, bind, err

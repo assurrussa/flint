@@ -254,7 +254,7 @@ options := laravel.Options{
 acquired, err := locks.From(ctx).WithTryLock(ctx, "catalog:rebuild", rebuildCatalog)
 ```
 
-The package uses Laravel's `default` Redis connection. Set `RedisConnection` on `locks.Package` or set `FLINT_LOCKS_REDIS_CONNECTION` to use a named connection. The service keeps using its Laravel-owned pool until the app closes.
+The package uses Laravel's `default` Redis connection. Set `RedisConnection` on `locks.Package` or set `FLINT_LOCKS_REDIS_CONNECTION` to use a named connection. Each lock attempt can retry a failed pool lookup. Once the service finds the pool, it uses that Laravel-owned pool until the app closes.
 
 The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespace` or `FLINT_LOCKS_NAMESPACE` on replicas of one installation and different values for separate installations that share Redis. Pass a `locker.Store` in `locks.Package{Store: adapter}` to use your own backend.
 
