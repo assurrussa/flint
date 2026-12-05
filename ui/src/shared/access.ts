@@ -65,12 +65,11 @@ export function roleChange(form: FormData, editing?: AccessRole): AccessChange {
 
 export function assignmentChange(form: FormData, members: AccessPrincipal[]): AccessChange | undefined {
   const member = members.find(principal => principalKey(principal) === field(form, 'principal'))
-  if (!member) return
-  return { operation: 'assign_role', assignment: {
-    principal: member,
-    roleId: field(form, 'role'),
-    scope: { kind: field(form, 'scopeKind'), id: field(form, 'scopeId') },
-  } }
+  const roleId = field(form, 'role')
+  const mode = field(form, 'scopeMode')
+  const scope = mode === 'panel' ? { kind: '', id: '' } : { kind: field(form, 'scopeKind'), id: field(form, 'scopeId') }
+  if (!member || !roleId || (mode !== 'panel' && !(mode === 'limited' && scope.kind.trim() && scope.id.trim()))) return
+  return { operation: 'assign_role', assignment: { principal: member, roleId, scope } }
 }
 
 type Message = { kind: 'success' | 'error'; text: string }

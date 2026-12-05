@@ -86,6 +86,7 @@ func (p Package) Register(app *laravel.Registrar) error {
 		return errors.New("notifyhub: configure a bare sender email address")
 	}
 	app.NotificationChannels(notification.NewChannel(Name, Notifiable.NotifyHubRoute, p.submit))
+	app.Services(probeCapability{})
 	return nil
 }
 
@@ -141,6 +142,9 @@ func (p Package) submit(ctx context.Context, route Route, msg Message) error {
 	if err == nil {
 		if strings.TrimSpace(receipt.ID) == "" {
 			return transport.ErrInvalidResponse
+		}
+		if probe, ok := ctx.Value(probeContextKey{}).(*probeReceipt); ok {
+			probe.received = true
 		}
 		return nil
 	}

@@ -2,13 +2,20 @@
 package adminauth
 
 import (
+	"context"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 )
 
 func TestAuthMailTemplatesValidateOverridesAndEscapeValues(t *testing.T) {
@@ -31,7 +38,11 @@ func TestAuthMailTemplatesValidateOverridesAndEscapeValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	message, err := renderMail(settings.mailCatalog.en, "code", MailData{Brand: "<b>Brand</b>", Code: "001234"})
+	client := laraveltest.New(t, laravel.Options{Register: func(r *laravel.Registrar) error {
+		settings.RegisterMailViews(r)
+		return nil
+	}})
+	message, err := renderMail(client.Context(), panelMailViews, "en", "code", MailData{Brand: "<b>Brand</b>", Code: "001234"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,5 +174,212 @@ func TestAdminCodeDeliveryLimitsSurviveWorkerHandoffAndNewChallenges(t *testing.
 	}
 	if err := StartEmailChange(ctx, settings, account, securityTestPassword, "", replacement); !errors.Is(err, ErrSendLimited) {
 		t.Fatalf("a new challenge must respect the recipient window, got %v", err)
+	}
+}
+
+func TestNativeAuthMailCanUseHostLaravelViewsWithoutDeliveryConfiguration(t *testing.T) {
+	s, err := (Settings{Mail: &securityTestMailer{}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := laraveltest.New(t, laravel.Options{
+		Register: func(r *laravel.Registrar) error { s.RegisterMailViews(r); return nil },
+		Views: fstest.MapFS{
+			"vendor/flint-auth-mail/ru/code/subject.txt": {Data: []byte("{{.Brand | upper}}\nCode")},
+			"vendor/flint-auth-mail/ru/code/body.html":   {Data: []byte("<p>{{.Code}} {{.Brand | upper}}</p>")},
+			"vendor/flint-auth-mail/ru/code/body.txt":    {Data: []byte("код: {{.Code}} {{.Brand | upper}}")},
+		},
+	}, laraveltest.Env(map[string]string{"MAIL_FROM_ADDRESS": ""}))
+	got, err := renderMail(client.Context(), panelMailViews, "ru", "code", MailData{Brand: "a < b", Code: "004567"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Subject != "A < B Code" || got.HTML != "<p>004567 A &lt; B</p>" || got.Text != "код: 004567 A < B" {
+		t.Fatalf("native published views, subject or escaping lost: %+v", got)
+	}
+}
+
+func TestNativeAuthMailRetainsLegacyPartialsAndLayouts(t *testing.T) {
+	s, err := (Settings{Templates: fstest.MapFS{
+		"en/partials/brand.html.tmpl": {Data: []byte(`{{define "stamp"}}<i>{{.Brand}}</i>{{end}}`)},
+		"en/code/html.tmpl":           {Data: []byte(`<p>{{.Code}} {{template "stamp" .}}</p>`)},
+		"en/layout.html.tmpl":         {Data: []byte(`<main>{{.Content}}</main><b>{{.Data.Brand}}</b>`)},
+		"en/layout.txt.tmpl":          {Data: []byte(`Body[{{.Content}}] {{.Data.Brand}}`)},
+		"en/code/txt.tmpl":            {Data: []byte(`{{.Code}}`)},
+	}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := laraveltest.New(t, laravel.Options{Register: func(r *laravel.Registrar) error { s.RegisterMailViews(r); return nil }})
+	got, err := renderMail(client.Context(), panelMailViews, "en", "code", MailData{Brand: "A < B", Code: "004567"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.HTML != "<main><p>004567 <i>A &lt; B</i></p></main><b>A &lt; B</b>" || got.Text != "Body[004567] A < B" {
+		t.Fatalf("changed legacy layout, partial or escaping: %+v", got)
+	}
+}
+
+func TestNativeAuthMailLifecycle(t *testing.T) {
+	forEachSecurityDB(t, func(t *testing.T, dsn string, driver db.Driver) {
+		t.Helper()
+		for _, language := range []string{"en", "ru"} {
+			t.Run(language, func(t *testing.T) { checkNativeAuthMailLifecycle(t, dsn, driver, language) })
+		}
+	})
+}
+
+func checkNativeAuthMailLifecycle(t *testing.T, dsn string, driver db.Driver, language string) {
+	t.Helper()
+	var deliveries []Delivery
+	sender := receiptQueueSender{queueTestSender: queueTestSender{send: func(_ context.Context, delivery Delivery) error {
+		deliveries = append(deliveries, delivery)
+		if len(deliveries) == 1 {
+			return ErrUnknownDelivery
+		}
+		return nil
+	}}, receipt: strings.Repeat("1f", 16)}
+	s := Settings{Mail: sender, EmailFactor: true, MFA: Required, PasswordResetMinutes: 23}
+	_, ctx, account := setupSecurityDB(t, s, dsn, driver)
+	ctx = WithMailPresentation(ctx, language, "Team < A")
+	if _, err := configureFactor(ctx, account, FactorEmail, "", -1); err != nil {
+		t.Fatal(err)
+	}
+	challenge, err := BeginFactor(ctx, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := IssueCode(ctx, s, account, challenge, "factor", account.Email); err != nil {
+		t.Fatal(err)
+	}
+	proof, err := liveProof(ctx, account, challenge, "factor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := assertOutboxState(t, ctx, proof.DeliveryID, mailQueued, true)
+	if len(deliveries) != 0 || strings.Contains(before.Payload.String, "Team") {
+		t.Fatal("render sent directly or stored plaintext")
+	}
+	processSecurityDelivery(t, ctx, sender)
+	assertOutboxState(t, ctx, proof.DeliveryID, mailReconciling, true)
+	readyOutbox(t, ctx, proof.DeliveryID)
+	processSecurityDelivery(t, ctx, sender)
+	after := assertOutboxState(t, ctx, proof.DeliveryID, mailHandedOff, false)
+	if len(deliveries) != 2 || deliveries[0] != deliveries[1] || deliveries[0].ID != proof.DeliveryID ||
+		deliveries[0].ExpiresAt.Unix() != proof.ExpiresAt || after.Operation == "" || after.Operation != before.Operation ||
+		after.ReceiptID.String != sender.receipt {
+		t.Fatal("retry changed the delivery, expiry, operation or receipt")
+	}
+	first := deliveries[0]
+	code := regexp.MustCompile(`\b[0-9]{6}\b`).FindString(first.Text)
+	if code == "" || !strings.Contains(first.HTML, "Team &lt; A") || !strings.Contains(first.HTML, code) ||
+		!strings.Contains(first.Text, "Team < A") || !first.Secret {
+		t.Fatal("login message missing code, escaped brand or sensitivity")
+	}
+	if err := CompleteLogin(ctx, account, s, challenge, code); err != nil {
+		t.Fatal(err)
+	}
+	if err := CompleteLogin(ctx, account, s, challenge, code); err == nil {
+		t.Fatal("a consumed login code was accepted")
+	}
+	checkNativePasswordReset(t, ctx, account, s, language, func() []Delivery { return deliveries })
+}
+
+func checkNativePasswordReset(t *testing.T, ctx context.Context, account Account, s Settings, language string,
+	delivered func() []Delivery,
+) {
+	t.Helper()
+	if err := BeginReset(ctx, s, account); err != nil {
+		t.Fatal(err)
+	}
+	reset, err := liveProof(ctx, account, stableProofID(account, "reset"), "reset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	processSecurityDelivery(t, ctx, s.Mail)
+	deliveries := delivered()
+	if len(deliveries) != 3 || deliveries[2].ID != reset.DeliveryID || !deliveries[2].Secret {
+		t.Fatal("unexpected reset delivery")
+	}
+	validity, singleUse := "23 minutes", "once with either"
+	if language == "ru" {
+		validity, singleUse = "23 мин.", "один раз"
+	}
+	assertPasswordResetMail(t, deliveries[2], reset.ExpiresAt, validity, singleUse)
+	match := regexp.MustCompile(`#token=([[:alnum:]]+)`).FindStringSubmatch(deliveries[2].Text)
+	if len(match) != 2 {
+		t.Fatal("rendered reset link missing")
+	}
+	if err := CompleteReset(ctx, s, match[1], "test-after-native-mail"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CompleteReset(ctx, s, match[1], "test-after-native-mail-again"); err == nil {
+		t.Fatal("a consumed reset link was accepted")
+	}
+	if _, ok, err := Authenticate(ctx, account.Email, "test-after-native-mail"); err != nil || !ok {
+		t.Fatalf("login after reset: %v", err)
+	}
+}
+
+func TestPublishedLegacyLayoutWorksAfterRemovingLegacyFiles(t *testing.T) {
+	settings, err := (Settings{Templates: fstest.MapFS{
+		"en/layout.html.tmpl": {Data: []byte(`<main>{{index . "Content"}}</main><footer>{{(index . "Data").Brand}}</footer>`)},
+	}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	cfg := laraveltest.Config()
+	cfg.App.BasePath = root
+	app := laraveltest.New(t, laravel.Options{Config: cfg, Register: func(r *laravel.Registrar) error {
+		settings.RegisterMailViews(r)
+		return nil
+	}})
+	app.Command("vendor:publish flint-auth-mail en.code.body").AssertSuccessful()
+	next, err := (Settings{Mail: &securityTestMailer{}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app = laraveltest.New(t, laravel.Options{
+		Config: cfg, Views: os.DirFS(filepath.Join(root, "resources", "views")),
+		Register: func(r *laravel.Registrar) error { next.RegisterMailViews(r); return nil },
+	})
+	body, err := renderMail(app.Context(), panelMailViews, "en", "code", MailData{Brand: "A < B", Code: "001234"})
+	if err != nil || !strings.Contains(body.HTML, "<main><p>Your A &lt; B confirmation code is <strong>001234") ||
+		!strings.Contains(body.HTML, "<footer>A &lt; B</footer>") {
+		t.Fatalf("published mail lost its legacy layout: %+v; %v", body, err)
+	}
+}
+
+type badMailPartials struct{ fstest.MapFS }
+
+func (f badMailPartials) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == "ru/partials" {
+		return nil, fs.ErrPermission
+	}
+	return f.MapFS.ReadDir(name)
+}
+
+func TestUnreadableLegacyPartialsFailRegistration(t *testing.T) {
+	_, err := (Settings{Templates: badMailPartials{fstest.MapFS{}}}).PrepareTemplates()
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("wanted unreadable partials error, got %v", err)
+	}
+}
+
+func TestLegacyMailLocalDefinitionsOverrideOnlyTheirOwnPartials(t *testing.T) {
+	const local = `{{define "stamp"}}<b>local {{.Brand}}</b>{{end}}<p>{{.Code}} {{template "stamp" .}}</p>`
+	s, err := (Settings{Templates: fstest.MapFS{
+		"en/partials/stamp.html.tmpl": {Data: []byte(`{{define "stamp"}}<i>shared {{.Brand}}</i>{{end}}`)},
+		"en/layout.html.tmpl":         {Data: []byte(`<footer>{{template "stamp" .Data}}</footer>{{.Content}}`)},
+		"en/code/html.tmpl":           {Data: []byte(local)},
+	}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := laraveltest.New(t, laravel.Options{Register: func(r *laravel.Registrar) error { s.RegisterMailViews(r); return nil }})
+	got, err := renderMail(app.Context(), panelMailViews, "en", "code", MailData{Brand: "A < B", Code: "004567"})
+	if err != nil || got.HTML != "<footer><i>shared A &lt; B</i></footer><p>004567 <b>local A &lt; B</b></p>" {
+		t.Fatalf("local override clobbered the layout or did not replace its partial: %q, %v", got.HTML, err)
 	}
 }
