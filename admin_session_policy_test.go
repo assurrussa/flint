@@ -91,10 +91,11 @@ func TestReturnToOnceAfterLocalLogin(t *testing.T) {
 	}}
 	app := policyBrowser(t, flint.AdminSecurityConfig{}, module)
 	client := app.Client.WithoutRedirects()
-	target := "/admin/records/42/edit"
-	entry := recoveryLogin + "?" + url.Values{"return_to": {target}}.Encode()
-	sendAdminCookieRequest(t, client, http.MethodGet, target, nil).AssertRedirect(entry)
-	login := policyLogin(t, client, entry, false).AssertRedirect(target)
+	target := "/admin/records/42/edit?page=2"
+	entry := recoveryLogin + "?" + url.Values{"return_to": {target + "#details"}}.Encode()
+	sendAdminCookieRequest(t, client, http.MethodGet, target, nil).
+		AssertRedirect(recoveryLogin + "?" + url.Values{"return_to": {target}}.Encode())
+	login := policyLogin(t, client, entry, false).AssertRedirect(target + "#details")
 	active := flintWireCookie(t, login)
 	// Another document can finish while the browser is following the login redirect.
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin/settings/profile", nil, active).AssertOK()
@@ -105,24 +106,41 @@ func TestReturnToOnceAfterLocalLogin(t *testing.T) {
 	}
 
 	status = http.StatusNotFound
-	login = policyLogin(t, client, entry, false).AssertRedirect(target)
+	login = policyLogin(t, client, entry, false).AssertRedirect(target + "#details")
 	active = flintWireCookie(t, login)
 	sendAdminCookieRequest(t, client, http.MethodGet, target, nil, active).AssertRedirect("/admin")
 	sendAdminCookieRequest(t, client, http.MethodGet, target, nil, active).AssertStatus(http.StatusNotFound)
 
 	status = http.StatusForbidden
-	login = policyLogin(t, client, entry, false).AssertRedirect(target)
+	login = policyLogin(t, client, entry, false).AssertRedirect(target + "#details")
 	app.Travel(10 * time.Minute)
 	sendAdminCookieRequest(t, client, http.MethodGet, target, nil, flintWireCookie(t, login)).AssertStatus(http.StatusForbidden)
 
 	status = http.StatusServiceUnavailable
-	login = policyLogin(t, client, entry, false).AssertRedirect(target)
+	login = policyLogin(t, client, entry, false).AssertRedirect(target + "#details")
 	sendAdminCookieRequest(t, client, http.MethodGet, target, nil, flintWireCookie(t, login)).AssertStatus(status)
 	for _, invalid := range []string{
 		"https://example.org", "//other.test/admin", "/admin/%2Frecords/42/edit",
-		"/admin/records/../login", "/admin/auth/sso/callback", target + "?return_to=https%3A%2F%2Fother.test",
+		"/admin/records/../login", "/admin/auth/sso/callback", target + "&return_to=https%3A%2F%2Fother.test",
 	} {
 		rejected := recoveryLogin + "?" + url.Values{"return_to": {invalid}}.Encode()
+		policyLogin(t, client, rejected, false).AssertRedirect("/admin")
+	}
+}
+
+func TestReturnToAccountSettings(t *testing.T) {
+	app := policyBrowser(t, flint.AdminSecurityConfig{})
+	client := app.Client.WithoutRedirects()
+	const target = "/admin/auth/account?section=security"
+	sendAdminCookieRequest(t, client, http.MethodGet, target, nil).
+		AssertRedirect(recoveryLogin + "?return_to=" + url.QueryEscape(target))
+	entry := recoveryLogin + "?return_to=" + url.QueryEscape(target+"#confirm-email")
+	login := policyLogin(t, client, entry, false).AssertRedirect(target + "#confirm-email")
+	sendAdminCookieRequest(t, client, http.MethodGet, target, nil, flintWireCookie(t, login)).AssertOK()
+	for _, invalid := range []string{
+		target + "#token=fixture", target + "#details%0A", "/admin/auth/reset#details", "/admin/auth/account?section=forgot",
+	} {
+		rejected := recoveryLogin + "?return_to=" + url.QueryEscape(invalid)
 		policyLogin(t, client, rejected, false).AssertRedirect("/admin")
 	}
 }
@@ -131,7 +149,7 @@ func TestRememberRequiresCompletedMFA(t *testing.T) {
 	const factorPath = "/admin/auth/factor"
 	app := policyBrowser(t, flint.AdminSecurityConfig{MFA: flint.MFARequired})
 	client := app.Client.WithoutRedirects()
-	const target = "/admin/settings/profile"
+	const target = "/admin/settings/profile#profile-details"
 	login := policyLogin(t, client, recoveryLogin+"?return_to="+url.QueryEscape(target), true).AssertRedirect(factorPath)
 	pending := flintWireCookie(t, login)
 	if pending.MaxAge != 0 || !pending.Expires.IsZero() {

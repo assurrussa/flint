@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="{{csrfToken}}">
+  {{with shared "flintSessionBinding"}}
+  <meta name="flint-session-binding" content="{{call .}}">
+  <script type="module" src="/admin/csrf-native.js"></script>
+  {{end}}
   <title>{{or .Data.brandName "Flint"}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">

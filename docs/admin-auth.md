@@ -44,6 +44,13 @@ a realtime channel, use `Panel.IndependentSessionMiddleware` under
 session expiry and observation times. The realtime module's existing
 access and lease policies still apply.
 
+The browser retries a form submission once after Flint confirms that CSRF
+rejected the original request before the action ran and the submitting session
+is still active. Native forms use a network-only service worker under `/admin/`
+where the browser allows it. If Flint requires a new sign-in, it returns to the
+original panel document, including supported filters and an anchor, after
+checking permission to view it. A fresh sign-in requires a new submission.
+
 The security screen is available through the account menu. It handles
 password, email and factor changes. The new email takes effect after its
 one-time code is confirmed. Flint notifies the former address and ends old

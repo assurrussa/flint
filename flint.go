@@ -259,6 +259,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			registrar.Migrations(bindMigrationPrefix([]db.Migration{adminauth.SSOLinkMigration()}, prefix)...)
 			registrar.Migrations(p.config.AdminSSO.Migrations()...)
 		}
+		registrar.Bare(func(router *routing.Router, _ *config.Config) { registerAdminFormScripts(router) })
 		registrar.Bare(register)
 	} else {
 		registrar.Web(register)

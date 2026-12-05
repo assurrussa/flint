@@ -233,17 +233,28 @@ func routeAccess(r *web.Request, route registeredRoute) error {
 }
 
 func (h *panelHandler) signIn(r *web.Request) *web.Response {
+	if h.config.IndependentAuth {
+		if response := enhancedSignInRequired(r); response != nil {
+			return response
+		}
+	}
 	if r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
 		return panelweb.ResponseError(r, http.StatusUnauthorized, "Sign in to continue.")
 	}
 
 	loginURL := h.config.LoginURL
 	if h.config.IndependentAuth && adminauth.ForegroundNavigation(r) && h.registry.routesByName[r.Route().Name].Page != "" {
-		if target := h.returnTarget(r.URL.RequestURI()); target != "" && target != panelPath {
-			loginURL += "?" + url.Values{"return_to": {target}}.Encode()
-		}
+		loginURL = h.loginReturningTo(r.URL.RequestURI())
 	}
 	return inertia.Location(loginURL)
+}
+
+func (h *panelHandler) loginReturningTo(raw string) string {
+	login := h.config.LoginURL
+	if target := h.returnTarget(raw); target != "" && target != panelPath {
+		login += "?" + url.Values{"return_to": {target}}.Encode()
+	}
+	return login
 }
 
 func isPanelMutation(r *web.Request) bool {

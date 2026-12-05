@@ -55,11 +55,16 @@ func BackgroundSessions(r *web.Request, next web.Next) *web.Response {
 	return serveSession(r, next, false)
 }
 
-func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response {
+func sessionCookieName(r *web.Request) string {
 	name, _ := r.Context().Value(sessionCookieContextKey{}).(string)
 	if name == "" {
-		name = SessionCookie
+		return SessionCookie
 	}
+	return name
+}
+
+func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response {
+	name := sessionCookieName(r)
 	cookieCount := len(r.CookiesNamed(name))
 	recovering := cookieCount > 1
 	if recovering && !isLoginPage(r) {
@@ -96,8 +101,12 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 		}
 	}
 
-	response := next(panelweb.WithServerSession(r))
+	request := bindCSRFRecovery(panelweb.WithServerSession(r), encrypter, loaded.id)
+	response := next(request)
 	response.Header.Set("Cache-Control", "private, no-store")
+	if response.Header.Get(CSRFRecoveryHeader) != "" {
+		return response
+	}
 	if loaded.id == "" && response.Status >= http.StatusBadRequest && len(current.Destroyed()) == 0 {
 		return response
 	}
@@ -332,6 +341,10 @@ func CSRF(r *web.Request, next web.Next) *web.Response {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return next(r)
 	}
+	recovery := csrfRecovery(r)
+	if recovery != "" && recovery != csrfSameSession {
+		return web.Text("CSRF recovery unavailable.").WithStatus(419).WithHeader(CSRFRecoveryHeader, recovery)
+	}
 
 	sent := r.Header.Get("X-CSRF-TOKEN")
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -345,7 +358,11 @@ func CSRF(r *web.Request, next web.Next) *web.Response {
 		sent = form.Token
 	}
 	if sent == "" || subtle.ConstantTimeCompare([]byte(sent), []byte(r.Session().Token())) != 1 {
-		return web.Text("CSRF token mismatch.").WithStatus(419).WithHeader(CSRFMismatchHeader, "1")
+		response := web.Text("CSRF token mismatch.").WithStatus(419).WithHeader(CSRFMismatchHeader, "1")
+		if recovery == csrfSameSession {
+			response.WithHeader(CSRFRecoveryHeader, recovery).WithHeader(CSRFTokenHeader, r.Session().Token())
+		}
+		return response
 	}
 	return next(r)
 }

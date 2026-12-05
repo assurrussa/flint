@@ -41,7 +41,7 @@ func guestAuthCSRF(r *web.Request, next web.Next) *web.Response {
 			retry = ssoFormURL("", true)
 		}
 	}
-	if r.Header.Get("Sec-Fetch-Site") == "same-origin" {
+	if sameOriginFormRequest(r) {
 		r.Session().Flash(guestAuthNoticeKey, true)
 		return authRedirect(retry)
 	}

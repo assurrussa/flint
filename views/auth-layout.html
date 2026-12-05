@@ -1,4 +1,8 @@
 {{$appearance := shared "flintAppearance"}}
+{{with shared "flintSessionBinding"}}
+<meta name="flint-session-binding" content="{{call .}}">
+<script type="module" src="/admin/csrf-native.js"></script>
+{{end}}
 <link rel="icon" href="{{$appearance.FaviconURL}}" type="image/x-icon">
 <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
 {{with $appearance.Style}}<style>:root { {{.}} }</style>{{end}}

@@ -156,22 +156,18 @@ func (h *panelHandler) finishLogin(r *web.Request, account adminauth.Account, mf
 // Only registered GET documents may be restored. Inspect route declarations,
 // never dispatch a handler to discover its permissions or side effects.
 func (h *panelHandler) returnTarget(raw string) string {
-	if raw == "" || len(raw) > 2048 || strings.ContainsAny(raw, "\\#\r\n\t") {
+	if raw == "" || len(raw) > 2048 || strings.ContainsAny(raw, "\\\r\n\t") {
 		return ""
 	}
-	u, err := url.ParseRequestURI(raw)
+	requestURI, fragment, hasFragment := strings.Cut(raw, "#")
+	if hasFragment && (len(fragment) > 128 || !returnSegment.MatchString(fragment)) {
+		return ""
+	}
+	u, err := url.ParseRequestURI(requestURI)
 	if err != nil || u.IsAbs() || u.Host != "" || u.EscapedPath() != u.Path || path.Clean(u.Path) != u.Path {
 		return ""
 	}
-	if u.Path == panelPath {
-		return panelPath
-	}
-	subpath, ok := strings.CutPrefix(u.Path, panelPath+"/")
-	if !ok || subpath == "" {
-		return ""
-	}
-	parts := strings.Split(subpath, "/")
-	if !h.returnDocument(parts) {
+	if !h.isReturnDocument(u.Path) {
 		return ""
 	}
 	params, err := url.ParseQuery(u.RawQuery)
@@ -179,16 +175,27 @@ func (h *panelHandler) returnTarget(raw string) string {
 		return ""
 	}
 	for key, values := range params {
-		if len(values) != 1 || !safeListParam(key, values[0]) {
+		if len(values) != 1 || !safeReturnParam(u.Path, key, values[0]) {
 			return ""
 		}
 	}
 	u.RawQuery = params.Encode()
 	u.ForceQuery = false
+	if hasFragment {
+		return u.RequestURI() + "#" + fragment
+	}
 	return u.RequestURI()
 }
 
 var returnSegment = regexp.MustCompile(`^[a-zA-Z0-9_.~-]+$`)
+
+func (h *panelHandler) isReturnDocument(target string) bool {
+	if target == panelPath || target == authPath("account") {
+		return true
+	}
+	subpath, ok := strings.CutPrefix(target, panelPath+"/")
+	return ok && subpath != "" && h.returnDocument(strings.Split(subpath, "/"))
+}
 
 func (h *panelHandler) returnDocument(parts []string) bool {
 	switch parts[0] {
@@ -229,7 +236,10 @@ func matchesReturnPath(pattern string, parts []string) bool {
 	return true
 }
 
-func safeListParam(key, value string) bool {
+func safeReturnParam(route, key, value string) bool {
+	if route == authPath("account") {
+		return key == "section" && (value == "account" || value == "security")
+	}
 	if key == "page" {
 		n, err := strconv.Atoi(value)
 		return err == nil && n > 0 && strconv.Itoa(n) == value
@@ -251,7 +261,8 @@ func (h *panelHandler) firstReturn(r *web.Request) bool {
 		r.Session().Forget(firstReturnKey)
 		return false
 	}
-	if h.returnTarget(r.URL.RequestURI()) != attempt.Target {
+	pathAndQuery, _, _ := strings.Cut(attempt.Target, "#")
+	if h.returnTarget(r.URL.RequestURI()) != pathAndQuery {
 		return false
 	}
 	r.Session().Forget(firstReturnKey)
