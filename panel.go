@@ -319,6 +319,9 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if state.HasModule(panelweb.SettingsID) {
 		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
 	}
+	if h.config.Notifications != nil && r.URL.Path == notificationURL {
+		r = notificationView(r, state)
+	}
 	r = panelweb.WithNoticeLocale(r, state.Locale)
 	if authorized && h.config.IndependentAuth && r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
 		panelweb.FlashNotice(r, panelweb.Notice(r, "warning", guestAuthNotice))
