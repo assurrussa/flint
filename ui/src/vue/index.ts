@@ -6,7 +6,7 @@ import registry from 'virtual:flint-pages'
 import '../shared/style.css'
 import '../shared/feedback.css'
 import type { ShellProps } from '../shared/contracts.ts'
-import { installFeedback, type FlintMountOptions } from '../shared/feedback.ts'
+import { installFeedback, notifyServer, type FlintMountOptions } from '../shared/feedback.ts'
 import { currentLocale, translate } from '../shared/locale.ts'
 import { installSettingsNavigation } from '../shared/settingsDraft.ts'
 
@@ -27,6 +27,7 @@ export function mountFlint(options: FlintMountOptions = {}) {
     setup({ el, App, props, plugin }) {
       currentLocale.initialize(router, props.initialPage.props as ShellProps)
       installFeedback(router, message => translate(currentLocale.getState().language, message), options.feedback)
+      notifyServer(props.initialPage.flash?.notification)
       installSettingsNavigation(router)
       createApp({ render: () => h(App, props) }).use(plugin).mount(el)
     },

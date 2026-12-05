@@ -219,13 +219,9 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 	if err != nil {
 		return authFailure(r, err)
 	}
-	sendFactor := false
-	if s.EmailFactor {
-		factor, err := adminauth.ReadFactor(r.Context(), a.ID)
-		if err != nil {
-			return authFailure(r, err)
-		}
-		sendFactor = factor.Kind == adminauth.FactorEmail
+	factor, err := accountFactorControls(r, s, a.ID)
+	if err != nil {
+		return authFailure(r, err)
 	}
 	linked := false
 	if h.config.AdminSSO != nil {
@@ -236,9 +232,8 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 	}
 	section, action := accountPresentation(r)
 	props := map[string]any{
-		"Account": true, "Email": a.Email, viewAction: action, "Section": section, "MFA": h.config.AdminSecurity.MFAOn(),
-		"Mail": s.Mail != nil, "Optional": s.MFA == MFAOptional,
-		"SendFactor": sendFactor, viewContinue: panelPath, "PendingEmail": target, viewMessage: message,
+		"Account": true, "Email": a.Email, viewAction: action, "Section": section, "FactorControls": factor,
+		"Mail": s.Mail != nil, "LocalLoginURL": adminLoginURL, viewContinue: panelPath, "PendingEmail": target, viewMessage: message,
 		"HasSSO": h.config.AdminSSO != nil, "SSOLinked": linked,
 	}
 	if !h.accountSecurityInShell {
@@ -257,6 +252,37 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 		}).WithStatus(status)
 	})
 	return h.render(r, page.Respond, true)
+}
+
+type accountFactorView struct {
+	Status, CodeLabel                                   string
+	Locked, CanConfigure, Replace, CanDisable, SendCode bool
+}
+
+func accountFactorControls(r *web.Request, settings adminauth.Settings, id int64) (accountFactorView, error) {
+	if !settings.MFAOn() {
+		return accountFactorView{Status: "Two-step verification is disabled for this project."}, nil
+	}
+	factor, err := adminauth.ReadFactor(r.Context(), id)
+	if err != nil {
+		return accountFactorView{}, err
+	}
+	if !factor.NeedsVerification(settings) {
+		return accountFactorView{Status: "Two-step verification is not set up.", CanConfigure: true}, nil
+	}
+	if factor.Kind == "" {
+		return accountFactorView{Status: "Sign in with your password to set up two-step verification.", Locked: true}, nil
+	}
+	out := accountFactorView{
+		Status: "Two-step verification is enabled.", CodeLabel: "Verification or recovery code",
+		CanConfigure: true, Replace: true, CanDisable: settings.MFA == MFAOptional,
+		SendCode: factor.Kind == adminauth.FactorEmail && settings.EmailFactor,
+	}
+	if factor.Kind == adminauth.FactorEmail && !settings.EmailFactor {
+		out.CodeLabel = "Recovery code"
+		out.Status = "Email verification is unavailable. Use a recovery code to manage two-step verification."
+	}
+	return out, nil
 }
 
 func accountPresentation(r *web.Request) (section, action string) {

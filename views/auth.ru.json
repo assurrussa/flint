@@ -101,5 +101,15 @@
   "Verify": "Подтвердить",
   "Verify with your current email": "Подтверждение по текущей почте",
   "Your AuthHub account is linked.": "Учётная запись AuthHub привязана.",
-  "Wait before requesting another code.": "Подождите перед повторным запросом кода."
+  "Wait before requesting another code.": "Подождите перед повторным запросом кода.",
+  "Sign-in email": "Почта для входа",
+  "Email delivery must be configured to change your sign-in email.": "Чтобы изменить адрес входа, в проекте должна быть настроена отправка писем.",
+  "Two-step verification is disabled for this project.": "Двухфакторная защита отключена в этом проекте.",
+  "Two-step verification is not set up.": "Двухфакторная защита не настроена.",
+  "Sign in with your password to set up two-step verification.": "Войдите с паролем, чтобы настроить двухфакторную защиту.",
+  "Sign in with password": "Войти с паролем",
+  "Two-step verification is enabled.": "Двухфакторная защита включена.",
+  "Email verification is unavailable. Use a recovery code to manage two-step verification.": "Проверка по почте недоступна. Для управления двухфакторной защитой используйте резервный код.",
+  "Replace verification method": "Заменить способ проверки",
+  "Set up two-step verification": "Настроить двухфакторную защиту"
 }

@@ -48,12 +48,10 @@
 .auth-provider { margin: 0 0 1.25rem; }
 .auth-card :is(.auth-notice,.security-message) { color: var(--flint-warning); background: var(--flint-warning-surface); padding: .6rem .8rem; border: 1px solid var(--flint-warning-border); border-radius: .45rem; }
 .auth-links { display: grid; justify-items: start; gap: .4rem; margin-top: 1.15rem; }
-.auth-utilities { position: absolute; inset: .75rem 1rem auto auto; display: flex; gap: .5rem; z-index: 2; }
-.auth-utilities details { position: relative; }
-.auth-utilities summary, .auth-utilities details > div { background: var(--flint-surface); border: 1px solid var(--flint-border); border-radius: .45rem; }
-.auth-utilities summary { padding: .38rem .65rem; cursor: pointer; }
-.auth-utilities details > div { position: absolute; right: 0; display: grid; min-width: 8rem; padding: .3rem; }
-.auth-utilities a { padding: .35rem .55rem; }
+.auth-utilities { position: absolute; inset: .75rem 1rem auto auto; display: flex; align-items: center; gap: .35rem; z-index: 2; }
+.auth-utilities .flint-icon-button { text-decoration: none; }
+.auth-utilities .flint-locale-menu a { justify-content: space-between; }
+.auth-utilities .flint-locale-menu a[aria-current="true"] { background: var(--flint-surface-muted); font-weight: 700; }
 .auth-key, .auth-codes li { background: var(--flint-surface-muted); border: 1px solid var(--flint-border); border-radius: .4rem; padding: .55rem .7rem; }
 .auth-key { margin: .5rem 0 1rem; }
 .auth-card code { overflow-wrap: anywhere; user-select: all; }
@@ -62,5 +60,6 @@
 .auth-card .security-section { border-top: 1px solid var(--flint-border); margin-top: 1rem; padding-top: 1rem; }
 .auth-card .security-actions { display: grid; gap: .5rem; }
 @media (pointer: coarse) {
-  .auth-card input:not([type="hidden"],[type="checkbox"]), .auth-card select, .auth-button, .auth-utilities summary { min-height: 44px; }
+  .auth-card input:not([type="hidden"],[type="checkbox"]), .auth-card select, .auth-button { min-height: 44px; }
+  .auth-utilities :is(summary, .flint-icon-button, .flint-header-menu a) { min-inline-size: 44px; min-block-size: 44px; }
 }
