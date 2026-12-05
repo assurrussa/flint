@@ -52,7 +52,7 @@ func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int
 		request := r.Clone(r.Context())
 		request.Method, request.Body, request.GetBody, request.ContentLength = http.MethodGet, http.NoBody, nil, 0
 		request.Form, request.PostForm, request.MultipartForm = nil, nil, nil
-		props["ssoURL"] = ssoFormURL(attempt.ID, false)
+		props["ssoURL"] = ssoFormURL(attempt.ID, "", false)
 		if csrf := provider.Prepare(w, request); csrf != "" {
 			props["ssoAction"] = authPath("sso")
 			props["ssoCSRF"] = csrf
