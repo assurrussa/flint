@@ -36,7 +36,7 @@ const button = (text: string, className = 'flint-button flint-button-secondary')
   return el
 }
 
-export function installRolePreview(container: HTMLElement, endpoint: string, translate: Translate, language: Language) {
+export function installRolePreview(container: HTMLElement, endpoint: string, translate: Translate, language: Language, returnTo?: string) {
   const t = (text: string) => previewText(language, text, translate)
   const picker = node('dialog', '', 'flint-role-dialog')
   const title = t('Role preview')
@@ -116,7 +116,7 @@ export function installRolePreview(container: HTMLElement, endpoint: string, tra
     if (!chosen) return
     const url = new URL(endpoint, location.origin)
     url.searchParams.set('role', chosen)
-    url.searchParams.set('return_to', location.pathname + location.search + location.hash)
+    url.searchParams.set('return_to', returnTo || location.pathname + location.search + location.hash)
     location.assign(url)
   }
   picker.onclose = () => {

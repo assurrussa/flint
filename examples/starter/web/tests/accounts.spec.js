@@ -79,8 +79,13 @@ test('independent login, account settings and the public project brand', async (
     expect(noAccess).not.toBe(previewRoot);
     const denied = await page.request.get(noAccess + '/access/administrators');
     expect(denied.status()).toBe(403);
-    await page.goto(noAccess);
+    await page.getByRole('button', {name: 'Change role'}).click();
+    await picker.getByRole('searchbox', { name: 'Search roles' }).fill('Preview no access');
+    await picker.getByRole('radio', {name: 'Preview no access'}).check();
+    await picker.getByRole('button', {name: 'Open preview'}).click();
+    await expect(page).toHaveURL(noAccess);
     await expect(page.locator('.flint-layout-notice')).toContainText('Preview as: Preview no access');
+    await expect(page.getByRole('button', {name: 'Change role'})).toBeVisible();
     await page.getByRole('button', {name: 'Open navigation'}).click();
     await expect(nav.getByRole('link', {name: 'Administrators', exact: true})).toHaveCount(0);
     await page.getByRole('dialog', {name: 'Navigation'}).getByRole('button', {name: 'Close navigation'}).click();

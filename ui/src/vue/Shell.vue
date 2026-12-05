@@ -9,7 +9,7 @@ import { backdropClick, closeNavigation, keyboardModifiesClick, manageNavigation
 import Brand from './Brand.vue'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
-import { installRolePreview } from '../shared/rolePreview.ts'
+import { installRolePreview, requestRolePreview } from '../shared/rolePreview.ts'
 import ShellSlots from './ShellSlots.vue'
 
 defineOptions({ inheritAttrs: false })
@@ -22,8 +22,8 @@ const configured = computed(() => props.slots ?? {})
 const hasSidebar = computed(() => !!configured.value.sidebar?.length)
 const { t, locale } = useLocale()
 const preview = useTemplateRef<HTMLDivElement>('preview')
-watch([preview, () => props.rolePreviewUrl, () => locale.value.language], ([container, endpoint, lang], _, cleanup) => {
-  if (container && endpoint) cleanup(installRolePreview(container, endpoint, t, lang))
+watch([preview, () => props.rolePreviewUrl, () => locale.value.language, () => props.rolePreviewReturn], ([container, endpoint, lang, returnTo], _, cleanup) => {
+  if (container && endpoint) cleanup(installRolePreview(container, endpoint, t, lang, returnTo))
 }, { flush: 'post' })
 const sidebarState = computed(() => hasSidebar.value ? closed.value ? 'compact' : 'open' : 'none')
 
@@ -87,7 +87,11 @@ function select(event: MouseEvent) {
     <main class="flint-main">
       <div v-if="layoutNotice" class="flint-layout-notice">
         <strong>{{ layoutNotice.text }}</strong>
-        <a class="flint-button flint-button-secondary" :href="layoutNotice.linkUrl">{{ layoutNotice.linkLabel }}</a>
+        <div class="flint-actions">
+          <button v-if="layoutNotice.actionLabel && rolePreviewUrl" type="button" class="flint-button flint-button-secondary"
+                  @click="requestRolePreview($event.currentTarget as HTMLElement)">{{ layoutNotice.actionLabel }}</button>
+          <a class="flint-button flint-button-secondary" :href="layoutNotice.linkUrl">{{ layoutNotice.linkLabel }}</a>
+        </div>
       </div>
       <ShellSlots :entries="configured.breadcrumbs" :props="props" />
       <slot />

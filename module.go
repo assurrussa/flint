@@ -55,6 +55,7 @@ type registeredRoute struct {
 }
 
 type registry struct {
+	readView     *panelweb.ReadView
 	basePath     string
 	root         string
 	modules      map[string]bool
@@ -98,10 +99,10 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
 	}
-	if reg.modules[rolePreviewID] {
+	if view := reg.readView; view != nil {
 		for _, route := range reg.routes {
-			if route.Path == rolePreviewPath+"/view" || strings.HasPrefix(route.Path, rolePreviewPath+"/view/") {
-				return nil, fmt.Errorf("flint: route %q overlaps the read-only role preview prefix", route.Path)
+			if route.Path == view.Namespace || strings.HasPrefix(route.Path, view.Namespace+"/") {
+				return nil, fmt.Errorf("flint: route %q overlaps the read-only view namespace", route.Path)
 			}
 		}
 	}
@@ -162,6 +163,12 @@ func orderModules(modules []Module) ([]Module, error) {
 }
 
 func (reg *registry) add(module Module) error {
+	if view := panelweb.ModuleReadView(module); view != nil {
+		if reg.readView != nil {
+			return errors.New("only one read-only view module can be installed")
+		}
+		reg.readView = view
+	}
 	reg.modules[module.ID] = true
 	if module.Validate != nil {
 		if err := module.Validate(); err != nil {
@@ -217,12 +224,9 @@ func (reg *registry) addRoutes(module Module) error {
 		if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
 			return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
 		}
-		if route.PreviewRead {
+		if route.ReadOnlyView {
 			if route.Method != http.MethodGet {
 				return fmt.Errorf("only GET routes may opt into role preview: %q", route.Path)
-			}
-			if strings.Contains(route.Path, "{flintPreviewRole") || strings.Contains(route.Path, "{flintPreviewReturn") {
-				return fmt.Errorf("role preview route %q uses a reserved parameter", route.Path)
 			}
 		}
 		if route.Page != "" && reg.pages[route.Page] != module.ID {

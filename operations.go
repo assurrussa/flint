@@ -92,7 +92,7 @@ func (p *Panel) readOperationContext(ctx context.Context) (context.Context, *pan
 	if !panelweb.ReadOnly(ctx) {
 		return p.operationContext(ctx)
 	}
-	if _, err := p.boundPreview(ctx); err != nil {
+	if _, err := p.boundAccess(ctx); err != nil {
 		return nil, nil, err
 	}
 	return ctx, p.operations.Load(), nil
