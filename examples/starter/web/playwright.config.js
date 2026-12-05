@@ -2,6 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
 const host = '127.0.0.1';
+const independent = process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
+if (independent && !process.env.FLINT_TEST_SETUP_TOKEN) {
+  process.env.FLINT_TEST_SETUP_TOKEN = randomBytes(32).toString('hex');
+}
 const reactPort = Number(process.env.FLINT_REACT_PORT ?? 17701);
 const vuePort = Number(process.env.FLINT_VUE_PORT ?? 17702);
 const targets = [
@@ -21,6 +25,7 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 
 export default defineConfig({
   testDir: './tests',
+  ...(independent ? {testMatch: '**/accounts.spec.js'} : {testIgnore: '**/accounts.spec.js'}),
   fullyParallel: false,
   timeout: 30_000,
   workers: 1,
@@ -40,6 +45,11 @@ export default defineConfig({
       APP_URL: `http://${host}:${port}`,
       FLINT_TEST_PORT: String(port),
       FLINT_CLIENT: client,
+      ...(independent && {
+        FLINT_INDEPENDENT_AUTH: 'true',
+        FLINT_ACCESS: 'true',
+        FIRST_ADMIN_SETUP_TOKEN: process.env.FLINT_TEST_SETUP_TOKEN,
+      }),
       FLINT_CLIENT_DIR: directory ?? '',
       FLINT_CUSTOM_FIELD: directory ? 'true' : 'false',
       FLINT_TEST_CUSTOM_SIDEBAR: directory ? 'true' : 'false',

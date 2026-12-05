@@ -1,10 +1,9 @@
 import type { FailureDetails } from './contracts.ts'
+import { csrfOperation } from './csrf.ts'
 import { beginProgress } from './feedback.ts'
 import { currentLocale, feedbackMessage } from './locale.ts'
 
-export function csrfToken() {
-  return document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
-}
+export { csrfToken } from './csrf.ts'
 
 export function rejectionNotice(status: number) {
   switch (status) {
@@ -19,21 +18,34 @@ export function rejectionNotice(status: number) {
 export async function requestJSON<T>(url: string, method: string, body: unknown, headers?: Record<string, string>) {
   const finish = beginProgress()
   try {
-    const response = await fetch(url, {
+    const csrf = csrfOperation(url, method)
+    const payload = JSON.stringify(body)
+    const send = (credentials: typeof csrf.headers) => fetch(url, {
       method,
+      redirect: credentials['X-Flint-Session-Binding'] ? 'error' : undefined,
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
-        'X-CSRF-TOKEN': csrfToken(),
         'X-Flint-Locale': currentLocale.getState().language,
         ...headers,
+        ...credentials,
       },
-      body: JSON.stringify(body),
+      body: payload,
     })
-    const payload: unknown = response.headers.get('content-type')?.includes('application/json')
+    let response = await send(csrf.headers)
+    const recover = (response: Response) => !response.redirected
+      ? csrf.recover(response.status, name => response.headers.get(name))
+      : undefined
+    const refreshed = recover(response)
+    if (refreshed) {
+      response = await send(refreshed)
+      recover(response)
+    }
+
+    const dataPayload: unknown = response.headers.get('content-type')?.includes('application/json')
       ? await response.json().catch(() => undefined)
       : undefined
-    const data = (payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}) as Partial<T> & FailureDetails & { notification?: unknown }
+    const data = (dataPayload && typeof dataPayload === 'object' && !Array.isArray(dataPayload) ? dataPayload : {}) as Partial<T> & FailureDetails & { notification?: unknown }
     if (response.status >= 500) data.requestId ??= response.headers.get('X-Request-Id') ?? undefined
     return { response, data }
   } finally {

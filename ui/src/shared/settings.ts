@@ -1,5 +1,5 @@
 import { appearanceURL } from './appearance.ts'
-import type { Localized, SettingItem, SettingsSection } from './contracts.ts'
+import type { Localized, Profile, SettingItem, SettingsSection } from './contracts.ts'
 
 const sections = {
   interface: { title: 'Interface', url: '/admin/settings/interface' },
@@ -18,15 +18,17 @@ interface SettingsLink {
   section?: SettingsSection
 }
 
-export function settingsNavigation(items: SettingItem[]) {
+export function settingsNavigation(items: SettingItem[], profile?: Profile) {
   const personal: SettingsLink[] = []
   const project: SettingsLink[] = []
 
   if (items.some(item => item.group === 'interface')) {
     personal.push({ id: 'section:interface', ...sections.interface, section: 'interface' })
   }
+  if (profile?.accountUrl) personal.push({ id: 'account', title: 'Account', url: profile.accountUrl })
+  if (profile?.securityUrl) personal.push({ id: 'security', title: 'Security', url: profile.securityUrl })
   for (const { id, group, title, titles, url } of items) {
-    if (group === 'security' && url) personal.push({ id: 'link:' + id, title, titles, url })
+    if (group === 'security' && url && !personal.some(link => link.url === url)) personal.push({ id: 'link:' + id, title, titles, url })
   }
   if (items.some(item => item.group === 'appearance')) {
     project.push({ id: 'section:appearance', ...sections.appearance, section: 'appearance' })

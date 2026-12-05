@@ -52,7 +52,7 @@ func SaveMode(ctx context.Context, key, mode string) (Preference, bool, error) {
 	}
 
 	switch mode {
-	case "system", "light", "dark":
+	case "system", lightMode, darkMode:
 	default:
 		return Preference{}, false, &ValidationError{Fields: map[string]string{modeColumn: "Choose system, light, or dark."}}
 	}

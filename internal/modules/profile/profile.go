@@ -16,12 +16,19 @@ type Identity struct {
 	Email     string `json:"email"`
 	Role      string `json:"role,omitempty"`
 	AvatarURL string `json:"avatarUrl,omitempty"`
+	Roles     []Role `json:"roles,omitempty"`
 }
 
 // Options connects the read-only profile to the host identity and session.
+type Role struct {
+	Name  string `json:"name"`
+	Scope string `json:"scope,omitempty"`
+}
+
 type Options struct {
-	Identity  func(*web.Request) (Identity, error)
-	LogoutURL string
+	UpdateName func(*web.Request) *web.Response
+	Identity   func(*web.Request) (Identity, error)
+	LogoutURL  string
 }
 
 type view struct {
@@ -30,12 +37,20 @@ type view struct {
 	SettingsURL string `json:"settingsUrl,omitempty"`
 	LogoutURL   string `json:"logoutUrl,omitempty"`
 	SecurityURL string `json:"securityUrl,omitempty"`
+	AccountURL  string `json:"accountUrl,omitempty"`
+	EditURL     string `json:"editUrl,omitempty"`
 }
 
 // New adds the account menu and a read-only profile page.
 func New(options Options) panelweb.Module {
 	const page = "Flint/Settings/Profile"
 
+	routes := []panelweb.Route{{
+		Method: http.MethodGet, Path: panelweb.ProfilePath, Page: page, Destination: panelweb.ProfileID,
+	}}
+	if options.UpdateName != nil {
+		routes = append(routes, panelweb.Route{Method: http.MethodPost, Path: panelweb.ProfilePath, Handler: options.UpdateName})
+	}
 	return panelweb.Module{
 		ID: panelweb.ProfileID,
 		Validate: func() error {
@@ -48,11 +63,9 @@ func New(options Options) panelweb.Module {
 
 			return nil
 		},
-		Slots: []panelweb.Slot{{ID: panelweb.ProfileID, Position: panelweb.SlotHeader, Order: 40}},
-		Pages: []string{page},
-		Routes: []panelweb.Route{{
-			Method: http.MethodGet, Path: panelweb.ProfilePath, Page: page, Destination: panelweb.ProfileID,
-		}},
+		Slots:  []panelweb.Slot{{ID: panelweb.ProfileID, Position: panelweb.SlotHeader, Order: 40}},
+		Pages:  []string{page},
+		Routes: routes,
 		Navigation: []panelweb.Navigation{{
 			ID: panelweb.ProfileID, Title: "Profile", Path: panelweb.ProfilePath,
 			Parent: panelweb.HomeDestination, Order: 90, Hidden: true, Titles: map[string]string{"ru": "Профиль"},
@@ -63,16 +76,21 @@ func New(options Options) panelweb.Module {
 				return err
 			}
 			logoutURL := options.LogoutURL
-			securityURL := ""
+			var securityURL, accountURL, editURL string
 			if panelweb.HasServerSession(r) {
 				logoutURL = panelweb.PanelPath + panelweb.AdminLogoutPath
 				securityURL = panelweb.PanelPath + panelweb.AdminAccountPath
+				if options.UpdateName != nil {
+					accountURL = securityURL + "?section=account"
+					securityURL += "?section=security"
+					editURL = panelweb.PanelPath + panelweb.ProfilePath
+				}
 			}
 			state.Props["profile"] = view{
 				Identity:    identity,
 				ProfileURL:  panelweb.PanelPath + panelweb.ProfilePath,
 				LogoutURL:   logoutURL,
-				SecurityURL: securityURL,
+				SecurityURL: securityURL, AccountURL: accountURL, EditURL: editURL,
 				SettingsURL: panelweb.ProfileSettingsURL(state),
 			}
 

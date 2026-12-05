@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
+	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint/internal/panelstore"
 )
@@ -19,20 +20,26 @@ const maxEmailBytes = 254
 type Account struct {
 	ID              int64
 	Email           string
+	DisplayName     string
 	SecurityVersion int64
+}
+
+func (a Account) sameSecurityState(other Account) bool {
+	return a.ID == other.ID && a.Email == other.Email && a.SecurityVersion == other.SecurityVersion
 }
 
 type credentials struct {
 	ID              int64
 	Email           string
 	PasswordHash    string
+	DisplayName     string
 	SecurityVersion int64
 }
 
 // Find loads a current administrator from the writer connection.
 func Find(ctx context.Context, id int64) (Account, error) {
-	return db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.Writer(ctx)).
-		Select("id", "email", "security_version").WhereEq("id", id).First[Account](ctx)
+	return db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
+		Select("id", "email", "display_name", "security_version").WhereEq("id", id).First[Account](ctx)
 }
 
 // Authenticate verifies a valid email and password against Flint's own catalog.
@@ -42,8 +49,8 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 		return Account{}, false, nil
 	}
 
-	record, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.Writer(ctx)).
-		Select("id", "email", "password_hash", "security_version").WhereEq("email", email).First[credentials](ctx)
+	record, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
+		Select("id", "email", "password_hash", "display_name", "security_version").WhereEq("email", email).First[credentials](ctx)
 	if err != nil && !db.IsNotFound(err) {
 		return Account{}, false, fmt.Errorf("flint: load administrator credentials: %w", err)
 	}
@@ -57,7 +64,9 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 		return Account{}, false, nil
 	}
 
-	return Account{ID: record.ID, Email: record.Email, SecurityVersion: record.SecurityVersion}, true, nil
+	return Account{
+		ID: record.ID, Email: record.Email, DisplayName: record.DisplayName, SecurityVersion: record.SecurityVersion,
+	}, true, nil
 }
 
 func canonicalEmail(raw string) (string, bool) {
@@ -71,4 +80,27 @@ func canonicalEmail(raw string) (string, bool) {
 	}
 
 	return email, true
+}
+
+var ProfileMigration = db.Migration{Name: "2026_12_05_010030_flint_admin_display_name", Run: func(ctx context.Context) error {
+	table := panelstore.Table(ctx, panelstore.AdminAccounts)
+	if exists, err := schema.HasColumn(ctx, table, "display_name"); err != nil || exists {
+		return err
+	}
+	return schema.Alter(ctx, table, func(b *schema.Blueprint) {
+		b.String("display_name").Length(120).Default("")
+	})
+}}
+
+func UpdateDisplayName(ctx context.Context, account Account, name string) error {
+	if account.DisplayName == name {
+		return nil
+	}
+	count, err := securityTableQuery(ctx, panelstore.AdminAccounts).
+		WhereEq("id", account.ID).WhereEq("security_version", account.SecurityVersion).WhereEq("display_name", account.DisplayName).
+		Update(ctx, db.Values{"display_name": name})
+	if err == nil && count != 1 {
+		return ErrInvalid
+	}
+	return err
 }

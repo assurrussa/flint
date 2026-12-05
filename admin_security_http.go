@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
@@ -13,17 +13,23 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 const (
 	pendingKey           = "flint.admin.pending"
 	resetTokenKey        = "flint.admin.reset_token"
 	factorEnrollMode     = "enroll"
+	factorLoginMode      = "login"
+	viewContinue         = "Continue"
+	viewManualCodeURL    = "ManualCodeURL"
 	accountSecurityPage  = "Flint/Settings/Security"
 	accountSecurityTitle = "Account security"
 )
 
 type pendingFactor struct {
+	Remember                               bool
+	ReturnAttempt                          loginAttempt
 	Account                                adminauth.Account
 	ID, Mode, Kind, Secret, RecoveryDigest string
 	Expires                                int64
@@ -48,7 +54,9 @@ func authRedirect(target string) *web.Response {
 
 func authFailure(r *web.Request, err error) *web.Response {
 	status, message := http.StatusUnprocessableEntity, "Check your details and start again."
-	if !adminauth.IsDenied(err) {
+	if errors.Is(err, adminauth.ErrSendLimited) {
+		status, message = http.StatusTooManyRequests, "Wait before requesting another code."
+	} else if !adminauth.IsDenied(err) {
 		r.Report(errors.New("flint admin security operation failed"))
 		status, message = http.StatusServiceUnavailable, "The security service is temporarily unavailable."
 	}
@@ -86,12 +94,12 @@ func startPending(r *web.Request, a adminauth.Account, mode string) (pendingFact
 		return pendingFactor{}, err
 	}
 	r.Session().Invalidate()
-	return pendingFactor{Account: a, ID: id, Mode: mode, Expires: time.Now().Add(adminauth.PendingLifetime).Unix()}, nil
+	return pendingFactor{Account: a, ID: id, Mode: mode, Expires: date.Now(r).Add(adminauth.PendingLifetime).Unix()}, nil
 }
 
 func pendingFrom(r *web.Request) (pendingFactor, bool) {
 	p, ok := r.Session().Value[pendingFactor](pendingKey)
-	return p, ok && p.Account.ID > 0 && p.Expires > time.Now().Unix()
+	return p, ok && p.Account.ID > 0 && p.Expires > date.Now(r).Unix()
 }
 
 func (h *panelHandler) factorPage(r *web.Request) *web.Response {
@@ -108,7 +116,7 @@ func (h *panelHandler) renderFactor(p pendingFactor, message string, status int)
 		"Factor": true, "Kind": p.Kind, "ShowEmail": emailEnabled && p.RecoveryDigest == "",
 		"SelectFactor": p.Kind == "", "Secret": p.Secret, viewAction: authPath("factor"),
 		"EmailCode": p.Kind == adminauth.FactorEmail && emailEnabled, "Mode": p.Mode, viewLogin: true,
-		"RecoveryOnly": p.Mode == "login" && p.Kind == adminauth.FactorEmail && !emailEnabled, viewMessage: message,
+		"RecoveryOnly": p.Mode == factorLoginMode && p.Kind == adminauth.FactorEmail && !emailEnabled, viewMessage: message,
 	}
 	if p.Mode == factorEnrollMode && p.Kind == adminauth.FactorTOTP && p.Secret != "" {
 		props["SetupQR"] = totpSetupQR(p.Account.Email, p.Secret)
@@ -157,25 +165,25 @@ func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
 	if form.Action != "confirm" || p.Kind == "" {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
-	if p.Mode == "login" {
+	if p.Mode == factorLoginMode {
 		if err := adminauth.CompleteLogin(ctx, p.Account, s, p.ID, form.Code); err != nil {
 			return h.factorFailure(r, p, err)
 		}
-		setIndependentSession(r, p.Account, true)
-		return authRedirect(panelPath)
+		return authRedirect(h.finishLogin(r, p.Account, true, p.Remember, p.ReturnAttempt))
 	}
 	codes, err := adminauth.CompleteFactor(ctx, s, p.Account, p.ID, p.Kind, p.Secret, form.Code, p.RecoveryDigest)
 	if err != nil {
 		return h.factorFailure(r, p, err)
 	}
 	p.Account.SecurityVersion++
+	target := adminLoginURL
 	if p.RecoveryDigest == "" {
-		setIndependentSession(r, p.Account, true)
+		target = h.finishLogin(r, p.Account, true, p.Remember, p.ReturnAttempt)
 	} else {
 		r.Session().Invalidate()
 	}
 	return authPage("Save your recovery codes", map[string]any{
-		"Codes": codes, "Continue": map[bool]string{true: adminLoginURL, false: panelPath}[p.RecoveryDigest != ""],
+		"Codes": codes, viewContinue: target,
 	}, http.StatusOK)
 }
 
@@ -198,11 +206,16 @@ func selectAdminFactor(s adminauth.Settings, p *pendingFactor, kind string) erro
 func (h *panelHandler) accountPage(r *web.Request) *web.Response {
 	r, a, ok, err := h.securityAccount(r)
 	if err != nil {
-		return web.Abort(adminAdmissionStatus(err))
+		status := adminAdmissionStatus(err)
+		if status == http.StatusForbidden && h.firstReturn(r) {
+			return authRedirect(panelPath)
+		}
+		return web.Abort(status)
 	}
 	if !ok {
-		return authRedirect(adminLoginURL)
+		return authRedirect(h.loginReturningTo(r.URL.RequestURI()))
 	}
+	h.firstReturn(r)
 	return h.renderAccount(r, a, "", http.StatusOK)
 }
 
@@ -212,13 +225,9 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 	if err != nil {
 		return authFailure(r, err)
 	}
-	sendFactor := false
-	if s.EmailFactor {
-		factor, err := adminauth.ReadFactor(r.Context(), a.ID)
-		if err != nil {
-			return authFailure(r, err)
-		}
-		sendFactor = factor.Kind == adminauth.FactorEmail
+	factor, err := accountFactorControls(r, s, a.ID)
+	if err != nil {
+		return authFailure(r, err)
 	}
 	linked := false
 	if h.config.AdminSSO != nil {
@@ -227,23 +236,68 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 			return authFailure(r, err)
 		}
 	}
+	section, action := accountPresentation(r)
 	props := map[string]any{
-		"Account": true, "Email": a.Email, viewAction: authPath("account"), "MFA": h.config.AdminSecurity.MFAOn(),
-		"Mail": s.Mail != nil, "Optional": s.MFA == MFAOptional,
-		"SendFactor": sendFactor, "Continue": panelPath, "PendingEmail": target, viewMessage: message,
+		"Account": true, "Email": a.Email, viewAction: action, "Section": section, "FactorControls": factor,
+		"Mail": s.Mail != nil, "LocalLoginURL": adminLoginURL, viewContinue: panelPath, "PendingEmail": target, viewMessage: message,
 		"HasSSO": h.config.AdminSSO != nil, "SSOLinked": linked,
 	}
 	if !h.accountSecurityInShell {
 		return authPage(accountSecurityTitle, props, status)
 	}
-	accountHTML, err := view.Render(r, "flint::security-account", props)
-	if err != nil {
-		return authFailure(r, err)
-	}
-	page := web.Handler(func(*web.Request) *web.Response {
-		return inertia.Render(accountSecurityPage, inertia.Props{"accountHTML": string(accountHTML)}).WithStatus(status)
+	page := web.Handler(func(pageRequest *web.Request) *web.Response {
+		language := panelweb.NoticeLocale(pageRequest)
+		pageRequest = view.Share(pageRequest, "flintTranslate", func(text string) string { return authText(language, text) })
+		accountHTML, err := view.Render(pageRequest, "flint::security-account", props)
+		if err != nil {
+			return authFailure(pageRequest, err)
+		}
+		items, _ := panelweb.RequestSettings(pageRequest)
+		return inertia.Render(accountSecurityPage, inertia.Props{
+			"accountHTML": string(accountHTML), "accountSection": section, "settingsItems": items,
+		}).WithStatus(status)
 	})
 	return h.render(r, page.Respond, true)
+}
+
+type accountFactorView struct {
+	Status, CodeLabel                                   string
+	Locked, CanConfigure, Replace, CanDisable, SendCode bool
+}
+
+func accountFactorControls(r *web.Request, settings adminauth.Settings, id int64) (accountFactorView, error) {
+	if !settings.MFAOn() {
+		return accountFactorView{Status: "Two-step verification is disabled for this project."}, nil
+	}
+	factor, err := adminauth.ReadFactor(r.Context(), id)
+	if err != nil {
+		return accountFactorView{}, err
+	}
+	if !factor.NeedsVerification(settings) {
+		return accountFactorView{Status: "Two-step verification is not set up.", CanConfigure: true}, nil
+	}
+	if factor.Kind == "" {
+		return accountFactorView{Status: "Sign in with your password to set up two-step verification.", Locked: true}, nil
+	}
+	out := accountFactorView{
+		Status: "Two-step verification is enabled.", CodeLabel: "Verification or recovery code",
+		CanConfigure: true, Replace: true, CanDisable: settings.MFA == MFAOptional,
+		SendCode: factor.Kind == adminauth.FactorEmail && settings.EmailFactor,
+	}
+	if factor.Kind == adminauth.FactorEmail && !settings.EmailFactor {
+		out.CodeLabel = "Recovery code"
+		out.Status = "Email verification is unavailable. Use a recovery code to manage two-step verification."
+	}
+	return out, nil
+}
+
+func accountPresentation(r *web.Request) (section, action string) {
+	base := authPath("account")
+	section = r.URL.Query().Get("section")
+	if section != "account" && section != "security" {
+		return "", base
+	}
+	return section, base + "?section=" + section
 }
 
 func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
@@ -253,6 +307,9 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 		return web.Abort(adminAdmissionStatus(err))
 	}
 	if !ok {
+		if response := enhancedSignInRequired(r); response != nil {
+			return response
+		}
 		return authRedirect(adminLoginURL)
 	}
 	var form securityForm
@@ -279,7 +336,8 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 	case "email":
 		err = adminauth.StartEmailChange(ctx, s, a, form.Current, form.Code, form.Email)
 		if err == nil {
-			return authRedirect(authPath("account") + "#confirm-email")
+			_, target := accountPresentation(r)
+			return authRedirect(target + "#confirm-email")
 		}
 	case "confirm_email":
 		err = adminauth.ConfirmEmailChange(ctx, s, a, form.Code)
@@ -289,7 +347,8 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 	case "send_reauth":
 		err = adminauth.BeginReauth(ctx, s, a, form.Current)
 		if err == nil {
-			return authRedirect(authPath("account"))
+			_, target := accountPresentation(r)
+			return authRedirect(target)
 		}
 	case "setup_factor":
 		if !s.MFAOn() {
@@ -300,7 +359,7 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 		if err == nil {
 			r.Session().Invalidate()
 			r.Session().Put(pendingKey, pendingFactor{
-				Account: a, ID: id, Mode: factorEnrollMode, Expires: time.Now().Add(adminauth.PendingLifetime).Unix(),
+				Account: a, ID: id, Mode: factorEnrollMode, Expires: date.Now(r).Add(adminauth.PendingLifetime).Unix(),
 			})
 			return authRedirect(authPath("factor"))
 		}
@@ -326,6 +385,7 @@ func (h *panelHandler) accountFailure(r *web.Request, a adminauth.Account, err e
 func (h *panelHandler) forgotPage(_ *web.Request) *web.Response {
 	return authPage("Reset your password", map[string]any{
 		"Forgot": true, viewAction: authPath("forgot"), viewLogin: true,
+		viewManualCodeURL: adminauth.ManualPasswordResetPath,
 	}, http.StatusOK)
 }
 
@@ -341,18 +401,32 @@ func (h *panelHandler) forgotSubmit(r *web.Request) *web.Response {
 		}
 	}
 	return authPage("Check your email", map[string]any{
-		viewMessage: "If the account is eligible, a reset link will be sent.", viewLogin: true,
+		viewMessage:       "If the account is eligible, an email with a reset link and code will be sent.",
+		viewLogin:         true,
+		viewManualCodeURL: adminauth.ManualPasswordResetPath,
 	}, http.StatusAccepted)
 }
 
-func (h *panelHandler) resetPage(r *web.Request) *web.Response {
-	return renderReset(r.Session().Exists(resetTokenKey), "", http.StatusOK)
+func passwordResetFormPath(r *web.Request) string {
+	if r.URL.Query().Get("manual") == "1" {
+		return adminauth.ManualPasswordResetPath
+	}
+	return adminauth.PasswordResetPath
 }
 
-func renderReset(hasToken bool, message string, status int) *web.Response {
-	return authPage("Choose a new password", map[string]any{
-		"Reset": true, viewAction: authPath("reset"), "HasResetToken": hasToken, viewLogin: true, viewMessage: message,
-	}, status)
+func (h *panelHandler) resetPage(r *web.Request) *web.Response {
+	action := passwordResetFormPath(r)
+	return renderReset(action, action == adminauth.PasswordResetPath && r.Session().Exists(resetTokenKey), "", http.StatusOK)
+}
+
+func renderReset(action string, hasToken bool, message string, status int) *web.Response {
+	props := map[string]any{
+		"Reset": true, viewAction: action, "HasResetToken": hasToken, viewLogin: true, viewMessage: message,
+	}
+	if action == adminauth.PasswordResetPath {
+		props[viewManualCodeURL] = adminauth.ManualPasswordResetPath
+	}
+	return authPage("Choose a new password", props, status)
 }
 
 func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
@@ -360,12 +434,13 @@ func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 	if err := r.BindInto(&form); err != nil {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
+	action := passwordResetFormPath(r)
 	token := strings.TrimSpace(form.Token)
-	if token == "" {
+	if token == "" && action == adminauth.PasswordResetPath {
 		token, _ = r.Session().Value[string](resetTokenKey)
 	}
 	if len(token) != 52 {
-		return renderReset(false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
+		return renderReset(action, false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
 	}
 	if form.Password != form.Confirm || !adminauth.ValidPassword(form.Password) {
 		r.Session().Put(resetTokenKey, token)
@@ -373,12 +448,12 @@ func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 		if form.Password != form.Confirm {
 			message = "Passwords do not match."
 		}
-		return renderReset(true, message, http.StatusUnprocessableEntity)
+		return renderReset(adminauth.PasswordResetPath, true, message, http.StatusUnprocessableEntity)
 	}
 	err := adminauth.CompleteReset(r.Context(), h.config.AdminSecurity, token, form.Password)
 	if adminauth.IsDenied(err) {
 		r.Session().Forget(resetTokenKey)
-		return renderReset(false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)
+		return renderReset(action, false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)
 	}
 	if err != nil {
 		return authFailure(r, err)

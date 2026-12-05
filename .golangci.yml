@@ -175,6 +175,8 @@ linters:
             - golang.org/x/mod
             - github.com/assurrussa/gocache/rcu$
             - github.com/redis/go-redis/v9$
+            - github.com/assurrussa/gonotify/templates$
+            - golang.org/x/image/webp$
         admin-totp-qr:
           files:
             - "**/admin_totp_qr.go"
@@ -187,12 +189,27 @@ linters:
         authmail-adapter:
           files:
             - "**/authmail/**.go"
+            - "!**/authmail/otp.go"
+            - "!**/authmail/otp_test.go"
           list-mode: strict
           allow:
             - $gostd
             - github.com/assurrussa/flint$
             - github.com/assurrussa/gonotify/transport$
             - github.com/assurrussa/gonotify/transport/notifyhub$
+            - go.laravel.com
+        authmail-otp:
+          files:
+            - "**/authmail/otp.go"
+            - "**/authmail/otp_test.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/assurrussa/flint$
+            - github.com/assurrussa/flint/authmail$
+            - github.com/assurrussa/flint/otp$
+            - github.com/assurrussa/flint/internal/adminauth$
+            - github.com/assurrussa/flint/internal/panelstore$
             - go.laravel.com
         starter-realtime:
           files:

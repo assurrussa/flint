@@ -58,7 +58,7 @@ func Options(env *config.Env) laravel.Options {
 	var modules []flint.Module
 	if panel.IndependentAuth {
 		modules = []flint.Module{
-			flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearance(nil),
+			flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearanceWithPolicy(nil),
 			flint.Breadcrumbs(), flint.Version(), flint.Settings(),
 		}
 	} else {
@@ -92,7 +92,9 @@ func Options(env *config.Env) laravel.Options {
 	options := laravel.Options{
 		Env:      env,
 		Packages: []laravel.Package{appPanel},
-		Routes: laravel.Routes{Web: webRoutes, Bare: func(route *routing.Router, _ *config.Config) {
+		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
+			webRoutes(route, env.String("FLINT_TABLE_PREFIX", ""))
+		}, Bare: func(route *routing.Router, _ *config.Config) {
 			route.Get("/healthz", func(r *web.Request) *web.Response {
 				return starterReadiness(r, appPanel).WithHeader("Cache-Control", "no-store")
 			})
@@ -154,8 +156,9 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 		bare(route, cfg)
 		pilot.bareRoutes(route)
 	}
+	baseWeb := options.Routes.Web
 	options.Routes.Web = func(route *routing.Router, cfg *config.Config) {
-		webRoutes(route, cfg)
+		baseWeb(route, cfg)
 		pilot.webRoutes(route)
 	}
 }
@@ -228,9 +231,9 @@ func middleware(m *laravel.Middleware, _ *config.Config) {
 	})
 }
 
-func webRoutes(route *routing.Router, _ *config.Config) {
+func webRoutes(route *routing.Router, prefix string) {
 	route.Get("/", home).Name("home")
-	route.Get("/login", sessions.Create).Name("login")
+	route.Get("/login", sessions.Create(prefix)).Name("login")
 	route.Post("/login", sessions.Store)
 	route.Post("/logout", sessions.Destroy)
 }

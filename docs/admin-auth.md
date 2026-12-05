@@ -44,6 +44,13 @@ a realtime channel, use `Panel.IndependentSessionMiddleware` under
 session expiry and observation times. The realtime module's existing
 access and lease policies still apply.
 
+The browser retries a form submission once after Flint confirms that CSRF
+rejected the original request before the action ran and the submitting session
+is still active. Native forms use a network-only service worker under `/admin/`
+where the browser allows it. If Flint requires a new sign-in, it returns to the
+original panel document, including supported filters and an anchor, after
+checking permission to view it. A fresh sign-in requires a new submission.
+
 The security screen is available through the account menu. It handles
 password, email and factor changes. The new email takes effect after its
 one-time code is confirmed. Flint notifies the former address and ends old
@@ -51,13 +58,37 @@ sessions. A password reset or `flint:admin:password EMAIL` also ends old
 sessions while retaining enrolled factors. The CLI asks for the new
 password interactively. Repeating a password reset request keeps the current
 link usable until it expires. A confirmed local delivery failure allows a new
-request to replace that link. New reset links carry the token in a browser
+request to replace that link. The link and manual code are two ways to use the
+same one-time proof. It expires 60 minutes after the request by default.
+Set `AdminSecurityConfig.PasswordResetMinutes` to change the lifetime for
+newly issued proofs. Automatic reset links carry the token in a browser
 fragment and submit it with the password form.
 
 If all factors are lost, set an account-specific recovery token and open
 `/admin/auth/recover`. The existing factors stay active until the replacement
 TOTP has been confirmed. At commit Flint revokes the old factors and sessions
 and permanently consumes that token. Keep the newly issued recovery codes.
+
+## Profile, brand and saved sign-in
+
+Independent administrators can edit their display name in Profile. Account
+settings contain the verified email change and AuthHub link. Security settings
+contain the password and authenticator controls available to the current session.
+
+The project appearance module supplies the public brand for login and the panel.
+A holder of `AppearanceUpdate` can edit its name, colors and light and dark
+logos. Logos accept PNG and WebP up to 1 MiB and 1024 × 1024 pixels and are
+served as PNG from revisioned URLs. The host serves the application favicon at
+`/favicon.ico`.
+
+Ordinary local sign-in has a browser-session cookie, a two-hour inactivity
+limit and a 24-hour absolute limit. Selecting **Remember me** after successful
+local sign-in keeps the session for up to seven days by default. Configure this
+with `AdminSecurityConfig.RememberDuration`. Required MFA completes before Flint
+issues a persistent cookie. Background reads and realtime keepalives do not
+extend inactivity. Sessions from before the upgrade retain the remaining time
+up to their last activity plus two hours. AuthHub owns its own token rotation
+and central session lifetime.
 
 ## Configure mail and AuthHub
 
@@ -85,6 +116,24 @@ Flint clears the encrypted body and retains NotifyHub's `receipt_id` alongside
 the local delivery and operation IDs. Use the receipt ID to look up the
 notification in NotifyHub. Acceptance by the mail provider and receipt in the
 inbox have separate checks.
+
+Choose the length of new email codes with `AdminSecurityConfig.EmailDigits`
+(6 by default or 8). Authenticator apps continue to use six-digit TOTP. Flint allows three sends per
+challenge and recipient within five minutes, with at least 60 seconds between
+sends for an active challenge.
+The separate [host confirmation API](otp.md) is also available without
+independent administrator accounts.
+
+The project can pass an `fs.FS` in `AdminSecurityConfig.Templates`. Put
+overrides at paths such as `ru/code/subject.tmpl` or
+`en/password_reset/html.tmpl`. Each of `code`, `password_reset`,
+`email_change_requested` and `security_changed` has a subject, plain-text
+and HTML template. The project can override individual files. Render data
+includes `.Brand`, the available display `.Name`, and fields relevant to the
+message, such as `.Code`, `.Purpose`, `.Link` or `.Change`. Reset templates
+also receive `.ManualLink` for the manual entry form and `.ValidMinutes`
+for the lifetime. Flint validates both languages during registration and
+stores the rendered content in the encrypted outbox.
 
 AuthHub is an explicit provider set through `flint.Config.AdminSSO`.
 Apply its migrations, then call `panel.ReadyAdminSSO(app.Context(ctx))`

@@ -51,7 +51,7 @@ func migrateCatalog(ctx context.Context) error {
 			return err
 		}
 	}
-	query := db.Table(panelstore.Table(ctx, generationTable)).On(db.Writer(ctx))
+	query := db.Table(panelstore.Table(ctx, generationTable)).On(db.From(ctx).Writer())
 	exists, err := query.Where("singleton_id", "=", 1).Exists(ctx)
 	if err != nil || exists {
 		return err

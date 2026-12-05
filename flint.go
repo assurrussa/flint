@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -173,7 +172,9 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	}
 
 	if cfg.IndependentAuth && !hasProfile {
-		owned = append(owned, Profile(ProfileOptions{Identity: independentProfile, LogoutURL: adminLogoutURL}))
+		owned = append(owned, Profile(ProfileOptions{
+			Identity: independentProfile, LogoutURL: adminLogoutURL, UpdateName: updateIndependentProfile,
+		}))
 	}
 
 	return &Panel{config: cfg, modules: owned}
@@ -184,7 +185,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if err := p.validate(); err != nil {
 		return err
 	}
-	if err := p.validateIndependent(registrar.Config().App.URL); err != nil {
+	if err := p.validateIndependent(registrar.Config().App); err != nil {
 		return err
 	}
 
@@ -207,14 +208,13 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 
 	if p.config.IndependentAuth {
-		sessionConfig := registrar.Config().Session
-		if sessionConfig.Cookie == adminauth.SessionCookie {
-			return errors.New("flint: the Laravel session cookie conflicts with the independent Flint cookie")
+		prepared, err := handler.config.AdminSecurity.PrepareTemplates()
+		if err != nil {
+			return err
 		}
-		if sessionConfig.Driver == "database" &&
-			(strings.EqualFold(sessionConfig.Table, prefix+panelstore.AdminSessions) ||
-				strings.EqualFold(sessionConfig.Table, prefix+panelstore.AdminAccounts)) {
-			return errors.New("flint: the Laravel session table conflicts with the independent Flint session table")
+		handler.config.AdminSecurity = prepared
+		if err := handler.configureIndependentSession(registrar, prefix); err != nil {
+			return err
 		}
 	}
 
@@ -232,6 +232,15 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			return rbaccache.Publish(ctx, bus, generation)
 		}))
 	}
+	if handler.registry.modules[panelweb.AppearanceID] {
+		registrar.Bare(func(router *routing.Router, _ *config.Config) {
+			for _, mode := range []string{"light", "dark"} {
+				router.Get("/flint/brand/"+mode, func(r *web.Request) *web.Response {
+					return projectappearance.ServeBrandLogo(r.WithContext(panelstore.WithPrefix(r.Context(), prefix)), mode)
+				}).Name("flint.brand." + mode)
+			}
+		})
+	}
 	handler.config.TablePrefix = prefix
 	handler.operations.prefix = prefix
 	register := func(router *routing.Router, cfg *config.Config) {
@@ -245,11 +254,12 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
 		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
 		registrar.Commands(p.adminProvisionCommands(prefix)...)
-		registrar.Commands(adminauth.PasswordCommand(prefix, p.config.AdminSecurity))
+		registrar.Commands(adminauth.PasswordCommand(prefix, handler.config.AdminSecurity))
 		if p.config.AdminSSO != nil {
 			registrar.Migrations(bindMigrationPrefix([]db.Migration{adminauth.SSOLinkMigration()}, prefix)...)
 			registrar.Migrations(p.config.AdminSSO.Migrations()...)
 		}
+		registrar.Bare(func(router *routing.Router, _ *config.Config) { registerAdminFormScripts(router) })
 		registrar.Bare(register)
 	} else {
 		registrar.Web(register)
@@ -258,7 +268,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	return nil
 }
 
-func (p *Panel) validateIndependent(origin string) error {
+func (p *Panel) validateIndependent(app config.App) error {
 	if err := validateAdminSetup(p.config); err != nil {
 		return err
 	}
@@ -268,11 +278,11 @@ func (p *Panel) validateIndependent(origin string) error {
 		}
 		return nil
 	}
-	if err := p.config.AdminSecurity.Validate(origin); err != nil {
+	if err := adminauth.ValidateIndependentSettings(p.config.AdminSecurity, app.URL, app.Env == config.Local); err != nil {
 		return err
 	}
 	if p.config.AdminSSO != nil {
-		return p.config.AdminSSO.Validate(origin, p.config.AdminSecurity.MFA == MFARequired)
+		return p.config.AdminSSO.Validate(app.URL, p.config.AdminSecurity.MFA == MFARequired)
 	}
 	return nil
 }

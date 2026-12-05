@@ -6,6 +6,8 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
 )
 
 type login struct {
@@ -18,8 +20,8 @@ func (f *login) Rules() validation.Rules {
 }
 
 // Create displays the example host's login form.
-func Create(_ *web.Request) *web.Response {
-	return web.View("login", nil)
+func Create(prefix string) func(*web.Request) *web.Response {
+	return func(r *web.Request) *web.Response { return flint.GuestAuthView(r, prefix, "login", nil) }
 }
 
 // Store authenticates with the example host's Laravel session.

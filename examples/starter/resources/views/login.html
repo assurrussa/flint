@@ -1,31 +1,35 @@
+{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
 <!doctype html>
-<html lang="en">
+<html lang="{{$appearance.Locale}}" data-theme-mode="{{$appearance.Mode}}" data-palette="{{$appearance.Palette}}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Sign in to the Flint example</title>
-    <link rel="icon" href="/favicon.ico" type="image/x-icon">
-    {{template "host.theme"}}
+    <title>{{call $t "Sign in to the Flint example"}}</title>
+    {{template "flint::auth-layout" .}}
 </head>
-<body>
-    {{template "host.header"}}
-    <main class="host-login host-card">
-        <h1>Sign in to the Flint example</h1>
-        <form class="host-form" method="post" action="/login">
-            {{csrfField}}
-            {{$emailError := error "email"}}
-            <label for="host-email">Email</label>
-            <input id="host-email" name="email" type="email" autocomplete="username" value="{{old "email"}}" required{{if $emailError}} aria-invalid="true" aria-describedby="host-email-error"{{end}}>
-            {{with $emailError}}<p class="host-error" id="host-email-error" role="alert">{{.}}</p>{{end}}
-            {{$passwordError := error "password"}}
-            <label for="host-password">Password</label>
-            <input id="host-password" name="password" type="password" autocomplete="current-password" required{{if $passwordError}} aria-invalid="true" aria-describedby="host-password-error"{{end}}>
-            {{with $passwordError}}<p class="host-error" id="host-password-error" role="alert">{{.}}</p>{{end}}
-            <button class="host-button host-button-primary" type="submit">Sign in</button>
-        </form>
-        <footer class="host-login-footer">
-            <a href="/admin">Open Flint admin <span aria-hidden="true">→</span></a>
-        </footer>
+<body class="auth-page">
+    {{template "flint-auth-utilities" .}}
+    <main class="auth-frame">
+        <header class="auth-heading">{{template "flint-auth-brand" .}}
+            <h1>{{call $t "Sign in to the Flint example"}}</h1>
+        </header>
+        <div class="auth-card">
+            <form class="auth-form" method="post" action="/login">
+                {{csrfField}}
+                {{$emailError := error "email"}}
+                <label for="host-email">{{call $t "Email"}}
+                <input id="host-email" name="email" type="email" autocomplete="username" value="{{old "email"}}" required{{if $emailError}} aria-invalid="true" aria-describedby="host-email-error"{{end}}></label>
+                {{with $emailError}}<p class="auth-notice" id="host-email-error" role="alert">{{call $t .}}</p>{{end}}
+                {{$passwordError := error "password"}}
+                <label for="host-password">{{call $t "Password"}}
+                <input id="host-password" name="password" type="password" autocomplete="current-password" required{{if $passwordError}} aria-invalid="true" aria-describedby="host-password-error"{{end}}></label>
+                {{with $passwordError}}<p class="auth-notice" id="host-password-error" role="alert">{{call $t .}}</p>{{end}}
+                <button class="auth-button" type="submit">{{call $t "Sign in"}}</button>
+            </form>
+            <footer class="auth-links">
+                <a href="/admin">{{call $t "Open Flint admin"}} <span aria-hidden="true">→</span></a>
+            </footer>
+        </div>
     </main>
 </body>
 </html>

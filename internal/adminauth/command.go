@@ -67,7 +67,7 @@ func (cmd *createCommand) Run(ctx context.Context, output *console.Console) erro
 }
 
 func insertAdminAccount(ctx context.Context, email, digest string) error {
-	table := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.Writer(ctx))
+	table := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer())
 	err := table.Insert(ctx, db.Values{accountEmailField: email, accountPasswordHashField: digest})
 	if db.IsUniqueViolation(err) {
 		return errors.New("a Flint administrator already uses this email address")

@@ -75,7 +75,7 @@ export function Account({ profile }: ShellProps) {
         </span>
         <span className="flint-account-identity">
           <strong>{profile.name || profile.email}</strong>
-          {profile.name && <span>{profile.email}</span>}
+          {profile.name && profile.name !== profile.email && <span>{profile.email}</span>}
           {profile.role && <small>{profile.role}</small>}
         </span>
         <Icon name="down" />

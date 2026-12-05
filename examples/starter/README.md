@@ -36,9 +36,19 @@ go run . flint:admin:create staff@example.test
 go run . serve
 ```
 
-Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and read-only project appearance. The category resources use the host's team policies and are available in the default host login mode.
+Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. The category resources use the host's team policies and are available in the default host login mode.
 
 To replace an existing administrator's password from a console, run `go run . flint:admin:password staff@example.test`. Flint prompts for the new password with input hidden, revokes the account's sessions and preserves its factors. The HTTP worker delivers the queued security notification when auth mail is configured.
+
+For local password reset testing, run [Mailpit](https://mailpit.axllent.org/docs/api-v1/) on loopback and select it in the starter's `.env`.
+
+```sh
+docker run --rm -p 127.0.0.1:8025:8025 axllent/mailpit:v1.31.1
+```
+
+Set `FLINT_AUTH_MAILER=mailpit`, keep `APP_ENV=local` and `SERVER_HOST=127.0.0.1`, and set `APP_URL` to the origin you open in the browser, such as `http://127.0.0.1:8000`. Request a reset through **Forgot your password?** on `/admin/login` and open [the test inbox](http://127.0.0.1:8025). `FLINT_AUTH_MAILPIT_ADDR` defaults to `127.0.0.1:8025`. Both the inbox address and the application origin must use a loopback IP. The inbox captures mail locally.
+
+When running multiple independent Flint previews on the same loopback host, set a distinct `FLINT_LOCAL_ADMIN_SESSION_SUFFIX` for each, such as `react` and `vue`. Browsers share cookies across ports on the same host.
 
 ## Deploy the React starter on Dokploy
 
@@ -50,13 +60,22 @@ To replace an existing administrator's password from a console, run `go run . fl
 With the standard Dokploy network, Compose resolves `dokploy-traefik` at
 startup and trusts its private address so login limits use each visitor's IP.
 An explicit `TRUSTED_PROXIES` list of IP addresses or CIDRs overrides the
-lookup. If the Docker name cannot be resolved, the starter logs a warning
+lookup. Laravel Go v0.2.0 treats `TRUSTED_PROXIES=*` as trust for the immediate peer. List each trusted proxy address or CIDR for a multi-hop setup.
+If the Docker name cannot be resolved, the starter logs a warning
 and uses the direct peer address. Restart Flint if Traefik is recreated with
 a different address. [Dokploy Traefik setup](https://docs.dokploy.com/docs/core/manual-installation)
 
 The stack uses PostgreSQL 18 and mounts its named volume at `/var/lib/postgresql`. An existing PostgreSQL 17 database needs a major-version upgrade with `pg_upgrade` or a dump and restore before it can run on 18. Keep the PostgreSQL 17 volume until the upgraded database has been verified. [PostgreSQL image storage](https://hub.docker.com/_/postgres#pgdata) · [PostgreSQL upgrade policy](https://www.postgresql.org/support/versioning/)
 
 The Compose starter enables the Flint account catalog, Flint Access and required MFA. The email factor is separately configurable through `FLINT_MFA_EMAIL`. Set `FLINT_AUTH_MAILER=notifyhub` together with `NOTIFYHUB_URL`, `NOTIFYHUB_PROJECT_KEY` and `AUTH_MAIL_FROM` to test email confirmations, password reset and change notifications. Use an HTTPS NotifyHub gateway that supports encrypted queue ownership at `POST /v1/notifications`. Set a dedicated site key and a sender approved by that site. Flint records `handed_off` after the gateway durably accepts the message. Check NotifyHub delivery status and the test inbox separately. Only explicit Resend/SES transports report provider acceptance directly. If a code is replaced after a handoff is in progress or finished, the earlier email can still arrive but its code is invalid. To use Laravel mail, select `FLINT_AUTH_MAILER=resend` with `RESEND_API_KEY`, or `FLINT_AUTH_MAILER=ses` with the AWS settings. Both Laravel mailers require `MAIL_FROM_ADDRESS`. Keep the transport and sender stable while deliveries are pending. Leave `FLINT_AUTH_MAILER` empty to run with local TOTP and the security audit.
+
+Set `FLINT_AUTH_CODE_DIGITS=8` to use eight-digit email confirmations. The
+default is six. Password reset links and codes are single-use and expire after
+60 minutes by default. Set `FLINT_PASSWORD_RESET_MINUTES` to a positive integer
+to change the lifetime for newly issued resets. Set `FLINT_REMEMBER_DURATION`
+to a Go duration such as `168h` to configure the local **Remember me** limit.
+AuthHub sessions follow the provider's rules. With Flint Access enabled, the
+owner can edit the project brand in Settings.
 
 To test AuthHub, register a separate client with the exact callback `https://<flint-host>/admin/auth/sso/callback`. Set `FLINT_SSO_ISSUER`, `FLINT_SSO_CLIENT_ID`, `FLINT_SSO_CLIENT_SECRET` and `FLINT_SSO_STORAGE_KEY`. Generate the storage key separately with `openssl rand -base64 32`. Set `FLINT_SSO_PROJECT_ID` if the client needs an explicit project binding. The Dokploy service enables the SDK reverse-proxy mode. Sign in locally, open **Security** from the account menu, and link the AuthHub identity there. With required MFA, AuthHub must confirm its own second factor. If the attempt stops for missing MFA, configure the factor in AuthHub and explicitly restart sign-in. Leave the issuer empty to keep SSO disabled.
 

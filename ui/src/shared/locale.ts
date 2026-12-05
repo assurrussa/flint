@@ -59,6 +59,20 @@ const russian: Record<string, string> = {
   'Background color': 'Цвет фона',
   'Background end color': 'Конечный цвет фона',
   'Background start color': 'Начальный цвет фона',
+  'Account': 'Учётная запись',
+  'Owner': 'Владелец',
+  'Contact information': 'Контактная информация',
+  'Account information': 'Информация об аккаунте',
+  'Display name': 'Отображаемое имя',
+  'Edit profile': 'Редактировать профиль',
+  'Project brand': 'Бренд панели',
+  'Brand name': 'Название панели',
+  'Light theme logo': 'Логотип для светлой темы',
+  'Dark theme logo': 'Логотип для тёмной темы',
+  'Remove logo': 'Удалить логотип',
+  'Save brand': 'Сохранить оформление',
+  'Save name': 'Сохранить имя',
+  'PNG or WebP, up to 1 MiB and 1024 × 1024 pixels.': 'PNG или WebP, до 1 МиБ и 1024 × 1024 пикселей.',
   'Back to profile': 'К профилю',
   'Breadcrumbs': 'Хлебные крошки',
   'Cancel': 'Отмена',
@@ -298,8 +312,11 @@ function reloadCatalog(isActive: () => boolean) {
   return new Promise<void>(resolve => {
     let started = false
     let fresh: ShellProps | undefined
+    const only = ['locale', 'localeRevision', 'feedbackMessages']
+    // Account controls are server-rendered, including labels and validation messages.
+    if (globalThis.location?.pathname === '/admin/auth/account') only.push('accountHTML')
     localeRouter?.reload({
-      only: ['locale', 'localeRevision', 'feedbackMessages'],
+      only,
       preserveErrors: true,
       showProgress: true,
       onStart: () => { started = true },
