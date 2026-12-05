@@ -125,6 +125,4 @@ In a custom handler or share hook, authorize the action and call
 means the request cannot mutate. Render the control only when the URL is
 present and enforce authorization in the mutation handler.
 
-For compatibility, preview pages served with `Config.ClientFS` still include
-the optional SDK props `readOnly` and `rolePreviewReturn`. New extensions can
-use action URLs for controls and `layoutNotice.linkUrl` for the exit target.
+Use `layoutNotice.linkUrl` for the exit target.

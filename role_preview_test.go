@@ -307,7 +307,8 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 			}
 			loads := source.loads.Load()
 			client.Get(root).AssertOK().AssertSee("Role preview: Reader").
-				AssertSee(`"readOnly":true`).AssertSee(`"rolePreviewReturn":"/admin"`).
+				AssertSee(`"linkUrl":"/admin"`).
+				AssertDontSee(`"readOnly":`).AssertDontSee(`"rolePreviewReturn":`).
 				AssertDontSee(`"actionLabel":`).AssertDontSee(`"rolePreviewUrl":`)
 			next := original
 			next.Generation, next.Roles = 2, nil

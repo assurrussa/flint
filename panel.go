@@ -411,7 +411,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 	state.Props["slots"] = slots
 	if presentation.Props != nil {
-		presentation.Props(state.Locale, h.config.ClientFS != nil, state.Props)
+		presentation.Props(state.Locale, state.Props)
 	}
 	for id := range state.SlotProps {
 		if h.registry.slotOwners[id] == "" && !hasSettingID(runtime.Settings, id) {
