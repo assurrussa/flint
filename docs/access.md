@@ -89,9 +89,11 @@ owners have it automatically under Flint's built-in policy. Assign it explicitly
 to other roles when needed. It does not grant `access.manage`. The endpoint rechecks
 the viewer against the same committed catalog used for the preview.
 
-Select an existing role to see a panel-wide simulation. The preview never assumes
-a member's identity, loads live records, invokes host resource handlers, or changes
-grants. Record-specific and host policy decisions are marked as dependent on
-application rules rather than presented as definitive. Click the active preview
-badge and confirm exit to return to the unchanged page. The inactive module
-registers neither the endpoint nor its menu item.
+Select an existing role to open an isolated read-only view in the ordinary Flint
+shell, with its usual grouped navigation and mobile drawer. The sidebar and
+visible example actions are derived server-side from the selected role. The
+preview never assumes a member's identity, loads live records, invokes host
+resource handlers, or changes grants. Record-specific rules cannot be verified
+in this view; custom host policies are never treated as confirmed access.
+The banner’s **Exit preview** link returns to the original safe panel page.
+The inactive module registers neither the endpoint nor its menu item.
