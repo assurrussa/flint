@@ -28,6 +28,7 @@ func New() panelweb.Module {
 			ID: personalThemeSetting, Group: panelweb.SettingInterface, Component: personalThemeSetting,
 			Title: "Personal color mode", Titles: map[string]string{"ru": "Цветовая тема"}, Order: 10,
 		}},
+		PreviewShare: true,
 		Share: func(r *web.Request, state *panelweb.PanelState) error {
 			principal, _ := panel.PrincipalFrom(r)
 			preference, err := appearance.ReadMode(r, panel.PreferenceKey(principal))
@@ -35,7 +36,9 @@ func New() panelweb.Module {
 				return err
 			}
 			panelweb.StateData(state).Appearance.Preference = preference
-			state.Props["themeUrl"] = panelweb.URL(panelweb.BasePath(r.Context()), modePath)
+			if !panelweb.ReadOnly(r.Context()) {
+				state.Props["themeUrl"] = panelweb.URL(panelweb.BasePath(r.Context()), modePath)
+			}
 
 			return nil
 		},

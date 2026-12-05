@@ -23,16 +23,18 @@ export function settingsNavigation(items: SettingItem[], profile?: Profile) {
   const personal: SettingsLink[] = []
   const project: SettingsLink[] = []
 
-  if (items.some(item => item.group === 'interface')) {
-    personal.push({ id: 'section:interface', ...sections.interface, section: 'interface' })
+  const interfaceItem = items.find(item => item.group === 'interface')
+  if (interfaceItem) {
+    personal.push({ id: 'section:interface', ...sections.interface, url: interfaceItem.url || sections.interface.url, section: 'interface' })
   }
   if (profile?.accountUrl) personal.push({ id: 'account', title: 'Account', url: profile.accountUrl })
   if (profile?.securityUrl) personal.push({ id: 'security', title: 'Security', url: profile.securityUrl })
   for (const { id, group, title, titles, url } of items) {
     if (group === 'security' && url && !personal.some(link => link.url === url)) personal.push({ id: 'link:' + id, title, titles, url })
   }
-  if (items.some(item => item.group === 'appearance')) {
-    project.push({ id: 'section:appearance', ...sections.appearance, section: 'appearance' })
+  const appearanceItem = items.find(item => item.group === 'appearance')
+  if (appearanceItem) {
+    project.push({ id: 'section:appearance', ...sections.appearance, url: appearanceItem.url || sections.appearance.url, section: 'appearance' })
   }
 
   return [

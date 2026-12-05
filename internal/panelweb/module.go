@@ -51,7 +51,10 @@ type Module struct {
 	Migrations []db.Migration
 	Validate   func() error
 	Share      func(*web.Request, *PanelState) error
-	resources  []Registration
+	// PreviewShare opts an existing Share callback into read-only role requests.
+	// It must use the bound access decision and must not expose personal actions.
+	PreviewShare bool
+	resources    []Registration
 
 	projectAppearance *project.Service
 }
@@ -69,6 +72,9 @@ type Route struct {
 	Permission string
 	Authorize  func(*web.Request) error
 	Handler    web.Handler
+	// PreviewRead exposes this GET handler on the read-only panel namespace.
+	// The handler and its callbacks must not write or redirect to a live action.
+	PreviewRead bool
 }
 
 // Navigation declares an authorized destination or a breadcrumb. Hidden

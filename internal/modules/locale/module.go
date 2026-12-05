@@ -29,6 +29,7 @@ func New() panelweb.Module {
 			ID: localeSetting, Group: panelweb.SettingInterface, Component: localeSetting,
 			Title: "Language", Titles: map[string]string{"ru": "Язык"}, Order: 20,
 		}},
+		PreviewShare: true,
 		Share: func(r *web.Request, state *panelweb.PanelState) error {
 			principal, _ := panel.PrincipalFrom(r)
 			preference, err := store.Read(r, panel.PreferenceKey(principal))
@@ -37,7 +38,9 @@ func New() panelweb.Module {
 			}
 			state.Locale = preference.Locale
 			state.LocaleRevision = preference.Revision
-			state.Props["localeUrl"] = panelweb.URL(panelweb.BasePath(r.Context()), localePath)
+			if !panelweb.ReadOnly(r.Context()) {
+				state.Props["localeUrl"] = panelweb.URL(panelweb.BasePath(r.Context()), localePath)
+			}
 			return nil
 		},
 	}

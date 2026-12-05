@@ -98,6 +98,13 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
 	}
+	if reg.modules[rolePreviewID] {
+		for _, route := range reg.routes {
+			if route.Path == rolePreviewPath+"/view" || strings.HasPrefix(route.Path, rolePreviewPath+"/view/") {
+				return nil, fmt.Errorf("flint: route %q overlaps the read-only role preview prefix", route.Path)
+			}
+		}
+	}
 	if err := reg.compileSettings(ordered); err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
 	}
@@ -209,6 +216,14 @@ func (reg *registry) addRoutes(module Module) error {
 	for i, route := range module.Routes {
 		if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
 			return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
+		}
+		if route.PreviewRead {
+			if route.Method != http.MethodGet {
+				return fmt.Errorf("only GET routes may opt into role preview: %q", route.Path)
+			}
+			if strings.Contains(route.Path, "{flintPreviewRole") || strings.Contains(route.Path, "{flintPreviewReturn") {
+				return fmt.Errorf("role preview route %q uses a reserved parameter", route.Path)
+			}
 		}
 		if route.Page != "" && reg.pages[route.Page] != module.ID {
 			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)

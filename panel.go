@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"go.laravel.com/auth"
@@ -48,6 +49,9 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.root).Name(rootRouteName)
+	if h.registry.modules[rolePreviewID] {
+		h.registerPreviewViews(panel)
+	}
 	for _, route := range h.registry.routes {
 		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
 	}
@@ -73,6 +77,7 @@ func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next
 
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	authorized := false
+	previewRoute := strings.HasPrefix(r.Route().Name, previewRoutePrefix)
 	res := web.Handler(func(request *web.Request) *web.Response {
 		principal, admitted, err := h.resolvePrincipal(request)
 		if err != nil {
@@ -89,8 +94,8 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 		}
 		return h.authorized(r, next, &authorized)
 	}).Respond(r)
-	if res.Status >= http.StatusInternalServerError {
-		res = h.serverFailure(r, res, authorized)
+	if res.Status >= http.StatusInternalServerError && (!previewRoute || !authorized) {
+		res = h.serverFailure(r, res, authorized && !previewRoute)
 	}
 	if res.Status >= http.StatusBadRequest && res.Status < http.StatusInternalServerError &&
 		r.Method != http.MethodGet && r.Method != http.MethodHead && panelweb.IsInertiaForm(r) {
@@ -119,6 +124,9 @@ func (h *panelHandler) panelAdmission(r *web.Request) error {
 }
 
 func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) (result *web.Response) {
+	if strings.HasPrefix(r.Route().Name, previewRoutePrefix) {
+		return h.authorizePreviewView(r, next, authorized)
+	}
 	err := h.panelAdmission(r)
 	route := h.registry.routesByName[r.Route().Name]
 	if err == nil && h.config.Access != nil {
@@ -303,6 +311,9 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 		return response
 	})
 	if failure != nil {
+		if panelweb.ReadOnly(r.Context()) {
+			return h.serverFailure(r, failure, false)
+		}
 		return failure
 	}
 
@@ -321,7 +332,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 		// errors returned by the panel's route handler.
 		return web.Handler(func(*web.Request) *web.Response { return web.Fail(err) }).Respond(r)
 	}
-	if authorized && r.Route().Name == rootRouteName {
+	if authorized && !panelweb.ReadOnly(r.Context()) && r.Route().Name == rootRouteName {
 		panelweb.DeliverFormFeedback(r, state.Props)
 	}
 	for key, value := range state.Props {
@@ -337,7 +348,8 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 		r = notificationView(r, state)
 	}
 	r = panelweb.WithNoticeLocale(r, state.Locale)
-	if authorized && h.config.IndependentAuth && r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
+	if authorized && !panelweb.ReadOnly(r.Context()) && h.config.IndependentAuth &&
+		r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
 		panelweb.FlashNotice(r, panelweb.Notice(r, "warning", guestAuthNotice))
 		r.Session().Forget(guestAuthNoticeKey)
 	}
@@ -363,7 +375,7 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	state.Props["locale"] = state.Locale
 	state.Props["localeRevision"] = state.LocaleRevision
 	state.Props["feedbackMessages"] = panelweb.FeedbackMessagesProp(state.Locale, state.LocaleRevision)
-	state.Props["nativeForms"] = panelweb.SupportsInertiaForms(r)
+	state.Props["nativeForms"] = !panelweb.ReadOnly(r.Context()) && panelweb.SupportsInertiaForms(r)
 	state.Props["appearance"] = runtime.Appearance
 	state.ViewData["locale"] = state.Locale
 	state.ViewData["palette"] = runtime.Appearance.Project.Palette
@@ -376,8 +388,9 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	runtime := panelweb.StateData(state)
 	runtime.Settings = h.registry.visibleSettings(r)
 	h.registry.resolveNavigation(r, state)
+	readonly := panelweb.ReadOnly(r.Context())
 	for _, module := range h.registry.ordered {
-		if module.Share != nil {
+		if module.Share != nil && (!readonly || module.PreviewShare) {
 			if err := module.Share(panelweb.WithNoticeLocale(r, state.Locale), state); err != nil {
 				return err
 			}
@@ -386,6 +399,9 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	state.Props["navigation"] = state.Navigation
 	state.Props["activeUrl"] = state.ActiveURL
 	state.Props["slots"] = h.registry.slots
+	if readonly {
+		h.shareReadOnlyLayout(r, state)
+	}
 	for id := range state.SlotProps {
 		if h.registry.slotOwners[id] == "" && !hasSettingID(runtime.Settings, id) {
 			delete(state.SlotProps, id)
@@ -468,6 +484,9 @@ func (reg *registry) navigationGroups(byID map[string]NavigationItem) map[string
 }
 
 func destinationAllowed(destination Navigation, r *web.Request, route registeredRoute) bool {
+	if panelweb.ReadOnly(r.Context()) && !destination.Group && destination.ID != HomeDestination && !route.PreviewRead {
+		return false
+	}
 	return (destination.Authorize == nil || destination.Authorize(r) == nil) &&
 		routeAccess(r, route) == nil
 }

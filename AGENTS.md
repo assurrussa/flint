@@ -10,7 +10,7 @@ Flint is a composable Laravel Go admin panel, not a replacement application fram
 - Prefer additive integration; preserve the preset, the published SDK contracts and deployment defaults. Validate contracts on React and Vue. Use SQLite, PostgreSQL and MySQL for affected storage semantics; distinguish skipped integration tests from verified results.
 - Acceptance: a consumer serves its own route and mounts Flint; guests and unauthorized users cannot enter; one custom module can be inserted and removed without rebuilding the frontend. Check real user flows and opt-in behavior, not just successful compilation.
 
-- Role preview is opt-in, read-only and synthetic. It must not impersonate users, run live operations or mutate the viewer’s access; verify enter and exit in React and Vue.
+- Role preview is opt-in and read-only. Use the actual Flint pages, backend authorization and ordinary Inertia layout, not a second role-rendering frontend. A role narrows the authenticated viewer’s access; do not impersonate another identity or run undeclared handlers. Protect direct URLs and writes on the server. Verify real page data, both allowed and denied routes, rejected writes, and exit in React and Vue.
 
 ## Skills
 

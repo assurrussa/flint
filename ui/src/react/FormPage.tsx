@@ -122,12 +122,12 @@ function Editor(props: FormProps) {
         <header className="flint-heading"><h1>{title}</h1></header>
         <form ref={form} className="flint-panel flint-form" onSubmit={event => {
           event.preventDefault()
-          void editor.submit('save')
+          if (props.submitUrl) void editor.submit('save')
         }}>
           {message && <p className="flint-alert" tabIndex={-1} data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
           {formFields(props).map(field => (
             <EditorField key={field.key} field={field} value={state.values[field.key]}
-              error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy}
+              error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl}
               onChange={value => editor.set(field.key, value)} />
           ))}
           <ConflictNotice fields={resource.fields} state={state} apply={trigger => {
@@ -135,8 +135,8 @@ function Editor(props: FormProps) {
             else void editor.submit('save', true)
           }} />
           <div className="flint-actions">
-            <button className="flint-button" type="submit"
-              disabled={state.busy || !!state.conflict || !hasRecordChanges(mode, state.changed)}>{t('Save')}</button>
+            {props.submitUrl && <button className="flint-button" type="submit"
+              disabled={state.busy || !!state.conflict || !hasRecordChanges(mode, state.changed)}>{t('Save')}</button>}
             <a href={resource.url} onClick={editor.leave}>{t('Cancel')}</a>
             {props.deleteUrl && (
               <button className="flint-button flint-button-danger" type="button"

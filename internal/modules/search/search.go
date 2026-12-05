@@ -12,8 +12,9 @@ func New() panelweb.Module {
 	const id = "flint.search"
 
 	return panelweb.Module{
-		ID:    id,
-		Slots: []panelweb.Slot{{ID: id, Position: panelweb.SlotHeader, Order: 10}},
+		ID:           id,
+		Slots:        []panelweb.Slot{{ID: id, Position: panelweb.SlotHeader, Order: 10}},
+		PreviewShare: true,
 		Share: func(_ *web.Request, state *panelweb.PanelState) error {
 			state.Props["searchItems"] = panelweb.StateData(state).SearchItems
 

@@ -44,7 +44,7 @@ func (h *panelHandler) serverFailure(r *web.Request, failed *web.Response, autho
 	data := failureResponse{
 		Status: failed.Status, Message: "Server Error", RequestID: r.ID(),
 	}
-	if authorized && failed.Cause() != nil {
+	if authorized && !panelweb.ReadOnly(r.Context()) && failed.Cause() != nil {
 		data.Diagnostic = h.diagnose(r, Failure{
 			Operation: r.Method + " " + r.Route().URI,
 			Err:       failed.Cause(),
@@ -99,17 +99,21 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 		if hasDiagnostic {
 			inertia.Flash(r, diagnosticFlash, data.Diagnostic)
 		}
-		hasRefreshNotice := r.Header.Get("X-Flint-Refresh") == "1" && r.HasSession()
+		hasRefreshNotice := !panelweb.ReadOnly(r.Context()) && r.Header.Get("X-Flint-Refresh") == "1" && r.HasSession()
 		if hasRefreshNotice {
 			panelweb.FlashNotice(r, panelweb.Notice(r, "error", panelweb.RefreshFailed))
 		}
 		data.Diagnostic = nil
 		rendered := false
-		page := web.Handler(func(*web.Request) *web.Response {
-			return inertia.Render(errorPage, inertia.Props{
-				"error":   data,
-				"homeUrl": h.config.HomeURL,
-			}).WithStatus(data.Status).Then(func(*web.Request, *web.Response) error {
+		page := web.Handler(func(r *web.Request) *web.Response {
+			props := inertia.Props{"error": data, "homeUrl": h.config.HomeURL}
+			if panelweb.ReadOnly(r.Context()) {
+				state := &PanelState{Locale: panelweb.NoticeLocale(r), Props: props}
+				h.shareReadOnlyLayout(r, state)
+				// No normal sidebar data exists if rendering failed.
+				delete(props, "slots")
+			}
+			return inertia.Render(errorPage, props).WithStatus(data.Status).Then(func(*web.Request, *web.Response) error {
 				rendered = true
 				return nil
 			})

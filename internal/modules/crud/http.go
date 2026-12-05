@@ -66,7 +66,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 		}
-		if record.CanDelete && (!definition.Versioned || record.Revision != "") {
+		if !panelweb.ReadOnly(r.Context()) && record.CanDelete && (!definition.Versioned || record.Revision != "") {
 			row.DeleteURL = h.recordURL(r, record.ID)
 			row.Revision = record.Revision
 		}
@@ -82,7 +82,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		"pageSize":   page.PageSize,
 		"total":      page.Total,
 	}
-	panelweb.DeliverFormFeedback(r, props)
+	if !panelweb.ReadOnly(r.Context()) {
+		panelweb.DeliverFormFeedback(r, props)
+	}
 	if page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
 		refreshNotice(r, props, "info", "Data refreshed.")
 	}
@@ -110,7 +112,7 @@ func refreshNotice(r *web.Request, props inertia.Props, kind, message string) {
 		return
 	}
 	notice := panelweb.Notice(r, kind, message)
-	if r.HasSession() {
+	if r.HasSession() && !panelweb.ReadOnly(r.Context()) {
 		panelweb.FlashNotice(r, notice)
 	} else {
 		props["refreshNotification"] = notice
@@ -155,7 +157,12 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 		"mode":       "create",
 		"submitUrl":  h.collectionURL(r),
 	}
-	panelweb.DeliverFormFeedback(r, props)
+	if !panelweb.ReadOnly(r.Context()) {
+		panelweb.DeliverFormFeedback(r, props)
+	}
+	if panelweb.ReadOnly(r.Context()) {
+		props["submitUrl"] = ""
+	}
 	return inertia.Render(formComponent, props)
 }
 
@@ -171,11 +178,16 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		"mode":       "edit",
 		"submitUrl":  h.recordURL(r, record.ID),
 	}
-	if record.CanDelete {
+	if !panelweb.ReadOnly(r.Context()) && record.CanDelete {
 		props["deleteUrl"] = h.recordURL(r, record.ID)
 	}
 
-	panelweb.DeliverFormFeedback(r, props)
+	if !panelweb.ReadOnly(r.Context()) {
+		panelweb.DeliverFormFeedback(r, props)
+	}
+	if panelweb.ReadOnly(r.Context()) {
+		props["submitUrl"] = ""
+	}
 	return inertia.Render(formComponent, props)
 }
 

@@ -28,7 +28,7 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 		Migrations: []db.Migration{appearance.ProjectMigration, appearance.ThemeOverridesMigration, appearance.BrandMigration},
 		Routes: []panelweb.Route{
 			{
-				Method: http.MethodGet, Path: panelweb.AppearancePath, Page: panelweb.AppearancePage,
+				Method: http.MethodGet, PreviewRead: true, Path: panelweb.AppearancePath, Page: panelweb.AppearancePage,
 				Destination: panelweb.AppearanceID, Handler: panelweb.ProjectSettings,
 			},
 			{Method: http.MethodPatch, Path: panelweb.AppearancePath, Handler: handler.save},
@@ -42,6 +42,7 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 			ID: panelweb.AppearanceID, Group: panelweb.SettingAppearance, Component: "flint.settings.appearance",
 			Title: "Project appearance", Titles: map[string]string{"ru": "Оформление проекта"}, Order: 10,
 		}},
+		PreviewShare: true,
 		Share: func(r *web.Request, state *panelweb.PanelState) error {
 			project, err := service.Read(r.Context())
 			if err != nil {
@@ -49,7 +50,7 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 			}
 			view := &panelweb.StateData(state).Appearance
 			view.Project = project
-			view.CanEditProject = handler.webService(r).CanSave(r.Context()) == nil
+			view.CanEditProject = !panelweb.ReadOnly(r.Context()) && handler.webService(r).CanSave(r.Context()) == nil
 			public, err := appearance.ReadBrand(r.Context())
 			if err != nil {
 				return err
