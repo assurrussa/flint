@@ -1,10 +1,10 @@
 import { Link } from '@inertiajs/react'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
-import type { ShellProps, SlotProps } from '../shared/contracts.ts'
+import type { NavigationLink, ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
 import { currentLocale, localized, type Language } from '../shared/locale.ts'
-import { closeDisclosure, handleDisclosure, initials, navigationIcon } from '../shared/navigation.ts'
+import { closeDisclosure, groupedNavigation, handleDisclosure, initials, navigationIcon } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
@@ -101,21 +101,25 @@ export function Account({ profile }: ShellProps) {
   )
 }
 
-export function Sidebar({ navigation = [], homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed }: SlotProps) {
+export function Sidebar({ navigation = [], navigationGroups, homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed }: SlotProps) {
   const { language, t } = useLocale()
+  const navLink = (link: NavigationLink) => {
+    const text = localized(language, link.title, link.titles)
+    return <Link key={link.id ?? link.url} href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
+      title={sidebarCollapsed ? text : undefined}
+      aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
+      <Icon name={navigationIcon(link.url)} />
+      <span className="flint-nav-label">{text}</span>
+    </Link>
+  }
   return (
     <nav className="flint-nav" aria-label={t('Administration')}>
-      {navigation.map(link => {
-        const text = localized(language, link.title, link.titles)
-        return (
-          <Link key={link.id ?? link.url} href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
-                title={sidebarCollapsed ? text : undefined}
-                aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
-            <Icon name={navigationIcon(link.url)} />
-            <span className="flint-nav-label">{text}</span>
-          </Link>
-        )
-      })}
+      {groupedNavigation(navigation, navigationGroups).map(item =>
+        'group' in item ? <div className="flint-nav-group" key={item.group.id} role="group" aria-label={localized(language, item.group.title, item.group.titles)}>
+          <span className="flint-nav-group-label" aria-hidden="true">{localized(language, item.group.title, item.group.titles)}</span>
+          {item.children.map(navLink)}
+        </div> : navLink(item.link),
+      )}
       <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
         <Icon name="back" /><span className="flint-nav-label">{t('Back to application')}</span>
       </a>

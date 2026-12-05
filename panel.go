@@ -214,7 +214,14 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 }
 
 func (h *panelHandler) isAccessRoute(route registeredRoute) bool {
-	return h.registry.modules[accessModuleID] && route.Destination == accessModuleID && route.Path == accessPath
+	if !h.registry.modules[accessModuleID] {
+		return false
+	}
+	if route.Destination == accessModuleID && route.Path == accessPath {
+		return true
+	}
+	return route.Destination == accessAdministratorsID &&
+		route.Path == accessAdministratorsPath && route.Page == accessAdministratorsPage
 }
 
 func routeAccess(r *web.Request, route registeredRoute) error {
@@ -401,10 +408,19 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 		}
 	}
 
+	groupsWithLinks := reg.navigationGroups(byID)
+
 	state.Navigation = make([]NavigationItem, 0, len(byID))
+	var headings []NavigationItem
 	for _, destination := range reg.navigation {
 		item, ok := byID[destination.ID]
 		if !ok {
+			continue
+		}
+		if destination.Group {
+			if groupsWithLinks[destination.ID] {
+				headings = append(headings, item)
+			}
 			continue
 		}
 		if parent, ok := byID[item.Parent]; !ok || reg.navByID[parent.ID].Hidden {
@@ -420,6 +436,9 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 		}
 	}
 
+	if len(headings) > 0 {
+		state.Props["navigationGroups"] = headings
+	}
 	name := r.Route().Name
 	if name == rootRouteName {
 		state.Destination = HomeDestination
@@ -431,6 +450,17 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	state.Breadcrumbs, state.ActiveURL = reg.ancestry(state.Destination, byID)
 }
 
+func (reg *registry) navigationGroups(byID map[string]NavigationItem) map[string]bool {
+	groupsWithLinks := make(map[string]bool)
+	for id, item := range byID {
+		destination := reg.navByID[id]
+		if !destination.Hidden && !destination.Group && reg.navByID[item.Parent].Group {
+			groupsWithLinks[item.Parent] = true
+		}
+	}
+	return groupsWithLinks
+}
+
 func destinationAllowed(destination Navigation, r *web.Request, route registeredRoute) bool {
 	return (destination.Authorize == nil || destination.Authorize(r) == nil) &&
 		routeAccess(r, route) == nil
@@ -439,7 +469,7 @@ func destinationAllowed(destination Navigation, r *web.Request, route registered
 func publicDestination(r *web.Request, destination Navigation) NavigationItem {
 	return NavigationItem{
 		ID: destination.ID, Title: destination.Title, Titles: destination.Titles,
-		URL: destinationURL(r, destination.Path), Parent: destination.Parent,
+		URL: destinationURL(r, destination.Path), Parent: destination.Parent, Group: destination.Group,
 	}
 }
 
