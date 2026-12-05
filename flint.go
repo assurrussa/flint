@@ -218,6 +218,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		}
 	}
 
+	handler.config.AdminSecurity.RegisterMailViews(registrar)
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)

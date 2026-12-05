@@ -124,7 +124,26 @@ sends for an active challenge.
 The separate [host confirmation API](otp.md) is also available without
 independent administrator accounts.
 
-The project can pass an `fs.FS` in `AdminSecurityConfig.Templates`. Put
+Flint renders security emails with Laravel Go Mail before it commits the encrypted
+outbox entry. Rendering does not send or queue a Laravel email. Choosing
+`authmail.NotifyHub`, `authmail.Laravel("resend")`, or
+`authmail.Laravel("ses")` changes delivery, not the template or auth flow.
+NotifyHub needs its own sender and project credentials, not `MAIL_FROM_ADDRESS`.
+Never use the general-purpose log mailer for real one-time codes.
+
+To use standard Laravel package views, override individual files in the
+application's registered views (normally `resources/views`), for example:
+
+- `vendor/flint-auth-mail/ru/code/subject.txt` (single-line subject)
+- `vendor/flint-auth-mail/ru/code/body.html` (escaped HTML)
+- `vendor/flint-auth-mail/ru/code/body.txt` (plain text)
+
+Use the same structure for `en` and for the message kinds below. Laravel's
+package-view override wins over the fallback files; changes apply to new
+deliveries only. Queued items and retries keep their original rendered content,
+delivery ID, expiry and gateway receipt semantics.
+
+For existing applications, the project can still pass an `fs.FS` in `AdminSecurityConfig.Templates`. Put
 overrides at paths such as `ru/code/subject.tmpl` or
 `en/password_reset/html.tmpl`. Each of `code`, `password_reset`,
 `email_change_requested` and `security_changed` has a subject, plain-text
@@ -132,8 +151,11 @@ and HTML template. The project can override individual files. Render data
 includes `.Brand`, the available display `.Name`, and fields relevant to the
 message, such as `.Code`, `.Purpose`, `.Link` or `.Change`. Reset templates
 also receive `.ManualLink` for the manual entry form and `.ValidMinutes`
-for the lifetime. Flint validates both languages during registration and
-stores the rendered content in the encrypted outbox.
+for the lifetime. Flint preflights the packaged files and `Templates` overrides in both
+languages during registration. Laravel applies its normal view validation to
+application-owned `vendor/` overrides; exercise those with a test render for
+each language when installing them. The outbox stores the final rendered
+content encrypted.
 
 AuthHub is an explicit provider set through `flint.Config.AdminSSO`.
 Apply its migrations, then call `panel.ReadyAdminSSO(app.Context(ctx))`
