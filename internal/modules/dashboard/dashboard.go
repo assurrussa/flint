@@ -15,6 +15,7 @@ func New() panelweb.Module {
 
 	return panelweb.Module{
 		ID: "flint.dashboard", RootPage: page, Pages: []string{page},
+		ShareReadOnly: true,
 		Share: func(_ *web.Request, state *panelweb.PanelState) error {
 			if state.Destination != panelweb.HomeDestination {
 				return nil

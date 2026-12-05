@@ -126,9 +126,9 @@ export function Sidebar({ navigation = [], navigationGroups, homeUrl = '/', acti
           {item.children.map(navLink)}
         </div> : navLink(item.link),
       )}
-      <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
+      {homeUrl && <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
         <Icon name="back" /><span className="flint-nav-label">{t('Back to application')}</span>
-      </a>
+      </a>}
     </nav>
   )
 }

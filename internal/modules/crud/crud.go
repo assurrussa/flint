@@ -82,12 +82,14 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 		},
 	)
 	module.Routes = append(module.Routes,
-		panelweb.Route{Method: http.MethodGet, Path: path, Page: indexPage, Destination: id, Handler: h.index},
+		panelweb.Route{Method: http.MethodGet, ReadOnlyView: true, Path: path, Page: indexPage, Destination: id, Handler: h.index},
 		panelweb.Route{
-			Method: http.MethodGet, Path: path + "/create", Page: formComponent, Destination: createID, Handler: h.createForm,
+			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/create", Page: formComponent,
+			Destination: createID, Handler: h.createForm,
 		},
 		panelweb.Route{
-			Method: http.MethodGet, Path: path + "/{id}/edit", Page: formComponent, Destination: editID, Handler: h.editForm,
+			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/edit", Page: formComponent,
+			Destination: editID, Handler: h.editForm,
 		},
 		panelweb.Route{Method: http.MethodPost, Path: path, Handler: h.create},
 		panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update},

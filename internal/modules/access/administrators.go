@@ -25,7 +25,7 @@ func WithAdministrators() panelweb.Module {
 	module := New()
 	module.Pages = append(module.Pages, AdministratorsPage)
 	module.Routes = append(module.Routes, panelweb.Route{
-		Method: http.MethodGet, Path: AdministratorsPath, Page: AdministratorsPage,
+		Method: http.MethodGet, ReadOnlyView: true, Path: AdministratorsPath, Page: AdministratorsPage,
 		Destination: AdministratorsID, Handler: readAdministrators,
 	})
 	roleDestination := &module.Navigation[0]

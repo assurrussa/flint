@@ -51,7 +51,11 @@ type Module struct {
 	Migrations []db.Migration
 	Validate   func() error
 	Share      func(*web.Request, *PanelState) error
-	resources  []Registration
+	// ShareReadOnly opts an existing Share callback into read-only role requests.
+	// It must use the bound access decision and must not expose personal actions.
+	ShareReadOnly bool
+	resources     []Registration
+	readView      *ReadView
 
 	projectAppearance *project.Service
 }
@@ -69,6 +73,9 @@ type Route struct {
 	Permission string
 	Authorize  func(*web.Request) error
 	Handler    web.Handler
+	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
+	// The handler and its callbacks must not write or redirect to a live action.
+	ReadOnlyView bool
 }
 
 // Navigation declares an authorized destination or a breadcrumb. Hidden
@@ -100,9 +107,10 @@ type NavigationItem struct {
 // Slot installs a client component in header, sidebar, breadcrumbs or footer.
 // ID is its renderer identifier. Order then ID determine position.
 type Slot struct {
-	ID       string `json:"id"`
-	Position string `json:"-"`
-	Order    int    `json:"-"`
+	ID           string `json:"id"`
+	Position     string `json:"-"`
+	Order        int    `json:"-"`
+	ShowReadOnly bool   `json:"-"`
 }
 
 // PanelState contains authorized request-local context. Share callbacks can
@@ -151,14 +159,15 @@ const (
 // URL is an absolute path on the host. Authorize limits visibility only. The
 // host is also responsible for enforcing access to its pages and mutations.
 type Setting struct {
-	ID        string
-	Group     SettingGroup
-	Title     string
-	Titles    map[string]string
-	Order     int
-	Component string
-	URL       string
-	Authorize func(*web.Request) error
+	ID           string
+	Group        SettingGroup
+	Title        string
+	Titles       map[string]string
+	Order        int
+	Component    string
+	URL          string
+	Authorize    func(*web.Request) error
+	ShowReadOnly bool
 }
 
 type SettingItem struct {

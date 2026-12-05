@@ -2,13 +2,26 @@ package flint_test
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/inertia"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
 )
 
 func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) {
@@ -22,19 +35,32 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 				subject := r.Header.Get("X-Test-Subject")
 				return who(subject), subject != "", nil
 			}
+			var denyPreview atomic.Bool
 			cfg.Access = &flint.AccessConfig{
-				Permissions: []string{"reports.view", "reports.delegated"},
+				RefreshInterval: time.Hour,
+				Permissions:     []string{"reports.view", "reports.delegated", "reports.export"},
+				Policies: &flint.AccessPolicies{
+					ByPermission: map[string]flint.BusinessAccessPolicy{
+						flint.AccessPreview: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+							if denyPreview.Load() {
+								return flint.AccessDecision{Mode: flint.AccessDeny}, nil
+							}
+							return flint.AccessDecision{Mode: flint.AccessAll}, nil
+						},
+					},
+				},
+
 				Delegated: map[string]flint.AccessPolicy{
 					"reports.delegated": func(context.Context, flint.Principal) ([]flint.ScopeRef, error) {
 						t.Error("preview must not run this host policy")
 						return nil, nil
 					},
 				},
-				Source: readOnlyAccessSource{flint.AccessSnapshot{
+				Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
 					Generation: 2, Members: []flint.Principal{owner, auditor, scoped, basic},
 					Superusers: []flint.Principal{owner},
 					Roles: []flint.AccessRole{
-						{ID: "auditor", Name: "Auditor", Permissions: []string{flint.AccessPreview}},
+						{ID: "auditor", Name: "Auditor", Permissions: []string{flint.AccessPreview, "reports.view"}},
 						{ID: "report-reader", Name: "Report reader", Permissions: []string{"reports.view", "reports.delegated", "retired.view"}},
 					},
 					Assignments: []flint.AccessAssignment{
@@ -43,25 +69,243 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 					},
 				}},
 			}
-			panel := flint.NewWithModules(cfg, flint.Access(), flint.RolePreview())
-			client := laraveltest.New(t, appearanceAppOptions(t, panel, "preview_"))
+			var diagnoses atomic.Int64
+			cfg.DiagnoseError = func(*web.Request, flint.Failure) (flint.Diagnostic, error) {
+				diagnoses.Add(1)
+				return flint.Diagnostic{Code: "host", Reason: "owner-only detail"}, nil
+			}
+			var reads, saves atomic.Int64
+			var panel *flint.Panel
+			reports := flint.Module{
+				ID: "example.reports", Pages: []string{"Flint/Dashboard"},
+				Navigation: []flint.Navigation{
+					{ID: "example.reports", Path: "/reports", Title: "Reports"},
+					{ID: "example.privileged", Path: "/live-only", Title: "Live only"},
+				},
+				Routes: []flint.Route{
+					{
+						Method: http.MethodGet, Path: "/reports", Page: "Flint/Dashboard", Destination: "example.reports",
+						ReadOnlyView: true, Permission: "reports.view", Handler: func(r *web.Request) *web.Response {
+							reads.Add(1)
+							if _, err := panel.ReadAccess(r.Context()); !errors.Is(err, resource.ErrForbidden) {
+								t.Errorf("host callback bypassed the preview catalogue restriction: %v", err)
+							}
+							who, _ := flint.PrincipalFrom(r.Context())
+							canExport := panel.CheckAccess(r.Context(), "reports.export") == nil
+							return inertia.Render("Flint/Dashboard", inertia.Props{
+								"result": "real report", "viewer": who.Subject, "canExport": canExport,
+							})
+						},
+					},
+					{
+						Method: http.MethodGet, Path: "/failing-report", ReadOnlyView: true, Permission: "reports.view",
+						Handler: func(*web.Request) *web.Response { return web.Fail(errors.New("fixture failure")) },
+					},
+					{Method: http.MethodPost, Path: "/reports", Handler: func(*web.Request) *web.Response {
+						saves.Add(1)
+						return web.NoContent()
+					}},
+					{Method: http.MethodGet, Path: "/live-only", Page: "Flint/Dashboard", Destination: "example.privileged"},
+				},
+				Share: func(_ *web.Request, state *flint.PanelState) error {
+					state.Props["privateHostFixture"] = "never in preview"
+					return nil
+				},
+			}
+			panel = flint.NewWithModules(cfg, flint.Access(), flint.RolePreview(), reports)
+			opts := appearanceAppOptions(t, panel, "preview_")
+			opts.Routes.Web = func(router *routing.Router, _ *config.Config) {
+				router.Get("/panel/{remaining...}", func(*web.Request) *web.Response { return web.Text("host catch-all") })
+			}
+			client := laraveltest.New(t, opts)
 			if err := panel.StartAccess(client.Context()); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(panel.StopAccess)
 			waitForAccess(t, panel)
+			source, ok := cfg.Access.Source.(*accessFixtureSource)
+			if !ok {
+				t.Fatal("missing counted access fixture")
+			}
+			publishedLoads := source.loads.Load()
 			const path = "/panel/access/preview"
 			client.WithHeader("X-Test-Subject", "owner").GetJSON(path).AssertOK().AssertJSONPath("roles.1.id", "report-reader")
-			client.WithHeader("X-Test-Subject", "auditor").GetJSON(path+"?role=report-reader").AssertOK().
-				AssertJSONPath("role.id", "report-reader").
-				AssertJSONPath("permissions.0.status", "allowed").
-				AssertJSONPath("permissions.1.status", "depends").
-				AssertJSONPath("permissions.2.status", "inactive")
+			as := "report-reader"
+			viewer := client.WithHeader("X-Test-Subject", "auditor")
+			encode := base64.RawURLEncoding.EncodeToString
+			root := path + "/view/" + as + "/" + encode([]byte("/panel/reports"))
+			viewer.GetJSON(path+"?role="+as).AssertOK().AssertJSONPath("role.id", as)
+			viewer.Get(path + "?role=" + as + "&return_to=%2Fpanel%2Freports").AssertRedirect(root)
+			viewer.Get(root + "/reports").AssertOK().AssertSee("real report").AssertSee(`"viewer":"auditor"`).
+				AssertSee("Preview as: Report reader").AssertSee(`"canExport":false`).AssertDontSee("never in preview")
+			client.WithHeader("X-Test-Subject", "owner").Get(root + "/reports").AssertOK()
+			viewer.Get(root + "/access").AssertStatus(http.StatusForbidden)
+			viewer.Get(root + "/live-only").AssertStatus(http.StatusNotFound).AssertDontSee("host catch-all")
+			viewer.Get(root + "/failing-report").AssertStatus(http.StatusInternalServerError).
+				AssertSee("Exit preview").AssertDontSee("owner-only detail")
+			if diagnoses.Load() != 0 {
+				t.Fatal("preview called the live diagnostic policy")
+			}
+			viewer.PostJSON(root+"/reports", nil).AssertStatus(http.StatusForbidden)
+			viewer.PostJSON(root, nil).AssertStatus(http.StatusForbidden)
+			client.WithHeader("X-Test-Subject", "basic").Get(root + "/reports").AssertStatus(http.StatusForbidden)
+			forbiddenTarget := path + "/view/" + as + "/" + encode([]byte("https://outside.invalid"))
+			viewer.Get(forbiddenTarget + "/reports").AssertOK().AssertSee(`"linkUrl":"/panel"`)
+			if reads.Load() != 3 || saves.Load() != 0 {
+				t.Fatalf("real handler calls: reads=%d, writes=%d", reads.Load(), saves.Load())
+			}
+
+			denyPreview.Store(true)
+			client.WithHeader("X-Test-Subject", "owner").Get(root + "/reports").AssertStatus(http.StatusForbidden)
+			client.WithHeader("X-Test-Subject", "owner").GetJSON(path).AssertStatus(http.StatusForbidden)
+			denyPreview.Store(false)
+
+			if got := source.loads.Load(); got != publishedLoads {
+				t.Fatalf("preview touched the access source: before=%d after=%d", publishedLoads, got)
+			}
 			client.WithHeader("X-Test-Subject", "auditor").GetJSON("/panel/access").AssertStatus(http.StatusForbidden)
 			client.WithHeader("X-Test-Subject", "auditor").GetJSON(path + "?role=unknown").AssertStatus(http.StatusNotFound)
 			client.WithHeader("X-Test-Subject", "scoped").GetJSON(path).AssertStatus(http.StatusForbidden)
 			client.WithHeader("X-Test-Subject", "basic").GetJSON(path).AssertStatus(http.StatusForbidden)
 			client.WithHeader("X-Test-Subject", "owner").GetJSON("/admin/access/preview").AssertStatus(http.StatusNotFound)
+		})
+	}
+}
+
+func TestRolePreviewRetainsViewerRecordScopeAndBlocksCRUDWrites(t *testing.T) {
+	t.Run("sqlite", func(t *testing.T) { runPreviewScopedCRUD(t, "", nil) })
+	for _, engine := range []struct {
+		name   string
+		env    string
+		driver db.Driver
+	}{
+		{"postgres", "FLINT_TEST_PREVIEW_POSTGRES_URL", postgres.Driver},
+		{"mysql", "FLINT_TEST_PREVIEW_MYSQL_URL", mysql.Driver},
+	} {
+		t.Run(engine.name, func(t *testing.T) {
+			dsn := os.Getenv(engine.env)
+			if dsn == "" {
+				t.Skip("Set " + engine.env + " to an empty disposable database.")
+			}
+			runPreviewScopedCRUD(t, dsn, engine.driver)
+		})
+	}
+}
+
+func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
+	t.Helper()
+	actor := flint.Principal{Namespace: "staff", Subject: "anna"}
+	snapshot := reviewScopedSnapshot(actor)
+	snapshot.Roles = append(snapshot.Roles,
+		flint.AccessRole{ID: "preview", Name: "Previewer", Permissions: []string{flint.AccessPreview}},
+		flint.AccessRole{ID: "catalog-editor", Name: "Catalog editor", Permissions: []string{
+			flint.ResourcePermission("scoped", resource.List), flint.ResourcePermission("scoped", resource.Update),
+		}},
+	)
+	snapshot.Assignments = append(snapshot.Assignments, flint.AccessAssignment{Principal: actor, RoleID: "preview"})
+	writes := 0
+	panel := flint.NewWithModules(flint.Config{
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
+		Access:           &flint.AccessConfig{Source: &accessFixtureSource{snapshot: snapshot}},
+	}, flint.RolePreview(), flint.CRUD(flint.Model(reviewResourceDefinition("scoped"), reviewScopedOptions(t, &writes))))
+	options := appearanceAppOptions(t, panel, "preview_")
+	if dsn != "" {
+		options.Env = options.Env.With(map[string]string{"DATABASE_URL": dsn})
+		options.Drivers = []db.Driver{driver}
+	}
+	client := laraveltest.New(t, options)
+	ctx := client.Context()
+	for _, query := range []string{
+		"CREATE TABLE scope_review_records (id INTEGER PRIMARY KEY, target_team TEXT, name TEXT)",
+		"INSERT INTO scope_review_records (id, target_team, name) VALUES (1, 'A', 'visible row'), (2, 'B', 'excluded row')",
+	} {
+		if _, err := db.From(ctx).Pool().ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := panel.StartAccess(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
+
+	base := "/admin/access/preview/view/catalog-editor/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
+	client.Get(base + "/scoped").AssertOK().AssertSee("Flint/Resources/Index").AssertSee("visible row").AssertDontSee("excluded row")
+	client.Get(base + "/scoped/1/edit").AssertOK().AssertSee("Flint/Resources/Form").AssertSee(`"readOnly":true`)
+	client.Get(base + "/scoped/2/edit").AssertStatus(http.StatusNotFound)
+	client.Get(base + "/scoped/create").AssertStatus(http.StatusForbidden)
+	client.PatchJSON(base+"/scoped/1", map[string]any{"values": map[string]string{"name": "unexpected write"}}).
+		AssertStatus(http.StatusForbidden)
+	if writes != 0 {
+		t.Fatalf("preview reached the resource writer %d times", writes)
+	}
+}
+
+type previewSwitchingSource struct {
+	current atomic.Pointer[flint.AccessSnapshot]
+	loads   atomic.Int64
+}
+
+func (s *previewSwitchingSource) Load(context.Context) (flint.AccessSnapshot, error) {
+	s.loads.Add(1)
+	return *s.current.Load(), nil
+}
+
+func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
+	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
+	original := flint.AccessSnapshot{
+		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
+		Roles: []flint.AccessRole{{ID: "reader", Name: "Reader"}},
+	}
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("enabled=%v", enabled), func(t *testing.T) {
+			source := &previewSwitchingSource{}
+			source.current.Store(&original)
+			cfg := panelConfig()
+			cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil }
+			cfg.Access = &flint.AccessConfig{Source: source, RefreshInterval: time.Hour}
+			modules := []flint.Module{flint.Dashboard()}
+			if enabled {
+				modules = append(modules, flint.RolePreview())
+			}
+			panel := flint.NewWithModules(cfg, modules...)
+			client := laraveltest.New(t, appearanceAppOptions(t, panel, "preview_"))
+			ctx := client.Context()
+			if err := panel.StartAccess(ctx); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(panel.StopAccess)
+			waitForAccess(t, panel)
+			client.Get("/admin").AssertOK().AssertDontSee("layoutNotice")
+			root := "/admin/access/preview/view/reader/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
+			if !enabled {
+				client.GetJSON("/admin/access/preview").AssertStatus(http.StatusNotFound)
+				client.Get(root).AssertStatus(http.StatusNotFound)
+				return
+			}
+			loads := source.loads.Load()
+			client.Get(root).AssertOK().AssertSee("Preview as: Reader")
+			next := original
+			next.Generation, next.Roles = 2, nil
+			source.current.Store(&next)
+			// Replacing the source alone is not a publication and does not
+			// change the generation pinned by the next request.
+			client.Get(root).AssertOK()
+			if source.loads.Load() != loads {
+				t.Fatal("preview bypassed the published index")
+			}
+			if err := panel.NotifyAccessChange(ctx, next.Generation); err != nil {
+				t.Fatal(err)
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for panel.AccessStatus().Generation != next.Generation {
+				if time.Now().After(deadline) {
+					t.Fatal("new access generation was not published")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			client.Get(root).AssertStatus(http.StatusNotFound)
+			client.GetJSON("/admin/access/preview").AssertOK().AssertDontSee("Reader")
 		})
 	}
 }

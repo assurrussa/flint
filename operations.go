@@ -13,6 +13,7 @@ import (
 	"github.com/assurrussa/flint/internal/appearance/project"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -53,6 +54,9 @@ func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOp
 func (p *Panel) operationContextFor(
 	ctx context.Context, socket *SocketAccess,
 ) (context.Context, *panelOperations, AccessObservation, error) {
+	if panelweb.ReadOnly(ctx) {
+		return nil, nil, AccessObservation{}, resource.ErrForbidden
+	}
 	operations := p.operations.Load()
 	if operations == nil {
 		return nil, nil, AccessObservation{}, ErrPanelNotRegistered
@@ -82,6 +86,18 @@ func (p *Panel) operationContextFor(
 	return accesscheck.Bind(ctx, decision), operations, decision.admission, nil
 }
 
+// readOperationContext keeps the request's restricted role decision. It must
+// only be used by read operations, never by mutation APIs.
+func (p *Panel) readOperationContext(ctx context.Context) (context.Context, *panelOperations, error) {
+	if !panelweb.ReadOnly(ctx) {
+		return p.operationContext(ctx)
+	}
+	if _, err := p.boundAccess(ctx); err != nil {
+		return nil, nil, err
+	}
+	return ctx, p.operations.Load(), nil
+}
+
 func (p *Panel) directHostPolicy(ctx context.Context, principal Principal) error {
 	if p.config.AuthorizePrincipal != nil {
 		return p.config.AuthorizePrincipal(ctx, principal)
@@ -95,7 +111,7 @@ func (p *Panel) directHostPolicy(ctx context.Context, principal Principal) error
 // ReadProjectAppearance returns the installed panel's shared appearance and
 // revision. Bind a verified Principal and the Laravel application to ctx.
 func (p *Panel) ReadProjectAppearance(ctx context.Context) (appearance.Project, error) {
-	ctx, operations, err := p.operationContext(ctx)
+	ctx, operations, err := p.readOperationContext(ctx)
 	if err != nil {
 		return appearance.Project{}, err
 	}
@@ -121,7 +137,7 @@ func (p *Panel) SaveProjectAppearance(ctx context.Context, input appearance.Proj
 // ReadRecordForUpdate returns the fields and revision that the verified caller
 // can see when editing the identified record in a registered model.
 func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resource.Record, error) {
-	ctx, model, err := p.resourceOperation(ctx, key)
+	ctx, model, err := p.resourceOperation(ctx, key, p.readOperationContext)
 	if err != nil {
 		return resource.Record{}, err
 	}
@@ -134,15 +150,17 @@ func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resour
 func (p *Panel) UpdateRecord(
 	ctx context.Context, key, id string, command resource.UpdateCommand,
 ) (resource.UpdateOutcome, error) {
-	ctx, model, err := p.resourceOperation(ctx, key)
+	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
 	if err != nil {
 		return resource.UpdateOutcome{}, err
 	}
 	return model.UpdateRecord(ctx, id, command)
 }
 
-func (p *Panel) resourceOperation(ctx context.Context, key string) (context.Context, laravelmodel.Compiled, error) {
-	ctx, operations, err := p.operationContext(ctx)
+func (p *Panel) resourceOperation(
+	ctx context.Context, key string, bind func(context.Context) (context.Context, *panelOperations, error),
+) (context.Context, laravelmodel.Compiled, error) {
+	ctx, operations, err := bind(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -155,7 +173,7 @@ func (p *Panel) resourceOperation(ctx context.Context, key string) (context.Cont
 
 // ListRecords returns one page under the resource's read policy and scope.
 func (p *Panel) ListRecords(ctx context.Context, key string, query resource.Query) (resource.Page, error) {
-	ctx, model, err := p.resourceOperation(ctx, key)
+	ctx, model, err := p.resourceOperation(ctx, key, p.readOperationContext)
 	if err != nil {
 		return resource.Page{}, err
 	}
@@ -165,7 +183,7 @@ func (p *Panel) ListRecords(ctx context.Context, key string, query resource.Quer
 // CreateRecord validates and creates a record using the registered model operation.
 // It returns an ID without values if the caller cannot read the result.
 func (p *Panel) CreateRecord(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error) {
-	ctx, model, err := p.resourceOperation(ctx, key)
+	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
 	if err != nil {
 		return resource.Record{}, err
 	}
@@ -174,7 +192,7 @@ func (p *Panel) CreateRecord(ctx context.Context, key string, mutation resource.
 
 // DeleteRecord removes an authorized record at the expected revision.
 func (p *Panel) DeleteRecord(ctx context.Context, key, id, revision string) error {
-	ctx, model, err := p.resourceOperation(ctx, key)
+	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
 	if err != nil {
 		return err
 	}

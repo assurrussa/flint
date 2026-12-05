@@ -48,7 +48,7 @@ func New() panelweb.Module {
 		ID:    ID,
 		Pages: []string{Page},
 		Routes: []panelweb.Route{
-			{Method: http.MethodGet, Path: Path, Page: Page, Destination: ID, Handler: readAccess},
+			{Method: http.MethodGet, ReadOnlyView: true, Path: Path, Page: Page, Destination: ID, Handler: readAccess},
 			{Method: http.MethodPost, Path: Path, Destination: ID, Handler: changeAccess},
 		},
 		Navigation: []panelweb.Navigation{{
@@ -67,6 +67,7 @@ func New() panelweb.Module {
 }
 
 type accessPageData struct {
+	URL                   string        `json:"url"`
 	Snapshot              rbac.Snapshot `json:"snapshot"`
 	Permissions           []string      `json:"permissions"`
 	RegisteredPermissions []string      `json:"registeredPermissions"`
@@ -85,8 +86,8 @@ func readAccess(r *web.Request) *web.Response {
 	}
 
 	data := accessPageData{
-		Snapshot: snapshot, Permissions: ops.AssignablePermissions(),
-		RegisteredPermissions: ops.AccessPermissions(), Writable: ops.AccessWritable(),
+		URL: panelweb.URL(panelweb.BasePath(r.Context()), Path), Snapshot: snapshot, Permissions: ops.AssignablePermissions(),
+		RegisteredPermissions: ops.AccessPermissions(), Writable: !panelweb.ReadOnly(r.Context()) && ops.AccessWritable(),
 	}
 	if r.ExpectsJSON() {
 		return web.JSON(data)

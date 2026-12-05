@@ -55,6 +55,7 @@ type registeredRoute struct {
 }
 
 type registry struct {
+	readView     *panelweb.ReadView
 	basePath     string
 	root         string
 	modules      map[string]bool
@@ -96,6 +97,13 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 	for _, module := range ordered {
 		if err := reg.add(module); err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
+		}
+	}
+	if view := reg.readView; view != nil {
+		for _, route := range reg.routes {
+			if route.Path == view.Namespace || strings.HasPrefix(route.Path, view.Namespace+"/") {
+				return nil, fmt.Errorf("flint: route %q overlaps the read-only view namespace", route.Path)
+			}
 		}
 	}
 	if err := reg.compileSettings(ordered); err != nil {
@@ -155,6 +163,12 @@ func orderModules(modules []Module) ([]Module, error) {
 }
 
 func (reg *registry) add(module Module) error {
+	if view := panelweb.ModuleReadView(module); view != nil {
+		if reg.readView != nil {
+			return errors.New("only one read-only view module can be installed")
+		}
+		reg.readView = view
+	}
 	reg.modules[module.ID] = true
 	if module.Validate != nil {
 		if err := module.Validate(); err != nil {
@@ -209,6 +223,11 @@ func (reg *registry) addRoutes(module Module) error {
 	for i, route := range module.Routes {
 		if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
 			return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
+		}
+		if route.ReadOnlyView {
+			if route.Method != http.MethodGet {
+				return fmt.Errorf("only GET routes may opt into role preview: %q", route.Path)
+			}
 		}
 		if route.Page != "" && reg.pages[route.Page] != module.ID {
 			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)
