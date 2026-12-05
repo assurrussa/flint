@@ -38,7 +38,15 @@ Keep the generated `.env` private. For an existing installation, reuse it and sk
 
 Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. The local seed also adds `editor@example.test` with the same password. Both accounts can edit categories and set their own color mode. The administrator can change the shared palette and button fill at `/admin/settings/appearance`. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
 
-The local template uses database sessions, an in-memory cache and synchronous queues. Set a different port with `SERVER_PORT` and adjust `APP_URL` for the URL you open in the browser. Process environment variables take precedence over `.env`. The template also lists Laravel's common settings for read replicas, Redis and other services. `INERTIA_SSR` applies to host pages. Flint renders its panel client in the browser.
+The local template uses database sessions, an in-memory cache and synchronous queues. Set a different port with `SERVER_PORT` and adjust `APP_URL` for the URL you open in the browser. Process environment variables take precedence over `.env`. The template also lists Laravel's common settings for read replicas, Redis and other services. The starter's home and sign-in are separate from Flint. The sign-in form
+already returns HTML; the Inertia homepage uses client rendering by default.
+`INERTIA_SSR=true` enables Laravel's **host** renderer integration.
+Set `INERTIA_SSR_URL` if your renderer is not at `http://127.0.0.1:13714`.
+Laravel sends the host's Inertia page to `POST /render` and falls back to
+client rendering when the renderer is unavailable. The starter does not
+ship a renderer process or a React hydration entry point, so the flag
+alone does not enable server rendering out of the box. Flint deliberately
+renders its own panel in the browser, for both React and Vue.
 
 The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first migration to use a different prefix. Include any trailing underscore in the value. Keep this setting stable for an existing database. Set `FLINT_CLIENT_DIR` to the built client directory when using a custom bundle.
 
