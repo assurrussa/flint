@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Brand } from '../shared/contracts.ts'
 import { csrfToken } from '../shared/request.ts'
+import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
 defineProps<{ brand?: Brand }>()
@@ -15,16 +16,18 @@ const modes = ['light', 'dark'] as const
       <input type="hidden" name="_token" :value="csrfToken()">
       <input type="hidden" name="revision" :value="brand.revision">
       <label>{{ t('Brand name') }}<input name="name" :value="brand.name" required></label>
-      <p>{{ t('PNG or WebP, up to 1 MiB and 1024 × 1024 pixels.') }}</p>
-      <div v-for="mode in modes" :key="mode">
-        <label>{{ t(mode === 'light' ? 'Light theme logo' : 'Dark theme logo') }}
-          <input type="file" :name="mode" accept="image/png,image/webp">
-        </label>
-        <label v-if="mode === 'light' ? brand.logoLightUrl : brand.logoDarkUrl" class="flint-account-check">
-          <input type="checkbox" :name="'remove_' + mode" value="1">{{ t('Remove logo') }}
-        </label>
+      <div class="flint-brand-files">
+        <div v-for="mode in modes" :key="mode">
+          <label>{{ t(mode === 'light' ? 'Light theme logo' : 'Dark theme logo') }}
+            <input type="file" :name="mode" accept="image/png,image/webp" aria-describedby="flint-brand-file-help">
+          </label>
+          <label v-if="mode === 'light' ? brand.logoLightUrl : brand.logoDarkUrl" class="flint-account-check">
+            <input type="checkbox" :name="'remove_' + mode" value="1">{{ t('Remove logo') }}
+          </label>
+        </div>
       </div>
-      <button class="flint-button" type="submit">{{ t('Save brand') }}</button>
+      <p class="flint-field-hint" id="flint-brand-file-help">{{ t('PNG or WebP, up to 1 MiB and 1024 × 1024 pixels.') }}</p>
+      <button class="flint-button" type="submit"><Icon name="check" />{{ t('Save brand') }}</button>
     </form>
   </section>
 </template>
