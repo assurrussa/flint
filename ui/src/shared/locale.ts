@@ -48,6 +48,8 @@ const russian: Record<string, string> = {
   'Actions': 'Действия',
   'Active filters: {count}': 'Применено фильтров: {count}',
   'Accent color': 'Цвет акцента',
+  'The accent sets the base colors for this mode. Custom links, background and button fill take precedence.':
+    'Акцент задаёт основные цвета режима. Цвета ссылок, фона и заливки кнопок можно задать отдельно.',
   'Administration': 'Администрирование',
   'Any': 'Любое',
   'Appearance': 'Оформление',

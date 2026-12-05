@@ -120,11 +120,20 @@ test('advanced preview colors are independent and invalid values never reach CSS
   assert.equal(style['--flint-custom-accent-light'], '#154DAA')
   assert.equal(style['--flint-custom-link-light'], '#0000FF')
   assert.equal(style['--flint-custom-accent-dark'], undefined)
+  assert.equal(style['--flint-custom-hue-dark'], undefined)
   assert.equal(style['--flint-custom-image-light'], undefined)
   assert.equal(style['--flint-custom-page-ink-light'], '#fff')
   assert.match(style['--flint-custom-image-dark'], /0 0 0 \/ 54%/)
   assert.equal(style['--flint-custom-page-ink-dark'], '#fff')
   assert.deepEqual(appearanceStyle(ocean), {})
+})
+
+test('custom accent produces independent theme tones for light and dark', () => {
+  const style = appearanceStyle({ ...ocean, light: { accent: '#888888' }, dark: { accent: '#FFFF00' } })
+  assert.equal(style['--flint-custom-hue-light'], '0.00000')
+  assert.equal(style['--flint-custom-chroma-light'], '0.00000')
+  assert.equal(style['--flint-custom-hue-dark'], '60.00000')
+  assert.equal(style['--flint-custom-chroma-dark'], '1.00000')
 })
 
 test('overrides reject incomplete HEX and resetting a mode yields a clean draft', async t => {
