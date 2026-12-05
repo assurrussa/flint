@@ -88,7 +88,7 @@ func legacyUnit(base *texttemplate.Template, source, prefix string) (string, err
 		if err := qualifyMailReferences(root, unit, prefix); err != nil {
 			return "", err
 		}
-		out.WriteString("{{define " + strconv.Quote(prefix+def.Name()) + "}}" + root.String() + "{{end}}")
+		_, _ = out.WriteString("{{define " + strconv.Quote(prefix+def.Name()) + "}}" + root.String() + "{{end}}")
 	}
 	return out.String(), nil
 }

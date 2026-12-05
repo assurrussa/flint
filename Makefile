@@ -1,0 +1,132 @@
+.DEFAULT_GOAL := help
+
+GO ?= go
+NPM ?= npm
+GOLANGCI_LINT ?= golangci-lint
+PORT ?=
+EXTRA ?= 0
+GOWEBSOCKET ?= v0.4.0
+
+# Keep browser fixtures local even when the checkout has a configured starter.
+BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_AUTH_MAILER= \
+	FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync
+
+.PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
+	deps browser-install ui-build test test-ui fmt-check lint test-browser test-browser-accounts \
+	test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
+
+help:
+	@printf '%s\n' \
+	  'Local: minimal-react, minimal-vue [EXTRA=1] [PORT=8001]' \
+	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
+	  'Set up checks: deps, browser-install (also install golangci-lint v2 for the project Go version)' \
+	  'Checks: test, test-ui, fmt-check, lint, test-browser, test-browser-accounts' \
+	  'Optional: test-integration-db, test-realtime, test-echo, test-notifications, test-consumer' \
+	  'check: Go (including SQLite), format, lint, UI and browser; check-all: also require external SQL fixtures' \
+	  'Rebuild embedded assets after UI changes: ui-build'
+
+minimal-react minimal-vue:
+	@set -eu; \
+	  if [ -z "$${FLINT_MINIMAL_PASSWORD:-}" ]; then \
+	    FLINT_MINIMAL_PASSWORD=$$(openssl rand -hex 16); \
+	    printf 'Local preview password: %s\n' "$$FLINT_MINIMAL_PASSWORD"; \
+	  fi; \
+	  export FLINT_MINIMAL_PASSWORD; \
+	  port="$(PORT)"; port=$${port:-$${FLINT_MINIMAL_PORT:-8000}}; \
+	  printf 'Open http://127.0.0.1:%s\n' "$$port"; \
+	  FLINT_MINIMAL_PORT="$$port" FLINT_MINIMAL_CLIENT=$(@:minimal-%=%) FLINT_MINIMAL_EXTRA=$(EXTRA) \
+	    exec $(GO) run ./examples/minimal
+
+starter-init:
+	@cd examples/starter && set -eu; \
+	  if [ -e .env ] || [ -L .env ] || [ -e starter.sqlite ] || [ -L starter.sqlite ]; then \
+	    printf '%s\n' 'Existing starter .env or SQLite database; not overwriting or seeding it.' >&2; exit 1; \
+	  fi; \
+	  export APP_BASE_PATH="$$PWD" APP_ENV=local DATABASE_URL=sqlite:./starter.sqlite DB_WRITE_URL= DB_READ_HOSTS=; \
+	  export FLINT_INDEPENDENT_AUTH=false FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync; \
+	  key=$$($(GO) run . key:generate --show); \
+	  (umask 077; set -C; { sed '/^APP_KEY=/d' .env.example && printf 'APP_KEY=%s\n' "$$key"; } > .env); \
+	  export APP_KEY="$$key"; \
+	  $(GO) run . migrate; \
+	  $(GO) run . db:seed
+
+starter-assets:
+	$(NPM) --prefix examples/starter/web ci
+	$(NPM) --prefix examples/starter/web run build
+
+starter-react starter-vue:
+	@cd examples/starter && set -eu; \
+	  if [ ! -f .env ] || [ ! -s web/dist/host.js ]; then \
+	    printf '%s\n' 'Run make starter-assets and, for a fresh checkout, make starter-init.' >&2; exit 1; \
+	  fi; \
+	  if [ -n "$(PORT)" ]; then export SERVER_PORT="$(PORT)" APP_URL="http://127.0.0.1:$(PORT)"; fi; \
+	  FLINT_CLIENT=$(@:starter-%=%) SERVER_HOST=127.0.0.1 exec $(GO) run . serve
+
+deps:
+	$(NPM) --prefix ui ci
+	$(NPM) --prefix examples/starter/web ci
+
+browser-install:
+	cd examples/starter/web && $(NPM) exec -- playwright install chromium
+
+ui-build:
+	$(NPM) --prefix ui run build
+	$(NPM) --prefix ui run pack-sdk
+
+test:
+	$(GO) test ./...
+
+test-ui:
+	$(NPM) --prefix ui run check
+
+fmt-check:
+	$(GOLANGCI_LINT) fmt --diff
+
+lint:
+	$(GOLANGCI_LINT) run ./...
+
+# The test servers use their own temporary SQLite databases, not the demo .env writer.
+test-browser:
+	$(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDENT_AUTH=false $(NPM) --prefix examples/starter/web test
+
+test-browser-accounts:
+	$(NPM) --prefix examples/starter/web run build
+	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
+
+# Require separate disposable SQL fixtures; the ordinary Go suite skips these when unset.
+test-integration-db:
+	@missing=0; \
+	  for engine in POSTGRES MYSQL; do \
+	    for prefix in FLINT_TEST FLINT_TEST_STARTER_ACCESS FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
+	      FLINT_TEST_PREFS FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB; do \
+	      var="$${prefix}_$${engine}_URL"; \
+	      if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; missing=1; fi; \
+	    done; \
+	  done; \
+	  test "$$missing" -eq 0
+	$(GO) test -count=1 -p=1 ./...
+
+test-realtime:
+	cd examples/starter && sh web/test-realtime-pilot.sh
+
+test-echo:
+	cd examples/starter && sh web/test-echo-integration.sh "$(GOWEBSOCKET)"
+
+test-notifications:
+	cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh
+
+test-consumer:
+	cd examples/starter && sh web/test-clean-consumer.sh
+
+# Keep the browser modes sequential: they use the same local ports.
+check: test
+	$(MAKE) check-common
+
+check-all: test-integration-db
+	$(MAKE) check-common
+
+check-common:
+	$(MAKE) fmt-check lint test-ui
+	$(MAKE) test-browser
+	$(MAKE) test-browser-accounts
+	$(MAKE) test-notifications

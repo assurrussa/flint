@@ -19,7 +19,7 @@ import (
 func main() {
 	password := os.Getenv("FLINT_MINIMAL_PASSWORD")
 	if len(password) < 24 || len(os.Args) != 1 {
-		fmt.Fprintln(os.Stderr, "Run this loopback-only example without CLI arguments and "+
+		_, _ = fmt.Fprintln(os.Stderr, "Run this loopback-only example without CLI arguments and "+
 			"set FLINT_MINIMAL_PASSWORD to a fresh random value (24+ characters).")
 		os.Exit(1)
 	}
