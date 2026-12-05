@@ -21,7 +21,8 @@ export interface AccessData {
 
 type AccessChange =
   | { operation: 'add_member' | 'remove_member'; principal: AccessPrincipal }
-  | { operation: 'create_role' | 'put_role' | 'delete_role'; role: AccessRole }
+  | { operation: 'create_role' | 'delete_role'; role: AccessRole }
+  | { operation: 'put_role'; role: AccessRole; removeDormantPermissions?: string[] }
   | { operation: 'assign_role' | 'revoke_role'; assignment: AccessAssignment }
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? '')
@@ -46,21 +47,27 @@ export function rolePermissionState(saved: AccessRole | undefined, data: AccessD
   const assignable = data.permissions ?? []
   const registered = data.registeredPermissions ?? []
   const preserved: string[] = []
-  const retired: string[] = []
+  const dormant: string[] = []
   for (const permission of saved?.permissions ?? []) {
     if (assignable.includes(permission)) continue
     if (registered.includes(permission)) preserved.push(permission)
-    else retired.push(permission)
+    else dormant.push(permission)
   }
-  return { preserved, retired }
+  return { preserved, dormant }
 }
 
 export function roleChange(form: FormData, editing?: AccessRole): AccessChange {
-  return { operation: editing ? 'put_role' : 'create_role', role: {
+  const role = {
     id: editing?.id ?? field(form, 'roleId'),
     name: field(form, 'roleName'),
     permissions: form.getAll('permission').map(String),
-  } }
+  }
+  if (!editing) return { operation: 'create_role', role }
+  const removeDormantPermissions = form.getAll('removeDormantPermission').map(String)
+  return {
+    operation: 'put_role', role,
+    ...(removeDormantPermissions.length ? { removeDormantPermissions } : {}),
+  }
 }
 
 export function assignmentChange(form: FormData, members: AccessPrincipal[]): AccessChange | undefined {

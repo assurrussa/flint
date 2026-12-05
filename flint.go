@@ -55,7 +55,8 @@ const (
 // Config describes the panel installed by the host application.
 type Config struct {
 	// Notifications opts into personal delivery preferences for host-defined events.
-	// Install Settings alongside it with NewWithModules. No delivery provider is installed.
+	// For the built-in screen install Settings alongside it with NewWithModules.
+	// Set Headless to keep only resolution and storage. No delivery provider is installed.
 	Notifications *NotificationPreferencesConfig
 	// Access enables role-based authorization and the local permission snapshot.
 	Access    *AccessConfig

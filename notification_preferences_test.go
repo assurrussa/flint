@@ -65,7 +65,7 @@ func newPrefFixture(t *testing.T, dsn string, probe bool) *prefFixture {
 	return newPrefFixtureCache(t, dsn, probe, "memory")
 }
 
-func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string) *prefFixture {
+func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string, headless ...bool) *prefFixture {
 	t.Helper()
 	f := &prefFixture{chats: map[string]string{"one": "verified-private-chat-one", "two": "verified-private-chat-two"}}
 	cfg := flint.Config{ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
@@ -95,7 +95,12 @@ func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string) *pr
 	if probe {
 		cfg.Notifications.TelegramTest = notifyhub.TelegramProbe{}
 	}
-	f.panel = flint.NewWithModules(cfg, flint.Settings())
+	if len(headless) == 1 && headless[0] {
+		cfg.Notifications.Headless = true
+		f.panel = flint.NewWithModules(cfg)
+	} else {
+		f.panel = flint.NewWithModules(cfg, flint.Settings())
+	}
 	prefix := "np_" + strings.ToLower(rand.Text()[:8]) + "_"
 	f.table = prefix + "notify_prefs"
 	opts := appearanceAppOptions(t, f.panel, prefix)
@@ -272,5 +277,43 @@ func TestNotificationProbeFailsClosedOnDiscardedLimit(t *testing.T) {
 		Post(prefsURL+"/test", url.Values{}).AssertStatus(http.StatusServiceUnavailable)
 	if len(f.probes) != 0 {
 		t.Fatal("provider called while rate limit could not be retained")
+	}
+}
+
+func TestHeadlessNotificationPreferences(t *testing.T) {
+	f := newPrefFixtureCache(t, "sqlite:"+filepath.Join(t.TempDir(), "headless.sqlite"), false, "memory", true)
+	f.client.WithHeader("X-Fixture-Account", "one").Get(prefsURL).AssertStatus(http.StatusNotFound)
+	f.post("one", "report", "telegram", http.StatusNotFound)
+	f.client.WithHeader("X-Fixture-Account", "one").Post(prefsURL+"/test", url.Values{}).AssertStatus(http.StatusNotFound)
+	for _, scenario := range []struct {
+		principal, id, choice string
+		want                  error
+	}{
+		{"two", "receipt", flint.NotificationOff, flint.ErrNotificationChoice},
+		{"one", "missing", flint.NotificationDefault, flint.ErrNotificationKind},
+		{"one", "report", "unknown", flint.ErrNotificationChoice},
+		{"unknown", "report", "telegram", resource.ErrForbidden},
+		{"one", "report", "telegram", nil},
+	} {
+		err := f.panel.SetNotificationPreference(f.ctx(scenario.principal), scenario.id, scenario.choice)
+		if !errors.Is(err, scenario.want) {
+			t.Fatalf("setting %s/%s/%s: %v, want %v", scenario.principal, scenario.id, scenario.choice, err, scenario.want)
+		}
+	}
+	for subject, want := range map[string]string{"one": "telegram", "two": "mail"} {
+		got, err := f.panel.ResolveNotification(f.ctx(subject), "report")
+		if err != nil || got.Channel != want {
+			t.Fatalf("%s resolved %+v, %v, wanted %s", subject, got, err, want)
+		}
+	}
+	if err := f.panel.SetNotificationPreference(f.ctx("one"), "report", flint.NotificationDefault); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.panel.ResolveNotification(f.ctx("one"), "report")
+	if err != nil || got.Channel != "mail" {
+		t.Fatalf("restoring project default: %+v, %v", got, err)
+	}
+	if len(f.probes) > 0 {
+		t.Fatal("editing preferences sent a notification")
 	}
 }

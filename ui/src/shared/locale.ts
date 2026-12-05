@@ -32,7 +32,10 @@ const russian: Record<string, string> = {
   'No roles.': 'Ролей нет.',
   'Permissions': 'Разрешения',
   'Preserved permissions': 'Сохраняемые разрешения',
-  'Saving removes these retired permissions': 'При сохранении эти устаревшие разрешения будут удалены',
+  'Inactive permissions': 'Неактивные разрешения',
+  'These permissions do not grant access while their features are disabled. Select only those you want to remove.':
+    'Пока функции отключены, эти разрешения не дают доступа. Отметьте только те, которые хотите удалить из роли.',
+  'Remove from role': 'Удалить из роли',
   'Remove membership': 'Отозвать членство',
   'Remove membership for {name}?': 'Отозвать членство «{name}»?',
   'Revoke role': 'Отозвать роль',

@@ -17,9 +17,13 @@ const (
 	// NotificationMail and NotificationTelegram are logical preferences, not delivery drivers.
 	NotificationMail     = "mail"
 	NotificationTelegram = "telegram"
+	// NotificationDefault restores the event's project default; NotificationOff
+	// disables an optional event for this principal.
+	NotificationDefault = "default"
+	NotificationOff     = "off"
 
-	preferenceDefault = "default"
-	preferenceOff     = "off"
+	preferenceDefault = NotificationDefault
+	preferenceOff     = NotificationOff
 	maxNotificationID = 64
 )
 
@@ -29,6 +33,8 @@ var (
 	// ErrNotificationNoRoute means the selected channel is disallowed or no longer verified.
 	// No alternate delivery is implied, including for a required notification.
 	ErrNotificationNoRoute = errors.New("flint: no verified route for the selected notification channel")
+	// ErrNotificationChoice means this event does not allow the requested choice.
+	ErrNotificationChoice = errors.New("flint: invalid notification preference")
 )
 
 // NotificationKind defines the host's policy for one ordinary business event.
@@ -52,7 +58,11 @@ type NotificationContact struct {
 // NotificationPreferencesConfig enables preferences without installing a mailer,
 // Telegram bot, NotifyHub adapter, queue or authentication flow.
 type NotificationPreferencesConfig struct {
-	Kinds []NotificationKind
+	// Headless installs preference resolution and storage without routes, a
+	// Settings section, or a Telegram test. Use SetNotificationPreference
+	// from trusted host code if the host supplies its own settings page.
+	Headless bool
+	Kinds    []NotificationKind
 	// VerifiedContacts maps logical channels to the verified principal's own
 	// destinations. Omit an unconfigured channel or an unverified destination.
 	VerifiedContacts func(context.Context, Principal) (map[string]NotificationContact, error)
@@ -89,6 +99,9 @@ func (c *NotificationPreferencesConfig) clone() *NotificationPreferencesConfig {
 }
 
 func (c *NotificationPreferencesConfig) validate() error {
+	if c.Headless && c.TelegramTest != nil {
+		return errors.New("flint: notification preferences with Headless cannot install the Telegram test")
+	}
 	if c.VerifiedContacts == nil || len(c.Kinds) == 0 {
 		return errors.New("notification preferences require at least one kind and a verified contact resolver")
 	}
@@ -188,4 +201,47 @@ func (p *Panel) ResolveNotification(ctx context.Context, id string) (Notificatio
 		return NotificationDelivery{}, ErrNotificationNoRoute
 	}
 	return NotificationDelivery{Channel: channel, Routes: notification.Routes{contact.Name: contact.Value}}, nil
+}
+
+// SetNotificationPreference changes an event choice for the verified principal
+// on the panel application's context. The host must authenticate the acting
+// account before binding the principal and enforce CSRF on its own HTTP form.
+// It does not send a message. Use NotificationDefault or NotificationOff to
+// restore the project default or turn off an optional event.
+func (p *Panel) SetNotificationPreference(ctx context.Context, id, choice string) error {
+	if p.config.Notifications == nil {
+		return ErrOperationUnavailable
+	}
+	ctx, _, err := p.operationContext(ctx)
+	if err != nil {
+		return err
+	}
+	principal, _ := PrincipalFrom(ctx)
+	return p.config.Notifications.set(ctx, principal, id, choice)
+}
+
+func (c *NotificationPreferencesConfig) set(ctx context.Context, principal Principal, id, choice string) error {
+	kind, err := c.kind(id)
+	if err != nil {
+		return err
+	}
+	switch choice {
+	case preferenceDefault:
+	case preferenceOff:
+		if kind.Required {
+			return ErrNotificationChoice
+		}
+	default:
+		if !slices.Contains(kind.Channels, choice) {
+			return ErrNotificationChoice
+		}
+		contacts, err := c.VerifiedContacts(ctx, principal)
+		if err != nil {
+			return err
+		}
+		if _, ok := verifiedContact(contacts, choice); !ok {
+			return ErrNotificationNoRoute
+		}
+	}
+	return saveNotificationChoice(ctx, principal, kind.ID, choice)
 }

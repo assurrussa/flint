@@ -60,11 +60,26 @@ test('a failed refresh after a confirmed write reports the commit and blocks rep
   assert.equal(requests.mock.callCount(), 2)
 })
 
-test('only registered delegated permissions are preserved when editing a role', () => {
+test('delegated and inactive permissions are kept separately when editing a role', () => {
   assert.deepEqual(rolePermissionState({
-    id: 'manager', name: 'Manager', permissions: ['access.manage', 'reports.review', 'reports.retired'],
-  }, accessData), { preserved: ['reports.review'], retired: ['reports.retired'] })
-  assert.deepEqual(rolePermissionState(undefined, accessData), { preserved: [], retired: [] })
+    id: 'manager', name: 'Manager', permissions: ['access.manage', 'reports.review', 'reports.inactive'],
+  }, accessData), { preserved: ['reports.review'], dormant: ['reports.inactive'] })
+  assert.deepEqual(rolePermissionState(undefined, accessData), { preserved: [], dormant: [] })
+})
+
+test('role edits send inactive removals only when explicitly selected', () => {
+  const role = { id: 'manager', name: 'Manager', permissions: ['access.manage', 'reports.inactive'] }
+  const form = new FormData()
+  form.set('roleId', 'manager')
+  form.set('roleName', 'Manager')
+  form.set('permission', 'access.manage')
+  const saved = { ...role, permissions: ['access.manage'] }
+  assert.deepEqual(roleChange(form, role), { operation: 'put_role', role: saved })
+  form.set('removeDormantPermission', 'reports.inactive')
+  assert.deepEqual(roleChange(form, role), {
+    operation: 'put_role', role: saved, removeDormantPermissions: ['reports.inactive'],
+  })
+  assert.deepEqual(roleChange(form), { operation: 'create_role', role: saved })
 })
 
 test('a duplicate role ID does not disable the create form or turn it into an edit', async t => {

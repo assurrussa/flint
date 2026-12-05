@@ -49,7 +49,7 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
   const [scopeKind, setScopeKind] = useState('')
   const { writable, snapshot } = data
   const permissions = data.permissions ?? []
-  const { preserved: preservedPermissions, retired: retiredPermissions } = rolePermissionState(editingRole, data)
+  const { preserved: preservedPermissions, dormant: dormantPermissions } = rolePermissionState(editingRole, data)
   const members = snapshot.members ?? []
   const roles = snapshot.roles ?? []
   const assignments = snapshot.assignments ?? []
@@ -106,9 +106,16 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
               {t('Preserved permissions')}: {preservedPermissions.join(', ')}
               {preservedPermissions.map(permission => <input key={permission} type="hidden" name="permission" value={permission} />)}
             </small>}
-            {retiredPermissions.length > 0 && <small>
-              {t('Saving removes these retired permissions')}: {retiredPermissions.join(', ')}
-            </small>}
+            {dormantPermissions.length > 0 && <fieldset className="flint-permissions">
+              <legend>{t('Inactive permissions')}</legend>
+              <p className="flint-access-hint">{t('These permissions do not grant access while their features are disabled. Select only those you want to remove.')}</p>
+              <div className="flint-permission-choices">
+                {dormantPermissions.map(permission => <label key={permission}>
+                  <input type="checkbox" name="removeDormantPermission" value={permission} />
+                  <span>{t('Remove from role')}<code>{permission}</code></span>
+                </label>)}
+              </div>
+            </fieldset>}
             <div className="flint-actions">
               <button className="flint-button" type="submit">{t('Save')}</button>
               <button className="flint-button flint-button-secondary" type="button"

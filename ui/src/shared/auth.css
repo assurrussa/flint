@@ -51,6 +51,8 @@
 .auth-button--sso:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .auth-card :is(.auth-notice,.security-message) { color: var(--flint-warning); background: var(--flint-warning-surface); padding: .6rem .8rem; border: 1px solid var(--flint-warning-border); border-radius: .45rem; }
 .auth-links { display: grid; justify-items: start; gap: .4rem; margin-top: 1.15rem; }
+.auth-links--canvas a { color: var(--flint-page-link); }
+.auth-links--canvas a:focus-visible { outline-color: currentColor; }
 .auth-utilities { position: absolute; inset: .75rem 1rem auto auto; display: flex; align-items: center; gap: .35rem; z-index: 2; }
 .auth-utilities .flint-icon-button { text-decoration: none; }
 .auth-utilities .flint-locale-menu a { justify-content: space-between; }

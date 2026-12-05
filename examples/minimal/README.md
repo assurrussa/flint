@@ -1,0 +1,23 @@
+# Minimal Flint example
+
+Start with your Laravel application, then add Flint as a package. This example serves its own home page at `/` and mounts the embedded Flint UI at `/admin`. [main.go](main.go) is the application and the integration. [preview.go](preview.go) provides only a local preview sign-in using Laravel's memory sessions and CSRF middleware.
+
+From the Flint repository root (Go 1.27.4):
+
+```sh
+export FLINT_MINIMAL_PASSWORD="$(openssl rand -hex 16)"
+printf 'Local preview password: %s\n' "$FLINT_MINIMAL_PASSWORD"
+go run ./examples/minimal
+```
+
+Open <http://127.0.0.1:8000>, choose **Open Flint**, and sign in with the generated password. No database, migrations, Node, or UI build is needed for this module-free panel. It only listens on IPv4 loopback; do not expose it through a proxy, tunnel, or a public port. The preview has no user database; sessions are lost when you restart. Do not copy the preview sign-in into a production application.
+
+Stop the example and rerun it in the same shell to change a setting:
+
+```sh
+FLINT_MINIMAL_CLIENT=vue FLINT_MINIMAL_EXTRA=1 go run ./examples/minimal
+```
+
+`FLINT_MINIMAL_CLIENT` defaults to React. `FLINT_MINIMAL_EXTRA=1` installs the small host module in `main.go`: after login, `/admin/about` is available. Without it, that URL returns 404 for signed-in users. The module uses a normal HTTP response; it does not need its own React or Vue component. Set `FLINT_MINIMAL_PORT` if 8000 is occupied and open the same loopback address at that port.
+
+For a real application, use your existing Laravel sign-in, session middleware, and a policy that admits only the intended users. Add `flint.NewWithModules` to `laravel.Options.Packages`. Omit `ResolvePrincipal` to use the authenticated Laravel user's ID. Add only the modules you need. If a module registers database migrations, run the application's native Laravel `migrate` command as part of deployment. See [Flint's full starter](../starter) for a database, resources, independent admin login and Dokploy.
