@@ -91,6 +91,16 @@ button, input, textarea, select { font: inherit; }
   padding: .375rem .65rem;
   text-decoration: none;
 }
+.flint-nav-group { display: grid; gap: .2rem; }
+.flint-nav-group-label {
+  padding: .5rem .65rem .15rem;
+  font-size: .8rem;
+  font-weight: 650;
+  opacity: .8;
+}
+.flint-nav-group a { padding-inline-start: 1rem; }
+.flint-layout[data-sidebar="compact"] .flint-sidebar .flint-nav-group-label { display: none; }
+.flint-layout[data-sidebar="compact"] .flint-sidebar .flint-nav-group a { padding-inline: .65rem; }
 .flint-nav svg { flex: none; inline-size: 1.125rem; }
 .flint-nav a:hover, .flint-nav a[aria-current="page"] { background: var(--flint-nav-active); }
 .flint-nav a[aria-current="page"] { color: var(--flint-nav-accent); font-weight: 700; }

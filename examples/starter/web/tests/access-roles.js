@@ -93,6 +93,28 @@ async function checkInactivePermissions(page, roles, row, id) {
 export async function checkAccessRoles(page, info) {
   await page.goto('/admin/access');
   const roles = page.getByRole('region', { name: 'Roles', exact: true });
+  const tabs = page.getByRole('tablist', { name: 'Access sections' });
+  const rolesTab = tabs.getByRole('tab', { name: 'Roles', exact: true });
+  const membersTab = tabs.getByRole('tab', { name: 'Members', exact: true });
+  const assignmentsTab = tabs.getByRole('tab', { name: 'Assignments', exact: true });
+  await expect(rolesTab).toHaveAttribute('aria-selected', 'true');
+  await rolesTab.focus();
+  await rolesTab.press('ArrowRight');
+  await expect(membersTab).toBeFocused();
+  await expect(roles).toBeHidden();
+  const members = page.getByRole('region', { name: 'Members', exact: true });
+  await expect(members.getByText('Owner', { exact: true })).toBeVisible();
+  const help = members.locator('summary[aria-label="Help: Member namespace"]');
+  await help.press('Enter');
+  await expect(members.getByText(/such as flint-admin/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  await help.click();
+  await members.getByRole('button', { name: 'Remove membership' }).click();
+  const confirmation = page.getByRole('dialog');
+  await expect(confirmation.getByText(/The account is not deleted/)).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await membersTab.press('Home');
+  await expect(rolesTab).toBeFocused();
   await checkGroupedPicker(page, roles, info);
 
   const id = 'appearance-editor';
@@ -131,7 +153,13 @@ export async function checkAccessRoles(page, info) {
   await expect(row).toContainText('appearance.update');
   await checkInactivePermissions(page, roles, row, id);
 
+  await assignmentsTab.click();
   const assignments = page.getByRole('region', { name: 'Assigned roles' });
+  const scopeHelp = assignments.locator('summary[aria-label="Help: Scope"]');
+  await scopeHelp.click();
+  await expect(assignments.getByText(/Entire panel applies everywhere/)).toBeVisible();
+  await scopeHelp.click();
+  await expect(assignments.getByLabel('Scope kind')).toBeHidden();
   await assignments.getByLabel('Member', { exact: true }).selectOption({ index: 1 });
   await assignments.getByLabel('Role', { exact: true }).selectOption(id);
   const scope = assignments.getByLabel('Scope', { exact: true });
@@ -157,4 +185,27 @@ export async function checkAccessRoles(page, info) {
   await expect(assignments.locator('#access-known-ids option[value="42"]')).toHaveCount(1);
   await scope.selectOption('panel');
   await expect(scopeID).toHaveCount(0);
+  await assignments.getByLabel('Member', { exact: true }).selectOption({ index: 1 });
+  await assignments.getByLabel('Role', { exact: true }).selectOption(id);
+  await assignments.getByRole('button', { name: 'Assign role' }).click();
+  const global = grant.filter({ hasText: 'Entire panel' });
+  const scoped = grant.filter({ hasText: 'team/42' });
+  await expect(global).toBeVisible();
+  await scoped.getByRole('button', { name: 'Revoke role' }).click();
+  await expect(confirmation.getByText(/only this role assignment in the selected scope/)).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Revoke role' }).click();
+  await expect(scoped).toHaveCount(0);
+  await expect(global).toBeVisible();
+
+  await page.evaluate(() => { window.location.hash = 'tab-members'; });
+  const owner = members.getByRole('listitem').filter({ hasText: 'Owner' });
+  await expect(owner).toContainText('Renamed editor · Entire panel');
+  await expect(owner).not.toContainText('team/42');
+  await rolesTab.click();
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(confirmation.getByText(/removes all its assignments/)).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(row).toHaveCount(0);
+  await assignmentsTab.click();
+  await expect(global).toHaveCount(0);
 }

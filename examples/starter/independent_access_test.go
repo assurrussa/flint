@@ -48,6 +48,7 @@ func TestIndependentStarterAccess(t *testing.T) {
 			browser.get("/admin/access").wantRedirect(t, adminLoginPath+"?return_to=%2Fadmin%2Faccess")
 			browser.loginAdmin("")
 			browser.get("/admin/access").wantStatus(t, http.StatusOK)
+			browser.get("/admin/access/administrators").wantStatus(t, http.StatusNotFound)
 			browser.get("/admin/categories").wantStatus(t, http.StatusNotFound)
 		})
 	}

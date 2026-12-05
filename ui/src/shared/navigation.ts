@@ -1,3 +1,4 @@
+import type { NavigationGroup, NavigationLink } from './contracts.ts'
 import { panelURL } from './panelPath.ts'
 import type { IconName } from './icons.ts'
 
@@ -76,7 +77,8 @@ export function initials(name: string, email: string) {
 
 export function navigationIcon(url: string): IconName {
   if (url === panelURL('/')) return 'home'
-  if (url === panelURL('/settings/profile')) return 'profile'
+  if (url === panelURL('/settings/profile') || url === panelURL('/access/administrators')) return 'profile'
+  if (url === panelURL('/access')) return 'lock'
   return url === panelURL('/settings') || url.startsWith(panelURL('/settings/')) ? 'settings' : 'grid'
 }
 
@@ -107,4 +109,19 @@ export function handleDisclosure(details: HTMLDetailsElement) {
     details.removeEventListener('focusout', focusOut)
     details.removeEventListener('keydown', escape)
   }
+}
+
+export function groupedNavigation(links: NavigationLink[], headings: NavigationGroup[] = []) {
+  const groups = new Map(headings.map(group => [group.id, { group, children: [] as NavigationLink[] }]))
+  const result: ({ link: NavigationLink } | { group: NavigationGroup, children: NavigationLink[] })[] = []
+  for (const link of links) {
+    const section = groups.get(link.parent ?? '')
+    if (!section) {
+      result.push({ link })
+      continue
+    }
+    if (!section.children.length) result.push(section)
+    section.children.push(link)
+  }
+  return result
 }

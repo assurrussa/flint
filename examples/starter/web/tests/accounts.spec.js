@@ -29,6 +29,13 @@ test('independent login, account settings and the public project brand', async (
 
   await test.step('access: select role permissions and an explicit scope', () => checkAccessRoles(page, test.info()));
 
+  await page.getByRole('tab', { name: 'Roles' }).click();
+  await page.getByRole('button', { name: 'Create role', exact: true }).click();
+  await page.getByLabel('Role ID').fill('preview-example');
+  await page.getByLabel('Role name').fill('Preview example');
+  await page.getByRole('checkbox', { name: /appearance\.update$/ }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('region', {name: 'Roles', exact: true}).getByRole('listitem').filter({hasText: 'Preview example'})).toBeVisible();
   await page.goto('/admin/settings/profile');
   await test.step('preview a saved role and exit from the header without leaving the current page', async () => {
     const url = page.url();
