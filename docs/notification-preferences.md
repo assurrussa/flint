@@ -70,3 +70,18 @@ Submitting calls the existing native `notification.Send` with fixed text and an 
 - `go test -v -run TestNotificationPref .` exercises denied/allowed choices, isolation, revoked contacts, required/optional policy, Laravel Send/Queue and throttled synthetic delivery.
 - Set `FLINT_TEST_PREFS_POSTGRES_URL` / `FLINT_TEST_PREFS_MYSQL_URL` to **disposable** databases before running `go test -count=1 -v -run TestNotificationPreferenceStorage .`. Absent external databases are explicitly skipped.
 - With the starter's npm dependencies and Playwright Chromium installed, run `cd examples/starter && ./web/test-notification-preferences.sh` for the React and Vue profile flows. Neither starts a Telegram bot or a mail transport.
+
+### Test native delivery without a provider
+
+For a database-backed Laravel queue, register a migration with
+`Run: queue.CreateTables`, migrate that database, and run a worker for the
+same queue name the application dispatches to. Mounting Flint does not start
+a worker for the host's business notifications. This is separate from the
+independent admin login's security outbox.
+
+See [the host integration test](../native_communications_test.go) for an
+application that mounts Flint at `/admin`, sends email through a host mailer
+and queues a notification for email, SMS and a host-defined Telegram channel.
+Run `go test -count=1 -v . -run '^TestFlintLeavesNativeCommunicationsToTheHost$'`
+to exercise the database queue and worker using temporary SQLite storage and
+local test transports only. No NotifyHub registration or credentials are needed.
