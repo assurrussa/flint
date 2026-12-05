@@ -7,5 +7,12 @@ const { t } = useLocale()
 </script>
 
 <template>
-  <div class="flint-version">Flint · {{ flintVersion || t('development build') }}</div>
+  <div class="flint-version">
+    <span>Flint · {{ flintVersion || t('development build') }}</span>
+    <div v-if="!flintVersion && flintDevelopment?.revision" class="flint-version-source">
+      <bdi v-if="flintDevelopment.branch">{{ flintDevelopment.branch }}</bdi>
+      <code>{{ flintDevelopment.revision }}</code>
+      <span v-if="flintDevelopment.modified">{{ t('uncommitted changes') }}</span>
+    </div>
+  </div>
 </template>

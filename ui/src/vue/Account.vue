@@ -17,7 +17,7 @@ watch(details, (element, _, cleanup) => {
 
 <template>
   <details v-if="profile" ref="details" class="flint-account">
-    <summary :aria-label="t('Profile')" :title="t('Profile')">
+    <summary :aria-label="t('Profile')" :title="profile.name || profile.email">
       <span class="flint-avatar" aria-hidden="true">
         <img v-if="profile.avatarUrl" :src="profile.avatarUrl" alt="">
         <template v-else>{{ initials(profile.name, profile.email) }}</template>
@@ -30,6 +30,7 @@ watch(details, (element, _, cleanup) => {
       <Icon name="down" />
     </summary>
     <div class="flint-header-menu flint-account-menu">
+      <strong class="flint-account-menu-name">{{ profile.name || profile.email }}</strong>
       <Link :href="profile.profileUrl" @click="closeDisclosure(details)"><Icon name="profile" />{{ t('Profile') }}</Link>
       <Link v-if="profile.settingsUrl" :href="profile.settingsUrl" @click="closeDisclosure(details)">
         <Icon name="settings" />{{ t('Settings') }}

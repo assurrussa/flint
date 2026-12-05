@@ -48,6 +48,8 @@ const russian: Record<string, string> = {
   'Actions': 'Действия',
   'Active filters: {count}': 'Применено фильтров: {count}',
   'Accent color': 'Цвет акцента',
+  'The accent sets the base colors for this mode. Custom links, background and button fill take precedence.':
+    'Акцент задаёт основные цвета режима. Цвета ссылок, фона и заливки кнопок можно задать отдельно.',
   'Administration': 'Администрирование',
   'Any': 'Любое',
   'Appearance': 'Оформление',
@@ -212,6 +214,7 @@ const russian: Record<string, string> = {
   'Your session expired. Sign in again before retrying.': 'Сессия истекла. Войдите снова перед повторной попыткой.',
   '{mode}. Switch to {next} mode': '{mode}. Переключить на режим «{next}»',
   'development build': 'версия разработки',
+  'uncommitted changes': 'несохранённые в Git изменения',
 }
 
 const errors: Record<string, [string, string]> = {

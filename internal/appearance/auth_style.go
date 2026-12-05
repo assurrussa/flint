@@ -35,8 +35,12 @@ func AuthStyle(project Project) template.CSS {
 		}
 		theme, mode := entry.theme, entry.mode
 		if hexColor.MatchString(theme.Accent) {
+			rgb := colorChannels(theme.Accent)
+			hue, chroma := accentTone(rgb)
 			appendCSS(&rules, "--flint-custom-accent-"+mode, theme.Accent)
-			appendCSS(&rules, "--flint-custom-accent-ink-"+mode, authForeground(colorChannels(theme.Accent)))
+			appendCSS(&rules, "--flint-custom-accent-ink-"+mode, authForeground(rgb))
+			appendCSS(&rules, "--flint-custom-hue-"+mode, strconv.FormatFloat(hue, 'f', 5, 64))
+			appendCSS(&rules, "--flint-custom-chroma-"+mode, strconv.FormatFloat(chroma, 'f', 5, 64))
 		}
 		if hexColor.MatchString(theme.Link) {
 			appendCSS(&rules, "--flint-custom-link-"+mode, theme.Link)
@@ -98,6 +102,25 @@ func authFill(fill, start, end string, forceWhite bool) (style, foreground strin
 func colorChannels(color string) [3]float64 {
 	value, _ := strconv.ParseUint(color[1:], 16, 32)
 	return [3]float64{float64(value>>16) / 255, float64(value>>8&255) / 255, float64(value&255) / 255}
+}
+
+func accentTone(rgb [3]float64) (hue, chroma float64) {
+	red, green, blue := rgb[0], rgb[1], rgb[2]
+	brightest, darkest := max(red, green, blue), min(red, green, blue)
+	delta := brightest - darkest
+	if delta == 0 {
+		return 0, 0
+	}
+	var sector float64
+	switch brightest {
+	case red:
+		sector = (green - blue) / delta
+	case green:
+		sector = 2 + (blue-red)/delta
+	default:
+		sector = 4 + (red-green)/delta
+	}
+	return math.Mod(sector*60+360, 360), delta / (1 - math.Abs(brightest+darkest-1))
 }
 
 func authForeground(rgb [3]float64) string {

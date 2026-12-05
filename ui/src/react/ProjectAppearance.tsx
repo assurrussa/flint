@@ -211,6 +211,7 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
 
         <fieldset className="flint-mode-colors" disabled={busy}>
           <legend>{t('Mode colors')}</legend>
+          <p className="flint-field-hint">{t('The accent sets the base colors for this mode. Custom links, background and button fill take precedence.')}</p>
           <div className="flint-mode-options" role="group" aria-label={t('Colors for mode')}>
             {previewModes.map(key => (
               <button type="button" key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>
