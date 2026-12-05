@@ -4,23 +4,49 @@ This application owns its login form, users, database, and React homepage. It in
 
 ## Run the example
 
-From the repository root, enter the starter directory, build the host homepage and initialize a fresh database.
+From the repository root, use Go 1.27.4 and Node 24:
+
+```sh
+make starter-assets
+make starter-init     # just once, on a fresh local SQLite setup
+make starter-react
+# Or stop it and switch the panel to Vue:
+make starter-vue PORT=8001
+```
+
+`starter-init` will not overwrite an existing `.env` or seed an existing SQLite
+database. The launch targets do not migrate, seed, or rebuild on each run.
+They bind to loopback and reuse the database and settings from `.env`. With
+`PORT=8001`, open <http://127.0.0.1:8001/admin>. The starter's host homepage
+remains React; these targets switch the Flint panel only. Run the two variants
+one at a time unless you configure separate databases and session settings.
+
+The equivalent manual setup on a fresh checkout is:
 
 ```sh
 cd examples/starter
 npm --prefix web ci
 npm --prefix web run build
-go run . key:generate
+key="$(go run . key:generate --show)" &&
+  (umask 077; set -C; { sed '/^APP_KEY=/d' .env.example && printf 'APP_KEY=%s\n' "$key"; } > .env)
 go run . migrate
 go run . db:seed
 go run . serve
 ```
 
-On a fresh installation, `key:generate` creates `.env` from [the template](.env.example) and writes a new application key. Keep the generated `.env` private. For an existing installation with an application key, reuse the current `.env` and skip the key generation step. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
+Keep the generated `.env` private. For an existing installation, reuse it and skip initialization. Use `key:generate --show` in this checkout: the plain command writes to the Go module root, not the starter directory. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
 
 Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. The local seed also adds `editor@example.test` with the same password. Both accounts can edit categories and set their own color mode. The administrator can change the shared palette and button fill at `/admin/settings/appearance`. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
 
-The local template uses database sessions, an in-memory cache and synchronous queues. Set a different port with `SERVER_PORT` and adjust `APP_URL` for the URL you open in the browser. Process environment variables take precedence over `.env`. The template also lists Laravel's common settings for read replicas, Redis and other services. `INERTIA_SSR` applies to host pages. Flint renders its panel client in the browser.
+The local template uses database sessions, an in-memory cache and synchronous queues. Set a different port with `SERVER_PORT` and adjust `APP_URL` for the URL you open in the browser. Process environment variables take precedence over `.env`. The template also lists Laravel's common settings for read replicas, Redis and other services. The starter's home and sign-in are separate from Flint. The sign-in form
+already returns HTML; the Inertia homepage uses client rendering by default.
+`INERTIA_SSR=true` enables Laravel's **host** renderer integration.
+Set `INERTIA_SSR_URL` if your renderer is not at `http://127.0.0.1:13714`.
+Laravel sends the host's Inertia page to `POST /render` and falls back to
+client rendering when the renderer is unavailable. The starter does not
+ship a renderer process or a React hydration entry point, so the flag
+alone does not enable server rendering out of the box. Flint deliberately
+renders its own panel in the browser, for both React and Vue.
 
 The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first migration to use a different prefix. Include any trailing underscore in the value. Keep this setting stable for an existing database. Set `FLINT_CLIENT_DIR` to the built client directory when using a custom bundle.
 
