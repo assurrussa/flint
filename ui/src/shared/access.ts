@@ -12,6 +12,7 @@ export interface AccessData {
   snapshot: {
     generation: string
     members: AccessPrincipal[] | null
+    superusers?: AccessPrincipal[] | null
     roles: AccessRole[] | null
     assignments: AccessAssignment[] | null
   }
@@ -38,6 +39,17 @@ export function principalLabel(principal: AccessPrincipal) {
 
 export function assignmentKey(assignment: AccessAssignment) {
   return JSON.stringify([principalKey(assignment.principal), assignment.roleId, assignment.scope.kind, assignment.scope.id])
+}
+
+export function assignmentsByMember(assignments: AccessAssignment[]) {
+  const grouped = new Map<string, AccessAssignment[]>()
+  for (const assignment of assignments) {
+    const key = principalKey(assignment.principal)
+    const existing = grouped.get(key)
+    if (existing) existing.push(assignment)
+    else grouped.set(key, [assignment])
+  }
+  return grouped
 }
 
 export function memberChange(form: FormData): AccessChange {
