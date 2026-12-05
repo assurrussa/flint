@@ -51,6 +51,7 @@ func (c *NotificationPreferencesConfig) module(base string) Module {
 	}
 	module.Requires = []string{panelweb.SettingsID}
 	module.Routes = routes
+	panelweb.DeclareNativePage(&module, notificationPath)
 	module.Settings = []Setting{{
 		ID: "flint.settings.notifications", Group: SettingSecurity,
 		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
