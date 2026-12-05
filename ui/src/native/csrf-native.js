@@ -35,7 +35,8 @@ if (location.pathname === panelPath('login') && anchor.test(location.hash)) {
   }
 }
 
-if (binding && 'serviceWorker' in navigator) {
+// Never install an origin-wide worker: the host still owns its pages and API.
+if (scope.pathname !== '/' && binding && 'serviceWorker' in navigator) {
   let registration;
   void startWorker().then(result => { registration = result; }).catch(() => {});
   document.addEventListener('submit', event => {
