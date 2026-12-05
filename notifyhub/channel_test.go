@@ -24,6 +24,7 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/notification"
+	"go.laravel.com/notificationtest"
 	"go.laravel.com/schema"
 )
 
@@ -235,5 +236,53 @@ func TestRejectsUnusableRegistration(t *testing.T) {
 		if _, err := laravel.Migrations(laravel.Options{Packages: []laravel.Package{pkg}}); err == nil {
 			t.Fatal("bad package configuration was accepted")
 		}
+	}
+}
+
+func TestTelegramProbeRequiresExactInstalledChannelAndActualHandoff(t *testing.T) {
+	p := TelegramProbe{}
+	route := Route{TelegramChatID: "verified-chat-7"}
+	missing := laraveltest.New(t, laravel.Options{})
+	if p.Ready(missing.Context(), Name, route) || p.Send(missing.Context(), Name, route) == nil {
+		t.Fatal("unregistered provider accepted")
+	}
+	var calls int
+	var acknowledged bool
+	pkg := Package{Transport: submitFunc(func(_ context.Context, req transport.Request) (transport.Receipt, error) {
+		calls++
+		if req.Email != nil || req.Telegram == nil || req.Telegram.ChatID != route.TelegramChatID ||
+			req.Telegram.Text != "Flint: this is a test notification." {
+			t.Fatal("probe was not Telegram-only and fixed")
+		}
+		if acknowledged {
+			return transport.Receipt{ID: "accepted-by-stub"}, nil
+		}
+		return transport.Receipt{}, nil
+	})}
+	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{pkg}})
+	ctx := app.Context()
+	for _, bad := range []struct {
+		name  string
+		value any
+	}{
+		{"wrong-driver", route}, {Name, "untyped"}, {Name, Route{}}, {Name, Route{Email: "mixed@example.test", TelegramChatID: "same"}},
+	} {
+		if p.Ready(ctx, bad.name, bad.value) || p.Send(ctx, bad.name, bad.value) == nil {
+			t.Fatal("invalid or mixed binding accepted")
+		}
+	}
+	if calls != 0 || !p.Ready(ctx, Name, route) {
+		t.Fatal("incorrect capability or unexpected provider call")
+	}
+	if p.Send(ctx, Name, route) == nil || calls != 1 {
+		t.Fatal("missing receipt accepted")
+	}
+	acknowledged = true
+	if err := p.Send(ctx, Name, route); err != nil || calls != 2 {
+		t.Fatalf("genuine handoff: %v calls=%d", err, calls)
+	}
+	notificationtest.New(app)
+	if err := p.Send(ctx, Name, route); err == nil || calls != 2 {
+		t.Fatalf("a fake/no-handoff was marked successful: %v calls=%d", err, calls)
 	}
 }
