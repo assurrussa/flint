@@ -16,12 +16,19 @@ func New() panelweb.Module {
 
 	info, _ := debug.ReadBuildInfo()
 	current := buildversion.Flint(info)
+	var development buildversion.Source
+	if current == "" {
+		development = buildversion.Development(info)
+	}
 
 	return panelweb.Module{
 		ID:    id,
 		Slots: []panelweb.Slot{{ID: id, Position: panelweb.SlotFooter, Order: 10}},
 		Share: func(_ *web.Request, state *panelweb.PanelState) error {
 			state.Props["flintVersion"] = current
+			if development.Revision != "" {
+				state.Props["flintDevelopment"] = development
+			}
 
 			return nil
 		},

@@ -100,6 +100,7 @@ export interface ShellProps {
   themeUrl?: string
   activeUrl?: string
   flintVersion?: string
+  flintDevelopment?: { revision: string; branch?: string; modified?: boolean }
   slots?: Record<string, { id: string }[]>
   slotProps?: Record<string, Record<string, unknown>>
   settingsItems?: SettingItem[]

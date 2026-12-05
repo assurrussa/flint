@@ -100,8 +100,23 @@ export function selectBackground(project: ProjectAppearance, mode: PreviewMode, 
   }
 }
 
-function channels(hex: string) {
-  return [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255)
+function channels(hex: string): [number, number, number] {
+  const color = Number.parseInt(hex.slice(1), 16)
+  return [(color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255]
+}
+
+function accentTone(hex: string) {
+  const [red, green, blue] = channels(hex)
+  const brightest = Math.max(red, green, blue)
+  const darkest = Math.min(red, green, blue)
+  const delta = brightest - darkest
+  if (delta === 0) return { hue: '0.00000', chroma: '0.00000' }
+  const sector = brightest === red ? (green - blue) / delta
+    : brightest === green ? 2 + (blue - red) / delta : 4 + (red - green) / delta
+  return {
+    hue: ((sector * 60 + 360) % 360).toFixed(5),
+    chroma: (delta / (1 - Math.abs(brightest + darkest - 1))).toFixed(5),
+  }
 }
 
 function luminance(rgb: number[]) {
@@ -153,6 +168,9 @@ export function appearanceStyle(project: ProjectAppearance): Record<string, stri
     if (accent && validHexColor(accent)) {
       style[`--flint-custom-accent-${mode}`] = accent
       style[`--flint-custom-accent-ink-${mode}`] = solidForeground(accent)
+      const { hue, chroma } = accentTone(accent)
+      style[`--flint-custom-hue-${mode}`] = hue
+      style[`--flint-custom-chroma-${mode}`] = chroma
     }
     if (link && validHexColor(link)) style[`--flint-custom-link-${mode}`] = link
     if (!background || background.fill === 'palette' || !validHexColor(background.start)) continue

@@ -59,6 +59,29 @@ test('independent login, account settings and the public project brand', async (
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
   await nav.getByRole('link', { name: 'Project appearance' }).click();
 
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const canvasBefore = await page.locator('html').evaluate(root => getComputedStyle(root).backgroundColor);
+  await page.getByRole('group', { name: 'Colors for mode' }).getByRole('button', { name: 'Dark', exact: true }).click();
+  await page.getByLabel('Accent color', { exact: true }).fill('#FFFF00');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.locator('html')).not.toHaveCSS('background-color', canvasBefore);
+  await nav.getByRole('link', { name: 'Security' }).click();
+  await expect(page.getByRole('button', { name: 'Change password', exact: true }))
+    .toHaveCSS('background-image', /rgb\(255, 255, 0\)/);
+  const surface = await page.locator('.flint-security-content .security-section').first()
+    .evaluate(section => getComputedStyle(section).backgroundColor);
+  const themedGuest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
+  try {
+    await themedGuest.goto('/admin/login?lang=ru&theme=dark');
+    await expect(themedGuest.getByRole('heading', { name: 'Вход в систему' })).toBeVisible();
+    await expect(themedGuest.getByLabel('Пароль', { exact: true })).toHaveAttribute('placeholder', 'Введите пароль');
+    await expect(themedGuest.locator('.auth-card')).toHaveCSS('background-color', surface);
+    await expect(themedGuest.getByRole('button', { name: 'Вход в систему' })).toHaveCSS('background-image', /rgb\(255, 255, 0\)/);
+  } finally {
+    await themedGuest.close();
+  }
+
+  await nav.getByRole('link', { name: 'Project appearance' }).click();
   await page.getByRole('radio', { name: 'Violet', exact: true }).check();
   await page.getByLabel('Primary button fill', { exact: true }).selectOption('solid');
   await page.getByLabel('Start color', { exact: true }).fill('#36495D');

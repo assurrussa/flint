@@ -20,6 +20,7 @@ services:
       dockerfile: examples/starter/Dockerfile
       args:
         FLINT_SOURCE_REVISION: ${FLINT_SOURCE_REVISION:-}
+        FLINT_SOURCE_BRANCH: ${FLINT_SOURCE_BRANCH:-}
     restart: unless-stopped
     depends_on:
       postgres:

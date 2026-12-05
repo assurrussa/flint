@@ -19,15 +19,22 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 ARG FLINT_SOURCE_REVISION
+ARG FLINT_SOURCE_BRANCH
 WORKDIR /src
+RUN --mount=type=bind,source=.,target=/src \
+    mkdir -p /out \
+    && sh examples/starter/source-revision.sh "$FLINT_SOURCE_REVISION" /out/source-branch "$FLINT_SOURCE_BRANCH" > /out/revision \
+    && printf 'Flint source revision %s\n' "$(cat /out/revision)"
 RUN --mount=type=bind,source=.,target=/src \
     --mount=type=bind,from=frontend,source=/build/ui/dist/react,target=/src/ui/dist/react \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOWORK=off go build -buildvcs=false -mod=readonly -trimpath -o /out/flint-starter ./examples/starter
-RUN --mount=type=bind,source=.,target=/src \
-    sh examples/starter/source-revision.sh "$FLINT_SOURCE_REVISION" > /out/revision \
-    && printf 'Flint source revision %s\n' "$(cat /out/revision)"
+    revision=$(cat /out/revision) \
+    && branch=$(base64 < /out/source-branch | tr -d '\n') \
+    && buildversion=github.com/assurrussa/flint/internal/buildversion \
+    && CGO_ENABLED=0 GOWORK=off go build -buildvcs=false -mod=readonly -trimpath \
+        -ldflags "-X $buildversion.sourceRevision=$revision -X $buildversion.sourceBranchBase64=$branch" \
+        -o /out/flint-starter ./examples/starter
 
 FROM alpine:3.24
 RUN addgroup -S flint && adduser -S -G flint flint && mkdir -p /app/storage && chown flint:flint /app/storage

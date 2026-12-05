@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="strict-origin">
-  <title>{{call $t "Sign in"}} · {{$appearance.Name}}</title>
+  <title>{{call $t "Sign in to your account"}} · {{$appearance.Name}}</title>
   {{template "flint::auth-layout" .}}
 </head>
 <body class="auth-page">
@@ -14,7 +14,7 @@
   <main class="auth-frame" aria-labelledby="auth-title">
     <header class="auth-heading">
       {{template "flint-auth-brand" .}}
-      <h1 id="auth-title">{{call $t "Sign in"}}</h1>
+      <h1 id="auth-title">{{call $t "Sign in to your account"}}</h1>
       <p>{{call $t "Sign in to the administration panel."}}</p>
     </header>
     <div class="auth-card">
@@ -38,13 +38,27 @@
       <form class="auth-form" method="post" action="{{.loginURL}}">
         {{csrfField}}
         {{with .attempt}}<input type="hidden" name="attempt" value="{{.}}">{{end}}
-        <label>{{call $t "Email"}} <input required name="email" type="email" autocomplete="username" maxlength="254"></label>
-        <label>{{call $t "Password"}} <input required name="password" type="password" autocomplete="current-password"></label>
+        <label>
+          {{call $t "Email"}}
+          <span class="auth-input-icon">
+            {{template "flint-auth-icon" "mail"}}
+            <input required name="email" type="email" autocomplete="username" maxlength="254" placeholder="admin@example.com">
+          </span>
+        </label>
+        <label>
+          {{call $t "Password"}}
+          <span class="auth-input-icon">
+            {{template "flint-auth-icon" "lock"}}
+            <input required name="password" type="password" autocomplete="current-password" placeholder="{{call $t "Enter your password"}}">
+          </span>
+        </label>
         <div class="auth-options">
           <label class="auth-checkbox"><input type="checkbox" name="remember" value="1"> {{call $t "Remember me"}}</label>
           {{if .mailEnabled}}<a href="/admin/auth/forgot">{{call $t "Forgot your password?"}}</a>{{end}}
         </div>
-        <button class="auth-button" type="submit">{{call $t "Sign in"}}</button>
+        <button class="auth-button auth-button--login" type="submit">
+          {{template "flint-auth-icon" "lock"}}{{call $t "Sign in to your account"}}
+        </button>
       </form>
       {{if or .recoveryAvailable .setupAvailable}}
       <div class="auth-links">
