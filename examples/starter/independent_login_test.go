@@ -81,6 +81,7 @@ func TestIndependentAdminAndHostSessions(t *testing.T) {
 	browser.get("/admin").wantRedirect(t, adminLoginPath)
 	browser.loginAdmin(host.Token)
 	admin := browser.wantAdmin()
+	browser.get("/admin/access").wantStatus(t, http.StatusNotFound) // The management module is opt-in.
 	browser.get("/admin/settings/appearance").wantStatus(t, http.StatusOK)
 	if got := browser.hostSession().ID; got != host.ID {
 		t.Fatalf("Flint sign-in changed the host user from %q to %q", host.ID, got)

@@ -50,7 +50,7 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 
 	change := flint.AccessChange{
 		ExpectedGeneration: 1,
-		Operation:          flint.AccessPutRole,
+		Operation:          flint.AccessCreateRole,
 		Role: flint.AccessRole{
 			ID: "report-reader", Name: "Report reader", Permissions: []string{"reports.view"},
 		},
@@ -58,6 +58,17 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 	client.PostJSON(path, change).AssertOK().AssertJSONPath("generation", "2")
 	client.PostJSON(path, change).AssertStatus(http.StatusConflict).AssertJSONPath("code", "access_conflict")
 	client.GetJSON(path).AssertOK().AssertJSONPath("snapshot.generation", "2")
+
+	change.ExpectedGeneration = 2
+	change.Role.Name = "Replacement"
+	change.Role.Permissions = []string{flint.AccessManage}
+	client.PostJSON(path, change).AssertStatus(http.StatusConflict).AssertJSONPath("code", "access_role_exists")
+	client.GetJSON(path).AssertOK().AssertJSONPath("snapshot.generation", "2").
+		AssertJSONPath("snapshot.roles.1.name", "Report reader").
+		AssertJSONPath("snapshot.roles.1.permissions", []string{"reports.view"})
+	change.Role.ID = "new-role"
+	change.Role.Permissions = []string{"unknown.permission"}
+	client.PostJSON(path, change).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("code", "access_invalid")
 
 	remove := flint.AccessChange{
 		ExpectedGeneration: 2,

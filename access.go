@@ -51,6 +51,8 @@ const (
 	AccessAddMember = rbac.AddMember
 	// AccessRemoveMember removes panel membership.
 	AccessRemoveMember = rbac.RemoveMember
+	// AccessCreateRole creates a role only when its ID does not already exist.
+	AccessCreateRole = rbac.CreateRole
 	// AccessPutRole creates or edits a role.
 	AccessPutRole = rbac.PutRole
 	// AccessDeleteRole deletes a role.
@@ -70,6 +72,8 @@ var (
 	ErrAccessReadOnly = rbac.ErrReadOnly
 	// ErrAccessConflict means the catalogue changed since it was read.
 	ErrAccessConflict = rbac.ErrConflict
+	// ErrAccessRoleExists means a create-only operation found the same role ID.
+	ErrAccessRoleExists = rbac.ErrRoleExists
 	// ErrAccessInvalid means the change is invalid.
 	ErrAccessInvalid = rbac.ErrInvalid
 	// ErrAccessLastManager means a change would remove the final manager.
@@ -573,7 +577,7 @@ func (p *Panel) ChangeAccess(ctx context.Context, change AccessChange) (uint64, 
 	if err := change.Validate(); err != nil {
 		return 0, err
 	}
-	if change.Operation == rbac.PutRole {
+	if change.Operation == rbac.CreateRole || change.Operation == rbac.PutRole {
 		for _, permission := range change.Role.Permissions {
 			if !p.operations.Load().permissions[permission] {
 				return 0, fmt.Errorf("%w: unknown permission %q", ErrAccessInvalid, permission)
@@ -592,7 +596,7 @@ func accessMutationError(err error) error {
 	switch {
 	case errors.Is(err, ErrAccessDenied), errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrUnauthenticated),
 		errors.Is(err, ErrAccessConflict), errors.Is(err, ErrAccessInvalid), errors.Is(err, ErrAccessLastManager),
-		errors.Is(err, ErrAccessLastSuperuser),
+		errors.Is(err, ErrAccessLastSuperuser), errors.Is(err, ErrAccessRoleExists),
 		errors.Is(err, ErrAccessReadOnly), errors.Is(err, ErrAccessUnavailable), errors.Is(err, context.Canceled):
 		return err
 	default:
