@@ -154,6 +154,8 @@ At `/admin/settings/appearance`, the panel shows the project palette and primary
 
 Light and dark themes can each set an accent. It supplies the theme's base colors for the panel and guest forms, including the sidebar, surfaces, borders, and the primary button fill when it follows the palette. An explicit link color, page background, or primary button fill takes precedence. Preview both modes before applying, or reset the full draft to Ocean. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled. The migration retains the saved palette and button fill.
 
+Both clients and the built-in sign-in forms use the project fill for primary actions. Secondary and destructive buttons stay distinct. Text fields and primary actions are compact on desktop and at least 44 px high on touch screens. The logo controls use the native file picker; its button and filename follow the browser’s language.
+
 ## Call panel operations from Go
 
 Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.AuthorizePrincipal` to check admission for both the browser and Go callers. Choose either `AuthorizePrincipal` or the legacy `Authorize` callback. Panels using the legacy callback serve browser requests. Use `AuthorizePrincipal` for direct operations with a shared host policy. Opt-in RBAC can also supply admission. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
