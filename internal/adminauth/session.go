@@ -258,7 +258,11 @@ func saveExistingSession(
 	if touch {
 		activity["last_activity"] = now
 		activity["ip_address"], activity["user_agent"] = r.IP(), str.Take(r.UserAgent(), 500)
-		activity[idleColumn] = db.Raw("CASE WHEN idle_expires_at IS NULL THEN NULL ELSE ? END", now.Add(sessionLifetime).UnixMilli())
+		// The column supplies the CASE result type when its value is NULL.
+		activity[idleColumn] = db.Raw(
+			"CASE WHEN idle_expires_at IS NULL THEN idle_expires_at ELSE ? END",
+			now.Add(sessionLifetime).UnixMilli(),
+		)
 	}
 	query := activeSessionRows(r).WhereEq("id", loaded.id)
 	if equalSessionPayload(current.Encode(), loaded.encoded) {
