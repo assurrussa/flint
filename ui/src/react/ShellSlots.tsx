@@ -107,14 +107,14 @@ export function Account({ profile, rolePreviewUrl }: ShellProps) {
   )
 }
 
-export function Sidebar({ navigation = [], navigationGroups, homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed }: SlotProps) {
+export function Sidebar({ navigation = [], rolePreview, navigationGroups, homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed }: SlotProps) {
   const { language, t } = useLocale()
   const navLink = (link: NavigationLink) => {
     const text = localized(language, link.title, link.titles)
     return <Link key={link.id ?? link.url} href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
       title={sidebarCollapsed ? text : undefined}
       aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
-      <Icon name={navigationIcon(link.url)} />
+      <Icon name={navigationIcon(link.url, link.id)} />
       <span className="flint-nav-label">{text}</span>
     </Link>
   }
@@ -126,9 +126,9 @@ export function Sidebar({ navigation = [], navigationGroups, homeUrl = '/', acti
           {item.children.map(navLink)}
         </div> : navLink(item.link),
       )}
-      <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
+      {!rolePreview && <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
         <Icon name="back" /><span className="flint-nav-label">{t('Back to application')}</span>
-      </a>
+      </a>}
     </nav>
   )
 }
