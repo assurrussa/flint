@@ -36,9 +36,7 @@ func New() panelweb.Module {
 				return err
 			}
 			panelweb.StateData(state).Appearance.Preference = preference
-			if !panelweb.ReadOnly(r.Context()) {
-				state.Props["themeUrl"] = panelweb.URL(panelweb.BasePath(r.Context()), modePath)
-			}
+			state.Props["themeUrl"] = panelweb.MutationURL(r.Context(), panelweb.URL(panelweb.BasePath(r.Context()), modePath))
 
 			return nil
 		},

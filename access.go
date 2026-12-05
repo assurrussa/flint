@@ -14,7 +14,6 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/internal/rbacredis"
@@ -272,7 +271,7 @@ func (p *Panel) AccessMembership(principal Principal) (bool, error) {
 // NotifyAccessChange schedules a local reload and publishes a committed generation.
 // Call it after a change committed outside Flint's management API.
 func (p *Panel) NotifyAccessChange(ctx context.Context, generation uint64) error {
-	if panelweb.ReadOnly(ctx) {
+	if !accesscheck.AllowsMutation(ctx) {
 		return resource.ErrForbidden
 	}
 	if runtime := p.accessRuntime(); runtime != nil {
@@ -344,7 +343,10 @@ type accessDecision struct {
 	delegated             map[string]AccessPolicy
 	socket                *SocketAccess
 	limitPermission       func(string) bool
+	mutationDenied        bool
 }
+
+func (d accessDecision) AllowsMutation() bool { return !d.mutationDenied }
 
 func (d accessDecision) Grants(ctx context.Context, key string) ([]ScopeRef, error) {
 	if d.limitPermission != nil && !d.limitPermission(key) {
@@ -447,7 +449,7 @@ func (p *Panel) CheckAccess(ctx context.Context, permission string, scopes ...Sc
 // freshness. The caller supplies the verified principal in the Laravel app
 // context. Use Socket only for trusted socket metadata verified by an adapter.
 func (p *Panel) EvaluateAccess(ctx context.Context, request AccessRequest) (AccessObservation, error) {
-	if panelweb.ReadOnly(ctx) {
+	if !accesscheck.AllowsMutation(ctx) {
 		decision, err := p.boundAccess(ctx)
 		if err != nil || request.Socket != nil {
 			return AccessObservation{}, resource.ErrForbidden
@@ -561,7 +563,7 @@ func (p *Panel) managementContext(ctx context.Context) (context.Context, Princip
 
 // ReadAccess reads the authoritative catalogue and checks the manager in the same generation.
 func (p *Panel) ReadAccess(ctx context.Context) (AccessSnapshot, error) {
-	if panelweb.ReadOnly(ctx) {
+	if !accesscheck.AllowsMutation(ctx) {
 		decision, err := p.boundAccess(ctx)
 		if err != nil {
 			return AccessSnapshot{}, err
@@ -609,7 +611,7 @@ func loadManagedAccess(ctx context.Context, principal Principal, source AccessSo
 // ChangeAccess applies a change with a fresh authoritative check and publishes
 // its committed generation. Publish failure is recorded by the runtime.
 func (p *Panel) ChangeAccess(ctx context.Context, change AccessChange) (uint64, error) {
-	if panelweb.ReadOnly(ctx) {
+	if !accesscheck.AllowsMutation(ctx) {
 		return 0, resource.ErrForbidden
 	}
 	ctx, principal, runtime, err := p.managementContext(ctx)

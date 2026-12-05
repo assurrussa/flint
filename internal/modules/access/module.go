@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
@@ -87,7 +88,7 @@ func readAccess(r *web.Request) *web.Response {
 
 	data := accessPageData{
 		URL: panelweb.URL(panelweb.BasePath(r.Context()), Path), Snapshot: snapshot, Permissions: ops.AssignablePermissions(),
-		RegisteredPermissions: ops.AccessPermissions(), Writable: !panelweb.ReadOnly(r.Context()) && ops.AccessWritable(),
+		RegisteredPermissions: ops.AccessPermissions(), Writable: accesscheck.AllowsMutation(r.Context()) && ops.AccessWritable(),
 	}
 	if r.ExpectsJSON() {
 		return web.JSON(data)

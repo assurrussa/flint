@@ -50,7 +50,7 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 			}
 			view := &panelweb.StateData(state).Appearance
 			view.Project = project
-			view.CanEditProject = !panelweb.ReadOnly(r.Context()) && handler.webService(r).CanSave(r.Context()) == nil
+			view.CanEditProject = accesscheck.AllowsMutation(r.Context()) && handler.webService(r).CanSave(r.Context()) == nil
 			public, err := appearance.ReadBrand(r.Context())
 			if err != nil {
 				return err
