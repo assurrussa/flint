@@ -186,7 +186,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if err := p.validate(); err != nil {
 		return err
 	}
-	if err := p.validateIndependent(registrar.Config().App.URL); err != nil {
+	if err := p.validateIndependent(registrar.Config().App); err != nil {
 		return err
 	}
 
@@ -274,7 +274,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	return nil
 }
 
-func (p *Panel) validateIndependent(origin string) error {
+func (p *Panel) validateIndependent(app config.App) error {
 	if err := validateAdminSetup(p.config); err != nil {
 		return err
 	}
@@ -284,11 +284,11 @@ func (p *Panel) validateIndependent(origin string) error {
 		}
 		return nil
 	}
-	if err := p.config.AdminSecurity.Validate(origin); err != nil {
+	if err := adminauth.ValidateIndependentSettings(p.config.AdminSecurity, app.URL, app.Env == config.Local); err != nil {
 		return err
 	}
 	if p.config.AdminSSO != nil {
-		return p.config.AdminSSO.Validate(origin, p.config.AdminSecurity.MFA == MFARequired)
+		return p.config.AdminSSO.Validate(app.URL, p.config.AdminSecurity.MFA == MFARequired)
 	}
 	return nil
 }

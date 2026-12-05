@@ -40,6 +40,14 @@ Open `/admin/login` and use the account you just created. Flint stores it in its
 
 To replace an existing administrator's password from a console, run `go run . flint:admin:password staff@example.test`. Flint prompts for the new password with input hidden, revokes the account's sessions and preserves its factors. The HTTP worker delivers the queued security notification when auth mail is configured.
 
+For local password reset testing, run [Mailpit](https://mailpit.axllent.org/docs/api-v1/) on loopback and select it in the starter's `.env`.
+
+```sh
+docker run --rm -p 127.0.0.1:8025:8025 axllent/mailpit:v1.31.1
+```
+
+Set `FLINT_AUTH_MAILER=mailpit`, keep `APP_ENV=local` and `SERVER_HOST=127.0.0.1`, and set `APP_URL` to the origin you open in the browser, such as `http://127.0.0.1:8000`. Request a reset through **Forgot your password?** on `/admin/login` and open [the test inbox](http://127.0.0.1:8025). `FLINT_AUTH_MAILPIT_ADDR` defaults to `127.0.0.1:8025`. Both the inbox address and the application origin must use a loopback IP. The inbox captures mail locally.
+
 ## Deploy the React starter on Dokploy
 
 1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and AutoDeploy. Use the standard Dokploy network for the public `admin` service. PostgreSQL stays on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
