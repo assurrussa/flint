@@ -14,8 +14,8 @@ import { Shell } from './Shell.tsx'
 export function AccessPage(props: ShellProps & { accessData: AccessData }) {
   const { t } = useLocale()
   return (
-    <Shell {...props} title={t('Access')} active={accessURL}>
-      <AccessEditor key={props.accessData.snapshot.generation} initial={props.accessData} />
+    <Shell {...props} title={t('Access')} active={props.accessData.url || accessURL}>
+      <AccessEditor key={(props.accessData.url || accessURL) + ':' + props.accessData.snapshot.generation} initial={props.accessData} />
     </Shell>
   )
 }

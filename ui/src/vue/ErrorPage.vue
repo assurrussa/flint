@@ -33,7 +33,7 @@ const message = computed(() => {
         </dl>
         <p>{{ diagnostic.reason }}</p>
       </details>
-      <Link :href="resetUrl || panelURL('/')">{{ t(resetUrl ? 'Clear filters' : 'Return to dashboard') }}</Link>
+      <Link :href="resetUrl || dashboardUrl || panelURL('/')">{{ t(resetUrl ? 'Clear filters' : 'Return to dashboard') }}</Link>
     </section>
   </Shell>
 </template>

@@ -9,6 +9,7 @@ export interface AccessScope { kind: string; id: string }
 export interface AccessRole { id: string; name: string; permissions: string[] | null }
 export interface AccessAssignment { principal: AccessPrincipal; roleId: string; scope: AccessScope }
 export interface AccessData {
+  url?: string
   snapshot: {
     generation: string
     members: AccessPrincipal[] | null
@@ -122,6 +123,7 @@ function writeMessage(status: number, code?: string) {
 }
 
 export function createAccessEditor(initial: AccessData) {
+  const url = initial.url || accessURL
   let state: AccessState = { data: initial, busy: false, stale: false, version: 0 }
   const listeners = new Set<() => void>()
 
@@ -131,7 +133,7 @@ export function createAccessEditor(initial: AccessData) {
   }
 
   async function load() {
-    const { response, data } = await requestJSON<AccessData>(accessURL, 'GET', undefined)
+    const { response, data } = await requestJSON<AccessData>(url, 'GET', undefined)
     if (!response.ok || !data.snapshot) return false
     set({
       data: {
@@ -163,7 +165,7 @@ export function createAccessEditor(initial: AccessData) {
     set({ busy: true, message: undefined })
     let committed = false
     try {
-      const { response, data } = await requestJSON<{ code?: string }>(accessURL, 'POST', {
+      const { response, data } = await requestJSON<{ code?: string }>(url, 'POST', {
         ...change, expectedGeneration: state.data.snapshot.generation,
       })
       if (response.status >= 500) throw new Error('Access write outcome unavailable')
