@@ -174,7 +174,6 @@ linters:
             - github.com/assurrussa/locker$
             - github.com/assurrussa/locker/redis$
             - github.com/redis/go-redis/v9$
-            - github.com/assurrussa/gonotify/templates$
             - github.com/assurrussa/gonotify/transport$
             - github.com/assurrussa/gonotify/transport/notifyhub$
             - github.com/assurrussa/gowebsocket/pusher$

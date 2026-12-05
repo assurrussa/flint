@@ -41,7 +41,7 @@ func NewOTP(config OTPConfig) (*OTPOutbox, error) {
 	if err := panelstore.ValidatePrefix(prefix); err != nil {
 		return nil, err
 	}
-	settings, err := (adminauth.Settings{Mail: config.Sender, Templates: config.Templates}).PrepareTemplates()
+	settings, err := (adminauth.Settings{Mail: config.Sender, Templates: config.Templates}).PrepareOTPTemplates(prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -52,6 +52,7 @@ func (o *OTPOutbox) Register(registrar *laravel.Registrar) error {
 	if err := o.settings.Validate(registrar.Config().App.URL); err != nil {
 		return err
 	}
+	o.settings.RegisterMailViews(registrar)
 	registrar.Migrations(adminauth.OTPOutboxMigrations(o.prefix)...)
 	return nil
 }
