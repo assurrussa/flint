@@ -44,6 +44,7 @@ button, input, textarea, select { font: inherit; }
 .flint-panel-footer { border-top: 1px solid var(--flint-border); }
 .flint-layout[data-sidebar="open"] .flint-panel-footer { display: none; }
 .flint-version { color: var(--flint-muted); padding: .9rem 1.25rem; font-size: .875rem; }
+.flint-version-source { display: flex; flex-wrap: wrap; gap: .15rem .55rem; margin-top: .3rem; overflow-wrap: anywhere; }
 .flint-sidebar-footer .flint-version {
   border-top: 1px solid var(--flint-nav-border);
   color: var(--flint-nav-ink);
@@ -206,6 +207,7 @@ button, input, textarea, select { font: inherit; }
   z-index: 2;
 }
 .flint-account-menu { min-inline-size: 12rem; }
+.flint-account-menu-name { display: none; }
 .flint-header-menu :where(a, button) {
   align-items: center;
   background: transparent;
@@ -603,8 +605,16 @@ button, input, textarea, select { font: inherit; }
   .flint-search-trigger :is(span, kbd) { display: none; }
 }
 @container flint-header (max-width: 29rem) {
-  .flint-account-identity { display: none; }
-  .flint-account summary { gap: .25rem; }
+  .flint-account-identity > :is(span, small) { display: none; }
+  .flint-account summary { gap: .25rem; padding-inline: .3rem; }
+  .flint-account-menu-name {
+    border-bottom: 1px solid var(--flint-border);
+    display: block;
+    margin: 0 .3rem .3rem;
+    max-inline-size: 14rem;
+    overflow-wrap: anywhere;
+    padding: .45rem .3rem .55rem;
+  }
   .flint-header-actions { gap: .2rem; }
 }
 @media (max-width: 47rem) {
