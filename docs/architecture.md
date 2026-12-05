@@ -8,6 +8,12 @@ The root `flint` package exposes panel constructors, module descriptors and reso
 
 Built-in modules use the shared web contract. Modules that need the current principal also import the identity package. Hosts can use `flint.NewWithModules` with both built-in constructors and their own `flint.Module` values. The public `flint/crud` package supplies typed model filters.
 
+## Communications ownership
+
+The host uses Laravel Go's own Mail, Notifications and Queue APIs to send application messages. Installing the panel does not register mailers or notification channels, choose recipient routes or replace a queue connection. An optional integration package can register a typed Laravel notification channel; the host selects it per notification. NotifyHub is one such connector and is not a public starter dependency at runtime. The Go module currently also uses the public GoNotify template renderer for Flint security email; that code dependency is not a connection to NotifyHub.
+
+The separate admin sign-in may use Flint's confidential, revocable security outbox when enabled and configured with a delivery sender. This protects the lifetime and handoff of login and recovery messages. It is not the queue for the host's business notifications.
+
 ## Identity, sessions and permissions
 
 The [access guide](access.md) describes how to install and operate role-based access. `internal/rbac` holds the transport-independent model. The SQL store reads consistent generations from primary, and a separate RCU runtime publishes one immutable generation at a time. Web and direct operations use the same admission and record policies. Host transports own authentication and connection lifecycle.

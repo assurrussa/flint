@@ -34,6 +34,13 @@ Use an `int64` revision column to prevent overwriting concurrent changes. Every 
 
 The runnable consumer in [examples/starter](examples/starter) includes policies, migrations, local login, a host React page and one resource shared by both Flint clients. Its [environment template](examples/starter/.env.example) includes a working local configuration and the commonly used Laravel Go settings.
 
+### Keep the host's Laravel mail, notifications and queue
+
+Installing Flint does not replace the application's mailer, notification channels, queue connection or worker. Continue to use Laravel Mail and Notifications, including its native SMS channel and any host-registered channels such as Telegram. Nothing in a standard panel installation requires a NotifyHub account, URL or project key.
+
+The [NotifyHub channel](notifyhub/README.md) is optional. Register it in the application and its worker only when you want ordinary notifications handed off to that gateway. The separate Flint sign-in and its [security email outbox](docs/admin-auth.md) are opt-in; the host's normal business notifications do not use that outbox.
+If you choose Laravel's database queue, the host must register Laravel's `queue.CreateTables` migration and run its normal queue worker. The starter uses `sync` by default and Flint does not create queue tables for a consuming application.
+
 ### Identify the panel account
 
 Flint uses the authenticated Laravel user's ID by default. To use another identity provider, set `Config.ResolvePrincipal` to a function that returns the stable account identity from trusted authentication state. Flint resolves the principal once before panel authorization. Policies and profile callbacks can read it with `flint.PrincipalFrom(ctx)`. With a custom resolver, use that principal for panel authorization, resource scope, permissions and profile display. Laravel continues to expose the host session through its own authentication API.
