@@ -124,6 +124,21 @@ function luminance(rgb: number[]) {
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 }
 
+// Shade links only when necessary. Test stepped sRGB values as actually emitted.
+function readableLink(hex: string, background: number[], toward: 0 | 1): string {
+  const rgb = channels(hex)
+  const back = luminance(background)
+  for (let percent = 0; percent <= 100; percent++) {
+    const mix = percent / 100
+    const candidate = rgb.map(channel => Math.round((channel + (toward - channel) * mix) * 255))
+    const front = luminance(candidate.map(channel => channel / 255))
+    if ((toward ? front >= back : front <= back) && (Math.max(front, back) + 0.05) / (Math.min(front, back) + 0.05) >= 4.5) {
+      return percent === 0 ? hex : '#' + candidate.map(channel => channel.toString(16).padStart(2, '0')).join('').toUpperCase()
+    }
+  }
+  return toward ? '#fff' : '#000'
+}
+
 function solidForeground(color: string) {
   return (luminance(channels(color)) + 0.05) / 0.05 >= 4.5 ? '#000' : '#fff'
 }
@@ -163,22 +178,32 @@ export function primaryFillStyle(project: ProjectAppearance): Record<string, str
 
 export function appearanceStyle(project: ProjectAppearance): Record<string, string> {
   const style = primaryFillStyle(project)
+  const firstStop = style['--flint-custom-fill'] ? project.start : ''
   for (const mode of appearanceModes) {
     const { accent, link, background } = project[mode] ?? {}
     if (accent && validHexColor(accent)) {
       style[`--flint-custom-accent-${mode}`] = accent
-      style[`--flint-custom-accent-ink-${mode}`] = solidForeground(accent)
+      const ink = solidForeground(accent)
+      style[`--flint-custom-accent-ink-${mode}`] = ink
+      style[`--flint-custom-accent-shade-${mode}`] = ink === '#000' ? '#fff' : '#000'
       const { hue, chroma } = accentTone(accent)
       style[`--flint-custom-hue-${mode}`] = hue
       style[`--flint-custom-chroma-${mode}`] = chroma
     }
-    if (link && validHexColor(link)) style[`--flint-custom-link-${mode}`] = link
+    const linkSeed = link && validHexColor(link) ? link : firstStop
+    if (linkSeed) {
+      // Bounds include the brightest dark hover background, not just cards.
+      const surface = channels(mode === 'dark' ? '#4E4E4E' : '#E4E4E4')
+      style[`--flint-custom-link-${mode}`] = readableLink(linkSeed, surface, mode === 'dark' ? 1 : 0)
+    }
     if (!background || background.fill === 'palette' || !validHexColor(background.start)) continue
     const { fill, start, end } = background
     if (fill === 'gradient' && !validHexColor(end)) continue
     style[`--flint-custom-canvas-${mode}`] = start
     if (fill === 'solid') {
-      style[`--flint-custom-page-ink-${mode}`] = solidForeground(start)
+      const ink = solidForeground(start)
+      style[`--flint-custom-page-ink-${mode}`] = ink
+      if (linkSeed) style[`--flint-custom-page-link-${mode}`] = readableLink(linkSeed, channels(start), ink === '#fff' ? 1 : 0)
       continue
     }
     const endChannels = channels(end)
@@ -188,6 +213,12 @@ export function appearanceStyle(project: ProjectAppearance): Record<string, stri
       ? `linear-gradient(135deg in srgb, ${start}, ${end})`
       : gradientWithWhiteText(start, end)
     style[`--flint-custom-page-ink-${mode}`] = blackText ? '#000' : '#fff'
+    if (linkSeed) {
+      // White ink is chosen after the dark scrim; the original brightest stop
+      // is a conservative bound, so a white fallback remains safe.
+      const brightest = luminance(channels(start)) >= luminance(endChannels) ? channels(start) : endChannels
+      style[`--flint-custom-page-link-${mode}`] = readableLink(linkSeed, blackText ? minimum : brightest, blackText ? 0 : 1)
+    }
   }
   return style
 }

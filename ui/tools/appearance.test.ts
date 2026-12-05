@@ -149,3 +149,14 @@ test('overrides reject incomplete HEX and resetting a mode yields a clean draft'
   editor.setMode('light', { background: selectBackground(ocean, 'light', 'palette') })
   assert.equal(editor.getState().dirty, false)
 })
+
+test('uses a readable first stop without overwriting an explicit link color', () => {
+  const project = { ...ocean, fill: 'gradient', start: '#0B00BC', end: '#111E4F',
+    dark: { accent: '#FF7A05' } } as const
+  const style = appearanceStyle(project)
+  assert.equal(style['--flint-custom-link-light'], '#0B00BC')
+  assert.notEqual(style['--flint-custom-link-dark'], '#0B00BC')
+  assert.equal(style['--flint-custom-accent-shade-dark'], '#fff')
+  const explicit = appearanceStyle({ ...project, dark: { ...project.dark, link: '#FAD195' } })
+  assert.equal(explicit['--flint-custom-link-dark'], '#FAD195')
+})
