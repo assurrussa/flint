@@ -7,11 +7,18 @@ type RouteSource struct {
 	Route
 	Name       string
 	Navigation Navigation
+	Document   bool
+}
+
+// DerivedRoute carries the session classification of a route contribution.
+type DerivedRoute struct {
+	Route
+	Document bool
 }
 
 // RouteExtension contributes ordinary routes after the base declarations
 // (including generated settings paths) have been collected.
-type RouteExtension func([]RouteSource) ([]Route, error)
+type RouteExtension func([]RouteSource) ([]DerivedRoute, error)
 
 func SetRouteExtension(module *Module, extend RouteExtension) { module.extendRoutes = extend }
 func ModuleRouteExtension(module Module) RouteExtension       { return module.extendRoutes }

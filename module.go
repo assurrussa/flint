@@ -51,7 +51,8 @@ type (
 
 type registeredRoute struct {
 	Route
-	name string
+	name     string
+	document bool
 }
 
 type registry struct {
@@ -224,7 +225,9 @@ func (reg *registry) addRoutes(module Module) error {
 			route.Handler = func(*web.Request) *web.Response { return inertia.Render(page) }
 		}
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
-		reg.registerRoute(registeredRoute{Route: route, name: name})
+		reg.registerRoute(registeredRoute{
+			Route: route, name: name, document: route.Method == http.MethodGet && panelweb.IsNativePage(module, route.Path),
+		})
 	}
 
 	return nil
@@ -239,12 +242,12 @@ func (reg *registry) expandRoutes() error {
 		}
 		if sources == nil {
 			sources = make([]panelweb.RouteSource, 0, len(reg.routes)+1)
-			sources = append(sources, panelweb.RouteSource{Name: rootRouteName, Route: Route{
+			sources = append(sources, panelweb.RouteSource{Name: rootRouteName, Document: true, Route: Route{
 				Method: http.MethodGet, Path: "/", Page: reg.root, Destination: HomeDestination,
 			}})
 			for _, route := range reg.routes {
 				sources = append(sources, panelweb.RouteSource{
-					Route: route.Route, Name: route.name, Navigation: reg.navByID[route.Destination],
+					Route: route.Route, Name: route.name, Navigation: reg.navByID[route.Destination], Document: route.document,
 				})
 			}
 		}
@@ -257,13 +260,14 @@ func (reg *registry) expandRoutes() error {
 				return fmt.Errorf("module %q: invalid derived route %q", module.ID, route.Path)
 			}
 			name := "flint.extension." + module.ID + "." + strconv.Itoa(i)
-			reg.registerRoute(registeredRoute{Route: route, name: name})
+			reg.registerRoute(registeredRoute{Route: route.Route, name: name, document: route.Document})
 		}
 	}
 	return nil
 }
 
 func (reg *registry) registerRoute(route registeredRoute) {
+	route.document = route.document || route.Page != ""
 	reg.routes = append(reg.routes, route)
 	reg.routesByName[route.name] = route
 	if strings.EqualFold(route.Method, http.MethodGet) {

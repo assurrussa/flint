@@ -1,6 +1,8 @@
 package flint_test
 
 import (
+	"context"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panel"
 )
 
 const policyPrefix = "pol_"
@@ -131,6 +134,67 @@ func verifyLocalSessionDeadlines(t *testing.T, app *laraveltest.Client, remember
 	active := rows.WhereEq("id", id).WhereGt("expires_at", app.Now().UnixMilli())
 	if n, err := active.Count(app.Context()); err != nil || n != 0 {
 		t.Fatalf("active session after absolute deadline: n=%d err=%v", n, err)
+	}
+}
+
+func TestPanelDocumentNavigationRefreshesLocalSession(t *testing.T) {
+	viewer := flint.Principal{Namespace: panel.AdminNamespace, Subject: "1"}
+	p := flint.NewWithModules(flint.Config{
+		IndependentAuth: true,
+		Access: &flint.AccessConfig{Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+			Generation: 1, Members: []flint.Principal{viewer}, Superusers: []flint.Principal{viewer},
+			Roles: []flint.AccessRole{{ID: "reader", Name: "Reader"}},
+		}}},
+		Notifications: &flint.NotificationPreferencesConfig{
+			Kinds: []flint.NotificationKind{{
+				ID: "report", Title: "Report", Channels: []string{flint.NotificationMail}, Default: flint.NotificationMail,
+			}},
+			VerifiedContacts: func(context.Context, flint.Principal) (map[string]flint.NotificationContact, error) {
+				return map[string]flint.NotificationContact{}, nil
+			},
+		},
+	}, flint.RolePreview(), flint.Settings(), flint.Locale())
+	app := startPolicyBrowser(t, appearanceAppOptions(t, p, policyPrefix), false)
+	if err := p.StartAccess(app.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.StopAccess)
+	waitForAccess(t, p)
+
+	client := app.Client.WithoutRedirects().WithHeader("Sec-Fetch-Mode", "navigate")
+	prefetch := client.WithHeader("Sec-Purpose", "prefetch")
+	preview := "/admin/access/preview/view/reader/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
+	for _, page := range []struct{ name, path string }{
+		{"preview root", preview},
+		{"preview page", preview + "/settings/interface"},
+		{"notifications", prefsURL},
+	} {
+		t.Run(page.name, func(t *testing.T) {
+			login := policyLogin(t, client, recoveryLogin, false).AssertRedirect("/admin")
+			cookie := flintWireCookie(t, login)
+			sessionID := login.Request.Session().ID()
+			app.Travel(time.Hour)
+
+			sendAdminCookieRequest(t, prefetch, http.MethodGet, page.path, nil, cookie).AssertOK()
+			assertIdleDeadline(t, app, sessionID, app.Now().Add(time.Hour))
+
+			sendAdminCookieRequest(t, client, http.MethodGet, page.path, nil, cookie).AssertOK()
+			assertIdleDeadline(t, app, sessionID, app.Now().Add(2*time.Hour))
+			app.Travel(time.Hour)
+			sendAdminCookieRequest(t, client, http.MethodGet, page.path, nil, cookie).AssertOK()
+		})
+	}
+}
+
+func assertIdleDeadline(t *testing.T, app *laraveltest.Client, sessionID string, want time.Time) {
+	t.Helper()
+	rows := db.Table(policyPrefix+"admin_sessions").WhereEq("id", sessionID)
+	row, err := rows.First[struct{ IdleExpiresAt int64 }](app.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := time.UnixMilli(row.IdleExpiresAt); !got.Equal(want) {
+		t.Fatalf("session idle deadline = %s, want %s", got, want)
 	}
 }
 

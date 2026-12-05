@@ -3,6 +3,7 @@ package flint_test
 import (
 	"context"
 	"errors"
+	"html"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -186,13 +187,30 @@ func TestIndependentSSOSignInRetryStaysSeparateFromLink(t *testing.T) {
 	retry := ssotestPath + "?fresh=1"
 	sendAdminCookieRequest(t, client, http.MethodGet, callback, nil, local).AssertStatus(http.StatusUnauthorized).
 		AssertSeeHTML(`href="` + retry + `"`)
-	prepared := sendAdminCookieRequest(t, client, http.MethodGet, retry, nil, local).AssertOK().AssertSee("Continue to AuthHub")
-	form.Del("flow")
-	form.Set("_token", prepared.Request.Session().Token())
-	form.Set("fresh", "1")
-	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, local).AssertRedirect(callback)
+	retry = switchSSOAppearance(t, client, local, retry)
+	submitTestSSOForm(t, client, local, retry).AssertRedirect(callback)
 	if !stub.fresh || stub.returnPath != "/" {
 		t.Fatal("SSO retry changed sign-in into a different operation")
+	}
+}
+
+func TestIndependentSSOAppearancePreservesReturnAttempt(t *testing.T) {
+	stub := &testSSOProvider{}
+	client := newSSOBrowser(t, stub)
+	target := ssotestAccountPath + "?section=security"
+	login := sendAdminCookieRequest(t, client, http.MethodGet,
+		recoveryLogin+"?"+url.Values{"return_to": {target}}.Encode(), nil).AssertOK()
+	attempt := renderedAttempt.FindStringSubmatch(login.Body)
+	if len(attempt) != 2 {
+		t.Fatal("login form has no return attempt")
+	}
+	cookie := flintWireCookie(t, login)
+	path := ssotestPath + "?" + url.Values{"attempt": {attempt[1]}, "lang": {"ru"}}.Encode()
+	path = switchSSOAppearance(t, client, cookie, path)
+	submitTestSSOForm(t, client, cookie, path).AssertRedirect(flint.AdminSSOCallback)
+	want := "/?" + url.Values{"flint_login_attempt": {attempt[1]}}.Encode()
+	if stub.returnPath != want || stub.fresh {
+		t.Fatal("switching appearance changed the ordinary SSO return attempt")
 	}
 }
 
@@ -212,6 +230,7 @@ func TestIndependentSSOExplicitLinkCanRetryWithMFA(t *testing.T) {
 				AssertSeeHTML(`href="` + strings.ReplaceAll(retry, "&", "&amp;") + `"`)
 			stub.mfa, stub.authorizationState = true, "retry-provider-mfa-state-for-linking"
 			callback = flint.AdminSSOCallback + "?state=" + stub.authorizationState
+			retry = switchSSOAppearance(t, client, local, retry)
 			submitTestSSOForm(t, client, local, retry).AssertRedirect(callback)
 			if !stub.fresh || stub.returnPath != linkTarget || linkTarget == "/" {
 				t.Fatal("fresh link did not keep the same intent")
@@ -443,6 +462,20 @@ func sendTestSSOBegin(t *testing.T, client *webtest.Client, cookie *http.Cookie,
 	submitTestSSOForm(t, client, cookie, path).AssertRedirect(flint.AdminSSOCallback)
 }
 
+func switchSSOAppearance(t *testing.T, client *webtest.Client, cookie *http.Cookie, path string) string {
+	t.Helper()
+	for _, prefix := range []string{"lang=en", "theme="} {
+		page := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, cookie).AssertOK()
+		_, tail, found := strings.Cut(page.Body, `href="?`+prefix)
+		query, _, closed := strings.Cut(tail, `"`)
+		if !found || !closed {
+			t.Fatalf("SSO page has no switch link for %s", prefix)
+		}
+		path = ssotestPath + "?" + html.UnescapeString(prefix+query)
+	}
+	return path
+}
+
 func submitTestSSOForm(t *testing.T, client *webtest.Client, cookie *http.Cookie, path string) *webtest.Response {
 	t.Helper()
 	location, err := url.Parse(path)
@@ -459,6 +492,10 @@ func submitTestSSOForm(t *testing.T, client *webtest.Client, cookie *http.Cookie
 			t.Fatal("fresh sign-in page did not preserve the explicit choice")
 		}
 		form.Set("fresh", "1")
+	}
+	if attempt := location.Query().Get("attempt"); attempt != "" {
+		prepared.AssertSeeHTML(`name="attempt" value="` + attempt + `"`)
+		form.Set("attempt", attempt)
 	}
 	if link := location.Query().Get("linkIntent"); link != "" {
 		prepared.AssertSee("Link AuthHub account").AssertSeeHTML(`name="linkIntent" value="` + link + `"`)
