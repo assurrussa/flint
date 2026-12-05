@@ -50,19 +50,46 @@
   gap: .75rem;
 }
 
-.flint-access fieldset.flint-access-permissions {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: .35rem 1rem;
-}
-
-.flint-access-permissions label {
+.flint-access-heading, .flint-permissions-toolbar, .flint-permission-header {
   display: flex;
-  align-items: flex-start;
-  gap: .45rem;
-  overflow-wrap: anywhere;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
 }
 
-.flint-access-permissions input {
-  flex: none;
-  accent-color: var(--flint-accent);
+.flint-access-heading h2, .flint-access .flint-access-hint { margin: 0; }
+.flint-access .flint-access-hint { color: var(--flint-muted); margin-block: .35rem .85rem; }
+.flint-role-permissions-summary { font-size: .875rem; color: var(--flint-muted); margin-top: .25rem; }
+.flint-role-permissions-summary summary { cursor: pointer; }
+.flint-role-form { padding: clamp(.75rem, 2vw, 1.25rem); border: 1px solid var(--flint-border); border-radius: .7rem; }
+.flint-role-form > fieldset > legend { font-size: 1.08rem; }
+
+.flint-access-scope, .flint-access fieldset.flint-permissions { display: grid; gap: .7rem; }
+.flint-permissions-toolbar { align-items: end; }
+.flint-permissions-toolbar .flint-field { flex: 1 1 13rem; }
+.flint-permission-count, .flint-permission-total {
+  font-size: .85rem; font-weight: 650; color: var(--flint-muted); font-variant-numeric: tabular-nums;
 }
+.flint-permission-total { padding-block: .5rem; }
+.flint-permission-group { border: 1px solid var(--flint-border); border-radius: .65rem; min-width: 0; }
+.flint-permission-header {
+  padding: .3rem .8rem;
+  border-bottom: 1px solid var(--flint-border);
+  border-radius: .65rem .65rem 0 0;
+  background: var(--flint-surface-muted);
+}
+.flint-permission-group[data-selection="partial"] .flint-permission-header { background: var(--flint-warning-surface); }
+.flint-permission-group[data-selection="partial"] .flint-permission-count { color: var(--flint-warning); }
+.flint-permission-group[data-selection="all"] .flint-permission-header { background: var(--flint-hover); }
+.flint-permission-group[data-selection="all"] .flint-permission-count { color: var(--flint-accent-text); }
+.flint-permission-header label, .flint-permission-choices label {
+  display: flex; gap: .65rem; align-items: center; min-height: 44px; cursor: pointer; overflow-wrap: anywhere;
+}
+.flint-permission-header label:has(:disabled), .flint-permission-choices label:has(:disabled) { cursor: default; }
+.flint-permissions input[type="checkbox"] { accent-color: var(--flint-accent); flex: none; inline-size: 1.1rem; block-size: 1.1rem; margin: 0; }
+.flint-permission-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15rem, calc(50% - .15rem))), 1fr)); gap: .3rem; padding: .4rem; }
+.flint-permission-choices label { padding: .35rem .45rem; border-radius: .35rem; }
+.flint-permission-choices label:has(:checked) { background: var(--flint-surface-muted); }
+.flint-permission-choices code { display: block; color: var(--flint-muted); font-size: .8rem; }
+.flint-permission-choices label:hover { background: var(--flint-hover); }

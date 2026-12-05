@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, shallowRef, watch } from 'vue'
 
 import {
   accessURL, assignmentChange, assignmentKey, createAccessEditor, memberChange,
@@ -9,6 +9,7 @@ import {
 import '../shared/access.css'
 import type { ShellProps } from '../shared/contracts.ts'
 import { useLocale } from './locale.ts'
+import RolePermissions from './RolePermissions.vue'
 import Shell from './Shell.vue'
 
 const props = defineProps<ShellProps & { accessData: AccessData }>()
@@ -17,19 +18,47 @@ let editor = createAccessEditor(props.accessData)
 const state = shallowRef(editor.getState())
 let unsubscribe = editor.subscribe(() => { state.value = editor.getState() })
 onScopeDispose(() => unsubscribe())
-const editingRole = shallowRef<AccessRole>()
+const roleForm = shallowRef<AccessRole | 'new'>()
+const editingRole = computed(() => roleForm.value && roleForm.value !== 'new' ? roleForm.value : undefined)
+const createButton = shallowRef<HTMLButtonElement>()
+const draftID = shallowRef('')
+const draftName = shallowRef('')
+const roleIDInput = shallowRef<HTMLInputElement>()
+const roleNameInput = shallowRef<HTMLInputElement>()
+const scopeMode = shallowRef('')
+const scopeKind = shallowRef('')
+async function openRole(role: AccessRole | 'new') {
+  draftID.value = role === 'new' ? '' : role.id
+  draftName.value = role === 'new' ? '' : role.name
+  roleForm.value = role
+  await nextTick()
+  const input = role === 'new' ? roleIDInput.value : roleNameInput.value
+  input?.focus()
+}
+async function closeRole() {
+  roleForm.value = undefined
+  await nextTick()
+  createButton.value?.focus()
+}
+function resetForms() {
+  roleForm.value = undefined
+  scopeMode.value = ''
+  scopeKind.value = ''
+}
 watch(() => props.accessData, initial => {
   unsubscribe()
   editor = createAccessEditor(initial)
   state.value = editor.getState()
   unsubscribe = editor.subscribe(() => { state.value = editor.getState() })
-  editingRole.value = undefined
+  resetForms()
 })
-watch(() => state.value.version, () => { editingRole.value = undefined })
+watch(() => state.value.version, resetForms)
 
 const members = computed(() => state.value.data.snapshot.members ?? [])
 const roles = computed(() => state.value.data.snapshot.roles ?? [])
 const assignments = computed(() => state.value.data.snapshot.assignments ?? [])
+const knownKinds = computed(() => [...new Set(assignments.value.map(a => a.scope.kind).filter(Boolean))])
+const knownIDs = computed(() => [...new Set(assignments.value.filter(a => a.scope.kind === scopeKind.value && a.scope.id).map(a => a.scope.id))])
 const roleNames = computed(() => new Map(roles.value.map(role => [role.id, role.name])))
 const permissionState = computed(() => rolePermissionState(editingRole.value, state.value.data))
 const disabled = computed(() => state.value.busy || state.value.stale)
@@ -83,8 +112,64 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
     </p>
     <p v-if="!state.data.writable">{{ t('The access provider is read-only.') }}</p>
     <div :key="state.version" class="flint-access">
+      <section class="flint-panel flint-section" aria-labelledby="access-roles">
+        <div class="flint-access-heading">
+          <h2 id="access-roles">{{ t('Roles') }}</h2>
+          <button v-if="state.data.writable" ref="createButton" class="flint-button" type="button" :disabled="disabled || !!roleForm"
+            @click="openRole('new')">{{ t('Create role') }}</button>
+        </div>
+        <p class="flint-access-hint">{{ t('Define what someone can do. Assign the role to a member below to grant access.') }}</p>
+        <p v-if="roles.length === 0">{{ t('No roles.') }}</p>
+        <ul v-else>
+          <li v-for="role in roles" :key="role.id">
+            <div>
+              {{ role.name }} <code>{{ role.id }}</code>
+              <details v-if="role.permissions?.length" class="flint-role-permissions-summary">
+                <summary>{{ t('Permissions: {count}', { count: role.permissions.length }) }}</summary>
+                <small>{{ role.permissions.join(', ') }}</small>
+              </details>
+              <small v-else>{{ t('No permissions.') }}</small>
+            </div>
+            <div v-if="state.data.writable" class="flint-actions">
+              <button class="flint-button flint-button-secondary" type="button"
+                :disabled="disabled || editingRole?.id === role.id" @click="openRole(role)">{{ t('Edit') }}</button>
+              <button class="flint-button flint-button-danger" type="button"
+                :disabled="disabled" @click="removeRole(role, $event)">{{ t('Delete') }}</button>
+            </div>
+          </li>
+        </ul>
+        <form v-if="state.data.writable && roleForm" class="flint-role-form" :key="editingRole?.id ?? ''" @submit.prevent="onSubmit($event, form => roleChange(form, editingRole))">
+          <fieldset :disabled="disabled">
+            <legend>{{ t(editingRole ? 'Edit role' : 'Create role') }}</legend>
+            <div class="flint-access-fields">
+              <div class="flint-field">
+                <label for="access-role-id">{{ t('Role ID') }}</label>
+                <input id="access-role-id" ref="roleIDInput" v-model="draftID" name="roleId" :readonly="!!editingRole" required />
+              </div>
+              <div class="flint-field">
+                <label for="access-role-name">{{ t('Role name') }}</label>
+                <input id="access-role-name" ref="roleNameInput" v-model="draftName" name="roleName" required />
+              </div>
+            </div>
+            <RolePermissions :permissions="state.data.permissions ?? []" :saved="editingRole?.permissions ?? []" />
+            <small v-if="permissionState.preserved.length > 0">
+              {{ t('Preserved permissions') }}: {{ permissionState.preserved.join(', ') }}
+              <input v-for="permission in permissionState.preserved" :key="permission" type="hidden"
+                name="permission" :value="permission" />
+            </small>
+            <small v-if="permissionState.retired.length > 0">
+              {{ t('Saving removes these retired permissions') }}: {{ permissionState.retired.join(', ') }}
+            </small>
+            <div class="flint-actions">
+              <button class="flint-button" type="submit">{{ t('Save') }}</button>
+              <button class="flint-button flint-button-secondary" type="button" @click="closeRole">{{ t('Cancel') }}</button>
+            </div>
+          </fieldset>
+        </form>
+      </section>
       <section class="flint-panel flint-section" aria-labelledby="access-members">
         <h2 id="access-members">{{ t('Members') }}</h2>
+        <p class="flint-access-hint">{{ t('Add an existing account using its identity source and user ID.') }}</p>
         <p v-if="members.length === 0">{{ t('No members.') }}</p>
         <ul v-else>
           <li v-for="member in members" :key="principalKey(member)">
@@ -109,61 +194,9 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
           </fieldset>
         </form>
       </section>
-      <section class="flint-panel flint-section" aria-labelledby="access-roles">
-        <h2 id="access-roles">{{ t('Roles') }}</h2>
-        <p v-if="roles.length === 0">{{ t('No roles.') }}</p>
-        <ul v-else>
-          <li v-for="role in roles" :key="role.id">
-            <span>
-              {{ role.name }} <code>{{ role.id }}</code>
-              <small>{{ role.permissions?.length ? role.permissions.join(', ') : t('No permissions.') }}</small>
-            </span>
-            <div v-if="state.data.writable" class="flint-actions">
-              <button class="flint-button flint-button-secondary" type="button"
-                :disabled="disabled" @click="editingRole = role">{{ t('Edit') }}</button>
-              <button class="flint-button flint-button-danger" type="button"
-                :disabled="disabled" @click="removeRole(role, $event)">{{ t('Delete') }}</button>
-            </div>
-          </li>
-        </ul>
-        <form v-if="state.data.writable" :key="editingRole?.id ?? ''" @submit.prevent="onSubmit($event, form => roleChange(form, editingRole))">
-          <fieldset :disabled="disabled">
-            <legend>{{ t(editingRole ? 'Edit role' : 'Create role') }}</legend>
-            <div class="flint-access-fields">
-              <div class="flint-field">
-                <label for="access-role-id">{{ t('Role ID') }}</label>
-                <input id="access-role-id" name="roleId" :value="editingRole?.id ?? ''" :readonly="!!editingRole" required />
-              </div>
-              <div class="flint-field">
-                <label for="access-role-name">{{ t('Role name') }}</label>
-                <input id="access-role-name" name="roleName" :value="editingRole?.name ?? ''" required />
-              </div>
-            </div>
-            <fieldset class="flint-access-permissions">
-              <legend>{{ t('Permissions') }}</legend>
-              <label v-for="permission in state.data.permissions ?? []" :key="permission">
-                <input name="permission" type="checkbox" :value="permission"
-                  :checked="editingRole?.permissions?.includes(permission)" /> {{ permission }}
-              </label>
-            </fieldset>
-            <small v-if="permissionState.preserved.length > 0">
-              {{ t('Preserved permissions') }}: {{ permissionState.preserved.join(', ') }}
-              <input v-for="permission in permissionState.preserved" :key="permission" type="hidden"
-                name="permission" :value="permission" />
-            </small>
-            <small v-if="permissionState.retired.length > 0">
-              {{ t('Saving removes these retired permissions') }}: {{ permissionState.retired.join(', ') }}
-            </small>
-            <div class="flint-actions">
-              <button class="flint-button" type="submit">{{ t('Save') }}</button>
-              <button v-if="editingRole" class="flint-button flint-button-secondary" type="button"
-                @click="editingRole = undefined">{{ t('Cancel') }}</button>
-            </div>
-          </fieldset>
-        </form>
-      </section>
       <section class="flint-panel flint-section" aria-labelledby="access-assignments">
         <h2 id="access-assignments">{{ t('Assigned roles') }}</h2>
+        <p class="flint-access-hint">{{ t('Choose who gets the role and where it applies.') }}</p>
         <p v-if="assignments.length === 0">{{ t('No role assignments.') }}</p>
         <ul v-else>
           <li v-for="assignment in assignments" :key="assignmentKey(assignment)">
@@ -196,15 +229,29 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
                 </select>
               </div>
               <div class="flint-field">
-                <label for="access-scope-kind">{{ t('Scope kind') }}</label>
-                <input id="access-scope-kind" name="scopeKind" aria-describedby="access-scope-help" />
-              </div>
-              <div class="flint-field">
-                <label for="access-scope-id">{{ t('Scope ID') }}</label>
-                <input id="access-scope-id" name="scopeId" aria-describedby="access-scope-help" />
+                <label for="access-scope-mode">{{ t('Scope') }}</label>
+                <select id="access-scope-mode" v-model="scopeMode" name="scopeMode" required>
+                  <option value="" disabled>{{ t('Choose a scope') }}</option>
+                  <option value="limited">{{ t('One application scope') }}</option>
+                  <option value="panel">{{ t('Entire panel') }}</option>
+                </select>
               </div>
             </div>
-            <small id="access-scope-help">{{ t('Leave both scope fields empty for the entire panel.') }}</small>
+            <div v-if="scopeMode === 'limited'" class="flint-access-scope">
+              <small id="access-scope-help">{{ t('Use a kind and ID defined by your application. Suggestions come from existing assignments.') }}</small>
+              <div class="flint-access-fields">
+                <div class="flint-field">
+                  <label for="access-scope-kind">{{ t('Scope kind') }}</label>
+                  <input id="access-scope-kind" v-model="scopeKind" name="scopeKind" aria-describedby="access-scope-help" required pattern=".*\S.*" :title="t('Enter a value other than spaces.')" list="access-known-kinds" />
+                  <datalist id="access-known-kinds"><option v-for="kind in knownKinds" :key="kind" :value="kind" /></datalist>
+                </div>
+                <div class="flint-field">
+                  <label for="access-scope-id">{{ t('Scope ID') }}</label>
+                  <input :key="scopeKind" id="access-scope-id" name="scopeId" aria-describedby="access-scope-help" required pattern=".*\S.*" :title="t('Enter a value other than spaces.')" list="access-known-ids" />
+                  <datalist id="access-known-ids"><option v-for="id in knownIDs" :key="id" :value="id" /></datalist>
+                </div>
+              </div>
+            </div>
             <div><button class="flint-button" type="submit">{{ t('Assign role') }}</button></div>
           </fieldset>
         </form>

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { checkAccessRoles } from './access-roles.js';
 
 test('independent login, account settings and the public project brand', async ({ page, context, browser, baseURL }) => {
   const email = 'owner@example.test';
@@ -26,32 +27,7 @@ test('independent login, account settings and the public project brand', async (
   const session = (await context.cookies()).find(cookie => cookie.name === 'flint_admin_session');
   expect(session.expires).toBeGreaterThan(Date.now() / 1000);
 
-  await test.step('access: creating a duplicate cannot edit an existing role', async () => {
-    await page.goto('/admin/access');
-    const roles = page.getByRole('region', { name: 'Roles', exact: true });
-    const id = 'appearance-editor';
-    const row = roles.getByRole('listitem').filter({ has: page.getByText(id, { exact: true }) });
-    const save = roles.getByRole('button', { name: 'Save', exact: true });
-    await roles.getByLabel('Role ID').fill(id);
-    await roles.getByLabel('Role name').fill('Appearance editor');
-    await roles.getByLabel('appearance.update', { exact: true }).check();
-    await save.click();
-    await expect(row).toContainText('Appearance editor');
-
-    await roles.getByLabel('Role ID').fill(id);
-    await roles.getByLabel('Role name').fill('Another editor');
-    await save.click();
-    await expect(page.getByRole('alert')).toHaveText('A role with this ID already exists.');
-    await expect(row).toContainText('Appearance editor');
-    await expect(row).toContainText('appearance.update');
-
-    await row.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(roles.getByLabel('Role ID')).toHaveAttribute('readonly', '');
-    await roles.getByLabel('Role name').fill('Renamed editor');
-    await save.click();
-    await expect(row).toContainText('Renamed editor');
-    await expect(row).toContainText('appearance.update');
-  });
+  await test.step('access: select role permissions and an explicit scope', () => checkAccessRoles(page, test.info()));
 
   await page.goto('/admin/settings/profile');
   await page.getByText('Edit profile', { exact: true }).click();
