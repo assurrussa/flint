@@ -1,4 +1,3 @@
-//nolint:depguard // These test dependencies open each fixture database and exercise the public adapter.
 package authhub_test
 
 import (
