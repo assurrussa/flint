@@ -271,7 +271,9 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		registrar.Commands(p.adminProvisionCommands(prefix)...)
 		registrar.Commands(adminauth.PasswordCommand(prefix, handler.config.AdminSecurity))
 		if p.config.AdminSSO != nil {
-			registrar.Migrations(bindMigrationPrefix([]db.Migration{adminauth.SSOLinkMigration()}, prefix)...)
+			registrar.Migrations(bindMigrationPrefix([]db.Migration{
+				adminauth.SSOLinkMigration(), adminauth.SSOLinkIndexMigration(),
+			}, prefix)...)
 			registrar.Migrations(p.config.AdminSSO.Migrations()...)
 		}
 		registrar.Bare(func(router *routing.Router, _ *config.Config) { registerAdminFormScripts(router, p.config.BasePath) })

@@ -9,6 +9,8 @@ test('my profile routes each event without disclosing or redirecting destination
   await page.goto('/admin/settings/profile');
   await page.getByRole('main').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Notifications', exact: true }).click();
+  await expect(page).toHaveTitle('Notifications · Flint');
+  await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.ico');
   const report = page.getByRole('combobox', { name: 'Channel for Weekly report' });
   await expect(report).toHaveValue('default');
   await expect(page.locator('body')).not.toContainText('@example.test');
@@ -50,7 +52,15 @@ test('native notification navigation uses the canvas link color in each mode', a
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   expect((await saved).ok()).toBe(true);
 
+  await page.getByLabel('Brand name').fill('Flint Example Studio');
+  const branded = page.waitForResponse(response => response.request().method() === 'POST' &&
+    new URL(response.url()).pathname === '/admin/settings/brand');
+  await page.getByRole('button', { name: 'Save brand' }).click();
+  expect((await branded).status()).toBe(303);
+  await expect(page.getByRole('link', { name: 'Flint Example Studio', exact: true })).toBeVisible();
+
   await page.goto('/admin/settings/notifications');
+  await expect(page).toHaveTitle('Notifications · Flint Example Studio');
   await expect(page.locator('html')).toHaveAttribute('data-theme-mode', 'system');
   for (const { mode, canvas } of themes) {
     await page.emulateMedia({ colorScheme: mode });

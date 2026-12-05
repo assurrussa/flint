@@ -178,6 +178,23 @@ func TestNotifyHubHonorsQuotaAndRejectsRetiredRoute(t *testing.T) {
 	}
 }
 
+func TestNotifyHubURLUsesGatewayPrefix(t *testing.T) {
+	const origin = "https://notify.example.test"
+	endpoints := []string{
+		"/v1/notifications", "/prefix/v1/notifications/", "/v1/confidential-email", "/prefix/v1/confidential-email/",
+	}
+	for _, path := range endpoints {
+		if _, err := NotifyHub(origin+path, "example-test-key", "admin@example.test"); err == nil {
+			t.Errorf("accepted endpoint URL %s as a gateway prefix", path)
+		}
+	}
+	for _, path := range []string{"", "/prefix/"} {
+		if _, err := NotifyHub(origin+path, "example-test-key", "admin@example.test"); err != nil {
+			t.Errorf("gateway prefix %q: %v", path, err)
+		}
+	}
+}
+
 func fixtureDelivery() flint.AuthMailDelivery {
 	return flint.AuthMailDelivery{
 		ID: "delivery-one", To: "user@example.test", Event: "email_change",

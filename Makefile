@@ -15,9 +15,10 @@ GOWEBSOCKET ?= v0.4.0
 # Keep browser fixtures local even when the checkout has a configured starter.
 BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_AUTH_MAILER= \
 	FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync
+BROWSER_ASSETS = [ "$${FLINT_TEST_BROWSER_ASSETS_READY:-0}" = 1 ] || $(NPM) --prefix examples/starter/web run build
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
-	deps lint-install browser-install ui-build test vet tidy generate fmt fmt-check lint lint-fix \
+	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
 	test-ui test-browser test-browser-accounts test-browser-directory \
 	test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
@@ -26,11 +27,13 @@ help:
 	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, lint-install, browser-install' \
-	  'Checks: vet, test, test-ui, fmt-check, lint, test-browser, test-browser-accounts, test-browser-directory' \
-	  'Optional: test-integration-db, test-realtime, test-echo, test-notifications, test-consumer' \
+	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
+	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-notifications, test-consumer' \
+	  'Optional integration checks: test-integration-db, test-realtime, test-echo' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures' \
-	  'Rebuild embedded assets after UI changes: ui-build'
+	  'Rebuild embedded assets and SDK after UI changes: ui-build' \
+	  'Verify generated assets and SDK: ui-check-generated'
 
 minimal-react minimal-vue:
 	@set -eu; \
@@ -83,6 +86,9 @@ ui-build:
 	$(NPM) --prefix ui run build
 	$(NPM) --prefix ui run pack-sdk
 
+ui-check-generated:
+	sh ui/tools/check-generated.sh "$(NPM)"
+
 test:
 	$(GO) test $(GO_PACKAGES)
 
@@ -112,14 +118,15 @@ lint-fix:
 
 # The test servers use their own temporary SQLite databases, not the demo .env writer.
 test-browser:
-	$(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDENT_AUTH=false $(NPM) --prefix examples/starter/web test
+	$(BROWSER_ASSETS)
+	$(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDENT_AUTH=false $(NPM) --prefix examples/starter/web run test:browser
 
 test-browser-accounts:
-	$(NPM) --prefix examples/starter/web run build
+	$(BROWSER_ASSETS)
 	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 
 test-browser-directory:
-	$(NPM) --prefix examples/starter/web run build
+	$(BROWSER_ASSETS)
 	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
 
 # Require separate disposable SQL fixtures; the ordinary Go suite skips these when unset.
@@ -155,8 +162,15 @@ check-all: test-integration-db
 	$(MAKE) check-common
 
 check-common:
-	$(MAKE) vet fmt-check lint test-ui
-	$(MAKE) test-browser
-	$(MAKE) test-browser-accounts
-	$(MAKE) test-browser-directory
-	$(MAKE) test-notifications
+	$(MAKE) vet fmt-check lint test-ui ui-check-generated
+	@set -eu; \
+	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
+	  trap 'rm -rf "$$fixture"' EXIT; \
+	  trap 'exit 130' INT; trap 'exit 143' TERM; \
+	  $(NPM) --prefix examples/starter/web run build; \
+	  $(GO) build -o "$$fixture/starter" ./examples/starter; \
+	  export FLINT_TEST_STARTER_BIN="$$fixture/starter" FLINT_TEST_BROWSER_ASSETS_READY=1; \
+	  for target in test-browser test-browser-accounts test-browser-directory test-notifications; do \
+	    $(MAKE) "$$target"; \
+	  done
+	$(MAKE) test-consumer

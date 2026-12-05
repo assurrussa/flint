@@ -6,5 +6,7 @@ trap 'rm -rf "$sandbox"' EXIT
 export FLINT_TEST_STARTER_BIN="$sandbox/server" FLINT_TEST_PREFERENCES=1
 go build -o "$FLINT_TEST_STARTER_BIN" ./web/testdata/notificationprefs
 cd web
-npm run build
+if [ "${FLINT_TEST_BROWSER_ASSETS_READY:-0}" != 1 ]; then
+  npm run build
+fi
 ./node_modules/.bin/playwright test tests/notification-preferences.spec.js "$@"

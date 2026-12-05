@@ -7,7 +7,7 @@
   <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
   {{with shared "flintSessionBinding"}}
   <meta name="flint-session-binding" content="{{call .}}">
-  <script type="module" src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"></script>
+  <script src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"></script>
   {{end}}
   <title>{{or .Data.brandName "Flint"}}</title>
   <link rel="icon" href="/favicon.ico">

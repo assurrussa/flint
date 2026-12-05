@@ -19,11 +19,18 @@ test('independent login, account settings and the public project brand', async (
   await page.getByRole('button', { name: 'Создать администратора' }).click();
 
   await page.goto('/admin/login?lang=en');
+  await page.evaluate(() => {
+    sessionStorage.setItem('historyKey', 'legacy-marker');
+    sessionStorage.setItem('historyIv', 'legacy-marker');
+    sessionStorage.setItem('unrelated-test-state', 'preserved');
+  });
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Remember me').check();
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('link', { name: 'Appearance settings' })).toHaveAttribute('href', '/admin/settings/appearance');
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('historyKey'))).toMatch(/^\[/);
   const session = (await context.cookies()).find(cookie => cookie.name === 'flint_admin_session');
   expect(session.expires).toBeGreaterThan(Date.now() / 1000);
 
@@ -201,4 +208,34 @@ test('independent login, account settings and the public project brand', async (
   } finally {
     await guest.close();
   }
+
+  await test.step('rotate the tab history binding after native logout and login', async () => {
+    await page.goto('/admin');
+    const history = () => page.evaluate(() => ({
+      binding: sessionStorage.getItem('flint:history-session:/admin/'),
+      key: sessionStorage.getItem('historyKey'),
+      iv: sessionStorage.getItem('historyIv'),
+      unrelated: sessionStorage.getItem('unrelated-test-state'),
+    }));
+    const active = await history();
+    expect(active).toMatchObject({binding: expect.stringMatching(/^[0-9a-f]{64}$/), key: expect.stringMatching(/^\[/)});
+    await page.reload();
+    expect(await history()).toEqual(active);
+    await page.locator('.flint-account summary').click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/admin\/login/);
+    const signedOut = await history();
+    expect(signedOut).toMatchObject({key: null, iv: null, unrelated: 'preserved'});
+    expect(signedOut.binding).not.toBe(active.binding);
+
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect.poll(async () => (await history()).key).toMatch(/^\[/);
+    const signedIn = await history();
+    expect(signedIn.binding).not.toBe(signedOut.binding);
+    expect(signedIn.key).not.toBe(active.key);
+    expect(signedIn.unrelated).toBe('preserved');
+  });
 });
