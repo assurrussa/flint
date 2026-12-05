@@ -52,19 +52,21 @@ func (h *panelHandler) freshAuthFormURL(r *web.Request, retry string) string {
 		_, target := accountPresentation(r)
 		return target
 	case authPath("sso"):
-		var mode struct {
-			Fresh   string `json:"fresh"`
-			Attempt string `json:"attempt"`
-			Flow    string `json:"flow"`
-		}
+		var mode ssoForm
 		if err := r.BindInto(&mode); err != nil {
-			return ssoFormURL("", r.URL.Query().Get("fresh") == "1")
+			return ssoFormURL("", "", r.URL.Query().Get("fresh") == "1")
+		}
+		if mode.LinkIntent != "" {
+			if intent := activeSSOLink(r, mode.LinkIntent); intent.ID != "" {
+				return ssoFormURL("", intent.ID, mode.Fresh == "1")
+			}
+			return authPath("account")
 		}
 		attempt := h.loadAttempt(r, mode.Attempt).ID
 		if mode.Flow == ssoSignInFlow {
 			return loginAttemptFormURL(attempt)
 		}
-		return ssoFormURL(attempt, mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
+		return ssoFormURL(attempt, "", mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
 	}
 	return retry
 }

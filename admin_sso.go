@@ -57,9 +57,17 @@ const (
 )
 
 type ssoIntent struct {
-	ID      string
-	Account adminauth.Account
-	Expires int64
+	ID, StateHash string
+	Account       adminauth.Account
+	Expires       int64
+}
+
+type ssoForm struct {
+	CSRF       string `json:"csrf"`
+	Fresh      string `json:"fresh"`
+	Attempt    string `json:"attempt"`
+	Flow       string `json:"flow"`
+	LinkIntent string `json:"linkIntent"`
 }
 
 func (p *Panel) ReadyAdminSSO(ctx context.Context) error {
@@ -125,38 +133,36 @@ func (w *ssoResponse) preparedPage(r *web.Response) *web.Response {
 }
 
 func (h *panelHandler) ssoPage(r *web.Request) *web.Response {
-	return h.prepareSSO(r, r.URL.Query().Get("fresh") == "1", http.StatusOK)
-}
-
-func (h *panelHandler) prepareSSO(r *web.Request, fresh bool, status int) *web.Response {
+	query := r.URL.Query()
+	requestedLink := query.Get("linkIntent")
+	intent := activeSSOLink(r, requestedLink)
+	if requestedLink != "" && intent.ID == "" {
+		return authRedirect(authPath("account"))
+	}
 	w := newSSOResponse()
 	csrf := h.config.AdminSSO.Prepare(w, r.Request)
 	if csrf == "" {
 		return w.response(nil)
 	}
-	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
-	linking := intent.ID != "" && intent.Expires > date.Now(r).Unix()
-	attempt := h.loadAttempt(r, r.URL.Query().Get("attempt"))
+	attempt := h.loadAttempt(r, query.Get("attempt"))
 	return w.preparedPage(authPage("Sign in with AuthHub", map[string]any{
-		"SSO": true, "SSOAttempt": attempt.ID, viewAction: authPath("sso"), "SSOCSRF": csrf, "SSOFresh": fresh,
-		"SSOSettings": h.config.AdminSSO.FactorSettingsURL(), "Linking": linking, viewLogin: true,
-	}, status))
+		"SSO": true, "SSOAttempt": attempt.ID, viewAction: authPath("sso"), "SSOCSRF": csrf, "SSOFresh": query.Get("fresh") == "1",
+		"SSOSettings": h.config.AdminSSO.FactorSettingsURL(), "SSOLinkIntent": intent.ID, viewLogin: true,
+	}, http.StatusOK))
 }
 
 func (h *panelHandler) ssoBegin(r *web.Request) *web.Response {
-	var f struct {
-		CSRF    string `json:"csrf"`
-		Fresh   string `json:"fresh"`
-		Attempt string `json:"attempt"`
-		Flow    string `json:"flow"`
-	}
+	var f ssoForm
 	if err := r.BindInto(&f); err != nil || f.CSRF == "" {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
-	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
+	intent := activeSSOLink(r, f.LinkIntent)
 	target := "/"
 	var attempt loginAttempt
-	if f.Flow != ssoSignInFlow && intent.ID != "" && intent.Expires > date.Now(r).Unix() {
+	if f.LinkIntent != "" {
+		if intent.ID == "" || f.Flow == ssoSignInFlow {
+			return authFailure(r, adminauth.ErrInvalid)
+		}
 		target = ssoIntentReturn(intent.ID)
 	} else {
 		attempt = h.loadAttempt(r, f.Attempt)
@@ -174,9 +180,31 @@ func (h *panelHandler) ssoBegin(r *web.Request) *web.Response {
 	w := newSSOResponse()
 	h.config.AdminSSO.Begin(w, httpRequest, f.Fresh == "1")
 	if w.status >= http.StatusMultipleChoices && w.status < http.StatusBadRequest {
-		trackAttemptState(r, attempt.ID, w.Header().Get("Location"))
+		rememberSSORedirect(r, attempt.ID, intent, w.header.Get("Location"))
 	}
 	return w.response(nil)
+}
+
+func activeSSOLink(r *web.Request, id string) ssoIntent {
+	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
+	if id != "" && id == intent.ID && intent.Expires > date.Now(r).Unix() {
+		return intent
+	}
+	return ssoIntent{}
+}
+
+func rememberSSORedirect(r *web.Request, attempt string, intent ssoIntent, location string) {
+	redirect, err := url.Parse(location)
+	if err != nil {
+		return
+	}
+	hash := loginStateHash(redirect.Query().Get("state"))
+	if intent.ID != "" {
+		intent.StateHash = hash
+		r.Session().Put(ssoIntentKey, intent)
+	} else {
+		trackAttemptState(r, attempt, hash)
+	}
 }
 
 func closeRequestBody(r *http.Request) error {
@@ -200,13 +228,27 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		}
 		h.auditSSO(ctx, r, 0, outcome)
 		if errors.Is(err, ErrSSOMFA) {
-			return w.response(h.ssoMFARequired(h.ssoAttemptForState(r).ID))
+			var linkIntent string
+			if intent.StateHash != "" && intent.StateHash == loginStateHash(r.URL.Query().Get("state")) {
+				linkIntent = activeSSOLink(r, intent.ID).ID
+			}
+			return w.response(h.ssoMFARequired(h.ssoAttemptForState(r).ID, linkIntent))
 		}
 		return w.response(nil)
 	}
+	linking := intent.ID != "" && proof.ReturnPath == ssoIntentReturn(intent.ID)
+	if h.config.AdminSecurity.MFA == MFARequired && !proof.MFA {
+		h.discardCallback(ctx, r, 0, proof)
+		h.auditSSO(ctx, r, 0, "mfa_required")
+		var linkIntent string
+		if linking {
+			linkIntent = activeSSOLink(r, intent.ID).ID
+		}
+		return w.response(h.ssoMFARequired(h.ssoAttemptForProof(r, proof).ID, linkIntent))
+	}
 	// Only a verified callback for this linking attempt can change its intent.
 	// The provider consumes OIDC state, including on a rejected callback.
-	if intent.ID != "" && proof.ReturnPath == ssoIntentReturn(intent.ID) {
+	if linking {
 		r.Session().Forget(ssoIntentKey)
 	}
 	deny := func(status int, outcome string) *web.Response {
@@ -216,11 +258,6 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 			viewMessage: "Return to Flint to link an account or start a fresh sign-in.",
 			viewLogin:   true,
 		}, status))
-	}
-	if h.config.AdminSecurity.MFA == MFARequired && !proof.MFA {
-		h.discardCallback(ctx, r, 0, proof)
-		h.auditSSO(ctx, r, 0, "mfa_required")
-		return w.response(h.ssoMFARequired(h.ssoAttemptForProof(r, proof).ID))
 	}
 	var attempt loginAttempt
 	if strings.HasPrefix(proof.ReturnPath, "/?"+ssoLoginQuery+"=") {
@@ -337,10 +374,10 @@ func (h *panelHandler) ssoAttemptForProof(r *web.Request, proof SSOProof) loginA
 	return loginAttempt{}
 }
 
-func (h *panelHandler) ssoMFARequired(attempt string) *web.Response {
+func (h *panelHandler) ssoMFARequired(attempt, linkIntent string) *web.Response {
 	return authPage("AuthHub MFA required", map[string]any{
 		"SSODenied": true, "SSOSettings": h.config.AdminSSO.FactorSettingsURL(),
-		"SSORetryURL": ssoFormURL(attempt, true), viewLogin: true,
+		"SSORetryURL": ssoFormURL(attempt, linkIntent, true), viewLogin: true,
 	}, http.StatusUnauthorized)
 }
 
@@ -394,8 +431,9 @@ func (h *panelHandler) startSSOLink(r *web.Request, account adminauth.Account, f
 	if err := adminauth.AuthorizeLink(r.Context(), h.config.AdminSecurity, account, f.Current, f.Code); err != nil {
 		return h.accountFailure(r, account, err)
 	}
-	r.Session().Put(ssoIntentKey, ssoIntent{ID: rand.Text(), Account: account, Expires: date.Now(r).Add(5 * time.Minute).Unix()})
-	return authRedirect(authPath("sso"))
+	intent := ssoIntent{ID: rand.Text(), Account: account, Expires: date.Now(r).Add(5 * time.Minute).Unix()}
+	r.Session().Put(ssoIntentKey, intent)
+	return authRedirect(ssoFormURL("", intent.ID, false))
 }
 
 // The SDK accepts only its root landing path. The query identifies the exact

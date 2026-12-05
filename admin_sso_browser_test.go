@@ -32,6 +32,7 @@ const (
 type testSSOProvider struct {
 	requireMFA, mfa, pending, fresh bool
 	returnPasswordOnlyProof         bool
+	prepareUnavailable              bool
 	starts                          int
 	returnPath, authorizationState  string
 	verified                        flint.SSOProof
@@ -52,7 +53,11 @@ func (*testSSOProvider) Migrations() []db.Migration  { return nil }
 func (*testSSOProvider) Ready(context.Context) error { return nil }
 func (*testSSOProvider) FactorSettingsURL() string   { return stubIssuer + "/sso/mfa" }
 
-func (*testSSOProvider) Prepare(w http.ResponseWriter, r *http.Request) string {
+func (p *testSSOProvider) Prepare(w http.ResponseWriter, r *http.Request) string {
+	if p.prepareUnavailable {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return ""
+	}
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return ""
@@ -164,6 +169,59 @@ func TestIndependentSSOMFARequiredPreservesCallbackHeaders(t *testing.T) {
 	}
 }
 
+func TestIndependentSSOSignInRetryStaysSeparateFromLink(t *testing.T) {
+	stub := &testSSOProvider{authorizationState: "provider-sign-in-without-return-target"}
+	client := newSSOBrowser(t, stub)
+	local, codes := enrollSSOBrowserTOTP(t, client)
+	startTestSSOLink(t, client, local, codes[0])
+	stub.prepareUnavailable = true
+	sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, local).AssertOK().
+		AssertSeeHTML(`href="` + ssotestPath + `">Sign in with SSO</a>`)
+	stub.prepareUnavailable = false
+	sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil, local).AssertOK().AssertSee("Continue to AuthHub")
+	page := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, local).AssertOK()
+	form := url.Values{"_token": {page.Request.Session().Token()}, "csrf": {stubCSRF}, "flow": {"sign-in"}}
+	callback := flint.AdminSSOCallback + "?state=" + stub.authorizationState
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, local).AssertRedirect(callback)
+	retry := ssotestPath + "?fresh=1"
+	sendAdminCookieRequest(t, client, http.MethodGet, callback, nil, local).AssertStatus(http.StatusUnauthorized).
+		AssertSeeHTML(`href="` + retry + `"`)
+	prepared := sendAdminCookieRequest(t, client, http.MethodGet, retry, nil, local).AssertOK().AssertSee("Continue to AuthHub")
+	form.Del("flow")
+	form.Set("_token", prepared.Request.Session().Token())
+	form.Set("fresh", "1")
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, local).AssertRedirect(callback)
+	if !stub.fresh || stub.returnPath != "/" {
+		t.Fatal("SSO retry changed sign-in into a different operation")
+	}
+}
+
+func TestIndependentSSOExplicitLinkCanRetryWithMFA(t *testing.T) {
+	for _, returnsProof := range []bool{false, true} {
+		t.Run("returns-proof="+strconv.FormatBool(returnsProof), func(t *testing.T) {
+			stub := &testSSOProvider{authorizationState: "provider-mfa-state-for-linking", returnPasswordOnlyProof: returnsProof}
+			client := newSSOBrowser(t, stub)
+			local, codes := enrollSSOBrowserTOTP(t, client)
+			path, _ := startTestSSOLink(t, client, local, codes[0])
+			callback := flint.AdminSSOCallback + "?state=" + stub.authorizationState
+			submitTestSSOForm(t, client, local, path).AssertRedirect(callback)
+			linkTarget := stub.returnPath
+			_, query, _ := strings.Cut(path, "?")
+			retry := ssotestPath + "?fresh=1&" + query
+			sendAdminCookieRequest(t, client, http.MethodGet, callback, nil, local).AssertStatus(http.StatusUnauthorized).
+				AssertSeeHTML(`href="` + strings.ReplaceAll(retry, "&", "&amp;") + `"`)
+			stub.mfa, stub.authorizationState = true, "retry-provider-mfa-state-for-linking"
+			callback = flint.AdminSSOCallback + "?state=" + stub.authorizationState
+			submitTestSSOForm(t, client, local, retry).AssertRedirect(callback)
+			if !stub.fresh || stub.returnPath != linkTarget || linkTarget == "/" {
+				t.Fatal("fresh link did not keep the same intent")
+			}
+			sendAdminCookieRequest(t, client, http.MethodGet, callback, nil, local).AssertRedirect(ssotestAccountPath)
+			sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, local).AssertOK().AssertSee("Unlink AuthHub")
+		})
+	}
+}
+
 func (p *testSSOProvider) Verify(*http.Request) (flint.SSOProof, error) {
 	if p.beforeVerify != nil {
 		p.beforeVerify()
@@ -221,13 +279,8 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	}
 
 	local, recoveryCodes := enrollSSOBrowserTOTP(t, client)
-	page = sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, local).AssertOK()
-	link := url.Values{
-		"action": {"link_sso"}, "current": {recoveryPassword}, "code": {recoveryCodes[0]},
-		"_token": {page.Request.Session().Token()},
-	}
-	sendAdminCookieRequest(t, client, http.MethodPost, ssotestAccountPath, link, local).AssertRedirect(ssotestPath)
-	sendTestSSOBegin(t, client, local, false)
+	linkPage, _ := startTestSSOLink(t, client, local, recoveryCodes[0])
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
 	target, err := url.Parse(stub.returnPath)
 	if err != nil || target.Path != "/" || target.Query().Get("flint_sso_intent") == "" {
 		t.Fatalf("provider did not receive a valid root-relative link intent: %v", err)
@@ -314,8 +367,8 @@ func TestIndependentSSODeniesRemovedPanelAccess(t *testing.T) {
 		return nil
 	})
 	local, codes := enrollSSOBrowserTOTP(t, client)
-	startTestSSOLink(t, client, local, codes[0])
-	sendTestSSOBegin(t, client, local, false)
+	linkPage, _ := startTestSSOLink(t, client, local, codes[0])
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
 	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
 
 	blocked.Store(true)
@@ -332,10 +385,10 @@ func TestIndependentSSOLinkRequiresOriginalLiveSession(t *testing.T) {
 	stub := &testSSOProvider{mfa: true}
 	client := newSSOBrowser(t, stub)
 	local, codes := enrollSSOBrowserTOTP(t, client)
-	csrf := startTestSSOLink(t, client, local, codes[0])
+	linkPage, csrf := startTestSSOLink(t, client, local, codes[0])
 	// A callback without provider state must not perturb the local link intent.
 	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertStatus(http.StatusBadRequest)
-	sendTestSSOBegin(t, client, local, false)
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
 	if stub.returnPath == "/" {
 		t.Fatal("invalid callback removed the local linking attempt")
 	}
@@ -349,13 +402,14 @@ func TestIndependentSSOLinkRequiresOriginalLiveSession(t *testing.T) {
 	assertSSODiscard(t, stub, "test-login-1", stub.returnPath)
 }
 
-func startTestSSOLink(t *testing.T, client *webtest.Client, local *http.Cookie, code string) string {
+func startTestSSOLink(t *testing.T, client *webtest.Client, local *http.Cookie, code string) (path, csrf string) {
 	t.Helper()
 	page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, local).AssertOK()
-	csrf := page.Request.Session().Token()
+	csrf = page.Request.Session().Token()
 	link := url.Values{"action": {"link_sso"}, "current": {recoveryPassword}, "code": {code}, "_token": {csrf}}
-	sendAdminCookieRequest(t, client, http.MethodPost, ssotestAccountPath, link, local).AssertRedirect(ssotestPath)
-	return csrf
+	started := sendAdminCookieRequest(t, client, http.MethodPost, ssotestAccountPath, link, local).
+		AssertRedirectContains(ssotestPath + "?linkIntent=")
+	return started.Header.Get("Location"), csrf
 }
 
 func newSSOBrowser(
@@ -386,18 +440,31 @@ func sendTestSSOBegin(t *testing.T, client *webtest.Client, cookie *http.Cookie,
 	if fresh {
 		path += "?fresh=1"
 	}
+	submitTestSSOForm(t, client, cookie, path).AssertRedirect(flint.AdminSSOCallback)
+}
+
+func submitTestSSOForm(t *testing.T, client *webtest.Client, cookie *http.Cookie, path string) *webtest.Response {
+	t.Helper()
+	location, err := url.Parse(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	prepared := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, cookie).AssertOK()
 	form := url.Values{
 		"_token": {prepared.Request.Session().Token()}, "csrf": {stubCSRF},
 		"return": {"/attacker-supplied-path"},
 	}
-	if fresh {
+	if location.Query().Get("fresh") == "1" {
 		if !strings.Contains(prepared.Body, `name="fresh" value="1"`) {
 			t.Fatal("fresh sign-in page did not preserve the explicit choice")
 		}
 		form.Set("fresh", "1")
 	}
-	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, cookie).AssertRedirect(flint.AdminSSOCallback)
+	if link := location.Query().Get("linkIntent"); link != "" {
+		prepared.AssertSee("Link AuthHub account").AssertSeeHTML(`name="linkIntent" value="` + link + `"`)
+		form.Set("linkIntent", link)
+	}
+	return sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, cookie)
 }
 
 func assertSSODiscard(t *testing.T, stub *testSSOProvider, login, target string) {
