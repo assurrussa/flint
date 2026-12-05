@@ -32,6 +32,19 @@ const SessionCookie = "flint_admin_session"
 
 const sessionLifetime = 2 * time.Hour
 
+// CSRFMismatchHeader marks a request rejected before reaching the action.
+const CSRFMismatchHeader = "X-Flint-CSRF-Mismatch"
+
+type sessionCookieContextKey struct{}
+
+// WithSessionCookie selects the validated cookie name for this application.
+func WithSessionCookie(ctx context.Context, name string) context.Context {
+	if name == "" || name == SessionCookie {
+		return ctx
+	}
+	return context.WithValue(ctx, sessionCookieContextKey{}, name)
+}
+
 // Sessions loads the Flint session from its own cookie and primary database.
 func Sessions(r *web.Request, next web.Next) *web.Response {
 	return serveSession(r, next, true)
@@ -43,7 +56,12 @@ func BackgroundSessions(r *web.Request, next web.Next) *web.Response {
 }
 
 func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response {
-	recovering := len(r.CookiesNamed(SessionCookie)) > 1
+	name, _ := r.Context().Value(sessionCookieContextKey{}).(string)
+	if name == "" {
+		name = SessionCookie
+	}
+	cookieCount := len(r.CookiesNamed(name))
+	recovering := cookieCount > 1
 	if recovering && !isLoginPage(r) {
 		return web.Text("Ambiguous Flint session cookie.").WithStatus(419).
 			WithHeader("Cache-Control", "private, no-store")
@@ -53,16 +71,17 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 	if err != nil {
 		return web.Fail(err)
 	}
+	source := sessionCookieSource(r, name, cookieCount)
 	var current *session.Session
 	var loaded loadedSession
 	if recovering {
 		// Neither incoming cookie identifies a session we can load or revoke.
 		r.SetCookies(slices.DeleteFunc(slices.Clone(r.Cookies()), func(c *http.Cookie) bool {
-			return c.Name == SessionCookie
+			return c.Name == name
 		}))
 		current = session.New("", nil)
 	} else {
-		current, loaded, err = loadSession(r, encrypter)
+		current, loaded, err = loadSession(r, encrypter, source)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -92,20 +111,29 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 		}
 		return web.Fail(err)
 	}
-	if current.ID() != loaded.id {
-		// Only issue a cookie for a new session ID so a delayed response cannot
-		// overwrite a rotated ID. Bypass Laravel's host Domain defaults.
-		fresh := sessionCookie(r, encrypter, current.ID()) //nolint:gosec // sessionCookie enforces Secure on HTTPS.
+	if current.ID() != loaded.id || source != name && loaded.id != "" && response.Status < http.StatusBadRequest {
+		// Issue a cookie for a new session ID or an adopted local session.
+		// Bypass Laravel's host Domain defaults.
+		fresh := sessionCookie(r, encrypter, name, current.ID()) //nolint:gosec // sessionCookie enforces Secure on HTTPS.
 		if until := rememberedUntil(current); !until.IsZero() {
 			fresh.Expires = until.UTC()
 			fresh.MaxAge = max(1, int((until.Sub(date.Now(r))+time.Second-1)/time.Second))
 		}
 		if recovering {
-			expireConflictingSessionCookies(r, response, fresh.Secure)
+			expireConflictingSessionCookies(r, response, name, fresh.Secure)
 		}
 		response.Header.Add("Set-Cookie", fresh.String())
 	}
 	return response
+}
+
+func sessionCookieSource(r *web.Request, name string, count int) string {
+	// Adopt a legacy session only on a safe request without a scoped cookie.
+	if name != SessionCookie && count == 0 && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		len(r.CookiesNamed(SessionCookie)) == 1 {
+		return SessionCookie
+	}
+	return name
 }
 
 func isLoginPage(r *web.Request) bool {
@@ -113,7 +141,7 @@ func isLoginPage(r *web.Request) bool {
 		r.URL.EscapedPath() == panelweb.PanelPath+panelweb.AdminLoginPath
 }
 
-func expireConflictingSessionCookies(r *web.Request, response *web.Response, secure bool) {
+func expireConflictingSessionCookies(r *web.Request, response *web.Response, name string, secure bool) {
 	// Cookie headers omit Path and Domain. Expire the scopes that could have
 	// reached the login page. The fresh cookie replaces the host-only /admin one.
 	paths := []string{"/", panelweb.PanelPath, panelweb.PanelPath + "/", panelweb.PanelPath + panelweb.AdminLoginPath}
@@ -141,7 +169,7 @@ func expireConflictingSessionCookies(r *web.Request, response *web.Response, sec
 				continue
 			}
 			expired := http.Cookie{ //nolint:gosec // Use the same Secure policy as the fresh session cookie.
-				Name: SessionCookie, Path: path, Domain: domain, MaxAge: -1, Expires: time.Unix(1, 0),
+				Name: name, Path: path, Domain: domain, MaxAge: -1, Expires: time.Unix(1, 0),
 				Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 			}
 			if expired.Valid() == nil {
@@ -156,12 +184,12 @@ type loadedSession struct {
 	encoded        []byte
 }
 
-func loadSession(r *web.Request, encrypter *crypt.Encrypter) (*session.Session, loadedSession, error) {
-	sent := r.CookieValue(SessionCookie)
+func loadSession(r *web.Request, encrypter *crypt.Encrypter, name string) (*session.Session, loadedSession, error) {
+	sent := r.CookieValue(name)
 	if sent == "" || len(sent) > 1024 {
 		return session.New("", nil), loadedSession{}, nil
 	}
-	id, ok := cookie.Decrypt(encrypter, SessionCookie, sent)
+	id, ok := cookie.Decrypt(encrypter, name, sent)
 	if !ok || !session.ValidID(id) {
 		return session.New("", nil), loadedSession{}, nil
 	}
@@ -287,10 +315,10 @@ func equalSessionPayload(left, right []byte) bool {
 	return a.Format(order) == nil && b.Format(order) == nil && bytes.Equal(a, b)
 }
 
-func sessionCookie(r *web.Request, encrypter *crypt.Encrypter, id string) *http.Cookie {
+func sessionCookie(r *web.Request, encrypter *crypt.Encrypter, name, id string) *http.Cookie {
 	return &http.Cookie{ //nolint:gosec // G124: Secure is enforced for HTTPS while supporting local HTTP.
-		Name:     SessionCookie,
-		Value:    cookie.Escape(cookie.Encrypt(encrypter, SessionCookie, id)),
+		Name:     name,
+		Value:    cookie.Escape(cookie.Encrypt(encrypter, name, id)),
 		Path:     panelweb.PanelPath,
 		HttpOnly: true,
 		Secure:   r.IsSecure() || strings.HasPrefix(config.From(r).App.URL, "https://"),
@@ -317,7 +345,7 @@ func CSRF(r *web.Request, next web.Next) *web.Response {
 		sent = form.Token
 	}
 	if sent == "" || subtle.ConstantTimeCompare([]byte(sent), []byte(r.Session().Token())) != 1 {
-		return web.Text("CSRF token mismatch.").WithStatus(419)
+		return web.Text("CSRF token mismatch.").WithStatus(419).WithHeader(CSRFMismatchHeader, "1")
 	}
 	return next(r)
 }

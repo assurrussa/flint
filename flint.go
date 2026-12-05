@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -214,14 +213,8 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			return err
 		}
 		handler.config.AdminSecurity = prepared
-		sessionConfig := registrar.Config().Session
-		if sessionConfig.Cookie == adminauth.SessionCookie {
-			return errors.New("flint: the Laravel session cookie conflicts with the independent Flint cookie")
-		}
-		if sessionConfig.Driver == "database" &&
-			(strings.EqualFold(sessionConfig.Table, prefix+panelstore.AdminSessions) ||
-				strings.EqualFold(sessionConfig.Table, prefix+panelstore.AdminAccounts)) {
-			return errors.New("flint: the Laravel session table conflicts with the independent Flint session table")
+		if err := handler.configureIndependentSession(registrar, prefix); err != nil {
+			return err
 		}
 	}
 

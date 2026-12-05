@@ -18,6 +18,7 @@
       <p>{{call $t "Sign in to the administration panel."}}</p>
     </header>
     <div class="auth-card">
+      {{template "flint-auth-notice" .}}
       {{with .message}}<p class="auth-notice" role="alert">{{call $t .}}</p>{{end}}
       {{if .ssoEnabled}}<a class="auth-button auth-button--secondary auth-provider" href="{{.ssoURL}}">{{call $t "Sign in with SSO"}}</a>{{end}}
       <form class="auth-form" method="post" action="{{.loginURL}}">

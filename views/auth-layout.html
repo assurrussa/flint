@@ -2,6 +2,10 @@
 <link rel="icon" href="{{$appearance.FaviconURL}}" type="image/x-icon">
 <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
 {{with $appearance.Style}}<style>:root { {{.}} }</style>{{end}}
+{{define "flint-auth-notice"}}
+{{$t := shared "flintTranslate"}}
+{{with shared "flintGuestAuthNotice"}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}
+{{end}}
 {{define "flint-auth-brand"}}{{$appearance := shared "flintAppearance"}}
 <div class="auth-brand">
   {{if or $appearance.LogoLightURL $appearance.LogoDarkURL}}

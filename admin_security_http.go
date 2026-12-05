@@ -22,6 +22,7 @@ const (
 	factorEnrollMode     = "enroll"
 	factorLoginMode      = "login"
 	viewContinue         = "Continue"
+	viewManualCodeURL    = "ManualCodeURL"
 	accountSecurityPage  = "Flint/Settings/Security"
 	accountSecurityTitle = "Account security"
 )
@@ -376,6 +377,7 @@ func (h *panelHandler) accountFailure(r *web.Request, a adminauth.Account, err e
 func (h *panelHandler) forgotPage(_ *web.Request) *web.Response {
 	return authPage("Reset your password", map[string]any{
 		"Forgot": true, viewAction: authPath("forgot"), viewLogin: true,
+		viewManualCodeURL: adminauth.ManualPasswordResetPath,
 	}, http.StatusOK)
 }
 
@@ -391,18 +393,32 @@ func (h *panelHandler) forgotSubmit(r *web.Request) *web.Response {
 		}
 	}
 	return authPage("Check your email", map[string]any{
-		viewMessage: "If the account is eligible, a reset link will be sent.", viewLogin: true,
+		viewMessage:       "If the account is eligible, an email with a reset link and code will be sent.",
+		viewLogin:         true,
+		viewManualCodeURL: adminauth.ManualPasswordResetPath,
 	}, http.StatusAccepted)
 }
 
-func (h *panelHandler) resetPage(r *web.Request) *web.Response {
-	return renderReset(r.Session().Exists(resetTokenKey), "", http.StatusOK)
+func passwordResetFormPath(r *web.Request) string {
+	if r.URL.Query().Get("manual") == "1" {
+		return adminauth.ManualPasswordResetPath
+	}
+	return adminauth.PasswordResetPath
 }
 
-func renderReset(hasToken bool, message string, status int) *web.Response {
-	return authPage("Choose a new password", map[string]any{
-		"Reset": true, viewAction: authPath("reset"), "HasResetToken": hasToken, viewLogin: true, viewMessage: message,
-	}, status)
+func (h *panelHandler) resetPage(r *web.Request) *web.Response {
+	action := passwordResetFormPath(r)
+	return renderReset(action, action == adminauth.PasswordResetPath && r.Session().Exists(resetTokenKey), "", http.StatusOK)
+}
+
+func renderReset(action string, hasToken bool, message string, status int) *web.Response {
+	props := map[string]any{
+		"Reset": true, viewAction: action, "HasResetToken": hasToken, viewLogin: true, viewMessage: message,
+	}
+	if action == adminauth.PasswordResetPath {
+		props[viewManualCodeURL] = adminauth.ManualPasswordResetPath
+	}
+	return authPage("Choose a new password", props, status)
 }
 
 func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
@@ -410,12 +426,13 @@ func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 	if err := r.BindInto(&form); err != nil {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
+	action := passwordResetFormPath(r)
 	token := strings.TrimSpace(form.Token)
-	if token == "" {
+	if token == "" && action == adminauth.PasswordResetPath {
 		token, _ = r.Session().Value[string](resetTokenKey)
 	}
 	if len(token) != 52 {
-		return renderReset(false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
+		return renderReset(action, false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
 	}
 	if form.Password != form.Confirm || !adminauth.ValidPassword(form.Password) {
 		r.Session().Put(resetTokenKey, token)
@@ -423,12 +440,12 @@ func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 		if form.Password != form.Confirm {
 			message = "Passwords do not match."
 		}
-		return renderReset(true, message, http.StatusUnprocessableEntity)
+		return renderReset(adminauth.PasswordResetPath, true, message, http.StatusUnprocessableEntity)
 	}
 	err := adminauth.CompleteReset(r.Context(), h.config.AdminSecurity, token, form.Password)
 	if adminauth.IsDenied(err) {
 		r.Session().Forget(resetTokenKey)
-		return renderReset(false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)
+		return renderReset(action, false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)
 	}
 	if err != nil {
 		return authFailure(r, err)

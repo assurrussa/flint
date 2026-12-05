@@ -14,6 +14,13 @@ import (
 	"go.laravel.com/hash"
 )
 
+const (
+	// PasswordResetPath is the guest password reset form.
+	PasswordResetPath = "/admin/auth/reset" // #nosec G101 -- This constant identifies the public HTTP route.
+	// ManualPasswordResetPath opens the reset form without a bearer token.
+	ManualPasswordResetPath = PasswordResetPath + "?manual=1"
+)
+
 func ValidPassword(password string) bool {
 	return utf8.RuneCountInString(password) >= minPasswordRunes && len(password) <= hash.MaxBytes
 }
@@ -72,11 +79,13 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 			return err
 		}
 		token := rand.Text() + rand.Text()
-		exp := now.Add(20 * time.Minute)
+		minutes := s.passwordResetMinutes()
+		exp := now.Add(time.Duration(minutes) * time.Minute)
 		base := strings.TrimRight(config.From(tx).App.URL, "/")
-		link := base + "/admin/auth/reset#" + url.Values{"token": {token}}.Encode()
+		link := base + PasswordResetPath + "#" + url.Values{"token": {token}}.Encode()
 		delivery, err := EnqueueTemplate(tx, s, a.Email, "password_reset", "password_reset",
-			MailData{Name: a.DisplayName, Link: link, Code: token}, true, exp)
+			MailData{Name: a.DisplayName, Link: link, Code: token, ManualLink: base + ManualPasswordResetPath, ValidMinutes: minutes},
+			true, exp)
 		if err != nil {
 			return err
 		}

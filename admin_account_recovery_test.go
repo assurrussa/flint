@@ -109,10 +109,22 @@ func TestPasswordResetRetryKeepsBearerOutOfURLAndHTML(t *testing.T) {
 	app, mailbox := startAccountRecoveryTest(t)
 	client := app.Client.WithoutRedirects()
 	const forgotPath = "/admin/auth/forgot"
+	const manualPath = "/admin/auth/reset?manual=1"
 	page := sendAdminCookieRequest(t, client, http.MethodGet, forgotPath, nil).AssertOK()
+	if !strings.Contains(page.Body, `href="`+manualPath+`"`) {
+		t.Fatal("forgot password form has no path for entering an existing code")
+	}
 	guest := flintWireCookie(t, page)
 	forgot := url.Values{"email": {recoveryEmail}, "_token": {page.Request.Session().Token()}}
-	sendAdminCookieRequest(t, client, http.MethodPost, forgotPath, forgot, guest).AssertStatus(http.StatusAccepted)
+	accepted := sendAdminCookieRequest(t, client, http.MethodPost, forgotPath, forgot, guest).AssertStatus(http.StatusAccepted)
+	if !strings.Contains(accepted.Body, `href="`+manualPath+`"`) {
+		t.Fatal("reset request confirmation has no path for entering the emailed code")
+	}
+	forgot.Set("email", "unlisted-reset-recipient@example.test")
+	unknown := sendAdminCookieRequest(t, client, http.MethodPost, forgotPath, forgot, guest).AssertStatus(http.StatusAccepted)
+	if unknown.Body != accepted.Body {
+		t.Fatal("reset request renders a different response for an unknown account")
+	}
 	message := mailbox.requireEvent(t, "password_reset")
 	line, _, _ := strings.Cut(message.Text, "\n")
 	link, err := url.Parse(strings.TrimPrefix(line, "Open this one-time link to reset your Flint password: "))
@@ -143,5 +155,17 @@ func TestPasswordResetRetryKeepsBearerOutOfURLAndHTML(t *testing.T) {
 
 	form.Del("token")
 	form.Set("confirm", newPassword)
+	manual := sendAdminCookieRequest(t, client, http.MethodGet, manualPath, nil, guest).AssertOK()
+	if !strings.Contains(manual.Body, `action="`+manualPath+`"`) ||
+		!strings.Contains(manual.Body, `id="reset-token-label"`) ||
+		strings.Contains(manual.Body, `id="reset-token-label" hidden`) ||
+		!strings.Contains(manual.Body, `spellcheck="false" required`) || strings.Contains(manual.Body, token) {
+		t.Fatal("manual entry did not display an empty, required code field")
+	}
+	missing := sendAdminCookieRequest(t, client, http.MethodPost, manualPath, form, guest).
+		AssertStatus(http.StatusUnprocessableEntity)
+	if !strings.Contains(missing.Body, "Enter the reset code from your email.") {
+		t.Fatal("manual entry accepted an empty code with a reset bearer stored in the session")
+	}
 	sendAdminCookieRequest(t, client, http.MethodPost, link.Path, form, guest).AssertRedirect(recoveryLogin)
 }

@@ -150,6 +150,7 @@ var russianNotices = map[string]string{
 	"Invalid panel request.":                               "Некорректный запрос панели.",
 	"The panel request is too large.":                      "Запрос панели слишком большой.",
 	"The operation could not be completed.":                "Не удалось выполнить действие.",
+	"The form expired. Try again with the new form.":       "Форма устарела. Повторите действие в новой форме.",
 	"Access denied.":                                       "Доступ запрещён.",
 	"Sign in to continue.":                                 "Войдите, чтобы продолжить.",
 	"Your session expired. Sign in again before retrying.": "Сеанс истёк. Войдите снова перед повторной попыткой.",

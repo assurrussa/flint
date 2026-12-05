@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -31,6 +32,9 @@ const (
 	AdminSpent   = "admin_spent"
 	AdminAudit   = "admin_audit"
 	AdminOutbox  = "admin_outbox"
+
+	defaultPasswordResetMinutes = 60
+	maxPasswordResetMinutes     = math.MaxInt64 / int64(time.Minute)
 )
 
 type Policy string
@@ -47,6 +51,8 @@ type Settings struct {
 	// EmailDigits sets the length of new email codes. Zero defaults to six.
 	EmailDigits int
 	mailCatalog *mailCatalog
+	// PasswordResetMinutes sets the lifetime of newly issued reset proofs. Zero defaults to 60 minutes.
+	PasswordResetMinutes int
 	// RememberDuration is the fixed lifetime of a remembered local login; zero uses seven days.
 	RememberDuration time.Duration
 	MFA              Policy
@@ -89,6 +95,9 @@ func ValidateIndependentSettings(s Settings, origin string, local bool) error {
 func (s Settings) validate(origin string, local bool) error {
 	if s.EmailDigits != 0 && s.EmailDigits != 6 && s.EmailDigits != 8 {
 		return errors.New("flint: email codes must use six or eight digits")
+	}
+	if s.PasswordResetMinutes < 0 || int64(s.PasswordResetMinutes) > maxPasswordResetMinutes {
+		return errors.New("flint: password reset minutes must fit in a nonnegative duration")
 	}
 	if s.RememberDuration != 0 && s.RememberDuration < time.Second {
 		return errors.New("flint: remember duration must be at least one second")
@@ -134,6 +143,13 @@ func validateMail(sender Sender, origin string, local bool) error {
 }
 
 func (s Settings) MFAOn() bool { return s.MFA == Optional || s.MFA == Required }
+
+func (s Settings) passwordResetMinutes() int {
+	if s.PasswordResetMinutes == 0 {
+		return defaultPasswordResetMinutes
+	}
+	return s.PasswordResetMinutes
+}
 
 func securityMigrations() []db.Migration {
 	return []db.Migration{

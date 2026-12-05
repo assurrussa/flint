@@ -36,12 +36,14 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(h.presentAdminAuth))
 		sessions := web.MiddlewareFunc(adminauth.Sessions)
 		csrf := web.MiddlewareFunc(adminauth.CSRF)
-		authGroup := group.Middleware(sessions, csrf)
-		h.registerAdminSignIn(group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), sessions, csrf))
+		guestCSRF := web.MiddlewareFunc(guestAuthCSRF)
+		authGroup := group.Middleware(sessions, guestCSRF)
+		h.registerAdminSignIn(group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), sessions, guestCSRF))
 		h.registerAdminSecurity(authGroup)
 		h.registerAdminSSO(authGroup)
 		h.registerAdminSetup(authGroup)
-		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), web.MiddlewareFunc(h.panelSessions), csrf)
+		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), web.MiddlewareFunc(h.panelSessions),
+			web.MiddlewareFunc(panelFormCSRF))
 		group.Middleware(sessions, csrf).Post(panelweb.AdminLogoutPath, signOutAdmin).Name("flint.admin.logout")
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
@@ -306,8 +308,12 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if state.HasModule(panelweb.SettingsID) {
 		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
 	}
-
-	return next(panelweb.WithNoticeLocale(r, state.Locale))
+	r = panelweb.WithNoticeLocale(r, state.Locale)
+	if authorized && h.config.IndependentAuth && r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
+		panelweb.FlashNotice(r, panelweb.Notice(r, "warning", guestAuthNotice))
+		r.Session().Forget(guestAuthNoticeKey)
+	}
+	return next(r)
 }
 
 func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, error) {

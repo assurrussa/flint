@@ -2,7 +2,9 @@ package adminauth_test
 
 import (
 	"context"
+	"math"
 	"testing"
+	"time"
 
 	"github.com/assurrussa/flint/internal/adminauth"
 )
@@ -46,5 +48,19 @@ func TestPreviewAuthMailIsRestrictedToIndependentAuth(t *testing.T) {
 	settings := adminauth.Settings{Mail: previewTestSender{}}
 	if err := settings.Validate("https://127.0.0.1:18086"); err == nil {
 		t.Fatal("accepted a preview sender through the standalone settings validator")
+	}
+}
+
+func TestPasswordResetMinutesValidation(t *testing.T) {
+	const maxMinutes = int(math.MaxInt64 / int64(time.Minute))
+	for _, minutes := range []int{0, 1, maxMinutes} {
+		if err := (adminauth.Settings{PasswordResetMinutes: minutes}).Validate(""); err != nil {
+			t.Errorf("accepted reset minutes %d: %v", minutes, err)
+		}
+	}
+	for _, minutes := range []int{-1, maxMinutes + 1} {
+		if err := (adminauth.Settings{PasswordResetMinutes: minutes}).Validate(""); err == nil {
+			t.Errorf("invalid reset minutes %d must be rejected", minutes)
+		}
 	}
 }

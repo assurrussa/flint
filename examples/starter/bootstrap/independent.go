@@ -3,8 +3,10 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"go.laravel.com/config"
@@ -59,14 +61,19 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 			return errors.New("FLINT_REMEMBER_DURATION must be a positive Go duration")
 		}
 	}
+	resetMinutes, err := passwordResetMinutes(env.String("FLINT_PASSWORD_RESET_MINUTES", ""))
+	if err != nil {
+		return err
+	}
 	panel.AdminSecurity = flint.AdminSecurityConfig{
-		RememberDuration: remember,
-		EmailDigits:      env.Int("FLINT_AUTH_CODE_DIGITS", 6),
-		MFA:              flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
-		EmailFactor:      env.Bool("FLINT_MFA_EMAIL", false),
-		Mail:             sender,
-		RecoveryEmail:    env.String("FLINT_RECOVERY_EMAIL", ""),
-		RecoveryToken:    env.String("FLINT_RECOVERY_TOKEN", ""),
+		RememberDuration:     remember,
+		PasswordResetMinutes: resetMinutes,
+		EmailDigits:          env.Int("FLINT_AUTH_CODE_DIGITS", 6),
+		MFA:                  flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
+		EmailFactor:          env.Bool("FLINT_MFA_EMAIL", false),
+		Mail:                 sender,
+		RecoveryEmail:        env.String("FLINT_RECOVERY_EMAIL", ""),
+		RecoveryToken:        env.String("FLINT_RECOVERY_TOKEN", ""),
 	}
 	if issuer := env.String("FLINT_SSO_ISSUER", ""); issuer != "" {
 		panel.AdminSSO = authhub.New(authhub.Config{
@@ -80,6 +87,17 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 	}
 
 	return nil
+}
+
+func passwordResetMinutes(raw string) (int, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	minutes, err := strconv.Atoi(raw)
+	if err != nil || raw[0] == '+' || minutes <= 0 || int64(minutes) > math.MaxInt64/int64(time.Minute) {
+		return 0, errors.New("FLINT_PASSWORD_RESET_MINUTES must be a positive integer within the supported duration range")
+	}
+	return minutes, nil
 }
 
 func starterDatabaseURL(env *config.Env) string {

@@ -26,13 +26,14 @@ var (
 )
 
 type panelOperations struct {
-	app              *config.Config
-	prefix           string
-	appearance       *project.Service
-	resources        map[string]laravelmodel.Compiled
-	permissions      map[string]bool
-	ownerPermissions map[string]bool
-	access           atomic.Pointer[accessRuntime]
+	app                *config.Config
+	prefix             string
+	adminSessionCookie string
+	appearance         *project.Service
+	resources          map[string]laravelmodel.Compiled
+	permissions        map[string]bool
+	ownerPermissions   map[string]bool
+	access             atomic.Pointer[accessRuntime]
 }
 
 func verifiedPrincipal(ctx context.Context) (Principal, error) {

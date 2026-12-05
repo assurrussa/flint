@@ -51,4 +51,22 @@ func TestIndependentProfileNameFlash(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, cookie).AssertOK().
 		AssertProp("profile.name", "Новое имя").
 		AssertFlashMissing("notification")
+
+	form.Set("name", "Stale update")
+	form.Set("_token", "outdated")
+	browser := client.WithHeader("Accept", "text/html").WithHeader("Sec-Fetch-Site", "same-origin")
+	sendAdminCookieRequest(t, browser, http.MethodPost, path, form, cookie).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(path)
+	sendAdminCookieRequest(t, browser, http.MethodGet, path, nil, cookie).AssertOK().
+		AssertProp("profile.name", "Новое имя").
+		AssertFlash("notification.type", "warning").
+		AssertFlash("notification.message", "Форма устарела. Повторите действие в новой форме.")
+
+	expired := sendAdminCookieRequest(t, browser, http.MethodPost, path, form).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(path)
+	guest := flintWireCookie(t, expired)
+	reauth := recoveryLogin + "?return_to=" + url.QueryEscape(path)
+	sendAdminCookieRequest(t, browser, http.MethodGet, path, nil, guest).AssertRedirect(reauth)
+	sendAdminCookieRequest(t, browser, http.MethodGet, reauth, nil, guest).AssertOK().
+		AssertSee("The form expired. Try again with the new form.")
 }
