@@ -3,9 +3,10 @@ import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode }
 import registry from 'virtual:flint-slots'
 
 import { currentAppearance } from '../shared/appearance.ts'
-import type { DiagnosticDetails, ErrorProps, ShellProps, SlotProps } from '../shared/contracts.ts'
+import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps, SlotProps } from '../shared/contracts.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
-import { closeNavigation, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
+import { closeNavigation, initials, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
+import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
@@ -66,7 +67,7 @@ export function Shell({ title, children, ...props }: Props) {
       <Head title={title} />
       {hasSidebar && (
         <aside className="flint-sidebar" id="flint-sidebar">
-          <Brand expanded={!closed} onToggle={toggleSidebar} />
+          <Brand brand={props.brand} expanded={!closed} onToggle={toggleSidebar} />
           <Slot entries={configured.sidebar} props={{ ...props, sidebarCollapsed: closed }} />
           <div className="flint-sidebar-footer">{footer}</div>
         </aside>
@@ -88,7 +89,7 @@ export function Shell({ title, children, ...props }: Props) {
         <dialog id="flint-navigation-dialog" className="flint-menu" aria-label={t('Navigation')} ref={dialog}
                 onClick={event => { if (event.target === event.currentTarget) closeNavigation(dialog.current) }}>
           <div className="flint-menu-body">
-            <Brand onClose={() => closeNavigation(dialog.current)} />
+            <Brand brand={props.brand} onClose={() => closeNavigation(dialog.current)} />
             <Slot entries={configured.sidebar} props={{ ...props, onNavigate: event => {
               if (!keyboardModifiesClick(event)) closeNavigation(dialog.current, true)
             } }} />
@@ -105,14 +106,19 @@ export function Shell({ title, children, ...props }: Props) {
   )
 }
 
-function Brand({ expanded, onToggle, onClose }: { expanded?: boolean, onToggle?: () => void, onClose?: () => void }) {
+function Brand({ brand, expanded, onToggle, onClose }: { brand?: ProjectBrand, expanded?: boolean, onToggle?: () => void, onClose?: () => void }) {
   const { t } = useLocale()
   const toggleLabel = t(expanded ? 'Close navigation' : 'Open navigation')
   return (
     <div className="flint-brand-row">
       <Link className="flint-brand" href="/admin"
             onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) onClose?.() }}>
-        <span className="flint-brand-mark" aria-hidden="true">F</span><span>Flint</span>
+        {brand?.logoLightUrl || brand?.logoDarkUrl ? <>
+          <img className="brand-logo brand-logo-light" src={brand.logoLightUrl || brand.logoDarkUrl} alt="" />
+          <img className="brand-logo brand-logo-dark" src={brand.logoDarkUrl || brand.logoLightUrl} alt="" />
+        </> : brand?.logoUrl ? <img className="brand-logo" src={brand.logoUrl} alt="" />
+          : <span className="flint-brand-mark" aria-hidden="true">{[...(brand?.name || 'Flint')][0]}</span>}
+        <span>{brand?.name || 'Flint'}</span>
       </Link>
       {onToggle && (
         <button className="flint-icon-button flint-sidebar-trigger" type="button" aria-label={toggleLabel}
@@ -173,13 +179,43 @@ export function ProfilePage(props: ShellProps) {
     <Shell {...props} title={t('Profile')} active={profile?.profileUrl}>
       <header className="flint-heading"><h1>{t('Profile')}</h1></header>
       {profile && (
-        <section className="flint-panel flint-section flint-profile">
-          <dl>
-            {profile.name && <><dt>{t('Name')}</dt><dd>{profile.name}</dd></>}
-            <dt>{t('Email')}</dt><dd>{profile.email}</dd>
-            {profile.role && <><dt>{t('Role')}</dt><dd>{profile.role}</dd></>}
-          </dl>
-        </section>
+        <div className="flint-profile">
+          <section className="flint-panel flint-profile-header">
+            <span className="flint-avatar flint-profile-avatar" aria-hidden="true">
+              {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : initials(profile.name, profile.email)}
+            </span>
+            <div className="flint-profile-identity">
+              <h2>{profile.name || profile.email}</h2>
+              {profile.name && profile.name !== profile.email && <p>{profile.email}</p>}
+            </div>
+            {profile.settingsUrl && <Link className="flint-button flint-button-secondary" href={profile.settingsUrl}>
+              <Icon name="settings" />{t('Settings')}
+            </Link>}
+          </section>
+          <div className="flint-profile-cards">
+            <section className="flint-panel flint-section">
+              <h2>{t('Contact information')}</h2>
+              <dl><dt>{t('Email')}</dt><dd>{profile.email}</dd></dl>
+              {profile.editUrl && <details className="flint-profile-edit">
+                <summary>{t('Edit profile')}</summary>
+                <form className="flint-account-form" action={profile.editUrl} method="post">
+                  <input name="_token" type="hidden" value={csrfToken()} />
+                  <label>{t('Display name')}<input name="name" required autoComplete="name" defaultValue={profile.name === profile.email ? '' : profile.name} /></label>
+                  <button type="submit" className="flint-button">{t('Save name')}</button>
+                </form>
+              </details>}
+            </section>
+            {(profile.roles?.length || profile.role) ? <section className="flint-panel flint-section">
+              <h2>{t('Account information')}</h2>
+              <dl><dt>{t('Role')}</dt><dd>
+                <ul className="flint-role-list">
+                  {profile.role && <li>{t(profile.role)}</li>}
+                  {profile.roles?.map(role => <li key={JSON.stringify(role)}>{role.name}{role.scope && <small>{role.scope}</small>}</li>)}
+                </ul>
+              </dd></dl>
+            </section> : null}
+          </div>
+        </div>
       )}
     </Shell>
   )

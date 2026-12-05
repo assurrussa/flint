@@ -13,6 +13,7 @@ import (
 const (
 	panelLocaleHeader  = "X-Flint-Locale"
 	NoticeFlash        = "notification"
+	DisplayNameUpdated = "Display name updated."
 	CheckFieldsCode    = "check_fields"
 	CheckFieldsMessage = "Check the submitted fields."
 	unknownMutation    = "The result could not be confirmed. Check the record before retrying."
@@ -149,6 +150,7 @@ var russianNotices = map[string]string{
 	"Invalid panel request.":                               "Некорректный запрос панели.",
 	"The panel request is too large.":                      "Запрос панели слишком большой.",
 	"The operation could not be completed.":                "Не удалось выполнить действие.",
+	"The form expired. Try again with the new form.":       "Форма устарела. Повторите действие в новой форме.",
 	"Access denied.":                                       "Доступ запрещён.",
 	"Sign in to continue.":                                 "Войдите, чтобы продолжить.",
 	"Your session expired. Sign in again before retrying.": "Сеанс истёк. Войдите снова перед повторной попыткой.",
@@ -158,6 +160,7 @@ var russianNotices = map[string]string{
 	"Choose English or Russian.":                           "Выберите английский или русский язык.",
 	"Sign in to save your appearance.":                     "Войдите, чтобы сохранить оформление.",
 	"You cannot change the project appearance.":            "У вас нет прав на изменение оформления проекта.",
+	DisplayNameUpdated:                                     "Имя обновлено.",
 	"Project appearance saved.":                            "Оформление проекта сохранено.",
 	"The project appearance changed since you opened it.":  "Оформление проекта изменилось с момента открытия.",
 

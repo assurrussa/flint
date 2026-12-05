@@ -1,7 +1,12 @@
 package adminauth
 
 import (
+	"bytes"
+	"context"
 	"crypto/subtle"
+	"encoding/json/jsontext"
+	"errors"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
@@ -12,13 +17,13 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/cookie"
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/lottery"
 	"go.laravel.com/session"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
@@ -27,9 +32,41 @@ const SessionCookie = "flint_admin_session"
 
 const sessionLifetime = 2 * time.Hour
 
+// CSRFMismatchHeader marks a request rejected before reaching the action.
+const CSRFMismatchHeader = "X-Flint-CSRF-Mismatch"
+
+type sessionCookieContextKey struct{}
+
+// WithSessionCookie selects the validated cookie name for this application.
+func WithSessionCookie(ctx context.Context, name string) context.Context {
+	if name == "" || name == SessionCookie {
+		return ctx
+	}
+	return context.WithValue(ctx, sessionCookieContextKey{}, name)
+}
+
 // Sessions loads the Flint session from its own cookie and primary database.
 func Sessions(r *web.Request, next web.Next) *web.Response {
-	recovering := len(r.CookiesNamed(SessionCookie)) > 1
+	return serveSession(r, next, true)
+}
+
+// BackgroundSessions loads and persists the session without extending inactivity.
+func BackgroundSessions(r *web.Request, next web.Next) *web.Response {
+	return serveSession(r, next, false)
+}
+
+func sessionCookieName(r *web.Request) string {
+	name, _ := r.Context().Value(sessionCookieContextKey{}).(string)
+	if name == "" {
+		return SessionCookie
+	}
+	return name
+}
+
+func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response {
+	name := sessionCookieName(r)
+	cookieCount := len(r.CookiesNamed(name))
+	recovering := cookieCount > 1
 	if recovering && !isLoginPage(r) {
 		return web.Text("Ambiguous Flint session cookie.").WithStatus(419).
 			WithHeader("Cache-Control", "private, no-store")
@@ -39,24 +76,24 @@ func Sessions(r *web.Request, next web.Next) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	store := session.NewDatabaseStore(db.Writer(r), panelstore.Table(r, panelstore.AdminSessions), sessionLifetime)
+	source := sessionCookieSource(r, name, cookieCount)
 	var current *session.Session
-	var loadedID string
+	var loaded loadedSession
 	if recovering {
 		// Neither incoming cookie identifies a session we can load or revoke.
 		r.SetCookies(slices.DeleteFunc(slices.Clone(r.Cookies()), func(c *http.Cookie) bool {
-			return c.Name == SessionCookie
+			return c.Name == name
 		}))
 		current = session.New("", nil)
 	} else {
-		current, loadedID, err = loadSession(r, store, encrypter)
+		current, loaded, err = loadSession(r, encrypter, source)
 		if err != nil {
 			return web.Fail(err)
 		}
 	}
 	r.SetSession(current)
 	if lottery.Odds(1, 50).Draw(r) {
-		if err := store.CollectGarbage(r); err != nil {
+		if err := collectSessions(r); err != nil {
 			r.Report(err)
 		}
 		if err := pruneExpiredProofs(r); err != nil {
@@ -64,26 +101,48 @@ func Sessions(r *web.Request, next web.Next) *web.Response {
 		}
 	}
 
-	response := next(panelweb.WithServerSession(r))
+	request := bindCSRFRecovery(panelweb.WithServerSession(r), encrypter, loaded.id)
+	response := next(request)
 	response.Header.Set("Cache-Control", "private, no-store")
-	if loadedID == "" && response.Status >= http.StatusBadRequest && len(current.Destroyed()) == 0 {
+	if response.Header.Get(CSRFRecoveryHeader) != "" {
+		return response
+	}
+	if loaded.id == "" && response.Status >= http.StatusBadRequest && len(current.Destroyed()) == 0 {
 		return response
 	}
 
 	current.AgeFlash()
-	if err := saveSession(r, store, encrypter, current, loadedID); err != nil {
+	touch := interactive && response.Status < http.StatusBadRequest &&
+		(ForegroundNavigation(r) || (r.Method != http.MethodGet && r.Method != http.MethodHead))
+	if err := saveSession(r, encrypter, current, loaded, touch); err != nil {
+		if errors.Is(err, ErrExpired) {
+			return web.Text("Session expired. Sign in again.").WithStatus(419).WithHeader("Cache-Control", "private, no-store")
+		}
 		return web.Fail(err)
 	}
-	if current.ID() != loadedID {
-		// Only issue a cookie for a new session ID so a delayed response cannot
-		// overwrite a rotated ID. Bypass Laravel's host Domain defaults.
-		fresh := sessionCookie(r, encrypter, current.ID())
+	if current.ID() != loaded.id || source != name && loaded.id != "" && response.Status < http.StatusBadRequest {
+		// Issue a cookie for a new session ID or an adopted local session.
+		// Bypass Laravel's host Domain defaults.
+		fresh := sessionCookie(r, encrypter, name, current.ID()) //nolint:gosec // sessionCookie enforces Secure on HTTPS.
+		if until := rememberedUntil(current); !until.IsZero() {
+			fresh.Expires = until.UTC()
+			fresh.MaxAge = max(1, int((until.Sub(date.Now(r))+time.Second-1)/time.Second))
+		}
 		if recovering {
-			expireConflictingSessionCookies(r, response, fresh.Secure)
+			expireConflictingSessionCookies(r, response, name, fresh.Secure)
 		}
 		response.Header.Add("Set-Cookie", fresh.String())
 	}
 	return response
+}
+
+func sessionCookieSource(r *web.Request, name string, count int) string {
+	// Adopt a legacy session only on a safe request without a scoped cookie.
+	if name != SessionCookie && count == 0 && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		len(r.CookiesNamed(SessionCookie)) == 1 {
+		return SessionCookie
+	}
+	return name
 }
 
 func isLoginPage(r *web.Request) bool {
@@ -91,7 +150,7 @@ func isLoginPage(r *web.Request) bool {
 		r.URL.EscapedPath() == panelweb.PanelPath+panelweb.AdminLoginPath
 }
 
-func expireConflictingSessionCookies(r *web.Request, response *web.Response, secure bool) {
+func expireConflictingSessionCookies(r *web.Request, response *web.Response, name string, secure bool) {
 	// Cookie headers omit Path and Domain. Expire the scopes that could have
 	// reached the login page. The fresh cookie replaces the host-only /admin one.
 	paths := []string{"/", panelweb.PanelPath, panelweb.PanelPath + "/", panelweb.PanelPath + panelweb.AdminLoginPath}
@@ -119,7 +178,7 @@ func expireConflictingSessionCookies(r *web.Request, response *web.Response, sec
 				continue
 			}
 			expired := http.Cookie{ //nolint:gosec // Use the same Secure policy as the fresh session cookie.
-				Name: SessionCookie, Path: path, Domain: domain, MaxAge: -1, Expires: time.Unix(1, 0),
+				Name: name, Path: path, Domain: domain, MaxAge: -1, Expires: time.Unix(1, 0),
 				Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 			}
 			if expired.Valid() == nil {
@@ -129,50 +188,146 @@ func expireConflictingSessionCookies(r *web.Request, response *web.Response, sec
 	}
 }
 
-func loadSession(r *web.Request, store session.Store, encrypter *crypt.Encrypter) (*session.Session, string, error) {
-	sent := r.CookieValue(SessionCookie)
-	if sent == "" || len(sent) > 1024 {
-		return session.New("", nil), "", nil
-	}
-	id, ok := cookie.Decrypt(encrypter, SessionCookie, sent)
-	if !ok || !session.ValidID(id) {
-		return session.New("", nil), "", nil
-	}
-	payload, err := store.Read(r, id)
-	if err != nil {
-		return nil, "", err
-	}
-	if payload == nil {
-		return session.New("", nil), "", nil
-	}
-	decoded, err := encrypter.DecryptString(string(payload))
-	if err == nil {
-		return session.New(id, []byte(decoded)), id, nil
-	}
-	// A payload written with a removed key no longer authenticates the browser.
-	return session.New("", nil), "", nil
+type loadedSession struct {
+	id, ciphertext string
+	encoded        []byte
 }
 
-func saveSession(
-	r *web.Request, store session.Store, encrypter *crypt.Encrypter, current *session.Session, loadedID string,
-) error {
-	for _, id := range current.Destroyed() {
-		if err := store.Destroy(r, id); err != nil {
-			return err
-		}
+func loadSession(r *web.Request, encrypter *crypt.Encrypter, name string) (*session.Session, loadedSession, error) {
+	sent := r.CookieValue(name)
+	if sent == "" || len(sent) > 1024 {
+		return session.New("", nil), loadedSession{}, nil
 	}
+	id, ok := cookie.Decrypt(encrypter, name, sent)
+	if !ok || !session.ValidID(id) {
+		return session.New("", nil), loadedSession{}, nil
+	}
+	row, err := sessionByID(r, id, false)
+	if db.IsNotFound(err) {
+		return session.New("", nil), loadedSession{}, nil
+	}
+	if err != nil {
+		return nil, loadedSession{}, err
+	}
+	decoded, err := encrypter.DecryptString(row.Payload)
+	if err == nil {
+		current := session.New(id, []byte(decoded))
+		return current, loadedSession{id: id, ciphertext: row.Payload, encoded: current.Encode()}, nil
+	}
+	// A payload written with a removed key no longer authenticates the browser.
+	return session.New("", nil), loadedSession{}, nil
+}
+
+func saveSession(r *web.Request, encrypter *crypt.Encrypter, current *session.Session, loaded loadedSession, touch bool) error {
+	now := date.Now(r)
 	id := current.ID()
-	userID, _ := current.Value[string](session.UserIDKey)
-	payload := encrypter.EncryptString(string(current.Encode()))
-	return store.Write(r, id, []byte(payload), session.Write{
-		Existing: id == loadedID, IP: r.IP(), UserAgent: str.Take(r.UserAgent(), 500), UserID: userID,
+	if id == loaded.id {
+		return saveExistingSession(r, encrypter, current, loaded, now, touch)
+	}
+	data := sessionPayload(encrypter, current)
+	data["id"], data["last_activity"] = id, now
+	data["ip_address"], data["user_agent"] = r.IP(), str.Take(r.UserAgent(), 500)
+	newSessionDeadlines(current, now, data)
+	return db.Transaction(r, func(tx context.Context) error {
+		if loaded.id != "" {
+			n, err := activeSessionRows(tx).WhereEq("id", loaded.id).Delete(tx)
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return ErrExpired
+			}
+		}
+		return sessionRows(tx).Insert(tx, data)
 	})
 }
 
-func sessionCookie(r *web.Request, encrypter *crypt.Encrypter, id string) *http.Cookie {
+func sessionPayload(encrypter *crypt.Encrypter, current *session.Session) db.Values {
+	userID, _ := current.Value[string](session.UserIDKey)
+	data := db.Values{"payload": encrypter.EncryptString(string(current.Encode())), "user_id": nil}
+	if userID != "" {
+		data["user_id"] = userID
+	}
+	return data
+}
+
+func saveExistingSession(
+	r *web.Request, encrypter *crypt.Encrypter, current *session.Session, loaded loadedSession, now time.Time, touch bool,
+) error {
+	activity := db.Values{}
+	if touch {
+		activity["last_activity"] = now
+		activity["ip_address"], activity["user_agent"] = r.IP(), str.Take(r.UserAgent(), 500)
+		activity[idleColumn] = db.Raw("CASE WHEN idle_expires_at IS NULL THEN NULL ELSE ? END", now.Add(sessionLifetime).UnixMilli())
+	}
+	query := activeSessionRows(r).WhereEq("id", loaded.id)
+	if equalSessionPayload(current.Encode(), loaded.encoded) {
+		if !touch {
+			return nil
+		}
+		_, err := query.Update(r, activity)
+		return err
+	}
+
+	update := sessionPayload(encrypter, current)
+	maps.Copy(update, activity)
+	n, err := matchingSessionPayload(r, query, loaded.ciphertext).Update(r, update)
+	if err != nil || n != 0 || !touch {
+		return err
+	}
+	return saveAfterSessionConflict(r, encrypter, current, loaded, activity)
+}
+
+func saveAfterSessionConflict(
+	ctx context.Context, encrypter *crypt.Encrypter, current *session.Session, loaded loadedSession, activity db.Values,
+) error {
+	return db.Transaction(ctx, func(tx context.Context) error {
+		row, err := sessionByID(tx, loaded.id, true)
+		if db.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		decoded, err := encrypter.DecryptString(row.Payload)
+		if err != nil {
+			return err
+		}
+		latest := session.New(row.ID, []byte(decoded))
+		base := session.New(row.ID, loaded.encoded)
+		renewedBinding := latest.Get(SSOSessionKey)
+		base.Forget(SSOSessionKey)
+		latest.Forget(SSOSessionKey)
+		// If another writer only renewed the provider binding, keep that
+		// binding alongside this request's own state changes. Otherwise keep
+		// the authoritative payload and apply only foreground activity.
+		if equalSessionPayload(base.Encode(), latest.Encode()) {
+			if renewedBinding != nil {
+				current.Put(SSOSessionKey, renewedBinding)
+			} else {
+				current.Forget(SSOSessionKey)
+			}
+			maps.Copy(activity, sessionPayload(encrypter, current))
+		}
+		_, err = activeSessionRows(tx).WhereEq("id", row.ID).Update(tx, activity)
+		return err
+	})
+}
+
+func equalSessionPayload(left, right []byte) bool {
+	if bytes.Equal(left, right) {
+		return true
+	}
+	// Laravel's JSON encoder does not promise stable object member order.
+	a, b := jsontext.Value(bytes.Clone(left)), jsontext.Value(bytes.Clone(right))
+	order := jsontext.ReorderRawObjects(true)
+	return a.Format(order) == nil && b.Format(order) == nil && bytes.Equal(a, b)
+}
+
+func sessionCookie(r *web.Request, encrypter *crypt.Encrypter, name, id string) *http.Cookie {
 	return &http.Cookie{ //nolint:gosec // G124: Secure is enforced for HTTPS while supporting local HTTP.
-		Name:     SessionCookie,
-		Value:    cookie.Escape(cookie.Encrypt(encrypter, SessionCookie, id)),
+		Name:     name,
+		Value:    cookie.Escape(cookie.Encrypt(encrypter, name, id)),
 		Path:     panelweb.PanelPath,
 		HttpOnly: true,
 		Secure:   r.IsSecure() || strings.HasPrefix(config.From(r).App.URL, "https://"),
@@ -185,6 +340,10 @@ func CSRF(r *web.Request, next web.Next) *web.Response {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return next(r)
+	}
+	recovery := csrfRecovery(r)
+	if recovery == csrfSessionChanged || recovery == csrfUnavailable {
+		return web.Text("CSRF recovery unavailable.").WithStatus(419).WithHeader(CSRFRecoveryHeader, recovery)
 	}
 
 	sent := r.Header.Get("X-CSRF-TOKEN")
@@ -199,7 +358,14 @@ func CSRF(r *web.Request, next web.Next) *web.Response {
 		sent = form.Token
 	}
 	if sent == "" || subtle.ConstantTimeCompare([]byte(sent), []byte(r.Session().Token())) != 1 {
-		return web.Text("CSRF token mismatch.").WithStatus(419)
+		response := web.Text("CSRF token mismatch.").WithStatus(419).WithHeader(CSRFMismatchHeader, "1")
+		if recovery == csrfSameSession {
+			response.WithHeader(CSRFRecoveryHeader, recovery).WithHeader(CSRFTokenHeader, r.Session().Token())
+		}
+		if recovery == csrfWithoutFetchSite {
+			response.WithHeader(CSRFRecoveryHeader, csrfUnavailable)
+		}
+		return response
 	}
 	return next(r)
 }

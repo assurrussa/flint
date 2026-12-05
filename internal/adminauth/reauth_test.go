@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 )
@@ -37,6 +38,10 @@ func assertEmailReauthenticationBudget(
 			t.Fatalf("attempt %d did not deny the protected operation: %v", attempt, err)
 		}
 		if attempt == 1 {
+			if _, err := securityTableQuery(ctx, AdminProofs).WhereEq("id", ReauthID(account)).
+				Update(ctx, db.Values{codeLastSentField: time.Now().Add(-codeResendDelay).UnixMilli()}); err != nil {
+				t.Fatal(err)
+			}
 			code = issueTestReauthenticationCode(t, ctx, settings, account, mailer)
 		}
 		proof, err := securityTableQuery(ctx, AdminProofs).WhereEq("id", ReauthID(account)).First[Proof](ctx)

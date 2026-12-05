@@ -265,7 +265,7 @@ func readLiveSession(ctx context.Context, reference string) (realtime.Session, e
 		UserID       *string
 		LastActivity time.Time
 	}
-	current, err := db.Table(cfg.Table).On(db.Writer(ctx)).Select("user_id", "last_activity").Where("id", "=", id).First[row](ctx)
+	current, err := db.Table(cfg.Table).Select("user_id", "last_activity").WhereEq("id", id).First[row](db.Writer(ctx))
 	if db.IsNotFound(err) {
 		return realtime.Session{}, resource.ErrForbidden
 	}
@@ -305,7 +305,7 @@ func categoryLiveAccess() *flint.AccessConfig {
 				if err != nil {
 					return flint.AdmissionDecision{}, err
 				}
-				user, err := model.Query[models.User]().On(db.Writer(ctx)).WhereEq("id", id).First(ctx)
+				user, err := model.Query[models.User]().WhereEq("id", id).First(db.Writer(ctx))
 				if db.IsNotFound(err) {
 					return flint.AdmissionDecision{}, resource.ErrForbidden
 				}
@@ -352,11 +352,11 @@ func loadLiveCategory(ctx context.Context, principal flint.Principal, id int64) 
 	if err != nil {
 		return liveCategory{}, err
 	}
-	category, err := db.Table("categories").On(db.Writer(ctx)).
+	category, err := db.Table("categories").
 		Select("categories.id", "categories.display_name", "categories.revision").
 		Join("users", "users.team_id", "=", "categories.team_id").
 		Where("users.id", "=", user).Where("users.admin", "=", true).
-		Where("categories.id", "=", id).First[liveCategory](ctx)
+		Where("categories.id", "=", id).First[liveCategory](db.Writer(ctx))
 	if db.IsNotFound(err) {
 		return liveCategory{}, resource.ErrForbidden
 	}

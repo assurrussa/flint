@@ -140,8 +140,8 @@ func TestResetAndEmailChangeConsumeLatestDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Age the first queued message without sleeping so resend can cancel it.
-	if _, err := securityTableQuery(ctx, AdminOutbox).WhereEq("id", first.DeliveryID).
-		Update(ctx, db.Values{"due_at": time.Now().Unix() - 31}); err != nil {
+	if _, err := securityTableQuery(ctx, AdminProofs).WhereEq("id", first.ID).
+		Update(ctx, db.Values{codeLastSentField: time.Now().Add(-codeResendDelay).UnixMilli()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := StartEmailChange(ctx, s, current, updated, "", targetEmail); err != nil {

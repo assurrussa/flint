@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { appearanceURL } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
+import BrandEditor from './BrandEditor.vue'
 import AppearanceSetting from './AppearanceSetting.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
@@ -21,6 +22,7 @@ const { t } = useLocale()
       <section class="flint-panel flint-section" aria-labelledby="project-settings">
         <h2 id="project-settings">{{ t('Project appearance') }}</h2>
         <AppearanceSetting />
+        <BrandEditor :brand="brand" />
       </section>
     </div>
   </Shell>

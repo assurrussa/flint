@@ -4,7 +4,7 @@ Flint adds a model-backed admin panel to a Laravel Go application. Define a reso
 
 ## Add Flint to a Laravel application
 
-Use Go 1.27.4 and Laravel Go v0.1.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies the database driver, session, login route and a panel-level authorization function.
+Use Go 1.27.4 and Laravel Go v0.2.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies the database driver, session, login route and a panel-level authorization function.
 
 ```go
 flint.New(flint.Config{
@@ -71,7 +71,7 @@ An independent account can sign into the panel. Use `flint.PrincipalFrom(ctx)` a
 
 Flint uses the first nonempty value from `Config.TablePrefix` and `FLINT_TABLE_PREFIX` in the Laravel environment, with `flint_` as the default. Choose the prefix before the first Flint migration in a database. Changing the prefix later requires moving the tables explicitly because Laravel records which migrations have run.
 
-Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or underscores. The trailing underscore is part of the value. Laravel Go v0.1.0 normalizes environment values before Flint receives them. Surrounding whitespace can be stripped even from quoted values in a dotenv file. Flint validates the resolved prefix and checks `Config.TablePrefix` exactly as supplied. Flint validates all built-in SQL names at registration, including names for modules that are disabled. The prefix applies to Flint-owned tables. Application models and Laravel framework tables use their configured names.
+Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or underscores. The trailing underscore is part of the value. Laravel Go v0.2.0 normalizes environment values before Flint receives them. Surrounding whitespace can be stripped even from quoted values in a dotenv file. Flint validates the resolved prefix and checks `Config.TablePrefix` exactly as supplied. Flint validates all built-in SQL names at registration, including names for modules that are disabled. The prefix applies to Flint-owned tables. Application models and Laravel framework tables use their configured names.
 
 ## Compose the panel
 
@@ -203,7 +203,7 @@ Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.Er
 
 Enable opt-in panel membership, scoped roles, and shared permission checks with `Config.Access`. Add `flint.Access()` for the React or Vue management page. The [access guide](docs/access.md) covers bootstrap, startup readiness, host policies, background refresh and Redis.
 
-For independent administrators, see [administrator authentication](docs/admin-auth.md).
+For independent administrators, see [administrator authentication](docs/admin-auth.md). To send and verify one-time email codes for application actions, see [host confirmations](docs/otp.md).
 It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 
 ## Build a panel with custom components

@@ -1,27 +1,33 @@
+{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
 <!doctype html>
-<html lang="en">
+<html lang="{{$appearance.Locale}}" data-theme-mode="{{$appearance.Mode}}" data-palette="{{$appearance.Palette}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="strict-origin">
-  <title>Set up Flint</title>
+  <title>{{call $t "Set up the first administrator"}} · {{$appearance.Name}}</title>
   {{template "flint::auth-layout" .}}
 </head>
 <body class="auth-page">
-  <main class="auth-card" aria-labelledby="auth-title">
-    {{template "flint-auth-brand" .}}
-    <h1 id="auth-title">Set up Flint</h1>
-    {{with .message}}<p class="auth-notice" role="alert">{{.}}</p>{{end}}
+  {{template "flint-auth-utilities" .}}
+  <main class="auth-frame" aria-labelledby="auth-title">
+    <header class="auth-heading">{{template "flint-auth-brand" .}}
+      <h1 id="auth-title">{{call $t "Set up the first administrator"}}</h1>
+    </header>
+    <div class="auth-card">
+    {{template "flint-auth-notice" .}}
+    {{with .message}}<p class="auth-notice" role="alert">{{call $t .}}</p>{{end}}
     <form class="auth-form" method="post" action="{{.setupURL}}">
       {{csrfField}}
-      <label>Email <input required name="email" type="email" autocomplete="username" maxlength="254"></label>
-      <label>Password <input required name="password" type="password" autocomplete="new-password" minlength="12"></label>
-      <label>Repeat password <input required name="confirmation" type="password" autocomplete="new-password" minlength="12"></label>
-      <label>Setup token <input required name="token" type="password" autocomplete="off" minlength="64" maxlength="64"></label>
-      <button class="auth-button" type="submit">Create administrator</button>
+      <label>{{call $t "Email"}} <input required name="email" type="email" autocomplete="username" maxlength="254"></label>
+      <label>{{call $t "Password"}} <input required name="password" type="password" autocomplete="new-password" minlength="12"></label>
+      <label>{{call $t "Repeat password"}} <input required name="confirmation" type="password" autocomplete="new-password" minlength="12"></label>
+      <label>{{call $t "Setup token"}} <input required name="token" type="password" autocomplete="off" minlength="64" maxlength="64"></label>
+      <button class="auth-button" type="submit">{{call $t "Create administrator"}}</button>
     </form>
-    <div class="auth-links"><a href="{{.loginURL}}">Return to sign in</a></div>
+    <div class="auth-links"><a href="{{.loginURL}}">{{call $t "Return to sign in"}}</a></div>
+    </div>
   </main>
 </body>
 </html>

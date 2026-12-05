@@ -24,7 +24,7 @@ watch(details, (element, _, cleanup) => {
       </span>
       <span class="flint-account-identity">
         <strong>{{ profile.name || profile.email }}</strong>
-        <span v-if="profile.name">{{ profile.email }}</span>
+        <span v-if="profile.name && profile.name !== profile.email">{{ profile.email }}</span>
         <small v-if="profile.role">{{ profile.role }}</small>
       </span>
       <Icon name="down" />

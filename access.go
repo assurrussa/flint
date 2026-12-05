@@ -129,7 +129,7 @@ func (p *Panel) accessBus(ctx context.Context, prefix string) (AccessBus, error)
 	if cfg.RedisConnection == "" {
 		return cfg.Bus, nil
 	}
-	client, err := redis.From(ctx).Client(cfg.RedisConnection)
+	client, err := redis.Manager(ctx).Client(cfg.RedisConnection)
 	if err != nil {
 		return nil, err
 	}

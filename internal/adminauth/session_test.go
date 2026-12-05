@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,6 +121,63 @@ func TestOverlappingSessionWriteDoesNotResurrectLogout(t *testing.T) {
 	}
 }
 
+func TestForegroundSessionSavePreservesConcurrentSSORenewal(t *testing.T) {
+	loaded := make(chan struct{})
+	finish := make(chan struct{})
+	client := sessionClient(t, func(r *web.Request) *web.Response {
+		close(loaded)
+		<-finish
+		r.Session().Put("foreground-note", "saved")
+		return sessionStatusResponse(r)
+	}).FreezeSecond()
+	guest := client.Get(sessionTestPath).AssertOK().JSON[sessionStatus]()
+	signedIn := client.WithHeader(csrfHeader, guest.CSRF).PostJSON(sessionTestPath, nil).AssertOK()
+	encryptedID, id := cookieValue(t, signedIn), signedIn.Request.Session().ID()
+	renewBinding := func(value string) error {
+		_, err := adminauth.RefreshRealtimeBinding(
+			client.Context(), id, adminauth.SSOSessionKey, func(*session.Session) (string, error) { return value, nil },
+		)
+		return err
+	}
+	if err := renewBinding("previous"); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(90 * time.Minute)
+
+	pending := make(chan *webtest.Response, 1)
+	go func() {
+		pending <- client.WithHeader("Sec-Fetch-Mode", "navigate").
+			WithCookie(adminauth.SessionCookie, encryptedID).Get(sessionTestPath + "/pending")
+	}()
+	select {
+	case <-loaded:
+	case <-time.After(5 * time.Second):
+		close(finish)
+		t.Fatal("pending request did not reach the handler")
+	}
+	err := renewBinding("renewed")
+	close(finish)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case response := <-pending:
+		response.AssertOK().AssertCookieMissing(adminauth.SessionCookie)
+	case <-time.After(5 * time.Second):
+		t.Fatal("pending response did not finish")
+	}
+
+	saved, deadline, err := adminauth.ReadRealtimeSession(client.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, _ := saved.Value[string](adminauth.SSOSessionKey)
+	note, _ := saved.Value[string]("foreground-note")
+	if binding != "renewed" || note != "saved" || !deadline.Equal(client.Now().Add(2*time.Hour)) {
+		t.Fatalf("binding=%q note=%q deadline=%s, now=%s", binding, note, deadline, client.Now())
+	}
+}
+
 func sessionClient(t *testing.T, pending web.Handler) *laraveltest.Client {
 	t.Helper()
 
@@ -131,6 +189,7 @@ func sessionClient(t *testing.T, pending web.Handler) *laraveltest.Client {
 		Drivers:    []db.Driver{sqlite.Driver},
 		Migrations: adminauth.Migrations(),
 		Routes: laravel.Routes{Bare: func(route *routing.Router, _ *config.Config) {
+			route.Get("/background", sessionStatusResponse).Middleware(web.MiddlewareFunc(adminauth.BackgroundSessions))
 			group := route.Prefix(sessionTestPath).
 				Middleware(web.MiddlewareFunc(adminauth.Sessions), web.MiddlewareFunc(adminauth.CSRF))
 			group.Get("/", sessionStatusResponse)
@@ -170,4 +229,42 @@ func cookieValue(t *testing.T, res *webtest.Response) string {
 	}
 	t.Fatal("response lacks the encrypted Flint cookie")
 	return ""
+}
+
+func TestBackgroundReadsAndLegacyDeadline(t *testing.T) {
+	client := sessionClient(t, nil).FreezeSecond()
+	login := func() *webtest.Response {
+		page := client.Get(sessionTestPath).AssertOK()
+		return client.Post(sessionTestPath, url.Values{"_token": {page.JSON[sessionStatus]().CSRF}}).AssertOK()
+	}
+	first := login()
+	cookie := cookieValue(t, first)
+	client.Travel(100 * time.Minute)
+	client.WithCookie(adminauth.SessionCookie, cookie).Get("/background").AssertOK().AssertJSONPath("user", "42")
+	client.Travel(20 * time.Minute)
+	client.WithCookie(adminauth.SessionCookie, cookie).Get(sessionTestPath).AssertOK().AssertJSONPath("user", "")
+
+	current := login()
+	legacyCookie := cookieValue(t, current)
+	id := current.Request.Session().ID()
+	ctx := client.Context()
+	rows := db.Table("flint_admin_sessions")
+	old := db.Values{"expires_at": nil, "idle_expires_at": nil, "last_activity": client.Now().Add(-100 * time.Minute)}
+	if _, err := rows.WhereEq("id", id).Update(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	migrations := adminauth.Migrations()
+	for _, m := range migrations {
+		if strings.HasSuffix(m.Name, "_flint_admin_session_deadlines") {
+			for range 2 {
+				if err := m.Run(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	client.Travel(19 * time.Minute)
+	client.WithCookie(adminauth.SessionCookie, legacyCookie).Get(sessionTestPath).AssertOK().AssertJSONPath("user", "42")
+	client.Travel(time.Minute)
+	client.WithCookie(adminauth.SessionCookie, legacyCookie).Get(sessionTestPath).AssertOK().AssertJSONPath("user", "")
 }

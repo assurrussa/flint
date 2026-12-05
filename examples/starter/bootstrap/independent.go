@@ -3,8 +3,10 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"go.laravel.com/config"
@@ -26,6 +28,12 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 	mailer := env.String("FLINT_AUTH_MAILER", "")
 	switch mailer {
 	case "":
+	case "mailpit":
+		var err error
+		sender, err = newMailpitSender(env.String("FLINT_AUTH_MAILPIT_ADDR", "127.0.0.1:8025"))
+		if err != nil {
+			return err
+		}
 	case "notifyhub":
 		var err error
 		sender, err = authmail.NotifyHub(
@@ -43,14 +51,29 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 		}
 		sender = authmail.Laravel(mailer)
 	default:
-		return errors.New("FLINT_AUTH_MAILER must be notifyhub, resend, ses or empty")
+		return errors.New("FLINT_AUTH_MAILER must be mailpit, notifyhub, resend, ses or empty")
+	}
+	var remember time.Duration
+	if raw := env.String("FLINT_REMEMBER_DURATION", ""); raw != "" {
+		var err error
+		remember, err = time.ParseDuration(raw)
+		if err != nil || remember <= 0 {
+			return errors.New("FLINT_REMEMBER_DURATION must be a positive Go duration")
+		}
+	}
+	resetMinutes, err := passwordResetMinutes(env.String("FLINT_PASSWORD_RESET_MINUTES", ""))
+	if err != nil {
+		return err
 	}
 	panel.AdminSecurity = flint.AdminSecurityConfig{
-		MFA:           flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
-		EmailFactor:   env.Bool("FLINT_MFA_EMAIL", false),
-		Mail:          sender,
-		RecoveryEmail: env.String("FLINT_RECOVERY_EMAIL", ""),
-		RecoveryToken: env.String("FLINT_RECOVERY_TOKEN", ""),
+		RememberDuration:     remember,
+		PasswordResetMinutes: resetMinutes,
+		EmailDigits:          env.Int("FLINT_AUTH_CODE_DIGITS", 6),
+		MFA:                  flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
+		EmailFactor:          env.Bool("FLINT_MFA_EMAIL", false),
+		Mail:                 sender,
+		RecoveryEmail:        env.String("FLINT_RECOVERY_EMAIL", ""),
+		RecoveryToken:        env.String("FLINT_RECOVERY_TOKEN", ""),
 	}
 	if issuer := env.String("FLINT_SSO_ISSUER", ""); issuer != "" {
 		panel.AdminSSO = authhub.New(authhub.Config{
@@ -64,6 +87,17 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 	}
 
 	return nil
+}
+
+func passwordResetMinutes(raw string) (int, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	minutes, err := strconv.Atoi(raw)
+	if err != nil || raw[0] == '+' || minutes <= 0 || int64(minutes) > math.MaxInt64/int64(time.Minute) {
+		return 0, errors.New("FLINT_PASSWORD_RESET_MINUTES must be a positive integer within the supported duration range")
+	}
+	return minutes, nil
 }
 
 func starterDatabaseURL(env *config.Env) string {
@@ -88,7 +122,7 @@ func starterReadiness(r *web.Request, panel *flint.Panel) *web.Response {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 	defer cancel()
-	if _, err := db.Writer(ctx).SelectOne[int](ctx, "select 1"); err != nil {
+	if _, err := db.SelectOne[int](db.Writer(ctx), "select 1"); err != nil {
 		return web.Text("Database unavailable").WithStatus(http.StatusServiceUnavailable)
 	}
 

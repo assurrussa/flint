@@ -10,7 +10,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
+	"math"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -29,6 +32,9 @@ const (
 	AdminSpent   = "admin_spent"
 	AdminAudit   = "admin_audit"
 	AdminOutbox  = "admin_outbox"
+
+	defaultPasswordResetMinutes = 60
+	maxPasswordResetMinutes     = math.MaxInt64 / int64(time.Minute)
 )
 
 type Policy string
@@ -40,17 +46,26 @@ const (
 )
 
 type Settings struct {
-	MFA           Policy
-	EmailFactor   bool
-	Mail          Sender
-	RecoveryEmail string
-	RecoveryToken string
+	// Templates overlays the built-in mail files using en/ and ru/ directories.
+	Templates fs.FS
+	// EmailDigits sets the length of new email codes. Zero defaults to six.
+	EmailDigits int
+	mailCatalog *mailCatalog
+	// PasswordResetMinutes sets the lifetime of newly issued reset proofs. Zero defaults to 60 minutes.
+	PasswordResetMinutes int
+	// RememberDuration is the fixed lifetime of a remembered local login; zero uses seven days.
+	RememberDuration time.Duration
+	MFA              Policy
+	EmailFactor      bool
+	Mail             Sender
+	RecoveryEmail    string
+	RecoveryToken    string
 }
 
 type Delivery struct {
-	ID, To, Event, Subject, Text string
-	ExpiresAt                    time.Time
-	Secret                       bool
+	ID, To, Event, Subject, Text, HTML string
+	ExpiresAt                          time.Time
+	Secret                             bool
 }
 
 type Sender interface {
@@ -64,10 +79,29 @@ var (
 	ErrUnknownDelivery = errors.New("flint auth mail: unknown outcome")
 	ErrInvalid         = errors.New("flint: invalid authentication proof")
 	ErrExpired         = errors.New("flint: authentication proof expired")
+	ErrSendLimited     = errors.New("flint: confirmation code delivery limit reached")
 	ErrUnavailable     = errors.New("flint: authentication operation unavailable")
 )
 
 func (s Settings) Validate(origin string) error {
+	return s.validate(origin, false)
+}
+
+// ValidateIndependentSettings permits an explicitly local sender in a local app.
+func ValidateIndependentSettings(s Settings, origin string, local bool) error {
+	return s.validate(origin, local)
+}
+
+func (s Settings) validate(origin string, local bool) error {
+	if s.EmailDigits != 0 && s.EmailDigits != 6 && s.EmailDigits != 8 {
+		return errors.New("flint: email codes must use six or eight digits")
+	}
+	if s.PasswordResetMinutes < 0 || int64(s.PasswordResetMinutes) > maxPasswordResetMinutes {
+		return errors.New("flint: password reset minutes must fit in a nonnegative duration")
+	}
+	if s.RememberDuration != 0 && s.RememberDuration < time.Second {
+		return errors.New("flint: remember duration must be at least one second")
+	}
 	switch s.MFA {
 	case "", Off, Optional, Required:
 	default:
@@ -82,18 +116,40 @@ func (s Settings) Validate(origin string) error {
 			return errors.New("flint: recovery requires an administrator email and a 32-byte hex token")
 		}
 	}
-	if s.Mail == nil {
+	return validateMail(s.Mail, origin, local)
+}
+
+func validateMail(sender Sender, origin string, local bool) error {
+	if sender == nil {
 		return nil
 	}
+	_, localOnly := sender.(interface{ LocalPreviewOnly() })
+	if localOnly && !local {
+		return errors.New("flint: preview auth mail requires APP_ENV=local")
+	}
 	u, err := url.Parse(origin)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
-		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
+		u.ForceQuery || u.RawQuery != "" || strings.Contains(origin, "#") ||
+		(u.Scheme != "https" && (!localOnly || u.Scheme != "http")) {
 		return errors.New("flint: auth mail requires an HTTPS APP_URL origin")
 	}
-	return s.Mail.Validate()
+	if localOnly {
+		address, err := netip.ParseAddr(u.Hostname())
+		if err != nil || address.Zone() != "" || !address.IsLoopback() {
+			return errors.New("flint: preview auth mail requires a loopback APP_URL origin")
+		}
+	}
+	return sender.Validate()
 }
 
 func (s Settings) MFAOn() bool { return s.MFA == Optional || s.MFA == Required }
+
+func (s Settings) passwordResetMinutes() int {
+	if s.PasswordResetMinutes == 0 {
+		return defaultPasswordResetMinutes
+	}
+	return s.PasswordResetMinutes
+}
 
 func securityMigrations() []db.Migration {
 	return []db.Migration{
@@ -140,21 +196,23 @@ func securityMigrations() []db.Migration {
 			t.String("outcome").Length(48)
 			t.BigInteger("created_at")
 		}),
-		securityTable("010007", AdminOutbox, func(t *schema.Blueprint) {
-			t.String("id").Length(64).Primary()
-			t.String("operation").Length(64)
-			t.String("event").Length(48)
-			t.LongText(payloadField).Nullable()
-			t.Boolean(secretField)
-			t.String("status").Length(24)
-			t.String(leaseField).Length(64)
-			t.BigInteger("due_at")
-			t.BigInteger(expiryField)
-			t.BigInteger(attemptsField)
-		}),
+		securityTable("010007", AdminOutbox, outboxColumns),
 		{Name: "2026_12_04_010011_flint_admin_outbox_active", Run: indexActiveOutbox},
 		{Name: "2026_12_04_010012_flint_admin_outbox_receipt", Run: addOutboxReceipt},
 	}
+}
+
+func outboxColumns(t *schema.Blueprint) {
+	t.String("id").Length(64).Primary()
+	t.String("operation").Length(64)
+	t.String("event").Length(48)
+	t.LongText(payloadField).Nullable()
+	t.Boolean(secretField)
+	t.String("status").Length(24)
+	t.String(leaseField).Length(64)
+	t.BigInteger("due_at")
+	t.BigInteger(expiryField)
+	t.BigInteger(attemptsField)
 }
 
 func securityTable(number, suffix string, columns func(*schema.Blueprint)) db.Migration {
@@ -169,7 +227,10 @@ func securityTable(number, suffix string, columns func(*schema.Blueprint)) db.Mi
 }
 
 func securityTableQuery(ctx context.Context, name string) *db.Query {
-	return db.Table(panelstore.Table(ctx, name)).On(db.Writer(ctx))
+	if name == AdminOutbox {
+		return db.Table(outboxTable(ctx)).On(db.From(ctx).Writer())
+	}
+	return db.Table(panelstore.Table(ctx, name)).On(db.From(ctx).Writer())
 }
 
 type operationKey struct{}
@@ -299,7 +360,8 @@ func randomBytes(n int) []byte {
 }
 
 func (s Settings) Configured() bool {
-	return s.MFA != "" || s.EmailFactor || s.Mail != nil || s.RecoveryToken != "" || s.RecoveryEmail != ""
+	return s.RememberDuration != 0 || s.MFA != "" || s.EmailFactor || s.Mail != nil ||
+		s.RecoveryToken != "" || s.RecoveryEmail != "" || s.EmailDigits != 0 || s.Templates != nil
 }
 
 const (

@@ -51,12 +51,24 @@ export interface Breadcrumb {
   url?: string
 }
 
+export interface Brand {
+  name: string
+  logoUrl?: string
+  logoLightUrl?: string
+  logoDarkUrl?: string
+  editUrl?: string
+  revision?: string
+}
+
 export interface Profile {
   name: string
   email: string
+  roles?: { name: string, scope?: string }[]
   role?: string
   avatarUrl?: string
   profileUrl: string
+  editUrl?: string
+  accountUrl?: string
   settingsUrl?: string
   logoutUrl?: string
   securityUrl?: string
@@ -80,6 +92,7 @@ export interface ShellProps {
   homeUrl?: string
   appearance?: Appearance
   profile?: Profile
+  brand?: Brand
   locale?: Language
   localeRevision?: string
   feedbackMessages?: Record<string, Notification>

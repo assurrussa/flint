@@ -32,7 +32,7 @@ type testSSOProvider struct {
 	requireMFA, mfa, pending, fresh bool
 	returnPasswordOnlyProof         bool
 	starts                          int
-	returnPath                      string
+	returnPath, authorizationState  string
 	verified                        flint.SSOProof
 	discarded                       []flint.SSOProof
 	beforeCallback                  func()
@@ -66,7 +66,11 @@ func (p *testSSOProvider) Begin(w http.ResponseWriter, r *http.Request, fresh bo
 	if err == nil && target.Host == "" && target.Scheme == "" && target.Path == "/" && target.Fragment == "" {
 		p.returnPath = target.RequestURI()
 	}
-	w.Header().Set("Location", flint.AdminSSOCallback)
+	location := flint.AdminSSOCallback
+	if p.authorizationState != "" {
+		location += "?" + url.Values{"state": {p.authorizationState}}.Encode()
+	}
+	w.Header().Set("Location", location)
 	w.WriteHeader(http.StatusSeeOther)
 }
 
@@ -196,9 +200,50 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 		t.Fatal("the verified local account did not receive the explicit link")
 	}
 
-	sendTestSSOBegin(t, client, guest, false)
-	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect("/admin")
+	const targetPage = "/admin/settings/profile?page=2"
+	const targetWithAnchor = targetPage + "#profile-details"
+	loginURL := recoveryLogin + "?return_to=" + url.QueryEscape(targetWithAnchor)
+	loginForm := sendAdminCookieRequest(t, client, http.MethodGet, loginURL, nil, guest).AssertOK()
+	attempt := renderedAttempt.FindStringSubmatch(loginForm.Body)
+	if len(attempt) != 2 {
+		t.Fatal("SSO login form lost its destination")
+	}
+	prepared := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath+"?attempt="+attempt[1], nil, guest).AssertOK()
+	form = url.Values{"_token": {prepared.Request.Session().Token()}, "csrf": {stubCSRF}, "attempt": {attempt[1]}, "remember": {"1"}}
+	stale := url.Values{"_token": {"stale-token"}, "attempt": {attempt[1]}, "fresh": {"1"}}
+	browser := client.WithHeader("Accept", "text/html").WithHeader("Sec-Fetch-Site", "same-origin")
+	sendAdminCookieRequest(t, browser, http.MethodPost, ssotestPath, stale, guest).
+		AssertRedirect(ssotestPath + "?attempt=" + attempt[1] + "&fresh=1")
+	stub.mfa, stub.authorizationState = false, "provider-state-for-exact-attempt"
+	callback := flint.AdminSSOCallback + "?state=" + stub.authorizationState
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(callback)
+	unmatched := sendAdminCookieRequest(t, client, http.MethodGet,
+		flint.AdminSSOCallback+"?state=state-for-another-attempt", nil, guest).AssertStatus(http.StatusUnauthorized)
+	if strings.Contains(unmatched.Body, attempt[1]) {
+		t.Fatal("an unrelated provider state obtained the originating deep link")
+	}
+
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(callback)
+	denied = sendAdminCookieRequest(t, client, http.MethodGet, callback, nil, guest).AssertStatus(http.StatusUnauthorized)
+	retry := ssotestPath + "?attempt=" + attempt[1] + "&fresh=1"
+	if !strings.Contains(denied.Body, strings.ReplaceAll(retry, "&", "&amp;")) {
+		t.Fatal("MFA-required response lost the server-side attempt")
+	}
+
+	stub.mfa, stub.authorizationState = true, ""
+	prepared = sendAdminCookieRequest(t, client, http.MethodGet, retry, nil, guest).AssertOK()
+	form.Set("_token", prepared.Request.Session().Token())
+	form.Set("fresh", "1")
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(flint.AdminSSOCallback)
+	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect(targetWithAnchor)
+	if !stub.fresh {
+		t.Fatal("MFA retry did not ask the provider for fresh sign-in")
+	}
 	ssoCookie := flintWireCookie(t, signed)
+	if ssoCookie.MaxAge != 0 || !ssoCookie.Expires.IsZero() {
+		t.Fatal("SSO accepted a local remember flag")
+	}
+	sendAdminCookieRequest(t, client, http.MethodGet, targetPage, nil, ssoCookie).AssertOK()
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, ssoCookie).AssertOK()
 	if len(stub.discarded) != 2 {
 		t.Fatal("successful linked sign-in was unexpectedly discarded")
@@ -214,7 +259,7 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	guest = flintWireCookie(t, newGuest)
 	sendTestSSOBegin(t, client, guest, false)
 	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertStatus(http.StatusForbidden)
-	assertSSODiscard(t, stub, "test-login-5", "/")
+	assertSSODiscard(t, stub, "test-login-"+strconv.Itoa(stub.starts), "/")
 }
 
 func TestIndependentSSODeniesRemovedPanelAccess(t *testing.T) {

@@ -63,7 +63,7 @@ func (ProjectStore) ReadForSave(ctx context.Context) (Project, error) {
 }
 
 func readProject(ctx context.Context, forSave bool) (Project, error) {
-	writer := db.Writer(ctx)
+	writer := db.From(ctx).Writer()
 	query := db.Table(panelstore.Table(ctx, panelstore.ProjectAppearance)).On(writer).
 		Select(paletteColumn, fillColumn, startColumn, endColumn, revisionColumn, overridesColumn).
 		WhereEq(idColumn, projectID)
@@ -103,7 +103,7 @@ func (ProjectStore) CompareAndSwap(ctx context.Context, expectedRevision, nextRe
 		return false, err
 	}
 
-	changed, err := db.Table(panelstore.Table(ctx, panelstore.ProjectAppearance)).On(db.Writer(ctx)).
+	changed, err := db.Table(panelstore.Table(ctx, panelstore.ProjectAppearance)).On(db.From(ctx).Writer()).
 		WhereEq(idColumn, projectID).WhereEq(revisionColumn, expectedRevision).
 		Update(ctx, db.Values{
 			paletteColumn:   next.Palette,

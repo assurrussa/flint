@@ -29,7 +29,7 @@ type Store struct {
 }
 
 func (s Store) read(ctx context.Context, key string) (Value, error) {
-	return db.Table(s.Table).On(db.Writer(ctx)).Select(s.ValueColumn+" as value", revisionColumn).
+	return db.Table(s.Table).On(db.From(ctx).Writer()).Select(s.ValueColumn+" as value", revisionColumn).
 		WhereEq(accountColumn, key).First[Value](ctx)
 }
 
@@ -63,7 +63,7 @@ func (s Store) Save(ctx context.Context, key, value string) (Value, bool, error)
 		}
 
 		next := Value{Value: value, Revision: current.Revision + 1}
-		query := db.Table(s.Table).On(db.Writer(ctx))
+		query := db.Table(s.Table).On(db.From(ctx).Writer())
 		values := db.Values{s.ValueColumn: value, revisionColumn: next.Revision}
 		var affected int64
 		if absent {

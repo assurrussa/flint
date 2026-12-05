@@ -6,9 +6,10 @@ import type { ShellProps } from '../shared/contracts.ts'
 import '../shared/security.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
+import SettingsNavigation from './SettingsNavigation.vue'
 import Shell from './Shell.vue'
 
-const props = defineProps<ShellProps & { accountHTML: string }>()
+const props = defineProps<ShellProps & { accountHTML: string, accountSection?: string }>()
 const { t } = useLocale()
 
 watchPostEffect(() => {
@@ -17,14 +18,20 @@ watchPostEffect(() => {
 </script>
 
 <template>
-  <Shell v-bind="props" :title="t('Account security')">
+  <Shell v-bind="props" :title="t('Settings')">
     <header class="flint-heading flint-security-header">
-      <h1>{{ t('Account security') }}</h1>
+      <h1>{{ t('Settings') }}</h1>
       <Link v-if="profile" class="flint-button flint-button-secondary" :href="profile.profileUrl">
         <Icon name="back" />{{ t('Back to profile') }}
       </Link>
     </header>
-    <!-- Flint renders this fragment from its own escaped server template. -->
-    <div class="flint-security-content" v-html="accountHTML"></div>
+    <div class="flint-settings">
+      <SettingsNavigation v-bind="props" />
+      <section class="flint-security-content">
+        <h2>{{ t(accountSection === 'account' ? 'Account' : 'Security') }}</h2>
+        <!-- The server escapes all values inside this Flint-owned fragment. -->
+        <div v-html="accountHTML"></div>
+      </section>
+    </div>
   </Shell>
 </template>

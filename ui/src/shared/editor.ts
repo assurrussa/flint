@@ -1,9 +1,10 @@
-import type { Page, Router } from '@inertiajs/core'
+import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
 import type { FailureDetails, FieldValue, FormProps, RecordData, Values } from './contracts.ts'
-import { confirmAction, notifyServer, readNotification } from './feedback.ts'
+import { csrfOperation } from './csrf.ts'
+import { beginProgress, confirmAction, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
-import { csrfToken, rejectionNotice, requestJSON } from './request.ts'
+import { rejectionNotice, requestJSON } from './request.ts'
 
 type Mutation = 'save' | 'delete'
 
@@ -81,11 +82,42 @@ export async function mutate(url: string, method: string, values: Values, revisi
 type FormRouter = Pick<Router, 'visit'>
 type FormReply = { status: number, data: Result }
 type FormFlash = Result & { formId?: string, success?: boolean }
+type FormRequest = {
+  url: string
+  method: 'post' | 'patch' | 'delete'
+  values: Values
+  revision?: string
+  ownsPage: () => boolean
+  beforeUpdate: () => void
+}
+type FormAttempt = { reply?: FormReply, exception?: { status: number, headers: HttpResponseHeaders } }
 
-function visitForm(router: FormRouter, url: string, method: 'post' | 'patch' | 'delete', values: Values, revision: string | undefined, beforeUpdate: () => void) {
+async function visitForm(router: FormRouter, form: FormRequest) {
   const formId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
-  return new Promise<FormReply | undefined>(resolve => {
+  const csrf = csrfOperation(form.url, form.method)
+  const finish = beginProgress()
+  try {
+    const recover = (attempt: FormAttempt) => attempt.exception && csrf.recover(
+      attempt.exception.status,
+      name => attempt.exception?.headers[name.toLowerCase()],
+      form.ownsPage,
+    )
+    let attempt = await visitFormOnce(router, form, formId, csrf.headers)
+    const refreshed = recover(attempt)
+    if (refreshed) {
+      attempt = await visitFormOnce(router, form, formId, refreshed)
+      recover(attempt)
+    }
+    return attempt.reply
+  } finally {
+    finish()
+  }
+}
+
+function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, headers: Record<string, string>) {
+  return new Promise<FormAttempt>(resolve => {
     let reply: FormReply | undefined
+    let exception: FormAttempt['exception']
     let flash: Page['flash'] | undefined
     function receive(result?: Page['flash']) {
       const form = result?.flintForm as FormFlash | undefined
@@ -95,16 +127,17 @@ function visitForm(router: FormRouter, url: string, method: 'post' | 'patch' | '
       else if (form.code === 'check_fields') reply = { status: 422, data }
       else if (form.code === 'record_changed' && form.record) reply = { status: 409, data }
     }
-    router.visit(url, {
-      method,
-      data: { values, revision },
+    router.visit(form.url, {
+      method: form.method,
+      data: { values: form.values, revision: form.revision },
       headers: {
         'X-Flint-Form': '1', 'X-Flint-Form-Id': formId,
-        'X-Flint-Locale': currentLocale.getState().language, 'X-CSRF-TOKEN': csrfToken(),
+        'X-Flint-Locale': currentLocale.getState().language,
+        ...headers,
       },
       preserveState: true,
       preserveScroll: true,
-      onBeforeUpdate: beforeUpdate,
+      onBeforeUpdate: form.beforeUpdate,
       onFlash: result => { flash = result },
       onError: () => receive(flash),
       onSuccess: page => receive(page.flash),
@@ -112,7 +145,10 @@ function visitForm(router: FormRouter, url: string, method: 'post' | 'patch' | '
         const page = response.data as { props?: { error?: FailureDetails }, flash?: Page['flash'] } | null
         if (response.status >= 400) {
           // A redirect's destination can fail after the mutation has committed.
-          const rejected = response.status < 500 && response.headers['x-flint-form-rejected'] === '1'
+          exception = { status: response.status, headers: response.headers }
+          const csrfRejected = (response.status === 419 && response.headers['x-flint-csrf-mismatch'] === '1') ||
+            ([401, 419].includes(response.status) && response.headers['x-flint-csrf-recovery'] === 'session-changed')
+          const rejected = csrfRejected || (response.status < 500 && response.headers['x-flint-form-rejected'] === '1')
           reply = { status: rejected ? response.status : 0, data: {
             requestId: page?.props?.error?.requestId ?? response.headers['x-request-id'],
             diagnostic: page?.flash?.flintDiagnostic as FailureDetails['diagnostic'],
@@ -122,7 +158,7 @@ function visitForm(router: FormRouter, url: string, method: 'post' | 'patch' | '
         return false
       },
       onNetworkError: () => false,
-      onFinish: () => resolve(reply),
+      onFinish: () => resolve({ reply, exception }),
     })
   })
 }
@@ -214,7 +250,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const submitted = deleting ? {} : values
       let acceptedVisit = false
       const outcome = await (native
-        ? visitForm(native, url, method, submitted, revision, () => { acceptedVisit = ownsPage() })
+        ? visitForm(native, { url, method, values: submitted, revision, ownsPage, beforeUpdate: () => { acceptedVisit = ownsPage() } })
         : mutate(url, method.toUpperCase(), submitted, revision).then(({ response, data }) => ({ status: response.status, data }))
       ).catch(() => undefined)
       const status = outcome?.status ?? 0

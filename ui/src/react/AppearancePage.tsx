@@ -1,6 +1,7 @@
 import { appearanceURL } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { useLocale } from './locale.ts'
+import { BrandEditor } from './BrandEditor.tsx'
 import { AppearanceSetting, ThemeSetting } from './SettingsControls.tsx'
 import { Shell } from './Shell.tsx'
 
@@ -18,6 +19,7 @@ export function AppearancePage(props: ShellProps) {
         <section className="flint-panel flint-section" aria-labelledby="project-settings">
           <h2 id="project-settings">{t('Project appearance')}</h2>
           <AppearanceSetting />
+          <BrandEditor brand={props.brand} />
         </section>
       </div>
     </Shell>
