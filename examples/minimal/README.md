@@ -2,7 +2,16 @@
 
 Start with your Laravel application, then add Flint as a package. This example serves its own home page at `/` and mounts the embedded Flint UI at `/admin`. [main.go](main.go) is the application and the integration. [preview.go](preview.go) provides only a local preview sign-in using Laravel's memory sessions and CSRF middleware.
 
-From the Flint repository root (Go 1.27.4):
+From the Flint repository root (Go 1.27.4 and OpenSSL):
+
+```sh
+make minimal-react
+# Or stop it and try Vue with the optional module:
+make minimal-vue EXTRA=1 PORT=8001
+```
+
+Make prints a random local preview password unless you provide
+`FLINT_MINIMAL_PASSWORD`. Without Make, the equivalent React command is:
 
 ```sh
 export FLINT_MINIMAL_PASSWORD="$(openssl rand -hex 16)"

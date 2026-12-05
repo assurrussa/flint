@@ -4,19 +4,37 @@ This application owns its login form, users, database, and React homepage. It in
 
 ## Run the example
 
-From the repository root, enter the starter directory, build the host homepage and initialize a fresh database.
+From the repository root, use Go 1.27.4 and Node 24:
+
+```sh
+make starter-assets
+make starter-init     # just once, on a fresh local SQLite setup
+make starter-react
+# Or stop it and switch the panel to Vue:
+make starter-vue PORT=8001
+```
+
+`starter-init` will not overwrite an existing `.env` or seed an existing SQLite
+database. The launch targets do not migrate, seed, or rebuild on each run.
+They bind to loopback and reuse the database and settings from `.env`. With
+`PORT=8001`, open <http://127.0.0.1:8001/admin>. The starter's host homepage
+remains React; these targets switch the Flint panel only. Run the two variants
+one at a time unless you configure separate databases and session settings.
+
+The equivalent manual setup on a fresh checkout is:
 
 ```sh
 cd examples/starter
 npm --prefix web ci
 npm --prefix web run build
-go run . key:generate
+key="$(go run . key:generate --show)" &&
+  (umask 077; set -C; { sed '/^APP_KEY=/d' .env.example && printf 'APP_KEY=%s\n' "$key"; } > .env)
 go run . migrate
 go run . db:seed
 go run . serve
 ```
 
-On a fresh installation, `key:generate` creates `.env` from [the template](.env.example) and writes a new application key. Keep the generated `.env` private. For an existing installation with an application key, reuse the current `.env` and skip the key generation step. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
+Keep the generated `.env` private. For an existing installation, reuse it and skip initialization. Use `key:generate --show` in this checkout: the plain command writes to the Go module root, not the starter directory. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
 
 Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. The local seed also adds `editor@example.test` with the same password. Both accounts can edit categories and set their own color mode. The administrator can change the shared palette and button fill at `/admin/settings/appearance`. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
 
