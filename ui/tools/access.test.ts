@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createAccessEditor, roleChange, rolePermissionState, type AccessData } from '../src/shared/access.ts'
+import { assignmentChange, createAccessEditor, principalKey, roleChange, rolePermissionState, type AccessData } from '../src/shared/access.ts'
+
+import { groupSelection, permissionGroups, selectedChoices, visibleChoices, withChoices } from '../src/shared/accessPermissions.ts'
+import { translate } from '../src/shared/locale.ts'
 
 const accessData: AccessData = {
   snapshot: { generation: '9007199254740993', members: [], roles: [], assignments: [] },
@@ -87,4 +90,37 @@ test('a duplicate role ID does not disable the create form or turn it into an ed
   await editor.submit(roleChange(form))
   assert.equal(editor.getState().message?.text, 'Access saved.')
   assert.equal(requests.mock.callCount(), 3)
+})
+
+test('the chooser groups exact keys and marks partial without including delegated or retired rights', () => {
+  const keys = ['resource.catalog.items.list', 'resource.catalog.items.update', 'resource.catalog.items.list', 'standalone', '__proto__.edit']
+  const groups = permissionGroups(keys, (text, values) => translate('ru', text, values))
+  assert.deepEqual(groups.map(group => group.key), ['resource.catalog.items', '', '__proto__'])
+  const items = groups[0]!
+  assert.deepEqual(items.choices.map(choice => choice.key), keys.slice(0, 2))
+  const partial = selectedChoices(keys, [keys[0]!, 'outside.catalog', 'delegated.review'])
+  assert.deepEqual(groupSelection(items, partial), { count: 1, state: 'partial' })
+  assert.deepEqual(Array.from(partial), [keys[0]])
+  assert.deepEqual(visibleChoices(items, 'изменить').map(choice => choice.key), [keys[1]])
+  assert.deepEqual(visibleChoices(items, 'never-matches'), [])
+  const full = withChoices(new Set([...partial, 'standalone']), items.choices.map(choice => choice.key), true)
+  assert.deepEqual(groupSelection(items, full), { count: 2, state: 'all' })
+  const none = withChoices(full, items.choices.map(choice => choice.key), false)
+  assert.deepEqual(groupSelection(items, none), { count: 0, state: 'none' })
+  assert.deepEqual(Array.from(none), ['standalone'])
+})
+
+test('assigning requires an explicit target and never broadens an incomplete scope to panel-wide', () => {
+  const member = { Namespace: 'host', Subject: '42' }, form = new FormData()
+  form.set('principal', principalKey(member))
+  form.set('role', 'operator')
+  const assign = () => assignmentChange(form, [member])
+  assert.equal(assign(), undefined)
+  form.set('scopeMode', 'limited')
+  form.set('scopeKind', 'project')
+  assert.equal(assign(), undefined)
+  form.set('scopeId', '42')
+  assert.deepEqual(assign(), { operation: 'assign_role', assignment: { principal: member, roleId: 'operator', scope: { kind: 'project', id: '42' } } })
+  form.set('scopeMode', 'panel')
+  assert.deepEqual(assign(), { operation: 'assign_role', assignment: { principal: member, roleId: 'operator', scope: { kind: '', id: '' } } })
 })
