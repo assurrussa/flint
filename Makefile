@@ -12,7 +12,7 @@ BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_AUTH_MAILER= 
 	FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
-	deps browser-install ui-build test test-ui fmt-check lint test-browser test-browser-accounts \
+	deps browser-install ui-build test test-ui fmt-check lint test-browser test-browser-accounts test-browser-directory \
 	test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
@@ -20,7 +20,7 @@ help:
 	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, browser-install (also install golangci-lint v2 for the project Go version)' \
-	  'Checks: test, test-ui, fmt-check, lint, test-browser, test-browser-accounts' \
+	  'Checks: test, test-ui, fmt-check, lint, test-browser, test-browser-accounts, test-browser-directory' \
 	  'Optional: test-integration-db, test-realtime, test-echo, test-notifications, test-consumer' \
 	  'check: Go (including SQLite), format, lint, UI and browser; check-all: also require external SQL fixtures' \
 	  'Rebuild embedded assets after UI changes: ui-build'
@@ -93,6 +93,10 @@ test-browser-accounts:
 	$(NPM) --prefix examples/starter/web run build
 	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 
+test-browser-directory:
+	$(NPM) --prefix examples/starter/web run build
+	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
+
 # Require separate disposable SQL fixtures; the ordinary Go suite skips these when unset.
 test-integration-db:
 	@missing=0; \
@@ -129,4 +133,5 @@ check-common:
 	$(MAKE) fmt-check lint test-ui
 	$(MAKE) test-browser
 	$(MAKE) test-browser-accounts
+	$(MAKE) test-browser-directory
 	$(MAKE) test-notifications

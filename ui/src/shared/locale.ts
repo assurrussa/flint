@@ -12,6 +12,11 @@ const russian: Record<string, string> = {
   'Access': 'Доступ',
   'Access sections': 'Разделы управления доступом',
   'Assignments': 'Назначения',
+  'Administrators': 'Администраторы',
+  'Local Flint accounts and their role assignments.': 'Локальные учётные записи Flint и назначенные им роли.',
+  'No administrators.': 'Администраторов нет.',
+  'RBAC member': 'Участник RBAC',
+  'No RBAC membership': 'Нет членства в RBAC',
 
   'Help: {name}': 'Справка: {name}',
   'Use the account’s identity source, such as flint-admin for a local Flint account.':
