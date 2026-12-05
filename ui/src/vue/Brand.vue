@@ -6,13 +6,13 @@ import { keyboardModifiesClick } from '../shared/navigation.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
-defineProps<{ brand?: Brand, href?: string, expanded?: boolean, onToggle?: () => void, onClose?: () => void }>()
+defineProps<{ brand?: Brand, expanded?: boolean, onToggle?: () => void, onClose?: () => void }>()
 const { t } = useLocale()
 </script>
 
 <template>
   <div class="flint-brand-row">
-    <Link class="flint-brand" :href="href || panelURL()" @click="!keyboardModifiesClick($event) && onClose?.()">
+    <Link class="flint-brand" :href="panelURL()" @click="!keyboardModifiesClick($event) && onClose?.()">
       <template v-if="brand?.logoLightUrl || brand?.logoDarkUrl">
         <img class="brand-logo brand-logo-light" :src="brand.logoLightUrl || brand.logoDarkUrl" alt="">
         <img class="brand-logo brand-logo-dark" :src="brand.logoDarkUrl || brand.logoLightUrl" alt="">
