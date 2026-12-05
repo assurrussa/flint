@@ -342,7 +342,7 @@ func CSRF(r *web.Request, next web.Next) *web.Response {
 		return next(r)
 	}
 	recovery := csrfRecovery(r)
-	if recovery != "" && recovery != csrfSameSession {
+	if recovery == csrfSessionChanged || recovery == csrfUnavailable {
 		return web.Text("CSRF recovery unavailable.").WithStatus(419).WithHeader(CSRFRecoveryHeader, recovery)
 	}
 
@@ -361,6 +361,9 @@ func CSRF(r *web.Request, next web.Next) *web.Response {
 		response := web.Text("CSRF token mismatch.").WithStatus(419).WithHeader(CSRFMismatchHeader, "1")
 		if recovery == csrfSameSession {
 			response.WithHeader(CSRFRecoveryHeader, recovery).WithHeader(CSRFTokenHeader, r.Session().Token())
+		}
+		if recovery == csrfWithoutFetchSite {
+			response.WithHeader(CSRFRecoveryHeader, csrfUnavailable)
 		}
 		return response
 	}

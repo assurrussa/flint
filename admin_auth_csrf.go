@@ -2,6 +2,7 @@ package flint
 
 import (
 	"net/http"
+	"net/url"
 
 	"go.laravel.com/view"
 	"go.laravel.com/web"
@@ -14,7 +15,7 @@ const (
 	guestAuthNotice    = "The form expired. Try again with the new form."
 )
 
-func guestAuthCSRF(r *web.Request, next web.Next) *web.Response {
+func (h *panelHandler) guestAuthCSRF(r *web.Request, next web.Next) *web.Response {
 	retry := guestAuthRetryURL(r.URL.Path)
 	if retry != "" && r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
 		response := next(view.Share(r, "flintGuestAuthNotice", guestAuthNotice))
@@ -27,20 +28,7 @@ func guestAuthCSRF(r *web.Request, next web.Next) *web.Response {
 	if retry == "" || !isStaleHTMLForm(r, response) {
 		return response
 	}
-	if retry == adminauth.PasswordResetPath {
-		retry = passwordResetFormPath(r)
-	}
-	if retry == authPath("account") {
-		_, retry = accountPresentation(r)
-	}
-	if retry == authPath("sso") {
-		var mode struct {
-			Fresh string `json:"fresh"`
-		}
-		if r.URL.Query().Get("fresh") == "1" || (r.BindInto(&mode) == nil && mode.Fresh == "1") {
-			retry = ssoFormURL("", true)
-		}
-	}
+	retry = h.freshAuthFormURL(r, retry)
 	if sameOriginFormRequest(r) {
 		r.Session().Flash(guestAuthNoticeKey, true)
 		return authRedirect(retry)
@@ -52,6 +40,30 @@ func guestAuthCSRF(r *web.Request, next web.Next) *web.Response {
 		props[viewContinue] = retry
 	}
 	return authPage("This form has expired", props, response.Status).WithHeader(adminauth.CSRFMismatchHeader, "1")
+}
+
+func (h *panelHandler) freshAuthFormURL(r *web.Request, retry string) string {
+	switch retry {
+	case adminLoginURL:
+		if attempt := h.formAttempt(r); attempt.ID != "" {
+			return retry + "?" + url.Values{"attempt": {attempt.ID}}.Encode()
+		}
+	case adminauth.PasswordResetPath:
+		return passwordResetFormPath(r)
+	case authPath("account"):
+		_, target := accountPresentation(r)
+		return target
+	case authPath("sso"):
+		var mode struct {
+			Fresh   string `json:"fresh"`
+			Attempt string `json:"attempt"`
+		}
+		if err := r.BindInto(&mode); err != nil {
+			return ssoFormURL("", r.URL.Query().Get("fresh") == "1")
+		}
+		return ssoFormURL(h.loadAttempt(r, mode.Attempt).ID, mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
+	}
+	return retry
 }
 
 func guestAuthRetryURL(path string) string {
