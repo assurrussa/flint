@@ -81,8 +81,9 @@ Expose `AccessStatus()` through the host's authenticated operations or health in
 ## Optional role preview
 
 Install `flint.RolePreview()` alongside your RBAC configuration and a profile module
-to add **Role preview** to the account menu. The starter opts in with
-`FLINT_INDEPENDENT_AUTH=true`, `FLINT_ACCESS=true`, and `FLINT_ROLE_PREVIEW=true`.
+to add **Role preview** to the account menu. The full starter enables it when
+`FLINT_INDEPENDENT_AUTH=true` and `FLINT_ACCESS=true`, unless
+`FLINT_ROLE_PREVIEW=false` is explicitly set.
 The new global permission is `flint.AccessPreview` (`access.preview`); independent
 owners have it automatically under Flint's built-in policy. Assign it explicitly
 to other roles when needed. It does not grant `access.manage`. The endpoint rechecks
