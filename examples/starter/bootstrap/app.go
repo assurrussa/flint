@@ -57,10 +57,7 @@ func Options(env *config.Env) laravel.Options {
 
 	var modules []flint.Module
 	if panel.IndependentAuth {
-		modules = []flint.Module{
-			flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearanceWithPolicy(nil),
-			flint.Breadcrumbs(), flint.Version(), flint.Settings(),
-		}
+		modules = independentModules(panel.Access != nil)
 	} else {
 		panel.LoginURL = "/login"
 		if legacyPolicies {
@@ -161,6 +158,17 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 		baseWeb(route, cfg)
 		pilot.webRoutes(route)
 	}
+}
+
+func independentModules(access bool) []flint.Module {
+	modules := []flint.Module{
+		flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearanceWithPolicy(nil),
+		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
+	}
+	if access {
+		modules = append(modules, flint.Access())
+	}
+	return modules
 }
 
 func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot) []flint.Module {
