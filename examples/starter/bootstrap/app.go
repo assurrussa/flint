@@ -62,7 +62,9 @@ func Options(env *config.Env) laravel.Options {
 
 	var modules []flint.Module
 	if panel.IndependentAuth {
-		modules = independentModules(panel.Access != nil, env.Bool("FLINT_ACCESS_DIRECTORY", false))
+		modules = independentModules(
+			panel.Access != nil, env.Bool("FLINT_ACCESS_DIRECTORY", true), env.Bool("FLINT_ROLE_PREVIEW", true),
+		)
 	} else {
 		panel.LoginURL = signIn
 		if legacyPolicies {
@@ -165,7 +167,7 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 	}
 }
 
-func independentModules(access, directory bool) []flint.Module {
+func independentModules(access, directory, preview bool) []flint.Module {
 	modules := []flint.Module{
 		flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearanceWithPolicy(nil),
 		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
@@ -174,6 +176,9 @@ func independentModules(access, directory bool) []flint.Module {
 		modules = append(modules, flint.AccessWithAdministrators())
 	} else if access {
 		modules = append(modules, flint.Access())
+	}
+	if access && preview {
+		modules = append(modules, flint.RolePreview())
 	}
 	return modules
 }

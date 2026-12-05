@@ -6,10 +6,16 @@ import { closeDisclosure, handleDisclosure, initials } from '../shared/navigatio
 import { csrfToken } from '../shared/request.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
+import { requestRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
 
 defineProps<SlotProps>()
 const details = useTemplateRef<HTMLDetailsElement>('details')
-const { t } = useLocale()
+const { t, locale } = useLocale()
+function openPreview(event: MouseEvent) {
+  const trigger = details.value?.querySelector('summary') ?? event.currentTarget as HTMLElement
+  closeDisclosure(details.value)
+  requestRolePreview(trigger)
+}
 watch(details, (element, _, cleanup) => {
   if (element) cleanup(handleDisclosure(element))
 })
@@ -36,6 +42,7 @@ watch(details, (element, _, cleanup) => {
         <Icon name="settings" />{{ t('Settings') }}
       </Link>
       <a v-if="profile.securityUrl" :href="profile.securityUrl"><Icon name="lock" />{{ t('Security') }}</a>
+      <button v-if="rolePreviewUrl" type="button" @click="openPreview"><Icon name="eye" />{{ rolePreviewLabel(locale.language) }}</button>
       <form v-if="profile.logoutUrl" :action="profile.logoutUrl" method="post" data-flint-exit>
         <input name="_token" type="hidden" :value="csrfToken()">
         <button type="submit"><Icon name="logout" />{{ t('Sign out') }}</button>

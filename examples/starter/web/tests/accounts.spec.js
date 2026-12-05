@@ -29,7 +29,43 @@ test('independent login, account settings and the public project brand', async (
 
   await test.step('access: select role permissions and an explicit scope', () => checkAccessRoles(page, test.info()));
 
+  await page.getByRole('tab', { name: 'Roles' }).click();
+  await page.getByRole('button', { name: 'Create role', exact: true }).click();
+  await page.getByLabel('Role ID').fill('preview-example');
+  await page.getByLabel('Role name').fill('Preview example');
+  await page.getByRole('checkbox', { name: /appearance\.update$/ }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('region', {name: 'Roles', exact: true}).getByRole('listitem').filter({hasText: 'Preview example'})).toBeVisible();
   await page.goto('/admin/settings/profile');
+  await test.step('preview a saved role and exit from the header without leaving the current page', async () => {
+    const url = page.url();
+    const menu = page.locator('.flint-account summary');
+    const before = await page.evaluate(async () => (await (await fetch('/admin/access', {headers: {Accept: 'application/json'}})).json()).snapshot.generation);
+    const sessionBefore = (await context.cookies()).find(cookie => cookie.name === 'flint_admin_session');
+    await menu.click();
+    await page.getByRole('button', { name: 'Role preview', exact: true }).click();
+    const picker = page.locator('.flint-role-dialog[open]');
+    await expect(picker.getByRole('button', {name: 'Open preview'})).toBeDisabled();
+    await expect(picker.getByRole('combobox').locator('option')).not.toHaveCount(1);
+    const roleName = await picker.getByRole('combobox').locator('option').nth(1).textContent();
+    await picker.getByRole('combobox').selectOption({index: 1});
+    await picker.getByRole('button', {name: 'Open preview'}).click();
+    const stage = page.locator('.flint-role-stage[open]');
+    await expect(stage).toBeVisible();
+    await expect(stage.getByText('Demo only. No live records are loaded.')).toBeVisible();
+    await expect(stage.getByRole('button', {name: 'Preview mode: ' + roleName})).toBeVisible();
+    await stage.getByRole('button', {name: 'Preview mode: ' + roleName}).click();
+    await page.getByRole('button', {name: 'Cancel', exact: true}).click();
+    await expect(stage).toBeVisible();
+    await stage.getByRole('button', {name: 'Preview mode: ' + roleName}).click();
+    await page.getByRole('button', {name: 'Exit preview'}).click();
+    await expect(stage).toHaveCount(0);
+    await expect(page).toHaveURL(url);
+    await expect(menu).toBeFocused();
+    const after = await page.evaluate(async () => (await (await fetch('/admin/access', {headers: {Accept: 'application/json'}})).json()).snapshot.generation);
+    expect(after).toBe(before);
+    expect((await context.cookies()).find(cookie => cookie.name === 'flint_admin_session').value).toBe(sessionBefore.value);
+  });
   await page.getByText('Edit profile', { exact: true }).click();
   await page.getByLabel('Display name').fill('Starter Owner');
   await page.getByRole('button', { name: 'Save name' }).click();

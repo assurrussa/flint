@@ -9,6 +9,7 @@ import { backdropClick, closeNavigation, keyboardModifiesClick, manageNavigation
 import Brand from './Brand.vue'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
+import { installRolePreview } from '../shared/rolePreview.ts'
 import ShellSlots from './ShellSlots.vue'
 
 defineOptions({ inheritAttrs: false })
@@ -19,7 +20,11 @@ const closed = ref(sidebarClosed())
 const drawerOpen = ref(false)
 const configured = computed(() => props.slots ?? {})
 const hasSidebar = computed(() => !!configured.value.sidebar?.length)
-const { t } = useLocale()
+const { t, locale } = useLocale()
+const preview = useTemplateRef<HTMLDivElement>('preview')
+watch([preview, () => props.rolePreviewUrl, () => locale.value.language], ([container, endpoint, lang], _, cleanup) => {
+  if (container && endpoint) cleanup(installRolePreview(container, endpoint, t, lang))
+}, { flush: 'post' })
 const sidebarState = computed(() => hasSidebar.value ? closed.value ? 'compact' : 'open' : 'none')
 
 watch(() => props.appearance, currentAppearance.receive, { immediate: true })
@@ -54,6 +59,7 @@ function select(event: MouseEvent) {
 <template>
   <div class="flint-layout" :data-sidebar="sidebarState">
     <Head :title="title" />
+    <div v-if="rolePreviewUrl" ref="preview" class="flint-role-mount" />
     <aside v-if="hasSidebar" id="flint-sidebar" class="flint-sidebar">
       <Brand :brand="brand" :expanded="!closed" :on-toggle="toggleSidebar" />
       <ShellSlots :entries="configured.sidebar" :props="{ ...props, sidebarCollapsed: closed }" />
