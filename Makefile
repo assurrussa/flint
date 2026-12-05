@@ -4,7 +4,7 @@ GO ?= go
 NPM ?= npm
 GOLANGCI_LINT ?= golangci-lint
 PORT ?=
-EXTRA ?= 0
+EXTRA ?= 1
 GOWEBSOCKET ?= v0.4.0
 
 # Keep browser fixtures local even when the checkout has a configured starter.
@@ -17,7 +17,7 @@ BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_AUTH_MAILER= 
 
 help:
 	@printf '%s\n' \
-	  'Local: minimal-react, minimal-vue [EXTRA=1] [PORT=8001]' \
+	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, browser-install (also install golangci-lint v2 for the project Go version)' \
 	  'Checks: test, test-ui, fmt-check, lint, test-browser, test-browser-accounts' \

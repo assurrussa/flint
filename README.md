@@ -7,7 +7,7 @@ Flint adds a model-backed admin panel to a Laravel Go application. Define a reso
 - **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
 - **Try or deploy the full application:** [the Flint starter](examples/starter) remains the single full starter for Go and Dokploy. It includes independent accounts, Access, theme editing, deploy configuration and optional integrations.
 
-From the repository root, run `make minimal-react` or `make minimal-vue EXTRA=1`.
+From the repository root, run `make minimal-react` or `make minimal-vue`.
 For the full starter, run `make starter-assets` and `make starter-init` once on a fresh
 checkout, then `make starter-react` or `make starter-vue`. Run `make help` for the
 available local commands.

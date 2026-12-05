@@ -9,6 +9,7 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/inertia"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -29,10 +30,10 @@ func main() {
 
 func options(password string) laravel.Options {
 	env := previewEnv()
-	extra := os.Getenv("FLINT_MINIMAL_EXTRA") == "1"
+	extra := os.Getenv("FLINT_MINIMAL_EXTRA") != "0"
 	var modules []flint.Module
 	if extra {
-		modules = append(modules, aboutModule())
+		modules = append(modules, flint.Sidebar(), aboutModule())
 	}
 
 	// This is the only Flint wiring. A real application supplies its own
@@ -58,7 +59,7 @@ func options(password string) laravel.Options {
 <h1>My Laravel app</h1><p>This page belongs to the host.</p>
 <p><a href="/admin">Open Flint</a></p>`
 				if extra {
-					body += `<p><a href="/admin/about">About this panel</a></p>`
+					body += `<p><a href="/admin/about">About</a></p>`
 				}
 				return web.HTML(body)
 			})
@@ -70,11 +71,25 @@ func options(password string) laravel.Options {
 // A host can contribute a route without replacing either embedded UI bundle.
 // Flint protects it with the same admission policy as /admin.
 func aboutModule() flint.Module {
-	return flint.Module{ID: "preview.about", Routes: []flint.Route{{
-		Method: http.MethodGet,
-		Path:   "/about",
-		Handler: func(*web.Request) *web.Response {
-			return web.Text("This route belongs to the optional host module.")
-		},
-	}}}
+	const id, path = "preview.about", "/about"
+	return flint.Module{
+		ID:         id,
+		Navigation: []flint.Navigation{{ID: id, Path: path, Title: "About"}},
+		Routes: []flint.Route{{
+			Method: http.MethodGet, Path: path, Destination: id,
+			Handler: func(r *web.Request) *web.Response {
+				if r.Header.Get("X-Inertia") != "" {
+					return inertia.Location("/admin" + path)
+				}
+
+				return web.HTML(`<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About Flint preview</title><main>
+<h1>About this panel</h1>
+<p>This page is provided by an optional Go module in the host application.</p>
+<p><a href="/admin">Back to Flint</a> · <a href="/">Host homepage</a></p>
+</main>`)
+			},
+		}},
+	}
 }
