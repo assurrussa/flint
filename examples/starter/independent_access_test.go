@@ -33,6 +33,7 @@ func TestIndependentStarterAccess(t *testing.T) {
 				"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
 				"DATABASE_URL": url, "SESSION_DRIVER": "cookie",
 				"FLINT_INDEPENDENT_AUTH": "true", "FLINT_ACCESS": "true",
+				"FLINT_ACCESS_DIRECTORY": "false", "FLINT_ROLE_PREVIEW": "false",
 			}))
 			setup := laraveltest.New(t, options)
 			setup.Command("migrate --force").AssertSuccessful()
@@ -49,6 +50,7 @@ func TestIndependentStarterAccess(t *testing.T) {
 			browser.loginAdmin("")
 			browser.get("/admin/access").wantStatus(t, http.StatusOK)
 			browser.get("/admin/access/administrators").wantStatus(t, http.StatusNotFound)
+			browser.get("/admin/access/preview").wantStatus(t, http.StatusNotFound)
 			browser.get("/admin/categories").wantStatus(t, http.StatusNotFound)
 		})
 	}

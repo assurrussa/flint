@@ -50,12 +50,10 @@ export default defineConfig({
       ...(independent && {
         FLINT_INDEPENDENT_AUTH: 'true',
         FLINT_ACCESS: 'true',
-        FLINT_ROLE_PREVIEW: 'true',
-        ...(process.env.FLINT_TEST_INDEPENDENT_AUTH === '1' && { FLINT_ACCESS_DIRECTORY: 'true' }),
         FIRST_ADMIN_SETUP_TOKEN: process.env.FLINT_TEST_SETUP_TOKEN,
       }),
       ...(process.env.FLINT_TEST_ADMIN_DIRECTORY === '1' && {
-        FLINT_ACCESS_DIRECTORY: 'true', FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
+        FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
       }),
       FLINT_CLIENT_DIR: directory ?? '',
       FLINT_CUSTOM_FIELD: directory ? 'true' : 'false',

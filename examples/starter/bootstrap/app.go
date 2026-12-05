@@ -63,7 +63,7 @@ func Options(env *config.Env) laravel.Options {
 	var modules []flint.Module
 	if panel.IndependentAuth {
 		modules = independentModules(
-			panel.Access != nil, env.Bool("FLINT_ACCESS_DIRECTORY", false), env.Bool("FLINT_ROLE_PREVIEW", false),
+			panel.Access != nil, env.Bool("FLINT_ACCESS_DIRECTORY", true), env.Bool("FLINT_ROLE_PREVIEW", true),
 		)
 	} else {
 		panel.LoginURL = signIn
