@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+starter=$(pwd -P)
 sandbox="$(mktemp -d "${TMPDIR:-/tmp}/flint-browser.XXXXXXXX")"
 pid=
 cleanup() {
@@ -14,13 +15,20 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-export DATABASE_URL="sqlite:$sandbox/starter.sqlite"
 if [ -n "${FLINT_TEST_STARTER_BIN:-}" ]; then
     app="$FLINT_TEST_STARTER_BIN"
 else
     app="$sandbox/starter"
     go build -o "$app" .
 fi
+# Do not load the developer's .env or write uploads into the local starter.
+# Preserve paths supplied relative to the original starter working directory.
+case "$app" in /*) ;; *) app="$starter/$app" ;; esac
+case "${FLINT_CLIENT_DIR:-}" in ''|/*) ;; *) export FLINT_CLIENT_DIR="$starter/$FLINT_CLIENT_DIR" ;; esac
+mkdir "$sandbox/web"
+ln -s "$starter/web/dist" "$sandbox/web/dist"
+cd "$sandbox"
+export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite"
 "$app" migrate --force
 "$app" db:seed --force
 "$app" serve --host=127.0.0.1 --port="$FLINT_TEST_PORT" &
