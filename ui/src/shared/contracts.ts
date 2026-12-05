@@ -100,15 +100,6 @@ export interface ShellProps {
   homeUrl?: string
   appearance?: Appearance
   rolePreviewUrl?: string
-  rolePreview?: {
-    name: string
-    dashboardUrl: string
-    exitUrl: string
-    title: string
-    titles?: Localized
-    status: string
-    actions: { permission: string, label: string, status: string }[]
-  }
   profile?: Profile
   brand?: Brand
   locale?: Language

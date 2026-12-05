@@ -75,11 +75,7 @@ export function initials(name: string, email: string) {
   return (name.trim() || email).split(/\s+/).slice(0, 2).map(word => [...word][0]).join('').toUpperCase()
 }
 
-export function navigationIcon(url: string, id?: string): IconName {
-  if (id === 'flint.home') return 'home'
-  if (id === 'flint.access') return 'lock'
-  if (id === 'flint.profile' || id === 'flint.access.administrators') return 'profile'
-  if (id === 'flint.settings' || id === 'flint.appearance') return 'settings'
+export function navigationIcon(url: string): IconName {
   if (url === panelURL('/')) return 'home'
   if (url === panelURL('/settings/profile') || url === panelURL('/access/administrators')) return 'profile'
   if (url === panelURL('/access')) return 'lock'

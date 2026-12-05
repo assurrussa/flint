@@ -311,9 +311,6 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 
 func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool) *web.Response {
 	inertia.WithoutSSR(r)
-	if route := h.registry.routesByName[r.Route().Name]; route.Page == rolePreviewPage {
-		return next(r)
-	}
 	if panelweb.IsInertiaForm(r) && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		// The redirect's GET builds the page and its shared state.
 		return next(r)
