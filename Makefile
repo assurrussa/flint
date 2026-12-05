@@ -2,7 +2,12 @@
 
 GO ?= go
 NPM ?= npm
-GOLANGCI_LINT ?= golangci-lint
+GOLANGCI_LINT_VERSION ?= v2.15.0
+GOLANGCI_LINT_DIR := .cache/tools/golangci-lint/$(GOLANGCI_LINT_VERSION)
+GOLANGCI_LINT ?= $(or $(wildcard $(GOLANGCI_LINT_DIR)/golangci-lint),golangci-lint)
+GO_PACKAGES := ./...
+# The formatter skips testdata directories unless their contents are passed explicitly.
+GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*)
 PORT ?=
 EXTRA ?= 1
 GOWEBSOCKET ?= v0.4.0
@@ -12,17 +17,19 @@ BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_AUTH_MAILER= 
 	FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
-	deps browser-install ui-build test test-ui fmt-check lint test-browser test-browser-accounts test-browser-directory \
+	deps lint-install browser-install ui-build test vet tidy generate fmt fmt-check lint lint-fix \
+	test-ui test-browser test-browser-accounts test-browser-directory \
 	test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
 	@printf '%s\n' \
 	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
-	  'Set up checks: deps, browser-install (also install golangci-lint v2 for the project Go version)' \
-	  'Checks: test, test-ui, fmt-check, lint, test-browser, test-browser-accounts, test-browser-directory' \
+	  'Set up checks: deps, lint-install, browser-install' \
+	  'Checks: vet, test, test-ui, fmt-check, lint, test-browser, test-browser-accounts, test-browser-directory' \
 	  'Optional: test-integration-db, test-realtime, test-echo, test-notifications, test-consumer' \
-	  'check: Go (including SQLite), format, lint, UI and browser; check-all: also require external SQL fixtures' \
+	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
+	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures' \
 	  'Rebuild embedded assets after UI changes: ui-build'
 
 minimal-react minimal-vue:
@@ -66,6 +73,9 @@ deps:
 	$(NPM) --prefix ui ci
 	$(NPM) --prefix examples/starter/web ci
 
+lint-install:
+	GOBIN="$(CURDIR)/$(GOLANGCI_LINT_DIR)" $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
 browser-install:
 	cd examples/starter/web && $(NPM) exec -- playwright install chromium
 
@@ -74,16 +84,31 @@ ui-build:
 	$(NPM) --prefix ui run pack-sdk
 
 test:
-	$(GO) test ./...
+	$(GO) test $(GO_PACKAGES)
+
+vet:
+	$(GO) vet $(GO_PACKAGES)
+
+tidy:
+	$(GO) mod tidy
+
+generate:
+	$(GO) generate $(GO_PACKAGES)
+
+fmt:
+	$(GOLANGCI_LINT) fmt $(GO_FORMAT_PATHS)
 
 test-ui:
 	$(NPM) --prefix ui run check
 
 fmt-check:
-	$(GOLANGCI_LINT) fmt --diff
+	$(GOLANGCI_LINT) fmt --diff $(GO_FORMAT_PATHS)
 
 lint:
-	$(GOLANGCI_LINT) run ./...
+	$(GOLANGCI_LINT) run -v --timeout=5m $(GO_PACKAGES)
+
+lint-fix:
+	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
 
 # The test servers use their own temporary SQLite databases, not the demo .env writer.
 test-browser:
@@ -108,7 +133,7 @@ test-integration-db:
 	    done; \
 	  done; \
 	  test "$$missing" -eq 0
-	$(GO) test -count=1 -p=1 ./...
+	$(GO) test -count=1 -p=1 $(GO_PACKAGES)
 
 test-realtime:
 	cd examples/starter && sh web/test-realtime-pilot.sh
@@ -130,7 +155,7 @@ check-all: test-integration-db
 	$(MAKE) check-common
 
 check-common:
-	$(MAKE) fmt-check lint test-ui
+	$(MAKE) vet fmt-check lint test-ui
 	$(MAKE) test-browser
 	$(MAKE) test-browser-accounts
 	$(MAKE) test-browser-directory

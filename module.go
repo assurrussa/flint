@@ -51,7 +51,8 @@ type (
 
 type registeredRoute struct {
 	Route
-	name string
+	name       string
+	nativePage bool
 }
 
 type registry struct {
@@ -240,7 +241,9 @@ func (reg *registry) addRoutes(module Module) error {
 			route.Handler = func(*web.Request) *web.Response { return inertia.Render(page) }
 		}
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
-		reg.registerRoute(registeredRoute{Route: route, name: name})
+		reg.registerRoute(registeredRoute{
+			Route: route, name: name, nativePage: route.Method == http.MethodGet && panelweb.IsNativePage(module, route.Path),
+		})
 	}
 
 	return nil

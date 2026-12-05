@@ -33,6 +33,11 @@
   {{else}}<path d="M3 4h18v12H3zM8 20h8m-4-4v4"/>{{end}}
 </svg>
 {{end}}
+{{define "flint-auth-switch-query" -}}
+  {{- with or .attempt .SSOAttempt}}&amp;attempt={{.}}{{end -}}
+  {{- if .SSOFresh}}&amp;fresh=1{{end -}}
+  {{- with .SSOLinkIntent}}&amp;linkIntent={{.}}{{end -}}
+{{- end}}
 {{define "flint-auth-utilities"}}
 {{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
 {{$mode := "System"}}{{$nextMode := "light"}}{{$nextLabel := "Light"}}
@@ -46,15 +51,15 @@
       <span class="flint-sr-only">{{call $t "Language"}} </span><span>{{if eq $appearance.Locale "ru"}}RU{{else}}EN{{end}}</span>
     </summary>
     <div class="flint-header-menu flint-locale-menu">
-      <a href="?lang=en{{with .attempt}}&amp;attempt={{.}}{{end}}" lang="en"{{if eq $appearance.Locale "en"}} aria-current="true"{{end}}>
+      <a href="?lang=en{{template "flint-auth-switch-query" .}}" lang="en"{{if eq $appearance.Locale "en"}} aria-current="true"{{end}}>
         English{{if eq $appearance.Locale "en"}}{{template "flint-auth-icon" "check"}}{{end}}
       </a>
-      <a href="?lang=ru{{with .attempt}}&amp;attempt={{.}}{{end}}" lang="ru"{{if eq $appearance.Locale "ru"}} aria-current="true"{{end}}>
+      <a href="?lang=ru{{template "flint-auth-switch-query" .}}" lang="ru"{{if eq $appearance.Locale "ru"}} aria-current="true"{{end}}>
         Русский{{if eq $appearance.Locale "ru"}}{{template "flint-auth-icon" "check"}}{{end}}
       </a>
     </div>
   </details>
-  <a class="flint-icon-button" href="?theme={{$nextMode}}{{with .attempt}}&amp;attempt={{.}}{{end}}"
+  <a class="flint-icon-button" href="?theme={{$nextMode}}{{template "flint-auth-switch-query" .}}"
      aria-label="{{$themeLabel}}" title="{{$themeLabel}}">
     {{template "flint-auth-icon" $appearance.Mode}}
   </a>

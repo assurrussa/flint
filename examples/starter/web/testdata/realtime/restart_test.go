@@ -12,9 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/realtime"
-	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/gowebsocket/pusher"
 	"github.com/assurrussa/gowebsocket/pusher/control"
 	"go.laravel.com/auth"
@@ -22,6 +19,10 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/realtime"
+	"github.com/assurrussa/flint/resource"
 )
 
 const lostRevision = "before-restart"
