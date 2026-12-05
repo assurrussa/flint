@@ -107,7 +107,9 @@ export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"
 go mod tidy
 go test -run '^TestConsumer' .
-go build -o "$temporary/starter" .
+# The consumer is generated from a released module, not a VCS checkout.
+# Do not stamp a parent checkout or any inherited Git metadata.
+go build -buildvcs=false -o "$temporary/starter" .
 npm --prefix web ci --no-audit --no-fund
 
 for client in react vue; do

@@ -7,9 +7,12 @@ single-use confirmation.
 
 Build the mail outbox with `authmail.NewOTP(OTPConfig{Sender: sender,
 TablePrefix: "myapp_"})` and pass it as `Outbox` in `otp.New`. Set a stable
-`Namespace`, the same `TablePrefix`, and optionally `Digits: 8`. Both
-packages belong in `laravel.Options.Packages`. Apply the migrations before
-starting the application. Start `outbox.Run(app.Context(ctx))` with the
+`Namespace`, the same `TablePrefix`, and optionally `Digits: 8`. Register
+one mail outbox and one OTP service **per table prefix** in
+`laravel.Options.Packages`. If several namespaces share that prefix, create
+one service per namespace but only register one of them: registration installs
+the shared tables, not a namespace. This keeps the recipient budget shared
+and avoids duplicate migrations. Apply the migrations before starting the application. Start `outbox.Run(app.Context(ctx))` with the
 application's worker lifecycle and join it on shutdown. Use a stable
 `APP_KEY` and keep previous keys through the lifetime of outstanding codes
 and deliveries. Set an HTTPS `APP_URL` for the configured mail transport.
