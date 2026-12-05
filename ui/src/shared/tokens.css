@@ -14,12 +14,16 @@
   --flint-custom-accent-dark: initial;
   --flint-custom-accent-ink-light: initial;
   --flint-custom-accent-ink-dark: initial;
+  --flint-custom-accent-shade-light: initial;
+  --flint-custom-accent-shade-dark: initial;
   --flint-custom-hue-light: initial;
   --flint-custom-hue-dark: initial;
   --flint-custom-chroma-light: initial;
   --flint-custom-chroma-dark: initial;
   --flint-custom-link-light: initial;
   --flint-custom-link-dark: initial;
+  --flint-custom-page-link-light: initial;
+  --flint-custom-page-link-dark: initial;
   --flint-custom-canvas-light: initial;
   --flint-custom-canvas-dark: initial;
   --flint-custom-image-light: initial;
@@ -31,7 +35,9 @@
   --flint-chroma-light: var(--flint-custom-chroma-light, var(--flint-chroma));
   --flint-chroma-dark: var(--flint-custom-chroma-dark, var(--flint-chroma));
   --flint-mode-accent: var(--flint-custom-accent-light);
-  --flint-mode-fill: linear-gradient(var(--flint-mode-accent), var(--flint-mode-accent));
+  --flint-mode-accent-shade: var(--flint-custom-accent-shade-light);
+  --flint-mode-fill: linear-gradient(135deg in srgb, var(--flint-mode-accent),
+    color-mix(in srgb, var(--flint-mode-accent) 70%, var(--flint-mode-accent-shade)));
   --flint-primary-fill: var(--flint-custom-fill, var(--flint-mode-fill, var(--flint-palette-fill)));
   --flint-primary-foreground: var(--flint-custom-foreground, light-dark(
     var(--flint-custom-accent-ink-light, #fff), var(--flint-custom-accent-ink-dark, #fff)
@@ -88,8 +94,8 @@
     var(--flint-custom-link-dark, var(--flint-accent-text-dark))
   );
   --flint-page-link: light-dark(
-    var(--flint-custom-link-light, var(--flint-custom-page-ink-light, var(--flint-accent-text-light))),
-    var(--flint-custom-link-dark, var(--flint-custom-page-ink-dark, var(--flint-accent-text-dark)))
+    var(--flint-custom-page-link-light, var(--flint-custom-page-ink-light, var(--flint-custom-link-light, var(--flint-accent-text-light)))),
+    var(--flint-custom-page-link-dark, var(--flint-custom-page-ink-dark, var(--flint-custom-link-dark, var(--flint-accent-text-dark))))
   );
   --flint-focus: var(--flint-accent-text);
   --flint-nav-background: light-dark(
@@ -121,11 +127,13 @@
 [data-theme-mode="dark"] {
   color-scheme: dark;
   --flint-mode-accent: var(--flint-custom-accent-dark);
+  --flint-mode-accent-shade: var(--flint-custom-accent-shade-dark);
   --flint-background-image: var(--flint-custom-image-dark, none);
 }
 @media (prefers-color-scheme: dark) {
   [data-theme-mode="system"] {
     --flint-mode-accent: var(--flint-custom-accent-dark);
+    --flint-mode-accent-shade: var(--flint-custom-accent-shade-dark);
     --flint-background-image: var(--flint-custom-image-dark, none);
   }
 }

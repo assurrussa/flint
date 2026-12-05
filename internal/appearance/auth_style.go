@@ -22,46 +22,105 @@ const (
 // same tokens and contrast rules as the panel's client-side theme.
 func AuthStyle(project Project) template.CSS {
 	var rules strings.Builder
+	var firstStop string
 	if fill, foreground := authFill(project.Fill, project.Start, project.End, true); fill != "" {
 		appendCSS(&rules, "--flint-custom-fill", fill)
 		appendCSS(&rules, "--flint-custom-foreground", foreground)
+		firstStop = project.Start
 	}
 	for _, entry := range []struct {
 		mode  string
 		theme *ModeTheme
 	}{{lightMode, project.Light}, {darkMode, project.Dark}} {
 		if entry.theme == nil {
-			continue
+			entry.theme = &ModeTheme{}
 		}
-		theme, mode := entry.theme, entry.mode
-		if hexColor.MatchString(theme.Accent) {
-			rgb := colorChannels(theme.Accent)
-			hue, chroma := accentTone(rgb)
-			appendCSS(&rules, "--flint-custom-accent-"+mode, theme.Accent)
-			appendCSS(&rules, "--flint-custom-accent-ink-"+mode, authForeground(rgb))
-			appendCSS(&rules, "--flint-custom-hue-"+mode, strconv.FormatFloat(hue, 'f', 5, 64))
-			appendCSS(&rules, "--flint-custom-chroma-"+mode, strconv.FormatFloat(chroma, 'f', 5, 64))
-		}
-		if hexColor.MatchString(theme.Link) {
-			appendCSS(&rules, "--flint-custom-link-"+mode, theme.Link)
-		}
-		if theme.Background != nil {
-			authBackgroundStyle(&rules, theme.Background, mode)
-		}
+		authModeStyle(&rules, entry.theme, entry.mode, firstStop)
 	}
 	return template.CSS(rules.String()) //nolint:gosec // Keys are fixed and color input is checked as six hexadecimal digits.
 }
 
-func authBackgroundStyle(rules *strings.Builder, background *Background, mode string) {
+func authModeStyle(rules *strings.Builder, theme *ModeTheme, mode, firstStop string) {
+	if hexColor.MatchString(theme.Accent) {
+		rgb := colorChannels(theme.Accent)
+		hue, chroma := accentTone(rgb)
+		ink := authForeground(rgb)
+		shade := blackInk
+		if ink == blackInk {
+			shade = whiteInk
+		}
+		appendCSS(rules, "--flint-custom-accent-"+mode, theme.Accent)
+		appendCSS(rules, "--flint-custom-accent-ink-"+mode, ink)
+		appendCSS(rules, "--flint-custom-accent-shade-"+mode, shade)
+		appendCSS(rules, "--flint-custom-hue-"+mode, strconv.FormatFloat(hue, 'f', 5, 64))
+		appendCSS(rules, "--flint-custom-chroma-"+mode, strconv.FormatFloat(chroma, 'f', 5, 64))
+	}
+	link := firstStop
+	if hexColor.MatchString(theme.Link) {
+		link = theme.Link
+	}
+	if link != "" {
+		background := "#E4E4E4"
+		if mode == darkMode {
+			// The bound includes the brightest themed dark hover background.
+			background = "#4E4E4E"
+		}
+		appendCSS(rules, "--flint-custom-link-"+mode, readableLink(link, colorChannels(background), mode == darkMode))
+	}
+	if theme.Background != nil {
+		authBackgroundStyle(rules, theme.Background, mode, link)
+	}
+}
+
+func authBackgroundStyle(rules *strings.Builder, background *Background, mode, link string) {
 	fill, foreground := authFill(background.Fill, background.Start, background.End, false)
 	if fill == "" {
 		return
 	}
 	appendCSS(rules, "--flint-custom-canvas-"+mode, background.Start)
 	appendCSS(rules, "--flint-custom-page-ink-"+mode, foreground)
+	bound := colorChannels(background.Start)
 	if background.Fill == gradientFill {
 		appendCSS(rules, "--flint-custom-image-"+mode, fill)
+		end := colorChannels(background.End)
+		if foreground == blackInk {
+			bound = [3]float64{min(bound[0], end[0]), min(bound[1], end[1]), min(bound[2], end[2])}
+		} else if luminance(end, 1) > luminance(bound, 1) {
+			bound = end
+		}
 	}
+	if link != "" {
+		appendCSS(rules, "--flint-custom-page-link-"+mode, readableLink(link, bound, foreground == whiteInk))
+	}
+}
+
+func readableLink(hex string, background [3]float64, lighten bool) string {
+	rgb, back := colorChannels(hex), luminance(background, 1)
+	toward, fallback := 0.0, blackInk
+	if lighten {
+		toward, fallback = 1, whiteInk
+	}
+	for percent := 0; percent <= 100; percent++ {
+		mix := float64(percent) / 100
+		var rounded [3]float64
+		var values [3]int
+		for i, channel := range rgb {
+			values[i] = int(math.Round((channel + (toward-channel)*mix) * 255))
+			rounded[i] = float64(values[i]) / 255
+		}
+		front := luminance(rounded, 1)
+		if (lighten && front < back) || (!lighten && front > back) {
+			continue
+		}
+		if (max(front, back)+0.05)/(min(front, back)+0.05) < 4.5 {
+			continue
+		}
+		if percent == 0 {
+			return hex
+		}
+		return fmt.Sprintf("#%02X%02X%02X", values[0], values[1], values[2])
+	}
+	return fallback
 }
 
 func appendCSS(rules *strings.Builder, key, value string) {
