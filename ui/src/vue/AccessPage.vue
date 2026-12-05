@@ -64,8 +64,7 @@ function revokeRole(assignment: AccessAssignment, event: MouseEvent) {
   })
 }
 
-function onSubmit(event: Event, build: typeof memberChange | typeof roleChange
-  | ((form: FormData) => ReturnType<typeof assignmentChange>)) {
+function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof assignmentChange>) {
   void editor.submit(build(new FormData(event.currentTarget as HTMLFormElement)))
 }
 </script>
@@ -127,7 +126,7 @@ function onSubmit(event: Event, build: typeof memberChange | typeof roleChange
             </div>
           </li>
         </ul>
-        <form v-if="state.data.writable" :key="editingRole?.id ?? ''" @submit.prevent="onSubmit($event, roleChange)">
+        <form v-if="state.data.writable" :key="editingRole?.id ?? ''" @submit.prevent="onSubmit($event, form => roleChange(form, editingRole))">
           <fieldset :disabled="disabled">
             <legend>{{ t(editingRole ? 'Edit role' : 'Create role') }}</legend>
             <div class="flint-access-fields">
