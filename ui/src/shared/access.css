@@ -93,3 +93,70 @@
 .flint-permission-choices label:has(:checked) { background: var(--flint-surface-muted); }
 .flint-permission-choices code { display: block; color: var(--flint-muted); font-size: .8rem; }
 .flint-permission-choices label:hover { background: var(--flint-hover); }
+
+.flint-access-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .6rem;
+  border-bottom: 1px solid var(--flint-border);
+}
+.flint-access-tabs button {
+  min-height: 44px;
+  padding: .35rem .7rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--flint-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.flint-access-tabs button[aria-selected="true"] {
+  border-color: var(--flint-accent);
+  color: var(--flint-accent-text);
+  font-weight: 650;
+}
+.flint-access [hidden] { display: none; }
+.flint-access-label {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.flint-access-help summary {
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  list-style: none;
+  border: 1px solid var(--flint-border);
+  border-radius: 50%;
+  color: var(--flint-accent-text);
+  cursor: pointer;
+}
+.flint-access-help summary::-webkit-details-marker { display: none; }
+.flint-access-help p {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: 1;
+  max-inline-size: 100%;
+  box-shadow: 0 .3rem 1.1rem #0003;
+  padding: .45rem .65rem;
+  margin: .35rem 0 0;
+  border: 1px solid var(--flint-border);
+  border-radius: .35rem;
+  background: var(--flint-surface-muted);
+  color: var(--flint-muted);
+  font-size: .875rem;
+}
+.flint-access-owner {
+  display: inline-block;
+  padding: .15rem .4rem;
+  margin-inline-start: .35rem;
+  border-radius: .3rem;
+  background: var(--flint-warning-surface);
+  color: var(--flint-warning);
+  font-size: .8rem;
+  font-weight: 650;
+}
