@@ -10,7 +10,7 @@
   {{template "flint::auth-layout" .}}
 </head>
 <body class="auth-page">
-{{if or .Forgot .Recover}}{{template "flint-auth-utilities" .}}{{end}}
+{{if or .Forgot .Recover .SSO}}{{template "flint-auth-utilities" .}}{{end}}
 <main class="auth-frame{{if or .Codes .Account}} auth-frame--wide{{end}}" aria-labelledby="auth-title">
   <header class="auth-heading">{{template "flint-auth-brand" .}}
     <h1 id="auth-title">{{call $t .Title}}</h1>
@@ -30,7 +30,8 @@
       <input type="hidden" name="csrf" value="{{.SSOCSRF}}">
       {{with .SSOAttempt}}<input type="hidden" name="attempt" value="{{.}}">{{end}}
       {{if .SSOFresh}}<input type="hidden" name="fresh" value="1">{{end}}
-      <button class="auth-button">{{if .Linking}}{{call $t "Link AuthHub account"}}{{else}}{{call $t "Continue to AuthHub"}}{{end}}</button>
+      {{with .SSOLinkIntent}}<input type="hidden" name="linkIntent" value="{{.}}">{{end}}
+      <button class="auth-button auth-button--sso" type="submit">{{if .SSOLinkIntent}}{{call $t "Link AuthHub account"}}{{else}}{{call $t "Continue to AuthHub"}}{{end}}</button>
     </form>
   {{end}}
   {{if .Factor}}
