@@ -2,6 +2,7 @@ package flint_test
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -23,6 +24,25 @@ func TestStaleBrowserLoginRedirectsToFreshFormWithNotice(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, currentCookie).AssertRedirect(recoveryLogin)
 	sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin,
 		adminCredentials(fresh.Request.Session().Token()), currentCookie).AssertRedirect("/admin")
+}
+
+func TestStaleBrowserLoginKeepsItsReturnAttempt(t *testing.T) {
+	client := newAdminCookieClient(t).WithHeader("Accept", "text/html").WithHeader("Sec-Fetch-Site", "same-origin")
+	const target = "/admin/settings/profile?page=2#profile-details"
+	entry := recoveryLogin + "?return_to=" + url.QueryEscape(target)
+	login := sendAdminCookieRequest(t, client, http.MethodGet, entry, nil).AssertOK()
+	cookie := flintWireCookie(t, login)
+	attempt := renderedAttempt.FindStringSubmatch(login.Body)
+	if len(attempt) != 2 {
+		t.Fatal("login did not render a return attempt")
+	}
+	form := adminCredentials("stale-token")
+	form.Set("attempt", attempt[1])
+	retryURL := recoveryLogin + "?attempt=" + url.QueryEscape(attempt[1])
+	sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, form, cookie).AssertRedirect(retryURL)
+	fresh := sendAdminCookieRequest(t, client, http.MethodGet, retryURL, nil, cookie).AssertOK()
+	form.Set("_token", fresh.Request.Session().Token())
+	sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, form, cookie).AssertRedirect(target)
 }
 
 func TestStaleLoginKeepsFallbackAndProtocolResponses(t *testing.T) {

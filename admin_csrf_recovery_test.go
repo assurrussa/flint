@@ -76,7 +76,6 @@ func TestCSRFRecoveryFailsClosedWithoutSameOriginAndRecognizedBinding(t *testing
 	for _, tc := range []struct{ name, site, binding string }{
 		{name: "cross-site", site: "cross-site", binding: binding},
 		{name: "same-site", site: "same-site", binding: binding},
-		{name: "missing origin", binding: binding},
 		{name: "malformed binding", site: "same-origin", binding: strings.Repeat("z", 64)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -87,6 +86,18 @@ func TestCSRFRecoveryFailsClosedWithoutSameOriginAndRecognizedBinding(t *testing
 				AssertHeaderMissing("Set-Cookie")
 		})
 	}
+}
+
+func TestCSRFRecoveryAcceptsValidSubmissionWithoutFetchMetadata(t *testing.T) {
+	client := newAdminCookieClient(t)
+	login := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+	cookie := flintWireCookie(t, login)
+	browser := csrfRecoveryClient(client, findCSRFSessionBinding(t, login)).WithHeader("Sec-Fetch-Site", "")
+	sendAdminCookieRequest(t, browser, http.MethodPost, recoveryLogin, adminCredentials("expired"), cookie).
+		AssertStatus(419).AssertHeader(adminauth.CSRFRecoveryHeader, "unavailable").
+		AssertHeaderMissing(adminauth.CSRFTokenHeader).AssertHeaderMissing("Set-Cookie")
+	sendAdminCookieRequest(t, browser, http.MethodPost, recoveryLogin, adminCredentials(login.Request.Session().Token()), cookie).
+		AssertRedirect("/admin").AssertHeaderMissing(adminauth.CSRFRecoveryHeader)
 }
 
 func TestCSRFRecoveryReturnsSignInWhenAccountSessionIsRevoked(t *testing.T) {

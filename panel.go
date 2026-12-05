@@ -36,7 +36,7 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(h.presentAdminAuth))
 		sessions := web.MiddlewareFunc(adminauth.Sessions)
 		csrf := web.MiddlewareFunc(adminauth.CSRF)
-		guestCSRF := web.MiddlewareFunc(guestAuthCSRF)
+		guestCSRF := web.MiddlewareFunc(h.guestAuthCSRF)
 		authGroup := group.Middleware(sessions, guestCSRF)
 		h.registerAdminSignIn(group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), sessions, guestCSRF))
 		h.registerAdminSecurity(authGroup)

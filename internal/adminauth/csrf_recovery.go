@@ -22,9 +22,10 @@ const (
 	// CSRFTokenHeader supplies the current token for a verified same-session retry.
 	CSRFTokenHeader = "X-Flint-CSRF-Token" // #nosec G101 -- This constant identifies the HTTP header.
 
-	csrfSameSession    = "same-session"
-	csrfSessionChanged = "session-changed"
-	csrfUnavailable    = "unavailable"
+	csrfSameSession      = "same-session"
+	csrfSessionChanged   = "session-changed"
+	csrfUnavailable      = "unavailable"
+	csrfWithoutFetchSite = "no-fetch-site"
 )
 
 type loadedSessionIDKey struct{}
@@ -50,7 +51,8 @@ func csrfRecovery(r *web.Request) string {
 	if len(header) == 0 {
 		return ""
 	}
-	if len(header) != 1 || len(header[0]) != sha256.Size*2 || r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+	site := r.Header.Get("Sec-Fetch-Site")
+	if len(header) != 1 || len(header[0]) != sha256.Size*2 || (site != "" && site != "same-origin") {
 		return csrfUnavailable
 	}
 	if _, err := hex.DecodeString(header[0]); err != nil {
@@ -66,6 +68,11 @@ func csrfRecovery(r *web.Request) string {
 	}
 	if subtle.ConstantTimeCompare([]byte(header[0]), []byte(csrfSessionBinding(r, encrypter))) != 1 {
 		return csrfSessionChanged
+	}
+	if site == "" {
+		// Proxies and older browsers can omit Fetch Metadata. The normal
+		// token still authenticates the request, but cannot be refreshed here.
+		return csrfWithoutFetchSite
 	}
 	return csrfSameSession
 }

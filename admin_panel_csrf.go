@@ -21,7 +21,7 @@ func sameOriginFormRequest(r *web.Request) bool {
 }
 
 func enhancedSignInRequired(r *web.Request) *web.Response {
-	if r.Header.Get(adminauth.SessionBindingHeader) == "" || !sameOriginFormRequest(r) ||
+	if r.Header.Get(adminauth.SessionBindingHeader) == "" ||
 		r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
 		return nil
 	}

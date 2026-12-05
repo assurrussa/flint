@@ -210,6 +210,10 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	}
 	prepared := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath+"?attempt="+attempt[1], nil, guest).AssertOK()
 	form = url.Values{"_token": {prepared.Request.Session().Token()}, "csrf": {stubCSRF}, "attempt": {attempt[1]}, "remember": {"1"}}
+	stale := url.Values{"_token": {"stale-token"}, "attempt": {attempt[1]}, "fresh": {"1"}}
+	browser := client.WithHeader("Accept", "text/html").WithHeader("Sec-Fetch-Site", "same-origin")
+	sendAdminCookieRequest(t, browser, http.MethodPost, ssotestPath, stale, guest).
+		AssertRedirect(ssotestPath + "?attempt=" + attempt[1] + "&fresh=1")
 	stub.mfa, stub.authorizationState = false, "provider-state-for-exact-attempt"
 	callback := flint.AdminSSOCallback + "?state=" + stub.authorizationState
 	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(callback)
