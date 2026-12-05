@@ -19,6 +19,7 @@ const AccessManage = "access.manage"
 const (
 	AddMember    = "add_member"
 	RemoveMember = "remove_member"
+	CreateRole   = "create_role"
 	PutRole      = "put_role"
 	DeleteRole   = "delete_role"
 	AssignRole   = "assign_role"
@@ -28,6 +29,7 @@ const (
 // Typed access failures are independent of protocol.
 var (
 	ErrDenied        = errors.New("flint: access denied")
+	ErrRoleExists    = errors.New("flint: role ID already exists")
 	ErrConflict      = errors.New("flint: access catalog changed")
 	ErrInvalid       = errors.New("flint: invalid access catalog data")
 	ErrLastManager   = errors.New("flint: an active global access manager is required")
@@ -117,7 +119,7 @@ func (change Change) Validate() error {
 		if change.Principal.Valid() {
 			return nil
 		}
-	case PutRole:
+	case CreateRole, PutRole:
 		_, err := roleKeys(change.Role)
 		return err
 	case DeleteRole:

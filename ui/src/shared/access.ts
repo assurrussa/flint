@@ -21,7 +21,7 @@ export interface AccessData {
 
 type AccessChange =
   | { operation: 'add_member' | 'remove_member'; principal: AccessPrincipal }
-  | { operation: 'put_role' | 'delete_role'; role: AccessRole }
+  | { operation: 'create_role' | 'put_role' | 'delete_role'; role: AccessRole }
   | { operation: 'assign_role' | 'revoke_role'; assignment: AccessAssignment }
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? '')
@@ -55,9 +55,9 @@ export function rolePermissionState(saved: AccessRole | undefined, data: AccessD
   return { preserved, retired }
 }
 
-export function roleChange(form: FormData): AccessChange {
-  return { operation: 'put_role', role: {
-    id: field(form, 'roleId'),
+export function roleChange(form: FormData, editing?: AccessRole): AccessChange {
+  return { operation: editing ? 'put_role' : 'create_role', role: {
+    id: editing?.id ?? field(form, 'roleId'),
     name: field(form, 'roleName'),
     permissions: form.getAll('permission').map(String),
   } }
@@ -90,6 +90,7 @@ const unconfirmedMessage = 'Could not confirm the save. Reload access before ret
 function writeMessage(status: number, code?: string) {
   switch (code) {
     case 'access_conflict': return conflictMessage
+    case 'access_role_exists': return 'A role with this ID already exists.'
     case 'access_last_manager': return 'At least one global access manager must remain.'
     case 'access_read_only': return 'The access provider is read-only.'
     case 'access_invalid': return 'Check the submitted fields.'

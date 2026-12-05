@@ -135,6 +135,8 @@ func accessResponseError(r *web.Request, err error) *web.Response {
 		return panelweb.CodedResponseError(
 			r, http.StatusConflict, "access_conflict", "Access changed. Reload the latest state before editing.",
 		)
+	case errors.Is(err, rbac.ErrRoleExists):
+		return panelweb.CodedResponseError(r, http.StatusConflict, "access_role_exists", "A role with this ID already exists.")
 	case errors.Is(err, rbac.ErrLastManager):
 		return panelweb.CodedResponseError(
 			r, http.StatusConflict, "access_last_manager", "At least one global access manager must remain.",
