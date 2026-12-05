@@ -89,6 +89,7 @@ func (reg *registry) configureAppearanceSettings() error {
 
 	route := Route{
 		Method: http.MethodGet, Path: panelweb.AppearancePath, Page: panelweb.SettingsPage, Handler: panelweb.ProjectSettings,
+		ReadOnlyView: true,
 	}
 	if hub.ID != "" {
 		item := Navigation{
@@ -142,7 +143,7 @@ func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {
 	route := reg.navRoutes[panelweb.AppearancePath]
 	canViewAppearance := destinationAllowed(reg.navByID[route.Destination], r, route)
 	for _, setting := range reg.settings {
-		if panelweb.ReadOnly(r.Context()) && !setting.ShowReadOnly {
+		if panelweb.ReadOnly(r.Context()) && (!setting.ShowReadOnly || setting.Group == SettingSecurity) {
 			continue
 		}
 		if setting.Group == SettingAppearance && !canViewAppearance {

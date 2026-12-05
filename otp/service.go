@@ -83,7 +83,9 @@ type Checked struct {
 	generation int64
 }
 
-// Service is a Laravel package. Register one instance per installation namespace.
+// Service owns one host namespace. Register it as a Laravel package once per
+// table prefix to install the shared schema. Other namespaces that use the
+// same prefix need a Service instance, but do not need package registration.
 type Service struct {
 	namespace, prefix string
 	digits            int
@@ -116,7 +118,8 @@ func New(cfg Config) (*Service, error) {
 	}, nil
 }
 
-// Register installs the challenge and recipient-budget migrations in Laravel.
+// Register installs the shared challenge and recipient-budget migrations in
+// Laravel. Register exactly one Service for each table prefix in an application.
 func (s *Service) Register(registrar *laravel.Registrar) error {
 	registrar.Migrations(s.migrations()...)
 	return nil

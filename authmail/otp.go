@@ -22,8 +22,9 @@ type OTPConfig struct {
 	Sender      flint.AuthMailSender
 }
 
-// OTPOutbox is a Laravel Go package and an outbox for otp.Service. Register both
-// packages, then call Run with the application context and join it on shutdown.
+// OTPOutbox is a Laravel Go package and an outbox for otp.Service. Register
+// one outbox and one schema-owning service per table prefix. Call Run with the
+// application context and join it on shutdown.
 type OTPOutbox struct {
 	prefix   string
 	brand    string

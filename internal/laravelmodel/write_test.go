@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"os"
 	"path/filepath"
 	"testing"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -56,8 +59,33 @@ type inventoryCounter struct {
 }
 
 func TestUpdateUsesDecodedFieldValues(t *testing.T) {
-	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
-		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "inventory.sqlite"),
+	for _, fixture := range []struct {
+		name, env string
+		driver    db.Driver
+	}{
+		{"sqlite", "", sqlite.Driver},
+		{"postgres", "FLINT_TEST_RESOURCE_POSTGRES_URL", postgres.Driver},
+		{"mysql", "FLINT_TEST_RESOURCE_MYSQL_URL", mysql.Driver},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			var dsn string
+			if fixture.env == "" {
+				dsn = "sqlite:" + filepath.Join(t.TempDir(), "inventory.sqlite")
+			} else {
+				dsn = os.Getenv(fixture.env)
+				if dsn == "" {
+					t.Skip("Set " + fixture.env + " to a disposable database.")
+				}
+			}
+			checkDecodedFieldValues(t, dsn, fixture.driver)
+		})
+	}
+}
+
+func checkDecodedFieldValues(t *testing.T, dsn string, driver db.Driver) {
+	t.Helper()
+	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{driver}}, laraveltest.Env(map[string]string{
+		"DATABASE_URL": dsn,
 	}))
 	ctx := client.Context()
 	if err := schema.Create(ctx, "inventory_counters", func(table *schema.Blueprint) {
@@ -76,9 +104,9 @@ func TestUpdateUsesDecodedFieldValues(t *testing.T) {
 	compiled, err := laravelmodel.Compile(resource.Definition[inventoryCounter]{
 		Key: "counters", Title: "Counters", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
 		Fields: []resource.Field{
-			{Key: "quantity", Kind: resource.Integer, Update: true, Read: true},
+			{Key: "quantity", Kind: resource.Integer, Create: true, Update: true, Read: true},
 			{Key: "limit", Kind: resource.Integer, Update: true, Read: true},
-			{Key: "label", Kind: resource.Text, Update: true, Read: true},
+			{Key: "label", Kind: resource.Text, Create: true, Update: true, Read: true},
 		},
 	}, laravelmodel.Options[inventoryCounter]{
 		Scope: func(_ context.Context, builder *model.Builder[inventoryCounter]) *model.Builder[inventoryCounter] {
@@ -106,6 +134,7 @@ func TestUpdateUsesDecodedFieldValues(t *testing.T) {
 	checkTypedUpdateRollback(t, ctx, compiled)
 	checkCustomScalar(t, ctx, compiled)
 	checkAfterWriteProjection(t, ctx, compiled)
+	checkCreateProjection(t, ctx, compiled)
 }
 
 func afterInventoryWrite(ctx context.Context, _ resource.Operation, row inventoryCounter) error {
@@ -213,5 +242,30 @@ func checkAfterWriteProjection(t *testing.T, ctx context.Context, compiled larav
 	record, err := compiled.Form(ctx, id, resource.Update)
 	if err != nil || record.Revision != "7" || record.Values["label"] != inventoryNormalized {
 		t.Fatalf("update that lost scope did not roll back: %+v, %v", record, err)
+	}
+}
+
+func checkCreateProjection(t *testing.T, ctx context.Context, compiled laravelmodel.Compiled) {
+	t.Helper()
+	mutation := func(label inventoryLabel) resource.Mutation {
+		wire, err := json.Marshal(map[string]string{"label": string(label)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resource.Mutation{Values: map[string]json.RawMessage{
+			"quantity": json.RawMessage("1"), "label": wire,
+		}}
+	}
+	normalized, err := compiled.Create(ctx, mutation(inventoryNeedsNormalization))
+	if err != nil || normalized.Revision != "2" || normalized.Values["label"] != inventoryNormalized {
+		t.Errorf("create returned the state before its hook: %+v, %v", normalized, err)
+	}
+	outside, err := compiled.Create(ctx, mutation(inventoryMoveOutsideScope))
+	if err != nil || outside.ID == "" || outside.Values != nil || outside.Revision != "" {
+		t.Fatalf("create that loses visibility should return only an ID: %+v, %v", outside, err)
+	}
+	row, err := model.Query[inventoryCounter]().Find(ctx, outside.ID)
+	if err != nil || row.Label != inventoryHidden {
+		t.Fatalf("create that lost visibility did not commit: %+v, %v", row, err)
 	}
 }
