@@ -41,7 +41,7 @@ func (reg *registry) compileSettings(modules []Module) error {
 			if reg.slotOwners[item.ID] != "" {
 				return fmt.Errorf("module %q: setting %q collides with a shell slot ID", module.ID, item.ID)
 			}
-			if err := validateSetting(item); err != nil {
+			if err := validateSetting(item, reg.basePath); err != nil {
 				return fmt.Errorf("module %q: setting %q: %w", module.ID, item.ID, err)
 			}
 			seen[item.ID] = true
@@ -109,14 +109,14 @@ func (reg *registry) configureAppearanceSettings() error {
 	return nil
 }
 
-func validateSetting(item Setting) error {
+func validateSetting(item Setting, basePath string) error {
 	switch item.Group {
 	case SettingInterface, SettingAppearance:
 		if item.Component == "" || item.URL != "" {
 			return fmt.Errorf("%s requires a component without a URL", item.Group)
 		}
 	case SettingSecurity:
-		if item.Component != "" || !localSettingsURL(item.URL) {
+		if item.Component != "" || !localSettingsURL(item.URL, basePath) {
 			return fmt.Errorf("%s requires a local host URL without a component", item.Group)
 		}
 	default:
@@ -126,12 +126,12 @@ func validateSetting(item Setting) error {
 	return nil
 }
 
-func localSettingsURL(value string) bool {
+func localSettingsURL(value, basePath string) bool {
 	parsed, err := url.Parse(value)
 	return err == nil && parsed.Host == "" && strings.HasPrefix(value, "/") &&
 		!strings.HasPrefix(parsed.Path, "//") && !strings.Contains(parsed.Path, "\\") &&
 		strings.IndexFunc(parsed.Path, unicode.IsControl) == -1 &&
-		path.Clean(parsed.Path) != panelPath+panelweb.SettingsPath
+		path.Clean(parsed.Path) != panelweb.URL(basePath, panelweb.SettingsPath)
 }
 
 func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {

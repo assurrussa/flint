@@ -1,3 +1,4 @@
+import { panelURL } from './panelPath.ts'
 import type { router as inertiaRouter } from '@inertiajs/core'
 
 import { createProjectEditor, type ProjectAppearance } from './appearance.ts'
@@ -33,7 +34,7 @@ function discardDraft() {
 }
 
 function inSettings(path: string) {
-  return path === '/admin/settings' || path === '/admin/settings/interface' || path === '/admin/settings/appearance'
+  return path === panelURL('/settings') || path === panelURL('/settings/interface') || path === panelURL('/settings/appearance')
 }
 
 export async function reloadSettingsDraft() {

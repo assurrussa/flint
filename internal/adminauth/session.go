@@ -147,13 +147,17 @@ func sessionCookieSource(r *web.Request, name string, count int) string {
 
 func isLoginPage(r *web.Request) bool {
 	return (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
-		r.URL.EscapedPath() == panelweb.PanelPath+panelweb.AdminLoginPath
+		r.URL.EscapedPath() == panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AdminLoginPath)
 }
 
 func expireConflictingSessionCookies(r *web.Request, response *web.Response, name string, secure bool) {
 	// Cookie headers omit Path and Domain. Expire the scopes that could have
-	// reached the login page. The fresh cookie replaces the host-only /admin one.
-	paths := []string{"/", panelweb.PanelPath, panelweb.PanelPath + "/", panelweb.PanelPath + panelweb.AdminLoginPath}
+	// reached the login page. The fresh cookie replaces the host-only cookie under the panel base.
+	base := panelweb.BasePath(r.Context())
+	paths := []string{"/", base, panelweb.URL(base, panelweb.AdminLoginPath)}
+	if base != "/" {
+		paths = append(paths, base+"/")
+	}
 	domains := []string{""}
 	configured := strings.ToLower(strings.TrimPrefix(config.From(r).Session.Domain, "."))
 	if configured != "" {
@@ -174,7 +178,7 @@ func expireConflictingSessionCookies(r *web.Request, response *web.Response, nam
 	}
 	for _, domain := range domains {
 		for _, path := range paths {
-			if domain == "" && path == panelweb.PanelPath {
+			if domain == "" && path == base {
 				continue
 			}
 			expired := http.Cookie{ //nolint:gosec // Use the same Secure policy as the fresh session cookie.
@@ -332,7 +336,7 @@ func sessionCookie(r *web.Request, encrypter *crypt.Encrypter, name, id string) 
 	return &http.Cookie{ //nolint:gosec // G124: Secure is enforced for HTTPS while supporting local HTTP.
 		Name:     name,
 		Value:    cookie.Escape(cookie.Encrypt(encrypter, name, id)),
-		Path:     panelweb.PanelPath,
+		Path:     panelweb.BasePath(r.Context()),
 		HttpOnly: true,
 		Secure:   r.IsSecure() || strings.HasPrefix(config.From(r).App.URL, "https://"),
 		SameSite: http.SameSiteLaxMode,

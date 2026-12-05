@@ -4,15 +4,16 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow"><meta name="csrf-token" content="{{csrfToken}}">
+  <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
   {{with shared "flintSessionBinding"}}<meta name="flint-session-binding" content="{{call .}}">
-  <script type="module" src="/admin/csrf-native.js"></script>{{end}}
+  <script type="module" src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"></script>{{end}}
   <title>{{if $ru}}Уведомления{{else}}Notifications{{end}} · Flint</title>
   <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
   {{with $theme.Style}}<style>:root{ {{.}} }</style>{{end}}
 </head>
 <body class="auth-page"><main class="auth-frame auth-frame--wide">
-  <nav class="auth-links auth-links--canvas">{{if $theme.Profile}}<a href="/admin/settings/profile">{{if $ru}}Профиль{{else}}Profile{{end}}</a> · {{end}}
-    <a href="/admin">{{if $ru}}Главная{{else}}Home{{end}}</a></nav>
+  <nav class="auth-links auth-links--canvas">{{if $theme.Profile}}<a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/settings/profile">{{if $ru}}Профиль{{else}}Profile{{end}}</a> · {{end}}
+    <a href="{{shared "flintBasePath"}}">{{if $ru}}Главная{{else}}Home{{end}}</a></nav>
   <header class="auth-heading"><h1>{{if $ru}}Уведомления{{else}}Notifications{{end}}</h1></header>
   <div class="auth-card security-account">
     <p>{{if $ru}}Выберите, куда получать каждое уведомление. Доступны только подтверждённые контакты.{{else}}Choose where to receive each notification. Only verified contacts are available.{{end}}</p>

@@ -1,3 +1,4 @@
+import { panelURL } from '../shared/panelPath.ts'
 import { Head, Link, usePage } from '@inertiajs/react'
 import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import registry from 'virtual:flint-slots'
@@ -111,7 +112,7 @@ function Brand({ brand, expanded, onToggle, onClose }: { brand?: ProjectBrand, e
   const toggleLabel = t(expanded ? 'Close navigation' : 'Open navigation')
   return (
     <div className="flint-brand-row">
-      <Link className="flint-brand" href="/admin"
+      <Link className="flint-brand" href={panelURL()}
             onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) onClose?.() }}>
         {brand?.logoLightUrl || brand?.logoDarkUrl ? <>
           <img className="brand-logo brand-logo-light" src={brand.logoLightUrl || brand.logoDarkUrl} alt="" />
@@ -157,7 +158,7 @@ export function ErrorPage({ status: directStatus, error, code, errorCode, resetU
             <p>{diagnostic.reason}</p>
           </details>
         )}
-        <Link href={resetUrl || '/admin'}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>
+        <Link href={resetUrl || panelURL('/')}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>
       </section>
     </Shell>
   )
@@ -166,7 +167,7 @@ export function ErrorPage({ status: directStatus, error, code, errorCode, resetU
 export function RootPage(props: ShellProps) {
   const { t } = useLocale()
   return (
-    <Shell {...props} title={t('Dashboard')} active="/admin">
+    <Shell {...props} title={t('Dashboard')} active={panelURL()}>
       <header className="flint-heading"><h1>{t('Dashboard')}</h1></header>
     </Shell>
   )

@@ -1,5 +1,6 @@
 const binding = document.querySelector('meta[name="flint-session-binding"]')?.content;
-const scope = new URL('/admin/', location.origin);
+const scope = new URL("./", import.meta.url);
+const panelPath = (suffix) => new URL(suffix, scope).pathname;
 const workerURL = new URL('csrf-worker.js', scope);
 const anchor = /^#[a-zA-Z0-9_.~-]{1,128}$/;
 
@@ -12,11 +13,11 @@ async function startWorker() {
 }
 
 function returnTo() {
-  if (location.pathname === '/admin/login') {
+  if (location.pathname === panelPath('login')) {
     const targets = new URLSearchParams(location.search).getAll('return_to');
     return targets.length === 1 ? targets[0] : '';
   }
-  if (location.pathname === '/admin/auth/account' || !location.pathname.startsWith('/admin/auth/')) {
+  if (location.pathname === panelPath('auth/account') || !location.pathname.startsWith(panelPath('auth/'))) {
     return location.pathname + location.search + (anchor.test(location.hash) ? location.hash : '');
   }
   return '';
@@ -24,7 +25,7 @@ function returnTo() {
 
 // An HTTP redirect from a protected document can leave its anchor on login.
 // Pass a normal document anchor to Flint for validation and server-side storage.
-if (location.pathname === '/admin/login' && anchor.test(location.hash)) {
+if (location.pathname === panelPath('login') && anchor.test(location.hash)) {
   const target = returnTo();
   if (target && !target.includes('#')) {
     const login = new URL(location.href);
@@ -34,7 +35,8 @@ if (location.pathname === '/admin/login' && anchor.test(location.hash)) {
   }
 }
 
-if (binding && 'serviceWorker' in navigator) {
+// Never install an origin-wide worker: the host still owns its pages and API.
+if (scope.pathname !== '/' && binding && 'serviceWorker' in navigator) {
   let registration;
   void startWorker().then(result => { registration = result; }).catch(() => {});
   document.addEventListener('submit', event => {

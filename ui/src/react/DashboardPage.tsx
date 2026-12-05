@@ -1,3 +1,4 @@
+import { panelURL } from '../shared/panelPath.ts'
 import { Link } from '@inertiajs/react'
 
 import { appearanceURL } from '../shared/appearance.ts'
@@ -10,7 +11,7 @@ export function DashboardPage({ resources = [], ...shell }: ShellProps & { resou
   const { language, t } = useLocale()
   const showAppearance = shell.navigation?.some(link => link.url === appearanceURL) || !!shell.profile?.settingsUrl
   return (
-    <Shell {...shell} title={t('Dashboard')} active="/admin">
+    <Shell {...shell} title={t('Dashboard')} active={panelURL()}>
       <header className="flint-heading">
         <h1>{t('Dashboard')}</h1>
         {showAppearance && <Link className="flint-button flint-button-secondary" href={appearanceURL}>{t('Appearance settings')}</Link>}

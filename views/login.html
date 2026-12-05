@@ -54,7 +54,7 @@
         </label>
         <div class="auth-options">
           <label class="auth-checkbox"><input type="checkbox" name="remember" value="1"> {{call $t "Remember me"}}</label>
-          {{if .mailEnabled}}<a href="/admin/auth/forgot">{{call $t "Forgot your password?"}}</a>{{end}}
+          {{if .mailEnabled}}<a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/auth/forgot">{{call $t "Forgot your password?"}}</a>{{end}}
         </div>
         <button class="auth-button auth-button--login" type="submit">
           {{template "flint-auth-icon" "lock"}}{{call $t "Sign in to your account"}}
@@ -62,8 +62,8 @@
       </form>
       {{if or .recoveryAvailable .setupAvailable}}
       <div class="auth-links">
-        {{if .recoveryAvailable}}<a href="/admin/auth/recover">{{call $t "Recover administrator access"}}</a>{{end}}
-        {{if .setupAvailable}}<a href="/admin/auth/register">{{call $t "Set up the first administrator"}}</a>{{end}}
+        {{if .recoveryAvailable}}<a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/auth/recover">{{call $t "Recover administrator access"}}</a>{{end}}
+        {{if .setupAvailable}}<a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/auth/register">{{call $t "Set up the first administrator"}}</a>{{end}}
       </div>
       {{end}}
     </div>

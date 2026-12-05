@@ -87,7 +87,7 @@
     </form>
     <div class="auth-links">
       {{with .ManualCodeURL}}<a id="reset-manual-entry" href="{{.}}" {{if not $.HasResetToken}}hidden{{end}}>{{call $t "Enter a reset code"}}</a>{{end}}
-      <a href="/admin/auth/forgot">{{call $t "Request a reset link"}}</a>
+      <a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/auth/forgot">{{call $t "Request a reset link"}}</a>
     </div>
     {{if .ManualCodeURL}}
     <script>
@@ -114,9 +114,9 @@
   {{if .Account}}{{template "flint::security-account" .}}{{end}}
   {{if .Continue}}<div class="auth-links"><a class="auth-button" href="{{.Continue}}">{{call $t "Continue"}}</a></div>{{end}}
   {{if .Login}}
-    <div class="auth-links"><a href="/admin/login">{{call $t "Back to sign in"}}</a></div>
+    <div class="auth-links"><a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/login">{{call $t "Back to sign in"}}</a></div>
   {{else if not .Continue}}
-    <div class="auth-links"><a href="/admin">{{call $t "Back to Flint"}}</a></div>
+    <div class="auth-links"><a href="{{shared "flintBasePath"}}">{{call $t "Back to Flint"}}</a></div>
   {{end}}
   </div>
 </main>

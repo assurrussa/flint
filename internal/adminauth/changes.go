@@ -12,6 +12,8 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
+
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 const (
@@ -82,9 +84,10 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 		minutes := s.passwordResetMinutes()
 		exp := now.Add(time.Duration(minutes) * time.Minute)
 		base := strings.TrimRight(config.From(tx).App.URL, "/")
-		link := base + PasswordResetPath + "#" + url.Values{"token": {token}}.Encode()
+		reset := panelweb.URL(panelweb.BasePath(ctx), "/auth/reset")
+		link := base + reset + "#" + url.Values{"token": {token}}.Encode()
 		delivery, err := EnqueueTemplate(tx, s, a.Email, "password_reset", "password_reset",
-			MailData{Name: a.DisplayName, Link: link, Code: token, ManualLink: base + ManualPasswordResetPath, ValidMinutes: minutes},
+			MailData{Name: a.DisplayName, Link: link, Code: token, ManualLink: base + reset + "?manual=1", ValidMinutes: minutes},
 			true, exp)
 		if err != nil {
 			return err

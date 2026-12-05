@@ -31,7 +31,7 @@ versions.mkdir(parents=True)
 )
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
 release_directories = (
-    "appearance", "authhub", "authmail", "cmd", "crud", "otp", "resource", "realtime",
+    "appearance", "authhub", "authmail", "cmd", "crud", "locks", "notifyhub", "otp", "resource", "realtime",
     "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
 )
 with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:

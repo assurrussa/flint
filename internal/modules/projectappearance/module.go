@@ -55,7 +55,7 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 				return err
 			}
 			if view.CanEditProject {
-				public.EditURL = panelweb.PanelPath + brandPath
+				public.EditURL = panelweb.URL(panelweb.BasePath(r.Context()), brandPath)
 			}
 			state.Props["brand"] = public
 			state.ViewData["brandName"] = public.Name

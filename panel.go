@@ -30,7 +30,7 @@ type panelHandler struct {
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
-	group := router.Prefix(panelPath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
+	group := router.Prefix(h.config.BasePath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
 	panel := group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization))
 	if h.config.IndependentAuth {
 		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(h.presentAdminAuth))
@@ -44,16 +44,16 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 		h.registerAdminSetup(authGroup)
 		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), web.MiddlewareFunc(h.panelSessions),
 			web.MiddlewareFunc(panelFormCSRF))
-		group.Middleware(sessions, csrf).Post(panelweb.AdminLogoutPath, signOutAdmin).Name("flint.admin.logout")
+		group.Middleware(sessions, csrf).Post(panelweb.AdminLogoutPath, h.signOutAdmin).Name("flint.admin.logout")
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.root).Name(rootRouteName)
 	for _, route := range h.registry.routes {
 		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
 	}
-	panel.Fallback(func(*web.Request) *web.Response {
-		return web.Abort(http.StatusNotFound)
-	})
+	if h.config.BasePath != "/" {
+		panel.Fallback(func(*web.Request) *web.Response { return web.Abort(http.StatusNotFound) })
+	}
 }
 
 func (h *panelHandler) panelSessions(r *web.Request, next web.Next) *web.Response {
@@ -125,7 +125,7 @@ func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *boo
 	if h.firstReturn(r) && panelAuthorized {
 		defer func() {
 			if result.Status == http.StatusForbidden || result.Status == http.StatusNotFound {
-				result = authRedirect(panelPath)
+				result = authRedirect(h.url("/"))
 			}
 		}()
 	}
@@ -252,7 +252,7 @@ func (h *panelHandler) signIn(r *web.Request) *web.Response {
 
 func (h *panelHandler) loginReturningTo(raw string) string {
 	login := h.config.LoginURL
-	if target := h.returnTarget(raw); target != "" && target != panelPath {
+	if target := h.returnTarget(raw); target != "" && target != h.url("/") {
 		login += "?" + url.Values{"return_to": {target}}.Encode()
 	}
 	return login
@@ -320,7 +320,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if state.HasModule(panelweb.SettingsID) {
 		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
 	}
-	if h.config.Notifications != nil && !h.config.Notifications.Headless && r.URL.Path == notificationURL {
+	if h.config.Notifications != nil && !h.config.Notifications.Headless && r.URL.Path == h.url(notificationPath) {
 		r = notificationView(r, state)
 	}
 	r = panelweb.WithNoticeLocale(r, state.Locale)
@@ -334,7 +334,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, error) {
 	state := &PanelState{
 		Locale: "en", LocaleRevision: "0",
-		Props: inertia.Props{"homeUrl": h.config.HomeURL}, ViewData: make(map[string]any),
+		Props: inertia.Props{"homeUrl": h.config.HomeURL, "panelBasePath": h.config.BasePath}, ViewData: make(map[string]any),
 		SlotProps: make(map[string]inertia.Props),
 	}
 	runtime := panelweb.StateData(state)
@@ -397,7 +397,7 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 			continue
 		}
 		if destinationAllowed(destination, r, reg.navRoutes[destination.Path]) {
-			byID[destination.ID] = publicDestination(destination)
+			byID[destination.ID] = publicDestination(r, destination)
 		}
 	}
 
@@ -423,7 +423,7 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	name := r.Route().Name
 	if name == rootRouteName {
 		state.Destination = HomeDestination
-		state.ActiveURL = panelPath
+		state.ActiveURL = PanelURL(r, "/")
 
 		return
 	}
@@ -436,22 +436,18 @@ func destinationAllowed(destination Navigation, r *web.Request, route registered
 		routeAccess(r, route) == nil
 }
 
-func publicDestination(destination Navigation) NavigationItem {
+func publicDestination(r *web.Request, destination Navigation) NavigationItem {
 	return NavigationItem{
 		ID: destination.ID, Title: destination.Title, Titles: destination.Titles,
-		URL: panelURL(destination.Path), Parent: destination.Parent,
+		URL: destinationURL(r, destination.Path), Parent: destination.Parent,
 	}
 }
 
-func panelURL(path string) string {
-	switch path {
-	case "":
+func destinationURL(r *web.Request, path string) string {
+	if path == "" {
 		return ""
-	case "/":
-		return panelPath
-	default:
-		return panelPath + path
 	}
+	return PanelURL(r, path)
 }
 
 func (reg *registry) ancestry(current string, destinations map[string]NavigationItem) ([]NavigationItem, string) {
