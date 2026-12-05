@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
+
+	"github.com/assurrussa/flint/internal/panelstore"
 )
 
 const AdminSSOLinks = "admin_sso_link"
@@ -18,12 +21,43 @@ type SSOLink struct {
 }
 
 func SSOLinkMigration() db.Migration {
-	return securityTable("010008", AdminSSOLinks, func(t *schema.Blueprint) {
+	create := securityTable("010008", AdminSSOLinks, func(t *schema.Blueprint) {
 		t.BigInteger(accountIDField).Primary()
-		t.String("identity_key").Length(64).Unique()
+		t.String("identity_key").Length(64)
 		t.Text("issuer")
 		t.Text("subject")
 	})
+	return db.Migration{Name: create.Name, Run: func(ctx context.Context) error {
+		if err := create.Run(ctx); err != nil {
+			return err
+		}
+		return ensureSSOLinkIdentityIndex(ctx)
+	}}
+}
+
+func SSOLinkIndexMigration() db.Migration {
+	return db.Migration{Name: "2026_12_06_010000_flint_admin_sso_identity_index", Run: ensureSSOLinkIdentityIndex}
+}
+
+func ensureSSOLinkIdentityIndex(ctx context.Context) error {
+	table := panelstore.Table(ctx, AdminSSOLinks)
+	indexes, err := schema.Indexes(ctx, table)
+	if err != nil {
+		return err
+	}
+	for _, index := range indexes {
+		// Preserve the index that existing installations received from Column.Unique.
+		if index.Unique && len(index.Columns) == 1 && index.Columns[0] == "identity_key" {
+			return nil
+		}
+	}
+	name := panelstore.Table(ctx, "admin_sso_key_uq")
+	if err := schema.Alter(ctx, table, func(t *schema.Blueprint) {
+		t.Unique("identity_key").Name(name)
+	}); err != nil {
+		return fmt.Errorf("ensure unique Flint SSO identity index on %s: %w", table, err)
+	}
+	return nil
 }
 
 func FindSSOLink(ctx context.Context, issuer, subject string) (SSOLink, error) {

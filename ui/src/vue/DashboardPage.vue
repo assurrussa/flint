@@ -2,13 +2,15 @@
 import { panelURL } from '../shared/panelPath.ts'
 import { Link } from '@inertiajs/vue3'
 
-import { appearanceURL } from '../shared/appearance.ts'
 import type { NavigationLink, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
 
-const props = defineProps<ShellProps & { resources?: NavigationLink[] }>()
+const props = defineProps<ShellProps & {
+  appearanceSettingsUrl?: string
+  resources?: NavigationLink[]
+}>()
 const { locale, t } = useLocale()
 </script>
 
@@ -16,8 +18,8 @@ const { locale, t } = useLocale()
   <Shell v-bind="props" :title="t('Dashboard')" :active="panelURL()">
     <header class="flint-heading">
       <h1>{{ t('Dashboard') }}</h1>
-      <Link v-if="navigation?.some(link => link.url === appearanceURL) || profile?.settingsUrl"
-            class="flint-button flint-button-secondary" :href="appearanceURL">{{ t('Appearance settings') }}</Link>
+      <Link v-if="appearanceSettingsUrl" class="flint-button flint-button-secondary"
+            :href="appearanceSettingsUrl">{{ t('Appearance settings') }}</Link>
     </header>
     <section class="flint-panel flint-section" aria-labelledby="resources-heading">
       <h2 id="resources-heading">{{ t('Resources') }}</h2>

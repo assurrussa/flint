@@ -5,7 +5,7 @@ WORKDIR /build/ui
 COPY ui/package.json ui/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY ui/ ./
-RUN npx --no-install vite build --mode react
+RUN npm run build
 
 WORKDIR /build/starter
 COPY examples/starter/web/package.json examples/starter/web/package-lock.json ./
@@ -26,7 +26,7 @@ RUN --mount=type=bind,source=.,target=/src \
     && sh examples/starter/source-revision.sh "$FLINT_SOURCE_REVISION" /out/source-branch "$FLINT_SOURCE_BRANCH" > /out/revision \
     && printf 'Flint source revision %s\n' "$(cat /out/revision)"
 RUN --mount=type=bind,source=.,target=/src \
-    --mount=type=bind,from=frontend,source=/build/ui/dist/react,target=/src/ui/dist/react \
+    --mount=type=bind,from=frontend,source=/build/ui/dist,target=/src/ui/dist \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     revision=$(cat /out/revision) \
