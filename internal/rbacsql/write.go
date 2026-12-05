@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	"go.laravel.com/db"
+
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/rbac"
 )
@@ -106,6 +108,8 @@ func (store *Store) apply(ctx context.Context, tx *sql.Tx, change rbac.Change) e
 			return err
 		}
 		return store.deleteBy(ctx, tx, membersTable, "member_key", key)
+	case rbac.CreateRole:
+		return store.insertRole(ctx, tx, change.Role)
 	case rbac.PutRole:
 		return store.putRole(ctx, tx, change.Role)
 	case rbac.DeleteRole:
@@ -137,8 +141,15 @@ func (store *Store) putRole(ctx context.Context, tx *sql.Tx, role rbac.Role) err
 	if err := store.deleteBy(ctx, tx, rolesTable, "role_id", role.ID); err != nil {
 		return err
 	}
+	return store.insertRole(ctx, tx, role)
+}
+
+func (store *Store) insertRole(ctx context.Context, tx *sql.Tx, role rbac.Role) error {
 	if err := store.execute(ctx, tx, "INSERT INTO "+store.table(rolesTable)+
 		" (role_id, display_name) VALUES (?, ?)", role.ID, role.Name); err != nil {
+		if store.driverFailure(err) == db.UniqueViolation {
+			return rbac.ErrRoleExists
+		}
 		return err
 	}
 	for _, key := range role.Permissions {

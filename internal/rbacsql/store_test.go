@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 
@@ -75,7 +76,7 @@ func runStore(t *testing.T, url string, driver db.Driver) {
 	}
 
 	generation = apply(t, ctx, first, anna, generation, rbac.Change{Operation: rbac.AddMember, Principal: olga})
-	generation = apply(t, ctx, first, anna, generation, rbac.Change{Operation: rbac.PutRole, Role: rbac.Role{
+	generation = apply(t, ctx, first, anna, generation, rbac.Change{Operation: rbac.CreateRole, Role: rbac.Role{
 		ID: "editor", Name: "Редактор", Permissions: []string{"team.read", "team.update"},
 	}})
 	generation = apply(t, ctx, first, anna, generation, rbac.Change{Operation: rbac.AssignRole, Assignment: rbac.Assignment{
@@ -89,6 +90,17 @@ func runStore(t *testing.T, url string, driver db.Driver) {
 	if snapshot.Generation != generation || !index.Allows(olga, "team.update", teamA) ||
 		index.Allows(olga, "team.update", teamB) || index.Allows(olga, "team.update") {
 		t.Fatalf("scoped grant: %+v", snapshot)
+	}
+
+	_, err = first.Apply(ctx, anna, rbac.Change{
+		ExpectedGeneration: generation, Operation: rbac.CreateRole,
+		Role: rbac.Role{ID: "editor", Name: "Different role", Permissions: []string{rbac.AccessManage}},
+	})
+	if !errors.Is(err, rbac.ErrRoleExists) {
+		t.Fatalf("duplicate role: %v", err)
+	}
+	if after := read(t, ctx, second); !reflect.DeepEqual(after, snapshot) {
+		t.Fatalf("duplicate create changed the catalogue: before=%+v after=%+v", snapshot, after)
 	}
 
 	generation = assertCoherentSnapshots(t, ctx, first, second, anna, generation)
