@@ -17,11 +17,11 @@ func New() panelweb.Module {
 		ID: panelweb.SettingsID, Pages: []string{panelweb.SettingsPage},
 		Routes: []panelweb.Route{
 			{
-				Method: http.MethodGet, PreviewRead: true, Path: panelweb.SettingsPath,
+				Method: http.MethodGet, ReadOnlyView: true, Path: panelweb.SettingsPath,
 				Destination: panelweb.SettingsID, Handler: settingsRedirect,
 			},
 			{
-				Method: http.MethodGet, PreviewRead: true, Path: panelweb.InterfacePath, Page: panelweb.SettingsPage,
+				Method: http.MethodGet, ReadOnlyView: true, Path: panelweb.InterfacePath, Page: panelweb.SettingsPage,
 				Destination: panelweb.InterfaceID, Handler: interfaceSettings,
 			},
 		},

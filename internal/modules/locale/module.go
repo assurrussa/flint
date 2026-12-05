@@ -26,10 +26,10 @@ func New() panelweb.Module {
 		Migrations: []db.Migration{store.Migration},
 		Routes:     []panelweb.Route{{Method: http.MethodPost, Path: localePath, Handler: saveLocale}},
 		Settings: []panelweb.Setting{{
-			ID: localeSetting, Group: panelweb.SettingInterface, Component: localeSetting,
+			ID: localeSetting, Group: panelweb.SettingInterface, ShowReadOnly: true, Component: localeSetting,
 			Title: "Language", Titles: map[string]string{"ru": "Язык"}, Order: 20,
 		}},
-		PreviewShare: true,
+		ShareReadOnly: true,
 		Share: func(r *web.Request, state *panelweb.PanelState) error {
 			principal, _ := panel.PrincipalFrom(r)
 			preference, err := store.Read(r, panel.PreferenceKey(principal))

@@ -48,7 +48,7 @@ func New() panelweb.Module {
 		ID:    ID,
 		Pages: []string{Page},
 		Routes: []panelweb.Route{
-			{Method: http.MethodGet, PreviewRead: true, Path: Path, Page: Page, Destination: ID, Handler: readAccess},
+			{Method: http.MethodGet, ReadOnlyView: true, Path: Path, Page: Page, Destination: ID, Handler: readAccess},
 			{Method: http.MethodPost, Path: Path, Destination: ID, Handler: changeAccess},
 		},
 		Navigation: []panelweb.Navigation{{

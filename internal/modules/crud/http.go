@@ -66,7 +66,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 		}
-		if !panelweb.ReadOnly(r.Context()) && record.CanDelete && (!definition.Versioned || record.Revision != "") {
+		if record.CanDelete && (!definition.Versioned || record.Revision != "") {
 			row.DeleteURL = h.recordURL(r, record.ID)
 			row.Revision = record.Revision
 		}
@@ -160,9 +160,6 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	if !panelweb.ReadOnly(r.Context()) {
 		panelweb.DeliverFormFeedback(r, props)
 	}
-	if panelweb.ReadOnly(r.Context()) {
-		props["submitUrl"] = ""
-	}
 	return inertia.Render(formComponent, props)
 }
 
@@ -178,15 +175,12 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		"mode":       "edit",
 		"submitUrl":  h.recordURL(r, record.ID),
 	}
-	if !panelweb.ReadOnly(r.Context()) && record.CanDelete {
+	if record.CanDelete {
 		props["deleteUrl"] = h.recordURL(r, record.ID)
 	}
 
 	if !panelweb.ReadOnly(r.Context()) {
 		panelweb.DeliverFormFeedback(r, props)
-	}
-	if panelweb.ReadOnly(r.Context()) {
-		props["submitUrl"] = ""
 	}
 	return inertia.Render(formComponent, props)
 }

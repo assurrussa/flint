@@ -10,7 +10,7 @@ import { closeNavigation, initials, keyboardModifiesClick, manageNavigation, sav
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
-import { installRolePreview } from '../shared/rolePreview.ts'
+import { installRolePreview, requestRolePreview } from '../shared/rolePreview.ts'
 
 interface Props extends ShellProps {
   active?: string
@@ -31,8 +31,8 @@ export function Shell({ title, children, ...props }: Props) {
   const { t, language } = useLocale()
   const preview = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (preview.current && props.rolePreviewUrl) return installRolePreview(preview.current, props.rolePreviewUrl, message => translate(language, message), language)
-  }, [props.rolePreviewUrl, language])
+    if (preview.current && props.rolePreviewUrl) return installRolePreview(preview.current, props.rolePreviewUrl, message => translate(language, message), language, props.rolePreviewReturn)
+  }, [props.rolePreviewUrl, props.rolePreviewReturn, language])
   const trigger = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [closed, setClosed] = useState(sidebarClosed)
@@ -107,7 +107,11 @@ export function Shell({ title, children, ...props }: Props) {
       <main className="flint-main">
         {props.layoutNotice && <div className="flint-layout-notice">
           <strong>{props.layoutNotice.text}</strong>
-          <a className="flint-button flint-button-secondary" href={props.layoutNotice.linkUrl}>{props.layoutNotice.linkLabel}</a>
+          <div className="flint-actions">
+            {props.layoutNotice.actionLabel && props.rolePreviewUrl && <button type="button" className="flint-button flint-button-secondary"
+              onClick={event => requestRolePreview(event.currentTarget)}>{props.layoutNotice.actionLabel}</button>}
+            <a className="flint-button flint-button-secondary" href={props.layoutNotice.linkUrl}>{props.layoutNotice.linkLabel}</a>
+          </div>
         </div>}
         <Slot entries={configured.breadcrumbs} props={props} />
         {children}

@@ -142,7 +142,7 @@ func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {
 	route := reg.navRoutes[panelweb.AppearancePath]
 	canViewAppearance := destinationAllowed(reg.navByID[route.Destination], r, route)
 	for _, setting := range reg.settings {
-		if panelweb.ReadOnly(r.Context()) && !previewSetting(setting) {
+		if panelweb.ReadOnly(r.Context()) && !setting.ShowReadOnly {
 			continue
 		}
 		if setting.Group == SettingAppearance && !canViewAppearance {
@@ -161,14 +161,6 @@ func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {
 
 func hasSettingID(items []panelweb.SettingItem, id string) bool {
 	return slices.ContainsFunc(items, func(item panelweb.SettingItem) bool { return item.ID == id && item.Component != "" })
-}
-
-func previewSetting(setting Setting) bool {
-	switch setting.ID {
-	case "flint.appearance", "flint.settings.locale", "flint.settings.theme":
-		return true
-	}
-	return false
 }
 
 func settingLink(r *web.Request, setting Setting) string {

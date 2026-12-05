@@ -25,10 +25,10 @@ func New() panelweb.Module {
 		Routes: []panelweb.Route{{Method: http.MethodPost, Path: modePath, Handler: saveMode}},
 		Slots:  []panelweb.Slot{{ID: personalThemeID, Position: panelweb.SlotHeader, Order: 30}},
 		Settings: []panelweb.Setting{{
-			ID: personalThemeSetting, Group: panelweb.SettingInterface, Component: personalThemeSetting,
+			ID: personalThemeSetting, Group: panelweb.SettingInterface, ShowReadOnly: true, Component: personalThemeSetting,
 			Title: "Personal color mode", Titles: map[string]string{"ru": "Цветовая тема"}, Order: 10,
 		}},
-		PreviewShare: true,
+		ShareReadOnly: true,
 		Share: func(r *web.Request, state *panelweb.PanelState) error {
 			principal, _ := panel.PrincipalFrom(r)
 			preference, err := appearance.ReadMode(r, panel.PreferenceKey(principal))

@@ -22,9 +22,9 @@ func New() panelweb.Module {
 	}
 
 	return panelweb.Module{
-		ID:           id,
-		Slots:        []panelweb.Slot{{ID: id, Position: panelweb.SlotFooter, Order: 10}},
-		PreviewShare: true,
+		ID:            id,
+		Slots:         []panelweb.Slot{{ID: id, Position: panelweb.SlotFooter, Order: 10, ShowReadOnly: true}},
+		ShareReadOnly: true,
 		Share: func(_ *web.Request, state *panelweb.PanelState) error {
 			state.Props["flintVersion"] = current
 			if development.Revision != "" {

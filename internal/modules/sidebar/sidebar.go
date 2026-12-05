@@ -9,6 +9,6 @@ func New() panelweb.Module {
 
 	return panelweb.Module{
 		ID:    id,
-		Slots: []panelweb.Slot{{ID: id, Position: panelweb.SlotSidebar, Order: 10}},
+		Slots: []panelweb.Slot{{ID: id, Position: panelweb.SlotSidebar, Order: 10, ShowReadOnly: true}},
 	}
 }

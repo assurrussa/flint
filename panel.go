@@ -49,8 +49,8 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.root).Name(rootRouteName)
-	if h.registry.modules[rolePreviewID] {
-		h.registerPreviewViews(panel)
+	if view := h.registry.readView; view != nil {
+		h.registerReadView(panel, view)
 	}
 	for _, route := range h.registry.routes {
 		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
@@ -77,7 +77,7 @@ func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next
 
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	authorized := false
-	previewRoute := strings.HasPrefix(r.Route().Name, previewRoutePrefix)
+	previewRoute := strings.HasPrefix(r.Route().Name, readViewRoutePrefix)
 	res := web.Handler(func(request *web.Request) *web.Response {
 		principal, admitted, err := h.resolvePrincipal(request)
 		if err != nil {
@@ -89,9 +89,6 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 		}
 
 		r = withAccessPanel(request.WithContext(WithPrincipal(request.Context(), principal)), h.panel)
-		if h.registry.modules[rolePreviewID] {
-			r = r.WithContext(context.WithValue(r.Context(), rolePreviewPanelKey{}, h))
-		}
 		return h.authorized(r, next, &authorized)
 	}).Respond(r)
 	if res.Status >= http.StatusInternalServerError && (!previewRoute || !authorized) {
@@ -124,8 +121,8 @@ func (h *panelHandler) panelAdmission(r *web.Request) error {
 }
 
 func (h *panelHandler) authorized(r *web.Request, next web.Next, authorized *bool) (result *web.Response) {
-	if strings.HasPrefix(r.Route().Name, previewRoutePrefix) {
-		return h.authorizePreviewView(r, next, authorized)
+	if strings.HasPrefix(r.Route().Name, readViewRoutePrefix) {
+		return h.authorizeReadView(r, next, authorized)
 	}
 	err := h.panelAdmission(r)
 	route := h.registry.routesByName[r.Route().Name]
@@ -177,9 +174,6 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 	}
 	if !h.isAccessRoute(route) {
 		bound, err := h.panel.bindAccess(ctx, principal)
-		if err == nil && h.registry.modules[rolePreviewID] && route.Path == rolePreviewPath && route.Method == http.MethodGet {
-			bound = context.WithValue(bound, verifiedWebAccess{}, accessIdentity{h.panel, principal})
-		}
 		return r.WithContext(bound), err
 	}
 
@@ -390,7 +384,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	h.registry.resolveNavigation(r, state)
 	readonly := panelweb.ReadOnly(r.Context())
 	for _, module := range h.registry.ordered {
-		if module.Share != nil && (!readonly || module.PreviewShare) {
+		if module.Share != nil && (!readonly || module.ShareReadOnly) {
 			if err := module.Share(panelweb.WithNoticeLocale(r, state.Locale), state); err != nil {
 				return err
 			}
@@ -484,11 +478,20 @@ func (reg *registry) navigationGroups(byID map[string]NavigationItem) map[string
 }
 
 func destinationAllowed(destination Navigation, r *web.Request, route registeredRoute) bool {
-	if panelweb.ReadOnly(r.Context()) && !destination.Group && destination.ID != HomeDestination && !route.PreviewRead {
-		return false
+	return destinationAccess(destination, r, route) == nil
+}
+
+func destinationAccess(destination Navigation, r *web.Request, route registeredRoute) error {
+	if panelweb.ReadOnly(r.Context()) && destination.ID != "" && !destination.Group &&
+		destination.ID != HomeDestination && !route.ReadOnlyView {
+		return resource.ErrForbidden
 	}
-	return (destination.Authorize == nil || destination.Authorize(r) == nil) &&
-		routeAccess(r, route) == nil
+	if destination.Authorize != nil {
+		if err := destination.Authorize(r); err != nil {
+			return err
+		}
+	}
+	return routeAccess(r, route)
 }
 
 func publicDestination(r *web.Request, destination Navigation) NavigationItem {
