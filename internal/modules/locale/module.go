@@ -38,9 +38,7 @@ func New() panelweb.Module {
 			}
 			state.Locale = preference.Locale
 			state.LocaleRevision = preference.Revision
-			if !panelweb.ReadOnly(r.Context()) {
-				state.Props["localeUrl"] = panelweb.URL(panelweb.BasePath(r.Context()), localePath)
-			}
+			state.Props["localeUrl"] = panelweb.MutationURL(r.Context(), panelweb.URL(panelweb.BasePath(r.Context()), localePath))
 			return nil
 		},
 	}

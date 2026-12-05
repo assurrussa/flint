@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
@@ -44,7 +45,7 @@ func (h *panelHandler) serverFailure(r *web.Request, failed *web.Response, autho
 	data := failureResponse{
 		Status: failed.Status, Message: "Server Error", RequestID: r.ID(),
 	}
-	if authorized && !panelweb.ReadOnly(r.Context()) && failed.Cause() != nil {
+	if authorized && accesscheck.AllowsMutation(r.Context()) && failed.Cause() != nil {
 		data.Diagnostic = h.diagnose(r, Failure{
 			Operation: r.Method + " " + r.Route().URI,
 			Err:       failed.Cause(),
@@ -99,7 +100,7 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 		if hasDiagnostic {
 			inertia.Flash(r, diagnosticFlash, data.Diagnostic)
 		}
-		hasRefreshNotice := !panelweb.ReadOnly(r.Context()) && r.Header.Get("X-Flint-Refresh") == "1" && r.HasSession()
+		hasRefreshNotice := accesscheck.AllowsMutation(r.Context()) && r.Header.Get("X-Flint-Refresh") == "1" && r.HasSession()
 		if hasRefreshNotice {
 			panelweb.FlashNotice(r, panelweb.Notice(r, "error", panelweb.RefreshFailed))
 		}
@@ -107,11 +108,8 @@ func (h *panelHandler) failureResponse(r *web.Request, data failureResponse) *we
 		rendered := false
 		page := web.Handler(func(r *web.Request) *web.Response {
 			props := inertia.Props{"error": data, "homeUrl": h.config.HomeURL}
-			if panelweb.ReadOnly(r.Context()) {
-				state := &PanelState{Locale: panelweb.NoticeLocale(r), Props: props}
-				h.shareReadOnlyLayout(r, state)
-				// No normal sidebar data exists if rendering failed.
-				delete(props, "slots")
+			if presentation := panelweb.CurrentPresentation(r.Context()); presentation.Props != nil {
+				presentation.Props(panelweb.NoticeLocale(r), props)
 			}
 			return inertia.Render(errorPage, props).WithStatus(data.Status).Then(func(*web.Request, *web.Response) error {
 				rendered = true

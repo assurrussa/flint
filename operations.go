@@ -13,7 +13,6 @@ import (
 	"github.com/assurrussa/flint/internal/appearance/project"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -54,7 +53,7 @@ func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOp
 func (p *Panel) operationContextFor(
 	ctx context.Context, socket *SocketAccess,
 ) (context.Context, *panelOperations, AccessObservation, error) {
-	if panelweb.ReadOnly(ctx) {
+	if !accesscheck.AllowsMutation(ctx) {
 		return nil, nil, AccessObservation{}, resource.ErrForbidden
 	}
 	operations := p.operations.Load()
@@ -89,7 +88,7 @@ func (p *Panel) operationContextFor(
 // readOperationContext keeps the request's restricted role decision. It must
 // only be used by read operations, never by mutation APIs.
 func (p *Panel) readOperationContext(ctx context.Context) (context.Context, *panelOperations, error) {
-	if !panelweb.ReadOnly(ctx) {
+	if accesscheck.AllowsMutation(ctx) {
 		return p.operationContext(ctx)
 	}
 	if _, err := p.boundAccess(ctx); err != nil {
