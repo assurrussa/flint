@@ -36,7 +36,12 @@ import (
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
-	panel := flint.Config{IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
+	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
+	site, signIn, signOut := "/", "/login", "/logout"
+	if panel.BasePath == "/" {
+		site, signIn, signOut = "/site", "/site/login", "/site/logout"
+	}
+	panel.HomeURL = site
 	var adminErr error
 	if panel.IndependentAuth {
 		adminErr = configureIndependentAuth(env, &panel)
@@ -59,7 +64,7 @@ func Options(env *config.Env) laravel.Options {
 	if panel.IndependentAuth {
 		modules = independentModules(panel.Access != nil)
 	} else {
-		panel.LoginURL = "/login"
+		panel.LoginURL = signIn
 		if legacyPolicies {
 			panel.Authorize = policies.Panel
 		} else if pilot == nil {
@@ -68,7 +73,7 @@ func Options(env *config.Env) laravel.Options {
 		if env.Bool("FLINT_DIAGNOSTICS", false) {
 			panel.DiagnoseError = diagnoseStarterError
 		}
-		modules = hostModules(env, legacyPolicies, pilot)
+		modules = hostModules(env, legacyPolicies, pilot, signOut)
 	}
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
@@ -90,7 +95,7 @@ func Options(env *config.Env) laravel.Options {
 		Env:      env,
 		Packages: []laravel.Package{appPanel},
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
-			webRoutes(route, env.String("FLINT_TABLE_PREFIX", ""))
+			webRoutes(route, env.String("FLINT_TABLE_PREFIX", ""), appPanel, site, signIn, signOut)
 		}, Bare: func(route *routing.Router, _ *config.Config) {
 			route.Get("/healthz", func(r *web.Request) *web.Response {
 				return starterReadiness(r, appPanel).WithHeader("Cache-Control", "no-store")
@@ -171,7 +176,7 @@ func independentModules(access bool) []flint.Module {
 	return modules
 }
 
-func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot) []flint.Module {
+func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot, signOut string) []flint.Module {
 	registrations := []flint.Registration{categoryResource(
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
@@ -185,7 +190,7 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot)
 	return []flint.Module{
 		flint.Dashboard(), flint.CRUD(registrations...), appearanceModule,
 		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
-			Identity: profileIdentity, LogoutURL: "/logout",
+			Identity: profileIdentity, LogoutURL: signOut,
 		}),
 		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
 	}
@@ -239,11 +244,15 @@ func middleware(m *laravel.Middleware, _ *config.Config) {
 	})
 }
 
-func webRoutes(route *routing.Router, prefix string) {
-	route.Get("/", home).Name("home")
-	route.Get("/login", sessions.Create(prefix)).Name("login")
-	route.Post("/login", sessions.Store)
-	route.Post("/logout", sessions.Destroy)
+func webRoutes(route *routing.Router, prefix string, panel *flint.Panel, site, signIn, signOut string) {
+	route.Get(site, func(r *web.Request) *web.Response {
+		return inertia.Render("Host/Home", inertia.Props{
+			"signedIn": auth.User[models.User](r) != nil, "panelURL": panel.URL("/"), "signInURL": signIn,
+		})
+	}).Name("home")
+	route.Get(signIn, sessions.Create(prefix, signIn, panel.URL("/"))).Name("login")
+	route.Post(signIn, func(r *web.Request) *web.Response { return sessions.Store(r, site) })
+	route.Post(signOut, func(r *web.Request) *web.Response { return sessions.Destroy(r, signIn) })
 }
 
 func profileIdentity(r *web.Request) (flint.ProfileIdentity, error) {
@@ -257,10 +266,6 @@ func profileIdentity(r *web.Request) (flint.ProfileIdentity, error) {
 	}
 
 	return flint.ProfileIdentity{Name: name, Email: user.Email, Role: role}, nil
-}
-
-func home(r *web.Request) *web.Response {
-	return inertia.Render("Host/Home", inertia.Props{"signedIn": auth.User[models.User](r) != nil})
 }
 
 func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) flint.Registration {

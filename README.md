@@ -26,6 +26,25 @@ laravel.Run(options)
 
 The host still owns its own routes, authentication and database configuration. Flint mounts `/admin` and reuses the host identity by default. Set `Client: flint.Vue` for the embedded Vue client. A plain HTML link to `/admin` loads the panel document; the login destination defaults to `/login`. With no storage modules Flint registers no database migrations of its own. After adding a module that stores data, use the host's normal `go run . migrate`.
 
+### Change the panel URL
+
+Set `BasePath: "/panel"` in `flint.Config` to move the entire panel, including
+Flint's own sign-in, forms and module routes. Module declarations keep relative
+routes such as `/about`; use `flint.PanelURL(r, "/about")` in module handlers and
+`panel.URL("/about")` from host code. Host login (`Config.LoginURL`), site routes,
+and external APIs such as Laravel's `Routes.API` are separate and do not move.
+Shared vendor assets and the public brand used by the host also keep their
+published URLs.
+
+`BasePath: "/"` is available for a dedicated panel. Do not register a host
+homepage or other colliding routes there. For independent auth, Flint's
+separate session cookie keeps its host-only, HttpOnly policy and scopes its
+`Path` to the new base; a prefix change may require users to sign in again.
+The host's Laravel session and the SSO provider's cookies are unchanged.
+For AuthHub register the URL returned by `panel.AdminSSOCallbackPath()` on the
+application origin. A custom SSO provider must implement
+`flint.AdminSSOWithCallback` to use a non-default base.
+
 ### Optional model-backed CRUD
 
 Create a typed registration and pass it to `flint.CRUD(category)` in `NewWithModules`, alongside the other modules you want. For example:

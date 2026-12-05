@@ -56,7 +56,7 @@ type Module struct {
 	projectAppearance *project.Service
 }
 
-// Route declares a method and path relative to /admin. A Page without a Handler
+// Route declares a method and path relative to the panel base. A Page without a Handler
 // renders the declared Inertia component. A Handler may supply dynamic props.
 // Destination is the navigation ID used for the active link and breadcrumbs.
 // Authorize protects direct access. Return resource.ErrForbidden for denial.

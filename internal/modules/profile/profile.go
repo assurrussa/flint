@@ -78,20 +78,20 @@ func New(options Options) panelweb.Module {
 			logoutURL := options.LogoutURL
 			var securityURL, accountURL, editURL string
 			if panelweb.HasServerSession(r) {
-				logoutURL = panelweb.PanelPath + panelweb.AdminLogoutPath
-				securityURL = panelweb.PanelPath + panelweb.AdminAccountPath
+				logoutURL = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AdminLogoutPath)
+				securityURL = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AdminAccountPath)
 				if options.UpdateName != nil {
 					accountURL = securityURL + "?section=account"
 					securityURL += "?section=security"
-					editURL = panelweb.PanelPath + panelweb.ProfilePath
+					editURL = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath)
 				}
 			}
 			state.Props["profile"] = view{
 				Identity:    identity,
-				ProfileURL:  panelweb.PanelPath + panelweb.ProfilePath,
+				ProfileURL:  panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath),
 				LogoutURL:   logoutURL,
 				SecurityURL: securityURL, AccountURL: accountURL, EditURL: editURL,
-				SettingsURL: panelweb.ProfileSettingsURL(state),
+				SettingsURL: panelweb.ProfileSettingsURL(r, state),
 			}
 
 			return nil

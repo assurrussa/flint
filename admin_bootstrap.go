@@ -87,12 +87,12 @@ func (h *panelHandler) showAdminSetup(r *web.Request) *web.Response {
 	if !h.adminSetupAvailable(r) {
 		return web.Abort(http.StatusNotFound)
 	}
-	return adminSetupPage("", http.StatusOK)
+	return h.adminSetupPage("", http.StatusOK)
 }
 
-func adminSetupPage(message string, status int) *web.Response {
+func (h *panelHandler) adminSetupPage(message string, status int) *web.Response {
 	return web.View("flint::admin_setup", map[string]any{
-		"setupURL": panelPath + adminSetupPath, "loginURL": adminLoginURL, "message": message,
+		"setupURL": h.url(adminSetupPath), "loginURL": h.config.LoginURL, "message": message,
 	}).WithStatus(status)
 }
 
@@ -107,20 +107,20 @@ func (h *panelHandler) submitAdminSetup(r *web.Request) *web.Response {
 		Token        string `json:"token"`
 	}
 	if err := r.BindInto(&form); err != nil || len(form.Token) != sha256.Size*2 {
-		return adminSetupPage("Check the setup token and form fields.", http.StatusUnprocessableEntity)
+		return h.adminSetupPage("Check the setup token and form fields.", http.StatusUnprocessableEntity)
 	}
 	expected := sha256.Sum256([]byte(strings.ToLower(h.config.FirstAdminSetupToken)))
 	provided := sha256.Sum256([]byte(strings.ToLower(form.Token)))
 	if subtle.ConstantTimeCompare(expected[:], provided[:]) != 1 {
-		return adminSetupPage("Check the setup token and form fields.", http.StatusUnprocessableEntity)
+		return h.adminSetupPage("Check the setup token and form fields.", http.StatusUnprocessableEntity)
 	}
 	if form.Password != form.Confirmation {
-		return adminSetupPage("The passwords do not match.", http.StatusUnprocessableEntity)
+		return h.adminSetupPage("The passwords do not match.", http.StatusUnprocessableEntity)
 	}
 
 	email, digest, err := adminauth.PrepareAdminCredentials(r.Context(), form.Email, form.Password)
 	if err != nil {
-		return adminSetupPage("Enter a valid email and a password of at least 12 characters.", http.StatusUnprocessableEntity)
+		return h.adminSetupPage("Enter a valid email and a password of at least 12 characters.", http.StatusUnprocessableEntity)
 	}
 	const action = "admin.setup.web"
 	ctx := adminauth.WithOperation(r.Context())
@@ -131,12 +131,12 @@ func (h *panelHandler) submitAdminSetup(r *web.Request) *web.Response {
 	}
 	if err != nil {
 		adminauth.LogSecurity(ctx, action, "failed")
-		return adminSetupPage("Administrator setup is temporarily unavailable.", http.StatusServiceUnavailable)
+		return h.adminSetupPage("Administrator setup is temporarily unavailable.", http.StatusServiceUnavailable)
 	}
 	adminauth.LogSecurity(ctx, action, "succeeded")
 	h.panel.publishAdminOwnerChange(context.WithoutCancel(ctx), h.config.TablePrefix, generation)
 	r.Session().Invalidate()
-	return web.Redirect(adminLoginURL).WithStatus(http.StatusSeeOther)
+	return web.Redirect(h.config.LoginURL).WithStatus(http.StatusSeeOther)
 }
 
 func auditAdminProvision(action string) func(context.Context, int64) error {

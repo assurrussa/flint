@@ -16,7 +16,7 @@ const (
 )
 
 func (h *panelHandler) guestAuthCSRF(r *web.Request, next web.Next) *web.Response {
-	retry := guestAuthRetryURL(r.URL.Path)
+	retry := h.guestAuthRetryURL(r.URL.Path)
 	if retry != "" && r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
 		response := next(view.Share(r, "flintGuestAuthNotice", guestAuthNotice))
 		if response.Status >= http.StatusMultipleChoices && response.Status < http.StatusBadRequest {
@@ -34,7 +34,7 @@ func (h *panelHandler) guestAuthCSRF(r *web.Request, next web.Next) *web.Respons
 		return authRedirect(retry)
 	}
 	props := map[string]any{viewMessage: "Open a fresh form and try again."}
-	if retry == adminLoginURL {
+	if retry == h.config.LoginURL {
 		props[viewLogin] = true
 	} else {
 		props[viewContinue] = retry
@@ -44,44 +44,44 @@ func (h *panelHandler) guestAuthCSRF(r *web.Request, next web.Next) *web.Respons
 
 func (h *panelHandler) freshAuthFormURL(r *web.Request, retry string) string {
 	switch retry {
-	case adminLoginURL:
-		return loginAttemptFormURL(h.formAttempt(r).ID)
-	case adminauth.PasswordResetPath:
-		return passwordResetFormPath(r)
-	case authPath("account"):
-		_, target := accountPresentation(r)
+	case h.config.LoginURL:
+		return h.loginAttemptFormURL(h.formAttempt(r).ID)
+	case h.authPath("reset"):
+		return h.passwordResetFormPath(r)
+	case h.authPath("account"):
+		_, target := h.accountPresentation(r)
 		return target
-	case authPath("sso"):
+	case h.authPath("sso"):
 		var mode ssoForm
 		if err := r.BindInto(&mode); err != nil {
-			return ssoFormURL("", "", r.URL.Query().Get("fresh") == "1")
+			return h.ssoFormURL("", "", r.URL.Query().Get("fresh") == "1")
 		}
 		if mode.LinkIntent != "" {
 			if intent := activeSSOLink(r, mode.LinkIntent); intent.ID != "" {
-				return ssoFormURL("", intent.ID, mode.Fresh == "1")
+				return h.ssoFormURL("", intent.ID, mode.Fresh == "1")
 			}
-			return authPath("account")
+			return h.authPath("account")
 		}
 		attempt := h.loadAttempt(r, mode.Attempt).ID
 		if mode.Flow == ssoSignInFlow {
-			return loginAttemptFormURL(attempt)
+			return h.loginAttemptFormURL(attempt)
 		}
-		return ssoFormURL(attempt, "", mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
+		return h.ssoFormURL(attempt, "", mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
 	}
 	return retry
 }
 
-func loginAttemptFormURL(attempt string) string {
+func (h *panelHandler) loginAttemptFormURL(attempt string) string {
 	if attempt == "" {
-		return adminLoginURL
+		return h.config.LoginURL
 	}
-	return adminLoginURL + "?" + url.Values{"attempt": {attempt}}.Encode()
+	return h.config.LoginURL + "?" + url.Values{"attempt": {attempt}}.Encode()
 }
 
-func guestAuthRetryURL(path string) string {
+func (h *panelHandler) guestAuthRetryURL(path string) string {
 	switch path {
-	case adminLoginURL, panelPath + adminSetupPath, authPath("factor"), authPath("forgot"),
-		authPath("recover"), authPath("reset"), authPath("sso"), authPath("account"):
+	case h.config.LoginURL, h.url(adminSetupPath), h.authPath("factor"), h.authPath("forgot"),
+		h.authPath("recover"), h.authPath("reset"), h.authPath("sso"), h.authPath("account"):
 		return path
 	default:
 		return ""

@@ -1,7 +1,8 @@
+import { panelURL } from './panelPath.ts'
 import { confirmAction, type ConfirmationRequest } from './feedback.ts'
 import { requestJSON } from './request.ts'
 
-export const accessURL = '/admin/access'
+export const accessURL = panelURL('/access')
 
 export interface AccessPrincipal { Namespace: string; Subject: string }
 export interface AccessScope { kind: string; id: string }

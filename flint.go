@@ -59,7 +59,9 @@ type Config struct {
 	// Set Headless to keep only resolution and storage. No delivery provider is installed.
 	Notifications *NotificationPreferencesConfig
 	// Access enables role-based authorization and the local permission snapshot.
-	Access    *AccessConfig
+	Access *AccessConfig
+	// BasePath mounts panel routes. An empty value defaults to /admin.
+	BasePath  string
 	Client    Client
 	ClientFS  fs.FS
 	LoginURL  string
@@ -69,7 +71,7 @@ type Config struct {
 	// AuthorizePrincipal checks panel access in every transport. Configure either
 	// this policy or Authorize. Direct operations require AuthorizePrincipal.
 	AuthorizePrincipal func(context.Context, Principal) error
-	// IndependentAuth enables Flint accounts and a separate browser session at /admin.
+	// IndependentAuth enables Flint accounts and a separate browser session under BasePath.
 	// Authorize can add an application policy for those accounts.
 	IndependentAuth bool
 	// AdminSecurity configures independent login, recovery and optional mail.
@@ -154,8 +156,11 @@ func newPanel(cfg Config, modules []Module) *Panel {
 		}
 		cfg.Access = &access
 	}
+	if cfg.BasePath == "" {
+		cfg.BasePath = panelPath
+	}
 	if cfg.IndependentAuth && cfg.LoginURL == "" {
-		cfg.LoginURL = adminLoginURL
+		cfg.LoginURL = panelweb.URL(cfg.BasePath, panelweb.AdminLoginPath)
 	} else if cfg.LoginURL == "" {
 		cfg.LoginURL = "/login"
 	}
@@ -171,7 +176,7 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	owned := make([]Module, 0, len(modules)+2)
 	if cfg.Notifications != nil {
 		cfg.Notifications = cfg.Notifications.clone()
-		owned = append(owned, cfg.Notifications.module())
+		owned = append(owned, cfg.Notifications.module(cfg.BasePath))
 	}
 	hasProfile := false
 	for _, module := range modules {
@@ -181,7 +186,8 @@ func newPanel(cfg Config, modules []Module) *Panel {
 
 	if cfg.IndependentAuth && !hasProfile {
 		owned = append(owned, Profile(ProfileOptions{
-			Identity: independentProfile, LogoutURL: adminLogoutURL, UpdateName: updateIndependentProfile,
+			Identity: independentProfile, LogoutURL: panelweb.URL(cfg.BasePath, panelweb.AdminLogoutPath),
+			UpdateName: updateIndependentProfile,
 		}))
 	}
 
@@ -268,7 +274,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			registrar.Migrations(bindMigrationPrefix([]db.Migration{adminauth.SSOLinkMigration()}, prefix)...)
 			registrar.Migrations(p.config.AdminSSO.Migrations()...)
 		}
-		registrar.Bare(func(router *routing.Router, _ *config.Config) { registerAdminFormScripts(router) })
+		registrar.Bare(func(router *routing.Router, _ *config.Config) { registerAdminFormScripts(router, p.config.BasePath) })
 		registrar.Bare(register)
 	} else {
 		registrar.Web(register)
@@ -291,7 +297,14 @@ func (p *Panel) validateIndependent(app config.App) error {
 		return err
 	}
 	if p.config.AdminSSO != nil {
-		return p.config.AdminSSO.Validate(app.URL, p.config.AdminSecurity.MFA == MFARequired)
+		requireMFA := p.config.AdminSecurity.MFA == MFARequired
+		if provider, ok := p.config.AdminSSO.(AdminSSOWithCallback); ok {
+			return provider.ValidateCallback(app.URL, p.AdminSSOCallbackPath(), requireMFA)
+		}
+		if p.config.BasePath != panelPath {
+			return errors.New("flint: a custom panel base path requires an SSO provider that accepts the callback path")
+		}
+		return p.config.AdminSSO.Validate(app.URL, requireMFA)
 	}
 	return nil
 }
@@ -309,6 +322,9 @@ func bindMigrationPrefix(migrations []db.Migration, prefix string) []db.Migratio
 }
 
 func (p *Panel) validate() error {
+	if !panelweb.ValidBasePath(p.config.BasePath) {
+		return errors.New("flint: invalid panel base path")
+	}
 	if p.config.Authorize != nil && p.config.AuthorizePrincipal != nil {
 		return errors.New("flint: configure one panel authorization policy")
 	}
@@ -330,8 +346,8 @@ func (p *Panel) validate() error {
 		if p.config.ResolvePrincipal != nil {
 			return errors.New("flint: independent authentication supplies its own principal resolver")
 		}
-		if p.config.LoginURL != adminLoginURL {
-			return errors.New("flint: independent authentication uses /admin/login")
+		if p.config.LoginURL != p.URL(panelweb.AdminLoginPath) {
+			return fmt.Errorf("flint: independent authentication uses %s", p.URL(panelweb.AdminLoginPath))
 		}
 	}
 
@@ -360,7 +376,7 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 			operations.appearance = &service
 		}
 	}
-	registry, err := compileRegistry(modules, bundle)
+	registry, err := compileRegistry(modules, bundle, p.config.BasePath)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +384,7 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 	if p.config.IndependentAuth {
 		for _, route := range registry.routes {
 			if isAdminAuthRoute(route.Path) {
-				return nil, fmt.Errorf("flint: independent authentication reserves %s%s", panelPath, route.Path)
+				return nil, fmt.Errorf("flint: independent authentication reserves %s%s", p.config.BasePath, route.Path)
 			}
 		}
 	}

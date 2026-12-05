@@ -54,7 +54,7 @@ func (h *panelHandler) formAttempt(r *web.Request) loginAttempt {
 
 func (h *panelHandler) newAttempt(r *web.Request, raw string) loginAttempt {
 	target := h.returnTarget(raw)
-	if target == "" || target == panelPath {
+	if target == "" || target == h.url("/") {
 		return loginAttempt{}
 	}
 	now := date.Now(r)
@@ -81,7 +81,7 @@ func (h *panelHandler) loadAttempt(r *web.Request, id string) loginAttempt {
 	return loginAttempt{}
 }
 
-func ssoFormURL(attempt, linkIntent string, fresh bool) string {
+func (h *panelHandler) ssoFormURL(attempt, linkIntent string, fresh bool) string {
 	query := url.Values{}
 	if attempt != "" {
 		query.Set("attempt", attempt)
@@ -92,7 +92,7 @@ func ssoFormURL(attempt, linkIntent string, fresh bool) string {
 	if linkIntent != "" {
 		query.Set("linkIntent", linkIntent)
 	}
-	target := authPath("sso")
+	target := h.authPath("sso")
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
@@ -148,7 +148,7 @@ func (h *panelHandler) finishLogin(r *web.Request, account adminauth.Account, mf
 			return target
 		}
 	}
-	return panelPath
+	return h.url("/")
 }
 
 // Only registered GET documents may be restored. Inspect route declarations,
@@ -173,7 +173,7 @@ func (h *panelHandler) returnTarget(raw string) string {
 		return ""
 	}
 	for key, values := range params {
-		if len(values) != 1 || !safeReturnParam(u.Path, key, values[0]) {
+		if len(values) != 1 || !h.safeReturnParam(u.Path, key, values[0]) {
 			return ""
 		}
 	}
@@ -188,10 +188,10 @@ func (h *panelHandler) returnTarget(raw string) string {
 var returnSegment = regexp.MustCompile(`^[a-zA-Z0-9_.~-]+$`)
 
 func (h *panelHandler) isReturnDocument(target string) bool {
-	if target == panelPath || target == authPath("account") {
+	if target == h.url("/") || target == h.authPath("account") {
 		return true
 	}
-	subpath, ok := strings.CutPrefix(target, panelPath+"/")
+	subpath, ok := strings.CutPrefix(target, strings.TrimSuffix(h.config.BasePath, "/")+"/")
 	return ok && subpath != "" && h.returnDocument(strings.Split(subpath, "/"))
 }
 
@@ -234,8 +234,8 @@ func matchesReturnPath(pattern string, parts []string) bool {
 	return true
 }
 
-func safeReturnParam(route, key, value string) bool {
-	if route == authPath("account") {
+func (h *panelHandler) safeReturnParam(route, key, value string) bool {
+	if route == h.authPath("account") {
 		return key == "section" && (value == "account" || value == "security")
 	}
 	if key == "page" {

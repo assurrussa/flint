@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	adminLoginURL   = panelPath + panelweb.AdminLoginPath
-	adminLogoutURL  = panelPath + panelweb.AdminLogoutPath
 	adminEmailKey   = "flint.admin.email"
 	adminVersionKey = "flint.admin.secver"
 	adminMFAKey     = "flint.admin.mfa"
@@ -44,7 +42,7 @@ func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int
 	attempt := h.formAttempt(r)
 	props := map[string]any{
 		"attempt": attempt.ID,
-		"message": message, "loginURL": adminLoginURL, "setupAvailable": h.adminSetupAvailable(r),
+		"message": message, "loginURL": h.config.LoginURL, "setupAvailable": h.adminSetupAvailable(r),
 		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r),
 	}
 	if provider := h.config.AdminSSO; provider != nil {
@@ -52,9 +50,9 @@ func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int
 		request := r.Clone(r.Context())
 		request.Method, request.Body, request.GetBody, request.ContentLength = http.MethodGet, http.NoBody, nil, 0
 		request.Form, request.PostForm, request.MultipartForm = nil, nil, nil
-		props["ssoURL"] = ssoFormURL(attempt.ID, "", false)
+		props["ssoURL"] = h.ssoFormURL(attempt.ID, "", false)
 		if csrf := provider.Prepare(w, request); csrf != "" {
-			props["ssoAction"] = authPath("sso")
+			props["ssoAction"] = h.authPath("sso")
 			props["ssoCSRF"] = csrf
 			props["ssoFlow"] = ssoSignInFlow
 			return w.preparedPage(web.View("flint::login", props).WithStatus(status))
@@ -129,7 +127,7 @@ func (h *panelHandler) passwordFactor(
 		pending.Kind = factor.Kind
 	}
 	r.Session().Put(pendingKey, pending)
-	return authRedirect(authPath("factor"))
+	return authRedirect(h.authPath("factor"))
 }
 
 func setIndependentSession(r *web.Request, account adminauth.Account, mfa bool) {
@@ -141,9 +139,9 @@ func setIndependentSession(r *web.Request, account adminauth.Account, mfa bool) 
 	s.Put(adminMFAKey, mfa)
 }
 
-func signOutAdmin(r *web.Request) *web.Response {
+func (h *panelHandler) signOutAdmin(r *web.Request) *web.Response {
 	r.Session().Invalidate()
-	return authRedirect(adminLoginURL)
+	return authRedirect(h.config.LoginURL)
 }
 
 func independentPrincipal(r *web.Request, settings adminauth.Settings, provider AdminSSO) (Principal, bool, error) {

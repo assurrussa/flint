@@ -31,9 +31,9 @@ type IndependentRealtimeSession struct {
 }
 
 // IndependentSessionMiddleware loads the separate Flint cookie and checks its
-// CSRF token on a bare HTTP route beneath /admin, such as /admin/broadcasting/auth.
+// CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route.
 func (p *Panel) IndependentSessionMiddleware(r *web.Request, next web.Next) *web.Response {
-	if !strings.HasPrefix(r.URL.EscapedPath(), panelPath+"/") {
+	if !strings.HasPrefix(r.URL.EscapedPath(), strings.TrimSuffix(p.config.BasePath, "/")+"/") {
 		return web.Abort(http.StatusNotFound)
 	}
 	ctx, err := p.independentRealtimeContext(r.Context())
@@ -43,7 +43,8 @@ func (p *Panel) IndependentSessionMiddleware(r *web.Request, next web.Next) *web
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
-	return privateAdminResponse(r.WithContext(ctx), func(request *web.Request) *web.Response {
+	r = r.WithContext(panelweb.WithBasePath(ctx, p.config.BasePath))
+	return privateAdminResponse(r, func(request *web.Request) *web.Response {
 		return adminauth.BackgroundSessions(request, func(current *web.Request) *web.Response {
 			return adminauth.CSRF(current, next)
 		})

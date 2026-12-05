@@ -34,6 +34,16 @@ type AdminSSO interface {
 	Discard(ctx context.Context, proof SSOProof) error
 }
 
+// AdminSSOWithCallback is supported by providers that can move their browser
+// callback route when the panel is mounted away from /admin.
+type AdminSSOWithCallback interface {
+	AdminSSO
+	ValidateCallback(origin, callbackPath string, requireMFA bool) error
+}
+
+// AdminSSOCallbackPath returns the browser callback route for this panel.
+func (p *Panel) AdminSSOCallbackPath() string { return p.URL(ssoCallbackRoute) }
+
 // SSOProof contains verified identity and the provider session ownership fence.
 // Transient carries provider-owned callback state and is excluded from sessions.
 type SSOProof struct {
@@ -137,7 +147,7 @@ func (h *panelHandler) ssoPage(r *web.Request) *web.Response {
 	requestedLink := query.Get("linkIntent")
 	intent := activeSSOLink(r, requestedLink)
 	if requestedLink != "" && intent.ID == "" {
-		return authRedirect(authPath("account"))
+		return authRedirect(h.authPath("account"))
 	}
 	w := newSSOResponse()
 	csrf := h.config.AdminSSO.Prepare(w, r.Request)
@@ -146,7 +156,7 @@ func (h *panelHandler) ssoPage(r *web.Request) *web.Response {
 	}
 	attempt := h.loadAttempt(r, query.Get("attempt"))
 	return w.preparedPage(authPage("Sign in with AuthHub", map[string]any{
-		"SSO": true, "SSOAttempt": attempt.ID, viewAction: authPath("sso"), "SSOCSRF": csrf, "SSOFresh": query.Get("fresh") == "1",
+		"SSO": true, "SSOAttempt": attempt.ID, viewAction: h.authPath("sso"), "SSOCSRF": csrf, "SSOFresh": query.Get("fresh") == "1",
 		"SSOSettings": h.config.AdminSSO.FactorSettingsURL(), "SSOLinkIntent": intent.ID, viewLogin: true,
 	}, http.StatusOK))
 }
@@ -275,7 +285,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		default:
 			h.discardCallback(ctx, r, id, proof)
 			h.auditSSO(ctx, r, id, "linked")
-			return w.response(authRedirect(authPath("account")))
+			return w.response(authRedirect(h.authPath("account")))
 		}
 	}
 
@@ -377,7 +387,7 @@ func (h *panelHandler) ssoAttemptForProof(r *web.Request, proof SSOProof) loginA
 func (h *panelHandler) ssoMFARequired(attempt, linkIntent string) *web.Response {
 	return authPage("AuthHub MFA required", map[string]any{
 		"SSODenied": true, "SSOSettings": h.config.AdminSSO.FactorSettingsURL(),
-		"SSORetryURL": ssoFormURL(attempt, linkIntent, true), viewLogin: true,
+		"SSORetryURL": h.ssoFormURL(attempt, linkIntent, true), viewLogin: true,
 	}, http.StatusUnauthorized)
 }
 
@@ -433,7 +443,7 @@ func (h *panelHandler) startSSOLink(r *web.Request, account adminauth.Account, f
 	}
 	intent := ssoIntent{ID: rand.Text(), Account: account, Expires: date.Now(r).Add(5 * time.Minute).Unix()}
 	r.Session().Put(ssoIntentKey, intent)
-	return authRedirect(ssoFormURL("", intent.ID, false))
+	return authRedirect(h.ssoFormURL("", intent.ID, false))
 }
 
 // The SDK accepts only its root landing path. The query identifies the exact

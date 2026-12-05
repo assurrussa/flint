@@ -41,10 +41,10 @@ func panelFormCSRF(r *web.Request, next web.Next) *web.Response {
 	}
 	var retry string
 	switch r.URL.Path {
-	case panelPath + panelweb.ProfilePath:
-		retry = panelPath + panelweb.ProfilePath
-	case panelPath + "/settings/brand":
-		retry = panelPath + panelweb.AppearancePath
+	case PanelURL(r, panelweb.ProfilePath):
+		retry = PanelURL(r, panelweb.ProfilePath)
+	case PanelURL(r, "/settings/brand"):
+		retry = PanelURL(r, panelweb.AppearancePath)
 	default:
 		return response
 	}

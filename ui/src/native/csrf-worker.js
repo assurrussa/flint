@@ -1,3 +1,4 @@
+const scope = new URL(self.registration.scope);
 // Keep ordinary document navigation and the browser's redirect handling.
 // The worker handles form POSTs only and holds the attempted form in memory.
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
@@ -7,7 +8,7 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.mode !== 'navigate' || request.method !== 'POST') return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || !url.pathname.startsWith('/admin/')) return;
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(scope.pathname)) return;
   const declaredOrigin = request.headers.get('Origin');
   const site = request.headers.get('Sec-Fetch-Site');
   const sameOrigin = declaredOrigin ? declaredOrigin === url.origin : request.referrer.startsWith(url.origin + '/');
@@ -45,7 +46,7 @@ async function submit(request, type) {
   }
   if ((response.status === 419 || response.status === 401) &&
       response.headers.get('X-Flint-CSRF-Recovery') === 'session-changed') {
-    const login = new URL('/admin/login', self.location.origin);
+    const login = new URL('login', scope);
     if (typeof returnTo === 'string' && returnTo && returnTo.length <= 2048) login.searchParams.set('return_to', returnTo);
     return Response.redirect(login, 303);
   }

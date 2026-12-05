@@ -1,9 +1,10 @@
+import { panelURL } from './panelPath.ts'
 import type { FailureDetails } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification } from './feedback.ts'
 import { currentLocale, feedbackMessage, translate, type Parameters } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
-export const appearanceURL = '/admin/settings/appearance'
+export const appearanceURL = panelURL('/settings/appearance')
 export const palettes = {
   ocean: 'Ocean',
   graphite: 'Graphite',

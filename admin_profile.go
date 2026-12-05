@@ -68,7 +68,7 @@ func updateIndependentProfile(r *web.Request) *web.Response {
 	if account.SecurityVersion != version {
 		return web.Abort(http.StatusForbidden)
 	}
-	target := panelPath + panelweb.ProfilePath
+	target := PanelURL(r, panelweb.ProfilePath)
 	if name == account.DisplayName {
 		return authRedirect(target)
 	}

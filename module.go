@@ -55,6 +55,7 @@ type registeredRoute struct {
 }
 
 type registry struct {
+	basePath     string
 	root         string
 	modules      map[string]bool
 	ordered      []Module
@@ -74,14 +75,14 @@ type registry struct {
 
 var moduleID = regexp.MustCompile(`^[a-z][a-z0-9_.-]*$`)
 
-func compileRegistry(modules []Module, bundle clientBundle) (*registry, error) {
+func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*registry, error) {
 	ordered, err := orderModules(modules)
 	if err != nil {
 		return nil, err
 	}
 
 	reg := &registry{
-		root: rootPage, modules: make(map[string]bool), ordered: ordered,
+		basePath: basePath, root: rootPage, modules: make(map[string]bool), ordered: ordered,
 		pages:        map[string]string{rootPage: "core", errorPage: "core"},
 		routesByName: make(map[string]registeredRoute), navByID: make(map[string]Navigation),
 		navRoutes: make(map[string]registeredRoute), slots: make(map[string][]Slot),
@@ -338,7 +339,7 @@ func (reg *registry) validateDestination(destination Navigation) error {
 func (reg *registry) validateRoutes() error {
 	// Use Laravel's route table to detect equivalent parameterized paths and
 	// ambiguous overlaps under the same rules that will serve the panel.
-	router := routing.New().Prefix(panelPath)
+	router := routing.New().Prefix(reg.basePath)
 	router.Inertia("/", reg.root).Name(rootRouteName)
 	for _, route := range reg.routes {
 		router.Match([]string{route.Method}, route.Path, route.Handler).Name(route.name)
