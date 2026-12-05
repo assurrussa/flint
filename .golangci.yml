@@ -162,10 +162,7 @@ linters:
             - "!**/internal/panel/**.go"
             - "!**/internal/panelweb/**.go"
             - "!**/internal/modules/**.go"
-            - "!**/authmail/**.go"
             - "!**/authhub/**.go"
-            - "!**/admin_totp_qr.go"
-            - "!**/examples/starter/bootstrap/realtime.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
@@ -174,52 +171,16 @@ linters:
             - go.laravel.com
             - golang.org/x/mod
             - github.com/assurrussa/gocache/rcu$
+            - github.com/assurrussa/locker$
+            - github.com/assurrussa/locker/redis$
             - github.com/redis/go-redis/v9$
             - github.com/assurrussa/gonotify/templates$
-            - golang.org/x/image/webp$
-        admin-totp-qr:
-          files:
-            - "**/admin_totp_qr.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint/internal/adminauth$
-            - github.com/boombuler/barcode$
-            - github.com/boombuler/barcode/qr$
-        authmail-adapter:
-          files:
-            - "**/authmail/**.go"
-            - "!**/authmail/otp.go"
-            - "!**/authmail/otp_test.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint$
             - github.com/assurrussa/gonotify/transport$
             - github.com/assurrussa/gonotify/transport/notifyhub$
-            - go.laravel.com
-        authmail-otp:
-          files:
-            - "**/authmail/otp.go"
-            - "**/authmail/otp_test.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint$
-            - github.com/assurrussa/flint/authmail$
-            - github.com/assurrussa/flint/otp$
-            - github.com/assurrussa/flint/internal/adminauth$
-            - github.com/assurrussa/flint/internal/panelstore$
-            - go.laravel.com
-        starter-realtime:
-          files:
-            - "**/examples/starter/bootstrap/realtime.go"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/assurrussa/flint
             - github.com/assurrussa/gowebsocket/pusher$
-            - go.laravel.com
+            - github.com/boombuler/barcode$
+            - github.com/boombuler/barcode/qr$
+            - golang.org/x/image/webp$
     errorlint:
       errorf: true
       asserts: true
