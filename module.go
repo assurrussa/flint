@@ -318,7 +318,10 @@ func (reg *registry) validateDestination(destination Navigation) error {
 	if destination.Path == "/" && destination.ID != HomeDestination {
 		return fmt.Errorf("destination %q cannot replace the panel root", destination.ID)
 	}
-	if destination.Path != "/" && (!destination.Hidden || destination.Path != "") {
+	if destination.Group && (destination.Path != "" || destination.Hidden || reg.navByID[destination.Parent].Group) {
+		return fmt.Errorf("destination group %q must be visible, without a path and not nested in a group", destination.ID)
+	}
+	if !destination.Group && destination.Path != "/" && (!destination.Hidden || destination.Path != "") {
 		route, ok := reg.navRoutes[destination.Path]
 		if !ok || strings.ContainsAny(destination.Path, "{}") || route.Destination != destination.ID {
 			return fmt.Errorf("destination %q requires a matching static GET route", destination.ID)

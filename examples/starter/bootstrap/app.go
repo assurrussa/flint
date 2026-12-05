@@ -62,7 +62,7 @@ func Options(env *config.Env) laravel.Options {
 
 	var modules []flint.Module
 	if panel.IndependentAuth {
-		modules = independentModules(panel.Access != nil)
+		modules = independentModules(panel.Access != nil, env.Bool("FLINT_ACCESS_DIRECTORY", false))
 	} else {
 		panel.LoginURL = signIn
 		if legacyPolicies {
@@ -165,12 +165,14 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 	}
 }
 
-func independentModules(access bool) []flint.Module {
+func independentModules(access, directory bool) []flint.Module {
 	modules := []flint.Module{
 		flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearanceWithPolicy(nil),
 		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
 	}
-	if access {
+	if access && directory {
+		modules = append(modules, flint.AccessWithAdministrators())
+	} else if access {
 		modules = append(modules, flint.Access())
 	}
 	return modules

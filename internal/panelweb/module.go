@@ -75,13 +75,15 @@ type Route struct {
 // destinations participate in breadcrumbs. Use an empty Path for a dynamic
 // breadcrumb without a corresponding list URL.
 type Navigation struct {
-	ID        string
-	Title     string
-	Titles    map[string]string
-	Path      string
-	Parent    string
-	Order     int
-	Hidden    bool
+	ID     string
+	Title  string
+	Titles map[string]string
+	Path   string
+	Parent string
+	Order  int
+	Hidden bool
+	// Group makes this destination a non-link heading for its visible children.
+	Group     bool
 	Authorize func(*web.Request) error
 }
 
@@ -92,6 +94,7 @@ type NavigationItem struct {
 	Titles map[string]string `json:"titles,omitempty"`
 	URL    string            `json:"url,omitempty"`
 	Parent string            `json:"parent,omitempty"`
+	Group  bool              `json:"group,omitempty"`
 }
 
 // Slot installs a client component in header, sidebar, breadcrumbs or footer.

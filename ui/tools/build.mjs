@@ -5,6 +5,7 @@ import { normalizePath } from 'vite'
 
 const pages = {
   'Flint/Access': 'AccessPage',
+  'Flint/Access/Administrators': 'AdministratorsPage',
   'Flint/Root': 'RootPage',
   'Flint/Error': 'ErrorPage',
   'Flint/Dashboard': 'DashboardPage',
