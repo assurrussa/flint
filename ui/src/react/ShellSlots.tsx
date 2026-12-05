@@ -1,3 +1,4 @@
+import { requestRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
 import { Link } from '@inertiajs/react'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
@@ -60,8 +61,8 @@ export function ThemeControl({ themeUrl }: ShellProps) {
   )
 }
 
-export function Account({ profile }: ShellProps) {
-  const { t } = useLocale()
+export function Account({ profile, rolePreviewUrl }: ShellProps) {
+  const { t, language } = useLocale()
   const details = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     if (details.current) return handleDisclosure(details.current)
@@ -90,6 +91,11 @@ export function Account({ profile }: ShellProps) {
         {profile.securityUrl && (
           <a href={profile.securityUrl}><Icon name="lock" />{t('Security')}</a>
         )}
+        {rolePreviewUrl && <button type="button" onClick={event => {
+          const focusTarget = details.current?.querySelector('summary') ?? event.currentTarget
+          closeDisclosure(details.current)
+          requestRolePreview(focusTarget)
+        }}><Icon name="eye" />{rolePreviewLabel(language)}</button>}
         {profile.logoutUrl && (
           <form action={profile.logoutUrl} method="post" data-flint-exit>
             <input name="_token" type="hidden" value={csrfToken()} />
