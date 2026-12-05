@@ -99,7 +99,6 @@ func (h *panelHandler) shareReadOnlyLayout(r *web.Request, state *PanelState) {
 	if notice, ok := panelweb.NoticeForLayout(r.Context(), state.Locale); ok {
 		state.Props["layoutNotice"] = notice
 	}
-	state.Props["readOnly"] = true
 	state.Props["dashboardUrl"] = PanelURL(r, "/")
 	state.Props["homeUrl"] = ""
 	// The shell renders the same built-in slots in the same positions. Keep

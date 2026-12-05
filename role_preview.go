@@ -1,7 +1,6 @@
 package flint
 
 import (
-	"context"
 	"encoding/base64"
 	"net/http"
 	"strings"
@@ -27,15 +26,9 @@ const (
 // the account-menu entry.
 func RolePreview() Module {
 	module := Module{
-		ID:            "flint.role-preview",
-		Routes:        []Route{{Method: http.MethodGet, Path: rolePreviewPath, Permission: AccessPreview, Handler: serveRolePreview}},
-		ShareReadOnly: true,
+		ID:     "flint.role-preview",
+		Routes: []Route{{Method: http.MethodGet, Path: rolePreviewPath, Permission: AccessPreview, Handler: serveRolePreview}},
 		Share: func(r *web.Request, state *PanelState) error {
-			if entry, ok := r.Context().Value(rolePickerKey{}).(rolePicker); ok {
-				state.Props["rolePreviewUrl"] = entry.endpoint
-				state.Props["rolePreviewReturn"] = entry.returnTo
-				return nil
-			}
 			if path := PanelURL(r, rolePreviewPath); r.URL.Path != path {
 				if _, err := rolePreviewAccess(r); err == nil {
 					state.Props["rolePreviewUrl"] = path
@@ -49,11 +42,6 @@ func RolePreview() Module {
 	})
 	return module
 }
-
-type (
-	rolePickerKey struct{}
-	rolePicker    struct{ endpoint, returnTo string }
-)
 
 func rolePreviewAccess(r *web.Request) (accessDecision, error) {
 	decision, err := rolePreviewGrant(r)
@@ -141,14 +129,13 @@ func bindRolePreview(r *web.Request, safeReturn func(string) string) (*web.Reque
 			viewer.delegated[key] == nil && viewer.businessPolicy(key) == nil
 	}
 	ctx := accesscheck.Bind(r.Context(), decision)
-	ctx = context.WithValue(ctx, rolePickerKey{}, rolePicker{endpoint: PanelURL(r, rolePreviewPath), returnTo: target})
 	ctx = panelweb.WithBasePath(ctx, roleViewBase(r, role.ID, rawReturn))
 	ctx = panelweb.WithLayoutNotice(ctx, func(language string) panelweb.LayoutNotice {
-		label, exit, change := "Preview as", "Exit preview", "Change role"
+		label, exit := "Role preview", "Exit preview"
 		if language == "ru" {
-			label, exit, change = "Просмотр как", "Выйти из предпросмотра", "Сменить роль"
+			label, exit = "Режим просмотра ролей", "Выйти из предпросмотра"
 		}
-		return panelweb.LayoutNotice{Text: label + ": " + role.Name, LinkURL: target, LinkLabel: exit, ActionLabel: change}
+		return panelweb.LayoutNotice{Text: label + ": " + role.Name, LinkURL: target, LinkLabel: exit}
 	})
 	return r.WithContext(ctx), nil
 }

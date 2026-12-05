@@ -60,13 +60,14 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	definition := h.resource.Definition()
+	writable := !panelweb.ReadOnly(r.Context())
 	rows := make([]listRow, 0, len(page.Records))
 	for _, record := range page.Records {
 		row := listRow{ID: record.ID, Values: record.Values}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 		}
-		if record.CanDelete && (!definition.Versioned || record.Revision != "") {
+		if writable && record.CanDelete && (!definition.Versioned || record.Revision != "") {
 			row.DeleteURL = h.recordURL(r, record.ID)
 			row.Revision = record.Revision
 		}
@@ -155,9 +156,9 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	props := inertia.Props{
 		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r), CanCreate: true},
 		"mode":       "create",
-		"submitUrl":  h.collectionURL(r),
 	}
 	if !panelweb.ReadOnly(r.Context()) {
+		props["submitUrl"] = h.collectionURL(r)
 		panelweb.DeliverFormFeedback(r, props)
 	}
 	return inertia.Render(formComponent, props)
@@ -173,13 +174,13 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r)},
 		recordProp:   record,
 		"mode":       "edit",
-		"submitUrl":  h.recordURL(r, record.ID),
 	}
-	if record.CanDelete {
-		props["deleteUrl"] = h.recordURL(r, record.ID)
-	}
-
 	if !panelweb.ReadOnly(r.Context()) {
+		url := h.recordURL(r, record.ID)
+		props["submitUrl"] = url
+		if record.CanDelete {
+			props["deleteUrl"] = url
+		}
 		panelweb.DeliverFormFeedback(r, props)
 	}
 	return inertia.Render(formComponent, props)

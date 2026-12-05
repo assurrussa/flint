@@ -100,10 +100,8 @@ export interface ShellProps {
   homeUrl?: string
   appearance?: Appearance
   rolePreviewUrl?: string
-  rolePreviewReturn?: string
   dashboardUrl?: string
-  readOnly?: boolean
-  layoutNotice?: { text: string, linkUrl: string, linkLabel: string, actionLabel?: string }
+  layoutNotice?: { text: string, linkUrl: string, linkLabel: string }
   profile?: Profile
   brand?: Brand
   locale?: Language
@@ -156,7 +154,7 @@ export interface FormProps extends ShellProps {
   resource: Resource
   mode: 'create' | 'edit'
   record?: RecordData
-  submitUrl: string
+  submitUrl?: string
   deleteUrl?: string
 }
 

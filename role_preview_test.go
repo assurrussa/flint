@@ -137,7 +137,7 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			viewer.GetJSON(path+"?role="+as).AssertOK().AssertJSONPath("role.id", as)
 			viewer.Get(path + "?role=" + as + "&return_to=%2Fpanel%2Freports").AssertRedirect(root)
 			viewer.Get(root + "/reports").AssertOK().AssertSee("real report").AssertSee(`"viewer":"auditor"`).
-				AssertSee("Preview as: Report reader").AssertSee(`"canExport":false`).AssertDontSee("never in preview")
+				AssertSee("Role preview: Report reader").AssertSee(`"canExport":false`).AssertDontSee("never in preview")
 			client.WithHeader("X-Test-Subject", "owner").Get(root + "/reports").AssertOK()
 			viewer.Get(root + "/access").AssertStatus(http.StatusForbidden)
 			viewer.Get(root + "/live-only").AssertStatus(http.StatusNotFound).AssertDontSee("host catch-all")
@@ -200,9 +200,13 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 		flint.AccessRole{ID: "preview", Name: "Previewer", Permissions: []string{flint.AccessPreview}},
 		flint.AccessRole{ID: "catalog-editor", Name: "Catalog editor", Permissions: []string{
 			flint.ResourcePermission("scoped", resource.List), flint.ResourcePermission("scoped", resource.Update),
+			flint.ResourcePermission("scoped", resource.Delete),
 		}},
 	)
-	snapshot.Assignments = append(snapshot.Assignments, flint.AccessAssignment{Principal: actor, RoleID: "preview"})
+	snapshot.Assignments = append(snapshot.Assignments,
+		flint.AccessAssignment{Principal: actor, RoleID: "preview"},
+		flint.AccessAssignment{Principal: actor, RoleID: "catalog-editor", Scope: flint.ScopeRef{Kind: "crm.team", ID: "A"}},
+	)
 	writes := 0
 	panel := flint.NewWithModules(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
@@ -230,8 +234,13 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	waitForAccess(t, panel)
 
 	base := "/admin/access/preview/view/catalog-editor/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
-	client.Get(base + "/scoped").AssertOK().AssertSee("Flint/Resources/Index").AssertSee("visible row").AssertDontSee("excluded row")
-	client.Get(base + "/scoped/1/edit").AssertOK().AssertSee("Flint/Resources/Form").AssertSee(`"readOnly":true`)
+	client.Get("/admin/scoped").AssertOK().AssertSee(`"deleteUrl":"/admin/scoped/1"`)
+	client.Get("/admin/scoped/1/edit").AssertOK().
+		AssertSee(`"submitUrl":"/admin/scoped/1"`).AssertSee(`"deleteUrl":"/admin/scoped/1"`)
+	client.Get(base + "/scoped").AssertOK().AssertSee("Flint/Resources/Index").
+		AssertSee("visible row").AssertDontSee("excluded row").AssertDontSee(`"deleteUrl":`)
+	client.Get(base + "/scoped/1/edit").AssertOK().AssertSee("Flint/Resources/Form").
+		AssertDontSee(`"readOnly":`).AssertDontSee(`"submitUrl":`).AssertDontSee(`"deleteUrl":`).AssertDontSee(`"rolePreviewUrl":`)
 	client.Get(base + "/scoped/2/edit").AssertStatus(http.StatusNotFound)
 	client.Get(base + "/scoped/create").AssertStatus(http.StatusForbidden)
 	client.PatchJSON(base+"/scoped/1", map[string]any{"values": map[string]string{"name": "unexpected write"}}).
@@ -284,7 +293,7 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 				return
 			}
 			loads := source.loads.Load()
-			client.Get(root).AssertOK().AssertSee("Preview as: Reader")
+			client.Get(root).AssertOK().AssertSee("Role preview: Reader")
 			next := original
 			next.Generation, next.Roles = 2, nil
 			source.current.Store(&next)

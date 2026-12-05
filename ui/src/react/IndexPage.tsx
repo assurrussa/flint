@@ -133,7 +133,7 @@ export function IndexPage(props: ListProps) {
                         )}
                         {row.deleteUrl && (
                           <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t('Delete')}
-                                  title={t('Delete')} disabled={props.readOnly || busy || needsRefresh}
+                                  title={t('Delete')} disabled={busy || needsRefresh}
                                   onClick={event => void actions.confirmRemove(props, row, event.currentTarget)}><Icon name="trash" /></button>
                         )}
                       </div>
