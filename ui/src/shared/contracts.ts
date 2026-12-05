@@ -100,8 +100,18 @@ export interface ShellProps {
   homeUrl?: string
   appearance?: Appearance
   rolePreviewUrl?: string
+  /** @deprecated Use layoutNotice.linkUrl for the exit URL. */
+  rolePreviewReturn?: string
   dashboardUrl?: string
-  layoutNotice?: { text: string, linkUrl: string, linkLabel: string }
+  /** @deprecated Render controls from server-provided action URLs. */
+  readOnly?: boolean
+  layoutNotice?: {
+    text: string
+    linkUrl: string
+    linkLabel: string
+    /** @deprecated Role preview uses the exit link. */
+    actionLabel?: string
+  }
   profile?: Profile
   brand?: Brand
   locale?: Language

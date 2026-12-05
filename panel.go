@@ -159,6 +159,8 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, auth.ErrUnauthenticated):
 		return h.signIn(r)
+	case errors.Is(err, resource.ErrNotFound):
+		return web.Abort(http.StatusNotFound)
 	case errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrAccessDenied):
 		denied := func(r *web.Request) *web.Response {
 			return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
@@ -409,7 +411,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 	state.Props["slots"] = slots
 	if presentation.Props != nil {
-		presentation.Props(state.Locale, state.Props)
+		presentation.Props(state.Locale, h.config.ClientFS != nil, state.Props)
 	}
 	for id := range state.SlotProps {
 		if h.registry.slotOwners[id] == "" && !hasSettingID(runtime.Settings, id) {

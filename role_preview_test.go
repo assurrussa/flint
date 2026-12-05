@@ -97,8 +97,14 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 							canExport := panel.CheckAccess(r.Context(), "reports.export") == nil
 							return inertia.Render("Flint/Dashboard", inertia.Props{
 								"result": "real report", "viewer": who.Subject, "canExport": canExport,
+								"saveUrl": flint.PanelMutationURL(r, "/reports"),
 							})
 						},
+					},
+					{
+						Method: http.MethodGet, Path: "/missing-report", ReadOnlyView: true, Permission: "reports.view",
+						Authorize: func(*web.Request) error { return resource.ErrNotFound },
+						Handler:   func(*web.Request) *web.Response { return web.NoContent() },
 					},
 					{
 						Method: http.MethodGet, Path: "/failing-report", ReadOnlyView: true, Permission: "reports.view",
@@ -110,7 +116,8 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 					}},
 					{Method: http.MethodGet, Path: "/live-only", Page: "Flint/Dashboard", Destination: "example.privileged"},
 				},
-				Share: func(_ *web.Request, state *flint.PanelState) error {
+				Share: func(r *web.Request, state *flint.PanelState) error {
+					state.Props["saveUrl"] = flint.PanelMutationURL(r, "/reports")
 					state.Props["privateHostFixture"] = "never in preview"
 					return nil
 				},
@@ -139,7 +146,10 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			root := path + "/view/" + as + "/" + encode([]byte("/panel/reports"))
 			viewer.GetJSON(path+"?role="+as).AssertOK().AssertJSONPath("role.id", as)
 			viewer.Get(path + "?role=" + as + "&return_to=%2Fpanel%2Freports").AssertRedirect(root)
-			viewer.Get(root + "/reports").AssertOK().AssertSee("real report").AssertSee(`"viewer":"auditor"`).
+			viewer.Get("/panel").AssertOK().AssertSee(`"saveUrl":"/panel/reports"`)
+			viewer.GetJSON("/panel/missing-report").AssertStatus(http.StatusNotFound)
+			viewer.GetJSON(root + "/missing-report").AssertStatus(http.StatusNotFound)
+			viewer.Get(root + "/reports").AssertOK().AssertSee(`"saveUrl":""`).AssertSee("real report").AssertSee(`"viewer":"auditor"`).
 				AssertSee("Role preview: Report reader").AssertSee(`"canExport":false`).AssertDontSee("never in preview")
 			client.WithHeader("X-Test-Subject", "owner").Get(root + "/reports").AssertOK()
 			viewer.Get(root + "/access").AssertStatus(http.StatusForbidden)
@@ -288,7 +298,7 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 			}
 			t.Cleanup(panel.StopAccess)
 			waitForAccess(t, panel)
-			client.Get("/admin").AssertOK().AssertDontSee("layoutNotice")
+			client.Get("/admin").AssertOK().AssertDontSee("layoutNotice").AssertDontSee(`"readOnly":`)
 			root := "/admin/access/preview/view/reader/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
 			if !enabled {
 				client.GetJSON("/admin/access/preview").AssertStatus(http.StatusNotFound)
@@ -296,7 +306,9 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 				return
 			}
 			loads := source.loads.Load()
-			client.Get(root).AssertOK().AssertSee("Role preview: Reader")
+			client.Get(root).AssertOK().AssertSee("Role preview: Reader").
+				AssertSee(`"readOnly":true`).AssertSee(`"rolePreviewReturn":"/admin"`).
+				AssertDontSee(`"actionLabel":`).AssertDontSee(`"rolePreviewUrl":`)
 			next := original
 			next.Generation, next.Roles = 2, nil
 			source.current.Store(&next)
