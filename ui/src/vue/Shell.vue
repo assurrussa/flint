@@ -61,7 +61,7 @@ function select(event: MouseEvent) {
     <Head :title="title" />
     <div v-if="rolePreviewUrl" ref="preview" class="flint-role-mount" />
     <aside v-if="hasSidebar" id="flint-sidebar" class="flint-sidebar">
-      <Brand :brand="brand" :expanded="!closed" :on-toggle="toggleSidebar" />
+      <Brand :brand="brand" :href="rolePreview?.dashboardUrl" :expanded="!closed" :on-toggle="toggleSidebar" />
       <ShellSlots :entries="configured.sidebar" :props="{ ...props, sidebarCollapsed: closed }" />
       <div class="flint-sidebar-footer"><ShellSlots :entries="configured.footer" :props="props" /></div>
     </aside>
@@ -79,7 +79,7 @@ function select(event: MouseEvent) {
     <dialog v-if="hasSidebar" id="flint-navigation-dialog" ref="dialog" class="flint-menu" :aria-label="t('Navigation')"
             @click="backdropClick($event) && closeNavigation(dialog)">
       <div class="flint-menu-body">
-        <Brand :brand="brand" :on-close="() => closeNavigation(dialog)" />
+        <Brand :brand="brand" :href="rolePreview?.dashboardUrl" :on-close="() => closeNavigation(dialog)" />
         <ShellSlots :entries="configured.sidebar" :props="{ ...props, onNavigate: select }" />
         <div class="flint-sidebar-footer"><ShellSlots :entries="configured.footer" :props="props" /></div>
       </div>

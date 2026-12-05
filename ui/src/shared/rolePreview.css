@@ -1,28 +1,39 @@
 .flint-role-mount { display: contents; }
-.flint-role-dialog, .flint-role-stage {
+.flint-role-dialog {
+  width: min(480px, calc(100% - 32px));
   color: var(--flint-ink);
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
   border-radius: 14px;
   padding: clamp(16px, 4vw, 24px);
 }
-.flint-role-dialog { width: min(480px, calc(100% - 32px)); }
-.flint-role-dialog::backdrop, .flint-role-stage::backdrop { background: rgb(0 0 0 / .62); }
-.flint-role-dialog h2, .flint-role-stage h2 { margin: 0 0 8px; }
-.flint-role-dialog p, .flint-role-stage p { margin: 0 0 12px; color: var(--flint-muted); }
-.flint-role-dialog label, .flint-role-dialog select { display: block; width: 100%; }
-.flint-role-dialog select { margin-top: 6px; }
+.flint-role-dialog::backdrop { background: rgb(0 0 0 / .62); }
+.flint-role-dialog h2 { margin: 0 0 8px; }
+.flint-role-dialog p { margin: 0 0 12px; color: var(--flint-muted); }
+.flint-role-dialog input[type="search"] {
+  width: 100%;
+  min-height: 2.5rem;
+  border: 1px solid var(--flint-border);
+  border-radius: 8px;
+  padding: .5rem .7rem;
+  color: var(--flint-ink);
+  background: var(--flint-surface);
+}
+.flint-role-choices { margin: .75rem 0 0; padding: 0; border: 0; min-inline-size: 0; }
+.flint-role-choices legend { margin-bottom: .4rem; }
+.flint-role-listbox { display: grid; gap: .35rem; max-height: min(32dvh, 260px); overflow: auto; }
+.flint-role-choice {
+  display: flex; align-items: center; gap: .65rem; min-height: 44px; padding: .4rem .7rem;
+  border: 1px solid var(--flint-border); border-radius: 8px; cursor: pointer; overflow-wrap: anywhere;
+}
+.flint-role-choice:has(input:checked) { border-color: var(--flint-accent); background: var(--flint-hover); }
+.flint-role-choice:focus-within { outline: 2px solid var(--flint-accent); outline-offset: -2px; }
 .flint-role-dialog footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .flint-role-dialog .flint-role-error:empty { display: none; }
 .flint-role-dialog .flint-role-error { margin-top: 8px; }
-.flint-role-stage { width: min(1100px, calc(100% - 24px)); height: min(780px, calc(100% - 24px)); overflow: auto; }
-.flint-role-stage header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.flint-role-stage .flint-role-badge { max-width: 100%; white-space: normal; border-color: var(--flint-accent); overflow-wrap: anywhere; }
-.flint-role-stage .flint-role-notice { margin: 12px 0 16px; }
-.flint-role-panels { display: grid; grid-template-columns: minmax(140px, 230px) minmax(0, 1fr); gap: 20px; }
-.flint-role-panels nav { display: grid; align-content: start; gap: 6px; }
-.flint-role-panels nav button { justify-content: flex-start; white-space: normal; text-align: start; overflow-wrap: anywhere; }
-.flint-role-panels nav [aria-current] { border-color: var(--flint-accent); }
-.flint-role-permissions { display: grid; gap: 8px; list-style: none; padding: 0; }
-.flint-role-permissions li { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
-@media (max-width: 580px) { .flint-role-panels { grid-template-columns: 1fr; } }
+.flint-role-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  flex-wrap: wrap; margin-bottom: .9rem; padding: .65rem .8rem; overflow-wrap: anywhere;
+  border: 1px solid var(--flint-accent); border-radius: 10px; background: var(--flint-hover);
+}
+.flint-role-permissions { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; }
