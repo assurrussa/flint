@@ -125,12 +125,13 @@ type AccessObservation struct {
 // grants. Keep the view within the policy call. An unavailable or expired
 // snapshot cannot supply grants. Reads never switch to a different generation.
 type SnapshotView struct {
-	index       *rbac.Index
-	permissions map[string]bool
-	principal   Principal
-	observation AccessObservation
-	available   bool
-	used        *atomic.Bool
+	index            *rbac.Index
+	registered       map[string]bool
+	ownerPermissions map[string]bool
+	principal        Principal
+	observation      AccessObservation
+	available        bool
+	used             *atomic.Bool
 }
 
 // Superuser reports the system role from the same generation as other grants.
@@ -149,16 +150,16 @@ func (v SnapshotView) Member() (bool, error) {
 	return v.index.Member(v.principal), nil
 }
 
-// Allows checks a permission under Flint's ordinary snapshot policy.
+// Allows checks a registered permission under Flint's ordinary snapshot policy.
 func (v SnapshotView) Allows(permission string, scopes ...ScopeRef) (bool, error) {
 	if err := v.use(); err != nil {
 		return false, err
 	}
-	return (v.permissions[permission] && v.index.Superuser(v.principal)) ||
-		v.index.Allows(v.principal, permission, scopes...), nil
+	return v.registered[permission] && ((v.ownerPermissions[permission] && v.index.Superuser(v.principal)) ||
+		v.index.Allows(v.principal, permission, scopes...)), nil
 }
 
-// Grants returns an explicit grant under Flint's ordinary snapshot policy.
+// Grants returns an explicit grant for a registered permission under Flint's ordinary snapshot policy.
 func (v SnapshotView) Grants(permission string) (AccessDecision, error) {
 	if err := v.use(); err != nil {
 		return AccessDecision{}, err
@@ -177,7 +178,10 @@ func (v SnapshotView) Grants(permission string) (AccessDecision, error) {
 }
 
 func (v SnapshotView) grants(permission string) []ScopeRef {
-	if v.permissions[permission] && v.index.Superuser(v.principal) {
+	if !v.registered[permission] {
+		return nil
+	}
+	if v.ownerPermissions[permission] && v.index.Superuser(v.principal) {
 		return []ScopeRef{{}}
 	}
 	return v.index.Grants(v.principal, permission)
@@ -209,7 +213,7 @@ func (v SnapshotView) use() error {
 func (p *Panel) snapshotView(principal Principal) SnapshotView {
 	view := SnapshotView{principal: principal}
 	if ops := p.operations.Load(); ops != nil {
-		view.permissions = ops.ownerPermissions
+		view.registered, view.ownerPermissions = ops.permissions, ops.ownerPermissions
 	}
 	if runtime := p.accessRuntime(); runtime != nil {
 		index, observedAt, validUntil, err := runtime.cache.CurrentObserved()

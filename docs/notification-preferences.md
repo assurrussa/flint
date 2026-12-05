@@ -31,6 +31,12 @@ contacts["telegram"] = flint.NotificationContact{Name: "telegram", Value: accoun
 
 The map keys are **preferences**. `Name` is the registered Laravel channel; `Value` must match the route type that the channel declared. Laravel supplies `mail`; Telegram needs a host-installed native channel. To use the optional NotifyHub adapter for Telegram, use `Name: notifyhub.Name` and `Value: notifyhub.Route{TelegramChatID: ...}`, and build **only** the Telegram part of a `notifyhub.Message`. For native email use `mail.Message` or the host's mailable normally. A future SMS integration can add `sms` to selected events once the provider and verified route are configured. Do not send NotifyHub payloads to a Telegram driver of another type.
 
+## Use a host-owned settings page
+
+Set `NotificationPreferencesConfig.Headless: true` to keep preference storage and `Panel.ResolveNotification` without the built-in routes, settings section, or test button. `Settings()` is not required; combining headless with `TelegramTest` is a configuration error. Migration names and existing choices are unchanged when switching between the two modes.
+
+A host-owned form can call `panel.SetNotificationPreference(ctx, id, choice)` with the verified **acting account** bound to the panel application context. The host must enforce its own browser authentication and CSRF; never copy a recipient identity from the form. Use `flint.NotificationDefault` to clear an override, `flint.NotificationOff` only for optional events, or an allowed logical channel with a verified contact. Changing a choice does not send a message. Send through Laravel as before.
+
 ## Send an ordinary event
 
 1. Trusted application code selects the **recipient**, not necessarily the actor who triggered the event. Bind the verified recipient principal on the panel application's normal Laravel/database context. Never bind a recipient from a browser-supplied field unchecked. The direct resolver uses the panel's ordinary Go admission contract: configure `AuthorizePrincipal` or RBAC. A request-only `Authorize` policy cannot authorize non-HTTP resolution.

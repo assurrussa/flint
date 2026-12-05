@@ -11,7 +11,7 @@
   {{with $theme.Style}}<style>:root{ {{.}} }</style>{{end}}
 </head>
 <body class="auth-page"><main class="auth-frame auth-frame--wide">
-  <nav class="auth-links">{{if $theme.Profile}}<a href="/admin/settings/profile">{{if $ru}}Профиль{{else}}Profile{{end}}</a> · {{end}}
+  <nav class="auth-links auth-links--canvas">{{if $theme.Profile}}<a href="/admin/settings/profile">{{if $ru}}Профиль{{else}}Profile{{end}}</a> · {{end}}
     <a href="/admin">{{if $ru}}Главная{{else}}Home{{end}}</a></nav>
   <header class="auth-heading"><h1>{{if $ru}}Уведомления{{else}}Notifications{{end}}</h1></header>
   <div class="auth-card security-account">

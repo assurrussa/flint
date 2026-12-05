@@ -77,43 +77,7 @@ func runIndependentStarter(options laravel.Options) (err error) {
 	if !ok {
 		return errors.New("flint: panel package is missing from the starter")
 	}
-	ctx, cancel := context.WithCancel(app.Context(context.Background()))
-	defer cancel()
-	if err := panel.ReportAdminSetup(ctx); err != nil {
-		return err
-	}
-	if err := panel.ReportAdminRecovery(ctx); err != nil {
-		return err
-	}
-	if err := panel.ReadyAdminSSO(ctx); err != nil {
-		return err
-	}
-	if options.Env.Bool("FLINT_ACCESS", false) {
-		if err := panel.StartAccess(ctx); err != nil {
-			return err
-		}
-		defer panel.StopAccess()
-	}
-	runMail := panel.RunAuthMail
-	if options.Env.String("FLINT_AUTH_MAILER", "") == "" {
-		runMail = panel.RunAuthMailCleanup
-	}
-	mailStopped := make(chan error, 1)
-	go func() {
-		workerErr := runMail(ctx)
-		if workerErr == nil && ctx.Err() == nil {
-			workerErr = errors.New("flint: auth mail maintenance stopped unexpectedly")
-		}
-		mailStopped <- workerErr
-		cancel()
-	}()
-	runErr := app.Run(ctx)
-	cancel()
-	mailErr := <-mailStopped
-	if errors.Is(mailErr, context.Canceled) {
-		mailErr = nil
-	}
-	return errors.Join(runErr, mailErr)
+	return panel.RunServerRuntime(app.Context(context.Background()), app.Run)
 }
 
 func runCategoryPilot(options laravel.Options) error {

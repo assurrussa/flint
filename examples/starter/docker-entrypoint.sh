@@ -32,7 +32,11 @@ fi
 if starts_server "$@"; then
     : "${APP_KEY:?set APP_KEY to a stable encryption key}"
     printf 'Flint starter revision %s\n' "$(cat /app/revision)"
-    flint-starter migrate --force
+    case "${FLINT_AUTO_MIGRATE:-true}" in
+        true) flint-starter migrate --force ;;
+        false) ;;
+        *) printf 'FLINT_AUTO_MIGRATE must be true or false\n' >&2; exit 2 ;;
+    esac
 fi
 
 exec flint-starter "$@"

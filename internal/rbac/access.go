@@ -97,6 +97,9 @@ type Change struct {
 	Principal          panel.Principal `json:"principal"`
 	Role               Role            `json:"role"`
 	Assignment         Assignment      `json:"assignment"`
+	// RemoveDormantPermissions explicitly drops unregistered keys already stored on this role.
+	// Panel.ChangeAccess consumes it for PutRole, then passes the complete role to the manager.
+	RemoveDormantPermissions []string `json:"removeDormantPermissions,omitempty"`
 }
 
 var (
@@ -114,14 +117,16 @@ func ValidPermission(key string) bool { return len(key) <= 128 && permissionPatt
 
 // Validate checks the fields consumed by the selected mutation.
 func (change Change) Validate() error {
+	if len(change.RemoveDormantPermissions) != 0 && change.Operation != PutRole {
+		return ErrInvalid
+	}
 	switch change.Operation {
 	case AddMember, RemoveMember:
 		if change.Principal.Valid() {
 			return nil
 		}
 	case CreateRole, PutRole:
-		_, err := roleKeys(change.Role)
-		return err
+		return change.validateRole()
 	case DeleteRole:
 		if validRoleID(change.Role.ID) {
 			return nil
@@ -132,6 +137,20 @@ func (change Change) Validate() error {
 		}
 	}
 	return ErrInvalid
+}
+
+func (change Change) validateRole() error {
+	keys, err := roleKeys(change.Role)
+	if err != nil {
+		return err
+	}
+	for _, key := range change.RemoveDormantPermissions {
+		if _, duplicate := keys[key]; !ValidPermission(key) || duplicate {
+			return fmt.Errorf("%w: duplicate or invalid inactive permission removal", ErrInvalid)
+		}
+		keys[key] = struct{}{}
+	}
+	return nil
 }
 
 func roleKeys(role Role) (map[string]struct{}, error) {
