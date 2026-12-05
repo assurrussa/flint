@@ -67,8 +67,10 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 		}
 		if record.CanDelete && (!definition.Versioned || record.Revision != "") {
-			row.DeleteURL = h.recordURL(r, record.ID)
-			row.Revision = record.Revision
+			row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
+			if row.DeleteURL != "" {
+				row.Revision = record.Revision
+			}
 		}
 
 		rows = append(rows, row)
@@ -82,9 +84,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		"pageSize":   page.PageSize,
 		"total":      page.Total,
 	}
-	if !panelweb.ReadOnly(r.Context()) {
-		panelweb.DeliverFormFeedback(r, props)
-	}
+	panelweb.DeliverFormFeedback(r, props)
 	if page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
 		refreshNotice(r, props, "info", "Data refreshed.")
 	}
@@ -112,9 +112,7 @@ func refreshNotice(r *web.Request, props inertia.Props, kind, message string) {
 		return
 	}
 	notice := panelweb.Notice(r, kind, message)
-	if r.HasSession() && !panelweb.ReadOnly(r.Context()) {
-		panelweb.FlashNotice(r, notice)
-	} else {
+	if !panelweb.FlashNotice(r, notice) {
 		props["refreshNotification"] = notice
 	}
 }
@@ -155,11 +153,9 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	props := inertia.Props{
 		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r), CanCreate: true},
 		"mode":       "create",
-		"submitUrl":  h.collectionURL(r),
 	}
-	if !panelweb.ReadOnly(r.Context()) {
-		panelweb.DeliverFormFeedback(r, props)
-	}
+	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), h.collectionURL(r)))
+	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
 
@@ -173,16 +169,20 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r)},
 		recordProp:   record,
 		"mode":       "edit",
-		"submitUrl":  h.recordURL(r, record.ID),
 	}
+	action := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
+	putAction(props, "submitUrl", action)
 	if record.CanDelete {
-		props["deleteUrl"] = h.recordURL(r, record.ID)
+		putAction(props, "deleteUrl", action)
 	}
-
-	if !panelweb.ReadOnly(r.Context()) {
-		panelweb.DeliverFormFeedback(r, props)
-	}
+	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
+}
+
+func putAction(props inertia.Props, key, target string) {
+	if target != "" {
+		props[key] = target
+	}
 }
 
 func (h resourceHandler) collectionURL(r *web.Request) string {

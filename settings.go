@@ -142,8 +142,9 @@ func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {
 	var items []panelweb.SettingItem
 	route := reg.navRoutes[panelweb.AppearancePath]
 	canViewAppearance := destinationAllowed(reg.navByID[route.Destination], r, route)
+	presentation := panelweb.CurrentPresentation(r.Context())
 	for _, setting := range reg.settings {
-		if panelweb.ReadOnly(r.Context()) && (!setting.ShowReadOnly || setting.Group == SettingSecurity) {
+		if presentation.Setting != nil && !presentation.Setting(setting) {
 			continue
 		}
 		if setting.Group == SettingAppearance && !canViewAppearance {

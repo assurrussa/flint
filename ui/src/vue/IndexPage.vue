@@ -119,7 +119,7 @@ function view(row: ListRecord) {
                     <Icon name="pencil" />
                   </Link>
                   <button v-if="row.deleteUrl" class="flint-list-action flint-list-action-danger" type="button"
-                          :aria-label="t('Delete')" :title="t('Delete')" :disabled="readOnly || state.busy || state.needsRefresh"
+                          :aria-label="t('Delete')" :title="t('Delete')" :disabled="state.busy || state.needsRefresh"
                           @click="actions.confirmRemove(props, row, $event.currentTarget as HTMLElement)"><Icon name="trash" /></button>
                 </div>
               </td>
