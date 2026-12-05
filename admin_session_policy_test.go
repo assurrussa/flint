@@ -3,17 +3,23 @@ package flint_test
 import (
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/adminauth"
 )
 
 const policyPrefix = "pol_"
@@ -23,10 +29,21 @@ var renderedAttempt = regexp.MustCompile(`name="attempt" value="([a-zA-Z0-9]+)"`
 func policyBrowser(t *testing.T, cfg flint.AdminSecurityConfig, modules ...flint.Module) *laraveltest.Client {
 	t.Helper()
 	panel := flint.NewWithModules(flint.Config{IndependentAuth: true, AdminSecurity: cfg}, modules...)
-	app := laraveltest.New(t, appearanceAppOptions(t, panel, policyPrefix), laraveltest.Env(map[string]string{
+	return startPolicyBrowser(t, appearanceAppOptions(t, panel, policyPrefix), false)
+}
+
+func startPolicyBrowser(t *testing.T, options laravel.Options, refresh bool) *laraveltest.Client {
+	t.Helper()
+	testOptions := []laraveltest.Option{laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
-	}))
-	app.Command("migrate --force").AssertSuccessful()
+	})}
+	if refresh {
+		testOptions = append(testOptions, laraveltest.RefreshDatabase)
+	}
+	app := laraveltest.New(t, options, testOptions...)
+	if !refresh {
+		app.Command("migrate --force").AssertSuccessful()
+	}
 	app.Command("flint:admin:create "+recoveryEmail,
 		laraveltest.Answer("Administrator password", recoveryPassword),
 		laraveltest.Answer("Repeat the administrator password", recoveryPassword)).AssertSuccessful()
@@ -48,8 +65,41 @@ func policyLogin(t *testing.T, client *webtest.Client, target string, remember b
 
 func TestLocalSessionDeadlines(t *testing.T) {
 	const rememberLife = 4 * 24 * time.Hour
-	app := policyBrowser(t, flint.AdminSecurityConfig{RememberDuration: rememberLife})
-	client := app.Client.WithoutRedirects()
+	for _, backend := range []struct {
+		name, variable string
+		driver         db.Driver
+	}{
+		{"sqlite", "", sqlite.Driver},
+		{"postgres", "FLINT_TEST_ADMIN_POSTGRES_URL", postgres.Driver},
+		{"mysql", "FLINT_TEST_ADMIN_MYSQL_URL", mysql.Driver},
+	} {
+		t.Run(backend.name, func(t *testing.T) {
+			panel := flint.NewWithModules(flint.Config{
+				IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{RememberDuration: rememberLife},
+			})
+			options := appearanceAppOptions(t, panel, policyPrefix)
+			options.Drivers = []db.Driver{backend.driver}
+			if backend.variable != "" {
+				databaseURL := os.Getenv(backend.variable)
+				if databaseURL == "" {
+					t.Skip("set " + backend.variable + " to a disposable database")
+				}
+				options.Env = options.Env.With(map[string]string{"DATABASE_URL": databaseURL})
+			}
+			verifyLocalSessionDeadlines(t, startPolicyBrowser(t, options, true), rememberLife)
+		})
+	}
+}
+
+func verifyLocalSessionDeadlines(t *testing.T, app *laraveltest.Client, rememberLife time.Duration) {
+	t.Helper()
+	client := app.Client.WithoutRedirects().WithHeader("Sec-Fetch-Mode", "navigate")
+	guest := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+	guestCookie := flintWireCookie(t, guest)
+	app.Travel(time.Minute)
+	sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, guestCookie).
+		AssertOK().AssertCookieMissing(adminauth.SessionCookie)
+
 	login := policyLogin(t, client, recoveryLogin, true).AssertRedirect("/admin")
 	remembered := flintWireCookie(t, login)
 	if remembered.MaxAge != int(rememberLife.Seconds()) || !remembered.Expires.Equal(app.Now().Add(rememberLife)) {
@@ -58,6 +108,11 @@ func TestLocalSessionDeadlines(t *testing.T) {
 	start := app.Now()
 	app.TravelTo(start.Add(rememberLife - time.Second))
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, remembered).AssertOK()
+	rows := db.Table(policyPrefix + "admin_sessions")
+	saved, err := rows.WhereEq("id", login.Request.Session().ID()).First[struct{ IdleExpiresAt *int64 }](app.Context())
+	if err != nil || saved.IdleExpiresAt != nil {
+		t.Fatalf("remembered session did not preserve its null idle deadline: %v", err)
+	}
 	app.Travel(time.Second)
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, remembered).AssertRedirect(recoveryLogin)
 
@@ -73,8 +128,8 @@ func TestLocalSessionDeadlines(t *testing.T) {
 	}
 	app.Travel(time.Hour)
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, ordinary).AssertRedirect(recoveryLogin)
-	rows := db.Table(policyPrefix+"admin_sessions").WhereEq("id", id).WhereGt("expires_at", app.Now().UnixMilli())
-	if n, err := rows.Count(app.Context()); err != nil || n != 0 {
+	active := rows.WhereEq("id", id).WhereGt("expires_at", app.Now().UnixMilli())
+	if n, err := active.Count(app.Context()); err != nil || n != 0 {
 		t.Fatalf("active session after absolute deadline: n=%d err=%v", n, err)
 	}
 }
