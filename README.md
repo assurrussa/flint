@@ -93,6 +93,8 @@ Set `Resource.Titles` and `Field.Labels` to supply host translations for `en` or
 
 ### Settings
 
+[Notification preferences](docs/notification-preferences.md) are opt-in: the host declares event defaults and verified contacts, and the signed-in panel member chooses delivery under **Profile → Settings → Notifications**. Sending and queueing remain standard Laravel Notifications; no provider is required by Flint.
+
 `flint.Settings()` adds `/admin/settings` to the sidebar and profile menu when the user has an available section. `flint.PersonalTheme()` and `flint.Locale()` contribute their controls to **Interface**. `flint.ProjectAppearance()` contributes **Project appearance** at `/admin/settings/appearance`, which also works as a standalone page. The settings entry opens **Interface** when available, then **Project appearance**, then the first available host link.
 
 A host module can contribute a local link to its own account security page.
