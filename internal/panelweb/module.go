@@ -2,6 +2,8 @@
 package panelweb
 
 import (
+	"slices"
+
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
@@ -56,8 +58,19 @@ type Module struct {
 	ShareReadOnly bool
 	resources     []Registration
 	readView      *ReadView
+	nativePages   []string
 
 	projectAppearance *project.Service
+}
+
+// DeclareNativePage marks a module's server-rendered HTML GET route as a document.
+func DeclareNativePage(module *Module, path string) {
+	module.nativePages = append(module.nativePages, path)
+}
+
+// IsNativePage reports whether the module declared the path as a native page.
+func IsNativePage(module Module, path string) bool {
+	return slices.Contains(module.nativePages, path)
 }
 
 // Route declares a method and path relative to the panel base. A Page without a Handler

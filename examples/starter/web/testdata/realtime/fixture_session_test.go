@@ -10,9 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint/realtime"
-	"github.com/assurrussa/flint/resource"
-	"go.laravel.com"
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
@@ -24,6 +22,9 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/session"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/realtime"
+	"github.com/assurrussa/flint/resource"
 )
 
 const fixturePassword = "echo-fixture-password"

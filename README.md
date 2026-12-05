@@ -307,23 +307,29 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
-From the repository root, use Go 1.27.4, Node 24, npm, GNU Make (including
-macOS's system make), and golangci-lint v2 built with Go 1.27.4 or later.
+From the repository root, use Go 1.27.4, Node 24, npm, and GNU Make (including
+macOS's system make).
 
 ```sh
 make deps
+make lint-install
 make browser-install
 make check
 ```
 
-`make check` runs the Go suite (including SQLite integration tests), Go format
-and lint checks, UI type checks/tests, and Chromium with both React and Vue
-(host login, separate admin accounts, and notification preferences). No live
-providers or external databases are needed. Run the checks separately with
-`make test`, `make fmt-check`, `make lint`, `make test-ui`, `make test-browser`,
-`make test-browser-accounts`, or `make test-notifications`. Run `make ui-build`
-before browser checks if you changed the UI; it regenerates both embedded
-bundles and SDK archives. Browser checks exercise those embedded assets.
+`make lint-install` builds the pinned golangci-lint version into the ignored
+`.cache/tools` directory. The Make targets use it when installed and otherwise
+look for `golangci-lint` on `PATH`. The configured formatters, including
+gofumpt and gci, come with golangci-lint. Run `make fmt` to apply the same
+formatting rules that `make fmt-check` verifies.
+
+`make check` runs the Go suite (including SQLite integration tests), `go vet`,
+format and lint checks, UI type checks and tests, and Chromium scenarios with
+React and Vue. The browser suite covers host login, separate admin accounts,
+the admin directory, and notification preferences. No live providers or external
+databases are needed. The individual check targets are listed by `make help`.
+Run `make ui-build` before browser checks if you changed the UI. It regenerates
+the embedded bundles and SDK archives that the browser checks use.
 
 Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 `make check-all` to require them alongside the normal checks. For each engine,

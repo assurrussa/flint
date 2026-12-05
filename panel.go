@@ -61,8 +61,12 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 }
 
 func (h *panelHandler) panelSessions(r *web.Request, next web.Next) *web.Response {
-	if r.Method == http.MethodGet && r.Route().Name != rootRouteName && h.registry.routesByName[r.Route().Name].Page == "" {
-		return adminauth.BackgroundSessions(r, next)
+	if r.Method == http.MethodGet {
+		name := strings.TrimPrefix(r.Route().Name, readViewRoutePrefix)
+		route := h.registry.routesByName[name]
+		if name != rootRouteName && route.Page == "" && !route.nativePage {
+			return adminauth.BackgroundSessions(r, next)
+		}
 	}
 	return adminauth.Sessions(r, next)
 }

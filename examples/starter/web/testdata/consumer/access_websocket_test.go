@@ -10,9 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
-	"github.com/gorilla/websocket"
 )
 
 const (
