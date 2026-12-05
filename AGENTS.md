@@ -1,5 +1,14 @@
 # Flint
 
+## Mission and acceptance
+
+Flint is a composable Laravel Go admin panel, not a replacement application framework. The primary consumer keeps its own site, authentication and Laravel lifecycle; an explicit staff policy admits verified principals to the panel.
+
+- Keep one full Go/Dokploy starter for trying and deploying features. Keep the runnable minimal integration separate, close to one main file, with one optional custom module. Do not require the demo app, npm, an external provider or a second login to embed the stock panel.
+- Optional modules explicitly own their routes, storage, navigation and services. A disabled feature must not give access or destroy stored settings. Native Laravel owns sessions, migrations, Mail, Notifications and queues wherever possible.
+- Prefer additive integration; preserve the preset, the published SDK contracts and deployment defaults. Validate contracts on React and Vue. Use SQLite, PostgreSQL and MySQL for affected storage semantics; distinguish skipped integration tests from verified results.
+- Acceptance: a consumer serves its own route and mounts Flint; guests and unauthorized users cannot enter; one custom module can be inserted and removed without rebuilding the frontend. Check real user flows and opt-in behavior, not just successful compilation.
+
 ## Skills
 
 - [upgrading-laravel-go](.agents/skills/upgrading-laravel-go/SKILL.md) covers updates to `go.laravel.com`. Follow the upgrade guide bundled with the target module version.

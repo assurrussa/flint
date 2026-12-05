@@ -66,3 +66,56 @@ func TestContainerEntrypointAndStarterAgreeOnMigrations(t *testing.T) {
 		})
 	}
 }
+
+// Reuse Laravel's command in the container, exactly once before serve, and
+// stop before accepting traffic if that command fails.
+func TestEntrypointAutoMigrationPolicy(t *testing.T) {
+	dir := t.TempDir()
+	cat := filepath.Join(dir, "cat")
+	starter := filepath.Join(dir, "flint-starter")
+	for path, body := range map[string]string{
+		cat:     "#!/bin/sh\nprintf 'test-revision\\n'\n",
+		starter: "#!/bin/sh\nprintf 'command: %s\\n' \"$*\"\n[ \"$1\" != migrate ] || [ \"${TEST_MIGRATION_FAIL:-0}\" = 0 ]\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o700); err != nil { // #nosec G306 -- owner-only test executable.
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("APP_KEY", "test-key")
+	for _, tt := range []struct {
+		name, value                   string
+		fail, migrate, serve, success bool
+	}{
+		{"default", "", false, true, true, true},
+		{"explicit on", "true", false, true, true, true},
+		{"off", "false", false, false, true, true},
+		{"bad value", "typo", false, false, false, false},
+		{"migration failed", "true", true, true, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("FLINT_AUTO_MIGRATE", tt.value)
+			t.Setenv("TEST_MIGRATION_FAIL", "0")
+			if tt.fail {
+				t.Setenv("TEST_MIGRATION_FAIL", "1")
+			}
+			out, err := exec.CommandContext(t.Context(), "sh", "../docker-entrypoint.sh", "serve").CombinedOutput()
+			output := string(out)
+			migrations := strings.Count(output, "command: migrate --force")
+			servers := strings.Count(output, "command: serve")
+			if (err == nil) != tt.success || migrations != boolCount(tt.migrate) || servers != boolCount(tt.serve) {
+				t.Fatalf("command policy: %v, output %s", err, output)
+			}
+			if tt.migrate && tt.serve && strings.Index(output, "command: migrate") > strings.Index(output, "command: serve") {
+				t.Fatal("server started before migration")
+			}
+		})
+	}
+}
+
+func boolCount(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}

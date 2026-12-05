@@ -2,31 +2,43 @@
 
 Flint adds a model-backed admin panel to a Laravel Go application. Define a resource and its permitted fields in Go. The embedded React or Vue client supplies the dashboard, resource lists and forms, and appearance settings.
 
+## Start here
+
+- **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
+- **Try or deploy the full application:** [the Flint starter](examples/starter) remains the single full starter for Go and Dokploy. It includes independent accounts, Access, theme editing, deploy configuration and optional integrations.
+
 ## Add Flint to a Laravel application
 
-Use Go 1.27.4 and Laravel Go v0.2.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies the database driver, session, login route and a panel-level authorization function.
+Use Go 1.27.4 and Laravel Go v0.2.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
 
 ```go
-flint.New(flint.Config{
-    Authorize: policies.Panel,
-    Resources: []flint.Registration{
-        flint.Model(flint.Resource[models.Category]{
-            Key: "categories",
-            Title: "Categories",
-            Fields: []flint.Field{{
-                Key: "name", Column: "display_name", Label: "Name", Kind: "text",
-                Read: true, Create: true, Update: true, Filter: true, Required: true,
-            }},
-            Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-        }, flint.ModelOptions[models.Category]{
-            Scope: policies.CategoryScope,
-            Authorize: policies.Category,
-        }),
-    },
+panel := flint.NewWithModules(flint.Config{
+    AuthorizePrincipal: policies.PanelPrincipal, // your application's staff policy
+}, flint.Dashboard()) // omit Dashboard, or add only the features you need
+options.Packages = append(options.Packages, panel)
+laravel.Run(options)
+```
+
+The host still owns its own routes, authentication and database configuration. Flint mounts `/admin` and reuses the host identity by default. Set `Client: flint.Vue` for the embedded Vue client. A plain HTML link to `/admin` loads the panel document; the login destination defaults to `/login`. With no storage modules Flint registers no database migrations of its own. After adding a module that stores data, use the host's normal `go run . migrate`.
+
+### Optional model-backed CRUD
+
+Create a typed registration and pass it to `flint.CRUD(category)` in `NewWithModules`, alongside the other modules you want. For example:
+
+```go
+category := flint.Model(flint.Resource[models.Category]{
+    Key: "categories", Title: "Categories",
+    Fields: []flint.Field{{
+        Key: "name", Column: "display_name", Label: "Name", Kind: "text",
+        Read: true, Create: true, Update: true, Filter: true, Required: true,
+    }},
+    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+}, flint.ModelOptions[models.Category]{
+    Scope: policies.CategoryScope, Authorize: policies.Category,
 })
 ```
 
-Run the host's `go run . migrate` command to install the tables for enabled Flint modules, including when upgrading an existing installation. Open `/admin` for the dashboard or `/admin/categories` for the example resource. Set `Client: flint.Vue` for the Vue panel. Use a plain HTML link from the host application to `/admin` so the browser loads the panel document. The default login destination is `/login`. You can set `LoginURL` and `HomeURL` for another local path. The `settings` resource key is reserved for the panel.
+Open `/admin/categories` for the resource. The `settings` key is reserved for the panel. `flint.New` remains available as the older preset; use `NewWithModules` when you want exact control over the installed modules.
 
 `Scope` restricts which records a user may see. `Authorize` checks operations and receives the selected model for updates and deletes. Return `resource.ErrForbidden` for a denial. Declare only data the panel is allowed to expose. `Column` defaults to `Key`. URLs, filters, forms and errors use the public key. Flint validates the binding during application startup.
 
@@ -86,6 +98,8 @@ flint.NewWithModules(
     flint.Profile(flint.ProfileOptions{Identity: profileIdentity, LogoutURL: "/logout"}),
 )
 ```
+
+See the [module and runtime guide](docs/modules.md) for optional workers, migration order, and what remains when a module is disabled.
 
 Each module can supply routes, migrations, navigation and UI slots. Add a `flint.Module` from the host or another package in place of a built-in module to replace it. The core owns `GET /admin`. A module can set `RootPage` to supply its content. Slot rendering follows `Order`, then component ID. A module's `Share` callback can pass data to a custom component through `PanelState.SlotProps` using that component's ID. Navigation and search use the registered destinations that the signed-in user is authorized to view.
 

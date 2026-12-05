@@ -157,9 +157,16 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
               <input v-for="permission in permissionState.preserved" :key="permission" type="hidden"
                 name="permission" :value="permission" />
             </small>
-            <small v-if="permissionState.retired.length > 0">
-              {{ t('Saving removes these retired permissions') }}: {{ permissionState.retired.join(', ') }}
-            </small>
+            <fieldset v-if="permissionState.dormant.length > 0" class="flint-permissions">
+              <legend>{{ t('Inactive permissions') }}</legend>
+              <p class="flint-access-hint">{{ t('These permissions do not grant access while their features are disabled. Select only those you want to remove.') }}</p>
+              <div class="flint-permission-choices">
+                <label v-for="permission in permissionState.dormant" :key="permission">
+                  <input type="checkbox" name="removeDormantPermission" :value="permission" />
+                  <span>{{ t('Remove from role') }}<code>{{ permission }}</code></span>
+                </label>
+              </div>
+            </fieldset>
             <div class="flint-actions">
               <button class="flint-button" type="submit">{{ t('Save') }}</button>
               <button class="flint-button flint-button-secondary" type="button" @click="closeRole">{{ t('Cancel') }}</button>

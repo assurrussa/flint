@@ -204,7 +204,8 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 	decision := accessDecision{
 		panel: h.panel, principal: principal,
 		view: SnapshotView{
-			index: index, permissions: h.operations.ownerPermissions, principal: principal, available: true, observation: observation,
+			index: index, registered: h.operations.permissions, ownerPermissions: h.operations.ownerPermissions,
+			principal: principal, available: true, observation: observation,
 		},
 		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
 		policies: cfg.Policies, delegated: cfg.Delegated,
@@ -319,7 +320,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if state.HasModule(panelweb.SettingsID) {
 		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
 	}
-	if h.config.Notifications != nil && r.URL.Path == notificationURL {
+	if h.config.Notifications != nil && !h.config.Notifications.Headless && r.URL.Path == notificationURL {
 		r = notificationView(r, state)
 	}
 	r = panelweb.WithNoticeLocale(r, state.Locale)

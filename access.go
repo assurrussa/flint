@@ -24,7 +24,7 @@ import (
 type (
 	// ScopeRef identifies an application scope. Its zero value is panel-wide.
 	ScopeRef = rbac.ScopeRef
-	// AccessRole groups registered permission keys.
+	// AccessRole groups permission keys, including stored inactive grants.
 	AccessRole = rbac.Role
 	// AccessAssignment gives a participant a role in a scope.
 	AccessAssignment = rbac.Assignment
@@ -53,7 +53,7 @@ const (
 	AccessRemoveMember = rbac.RemoveMember
 	// AccessCreateRole creates a role only when its ID does not already exist.
 	AccessCreateRole = rbac.CreateRole
-	// AccessPutRole creates or edits a role.
+	// AccessPutRole creates or edits a role, preserving inactive grants unless explicitly removed.
 	AccessPutRole = rbac.PutRole
 	// AccessDeleteRole deletes a role.
 	AccessDeleteRole = rbac.DeleteRole
@@ -549,7 +549,11 @@ func (p *Panel) readAccess(ctx context.Context) (AccessSnapshot, *rbac.Index, er
 	if err != nil {
 		return AccessSnapshot{}, nil, err
 	}
-	snapshot, err := runtime.source.Load(ctx)
+	return loadManagedAccess(ctx, principal, runtime.source)
+}
+
+func loadManagedAccess(ctx context.Context, principal Principal, source AccessSource) (AccessSnapshot, *rbac.Index, error) {
+	snapshot, err := source.Load(ctx)
 	if err != nil {
 		return AccessSnapshot{}, nil, errors.Join(ErrAccessUnavailable, err)
 	}
@@ -577,12 +581,9 @@ func (p *Panel) ChangeAccess(ctx context.Context, change AccessChange) (uint64, 
 	if err := change.Validate(); err != nil {
 		return 0, err
 	}
-	if change.Operation == rbac.CreateRole || change.Operation == rbac.PutRole {
-		for _, permission := range change.Role.Permissions {
-			if !p.operations.Load().permissions[permission] {
-				return 0, fmt.Errorf("%w: unknown permission %q", ErrAccessInvalid, permission)
-			}
-		}
+	change, err = p.prepareAccessRoleChange(ctx, principal, manager, change)
+	if err != nil {
+		return 0, err
 	}
 	generation, err := manager.Apply(ctx, principal, change)
 	if err != nil {
