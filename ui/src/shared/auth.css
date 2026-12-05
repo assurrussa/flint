@@ -14,7 +14,7 @@
 .auth-heading p { color: var(--flint-page-muted); margin: 0; }
 .auth-brand { display: inline-flex; align-items: center; justify-content: center; gap: .65rem; font-weight: 650; overflow-wrap: anywhere; }
 .auth-brand__mark, .brand-logo { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; flex: none; border-radius: .65rem; }
-.auth-brand__mark { color: var(--flint-accent); background: color-mix(in srgb, var(--flint-accent) 12%, var(--flint-surface)); border: 1px solid var(--flint-border); }
+.auth-brand__mark { color: var(--flint-accent-text); background: color-mix(in srgb, var(--flint-accent) 12%, var(--flint-surface)); border: 1px solid var(--flint-border); }
 .brand-logo { object-fit: contain; }
 .brand-logo-dark, [data-theme-mode="dark"] .brand-logo-light { display: none; }
 [data-theme-mode="dark"] .brand-logo-dark { display: inline-block; }
@@ -51,10 +51,10 @@
 }
 .auth-button:hover, .auth-card .security-action:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .auth-button--login { gap: .45rem; min-height: 2.85rem; }
-.auth-button--secondary, .auth-card .security-action--secondary { background: var(--flint-surface); color: var(--flint-accent); border-color: currentColor; }
+.auth-button--secondary, .auth-card .security-action--secondary { background: var(--flint-surface); color: var(--flint-accent-text); border-color: currentColor; }
 .auth-provider { margin: 0 0 1.25rem; }
 .auth-button--sso {
-  min-height: 3.25rem; border-color: currentColor; color: var(--flint-accent); font-size: 1.05rem;
+  min-height: 3.25rem; border-color: currentColor; color: var(--flint-accent-text); font-size: 1.05rem;
   background: color-mix(in srgb, var(--flint-accent) 5%, var(--flint-surface));
 }
 .auth-button--sso:hover { background: color-mix(in srgb, var(--flint-accent) 12%, var(--flint-surface)); }

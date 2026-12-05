@@ -93,6 +93,7 @@ const bothStops = ['start', 'end'] as const
 
       <fieldset class="flint-mode-colors" :disabled="busy">
         <legend>{{ t('Mode colors') }}</legend>
+        <p class="flint-field-hint">{{ t('The accent sets the base colors for this mode. Custom links, background and button fill take precedence.') }}</p>
         <div class="flint-mode-options" role="group" :aria-label="t('Colors for mode')">
           <button v-for="key in previewModes" :key="key" type="button" :aria-pressed="mode === key" @click="mode = key">
             <Icon :name="key === 'light' ? 'sun' : 'moon'" />{{ t(modes[key]) }}

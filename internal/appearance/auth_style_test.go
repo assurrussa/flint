@@ -15,7 +15,7 @@ func TestGuestStyleUsesValidatedProjectColors(t *testing.T) {
 			Background: &appearance.Background{Fill: "solid", Start: "#FEFEFE"},
 		},
 		Dark: &appearance.ModeTheme{
-			Link: "#9AFFEA", Background: &appearance.Background{Fill: "gradient", Start: "#000019", End: "#242424"},
+			Accent: "#FFFF00", Link: "#9AFFEA", Background: &appearance.Background{Fill: "gradient", Start: "#000019", End: "#242424"},
 		},
 	}))
 	for _, rule := range []string{
@@ -25,6 +25,8 @@ func TestGuestStyleUsesValidatedProjectColors(t *testing.T) {
 		"--flint-custom-canvas-light:#FEFEFE",
 		"--flint-custom-page-ink-light:#000",
 		"--flint-custom-link-dark:#9AFFEA",
+		"--flint-custom-hue-dark:60.00000",
+		"--flint-custom-chroma-dark:1.00000",
 		"--flint-custom-image-dark:linear-gradient",
 	} {
 		if !strings.Contains(css, rule) {

@@ -150,7 +150,7 @@ Flint starts with the Ocean palette, a blue gradient on primary buttons, and a p
 
 At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono in light and dark mode and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
 
-Light and dark themes can each set an accent, link color, and solid or gradient page background. Each color can use the selected palette again. Preview both modes before applying, or reset the full draft to Ocean. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled. The migration retains the saved palette and button fill.
+Light and dark themes can each set an accent. It supplies the theme's base colors for the panel and guest forms, including the sidebar, surfaces, borders, and the primary button fill when it follows the palette. An explicit link color, page background, or primary button fill takes precedence. Preview both modes before applying, or reset the full draft to Ocean. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled. The migration retains the saved palette and button fill.
 
 ## Call panel operations from Go
 
