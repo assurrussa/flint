@@ -5,7 +5,8 @@
   "scripts": {
     "build": "vite build",
     "test": "vite build && playwright test",
-    "test:accounts": "FLINT_TEST_INDEPENDENT_AUTH=1 playwright test"
+    "test:accounts": "FLINT_TEST_INDEPENDENT_AUTH=1 playwright test",
+    "test:directory": "FLINT_TEST_ADMIN_DIRECTORY=1 playwright test"
   },
   "dependencies": {
     "@inertiajs/react": "3.8.0",

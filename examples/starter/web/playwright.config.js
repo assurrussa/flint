@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
 const host = '127.0.0.1';
-const independent = process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
+const directory = process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const independent = directory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
 if (independent && !process.env.FLINT_TEST_SETUP_TOKEN) {
   process.env.FLINT_TEST_SETUP_TOKEN = randomBytes(32).toString('hex');
 }
@@ -25,7 +26,8 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 
 export default defineConfig({
   testDir: './tests',
-  ...(independent ? {testMatch: '**/accounts.spec.js'} : {testIgnore: '**/accounts.spec.js'}),
+  ...(directory ? {testMatch: '**/administrator-directory.spec.js'} : independent
+    ? {testMatch: '**/accounts.spec.js'} : {testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js']}),
   fullyParallel: false,
   timeout: 30_000,
   workers: 1,
@@ -49,6 +51,9 @@ export default defineConfig({
         FLINT_INDEPENDENT_AUTH: 'true',
         FLINT_ACCESS: 'true',
         FIRST_ADMIN_SETUP_TOKEN: process.env.FLINT_TEST_SETUP_TOKEN,
+      }),
+      ...(process.env.FLINT_TEST_ADMIN_DIRECTORY === '1' && {
+        FLINT_ACCESS_DIRECTORY: 'true', FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
       }),
       FLINT_CLIENT_DIR: directory ?? '',
       FLINT_CUSTOM_FIELD: directory ? 'true' : 'false',

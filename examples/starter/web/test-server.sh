@@ -31,6 +31,9 @@ cd "$sandbox"
 export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite"
 "$app" migrate --force
 "$app" db:seed --force
+if [ "${FLINT_TEST_ADMIN_DIRECTORY:-0}" = 1 ]; then
+    (cd "$starter" && FLINT_TEST_DIRECTORY_FIXTURE="$sandbox" go test -count=1 -run '^TestSeedAdministratorDirectoryBrowserFixture$' .)
+fi
 "$app" serve --host=127.0.0.1 --port="$FLINT_TEST_PORT" &
 pid=$!
 wait "$pid"

@@ -43,6 +43,13 @@ export interface NavigationLink {
   titles?: Localized
   url: string
   active?: boolean
+  parent?: string
+}
+
+export interface NavigationGroup {
+  id: string
+  title: string
+  titles?: Localized
 }
 
 export interface Breadcrumb {
@@ -87,6 +94,7 @@ export interface SettingItem {
 
 export interface ShellProps {
   navigation?: NavigationLink[]
+  navigationGroups?: NavigationGroup[]
   searchItems?: NavigationLink[]
   breadcrumbs?: Breadcrumb[]
   homeUrl?: string
