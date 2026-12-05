@@ -241,6 +241,25 @@ Custom sidebar components receive `sidebarCollapsed` in their slot props. Use it
 
 See the [architecture](docs/architecture.md) for module ownership, the identity boundary and the implementation roadmap.
 
+## Coordinate work across replicas
+
+Install the optional `github.com/assurrussa/flint/locks` package in your Laravel Go application options. It works in handlers, jobs and commands that receive the application's context.
+
+```go
+options := laravel.Options{
+	Packages: []laravel.Package{locks.Package{}},
+}
+
+// In a job or handler, use a context with the job or request deadline.
+acquired, err := locks.From(ctx).WithTryLock(ctx, "catalog:rebuild", rebuildCatalog)
+```
+
+The package uses Laravel's `default` Redis connection. Set `RedisConnection` on `locks.Package` or set `FLINT_LOCKS_REDIS_CONNECTION` to use a named connection. The service keeps using its Laravel-owned pool until the app closes.
+
+The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespace` or `FLINT_LOCKS_NAMESPACE` on replicas of one installation and different values for separate installations that share Redis. Pass a `locker.Store` in `locks.Package{Store: adapter}` to use your own backend.
+
+`WithTryLock` returns `acquired == false` without an error when another worker holds the lease. `WithLock` waits within the provided context. The lease is renewed automatically, and the callback context is canceled if ownership is lost. Observe that context in the protected work. Keep database transactions, uniqueness constraints and fencing where correctness depends on them, including writes that must reject a stale worker. [Locker lease API](https://github.com/assurrussa/locker/tree/v0.1.0)
+
 ## Build and check Flint
 
 ```sh
