@@ -460,3 +460,36 @@ func TestOTPMigrationsResumeAfterTableCreation(t *testing.T) {
 		t.Fatalf("migration changed an existing challenge: %v", err)
 	}
 }
+
+func TestNamespacesShareRegisteredSchemaAndRecipientBudget(t *testing.T) {
+	fixture := newFixture(t, 6)
+	ctx := fixture.client.Context()
+	second, err := New(Config{Namespace: "other", Digits: 8, Outbox: fixture.queue, TablePrefix: fixture.prefix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.now = fixture.now
+	firstChallenge, err := fixture.Issue(ctx, fixture.binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondChallenge, err := second.Issue(ctx, fixture.binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstChallenge.ID == secondChallenge.ID || firstChallenge.Digits != 6 || secondChallenge.Digits != 8 {
+		t.Fatal("namespaces must issue distinct challenges through the same schema")
+	}
+	for i := 2; i < deliveryLimit; i++ {
+		binding := fixture.binding
+		binding.Subject = fmt.Sprintf("other-subject:%d", i)
+		if _, err := second.Issue(ctx, binding); err != nil {
+			t.Fatal(err)
+		}
+	}
+	binding := fixture.binding
+	binding.Subject = "new-subject"
+	if _, err := fixture.Issue(ctx, binding); !errors.Is(err, ErrLimited) {
+		t.Fatalf("shared recipient budget did not block the next send: %v", err)
+	}
+}

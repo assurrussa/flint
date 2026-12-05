@@ -159,14 +159,17 @@ func (s *store[T]) after(ctx context.Context, operation resource.Operation, row 
 	if err := s.notify(ctx, operation, scoped); err != nil {
 		return resource.Record{}, err
 	}
-	if s.options.AfterWrite != nil && (operation == resource.Update || accesscheck.From(ctx) != nil) {
-		// The hook can change the stored row or move it out of scope.
+	if s.options.AfterWrite != nil {
+		// Project the row after the hook. A host-only create that leaves the
+		// viewer's scope still commits, but must not return its former fields.
 		scoped, err = s.findWritten(ctx, id, operation)
+		if operation == resource.Create && accesscheck.From(ctx) == nil && errors.Is(err, resource.ErrNotFound) {
+			return resource.Record{ID: id}, nil
+		}
 		if err != nil {
 			return resource.Record{}, err
 		}
 	}
-
 	if err := s.checkVisibility(ctx, &scoped); errors.Is(err, resource.ErrNotFound) {
 		// Permission to write does not grant permission to read the resulting record.
 		return resource.Record{ID: id}, nil
