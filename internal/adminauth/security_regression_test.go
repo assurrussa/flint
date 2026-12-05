@@ -64,6 +64,13 @@ func setupSecurityDB(t *testing.T, s Settings, dsn string, driver db.Driver) (*l
 	}
 	client := laraveltest.New(t, laravel.Options{
 		Drivers: []db.Driver{driver}, Migrations: migrations,
+		Register: func(r *laravel.Registrar) error {
+			prepared, err := s.PrepareTemplates()
+			if err == nil {
+				prepared.RegisterMailViews(r)
+			}
+			return err
+		},
 		Commands: []laravel.Command{CreateCommand(prefix), PasswordCommand(prefix, s)},
 	}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": dsn,
