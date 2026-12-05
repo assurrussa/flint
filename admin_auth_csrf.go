@@ -45,25 +45,37 @@ func (h *panelHandler) guestAuthCSRF(r *web.Request, next web.Next) *web.Respons
 func (h *panelHandler) freshAuthFormURL(r *web.Request, retry string) string {
 	switch retry {
 	case adminLoginURL:
-		if attempt := h.formAttempt(r); attempt.ID != "" {
-			return retry + "?" + url.Values{"attempt": {attempt.ID}}.Encode()
-		}
+		return loginAttemptFormURL(h.formAttempt(r).ID)
 	case adminauth.PasswordResetPath:
 		return passwordResetFormPath(r)
 	case authPath("account"):
 		_, target := accountPresentation(r)
 		return target
 	case authPath("sso"):
-		var mode struct {
-			Fresh   string `json:"fresh"`
-			Attempt string `json:"attempt"`
-		}
+		var mode ssoForm
 		if err := r.BindInto(&mode); err != nil {
-			return ssoFormURL("", r.URL.Query().Get("fresh") == "1")
+			return ssoFormURL("", "", r.URL.Query().Get("fresh") == "1")
 		}
-		return ssoFormURL(h.loadAttempt(r, mode.Attempt).ID, mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
+		if mode.LinkIntent != "" {
+			if intent := activeSSOLink(r, mode.LinkIntent); intent.ID != "" {
+				return ssoFormURL("", intent.ID, mode.Fresh == "1")
+			}
+			return authPath("account")
+		}
+		attempt := h.loadAttempt(r, mode.Attempt).ID
+		if mode.Flow == ssoSignInFlow {
+			return loginAttemptFormURL(attempt)
+		}
+		return ssoFormURL(attempt, "", mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
 	}
 	return retry
+}
+
+func loginAttemptFormURL(attempt string) string {
+	if attempt == "" {
+		return adminLoginURL
+	}
+	return adminLoginURL + "?" + url.Values{"attempt": {attempt}}.Encode()
 }
 
 func guestAuthRetryURL(path string) string {

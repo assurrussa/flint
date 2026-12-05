@@ -81,13 +81,16 @@ func (h *panelHandler) loadAttempt(r *web.Request, id string) loginAttempt {
 	return loginAttempt{}
 }
 
-func ssoFormURL(id string, fresh bool) string {
+func ssoFormURL(attempt, linkIntent string, fresh bool) string {
 	query := url.Values{}
-	if id != "" {
-		query.Set("attempt", id)
+	if attempt != "" {
+		query.Set("attempt", attempt)
 	}
 	if fresh {
 		query.Set("fresh", "1")
+	}
+	if linkIntent != "" {
+		query.Set("linkIntent", linkIntent)
 	}
 	target := authPath("sso")
 	if len(query) > 0 {
@@ -99,13 +102,8 @@ func ssoFormURL(id string, fresh bool) string {
 // The SDK deliberately returns no callback outcome when the provider requires
 // MFA. Keep just enough session-local correlation to render a fresh-login link
 // for the exact validated attempt, without saving OAuth state as plaintext.
-func trackAttemptState(r *web.Request, id, location string) {
-	redirect, err := url.Parse(location)
-	if id == "" || err != nil {
-		return
-	}
-	hash := loginStateHash(redirect.Query().Get("state"))
-	if hash == "" {
+func trackAttemptState(r *web.Request, id, hash string) {
+	if id == "" || hash == "" {
 		return
 	}
 	saved, _ := r.Session().Value[[]loginAttempt](loginAttemptsKey)

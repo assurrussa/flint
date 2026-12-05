@@ -42,11 +42,25 @@ func privateAdminResponse(r *web.Request, next web.Next) *web.Response {
 func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int) *web.Response {
 	s := h.config.AdminSecurity
 	attempt := h.formAttempt(r)
-	return web.View("flint::login", map[string]any{
-		"attempt": attempt.ID, "ssoURL": ssoFormURL(attempt.ID, false),
+	props := map[string]any{
+		"attempt": attempt.ID,
 		"message": message, "loginURL": adminLoginURL, "setupAvailable": h.adminSetupAvailable(r),
-		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r), "ssoEnabled": h.config.AdminSSO != nil,
-	}).WithStatus(status)
+		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r),
+	}
+	if provider := h.config.AdminSSO; provider != nil {
+		w := newSSOResponse()
+		request := r.Clone(r.Context())
+		request.Method, request.Body, request.GetBody, request.ContentLength = http.MethodGet, http.NoBody, nil, 0
+		request.Form, request.PostForm, request.MultipartForm = nil, nil, nil
+		props["ssoURL"] = ssoFormURL(attempt.ID, "", false)
+		if csrf := provider.Prepare(w, request); csrf != "" {
+			props["ssoAction"] = authPath("sso")
+			props["ssoCSRF"] = csrf
+			props["ssoFlow"] = ssoSignInFlow
+			return w.preparedPage(web.View("flint::login", props).WithStatus(status))
+		}
+	}
+	return web.View("flint::login", props).WithStatus(status)
 }
 
 func (h *panelHandler) signInAdmin(r *web.Request) *web.Response {
