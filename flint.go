@@ -54,6 +54,9 @@ const (
 
 // Config describes the panel installed by the host application.
 type Config struct {
+	// Notifications opts into personal delivery preferences for host-defined events.
+	// Install Settings alongside it with NewWithModules. No delivery provider is installed.
+	Notifications *NotificationPreferencesConfig
 	// Access enables role-based authorization and the local permission snapshot.
 	Access    *AccessConfig
 	Client    Client
@@ -164,7 +167,11 @@ func newPanel(cfg Config, modules []Module) *Panel {
 		cfg.Client = React
 	}
 
-	owned := make([]Module, 0, len(modules)+1)
+	owned := make([]Module, 0, len(modules)+2)
+	if cfg.Notifications != nil {
+		cfg.Notifications = cfg.Notifications.clone()
+		owned = append(owned, cfg.Notifications.module())
+	}
 	hasProfile := false
 	for _, module := range modules {
 		owned = append(owned, panelweb.CloneModule(module))

@@ -1,0 +1,41 @@
+{{$ru := .Russian}}{{$theme := shared "flintPreferenceTheme"}}
+<!doctype html>
+<html lang="{{.Lang}}" data-theme-mode="{{$theme.Mode}}" data-palette="{{$theme.Palette}}">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow"><meta name="csrf-token" content="{{csrfToken}}">
+  {{with shared "flintSessionBinding"}}<meta name="flint-session-binding" content="{{call .}}">
+  <script type="module" src="/admin/csrf-native.js"></script>{{end}}
+  <title>{{if $ru}}Уведомления{{else}}Notifications{{end}} · Flint</title>
+  <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
+  {{with $theme.Style}}<style>:root{ {{.}} }</style>{{end}}
+</head>
+<body class="auth-page"><main class="auth-frame auth-frame--wide">
+  <nav class="auth-links">{{if $theme.Profile}}<a href="/admin/settings/profile">{{if $ru}}Профиль{{else}}Profile{{end}}</a> · {{end}}
+    <a href="/admin">{{if $ru}}Главная{{else}}Home{{end}}</a></nav>
+  <header class="auth-heading"><h1>{{if $ru}}Уведомления{{else}}Notifications{{end}}</h1></header>
+  <div class="auth-card security-account">
+    <p>{{if $ru}}Выберите, куда получать каждое уведомление. Доступны только подтверждённые контакты.{{else}}Choose where to receive each notification. Only verified contacts are available.{{end}}</p>
+    {{if eq .Feedback "saved"}}<p role="status">{{if $ru}}Настройка сохранена.{{else}}Preference saved.{{end}}</p>{{end}}
+    {{if eq .Feedback "accepted"}}<p role="status">{{if $ru}}Канал принял тестовое сообщение. Проверьте свой Telegram.{{else}}The channel accepted the test. Check your Telegram.{{end}}</p>{{end}}
+    {{range .Rows}}
+    <section class="security-section">
+      <h2>{{.Title}}</h2>
+      {{if .Required}}<p>{{if $ru}}Обязательное уведомление.{{else}}Required notification.{{end}}</p>{{end}}
+      <form class="security-form" method="post" action="{{$.Action}}">
+        {{csrfField}}<input type="hidden" name="event" value="{{.ID}}">
+        <label>{{if $ru}}Канал для{{else}}Channel for{{end}} {{.Title}}
+          <select name="channel" required>{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}{{if .Unavailable}} disabled{{end}}>{{.Label}}</option>{{end}}</select>
+        </label>
+        <button class="security-action" type="submit">{{if $ru}}Сохранить{{else}}Save{{end}}</button>
+      </form>
+    </section>
+    {{end}}
+    {{if .TelegramTest}}<section class="security-section">
+      <h2>{{if $ru}}Проверка Telegram{{else}}Test Telegram{{end}}</h2>
+      <p>{{if $ru}}На ваш подтверждённый контакт уйдёт только тестовое сообщение. Обычные уведомления и коды входа не изменятся.{{else}}Send a test only to your verified contact. Regular notifications and sign-in codes are not affected.{{end}}</p>
+      <form method="post" class="security-form" action="{{.Action}}/test">{{csrfField}}
+        <button class="security-action security-action--secondary" type="submit">{{if $ru}}Отправить тест в Telegram{{else}}Send Telegram test{{end}}</button>
+      </form>
+    </section>{{end}}
+  </div></main></body></html>
