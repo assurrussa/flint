@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,18 +30,29 @@ type Config struct {
 
 // Provider owns the SDK client and borrows the host's writer pool.
 type Provider struct {
-	config     Config
-	mu         sync.Mutex
-	origin     string
-	requireMFA bool
-	client     *browser.Client
+	config       Config
+	mu           sync.Mutex
+	origin       string
+	requireMFA   bool
+	client       *browser.Client
+	callbackPath string
 }
 
-var _ flint.AdminSSO = (*Provider)(nil)
+var _ flint.AdminSSOWithCallback = (*Provider)(nil)
 
 func New(config Config) *Provider { return &Provider{config: config} }
 
 func (p *Provider) Validate(origin string, requireMFA bool) error {
+	return p.ValidateCallback(origin, flint.AdminSSOCallback, requireMFA)
+}
+
+func (p *Provider) ValidateCallback(origin, callbackPath string, requireMFA bool) error {
+	u, err := url.ParseRequestURI(callbackPath)
+	if err != nil || u.IsAbs() || u.Host != "" || u.RawQuery != "" || u.ForceQuery ||
+		!strings.HasPrefix(callbackPath, "/") || strings.HasPrefix(callbackPath, "//") ||
+		u.EscapedPath() != u.Path || path.Clean(u.Path) != u.Path {
+		return errors.New("flint AuthHub: invalid callback path")
+	}
 	issuer, err := originURL(p.config.Issuer)
 	if err != nil {
 		return errors.New("flint AuthHub: invalid issuer origin")
@@ -56,10 +68,10 @@ func (p *Provider) Validate(origin string, requireMFA bool) error {
 	origin = strings.TrimRight(origin, "/")
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.origin != "" && (p.origin != origin || p.requireMFA != requireMFA) {
+	if p.origin != "" && (p.origin != origin || p.requireMFA != requireMFA || p.callbackPath != callbackPath) {
 		return errors.New("flint AuthHub: a provider is bound to one panel")
 	}
-	p.origin, p.requireMFA = origin, requireMFA
+	p.origin, p.requireMFA, p.callbackPath = origin, requireMFA, callbackPath
 	return nil
 }
 
@@ -138,7 +150,7 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 		browser.WithIssuer(strings.TrimRight(p.config.Issuer, "/")), browser.WithOrigin(p.origin),
 		browser.WithClientID(p.config.ClientID), browser.WithClientSecret(p.config.ClientSecret),
 		browser.WithStorageKey(key), browser.WithStore(store), browser.WithCookieName("__Host-flint-sso"),
-		browser.WithCallback(p.origin + flint.AdminSSOCallback),
+		browser.WithCallback(p.origin + p.callbackPath),
 	}
 	if p.config.ProjectID == "" {
 		options = append(options, browser.WithAuthHubClientBoundProject())

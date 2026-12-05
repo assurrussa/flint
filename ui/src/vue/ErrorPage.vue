@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { panelURL } from '../shared/panelPath.ts'
 import { Link, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue'
 
@@ -32,7 +33,7 @@ const message = computed(() => {
         </dl>
         <p>{{ diagnostic.reason }}</p>
       </details>
-      <Link :href="resetUrl || '/admin'">{{ t(resetUrl ? 'Clear filters' : 'Return to dashboard') }}</Link>
+      <Link :href="resetUrl || panelURL('/')">{{ t(resetUrl ? 'Clear filters' : 'Return to dashboard') }}</Link>
     </section>
   </Shell>
 </template>

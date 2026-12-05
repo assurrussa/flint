@@ -64,10 +64,10 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	for _, record := range page.Records {
 		row := listRow{ID: record.ID, Values: record.Values}
 		if record.CanUpdate {
-			row.EditURL = h.recordURL(record.ID) + "/edit"
+			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 		}
 		if record.CanDelete && (!definition.Versioned || record.Revision != "") {
-			row.DeleteURL = h.recordURL(record.ID)
+			row.DeleteURL = h.recordURL(r, record.ID)
 			row.Revision = record.Revision
 		}
 
@@ -75,7 +75,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		resourceProp: resourcePage{Descriptor: definition, URL: h.base, CanCreate: page.CanCreate},
+		resourceProp: resourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
 		"rows":       rows,
 		"filters":    query.Filters,
 		"page":       page.Page,
@@ -99,7 +99,7 @@ func (h resourceHandler) invalidListQuery(r *web.Request) *web.Response {
 	props := inertia.Props{
 		"status":   http.StatusBadRequest,
 		"code":     code,
-		"resetUrl": h.base,
+		"resetUrl": h.collectionURL(r),
 	}
 	refreshNotice(r, props, "error", "Check the filters and page number.")
 	return inertia.Render("Flint/Error", props).WithStatus(http.StatusBadRequest)
@@ -151,9 +151,9 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.base, CanCreate: true},
+		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r), CanCreate: true},
 		"mode":       "create",
-		"submitUrl":  h.base,
+		"submitUrl":  h.collectionURL(r),
 	}
 	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
@@ -166,21 +166,25 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.base},
+		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r)},
 		recordProp:   record,
 		"mode":       "edit",
-		"submitUrl":  h.recordURL(record.ID),
+		"submitUrl":  h.recordURL(r, record.ID),
 	}
 	if record.CanDelete {
-		props["deleteUrl"] = h.recordURL(record.ID)
+		props["deleteUrl"] = h.recordURL(r, record.ID)
 	}
 
 	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
 
-func (h resourceHandler) recordURL(id string) string {
-	return h.base + "/" + url.PathEscape(id)
+func (h resourceHandler) collectionURL(r *web.Request) string {
+	return panelweb.URL(panelweb.BasePath(r.Context()), h.base)
+}
+
+func (h resourceHandler) recordURL(r *web.Request, id string) string {
+	return h.collectionURL(r) + "/" + url.PathEscape(id)
 }
 
 func (h resourceHandler) create(r *web.Request) *web.Response {
@@ -194,7 +198,7 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(r, h.writeLocation(record), "Record created.")
+	return mutationSuccess(r, h.writeLocation(r, record), "Record created.")
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
@@ -209,16 +213,16 @@ func (h resourceHandler) update(r *web.Request) *web.Response {
 	}
 
 	if outcome.Changed {
-		return mutationSuccess(r, h.writeLocation(outcome.Record), "Record updated.")
+		return mutationSuccess(r, h.writeLocation(r, outcome.Record), "Record updated.")
 	}
-	return mutationSuccess(r, h.base, "")
+	return mutationSuccess(r, h.collectionURL(r), "")
 }
 
-func (h resourceHandler) writeLocation(record resource.Record) string {
+func (h resourceHandler) writeLocation(r *web.Request, record resource.Record) string {
 	if record.Values == nil {
-		return panelweb.PanelPath
+		return panelweb.BasePath(r.Context())
 	}
-	return h.base
+	return h.collectionURL(r)
 }
 
 func (h resourceHandler) delete(r *web.Request) *web.Response {
@@ -235,7 +239,7 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(r, h.base, "Record deleted.")
+	return mutationSuccess(r, h.collectionURL(r), "Record deleted.")
 }
 
 func mutationSuccess(r *web.Request, target, message string) *web.Response {
@@ -295,9 +299,9 @@ func (h resourceHandler) mutationFailure(
 	r *web.Request, status int, failure panelweb.MutationError, notice *panelweb.Notification,
 ) *web.Response {
 	if panelweb.IsInertiaForm(r) {
-		target := h.base + "/create"
+		target := h.collectionURL(r) + "/create"
 		if r.Method != http.MethodPost {
-			target = h.recordURL(r.PathValue("id")) + "/edit"
+			target = h.recordURL(r, r.PathValue("id")) + "/edit"
 		}
 		return panelweb.RedirectForm(r, target, panelweb.FormResult{MutationError: &failure}, notice)
 	}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { panelURL } from '../shared/panelPath.ts'
 import { Link } from '@inertiajs/vue3'
 
 import { appearanceURL } from '../shared/appearance.ts'
@@ -12,7 +13,7 @@ const { locale, t } = useLocale()
 </script>
 
 <template>
-  <Shell v-bind="props" :title="t('Dashboard')" active="/admin">
+  <Shell v-bind="props" :title="t('Dashboard')" :active="panelURL()">
     <header class="flint-heading">
       <h1>{{ t('Dashboard') }}</h1>
       <Link v-if="navigation?.some(link => link.url === appearanceURL) || profile?.settingsUrl"

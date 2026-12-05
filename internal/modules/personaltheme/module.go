@@ -35,7 +35,7 @@ func New() panelweb.Module {
 				return err
 			}
 			panelweb.StateData(state).Appearance.Preference = preference
-			state.Props["themeUrl"] = panelweb.PanelPath + modePath
+			state.Props["themeUrl"] = panelweb.URL(panelweb.BasePath(r.Context()), modePath)
 
 			return nil
 		},

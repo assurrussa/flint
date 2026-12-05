@@ -37,7 +37,7 @@ func New() panelweb.Module {
 			}
 			state.Locale = preference.Locale
 			state.LocaleRevision = preference.Revision
-			state.Props["localeUrl"] = panelweb.PanelPath + localePath
+			state.Props["localeUrl"] = panelweb.URL(panelweb.BasePath(r.Context()), localePath)
 			return nil
 		},
 	}

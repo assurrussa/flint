@@ -1,3 +1,4 @@
+import { panelURL } from './panelPath.ts'
 import type { IconName } from './icons.ts'
 
 let restoreOnNextPage = false
@@ -74,9 +75,9 @@ export function initials(name: string, email: string) {
 }
 
 export function navigationIcon(url: string): IconName {
-  if (url === '/admin') return 'home'
-  if (url === '/admin/settings/profile') return 'profile'
-  return url === '/admin/settings' || url.startsWith('/admin/settings/') ? 'settings' : 'grid'
+  if (url === panelURL('/')) return 'home'
+  if (url === panelURL('/settings/profile')) return 'profile'
+  return url === panelURL('/settings') || url.startsWith(panelURL('/settings/')) ? 'settings' : 'grid'
 }
 
 export function closeDisclosure(details: HTMLDetailsElement | null) {

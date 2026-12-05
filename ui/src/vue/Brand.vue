@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { panelURL } from '../shared/panelPath.ts'
 import { Link } from '@inertiajs/vue3'
 import type { Brand } from '../shared/contracts.ts'
 import { keyboardModifiesClick } from '../shared/navigation.ts'
@@ -11,7 +12,7 @@ const { t } = useLocale()
 
 <template>
   <div class="flint-brand-row">
-    <Link class="flint-brand" href="/admin" @click="!keyboardModifiesClick($event) && onClose?.()">
+    <Link class="flint-brand" :href="panelURL()" @click="!keyboardModifiesClick($event) && onClose?.()">
       <template v-if="brand?.logoLightUrl || brand?.logoDarkUrl">
         <img class="brand-logo brand-logo-light" :src="brand.logoLightUrl || brand.logoDarkUrl" alt="">
         <img class="brand-logo brand-logo-dark" :src="brand.logoDarkUrl || brand.logoLightUrl" alt="">

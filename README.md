@@ -26,6 +26,28 @@ laravel.Run(options)
 
 The host still owns its own routes, authentication and database configuration. Flint mounts `/admin` and reuses the host identity by default. Set `Client: flint.Vue` for the embedded Vue client. A plain HTML link to `/admin` loads the panel document; the login destination defaults to `/login`. With no storage modules Flint registers no database migrations of its own. After adding a module that stores data, use the host's normal `go run . migrate`.
 
+### Change the panel URL
+
+Set `BasePath: "/panel"` in `flint.Config` to move the entire panel, including
+Flint's own sign-in, forms and module routes. Module declarations keep relative
+routes such as `/about`; use `flint.PanelURL(r, "/about")` in module handlers and
+`panel.URL("/about")` from host code. Host login (`Config.LoginURL`), site routes,
+and external APIs such as Laravel's `Routes.API` are separate and do not move.
+Shared vendor assets and the public brand used by the host also keep their
+published URLs.
+
+`BasePath: "/"` is available for a dedicated panel. Do not register a host
+homepage or other colliding routes there. Flint does not install an origin-wide
+service worker in this mode; native HTML forms use the ordinary server-side
+CSRF flow.
+For independent auth, Flint’s
+separate session cookie keeps its host-only, HttpOnly policy and scopes its
+`Path` to the new base; a prefix change may require users to sign in again.
+The host's Laravel session and the SSO provider's cookies are unchanged.
+For AuthHub register the URL returned by `panel.AdminSSOCallbackPath()` on the
+application origin. A custom SSO provider must implement
+`flint.AdminSSOWithCallback` to use a non-default base.
+
 ### Optional model-backed CRUD
 
 Create a typed registration and pass it to `flint.CRUD(category)` in `NewWithModules`, alongside the other modules you want. For example:
@@ -78,7 +100,7 @@ go run . flint:admin:create editor@example.test
 
 The command prompts twice for the administrator's password. Flint stores its own account and password hash. Use at least 12 characters and keep the password within bcrypt's 72-byte input limit. Application users keep signing in through the site's own form. With `IndependentAuth` set to false, Flint uses the existing Laravel-host sign-in.
 
-Flint uses the `flint_admin_session` cookie, scoped to `/admin` on the current host. The session expires after 120 minutes of inactivity. Production deployments should use HTTPS and set the application's public URL accordingly. Login rotates the cookie and CSRF token. Logging out from the panel revokes the server-side session in Flint. The site keeps its own cookie and session.
+Flint uses the `flint_admin_session` cookie, scoped to the configured panel path (by default `/admin`) on the current host. The session expires after 120 minutes of inactivity. Production deployments should use HTTPS and set the application's public URL accordingly. Login rotates the cookie and CSRF token. Logging out from the panel revokes the server-side session in Flint. The site keeps its own cookie and session.
 
 Flint rejects requests that carry multiple cookies named `flint_admin_session`. Opening the public login page with conflicting cookies clears the cookie scopes that could reach the page and starts a fresh guest session.
 
@@ -234,7 +256,7 @@ It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 1. Select the client in your application configuration and run the package command `go run . flint:prepare-ui` from the application root. It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
 2. Place the component in that directory. In `vite.config.ts`, pass its ID and path in `flintBuild` with `fields`, `pages`, or `slots`. Reference the same ID in the field or module registration.
 3. Run `npm ci` and `npm run build` in the generated directory. Embed the resulting `dist` in the application's Go binary, select it as an `fs.FS` rooted at `dist`, and set `flint.Config.ClientFS` to that filesystem.
-4. Restart the application. Flint validates the client, contract and component registry at startup. The browser loads that bundle under `/admin`.
+4. Restart the application. Flint validates the client, contract and component registry at startup. The browser loads that bundle from the configured panel (by default `/admin`). Clients built with older SDK archives should be rebuilt before changing the panel path.
 
 If an existing custom bundle is unavailable, prepare the SDK before booting the host with `go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Use `-client react` for React.
 

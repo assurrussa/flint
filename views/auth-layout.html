@@ -1,7 +1,8 @@
 {{$appearance := shared "flintAppearance"}}
 {{with shared "flintSessionBinding"}}
 <meta name="flint-session-binding" content="{{call .}}">
-<script type="module" src="/admin/csrf-native.js"></script>
+<meta name="flint-base-path" content="{{shared "flintBasePath"}}">
+<script type="module" src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"></script>
 {{end}}
 <link rel="icon" href="{{$appearance.FaviconURL}}" type="image/x-icon">
 <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">

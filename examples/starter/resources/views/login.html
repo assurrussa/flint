@@ -14,7 +14,7 @@
             <h1>{{call $t "Sign in to the Flint example"}}</h1>
         </header>
         <div class="auth-card">
-            <form class="auth-form" method="post" action="/login">
+            <form class="auth-form" method="post" action="{{.Data.signInURL}}">
                 {{csrfField}}
                 {{$emailError := error "email"}}
                 <label for="host-email">{{call $t "Email"}}
@@ -27,7 +27,7 @@
                 <button class="auth-button" type="submit">{{call $t "Sign in"}}</button>
             </form>
             <footer class="auth-links">
-                <a href="/admin">{{call $t "Open Flint admin"}} <span aria-hidden="true">→</span></a>
+                <a href="{{.Data.panelURL}}">{{call $t "Open Flint admin"}} <span aria-hidden="true">→</span></a>
             </footer>
         </div>
     </main>

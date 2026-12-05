@@ -163,3 +163,22 @@ test('Inertia waits for the rejected visit to finish and retains its form correl
   assert.equal(token.content, 'current-token')
   assert.equal(editor.getState().busy, true)
 })
+
+test('sign-in recovery stays inside the configured panel', t => {
+  let base = '/panel'
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {querySelector: () => ({content: base})},
+  })
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+  const recovery = (path: string) => new URL(csrfSignInURL(new URL(path, pageURL)), pageURL)
+  const visit = recovery('/panel/articles?page=2#list')
+  assert.equal(visit.pathname, '/panel/login')
+  assert.equal(visit.searchParams.get('return_to'), '/panel/articles?page=2#list')
+  assert.equal(recovery('/panel-other/articles').search, '')
+  assert.equal(recovery('/api/status').search, '')
+  base = '/'
+  assert.equal(recovery('/articles').pathname, '/login')
+  assert.equal(recovery('/articles').searchParams.get('return_to'), '/articles')
+  assert.equal(recovery('/api/status').search, '')
+})
