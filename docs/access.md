@@ -86,12 +86,35 @@ to add **Role preview** to the account menu. The full starter enables it when
 `FLINT_ROLE_PREVIEW=false` is explicitly set.
 The new global permission is `flint.AccessPreview` (`access.preview`); independent
 owners have it automatically under Flint's built-in policy. Assign it explicitly
-to other roles when needed. It does not grant `access.manage`. The endpoint rechecks
-the viewer against the same committed catalog used for the preview.
+to other roles when needed. It does not grant `access.manage`. On each request
+the module uses the one generation already bound by the normal RCU access
+decision. Preview reads do not reload access from the database or Redis.
+Revocation takes effect when the new generation is published, subject to the
+installation’s normal RCU refresh and expiry policy.
 
-Select an existing role to see a panel-wide simulation. The preview never assumes
-a member's identity, loads live records, invokes host resource handlers, or changes
-grants. Record-specific and host policy decisions are marked as dependent on
-application rules rather than presented as definitive. Click the active preview
-badge and confirm exit to return to the unchanged page. The inactive module
-registers neither the endpoint nor its menu item.
+Select an existing role to open the actual Flint pages in a separate read-only
+URL namespace. The normal server-side navigation and Inertia components are
+reused. The selected role narrows the signed-in viewer's verified permissions and
+record scopes; it cannot broaden them, replace the session, or simulate a
+specific member's personal policies or assignment scopes. Permissions delegated
+to a host policy are not simulated. Write routes are not installed in this view.
+
+The module supplies only a permission ceiling to the existing `Check` and
+`Grants` methods. The same backend route, navigation and element callbacks
+run in both modes; there is no separate browser rule engine. Without the module
+there is no read-only mount and no permission ceiling. A module can build an
+element's props with `panel.CheckAccess(r.Context(), "reports.export") == nil`
+in either mode. Use `Grants` through the existing resource layer when the
+operation needs record scopes. The preview does not invent a second callback
+or a second cache.
+
+The built-in CRUD, access and supported settings routes opt into this mode.
+A host can opt in a side-effect-free GET with `Route.ReadOnlyView`; its hooks
+must treat the bound permissions as authoritative and must not redirect to a
+mutation. The host must not mount routes under Flint's preview URL namespace.
+Custom components must use the URLs returned in page props, not hard-coded
+links to the live panel. `Module.ShareReadOnly` is a separate opt-in for read-only shared
+props. Personal account pages and unmarked custom GETs remain outside preview.
+The banner always offers **Change role** and **Exit preview**, even if the role
+has no visible destinations. Switching keeps the original return target. Exit
+returns to that panel page when its URL is safe, or to the panel home otherwise.

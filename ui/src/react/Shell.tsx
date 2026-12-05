@@ -10,7 +10,7 @@ import { closeNavigation, initials, keyboardModifiesClick, manageNavigation, sav
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
-import { installRolePreview } from '../shared/rolePreview.ts'
+import { installRolePreview, requestRolePreview } from '../shared/rolePreview.ts'
 
 interface Props extends ShellProps {
   active?: string
@@ -31,8 +31,8 @@ export function Shell({ title, children, ...props }: Props) {
   const { t, language } = useLocale()
   const preview = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (preview.current && props.rolePreviewUrl) return installRolePreview(preview.current, props.rolePreviewUrl, message => translate(language, message), language)
-  }, [props.rolePreviewUrl, language])
+    if (preview.current && props.rolePreviewUrl) return installRolePreview(preview.current, props.rolePreviewUrl, message => translate(language, message), language, props.rolePreviewReturn)
+  }, [props.rolePreviewUrl, props.rolePreviewReturn, language])
   const trigger = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [closed, setClosed] = useState(sidebarClosed)
@@ -74,7 +74,7 @@ export function Shell({ title, children, ...props }: Props) {
       {props.rolePreviewUrl && <div className="flint-role-mount" ref={preview} />}
       {hasSidebar && (
         <aside className="flint-sidebar" id="flint-sidebar">
-          <Brand brand={props.brand} expanded={!closed} onToggle={toggleSidebar} />
+          <Brand brand={props.brand} href={props.dashboardUrl} expanded={!closed} onToggle={toggleSidebar} />
           <Slot entries={configured.sidebar} props={{ ...props, sidebarCollapsed: closed }} />
           <div className="flint-sidebar-footer">{footer}</div>
         </aside>
@@ -96,7 +96,7 @@ export function Shell({ title, children, ...props }: Props) {
         <dialog id="flint-navigation-dialog" className="flint-menu" aria-label={t('Navigation')} ref={dialog}
                 onClick={event => { if (event.target === event.currentTarget) closeNavigation(dialog.current) }}>
           <div className="flint-menu-body">
-            <Brand brand={props.brand} onClose={() => closeNavigation(dialog.current)} />
+            <Brand brand={props.brand} href={props.dashboardUrl} onClose={() => closeNavigation(dialog.current)} />
             <Slot entries={configured.sidebar} props={{ ...props, onNavigate: event => {
               if (!keyboardModifiesClick(event)) closeNavigation(dialog.current, true)
             } }} />
@@ -105,6 +105,14 @@ export function Shell({ title, children, ...props }: Props) {
         </dialog>
       )}
       <main className="flint-main">
+        {props.layoutNotice && <div className="flint-layout-notice">
+          <strong>{props.layoutNotice.text}</strong>
+          <div className="flint-actions">
+            {props.layoutNotice.actionLabel && props.rolePreviewUrl && <button type="button" className="flint-button flint-button-secondary"
+              onClick={event => requestRolePreview(event.currentTarget)}>{props.layoutNotice.actionLabel}</button>}
+            <a className="flint-button flint-button-secondary" href={props.layoutNotice.linkUrl}>{props.layoutNotice.linkLabel}</a>
+          </div>
+        </div>}
         <Slot entries={configured.breadcrumbs} props={props} />
         {children}
       </main>
@@ -113,12 +121,12 @@ export function Shell({ title, children, ...props }: Props) {
   )
 }
 
-function Brand({ brand, expanded, onToggle, onClose }: { brand?: ProjectBrand, expanded?: boolean, onToggle?: () => void, onClose?: () => void }) {
+function Brand({ brand, href, expanded, onToggle, onClose }: { brand?: ProjectBrand, href?: string, expanded?: boolean, onToggle?: () => void, onClose?: () => void }) {
   const { t } = useLocale()
   const toggleLabel = t(expanded ? 'Close navigation' : 'Open navigation')
   return (
     <div className="flint-brand-row">
-      <Link className="flint-brand" href={panelURL()}
+      <Link className="flint-brand" href={href || panelURL()}
             onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) onClose?.() }}>
         {brand?.logoLightUrl || brand?.logoDarkUrl ? <>
           <img className="brand-logo brand-logo-light" src={brand.logoLightUrl || brand.logoDarkUrl} alt="" />
@@ -164,7 +172,7 @@ export function ErrorPage({ status: directStatus, error, code, errorCode, resetU
             <p>{diagnostic.reason}</p>
           </details>
         )}
-        <Link href={resetUrl || panelURL('/')}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>
+        <Link href={resetUrl || shell.dashboardUrl || panelURL('/')}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>
       </section>
     </Shell>
   )

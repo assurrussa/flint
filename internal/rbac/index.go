@@ -192,3 +192,54 @@ func (index *Index) ProfileRoles(principal panel.Principal) []RoleAssignment {
 	})
 	return roles
 }
+
+// RoleRef is a role identity without the permission map owned by the index.
+type RoleRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Role looks up a role without exposing its mutable backing map.
+func (index *Index) Role(id string) (RoleRef, bool) {
+	name, ok := index.roleNames[id]
+	return RoleRef{ID: id, Name: name}, ok
+}
+
+// Roles lists roles from this generation in stable order.
+func (index *Index) Roles() []RoleRef {
+	roles := make([]RoleRef, 0, len(index.roleNames))
+	for _, id := range slices.Sorted(maps.Keys(index.roleNames)) {
+		roles = append(roles, RoleRef{ID: id, Name: index.roleNames[id]})
+	}
+	return roles
+}
+
+// RoleAllows reports a declared role grant, independently of user assignments.
+func (index *Index) RoleAllows(id, key string) bool {
+	_, allowed := index.roles[id][key]
+	return allowed
+}
+
+// Catalogue projects a detached copy of the published index for a catalogue
+// screen. Ordinary permission checks never reconstruct the catalogue.
+func (index *Index) Catalogue() Snapshot {
+	out := Snapshot{Generation: index.generation}
+	for _, role := range index.Roles() {
+		out.Roles = append(out.Roles, Role{ID: role.ID, Name: role.Name, Permissions: slices.Sorted(maps.Keys(index.roles[role.ID]))})
+	}
+	for principal := range index.members {
+		out.Members = append(out.Members, principal)
+	}
+	slices.SortFunc(out.Members, func(a, b panel.Principal) int {
+		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Subject, b.Subject))
+	})
+	for _, principal := range out.Members {
+		if index.Superuser(principal) {
+			out.Superusers = append(out.Superusers, principal)
+		}
+		for _, grant := range index.members[principal] {
+			out.Assignments = append(out.Assignments, Assignment{Principal: principal, RoleID: grant.roleID, Scope: grant.scope})
+		}
+	}
+	return out
+}

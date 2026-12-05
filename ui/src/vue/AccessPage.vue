@@ -122,7 +122,7 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
 </script>
 
 <template>
-  <Shell v-bind="props" :title="t('Access')" :active="accessURL">
+  <Shell v-bind="props" :title="t('Access')" :active="accessData.url || accessURL">
     <header class="flint-heading">
       <h1>{{ t('Access') }}</h1>
       <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="refresh">
