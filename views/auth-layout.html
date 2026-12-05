@@ -12,13 +12,40 @@
   <span>{{$appearance.Name}}</span>
 </div>
 {{end}}
-{{define "flint-auth-utilities"}}{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
+{{define "flint-auth-icon"}}
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {{if eq . "language"}}<path d="M2 5h12M8 2v3m3 0c0 5-3 8-8 11m1-8c2 3 4 5 7 7m2 5 5-12 5 12m-8-4h6"/>
+  {{else if eq . "light"}}<path d="M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM12 2v1m0 18v1M2 12h1m18 0h1M5 5l.7.7m12.6 12.6.7.7M5 19l.7-.7M18.3 5.7 19 5"/>
+  {{else if eq . "dark"}}<path d="M20.8 14a9 9 0 0 1-10.9-10.8A9 9 0 1 0 20.8 14Z"/>
+  {{else if eq . "check"}}<path d="m5 12 5 5L19 7"/>
+  {{else}}<path d="M3 4h18v12H3zM8 20h8m-4-4v4"/>{{end}}
+</svg>
+{{end}}
+{{define "flint-auth-utilities"}}
+{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
+{{$mode := "System"}}{{$nextMode := "light"}}{{$nextLabel := "Light"}}
+{{if eq $appearance.Mode "light"}}{{$mode = "Light"}}{{$nextMode = "dark"}}{{$nextLabel = "Dark"}}
+{{else if eq $appearance.Mode "dark"}}{{$mode = "Dark"}}{{$nextMode = "system"}}{{$nextLabel = "System"}}{{end}}
+{{$themeLabel := printf "%s · %s → %s" (call $t "Theme") (call $t $mode) (call $t $nextLabel)}}
 <nav class="auth-utilities" aria-label="{{call $t "Interface"}}">
-  <details><summary aria-label="{{call $t "Language"}}">{{if eq $appearance.Locale "ru"}}RU{{else}}EN{{end}}</summary>
-    <div><a href="?lang=ru{{with .attempt}}&amp;attempt={{.}}{{end}}" lang="ru">Русский</a><a href="?lang=en{{with .attempt}}&amp;attempt={{.}}{{end}}" lang="en">English</a></div>
+  <details class="flint-header-control flint-locale">
+    <summary title="{{call $t "Language"}}">
+      {{template "flint-auth-icon" "language"}}
+      <span class="flint-sr-only">{{call $t "Language"}} </span><span>{{if eq $appearance.Locale "ru"}}RU{{else}}EN{{end}}</span>
+    </summary>
+    <div class="flint-header-menu flint-locale-menu">
+      <a href="?lang=en{{with .attempt}}&amp;attempt={{.}}{{end}}" lang="en"{{if eq $appearance.Locale "en"}} aria-current="true"{{end}}>
+        English{{if eq $appearance.Locale "en"}}{{template "flint-auth-icon" "check"}}{{end}}
+      </a>
+      <a href="?lang=ru{{with .attempt}}&amp;attempt={{.}}{{end}}" lang="ru"{{if eq $appearance.Locale "ru"}} aria-current="true"{{end}}>
+        Русский{{if eq $appearance.Locale "ru"}}{{template "flint-auth-icon" "check"}}{{end}}
+      </a>
+    </div>
   </details>
-  <details><summary>{{call $t "Theme"}}</summary>
-    <div><a href="?theme=system{{with .attempt}}&amp;attempt={{.}}{{end}}">{{call $t "System"}}</a><a href="?theme=light{{with .attempt}}&amp;attempt={{.}}{{end}}">{{call $t "Light"}}</a><a href="?theme=dark{{with .attempt}}&amp;attempt={{.}}{{end}}">{{call $t "Dark"}}</a></div>
-  </details>
+  <a class="flint-icon-button" href="?theme={{$nextMode}}{{with .attempt}}&amp;attempt={{.}}{{end}}"
+     aria-label="{{$themeLabel}}" title="{{$themeLabel}}">
+    {{template "flint-auth-icon" $appearance.Mode}}
+  </a>
 </nav>
 {{end}}

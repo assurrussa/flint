@@ -1,8 +1,19 @@
 {{$t := shared "flintTranslate"}}
 <div class="security-account">
   {{with .Message}}<p class="security-message" role="status">{{call $t .}}</p>{{end}}
-  <p class="security-current-email">{{.Email}}</p>
-  {{if .SendFactor}}
+  {{if ne .Section "security"}}
+  <section class="security-section" aria-labelledby="security-email-heading">
+    <h2 id="security-email-heading">{{call $t "Sign-in email"}}</h2>
+    <p class="security-current-email">{{.Email}}</p>
+    {{if not .Mail}}
+    <p>{{call $t "Email delivery must be configured to change your sign-in email."}}</p>
+    {{end}}
+  </section>
+  {{end}}
+  {{if .FactorControls.Locked}}
+  <p class="security-message">{{call $t .FactorControls.Status}} <a href="{{.LocalLoginURL}}">{{call $t "Sign in with password"}}</a></p>
+  {{end}}
+  {{if .FactorControls.SendCode}}
   <section class="security-section" aria-labelledby="security-verification-heading">
     <h2 id="security-verification-heading">{{call $t "Verify with your current email"}}</h2>
     <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
@@ -15,23 +26,23 @@
   <section class="security-section" aria-labelledby="security-authhub-heading">
     <h2 id="security-authhub-heading">AuthHub SSO</h2>
     <p>{{if .SSOLinked}}{{call $t "Your AuthHub account is linked."}}{{else}}{{call $t "Link an AuthHub account to sign in with SSO."}}{{end}}</p>
+    {{if not .FactorControls.Locked}}
     <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
-      <label>{{call $t "Current password"}} <input name="current" type="password" required autocomplete="current-password"></label>
-      {{if .MFA}}<label>{{call $t "Verification or recovery code"}} <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
+      {{template "flint-account-reauth-fields" .}}
       {{if .SSOLinked}}
       <button class="security-action security-action--secondary" name="action" value="unlink_sso">{{call $t "Unlink AuthHub"}}</button>
       {{else}}
       <button class="security-action" name="action" value="link_sso">{{call $t "Link AuthHub"}}</button>
       {{end}}
     </form>
+    {{end}}
   </section>
   {{end}}
-  {{if ne .Section "account"}}
+  {{if and (ne .Section "account") (not .FactorControls.Locked)}}
   <section class="security-section" aria-labelledby="security-password-heading">
     <h2 id="security-password-heading">{{call $t "Change password"}}</h2>
     <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
-      <label>{{call $t "Current password"}} <input name="current" type="password" required autocomplete="current-password"></label>
-      {{if .MFA}}<label>{{call $t "Verification or recovery code"}} <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
+      {{template "flint-account-reauth-fields" .}}
       <label>{{call $t "New password"}} <input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
       <label>{{call $t "Confirm password"}} <input name="confirm" type="password" minlength="12" required autocomplete="new-password"></label>
       <button class="security-action" name="action" value="password">{{call $t "Change password"}}</button>
@@ -49,27 +60,38 @@
       </form>
     </section>
     {{end}}
-  <section class="security-section" aria-labelledby="security-email-heading">
-    <h2 id="security-email-heading">{{call $t "Change email"}}</h2>
-    <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
-      <label>{{call $t "Current password"}} <input name="current" type="password" required autocomplete="current-password"></label>
-      {{if .MFA}}<label>{{call $t "Verification or recovery code"}} <input name="code" autocomplete="one-time-code" maxlength="32"></label>{{end}}
-      <label>{{call $t "New email"}} <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-      <button class="security-action" name="action" value="email">{{call $t "Send code to the new address"}}</button>
-    </form>
-  </section>
+    {{if not .FactorControls.Locked}}
+    <section class="security-section" aria-labelledby="security-change-email-heading">
+      <h2 id="security-change-email-heading">{{call $t "Change email"}}</h2>
+      <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
+        {{template "flint-account-reauth-fields" .}}
+        <label>{{call $t "New email"}} <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <button class="security-action" name="action" value="email">{{call $t "Send code to the new address"}}</button>
+      </form>
+    </section>
+    {{end}}
   {{end}}
-  {{if and .MFA (ne .Section "account")}}
+  {{if and (ne .Section "account") (not .FactorControls.Locked)}}
   <section class="security-section" aria-labelledby="security-factor-heading">
     <h2 id="security-factor-heading">{{call $t "Two-step verification"}}</h2>
+    <p>{{call $t .FactorControls.Status}}</p>
+    {{if .FactorControls.CanConfigure}}
     <form class="security-form" method="post" action="{{.Action}}">{{csrfField}}
-      <label>{{call $t "Current password"}} <input name="current" type="password" required autocomplete="current-password"></label>
-      <label>{{call $t "Current factor or recovery code, if enrolled"}} <input name="code" autocomplete="one-time-code" maxlength="32"></label>
+      {{template "flint-account-reauth-fields" .}}
       <div class="security-actions">
-        <button class="security-action" name="action" value="setup_factor">{{call $t "Set up or replace a factor"}}</button>
-        {{if .Optional}}<button class="security-action security-action--secondary" name="action" value="disable_factor">{{call $t "Disable two-step verification"}}</button>{{end}}
+        <button class="security-action" name="action" value="setup_factor">{{if .FactorControls.Replace}}{{call $t "Replace verification method"}}{{else}}{{call $t "Set up two-step verification"}}{{end}}</button>
+        {{if .FactorControls.CanDisable}}<button class="security-action security-action--secondary" name="action" value="disable_factor">{{call $t "Disable two-step verification"}}</button>{{end}}
       </div>
     </form>
+    {{end}}
   </section>
   {{end}}
 </div>
+
+{{define "flint-account-reauth-fields"}}
+{{$t := shared "flintTranslate"}}
+<label>{{call $t "Current password"}} <input name="current" type="password" required autocomplete="current-password"></label>
+{{with .FactorControls.CodeLabel}}
+<label>{{call $t .}} <input name="code" required autocomplete="one-time-code" maxlength="32"></label>
+{{end}}
+{{end}}

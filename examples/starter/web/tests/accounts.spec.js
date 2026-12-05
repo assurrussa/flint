@@ -32,12 +32,25 @@ test('independent login, account settings and the public project brand', async (
   await page.getByRole('button', { name: 'Save name' }).click();
   await expect(page.getByRole('heading', { name: 'Starter Owner' })).toBeVisible();
   await expect(page.locator('.flint-profile-avatar')).toHaveText('SO');
+  await expect(page.locator('.flint-notification').getByText('Display name updated.')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.flint-notification').getByText('Display name updated.')).toHaveCount(0);
+  await page.getByText('Edit profile', { exact: true }).click();
+  await page.getByRole('button', { name: 'Save name' }).click();
+  await expect(page.getByRole('heading', { name: 'Starter Owner' })).toBeVisible();
+  await expect(page.locator('.flint-notification').getByText('Display name updated.')).toHaveCount(0);
   await page.locator('.flint-profile').getByRole('link', { name: 'Settings' }).click();
   const nav = page.getByRole('navigation', { name: 'Settings' });
   await nav.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(nav.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Sign-in email' })).toBeVisible();
+  await expect(page.getByText('Email delivery must be configured to change your sign-in email.')).toBeVisible();
   await nav.getByRole('link', { name: 'Security' }).click();
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
+  await expect(page.locator('.security-form input[name="code"]')).toHaveCount(0);
+  if (process.env.FLINT_MFA_MODE === 'optional') {
+    await expect(page.getByRole('button', { name: 'Set up two-step verification' })).toBeVisible();
+  }
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'Русский' }).click();
   await expect(page.getByRole('heading', { name: 'Изменить пароль' })).toBeVisible();
@@ -69,6 +82,15 @@ test('independent login, account settings and the public project brand', async (
     await expect(logo).toHaveAttribute('src', /\/flint\/brand\/light\?v=/);
     await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
 
+    const authUtilities = guest.locator('.auth-utilities');
+    await authUtilities.locator('summary').press('Enter');
+    await expect(authUtilities.getByRole('link', { name: 'Русский' })).toHaveAttribute('aria-current', 'true');
+    await authUtilities.getByRole('link', { name: 'English' }).click();
+    await expect(guest.locator('html')).toHaveAttribute('lang', 'en');
+    await authUtilities.locator('.flint-icon-button').click();
+    await expect(guest.locator('html')).toHaveAttribute('data-theme-mode', 'system');
+    await authUtilities.locator('summary').click();
+    await authUtilities.getByRole('link', { name: 'Русский' }).click();
     await guest.goto('/login');
     await expect(guest.locator('html')).toHaveAttribute('lang', 'ru');
     await expect(guest.locator('.auth-brand')).toHaveText('Starter Studio');

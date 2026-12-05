@@ -13,6 +13,7 @@ import (
 const (
 	panelLocaleHeader  = "X-Flint-Locale"
 	NoticeFlash        = "notification"
+	DisplayNameUpdated = "Display name updated."
 	CheckFieldsCode    = "check_fields"
 	CheckFieldsMessage = "Check the submitted fields."
 	unknownMutation    = "The result could not be confirmed. Check the record before retrying."
@@ -158,6 +159,7 @@ var russianNotices = map[string]string{
 	"Choose English or Russian.":                           "Выберите английский или русский язык.",
 	"Sign in to save your appearance.":                     "Войдите, чтобы сохранить оформление.",
 	"You cannot change the project appearance.":            "У вас нет прав на изменение оформления проекта.",
+	DisplayNameUpdated:                                     "Имя обновлено.",
 	"Project appearance saved.":                            "Оформление проекта сохранено.",
 	"The project appearance changed since you opened it.":  "Оформление проекта изменилось с момента открытия.",
 

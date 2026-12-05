@@ -68,10 +68,15 @@ func updateIndependentProfile(r *web.Request) *web.Response {
 	if account.SecurityVersion != version {
 		return web.Abort(http.StatusForbidden)
 	}
+	target := panelPath + panelweb.ProfilePath
+	if name == account.DisplayName {
+		return authRedirect(target)
+	}
 	if err := adminauth.UpdateDisplayName(r.Context(), account, name); errors.Is(err, adminauth.ErrInvalid) {
 		return web.Abort(http.StatusConflict)
 	} else if err != nil {
 		return web.Fail(err)
 	}
-	return authRedirect(panelPath + panelweb.ProfilePath)
+	panelweb.FlashNotice(r, panelweb.Notice(r, "success", panelweb.DisplayNameUpdated))
+	return authRedirect(target)
 }

@@ -104,6 +104,12 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	}
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, authenticated).AssertOK()
+	account := sendAdminCookieRequest(t, client, http.MethodGet, "/admin/auth/account?section=security", nil, authenticated).
+		AssertOK()
+	security := account.Prop[string]("accountHTML")
+	if strings.Count(security, `name="code" required`) != 2 || strings.Contains(security, `value="disable_factor"`) {
+		t.Fatal("required MFA must require a code for password and factor changes and cannot be disabled")
+	}
 
 	for attempt := range 2 {
 		page = sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
@@ -168,6 +174,46 @@ func TestOptionalMFARejectsOldPasswordOnlySessionForEnrolledAccount(t *testing.T
 	options.Packages = []laravel.Package{next}
 	optional := laraveltest.New(t, options, env).Client.WithoutRedirects()
 	sendAdminCookieRequest(t, optional, http.MethodGet, "/admin", nil, cookie).AssertRedirect(recoveryLogin)
+}
+
+func TestAccountSettingsWithoutEnrolledMFA(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		policy  flint.MFAPolicy
+		message string
+		setup   bool
+	}{
+		{"off", flint.MFAOff, "Two-step verification is disabled for this project.", false},
+		{"optional", flint.MFAOptional, "Two-step verification is not set up.", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			site := flint.NewWithModules(flint.Config{
+				IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: tt.policy},
+			})
+			app := laraveltest.New(t, appearanceAppOptions(t, site, "account_mfa_"), laraveltest.Env(map[string]string{
+				"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
+			}))
+			app.Command("migrate --force").AssertSuccessful()
+			app.Command("flint:admin:create "+recoveryEmail,
+				laraveltest.Answer("Administrator password", recoveryPassword),
+				laraveltest.Answer("Repeat the administrator password", recoveryPassword),
+			).AssertSuccessful()
+			client := app.Client.WithoutRedirects()
+			cookie := loginForCookie(t, client)
+			const securityPath = "/admin/auth/account?section=security"
+			settings := sendAdminCookieRequest(t, client, http.MethodGet, securityPath, nil, cookie).AssertOK()
+			forms := settings.Prop[string]("accountHTML")
+			if strings.Contains(forms, `name="code"`) || strings.Contains(forms, `value="disable_factor"`) ||
+				!strings.Contains(forms, tt.message) || strings.Contains(forms, `value="setup_factor"`) != tt.setup {
+				t.Fatal("security settings must reflect the effective local factor state")
+			}
+			form := url.Values{
+				"action": {"password"}, "current": {recoveryPassword}, "password": {"replacement-test-password"},
+				"confirm": {"replacement-test-password"}, "_token": {settings.Request.Session().Token()},
+			}
+			sendAdminCookieRequest(t, client, http.MethodPost, securityPath, form, cookie).AssertRedirect(recoveryLogin)
+		})
+	}
 }
 
 func browserTOTP(t *testing.T, base32Secret string) string {

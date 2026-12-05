@@ -50,10 +50,15 @@ func RequiresSessionMFA(ctx context.Context, settings Settings, accountID int64)
 		return true, nil
 	case Optional:
 		factor, err := ReadFactor(ctx, accountID)
-		return factor.Kind != "", err
+		return factor.NeedsVerification(settings), err
 	default:
 		return false, nil
 	}
+}
+
+// NeedsVerification reports whether a password must be followed by a local factor.
+func (f Factor) NeedsVerification(settings Settings) bool {
+	return settings.MFAOn() && (settings.MFA == Required || f.Kind != "")
 }
 
 func (f Factor) canVerify(s Settings, code string) bool {
@@ -359,7 +364,7 @@ func RequireFresh(ctx context.Context, account Account, password, factorCode, em
 	if err != nil {
 		return err
 	}
-	if !settings.MFAOn() || (settings.MFA != Required && factor.Kind == "") {
+	if !factor.NeedsVerification(settings) {
 		return nil
 	}
 	if !factor.canVerify(settings, factorCode) {
