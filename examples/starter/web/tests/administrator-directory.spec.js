@@ -1,0 +1,76 @@
+import { expect, test } from '@playwright/test';
+
+const base = '/panel';
+const access = base + '/access';
+const directory = access + '/administrators';
+const ownerEmail = 'directory-owner@example.test';
+const memberEmail = 'directory-member@example.test';
+
+async function signIn(page, email) {
+  await page.goto(base + '/login?lang=en');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('directory-fixture-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(new RegExp('/panel$'));
+}
+
+test('groups local administrators and roles without making the catalogue public', async ({page, browser}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto(directory);
+  await expect(page).toHaveURL(/\/panel\/login\?return_to=/);
+  await signIn(page, ownerEmail);
+  await page.getByRole('button', {name: 'Open navigation'}).click();
+  const group = page.getByRole('dialog').getByRole('group', {name: 'Access', exact: true});
+  await expect(group.getByRole('link', {name: 'Roles', exact: true})).toHaveAttribute('href', access);
+  await group.getByRole('link', {name: 'Administrators', exact: true}).click();
+  await expect(page).toHaveURL(new RegExp(directory + '$'));
+  await expect(page.getByRole('heading', {name: 'Administrators', exact: true})).toBeVisible();
+  const people = page.getByRole('region', {name: 'Administrators'});
+  await expect(people.getByRole('listitem').filter({hasText: ownerEmail})).toContainText('Owner');
+  await expect(people.getByRole('listitem').filter({hasText: memberEmail})).toContainText('No RBAC membership');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.setViewportSize({width: 1280, height: 800});
+  const desktop = page.getByRole('navigation', {name: 'Administration'}).getByRole('group', {name: 'Access', exact: true});
+  await expect(desktop.getByRole('link', {name: 'Administrators', exact: true})).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', {name: 'Close navigation'}).click();
+  await expect(desktop.getByRole('link', {name: 'Roles', exact: true})).toHaveAttribute('title', 'Roles');
+  await desktop.getByRole('link', {name: 'Roles', exact: true}).click();
+  await expect(page).toHaveURL(new RegExp(access + '$'));
+  await page.getByRole('button', {name: 'Create role'}).click();
+  await page.getByLabel('Role ID').fill('editor');
+  await page.getByLabel('Role name').fill('Editor');
+  await page.getByRole('checkbox', {name: /appearance\.update$/}).check();
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page.getByText('Editor', {exact: false}).first()).toBeVisible();
+
+  await page.getByRole('tab', {name: 'Members'}).click();
+  await page.getByLabel('Member namespace', {exact: true}).fill('flint-admin');
+  await page.getByLabel('Member subject', {exact: true}).fill('2');
+  await page.getByRole('button', {name: 'Add member'}).click();
+  await expect(page.getByRole('region', {name: 'Members', exact: true}).getByText('flint-admin/2', {exact: true})).toBeVisible();
+  await page.getByRole('tab', {name: 'Assignments'}).click();
+  await page.getByLabel('Member', {exact: true}).selectOption({label: 'flint-admin/2'});
+  await page.getByLabel('Role', {exact: true}).selectOption('editor');
+  await page.getByLabel('Scope', {exact: true}).selectOption('limited');
+  await page.getByLabel('Scope kind').fill('team');
+  await page.getByLabel('Scope ID').fill('42');
+  await page.getByRole('button', {name: 'Assign role'}).click();
+  await expect(page.getByRole('region', {name: 'Assigned roles'}).getByText('Editor · team/42', {exact: true})).toBeVisible();
+  await desktop.getByRole('link', {name: 'Administrators', exact: true}).click();
+  await expect(people.getByRole('listitem').filter({hasText: memberEmail})).toContainText('Editor · team/42');
+  await expect(page.getByRole('button', {name: 'Search administration'})).toBeVisible();
+  await page.getByRole('button', {name: 'Search administration'}).click();
+  await expect(page.getByRole('dialog').getByText('Administrators', {exact: true})).toBeVisible();
+
+  const client = await browser.newPage({baseURL: new URL(page.url()).origin});
+  try {
+    await signIn(client, memberEmail);
+    await expect(client.getByRole('navigation', {name: 'Administration'}).getByRole('group', {name: 'Access', exact: true})).toHaveCount(0);
+    const blocked = await client.goto(directory);
+    expect(blocked.status()).toBe(403);
+    await expect(client.getByText(ownerEmail, {exact: true})).toHaveCount(0);
+  } finally {
+    await client.close();
+  }
+});

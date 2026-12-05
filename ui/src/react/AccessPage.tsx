@@ -1,10 +1,11 @@
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import {
-  accessURL, assignmentChange, assignmentKey, createAccessEditor, memberChange,
+  accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, memberChange,
   principalKey, principalLabel, roleChange, rolePermissionState, type AccessData, type AccessRole,
 } from '../shared/access.ts'
 import '../shared/access.css'
+import { accessTabs, initialAccessTab, nextAccessTab, rememberAccessTab, type AccessTab } from '../shared/accessTabs.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { useLocale } from './locale.ts'
 import { RolePermissions } from './RolePermissions.tsx'
@@ -22,6 +23,13 @@ export function AccessPage(props: ShellProps & { accessData: AccessData }) {
 function AccessEditor({ initial }: { initial: AccessData }) {
   const { t } = useLocale()
   const [editor] = useState(() => createAccessEditor(initial))
+  const [active, setActive] = useState(initialAccessTab)
+  const select = (tab: AccessTab) => { setActive(tab); rememberAccessTab(tab) }
+  useEffect(() => {
+    const sync = () => setActive(initialAccessTab())
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
   const { data, busy, stale, message, version } = useSyncExternalStore(editor.subscribe, editor.getState)
   return (
     <>
@@ -33,14 +41,35 @@ function AccessEditor({ initial }: { initial: AccessData }) {
       {message && <p className={message.kind === 'error' ? 'flint-alert' : undefined}
         role={message.kind === 'error' ? 'alert' : 'status'}>{t(message.text)}</p>}
       {!data.writable && <p>{t('The access provider is read-only.')}</p>}
-      <AccessLists key={version} data={data} disabled={busy || stale} editor={editor} />
+      <div className="flint-access">
+        <div className="flint-access-tabs" role="tablist" aria-label={t('Access sections')}>
+          {accessTabs.map(tab => <button key={tab.id} id={'access-tab-' + tab.id}
+            type="button" role="tab" aria-controls={'access-panel-' + tab.id} aria-selected={tab.id === active}
+            tabIndex={tab.id === active ? 0 : -1} onClick={() => select(tab.id)}
+            onKeyDown={event => {
+              const target = nextAccessTab(tab.id, event.key)
+              if (!target) return
+              event.preventDefault()
+              select(target)
+              document.getElementById('access-tab-' + target)?.focus()
+            }}>{t(tab.label)}</button>)}
+        </div>
+        <AccessLists key={version} data={data} disabled={busy || stale} editor={editor} active={active} />
+      </div>
     </>
   )
 }
 
-type ListsProps = { data: AccessData; disabled: boolean; editor: ReturnType<typeof createAccessEditor> }
+function AccessHelp({ label, message }: { label: string; message: string }) {
+  return <details className="flint-access-help">
+    <summary aria-label={label} title={label}><span aria-hidden="true">?</span></summary>
+    <p>{message}</p>
+  </details>
+}
 
-function AccessLists({ data, disabled, editor }: ListsProps) {
+type ListsProps = { active: AccessTab; data: AccessData; disabled: boolean; editor: ReturnType<typeof createAccessEditor> }
+
+function AccessLists({ active, data, disabled, editor }: ListsProps) {
   const { t } = useLocale()
   const [roleForm, setRoleForm] = useState<AccessRole | 'new'>()
   const editingRole = roleForm && roleForm !== 'new' ? roleForm : undefined
@@ -51,18 +80,21 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
   const permissions = data.permissions ?? []
   const { preserved: preservedPermissions, dormant: dormantPermissions } = rolePermissionState(editingRole, data)
   const members = snapshot.members ?? []
+  const owners = new Set((snapshot.superusers ?? []).map(principalKey))
   const roles = snapshot.roles ?? []
   const assignments = snapshot.assignments ?? []
   const roleNames = new Map(roles.map(role => [role.id, role.name]))
+  const memberAssignments = assignmentsByMember(assignments)
   return (
-    <div className="flint-access">
+    <>
+      <div role="tabpanel" id="access-panel-roles" aria-labelledby="access-tab-roles" tabIndex={0} hidden={active !== 'roles'}>
       <section className="flint-panel flint-section" aria-labelledby="access-roles">
         <div className="flint-access-heading">
           <h2 id="access-roles">{t('Roles')}</h2>
           {writable && <button ref={createButton} className="flint-button" type="button" disabled={disabled || !!roleForm}
             onClick={() => setRoleForm('new')}>{t('Create role')}</button>}
         </div>
-        <p className="flint-access-hint">{t('Define what someone can do. Assign the role to a member below to grant access.')}</p>
+        <p className="flint-access-hint">{t('Define what someone can do. Assign the role to a member under Assignments to grant access.')}</p>
         {roles.length === 0 ? <p>{t('No roles.')}</p> : <ul>
           {roles.map(role => (
             <li key={role.id}>
@@ -78,7 +110,8 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
                   onClick={() => setRoleForm(role)}>{t('Edit')}</button>
                 <button className="flint-button flint-button-danger" type="button" disabled={disabled}
                   onClick={event => void editor.remove({ operation: 'delete_role', role }, {
-                    title: t('Delete “{name}”?', { name: role.name }), danger: true,
+                    title: t('Delete “{name}”?', { name: role.name }),
+                    message: t('This deletes the role and removes all its assignments.'), danger: true,
                     confirmLabel: t('Delete'), trigger: event.currentTarget,
                   })}>{t('Delete')}</button>
               </div>}
@@ -124,16 +157,26 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
           </fieldset>
         </form>}
       </section>
+      </div>
+      <div role="tabpanel" id="access-panel-members" aria-labelledby="access-tab-members" tabIndex={0} hidden={active !== 'members'}>
       <section className="flint-panel flint-section" aria-labelledby="access-members">
         <h2 id="access-members">{t('Members')}</h2>
         <p className="flint-access-hint">{t('Add an existing account using its identity source and user ID.')}</p>
         {members.length === 0 ? <p>{t('No members.')}</p> : <ul>
           {members.map(member => (
             <li key={principalKey(member)}>
-              <span>{principalLabel(member)}</span>
+              <div>
+                <span>{principalLabel(member)} {owners.has(principalKey(member)) && <span className="flint-access-owner">{t('Owner')}</span>}</span>
+                {(memberAssignments.get(principalKey(member)) ?? []).map(assignment =>
+                  <small key={assignmentKey(assignment)}>{roleNames.get(assignment.roleId) ?? assignment.roleId}
+                    {' · '}{assignment.scope.kind ? assignment.scope.kind + '/' + assignment.scope.id : t('Entire panel')}</small>
+                )}
+                {!memberAssignments.has(principalKey(member)) && <small>{t('No role assignments.')}</small>}
+              </div>
               {writable && <button className="flint-button flint-button-danger" type="button" disabled={disabled}
                 onClick={event => void editor.remove({ operation: 'remove_member', principal: member }, {
                   title: t('Remove membership for {name}?', { name: principalLabel(member) }),
+                  message: t('This removes panel access and all role assignments for this member. The account is not deleted.'),
                   danger: true, confirmLabel: t('Remove membership'), trigger: event.currentTarget,
                 })}>{t('Remove membership')}</button>}
             </li>
@@ -146,11 +189,15 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
           <fieldset disabled={disabled}>
             <div className="flint-access-fields">
               <div className="flint-field">
-                <label htmlFor="access-namespace">{t('Member namespace')}</label>
+                <div className="flint-access-label"><label htmlFor="access-namespace">{t('Member namespace')}</label>
+                  <AccessHelp label={t('Help: {name}', { name: t('Member namespace') })} message={t('Use the account’s identity source, such as flint-admin for a local Flint account.')} />
+                </div>
                 <input id="access-namespace" name="namespace" required />
               </div>
               <div className="flint-field">
-                <label htmlFor="access-subject">{t('Member subject')}</label>
+                <div className="flint-access-label"><label htmlFor="access-subject">{t('Member subject')}</label>
+                  <AccessHelp label={t('Help: {name}', { name: t('Member subject') })} message={t('Enter the existing account’s ID in that identity source, not its name. For example: 1.')} />
+                </div>
                 <input id="access-subject" name="subject" required />
               </div>
             </div>
@@ -158,6 +205,8 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
           </fieldset>
         </form>}
       </section>
+      </div>
+      <div role="tabpanel" id="access-panel-assignments" aria-labelledby="access-tab-assignments" tabIndex={0} hidden={active !== 'assignments'}>
       <section className="flint-panel flint-section" aria-labelledby="access-assignments">
         <h2 id="access-assignments">{t('Assigned roles')}</h2>
         <p className="flint-access-hint">{t('Choose who gets the role and where it applies.')}</p>
@@ -173,6 +222,7 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
                 {writable && <button className="flint-button flint-button-danger" type="button" disabled={disabled}
                   onClick={event => void editor.remove({ operation: 'revoke_role', assignment }, {
                     title: t('Revoke {role} from {name} in {scope}?', { role, name, scope }),
+                    message: t('This removes only this role assignment in the selected scope. Other assignments and the account are unchanged.'),
                     danger: true, confirmLabel: t('Revoke role'), trigger: event.currentTarget,
                   })}>{t('Revoke role')}</button>}
               </li>
@@ -200,7 +250,9 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
                 </select>
               </div>
               <div className="flint-field">
-                <label htmlFor="access-scope-mode">{t('Scope')}</label>
+                <div className="flint-access-label"><label htmlFor="access-scope-mode">{t('Scope')}</label>
+                  <AccessHelp label={t('Help: {name}', { name: t('Scope') })} message={t('Entire panel applies everywhere. One application scope applies only to a type and ID your app recognises, for example team / 42.')} />
+                </div>
                 <select id="access-scope-mode" name="scopeMode" required value={scopeMode}
                   onChange={e => setScopeMode(e.currentTarget.value)}>
                   <option value="" disabled>{t('Choose a scope')}</option>
@@ -231,6 +283,7 @@ function AccessLists({ data, disabled, editor }: ListsProps) {
           </fieldset>
         </form>}
       </section>
-    </div>
+      </div>
+    </>
   )
 }

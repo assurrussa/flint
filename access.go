@@ -607,6 +607,9 @@ func accessMutationError(err error) error {
 
 func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	cfg := p.config.Access
+	if registry.pages[accessAdministratorsPage] == accessModuleID && !p.config.IndependentAuth {
+		return errors.New("flint: the administrators directory requires independent authentication")
+	}
 	if cfg == nil {
 		if registry.modules[accessModuleID] {
 			return errors.New("flint: Access module requires AccessConfig")
