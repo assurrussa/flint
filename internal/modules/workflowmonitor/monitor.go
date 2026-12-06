@@ -39,8 +39,9 @@ type Run struct {
 }
 
 type Step struct {
-	Label, Status, Error string
-	Attempts             int
+	Label, Status, Error  string
+	Attempts              int
+	PreviousAttemptFailed bool
 }
 
 func (c Config) allowed(ctx context.Context, name string, id workflow.RunID) bool {
@@ -89,7 +90,9 @@ func (c Config) Detail(ctx context.Context, store Store, id workflow.RunID, diag
 		return Run{}, false, err
 	}
 	run := scenario.run(row)
-	run.Error = scenario.displayError(row.Error, row.Status == workflow.Failed, diagnostics, "workflow_failed")
+	if row.Status == workflow.Failed {
+		run.Error = scenario.displayFailure(row.Error, diagnostics, "workflow_failed")
+	}
 	run.Steps = make([]Step, 0, len(entries))
 	for i, entry := range entries {
 		label := scenario.Steps[entry.Name]
@@ -97,25 +100,34 @@ func (c Config) Detail(ctx context.Context, store Store, id workflow.RunID, diag
 			// Inbox names and step names can contain runtime data.
 			label = fmt.Sprintf("Step %d", i+1)
 		}
-		run.Steps = append(run.Steps, Step{
-			Label: label, Status: string(entry.Status), Attempts: entry.Tries,
-			Error: scenario.displayError(entry.Error, entry.Status == workflow.Failed, diagnostics, "step_failed"),
-		})
+		step := Step{Label: label, Status: string(entry.Status), Attempts: entry.Tries}
+		switch {
+		case entry.Status == workflow.Failed:
+			step.Error = scenario.displayFailure(entry.Error, diagnostics, "step_failed")
+		case entry.Status == workflow.Pending && entry.Error != "":
+			step.PreviousAttemptFailed = true
+			step.Error = scenario.SafeErrors[entry.Error]
+			if step.Error == "" && diagnostics {
+				step.Error = "step_attempt_failed"
+			}
+		}
+		run.Steps = append(run.Steps, step)
 	}
 	return run, true, nil
 }
 
 func (s Scenario) run(row workflow.RunRecord) Run {
-	return Run{
-		ID: string(row.ID), Title: s.Title, Status: string(row.Status),
-		Created: timestamp(row.CreatedAt), Wake: timestamp(row.WakeAt),
+	run := Run{
+		ID: string(row.ID), Title: s.Title, Status: string(row.Status), Created: timestamp(row.CreatedAt),
 	}
+	// A worker claim can leave the old scheduled time on a Running record.
+	if row.Status == workflow.Pending || row.Status == workflow.Waiting {
+		run.Wake = timestamp(row.WakeAt)
+	}
+	return run
 }
 
-func (s Scenario) displayError(raw string, failed, diagnostics bool, code string) string {
-	if raw == "" && !failed {
-		return ""
-	}
+func (s Scenario) displayFailure(raw string, diagnostics bool, code string) string {
 	if raw != "" && s.SafeErrors[raw] != "" {
 		return s.SafeErrors[raw]
 	}

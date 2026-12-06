@@ -14,7 +14,8 @@ runs even with invitation issuance disabled.
 - `workflows:view` grants access to the list and steps of configured scenarios.
 - `workflows:errors:view` adds a diagnostics view. This also requires
   `workflows:view`. It displays a diagnostic code and the run ID for correlation
-  with application logs, not the original exception or stack trace.
+  with application logs, not the original exception or stack trace. The opaque
+  run ID is already present in the regular detail link.
 
 For custom applications, configure `WorkflowMonitorConfig.Scenarios` as a
 map from native workflow names to trusted display titles, optional static step
@@ -22,6 +23,9 @@ labels, and optional exact, explicitly safe error messages. Unknown step names
 are replaced by numbered labels; the panel never serializes inputs, step
 output, attributes, tokens, stack traces, or unrecognized error text. Safe
 error labels can be shown to viewers; keep personal data out of those labels.
+Only pending or waiting runs show a scheduled wake time, if one is set. A
+cancelled run shows its status, not its cancellation reason. A pending
+step's previous failed attempt is not reported as a terminal failure.
 
 Each list reads at most the newest 50 records for each configured scenario and
 shows up to 50 visible runs in reverse chronological order. A host with a
