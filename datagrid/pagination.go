@@ -91,6 +91,7 @@ func (p Pagination) Resolve(number, size int, cursor string) (pageNumber, pageSi
 
 // Navigation is the source's result for a page without a known total.
 type Navigation struct {
+	Restart        bool   `json:"restart,omitempty"`
 	Previous       bool   `json:"previous,omitempty"`
 	Next           bool   `json:"next,omitempty"`
 	PreviousCursor string `json:"previousCursor,omitempty"`

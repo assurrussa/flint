@@ -49,5 +49,5 @@ function visitPage(visit: GridVisit) {
   </div>
   <Pager v-if="pagination && (onVisit || onPage)" :page="pagination" :options="paginationOptions" :navigation="navigation"
     :busy="busy" :label="paginationLabel" :previous-label="previousLabel" :next-label="nextLabel" :size-label="sizeLabel"
-    :more-label="moreLabel" :on-visit="visitPage" />
+    :more-label="moreLabel" :restart-label="restartLabel" :on-visit="visitPage" />
 </template>

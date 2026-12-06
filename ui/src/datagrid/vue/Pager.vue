@@ -15,6 +15,10 @@ const next = computed<GridVisit | undefined>(() => links.value.next && (more.val
         <option v-for="size in options.sizes" :key="size" :value="size">{{ size }}</option>
       </select>
     </label>
+    <template v-if="navigation?.restart">
+      <a v-if="href && !busy" :href="href({})" @click="followGridLink($event, {}, onVisit)">{{ restartLabel ?? 'First page' }}</a>
+      <button v-else type="button" :disabled="busy" @click="onVisit({})">{{ restartLabel ?? 'First page' }}</button>
+    </template>
     <template v-if="!more">
       <a v-if="href && !busy && links.previous" :href="href(links.previous)"
          @click="followGridLink($event, links.previous!, onVisit)">{{ previousLabel ?? 'Previous' }}</a>

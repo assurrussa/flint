@@ -47,6 +47,7 @@ export interface GridProps<Row extends GridRow> {
   paginationOptions?: GridPagination
   navigation?: GridNavigation
   moreLabel?: string
+  restartLabel?: string
   sizeLabel?: string
   onVisit?: (visit: GridVisit) => void
 }
@@ -63,6 +64,7 @@ export interface GridPagination {
 }
 
 export interface GridNavigation {
+  restart?: boolean
   previous?: boolean
   next?: boolean
   previousCursor?: string
@@ -87,6 +89,7 @@ export interface GridPagerProps {
   previousLabel?: string
   nextLabel?: string
   moreLabel?: string
+  restartLabel?: string
   sizeLabel?: string
 }
 
@@ -98,7 +101,7 @@ export function gridPageLinks(page: GridPage, options?: GridPagination, navigati
     : (page.page > 1 ? { page: page.page - 1 } : undefined)
   const next: GridVisit | undefined = cursor
     ? (navigation?.nextCursor ? { cursor: navigation.nextCursor } : undefined)
-    : ((navigation?.next ?? page.page < last) ? { page: page.page + 1 } : undefined)
+    : ((last > 0 ? page.page < last : navigation?.next === true) ? { page: page.page + 1 } : undefined)
   const numbers: (number | null)[] = []
   if (options?.style === 'links' && last > 1) {
     const current = Math.min(page.page, last)
