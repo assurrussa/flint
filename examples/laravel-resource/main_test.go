@@ -334,10 +334,15 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 		fmt.Sprintf(`{"values":{"name":"Linked one","price":"300","category":%q}}`, first)).AssertOK()
 	browser.request(t, ctx, http.MethodPost, products,
 		fmt.Sprintf(`{"values":{"name":"Linked two","price":"500","category":%q}}`, second)).AssertOK()
+	browser.request(t, ctx, http.MethodPost, products,
+		`{"values":{"name":"Forged","price":"5","product_category":"Forged label"}}`).
+		AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errorCodes._form", "unknown_field")
 	list := products + "?filter.name=Linked&sort=price"
 	reads.Store(0)
 	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", "Office").
-		AssertProp("rows.1.values.category", "Accessories").AssertPropMissing("choices")
+		AssertProp("rows.1.values.category", "Accessories").
+		AssertProp("rows.0.values.product_category", "Linked one · Office").
+		AssertProp("rows.1.values.product_category", "Linked two · Accessories").AssertPropMissing("choices")
 	if calls := reads.Load(); calls != 1 {
 		t.Fatalf("read %d category queries for two products, want one", calls)
 	}
@@ -353,7 +358,7 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 	}
 	edit := fmt.Sprintf("%s/%d", products, product.ID)
 	browser.get(t, ctx, edit+"/edit").AssertOK().AssertProp("record.values.category", first).
-		AssertProp("choices.category.1.value", second)
+		AssertProp("choices.category.1.value", second).AssertPropMissing("record.values.product_category")
 	if err := model.Update(ctx, &moved, db.Values{"deleted_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +377,8 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 	if err != nil || stored.Price != 300 || stored.Revision != 1 || stored.CategoryID == nil || *stored.CategoryID != office.ID {
 		t.Fatalf("rejected update changed the product: %+v, %v", stored, err)
 	}
-	browser.get(t, ctx, list).AssertOK().AssertProp("rows.1.values.category", nil)
+	browser.get(t, ctx, list).AssertOK().AssertProp("rows.1.values.category", nil).
+		AssertProp("rows.1.values.product_category", "Linked two")
 	hidden, err := model.Query[models.Product]().WhereEq("name", "Linked two").First(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -380,5 +386,6 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 	browser.get(t, ctx, fmt.Sprintf("%s/%d/edit", products, hidden.ID)).AssertOK().
 		AssertPropMissing("record.values.category").AssertPropMissing("choices.category.1")
 	browser.request(t, ctx, http.MethodPatch, edit, `{"revision":"1","values":{"category":null}}`).AssertOK()
-	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", nil)
+	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", nil).
+		AssertProp("rows.0.values.product_category", "Linked one")
 }

@@ -27,6 +27,9 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
 		},
+		ComputedFields: []flint.ComputedField[models.Product]{
+			flint.ComputedText("product_category", "Product and category", productCategory),
+		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
 		BulkRestore: true,
@@ -50,6 +53,13 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			crud.Scope("name", "Search by name", searchProductName),
 		)},
 	})
+}
+
+func productCategory(product models.Product) string {
+	if product.Category == nil {
+		return product.Name
+	}
+	return product.Name + " · " + product.Category.Name
 }
 
 func categoryName(category models.Category) string {
