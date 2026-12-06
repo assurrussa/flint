@@ -1,13 +1,14 @@
 # Administrator invitation workflow
 
-The optional `admininvite` package connects an invitation lifecycle to the
+The optional [`workflows/admininvite`](../workflows/admininvite) package connects an invitation lifecycle to the
 native Laravel Go workflow engine. It is not installed by default. It does not
 register browser routes, create credentials, assign roles, or send mail
 on its own.
 
 ## Install and connect
 
-- Add `admininvite.New(lifecycle)` to the application's
+- Import `github.com/assurrussa/flint/workflows/admininvite` and add
+  `admininvite.New(lifecycle)` to the application's
   `laravel.Options.Packages`. It uses the standard package registrar for the
   workflow and application service, not a second queue or workflow engine.
 - Keep `WORKFLOW_STORE=database` for a durable deployment. Register the
@@ -49,7 +50,10 @@ after commit is not atomic with that commit.
 The test fixture processes acceptance, early revocation and expiry through
 Laravel's real database queue and workflow store, with a second application
 instance on the same database. It does not send real notifications or modify
-administrator accounts.
+administrator accounts. Use separate disposable PostgreSQL/MySQL databases for
+`FLINT_TEST_INVITE_WORKFLOW_{POSTGRES,MYSQL}_URL` (standalone workflow) and
+`FLINT_TEST_INVITE_{POSTGRES,MYSQL}_URL` (panel). Both suites create Laravel's
+queue and workflow tables. SQLite uses separate temporary database files.
 
 ## Independent Flint panel
 

@@ -13,11 +13,11 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/admininvite"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/assurrussa/flint/workflows/admininvite"
 )
 
 const (

@@ -12,6 +12,12 @@ For the full starter, run `make starter-assets` and `make starter-init` once on 
 checkout, then `make starter-react` or `make starter-vue`. Run `make help` for the
 available local commands.
 
+## Workflows
+
+Each optional workflow lives in its own Go package under [`workflows/`](workflows).
+- [Administrator invitations](docs/admin-invitations.md): queues the invitation,
+  waits for a decision and handles expiry. Off by default. Source: [`workflows/admininvite`](workflows/admininvite).
+
 ## Add Flint to a Laravel application
 
 Use Go 1.27.4 and Laravel Go v0.2.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
