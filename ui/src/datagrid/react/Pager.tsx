@@ -1,28 +1,24 @@
-import { followGridLink, gridPageLinks, type GridPagerProps, type GridVisit } from '../contract.ts'
+import { changeGridSize, followGridLink, type GridPagerProps } from '../contract.ts'
 
 export function Pager(props: GridPagerProps) {
-  const { page, options, navigation, busy, onVisit, href } = props
-  const { previous, next, numbers } = gridPageLinks(page, options, navigation)
-  const more = options?.style === 'load-more'
-  function control(visit: GridVisit, label: string, current = false) {
-    if (current) return <span aria-current="page">{label}</span>
-    return href && !busy
-      ? <a href={href(visit)} onClick={event => followGridLink(event.nativeEvent, visit, onVisit)}>{label}</a>
-      : <button type="button" disabled={busy} onClick={() => onVisit(visit)}>{label}</button>
+  const { pager, pageSize, busy, onNavigate } = props
+  function link(url: string, label: string) {
+    return busy ? <span aria-disabled="true">{label}</span> :
+      <a href={url} onClick={event => followGridLink(event.nativeEvent, url, onNavigate)}>{label}</a>
   }
   return <nav className="datagrid-pagination flint-pagination" aria-label={props.label ?? 'Pagination'}>
-    {!!options?.sizes?.length && <label>{props.sizeLabel ?? 'Rows per page'}
-      <select value={page.pageSize} disabled={busy} onChange={event => onVisit({ size: Number(event.target.value) })}>
-        {options.sizes.map(size => <option key={size} value={size}>{size}</option>)}
+    {!!pager.sizes?.length && <label>{props.sizeLabel ?? 'Rows per page'}
+      <select value={pageSize} disabled={busy}
+        onChange={event => changeGridSize(event.target.selectedOptions[0]?.dataset.url ?? '', onNavigate)}>
+        {pager.sizes.map(choice => <option key={choice.size} value={choice.size} data-url={choice.url}>{choice.size}</option>)}
       </select>
     </label>}
-    {navigation?.restart && control({}, props.restartLabel ?? 'First page')}
-    {!more && (previous ? control(previous, props.previousLabel ?? 'Previous') :
-      !href && <button type="button" disabled>{props.previousLabel ?? 'Previous'}</button>)}
-    {numbers.map((number, index) => <span key={number ?? 'gap-' + index}>
-      {number === null ? <span aria-hidden="true">…</span> : control({ page: number }, String(number), number === page.page)}
+    {pager.first && link(pager.first, props.restartLabel ?? 'First page')}
+    {pager.previous && link(pager.previous, props.previousLabel ?? 'Previous')}
+    {pager.links?.map((item, index) => <span key={item.label ?? 'gap-' + index}>
+      {item.active ? <span aria-current="page">{item.label}</span> : item.url
+        ? link(item.url, item.label ?? '') : <span aria-hidden="true">…</span>}
     </span>)}
-    {next && control(more ? { ...next, append: true } : next, more ? (props.moreLabel ?? 'Load more') : (props.nextLabel ?? 'Next'))}
-    {!next && !more && !href && <button type="button" disabled>{props.nextLabel ?? 'Next'}</button>}
+    {pager.next && link(pager.next, props.nextLabel ?? 'Next')}
   </nav>
 }

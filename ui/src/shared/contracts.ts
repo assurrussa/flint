@@ -2,7 +2,7 @@ import type { Appearance } from './appearance.ts'
 import type { Language } from './locale.ts'
 import type { Notification } from './feedback.ts'
 
-import type { GridImageDisplay, GridNavigation, GridPagination, GridSort } from '../datagrid/contract.ts'
+import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/contract.ts'
 
 export type FieldValue = string | number | boolean | null
 export type Values = Record<string, FieldValue>
@@ -154,8 +154,8 @@ export interface ListProps extends ShellProps {
   page: number
   pageSize: number
   total: number
-  pagination?: GridPagination
-  gridNavigation?: GridNavigation
+  gridPager?: GridPagerData
+  gridScroll?: { data: ListRecord[] }
 }
 
 export interface FormProps extends ShellProps {

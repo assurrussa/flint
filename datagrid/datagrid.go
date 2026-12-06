@@ -6,11 +6,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 )
 
 // Query is a page request supplied by the host after validating its public
 // filter and sort keys. A source must scope and filter before paginating.
 type Query struct {
+	// PageURL is the host-approved relative URL and query for pagination links.
+	PageURL  *url.URL
 	Page     int
 	PageSize int
 	Strategy string // empty uses counted offset pagination

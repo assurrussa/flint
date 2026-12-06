@@ -63,7 +63,7 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 		builder = builder.OrderBy(s.key.field.Column)
 	}
 	result, err := gridlaravel.ReadPage(ctx, builder, datagrid.Query{
-		Page: page, PageSize: size, Strategy: s.pagination.Strategy, Cursor: query.Cursor,
+		Page: page, PageSize: size, PageURL: query.PageURL, Strategy: s.pagination.Strategy, Cursor: query.Cursor,
 	})
 	if errors.Is(err, gridlaravel.ErrInvalidQuery) {
 		return resource.Page{}, resource.ErrInvalidQuery

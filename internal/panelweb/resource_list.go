@@ -1,7 +1,11 @@
 package panelweb
 
 import (
+	"net/url"
+	"strconv"
+
 	"go.laravel.com/inertia"
+	"go.laravel.com/pagination"
 
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/resource"
@@ -31,5 +35,69 @@ func ResourceListProps(
 	return inertia.Props{
 		"resource": view, "rows": page.Rows, "filters": filters,
 		"page": page.Page, "pageSize": page.PageSize, "total": page.Total,
+	}
+}
+
+// ListPageURL carries only validated list parameters on panel-relative links.
+func ListPageURL(path string, query resource.Query, size int) *url.URL {
+	values := make(url.Values, len(query.Filters)+2)
+	for key, value := range query.Filters {
+		values.Set("filter."+key, value)
+	}
+	if query.Sort.Key != "" {
+		key := query.Sort.Key
+		if query.Sort.Direction == resource.Descending {
+			key = "-" + key
+		}
+		values.Set("sort", key)
+	}
+	if size > 0 {
+		values.Set("perPage", strconv.Itoa(size))
+	}
+	return &url.URL{Path: path, RawQuery: values.Encode()}
+}
+
+// ListPager is render-ready navigation sent to either panel client.
+type ListPager struct {
+	Previous string              `json:"previous,omitempty"`
+	Next     string              `json:"next,omitempty"`
+	First    string              `json:"first,omitempty"`
+	Refresh  string              `json:"refresh,omitempty"`
+	Links    []datagrid.PageLink `json:"links,omitempty"`
+	Sizes    []PageSizeLink      `json:"sizes,omitempty"`
+}
+
+// PageSizeLink changes the size and resets the current page.
+type PageSizeLink struct {
+	Size int    `json:"size"`
+	URL  string `json:"url"`
+}
+
+// ResourcePager selects which of the source's links the panel renders.
+func ResourcePager(n datagrid.Navigation, style string) ListPager {
+	pager := ListPager{Previous: n.PreviousURL, Next: n.NextURL, Refresh: n.ResetURL}
+	switch style {
+	case datagrid.Links:
+		pager.Links = n.Links
+	case datagrid.LoadMore:
+		pager.Previous, pager.Next = "", ""
+	}
+	if n.Restart {
+		pager.First = n.ResetURL
+	}
+	return pager
+}
+
+// ListScroll adapts projected rows without exposing models or permissions.
+// Inertia handles append, deduplication, and the next cursor/number.
+type ListScroll struct {
+	Data     []ResourceListRow   `json:"data"`
+	Position datagrid.ScrollPage `json:"-"`
+}
+
+// ScrollMetadata implements Inertia's scroll contract.
+func (s ListScroll) ScrollMetadata() pagination.ScrollMetadata {
+	return pagination.ScrollMetadata{
+		PageName: s.Position.Name, PreviousPage: s.Position.Previous, CurrentPage: s.Position.Current, NextPage: s.Position.Next,
 	}
 }
