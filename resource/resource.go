@@ -45,20 +45,22 @@ const (
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
-	Key       string            `json:"key"`
-	Label     string            `json:"label"`
-	Kind      string            `json:"kind"`
-	Component string            `json:"component,omitempty"`
-	Display   string            `json:"display,omitempty"`
-	Read      bool              `json:"read"`
-	Create    bool              `json:"create"`
-	Update    bool              `json:"update"`
-	Filter    bool              `json:"filter"`
-	Sortable  bool              `json:"sortable,omitempty"`
-	Required  bool              `json:"required"`
-	Nullable  bool              `json:"nullable"`
-	Column    string            `json:"-"`
-	Labels    map[string]string `json:"labels,omitempty"`
+	Key       string `json:"key"`
+	Label     string `json:"label"`
+	Kind      string `json:"kind"`
+	Component string `json:"component,omitempty"`
+	Display   string `json:"display,omitempty"`
+	Read      bool   `json:"read"`
+	Create    bool   `json:"create"`
+	Update    bool   `json:"update"`
+	Filter    bool   `json:"filter"`
+	Sortable  bool   `json:"sortable,omitempty"`
+	Required  bool   `json:"required"`
+	Nullable  bool   `json:"nullable"`
+	Column    string `json:"-"`
+	// ListText is the typed server formatter set by fields.DisplayUsing.
+	ListText any               `json:"-"`
+	Labels   map[string]string `json:"labels,omitempty"`
 	// ToggleFilter optionally projects this readable boolean field as a named checkbox.
 	// Only the compiled filter descriptor is sent to clients.
 	ToggleFilter Filter `json:"-"`

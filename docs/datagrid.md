@@ -199,3 +199,20 @@ cleared explicitly. Use the current React or Vue client for the selector.
 
 This does not add relationship sorting, filtering, bulk assignment, or a
 remote search picker. Use a scoped small reference catalogue for this control.
+
+### Format the list value of an existing field
+
+Use `fields.DisplayUsing` on a readable text field. For example, the product
+model can provide an ordinary Go method that combines its name and its loaded
+category. Configure the same field that the form already uses:
+
+```go
+fields.Text("name", "Name", fields.Editable(), fields.Sortable(),
+    fields.DisplayUsing(Product.NameWithCategory))
+```
+
+Flint calls the method with the model after Laravel has loaded the page and
+its configured relationships. It does not initiate another load. The method
+should handle a nil relation, which may be missing or outside the allowed
+scope. Only the formatted text is displayed. The form, writes, sorting and
+filtering still use the original mapped column.

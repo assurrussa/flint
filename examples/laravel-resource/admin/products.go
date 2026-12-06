@@ -21,7 +21,8 @@ func Products(paging datagrid.Pagination) flint.Registration {
 		Key: "products", Title: "Products",
 		Fields: []flint.Field{
 			fields.Integer("id", "ID"),
-			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable()),
+			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable(),
+				fields.DisplayUsing(models.Product.NameWithCategory)),
 			fields.Image("image_url", "Image URL", fields.Editable()),
 			fields.Avatar("thumbnail", "Avatar", fields.Column("image_url")),
 			fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),

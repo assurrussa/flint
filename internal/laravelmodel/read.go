@@ -112,6 +112,9 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 		for _, related := range s.relations {
 			record.Values[related.field.field.Key] = related.label(row)
 		}
+		for _, formatter := range s.listText {
+			record.Values[formatter.key] = formatter.format(row)
+		}
 		out = append(out, record)
 	}
 
