@@ -25,7 +25,7 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 
 	var row T
 	modelValue := reflect.ValueOf(&row).Elem()
-	s.assign(modelValue, values, resource.Create)
+	s.assign(modelValue, values, resource.Create, false)
 	if s.descriptor.Versioned {
 		modelValue.FieldByIndex(s.revision.index).SetInt(1)
 	}
@@ -95,7 +95,7 @@ func (s *store[T]) update(
 func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64) error {
 	if accesscheck.From(ctx) != nil && s.options.AccessScopes != nil {
 		candidate := *row
-		s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update)
+		s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update, true)
 		if err := s.checkAccess(ctx, resource.Update, &candidate); err != nil {
 			return err
 		}
@@ -221,7 +221,7 @@ func (s *store[T]) version(row T) (int64, bool) {
 	return reflect.ValueOf(row).FieldByIndex(s.revision.index).Int(), true
 }
 
-func (s *store[T]) assign(row reflect.Value, values db.Values, operation resource.Operation) {
+func (s *store[T]) assign(row reflect.Value, values db.Values, operation resource.Operation, detachEmbedded bool) {
 	for _, field := range s.fields {
 		value, exists := values[field.field.Column]
 		if !exists || !field.writable(operation) {
@@ -231,8 +231,12 @@ func (s *store[T]) assign(row reflect.Value, values db.Values, operation resourc
 		for _, index := range field.index[:len(field.index)-1] {
 			embedded := parent.Field(index)
 			if embedded.Kind() == reflect.Pointer {
-				if embedded.IsNil() {
-					embedded.Set(reflect.New(embedded.Type().Elem()))
+				if embedded.IsNil() || detachEmbedded {
+					detached := reflect.New(embedded.Type().Elem())
+					if !embedded.IsNil() {
+						detached.Elem().Set(embedded.Elem())
+					}
+					embedded.Set(detached)
 				}
 				embedded = embedded.Elem()
 			}

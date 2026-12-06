@@ -35,6 +35,26 @@ type counterValue int64
 
 type inventoryLabel string
 
+type wireJSONInteger int64
+
+func (n *wireJSONInteger) UnmarshalJSON(raw []byte) error {
+	if string(raw) != `"0042"` {
+		return errors.New("expected the quoted inventory quantity")
+	}
+	*n = 21
+	return nil
+}
+
+type wireTextInteger int64
+
+func (n *wireTextInteger) UnmarshalText(raw []byte) error {
+	if string(raw) != "0007" {
+		return errors.New("expected a four-digit inventory limit")
+	}
+	*n = 70
+	return nil
+}
+
 func (label *inventoryLabel) UnmarshalJSON(raw []byte) error {
 	var wire struct {
 		Label string `json:"label"`
@@ -55,6 +75,8 @@ type inventoryCounter struct {
 	Quantity counterValue
 	Limit    *counterValue
 	Label    inventoryLabel
+	WireQty  wireJSONInteger
+	WireCap  *wireTextInteger
 	Revision int64
 }
 
@@ -93,6 +115,8 @@ func checkDecodedFieldValues(t *testing.T, dsn string, driver db.Driver) {
 		table.BigInteger("quantity")
 		table.BigInteger("limit").Nullable()
 		table.String("label")
+		table.BigInteger("wire_qty")
+		table.BigInteger("wire_cap").Nullable()
 		table.BigInteger("revision")
 	}); err != nil {
 		t.Fatal(err)
@@ -107,6 +131,8 @@ func checkDecodedFieldValues(t *testing.T, dsn string, driver db.Driver) {
 			{Key: "quantity", Kind: resource.Integer, Create: true, Update: true, Read: true},
 			{Key: "limit", Kind: resource.Integer, Update: true, Read: true},
 			{Key: "label", Kind: resource.Text, Create: true, Update: true, Read: true},
+			{Key: "wireQty", Column: "wire_qty", Kind: resource.Integer, Update: true, Read: true},
+			{Key: "wireCap", Column: "wire_cap", Kind: resource.Integer, Update: true, Read: true},
 		},
 	}, laravelmodel.Options[inventoryCounter]{
 		Scope: func(_ context.Context, builder *model.Builder[inventoryCounter]) *model.Builder[inventoryCounter] {
@@ -135,6 +161,37 @@ func checkDecodedFieldValues(t *testing.T, dsn string, driver db.Driver) {
 	checkCustomScalar(t, ctx, compiled)
 	checkAfterWriteProjection(t, ctx, compiled)
 	checkCreateProjection(t, ctx, compiled)
+	checkQuotedIntegerDecoding(t, ctx, compiled)
+}
+
+func checkQuotedIntegerDecoding(t *testing.T, ctx context.Context, compiled laravelmodel.Compiled) {
+	t.Helper()
+	before, err := compiled.Form(ctx, "1", resource.Update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, values := range []map[string]json.RawMessage{
+		{"wireQty": json.RawMessage(`"42"`)},
+		{"wireCap": json.RawMessage(`"7"`)},
+	} {
+		if _, err := compiled.UpdateWithOutcome(ctx, "1", resource.Mutation{Revision: before.Revision, Values: values}); err == nil {
+			t.Errorf("custom integer decoder accepted %v", values)
+		}
+	}
+	result, err := compiled.UpdateWithOutcome(ctx, "1", resource.Mutation{
+		Revision: before.Revision, Values: map[string]json.RawMessage{
+			"wireQty": json.RawMessage(`"0042"`), "wireCap": json.RawMessage(`"0007"`),
+		},
+	})
+	if err != nil || !result.Changed || result.Record.Values["wireQty"] != "21" || result.Record.Values["wireCap"] != "70" {
+		t.Fatalf("quoted custom integer update: %+v, %v", result, err)
+	}
+	result, err = compiled.UpdateWithOutcome(ctx, "1", resource.Mutation{
+		Revision: result.Record.Revision, Values: map[string]json.RawMessage{"wireCap": json.RawMessage(`null`)},
+	})
+	if err != nil || !result.Changed || result.Record.Values["wireCap"] != nil {
+		t.Fatalf("nullable custom integer update: %+v, %v", result, err)
+	}
 }
 
 func afterInventoryWrite(ctx context.Context, _ resource.Operation, row inventoryCounter) error {

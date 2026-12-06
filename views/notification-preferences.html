@@ -6,8 +6,9 @@
   <meta name="robots" content="noindex, nofollow"><meta name="csrf-token" content="{{csrfToken}}">
   <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
   {{with shared "flintSessionBinding"}}<meta name="flint-session-binding" content="{{call .}}">
-  <script type="module" src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"></script>{{end}}
-  <title>{{if $ru}}Уведомления{{else}}Notifications{{end}} · Flint</title>
+  <script src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"></script>{{end}}
+  <title>{{if $ru}}Уведомления{{else}}Notifications{{end}} · {{or $theme.BrandName "Flint"}}</title>
+  <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
   {{with $theme.Style}}<style>:root{ {{.}} }</style>{{end}}
 </head>

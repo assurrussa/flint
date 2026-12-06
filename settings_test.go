@@ -42,7 +42,7 @@ func TestSettingsOptionalSections(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := newSettingsClient(t, flint.Settings(), tc.contribution, flint.Breadcrumbs(), flint.Search())
+			client := newSettingsClient(t, flint.Dashboard(), flint.Settings(), tc.contribution, flint.Breadcrumbs(), flint.Search())
 			client.Command("migrate --force").AssertSuccessful()
 			client.WithoutRedirects().Get(hubPath).AssertStatus(http.StatusFound).AssertRedirect(tc.firstPage)
 			visit := client.WithHeader("X-Inertia", "true").WithoutRedirects()
@@ -55,7 +55,13 @@ func TestSettingsOptionalSections(t *testing.T) {
 				AssertProp("breadcrumbs.0.url", "/admin").AssertProp("breadcrumbs.1.url", hubPath)
 			client.Get(profileURL).AssertOK().AssertInertia("Flint/Settings/Profile").AssertProp("profile.settingsUrl", hubPath).
 				AssertProp("activeUrl", "").AssertProp("breadcrumbs.1.title", "Profile").AssertProp("searchItems.1.url", profileURL)
-			client.Get("/admin").AssertOK().AssertProp("activeUrl", "/admin").AssertPropMissing("settingsItems")
+			dashboard := client.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard").
+				AssertProp("activeUrl", "/admin").AssertPropMissing("settingsItems")
+			if tc.firstSection == "appearance" {
+				dashboard.AssertProp("appearanceSettingsUrl", appearanceURL)
+			} else {
+				dashboard.AssertPropMissing("appearanceSettingsUrl")
+			}
 		})
 	}
 }
@@ -68,23 +74,82 @@ func TestSettingsEmptyAndLegacy(t *testing.T) {
 	empty.Get(profileURL).AssertOK().AssertInertia("Flint/Settings/Profile").AssertPropMissing("profile.settingsUrl").
 		AssertPropMissing("navigation.1").AssertProp("activeUrl", "")
 
-	legacy := newSettingsClient(t, flint.ProjectAppearance(nil), flint.PersonalTheme(), flint.Locale())
+	legacy := newSettingsClient(t, flint.Dashboard(), flint.ProjectAppearance(nil), flint.PersonalTheme(), flint.Locale())
 	legacy.Command("migrate --force").AssertSuccessful()
 	legacy.Get(hubPath).AssertStatus(http.StatusNotFound)
 	legacy.Get(appearanceURL).AssertOK().AssertInertia("Flint/Settings/Appearance").AssertPropMissing("settingsItems").
 		AssertProp("navigation.1.url", appearanceURL).AssertProp("activeUrl", appearanceURL)
 	legacy.Get(profileURL).AssertOK().AssertProp("profile.settingsUrl", appearanceURL)
+	legacy.Get("/admin").AssertOK().AssertProp("appearanceSettingsUrl", appearanceURL)
 }
 
 func TestSettingsDeniedAppearanceHasNoStandaloneFallback(t *testing.T) {
 	appearance := flint.ProjectAppearance(nil)
 	appearance.Settings[0].Authorize = func(*web.Request) error { return resource.ErrForbidden }
-	client := newSettingsClient(t, flint.Settings(), flint.Locale(), appearance)
+	client := newSettingsClient(t, flint.Dashboard(), flint.Settings(), flint.Locale(), appearance)
 	client.Command("migrate --force").AssertSuccessful()
 	client.Get(appearanceURL).AssertStatus(http.StatusNotFound).AssertInertia("Flint/Error").AssertProp("activeUrl", "")
 	client.Get(interfaceURL).AssertOK().AssertProp("settingsItems.0.id", "flint.settings.locale").
 		AssertPropMissing("settingsItems.1").AssertPropMissing("navigation.2")
 	client.WithoutRedirects().Get(hubPath).AssertRedirect(interfaceURL)
+	client.Get("/admin").AssertOK().AssertPropMissing("appearanceSettingsUrl")
+}
+
+func TestDashboardUsesHostAppearanceDestination(t *testing.T) {
+	t.Run("own destination", func(t *testing.T) {
+		checkDashboardHostAppearance(t, "/settings/appearance")
+	})
+	t.Run("shared destination", func(t *testing.T) {
+		checkDashboardHostAppearance(t, "/host/preferences")
+	})
+}
+
+func checkDashboardHostAppearance(t *testing.T, navPath string) {
+	t.Helper()
+	const destination = "host.appearance"
+	const path = "/settings/appearance"
+	const page = "Flint/Settings/Appearance"
+	cfg := panelConfig()
+	cfg.BasePath = "/staff"
+	ownerOnly := func(r *web.Request) error {
+		if r.Header.Get("X-Test-Role") == "owner" {
+			return nil
+		}
+		return resource.ErrForbidden
+	}
+	hostAppearance := flint.Module{
+		ID: destination, Pages: []string{page},
+		Routes: []flint.Route{{
+			Method: http.MethodGet, Path: path, Page: page, Destination: destination,
+			Handler: func(r *web.Request) *web.Response {
+				if err := ownerOnly(r); err != nil {
+					return web.Abort(http.StatusForbidden)
+				}
+				return inertia.Render(page)
+			},
+		}},
+		Navigation: []flint.Navigation{{
+			ID: destination, Path: navPath, Title: "Host appearance", Parent: flint.HomeDestination,
+			Authorize: ownerOnly,
+		}},
+	}
+	if navPath != path {
+		navRoute := hostAppearance.Routes[0]
+		navRoute.Path = navPath
+		hostAppearance.Routes = append(hostAppearance.Routes, navRoute)
+	}
+	panel := flint.NewWithModules(cfg, flint.Dashboard(), flint.Settings(), hostAppearance)
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
+	client.Get("/staff").AssertOK().AssertInertia("Flint/Dashboard").AssertPropMissing("appearanceSettingsUrl")
+	client.Get("/staff" + path).AssertStatus(http.StatusForbidden)
+	owner := client.WithHeader("X-Test-Role", "owner")
+	dashboard := owner.Get("/staff").AssertOK().AssertInertia("Flint/Dashboard")
+	if navPath == path {
+		dashboard.AssertProp("appearanceSettingsUrl", "/staff"+path)
+	} else {
+		dashboard.AssertPropMissing("appearanceSettingsUrl")
+	}
+	owner.Get("/staff" + path).AssertOK().AssertInertia(page)
 }
 
 func TestSettingsHostContributions(t *testing.T) {
@@ -205,7 +270,7 @@ func TestRolePreviewUsesDeclaredReadOnlySettings(t *testing.T) {
 		{ID: "host.theme", Title: "Custom Appearance", Group: flint.SettingAppearance, Component: "host.first", ShowReadOnly: true},
 		{ID: "host.security", Title: "Host security", Group: flint.SettingSecurity, URL: "/auth/security", ShowReadOnly: true},
 	}}
-	panel := flint.NewWithModules(cfg, flint.Settings(), controls, flint.RolePreview())
+	panel := flint.NewWithModules(cfg, flint.Dashboard(), flint.Settings(), controls, flint.RolePreview())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)
@@ -215,6 +280,7 @@ func TestRolePreviewUsesDeclaredReadOnlySettings(t *testing.T) {
 
 	client.Get(appearanceURL).AssertOK().AssertProp("settingsItems.0.url", "/auth/security")
 	base := "/admin/access/preview/view/reader/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
+	client.Get(base).AssertOK().AssertInertia("Flint/Dashboard").AssertProp("appearanceSettingsUrl", base+"/settings/appearance")
 	client.WithoutRedirects().Get(base + "/settings").AssertRedirect(base + "/settings/appearance")
 	client.Get(base+"/settings/appearance").AssertOK().AssertInertia(hubPage).
 		AssertProp("settingsItems.0.component", "host.first").AssertPropMissing("settingsItems.1")

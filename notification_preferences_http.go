@@ -126,7 +126,7 @@ func notificationView(r *web.Request, state *PanelState) *web.Request {
 	theme := panelweb.StateData(state).Appearance
 	return view.Share(r, "flintPreferenceTheme", map[string]any{
 		"Mode": theme.Mode, "Palette": theme.Project.Palette, "Style": appearance.AuthStyle(theme.Project),
-		"Profile": state.HasModule(panelweb.ProfileID),
+		"Profile": state.HasModule(panelweb.ProfileID), "BrandName": state.ViewData["brandName"],
 	})
 }
 

@@ -1,5 +1,5 @@
 const binding = document.querySelector('meta[name="flint-session-binding"]')?.content;
-const scope = new URL("./", import.meta.url);
+const scope = new URL("./", document.currentScript.src);
 const panelPath = (suffix) => new URL(suffix, scope).pathname;
 const workerURL = new URL('csrf-worker.js', scope);
 const anchor = /^#[a-zA-Z0-9_.~-]{1,128}$/;
