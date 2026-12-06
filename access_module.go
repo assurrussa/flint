@@ -2,11 +2,14 @@ package flint
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
+	"go.laravel.com/event"
 	"go.laravel.com/pagination"
 	"go.laravel.com/web"
 
@@ -81,7 +84,20 @@ func (ops accessOperations) ChangeAdministratorTrash(ctx context.Context, id, re
 	if err != nil || actorID <= 0 || strconv.FormatInt(actorID, 10) != principal.Subject {
 		return rbac.ErrDenied
 	}
-	return rbacsql.ChangeAdminTrash(ctx, actorID, id, revision, restore)
+	if err := rbacsql.ChangeAdminTrash(ctx, actorID, id, revision, restore); err != nil {
+		return err
+	}
+
+	// The account transition has committed and released its locks. Even an
+	// at-dispatch listener must not run inside that transaction or change its result.
+	var changed any = AdministratorTrashed{AdministratorID: id, ActorID: actorID}
+	if restore {
+		changed = AdministratorRestored{AdministratorID: id, ActorID: actorID}
+	}
+	if err := event.Dispatch(ctx, changed); err != nil {
+		laravel.Report(ctx, fmt.Errorf("dispatch %T for local administrator %d: %w", changed, id, err))
+	}
+	return nil
 }
 
 func withAccessPanel(r *web.Request, p *Panel) *web.Request {
