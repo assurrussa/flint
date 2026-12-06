@@ -9,10 +9,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/rate"
-	"go.laravel.com/view"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -118,16 +116,6 @@ func (kind NotificationKind) formRow(choice, lang string, contacts map[string]No
 		options = append(options, notificationOption{Label: staleLabel, Selected: true, Unavailable: true})
 	}
 	return notificationRow{ID: kind.ID, Title: title, Required: kind.Required, Options: options}
-}
-
-// Native forms are reached by a full visit from either shell. Keep the host's
-// palette/mode, session binding and server-side CSRF rather than shipping a second client.
-func notificationView(r *web.Request, state *PanelState) *web.Request {
-	theme := panelweb.StateData(state).Appearance
-	return view.Share(r, "flintPreferenceTheme", map[string]any{
-		"Mode": theme.Mode, "Palette": theme.Project.Palette, "Style": appearance.AuthStyle(theme.Project),
-		"Profile": state.HasModule(panelweb.ProfileID), "BrandName": state.ViewData["brandName"],
-	})
 }
 
 func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
