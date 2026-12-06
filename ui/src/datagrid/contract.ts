@@ -44,8 +44,46 @@ export interface GridProps<Row extends GridRow> {
   onAction?: (row: Row, action: GridAction) => void
   onSort?: (sort: GridSort) => void
   onPage?: (page: number) => void
+  pager?: GridPagerData
+  sizeLabel?: string
+  restartLabel?: string
+  onNavigate?: (url: string) => void
 }
 
 export function nextSort(column: string, selected?: GridSort): GridSort {
   return { key: column, direction: selected?.key === column && selected.direction === 'ascending' ? 'descending' : 'ascending' }
+}
+
+export interface GridPagerData {
+  previous?: string
+  next?: string
+  first?: string
+  refresh?: string
+  links?: readonly { url?: string, label?: string, active?: boolean }[]
+  sizes?: readonly { size: number, url: string }[]
+}
+
+export interface GridPagerProps {
+  pager: GridPagerData
+  pageSize: number
+  busy?: boolean
+  onNavigate?: (url: string) => void
+  label?: string
+  previousLabel?: string
+  nextLabel?: string
+  sizeLabel?: string
+  restartLabel?: string
+}
+
+export function followGridLink(event: MouseEvent, url: string, onNavigate: GridPagerProps['onNavigate']) {
+  if (!onNavigate || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  onNavigate(url)
+}
+
+export function changeGridSize(url: string, onNavigate: GridPagerProps['onNavigate']) {
+  if (url) {
+    if (onNavigate) onNavigate(url)
+    else window.location.assign(url)
+  }
 }

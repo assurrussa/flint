@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
+
+	"github.com/assurrussa/flint/datagrid"
 )
 
 // Operation identifies a server-side resource permission.
@@ -69,6 +72,7 @@ type Definition[T any] struct {
 	Titles      map[string]string
 	Fields      []Field
 	Concurrency Concurrency
+	Pagination  datagrid.Pagination
 	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
 	SoftDelete bool
 }
@@ -107,18 +111,23 @@ const (
 
 // Query describes allowlisted filters, optional ordering, and a one-based page.
 type Query struct {
-	Filters map[string]string
-	Page    int
-	Sort    Sort
+	// PageURL is the host-approved relative URL and query for pagination links.
+	PageURL  *url.URL
+	PageSize int
+	Cursor   string
+	Filters  map[string]string
+	Page     int
+	Sort     Sort
 }
 
 // Page carries scoped rows and pagination metadata.
 type Page struct {
-	Records   []Record `json:"records"`
-	Page      int      `json:"page"`
-	Total     int      `json:"total"`
-	PageSize  int      `json:"pageSize"`
-	CanCreate bool     `json:"canCreate"`
+	Records    []Record            `json:"records"`
+	Page       int                 `json:"page"`
+	Total      int                 `json:"total"`
+	PageSize   int                 `json:"pageSize"`
+	CanCreate  bool                `json:"canCreate"`
+	Navigation datagrid.Navigation `json:"navigation,omitzero"`
 }
 
 // Record exposes only fields approved for a particular operation.

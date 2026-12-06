@@ -18,10 +18,7 @@ import (
 )
 
 const (
-	defaultSize = 25
-	maxSize     = 100
-	maxPage     = 100_000
-	maxSearch   = 254
+	maxSearch = 254
 )
 
 var (
@@ -103,9 +100,9 @@ func validateModelColumns[T any](options Options[T]) (err error) {
 func (o Options[T]) read(ctx context.Context, query datagrid.Query) (datagrid.Page[T], error) {
 	page := datagrid.Page[T]{Page: max(query.Page, 1), PageSize: query.PageSize}
 	if query.PageSize == 0 {
-		page.PageSize = defaultSize
+		page.PageSize = datagrid.DefaultPageSize
 	}
-	if query.Page < 0 || page.Page > maxPage || page.PageSize < 1 || page.PageSize > maxSize {
+	if query.Page < 0 || page.Page > datagrid.MaxPageNumber || page.PageSize < 1 || page.PageSize > datagrid.MaxPageSize {
 		return page, ErrInvalidQuery
 	}
 	search := strings.TrimSpace(query.Search)
@@ -146,11 +143,6 @@ func (o Options[T]) read(ctx context.Context, query datagrid.Query) (datagrid.Pa
 	for _, filter := range slices.Sorted(maps.Keys(query.Filters)) {
 		builder = builder.WhereEq(o.FilterColumns[filter], query.Filters[filter])
 	}
-	total, err := builder.Count(ctx)
-	if err != nil {
-		return page, err
-	}
-	page.Total = total
 	builder = builder.Reorder()
 	if query.Desc {
 		builder = builder.OrderByDesc(sortColumn)
@@ -160,8 +152,8 @@ func (o Options[T]) read(ctx context.Context, query datagrid.Query) (datagrid.Pa
 	if sortColumn != o.Key {
 		builder = builder.OrderBy(o.Key)
 	}
-	page.Rows, err = builder.Offset((page.Page - 1) * page.PageSize).Limit(page.PageSize).Get(ctx)
-	return page, err
+	query.PageSize = page.PageSize
+	return ReadPage(ctx, builder, query)
 }
 
 func (o Options[T]) scope(ctx context.Context) (*model.Builder[T], error) {

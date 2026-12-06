@@ -30,3 +30,8 @@
 .datagrid-sort-indicator::before { content: '↕'; }
 th[aria-sort="ascending"] .datagrid-sort-indicator::before { content: '↑'; }
 th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }
+
+.datagrid-pagination { flex-wrap: wrap; }
+.datagrid-pagination label { display: inline-flex; align-items: center; gap: .4rem; }
+.datagrid-pagination :is(a, button, [aria-current], select) { padding: .3rem .45rem; }
+.datagrid-pagination [aria-current] { font-weight: 700; }

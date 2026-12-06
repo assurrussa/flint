@@ -10,12 +10,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint/datagrid"
+	gridlaravel "github.com/assurrussa/flint/datagrid/laravel"
 	"github.com/assurrussa/flint/resource"
-)
-
-const (
-	pageSize = 25
-	maxPage  = 100_000
 )
 
 func (s *store[T]) Authorize(ctx context.Context, operation resource.Operation) error {
@@ -36,8 +33,8 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
-	page := max(query.Page, 1)
-	if query.Page < 0 || page > maxPage {
+	page, size, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor)
+	if err != nil {
 		return resource.Page{}, resource.ErrInvalidQuery
 	}
 	column, err := s.sortColumn(query.Sort)
@@ -52,12 +49,10 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
-	total, err := builder.Count(ctx)
-	if err != nil {
-		return resource.Page{}, err
+	if column != "" || s.pagination.Strategy == datagrid.Cursor {
+		builder = builder.Reorder()
 	}
 	if column != "" {
-		builder = builder.Reorder()
 		if query.Sort.Direction == resource.Descending {
 			builder = builder.OrderByDesc(column)
 		} else {
@@ -67,17 +62,25 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if column != s.key.field.Column {
 		builder = builder.OrderBy(s.key.field.Column)
 	}
-	rows, err := builder.Offset((page - 1) * pageSize).Limit(pageSize).Get(ctx)
+	result, err := gridlaravel.ReadPage(ctx, builder, datagrid.Query{
+		Page: page, PageSize: size, PageURL: query.PageURL, Strategy: s.pagination.Strategy, Cursor: query.Cursor,
+	})
+	if errors.Is(err, gridlaravel.ErrInvalidQuery) {
+		return resource.Page{}, resource.ErrInvalidQuery
+	}
 	if err != nil {
 		return resource.Page{}, err
 	}
 
-	records, err := s.records(ctx, rows)
+	records, err := s.records(ctx, result.Rows)
 	if err != nil {
 		return resource.Page{}, err
 	}
 
-	return resource.Page{Records: records, Page: page, PageSize: pageSize, Total: total, CanCreate: canCreate && !trashed}, nil
+	return resource.Page{
+		Records: records, Page: page, PageSize: size, Total: result.Total,
+		Navigation: result.Navigation, CanCreate: canCreate && !trashed,
+	}, nil
 }
 
 func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {

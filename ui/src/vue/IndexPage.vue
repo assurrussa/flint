@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3'
+import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
@@ -11,6 +11,7 @@ import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
 import type { GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
+import Pager from '../datagrid/vue/Pager.vue'
 
 const props = defineProps<ListProps>()
 const columns = computed(() => props.resource.fields.filter(field => field.read))
@@ -28,17 +29,19 @@ const dialog = ref<HTMLDialogElement | null>(null)
 
 function filter(event: Event) {
   if (!state.value.busy && event.currentTarget instanceof HTMLFormElement) {
-    router.get(props.resource.url, filterValues(event.currentTarget, props.sort))
+    router.get(props.resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props)))
   }
 }
 
 function resetFilters() {
-  if (!state.value.busy) router.get(pageURL({ resource: props.resource, sort: props.sort }))
+  if (!state.value.busy) router.get(pageURL({ ...props, filters: {} }))
 }
 
 function changeSort(sort: GridSort) {
-  router.get(pageURL({ resource: props.resource, filters: props.filters, sort }), {}, { preserveState: true, preserveScroll: true })
+  router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })
 }
+
+function navigate(url: string) { router.get(url, {}, { preserveScroll: true }) }
 
 function view(row: ListRecord) {
   viewed.value = row
@@ -115,10 +118,12 @@ function view(row: ListRecord) {
           </table>
         </div>
       </section>
+      <component :is="gridScroll ? InfiniteScroll : 'div'"
+        v-bind="gridScroll ? { data: 'gridScroll', manual: true, onlyNext: true, preserveUrl: true } : {}">
       <DataGrid
         :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels), sortable: field.sortable }))"
         :sort="sort" :on-sort="changeSort"
-        :rows="rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
+        :rows="gridScroll?.data ?? rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
         <template #cell="{ row, column }">
           <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
             <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
@@ -140,10 +145,18 @@ function view(row: ListRecord) {
           </div>
         </template>
       </DataGrid>
-      <div class="flint-pagination" :aria-label="t('Pagination')">
-        <span class="flint-count">{{ recordCount(locale.language, total) }}</span>
-        <Link v-if="page > 1" :href="pageURL(props, page - 1)">{{ t('Previous') }}</Link>
-        <Link v-if="page * pageSize < total" :href="pageURL(props, page + 1)">{{ t('Next') }}</Link>
+        <template v-if="gridScroll" #next="{ fetch, hasMore, loading }">
+          <div v-if="hasMore" class="flint-pagination">
+            <button type="button" class="flint-button flint-button-secondary" :disabled="state.busy || loading"
+              @click="fetch()">{{ t('Load more') }}</button>
+          </div>
+        </template>
+      </component>
+      <div class="flint-list-footer">
+        <span v-if="total >= 0" class="flint-count">{{ recordCount(locale.language, total) }}</span>
+        <Pager v-if="gridPager" :pager="gridPager" :page-size="pageSize" :busy="state.busy"
+          :label="t('Pagination')" :previous-label="t('Previous')" :next-label="t('Next')"
+          :size-label="t('Rows per page')" :restart-label="t('First page')" :on-navigate="navigate" />
       </div>
     </section>
     <dialog ref="dialog" class="flint-list-dialog" aria-labelledby="flint-list-record-title" @close="viewed = null">

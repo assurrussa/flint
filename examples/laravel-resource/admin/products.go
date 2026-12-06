@@ -9,13 +9,14 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/examples/laravel-resource/models"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
 
 // Products exposes the model using Flint's native resource list (DataGrid) and forms.
-func Products() flint.Registration {
+func Products(paging datagrid.Pagination) flint.Registration {
 	return flint.Model(flint.Resource[models.Product]{
 		Key: "products", Title: "Products",
 		Fields: []flint.Field{
@@ -25,6 +26,7 @@ func Products() flint.Registration {
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
+		Pagination:  paging,
 	}, flint.ModelOptions[models.Product]{
 		// The local sample is single-tenant. An existing app supplies its own scope.
 		Scope: func(_ context.Context, query *model.Builder[models.Product]) *model.Builder[models.Product] {
