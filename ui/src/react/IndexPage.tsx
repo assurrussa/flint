@@ -2,11 +2,12 @@ import { InfiniteScroll, Link, router } from '@inertiajs/react'
 import { type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
+import { RowActions } from './RowActions.tsx'
 import { Shell } from './Shell.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { Pager } from '../datagrid/react/Pager.tsx'
@@ -58,6 +59,14 @@ export function IndexPage(props: ListProps) {
     dialog.current?.showModal()
   }
 
+  const eligible = selectableRows(props)
+  const eligibleIDs = new Set(eligible.map(row => row.id))
+  const [selection, setSelection] = useState({ pageRows: props.rows, ids: new Set<string>() })
+  const selected = eligible.filter(row => selection.pageRows === props.rows && selection.ids.has(row.id))
+  const allSelected = eligible.length > 0 && selected.length === eligible.length
+  const blocked = busy || needsRefresh
+  function select(ids: string[]) { setSelection({ pageRows: props.rows, ids: new Set(ids) }) }
+
   const table = (
         <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable, image: field.display }))}
           sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })}
@@ -69,26 +78,36 @@ export function IndexPage(props: ListProps) {
               ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
               : display(value, language)
           }}
-          renderActions={row => (
-            <div className="flint-list-actions">
+          renderLeadingHeader={() => <input className="flint-list-select" type="checkbox" aria-label={t('Select all on this page')}
+            disabled={blocked} checked={allSelected} ref={node => { if (node) node.indeterminate = selected.length > 0 && !allSelected }}
+            onChange={event => select(event.currentTarget.checked ? eligible.map(row => row.id) : [])} />}
+          renderLeadingCell={eligible.length ? row => eligibleIDs.has(row.id) && <input className="flint-list-select" type="checkbox"
+            aria-label={t('Select record {id}', { id: row.id })} disabled={blocked} checked={selected.includes(row)}
+            onChange={event => select(event.currentTarget.checked ? [...selected.map(row => row.id), row.id]
+              : selected.filter(item => item.id !== row.id).map(row => row.id))} /> : undefined}
+          renderActions={row => {
+            const controls = <>
               {columns.length > 0 && (
                 <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
-                        onClick={() => view(row)}><Icon name="eye" /></button>
+                        onClick={() => view(row)}><Icon name="eye" />{resource.compactActions && t('View')}</button>
               )}
               {row.editUrl && (
-                <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" /></Link>
+                <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" />{resource.compactActions && t('Edit')}</Link>
               )}
               {row.deleteUrl && (
                 <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t(resource.softDelete ? 'Move to trash' : 'Delete')}
                         title={t(resource.softDelete ? 'Move to trash' : 'Delete')} disabled={busy || needsRefresh}
-                        onClick={event => void actions.confirmRemove(props, row, event.currentTarget)}><Icon name="trash" /></button>
+                        onClick={event => void actions.confirmRemove(props, row, rowActionTrigger(event.currentTarget))}><Icon name="trash" />{resource.compactActions && t(resource.softDelete ? 'Move to trash' : 'Delete')}</button>
               )}
               {row.restoreUrl && (
                 <button className="flint-list-action" type="button" aria-label={t('Restore')} title={t('Restore')}
-                        disabled={busy || needsRefresh} onClick={() => void actions.restore(props, row)}><Icon name="refresh" /></button>
+                        disabled={busy || needsRefresh} onClick={() => void actions.restore(props, row)}><Icon name="refresh" />{resource.compactActions && t('Restore')}</button>
               )}
-            </div>
-          )}
+            </>
+            if (resource.compactActions) return columns.length || row.editUrl || row.deleteUrl || row.restoreUrl
+              ? <RowActions label={t('Row actions')}>{controls}</RowActions> : null
+            return <div className="flint-list-actions">{controls}</div>
+          }}
         />
   )
 
@@ -112,6 +131,8 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
+          {selected.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+            onClick={() => { void actions.restoreSelected(props, selected); select([]) }}>{t('Restore selected ({count})', { count: selected.length })}</button>}
         </div>
         {filterFields.length > 0 && (
           <form id="flint-list-filters" className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>

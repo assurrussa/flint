@@ -39,6 +39,7 @@ export interface Resource {
   fields: Field[]
   filters?: Filter[]
   canCreate: boolean
+  compactActions?: boolean
   softDelete?: boolean
 }
 
@@ -155,6 +156,7 @@ export interface ListProps extends ShellProps {
   pageSize: number
   total: number
   gridPager?: GridPagerData
+  bulkRestoreUrl?: string
   gridScroll?: { data: ListRecord[] }
 }
 

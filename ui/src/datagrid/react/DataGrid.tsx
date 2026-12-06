@@ -6,6 +6,8 @@ import { GridImage } from './GridImage.tsx'
 
 interface ReactGridProps<Row extends GridRow> extends GridProps<Row> {
   renderCell?: (row: Row, column: GridColumn) => ReactNode
+  renderLeadingHeader?: () => ReactNode
+  renderLeadingCell?: (row: Row) => ReactNode
   renderActions?: (row: Row) => ReactNode
 }
 
@@ -16,6 +18,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     <div className="datagrid-scroll" aria-busy={busy ?? false}>
       {rows.length ? <table className="datagrid-table" aria-label={props.label}>
         <thead><tr>
+          {props.renderLeadingCell && <th scope="col" className="datagrid-leading">{props.renderLeadingHeader?.()}</th>}
           {columns.map(column => <th key={column.key} scope="col" aria-sort={sort?.key === column.key ? sort.direction : undefined}>
             {column.sortable && onSort
               ? <button className="datagrid-sort" type="button" disabled={busy} onClick={() => onSort(nextSort(column.key, sort))}>{column.label}<span className="datagrid-sort-indicator" aria-hidden="true" /></button>
@@ -24,6 +27,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
           {actions && <th scope="col" className="datagrid-actions">{props.actionsLabel ?? 'Actions'}</th>}
         </tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
+          {props.renderLeadingCell && <td className="datagrid-leading">{props.renderLeadingCell(row)}</td>}
           {columns.map(column => <td key={column.key}>{renderCell
             ? renderCell(row, column)
             : column.image

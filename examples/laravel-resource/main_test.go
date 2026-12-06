@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -115,6 +117,7 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	}
 	browser.token = list.Request.Session().Token()
 	checkTrashLifecycle(t, app.Context(), browser)
+	checkBulkRestore(t, app.Context(), browser)
 }
 
 func TestNativeScrollResponse(t *testing.T) {
@@ -231,4 +234,32 @@ func checkTrashLifecycle(t *testing.T, ctx context.Context, b exampleBrowser) {
 	}
 	b.get(t, ctx, list).AssertOK().AssertProp("total", 1).AssertProp("rows.0.values.name", "Pencil")
 	b.get(t, ctx, trash).AssertOK().AssertProp("total", 0)
+}
+
+func checkBulkRestore(t *testing.T, ctx context.Context, b exampleBrowser) {
+	t.Helper()
+	const path = "/admin/products/bulk-restore"
+	const trash = "/admin/products?filter.deleted=true&perPage=2"
+	b.get(t, ctx, trash).AssertOK().AssertPropMissing("bulkRestoreUrl")
+	ids := make([]string, 0, 2)
+	for _, name := range []string{"Notebook", "Ruler"} {
+		row := models.Product{Name: name, Price: 1, Revision: 1}
+		if err := model.Create(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+		id := strconv.FormatInt(row.ID, 10)
+		ids = append(ids, id)
+		b.request(t, ctx, http.MethodDelete, "/admin/products/"+id, `{"revision":"1"}`).AssertOK()
+	}
+	b.get(t, ctx, trash).AssertOK().AssertProp("bulkRestoreUrl", path).AssertProp("total", 2)
+	b.request(t, ctx, http.MethodPost, path, `{"records":[]}`).AssertStatus(http.StatusBadRequest)
+	body := func(revision string) string {
+		return fmt.Sprintf(`{"records":[{"id":%q,"revision":"2"},{"id":%q,"revision":%q}]}`, ids[0], ids[1], revision)
+	}
+	b.request(t, ctx, http.MethodPost, path, body("1")).AssertStatus(http.StatusConflict).
+		AssertJSONPath("code", "records_changed")
+	b.get(t, ctx, trash).AssertOK().AssertProp("total", 2)
+	b.request(t, ctx, http.MethodPost, path, body("2")).AssertOK().
+		AssertJSONPath("notification.message", "Restored records: 2.")
+	b.get(t, ctx, trash).AssertOK().AssertProp("total", 0).AssertPropMissing("bulkRestoreUrl")
 }
