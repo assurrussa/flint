@@ -372,7 +372,7 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 		if err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
-		modules = append(modules, resolved)
+		modules = append(modules, withAdministratorGrid(resolved, bundle))
 		maps.Copy(operations.resources, resources)
 		if service, ok := panelweb.ProjectAppearanceService(resolved); ok {
 			operations.appearance = &service

@@ -25,7 +25,7 @@ BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
 	test-ui test-browser test-browser-accounts test-browser-directory \
-	test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
+	test-datagrid test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
 	@printf '%s\n' \
@@ -33,7 +33,7 @@ help:
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, lint-install, browser-install' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
-	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-notifications, test-consumer' \
+	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-notifications, test-datagrid, test-consumer' \
 	  'Optional integration checks: test-integration-db, test-realtime, test-echo' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures' \
@@ -147,6 +147,19 @@ test-integration-db:
 	  test "$$missing" -eq 0
 	$(GO) test -count=1 -p=1 $(GO_PACKAGES)
 
+# Keep the DataGrid-specific fixtures separate from the base SQL suite list.
+.PHONY: check-datagrid-sql-fixtures
+test-integration-db: check-datagrid-sql-fixtures
+check-datagrid-sql-fixtures:
+	@missing=0; \
+	  for engine in POSTGRES MYSQL; do \
+	    for prefix in FLINT_TEST_GRID FLINT_TEST_DIRECTORY; do \
+	      var="$${prefix}_$${engine}_URL"; \
+	      if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; missing=1; fi; \
+	    done; \
+	  done; \
+	  test "$$missing" -eq 0
+
 test-realtime:
 	cd examples/starter && sh web/test-realtime-pilot.sh
 
@@ -155,6 +168,9 @@ test-echo:
 
 test-notifications:
 	$(BROWSER_NOTIFICATIONS)
+
+test-datagrid:
+	node ui/tools/test-datagrid-browser.mjs
 
 test-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh
@@ -167,7 +183,7 @@ check-all: test-integration-db
 	$(MAKE) check-common
 
 check-common:
-	$(MAKE) vet fmt-check lint test-ui ui-check-generated
+	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid
 	@set -eu; \
 	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
 	  trap 'rm -rf "$$fixture"' EXIT; \

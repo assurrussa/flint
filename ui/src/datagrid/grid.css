@@ -1,0 +1,28 @@
+.datagrid-scroll { overflow-x: auto; }
+.datagrid-table {
+  border-collapse: collapse;
+  color: var(--datagrid-ink, #182131);
+  text-align: start;
+  width: 100%;
+}
+.datagrid-table :is(th, td) {
+  border-block-end: 1px solid var(--datagrid-border, #e1e5eb);
+  padding: .5rem .75rem;
+  text-align: start;
+}
+.datagrid-table th {
+  background: var(--datagrid-heading, #f3f5f7);
+  color: var(--datagrid-muted, #425166);
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.datagrid-table tbody tr:last-child td { border-block-end: 0; }
+.datagrid-table tbody tr:hover { background: var(--datagrid-hover, #f8fafc); }
+.datagrid-table .datagrid-actions { inline-size: 1%; text-align: end; }
+.datagrid-action-list, .datagrid-pagination { display: flex; align-items: center; gap: .5rem; }
+.datagrid-action-list { justify-content: end; }
+.datagrid-pagination { justify-content: end; margin-block: .5rem; }
+.datagrid-empty { margin: 0; padding: 1rem; text-align: center; color: var(--datagrid-muted, #425166); }
+.datagrid-sort { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: start; text-transform: inherit; }

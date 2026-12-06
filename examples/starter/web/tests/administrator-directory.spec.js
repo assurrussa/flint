@@ -26,9 +26,17 @@ test('groups local administrators and roles without making the catalogue public'
   await expect(page).toHaveURL(new RegExp(directory + '$'));
   await expect(page.getByRole('heading', {name: 'Administrators', exact: true})).toBeVisible();
   const people = page.getByRole('region', {name: 'Administrators'});
-  await expect(people.getByRole('listitem').filter({hasText: ownerEmail})).toContainText('Owner');
-  await expect(people.getByRole('listitem').filter({hasText: memberEmail})).toContainText('No RBAC membership');
+  await expect(people.getByRole('row').filter({hasText: ownerEmail})).toContainText('Owner');
+  await expect(people.getByRole('row').filter({hasText: memberEmail})).toContainText('No RBAC membership');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await people.getByRole('button', {name: 'Filters', exact: true}).click();
+  await people.getByLabel('Email or name').fill('DIRECTORY-MEMBER');
+  await people.getByRole('button', {name: 'Filter', exact: true}).click();
+  await expect(people.getByRole('row').filter({hasText: memberEmail})).toBeVisible();
+  await expect(people.getByRole('row').filter({hasText: ownerEmail})).toHaveCount(0);
+  await people.getByRole('link', {name: 'Clear filters'}).click();
+  await expect(people.getByRole('row').filter({hasText: ownerEmail})).toBeVisible();
 
   await page.setViewportSize({width: 1280, height: 800});
   const desktop = page.getByRole('navigation', {name: 'Administration'}).getByRole('group', {name: 'Access', exact: true});
@@ -58,7 +66,7 @@ test('groups local administrators and roles without making the catalogue public'
   await page.getByRole('button', {name: 'Assign role'}).click();
   await expect(page.getByRole('region', {name: 'Assigned roles'}).getByText('Editor · team/42', {exact: true})).toBeVisible();
   await desktop.getByRole('link', {name: 'Administrators', exact: true}).click();
-  await expect(people.getByRole('listitem').filter({hasText: memberEmail})).toContainText('Editor · team/42');
+  await expect(people.getByRole('row').filter({hasText: memberEmail})).toContainText('Editor · team/42');
   await expect(page.getByRole('button', {name: 'Search administration'})).toBeVisible();
   await page.getByRole('button', {name: 'Search administration'}).click();
   await expect(page.getByRole('dialog').getByText('Administrators', {exact: true})).toBeVisible();

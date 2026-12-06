@@ -31,6 +31,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/examples/starter/resources"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
 )
 
 // Options builds the same application for local use and for integration tests.
@@ -276,12 +277,9 @@ func profileIdentity(r *web.Request) (flint.ProfileIdentity, error) {
 }
 
 func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) flint.Registration {
-	description := flint.Field{
-		Key: "description", Label: "Description", Kind: "textarea", Read: true, Create: true, Update: true,
-		Labels: map[string]string{"ru": "Описание"},
-	}
+	descriptionOptions := []fields.Option{fields.Editable(), fields.Labels(map[string]string{"ru": "Описание"})}
 	if customField {
-		description.Component = "demo.description"
+		descriptionOptions = append(descriptionOptions, fields.Component("demo.description"))
 	}
 
 	return flint.Model(flint.Resource[models.Category]{
@@ -289,16 +287,10 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 		Title:  "Categories",
 		Titles: map[string]string{"ru": "Категории"},
 		Fields: []flint.Field{
-			{
-				Key: "name", Column: "display_name", Label: "Name", Kind: "text",
-				Read: true, Create: true, Update: true, Required: true,
-				Labels: map[string]string{"ru": "Название"},
-			},
-			description,
-			{
-				Key: "enabled", Label: "Enabled", Kind: "boolean", Read: true, Create: true, Update: true,
-				Labels: map[string]string{"ru": "Активна"},
-			},
+			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(),
+				fields.Labels(map[string]string{"ru": "Название"})),
+			fields.Textarea("description", "Description", descriptionOptions...),
+			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Labels(map[string]string{"ru": "Активна"})),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 	}, flint.ModelOptions[models.Category]{
@@ -318,7 +310,7 @@ func archiveResource() flint.Registration {
 		Key:   "archived-categories",
 		Title: "Archived categories",
 		Fields: []flint.Field{
-			{Key: "name", Column: "display_name", Label: "Name", Kind: "text", Read: true},
+			fields.Text("name", "Name", fields.Column("display_name")),
 		},
 	}, flint.ModelOptions[models.Category]{
 		Scope: func(ctx context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
