@@ -171,10 +171,16 @@ export interface ListProps extends ShellProps {
   gridScroll?: { data: ListRecord[] }
 }
 
+export interface FieldChoice {
+  value: string
+  label: string
+}
+
 export interface FormProps extends ShellProps {
   nativeForms?: boolean
   resource: Resource
   mode: 'create' | 'edit'
+  choices?: Record<string, FieldChoice[]>
   record?: RecordData
   submitUrl?: string
   deleteUrl?: string

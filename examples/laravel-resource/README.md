@@ -20,6 +20,7 @@ cd examples/laravel-resource
 go build -o resource-example .
 export APP_KEY="$(./resource-example key:generate --show)"
 ./resource-example migrate
+./resource-example db:seed categories
 ./resource-example flint:admin:create editor@example.test
 ./resource-example serve
 ```
@@ -32,7 +33,7 @@ rule applies to the delete route, not just the button. For an inactive product,
 open **Row actions** (the three dots) and choose **Move to trash**. Enable
 **Deleted only** and use **Restore** in the same menu to bring it back. There is no permanent-delete action. If the
 example was already initialized, rerun `migrate` to add nullable `deleted_at`
-without replacing your database.
+and a nullable category reference without replacing your database.
 
 The SQLite file is local to this directory. Keep the same `APP_KEY` if you
 reuse the database, and keep it out of source control. Use
@@ -117,3 +118,17 @@ BulkUpdates: []flint.BulkUpdate{{
 Page selection is a UI affordance; server authorization is per submitted record.
 The browser only sends selected IDs and revisions. The field and value stay
 on the server. This does not enable mass deletion.
+
+### Product categories
+
+The optional `db:seed categories` command adds two choices. Create or edit a
+product and choose one under **Category**. The list and row details display
+its name, not the foreign key. Choose **No selection** to clear it. An
+unavailable category is not shown and changing another field does not clear
+the stored relation.
+
+The Laravel model owns `CategoryID` and `Category *Category` with
+`model:"belongs_to"`. The [resource](admin/products.go) describes the
+selector and supplies the related model's visibility predicates and label.
+The same scope drives batched list loading, offered choices and the
+transactional check when assigning a category.

@@ -14,6 +14,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -43,6 +44,19 @@ type Concurrency = resource.Concurrency
 
 // ModelOptions configures model access and typed operation overrides.
 type ModelOptions[T any] = laravelmodel.Options[T]
+
+// Relation connects a resource field to a Laravel model relationship.
+type Relation[T any] = laravelmodel.Relation[T]
+
+// BelongsTo exposes a Laravel belongs_to association as a scoped form
+// selector and a labelled list column. Scope must add only WHERE predicates.
+func BelongsTo[T, R any](
+	field, name string,
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
+	label func(R) string,
+) Relation[T] {
+	return laravelmodel.BelongsTo[T](field, name, scope, label)
+}
 
 // Client selects the embedded browser client.
 type Client string

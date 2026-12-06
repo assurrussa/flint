@@ -172,14 +172,21 @@ type Page struct {
 	Navigation datagrid.Navigation `json:"navigation,omitzero"`
 }
 
+// Choice is a permitted option returned for a resource form.
+type Choice struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
 // Record exposes only fields approved for a particular operation.
 type Record struct {
-	ID         string         `json:"id"`
-	Revision   string         `json:"revision,omitempty"`
-	Values     map[string]any `json:"values"`
-	CanUpdate  bool           `json:"canUpdate"`
-	CanDelete  bool           `json:"canDelete"`
-	CanRestore bool           `json:"canRestore,omitempty"`
+	Choices    map[string][]Choice `json:"-"`
+	ID         string              `json:"id"`
+	Revision   string              `json:"revision,omitempty"`
+	Values     map[string]any      `json:"values"`
+	CanUpdate  bool                `json:"canUpdate"`
+	CanDelete  bool                `json:"canDelete"`
+	CanRestore bool                `json:"canRestore,omitempty"`
 }
 
 // Mutation retains presence, null, and zero-value distinctions.
