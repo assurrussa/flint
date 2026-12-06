@@ -178,7 +178,9 @@ Laravel's association name. See the [product example](../examples/laravel-resour
 
 The target must have an int64 ID. The related scope must add WHERE predicates,
 not change the query shape or connection. Use an explicit `WhereRaw("1 = 1")`
-only for a catalogue fully visible to the caller. The list uses Laravel's constrained
+only for a catalogue fully visible to the caller. Pass a model scope method
+through this callback instead of adding `scope=...` to the association tag:
+this keeps list visibility and write validation identical. The list uses Laravel's constrained
 eager loading: one related query per configured association and page with
 matching keys. Form options are limited to 50 authorized rows in ID order,
 plus the current choice if it is still authorized. The submitted ID is
