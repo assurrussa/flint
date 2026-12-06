@@ -107,28 +107,48 @@ func (s *store[T]) RestoreMany(ctx context.Context, records []resource.Revisione
 		}
 	}
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		rows := make([]T, 0, len(ordered))
-		for _, item := range ordered {
-			row, err := s.prepareTrashTransition(ctx, item.ID, item.Revision, resource.Restore)
+		var first T
+		for i, item := range ordered {
+			row, err := s.prepareBulkRestore(ctx, item)
 			if err != nil {
 				return err
 			}
-			id, err := s.id(reflect.ValueOf(row))
-			if err != nil {
-				return err
+			if i == 0 {
+				first = row
 			}
-			if id != item.ID { // Do not let a case-insensitive collation alias a selected row.
-				return resource.ErrNotFound
-			}
-			rows = append(rows, row)
 		}
-		for _, row := range rows {
+		for i, item := range ordered {
+			row := first
+			if i > 0 {
+				// A prior model hook can change a later row in this transaction.
+				var err error
+				row, err = s.prepareBulkRestore(ctx, item)
+				if err != nil {
+					return err
+				}
+			}
 			if err := s.writeTrashTransition(ctx, row, resource.Restore); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+func (s *store[T]) prepareBulkRestore(ctx context.Context, item resource.RevisionedID) (T, error) {
+	var empty T
+	row, err := s.prepareTrashTransition(ctx, item.ID, item.Revision, resource.Restore)
+	if err != nil {
+		return empty, err
+	}
+	id, err := s.id(reflect.ValueOf(row))
+	if err != nil {
+		return empty, err
+	}
+	if id != item.ID { // A case-insensitive collation may otherwise alias a selected row.
+		return empty, resource.ErrNotFound
+	}
+	return row, nil
 }
 
 func (s *store[T]) trashID(id string) bool {
