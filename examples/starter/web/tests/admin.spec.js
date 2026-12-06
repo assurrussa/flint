@@ -38,18 +38,18 @@ test('isolates the application and panel across browser history', async ({ page 
   await expect(row(page, 'Office')).toBeVisible();
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await field(page, 'Name').fill('Office');
-  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
   await expect(row(page, 'Office')).toBeVisible();
   await expect(row(page, 'Restricted')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await page.getByRole('button', { name: 'Reset filters' }).click();
   await expect(row(page, 'Restricted')).toBeVisible();
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Only active' }).check();
-  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
   await expect(page).toHaveURL(/[?&]filter\.active=true(?:&|$)/);
   await expect(row(page, 'Office')).toBeVisible();
   await expect(row(page, 'Restricted')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await page.getByRole('button', { name: 'Reset filters' }).click();
   await expect(row(page, 'Restricted')).toBeVisible();
   await page.getByRole('link', { name: 'Back to application' }).click();
   await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
@@ -83,7 +83,7 @@ test('sorts Category on the server and retains the selection through filters and
 
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Only active' }).check();
-  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
   await expect(page).toHaveURL(/[?&]filter\.active=true(?:&|$)/);
   await expect(name).toHaveAttribute('aria-sort', 'descending');
   await expect(row(page, 'Restricted')).toHaveCount(0);
@@ -93,7 +93,7 @@ test('sorts Category on the server and retains the selection through filters and
   await page.reload();
   await expect(name).toHaveAttribute('aria-sort', 'ascending');
   await expect(row(page, 'Restricted')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await page.getByRole('button', { name: 'Reset filters' }).click();
   await expect(page).toHaveURL(/\?sort=name$/);
   await expect(row(page, 'Restricted')).toBeVisible();
   await page.goBack();
