@@ -82,7 +82,7 @@ When running multiple independent Flint previews on the same loopback host, set 
 
 In a development build the panel footer shows the short Git revision when available. For a local `go run`, pass the branch with `FLINT_SOURCE_BRANCH="$(git branch --show-current)" go run . serve`.
 
-## Deploy the React starter on Dokploy
+## Deploy the starter on Dokploy
 
 1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and AutoDeploy. Use the standard Dokploy network for the public `admin` service. PostgreSQL stays on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
 2. Set `APP_URL` to the public HTTPS origin with no path. Set a dedicated `POSTGRES_PASSWORD`. Generate `APP_KEY` as `base64:` followed by the output of `openssl rand -base64 32`. Generate `FIRST_ADMIN_SETUP_TOKEN` separately with `openssl rand -hex 32`. Keep the application key, database credentials and named PostgreSQL volume through redeployments.

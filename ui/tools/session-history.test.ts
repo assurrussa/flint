@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm'
 const script = readFileSync(new URL('../src/native/session-history.js', import.meta.url), 'utf8')
 const marker = 'flint:history-session:/staff/'
 
-function launchDocument(binding: string, storage: Map<string, string>) {
+function launchDocument(binding: string, storage: Map<string, string>, storageBlocked = false) {
   const handlers = new Map<string, (event: { persisted: boolean }) => void>()
   const style = { value: 'block', priority: '' }
   let reloads = 0
@@ -22,7 +22,10 @@ function launchDocument(binding: string, storage: Map<string, string>) {
       querySelector: () => ({ content: binding }),
     },
     sessionStorage: {
-      getItem: (name: string) => storage.get(name) ?? null,
+      getItem: (name: string) => {
+        if (storageBlocked) throw new Error('tab storage unavailable')
+        return storage.get(name) ?? null
+      },
       removeItem: (name: string) => storage.delete(name),
       setItem: (name: string, value: string) => storage.set(name, value),
     },
@@ -69,4 +72,13 @@ test('a document restored from cache becomes visible only in its original sessio
   assert.deepEqual(page.style, { value: 'none', priority: 'important' })
   assert.equal(page.reloads(), 1)
   assert.equal(storage.get(marker), 'next')
+})
+
+test('a document still revalidates when tab storage is blocked on initial load', () => {
+  const page = launchDocument('first', new Map(), true)
+  page.fire('pagehide', true)
+  assert.deepEqual(page.style, { value: 'none', priority: 'important' })
+  page.fire('pageshow', true)
+  assert.deepEqual(page.style, { value: 'none', priority: 'important' })
+  assert.equal(page.reloads(), 1)
 })
