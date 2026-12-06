@@ -185,6 +185,11 @@ func readAdministrators(r *web.Request) *web.Response {
 	props := panelweb.ResourceListProps(view,
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page, PageSize: DirectoryPageSize, Total: total}, filters,
 	)
+	// The rows contain server-localized labels. Keep the bounded page and
+	// pagination metadata together when Inertia reloads just the locale.
+	for _, key := range []string{"rows", "page", "pageSize", "total", "filters"} {
+		props[key] = inertia.Always(props[key])
+	}
 	return inertia.Render(AdministratorGridPage, props)
 }
 

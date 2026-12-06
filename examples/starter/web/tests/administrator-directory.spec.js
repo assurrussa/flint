@@ -39,6 +39,16 @@ test('groups local administrators and roles without making the catalogue public'
   await expect(people.getByRole('row').filter({hasText: ownerEmail})).toBeVisible();
 
   await page.setViewportSize({width: 1280, height: 800});
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', {name: 'Русский', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Администраторы', exact: true})).toBeVisible();
+  await expect(page.getByRole('row').filter({hasText: ownerEmail})).toContainText('Владелец');
+  await expect(page.getByRole('row').filter({hasText: memberEmail})).toContainText('Роли не назначены.');
+  await expect(page).toHaveURL(new RegExp(directory + '$'));
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', {name: 'English', exact: true}).click();
+  await expect(people.getByRole('row').filter({hasText: ownerEmail})).toContainText('Owner');
+
   const desktop = page.getByRole('navigation', {name: 'Administration'}).getByRole('group', {name: 'Access', exact: true});
   await expect(desktop.getByRole('link', {name: 'Administrators', exact: true})).toHaveAttribute('aria-current', 'page');
   await page.getByRole('button', {name: 'Close navigation'}).click();

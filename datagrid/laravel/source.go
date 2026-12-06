@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/datagrid"
@@ -34,8 +35,9 @@ var (
 
 // Options explicitly allowlists public sort/filter keys. Values name the
 // corresponding model fields. Scope must authorize and restrict the reading
-// principal by adding predicates to the provided group. Key must identify a
-// stable, unique model column.
+// principal by adding predicates to the provided builder. It may also select
+// the database with On; the grid owns the SQL shape, sorting and pagination.
+// Key must identify a stable, unique model column.
 type Options[T any] struct {
 	Key           string
 	Scope         func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
@@ -163,36 +165,85 @@ func (o Options[T]) read(ctx context.Context, query datagrid.Query) (datagrid.Pa
 }
 
 func (o Options[T]) scope(ctx context.Context) (*model.Builder[T], error) {
-	var scopeErr error
+	var (
+		scopeErr error
+		scoped   *model.Builder[T]
+	)
 	base := model.Query[T]()
-	builder := base.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
-		scoped, err := o.Scope(ctx, group)
-		switch {
-		case err != nil:
-			scopeErr = err
-			return group
-		case scoped == nil:
-			scopeErr = ErrInvalidOptions
-			return group
-		default:
-			return scoped
+	builder := base.Scope(func(q *model.Builder[T]) *model.Builder[T] {
+		scoped, scopeErr = o.Scope(ctx, q)
+		if scopeErr != nil || scoped == nil {
+			return q
 		}
+		return scoped
 	})
 	if scopeErr != nil {
 		return nil, scopeErr
 	}
-	// Laravel Go removes empty WHERE groups. Compare the compiled queries
-	// before adding public filters so a no-op scope never reads every row.
+	if scoped == nil {
+		return nil, ErrInvalidOptions
+	}
+
+	// Extract the connection chosen by the native scope without executing it.
+	// WhereGroup then copies only the authorization predicates onto a clean
+	// builder. Grid reads never inherit eager loading or other builder state.
+	conn, err := scopeConnection(ctx, o.Key, base, builder)
+	if err != nil {
+		return nil, err
+	}
+	base = base.On(conn)
+	predicates := base.WhereGroup(func(*model.Builder[T]) *model.Builder[T] { return scoped })
 	unscopedSQL, _, err := base.ToSQL(ctx)
 	if err != nil {
 		return nil, err
 	}
-	scopedSQL, _, err := builder.ToSQL(ctx)
+	predicateSQL, _, err := predicates.ToSQL(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if scopedSQL == unscopedSQL {
+	if predicateSQL == unscopedSQL {
 		return nil, ErrInvalidOptions
 	}
-	return builder, nil
+	// Render using the host-selected dialect. Inspect both shapes because
+	// LimitPer is dormant until paging is added.
+	candidate := builder.On(conn)
+	if err := matchScopeSQL(ctx, predicateSQL, candidate); err != nil {
+		return nil, err
+	}
+	pagedSQL, _, err := predicates.Limit(1).Offset(1).ToSQL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := matchScopeSQL(ctx, pagedSQL, candidate.Limit(1).Offset(1)); err != nil {
+		return nil, err
+	}
+	return predicates, nil
+}
+
+func scopeConnection[T any](ctx context.Context, key string, base, builder *model.Builder[T]) (*db.DB, error) {
+	var selected *db.DB
+	// Laravel exposes the effective connection to query fragments. This probe
+	// is used only with ToSQL; no SQL reaches the database.
+	probe := base.Select(key).WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
+		selected = conn
+		return group
+	})
+	if _, _, err := builder.WhereIn(key, probe).ToSQL(ctx); err != nil {
+		return nil, err
+	}
+	if selected == nil {
+		return nil, ErrInvalidOptions
+	}
+	return selected, nil
+}
+
+func matchScopeSQL[T any](ctx context.Context, want string, candidate *model.Builder[T]) error {
+	got, _, err := candidate.ToSQL(ctx)
+	if err != nil {
+		return err
+	}
+	if got != want {
+		return fmt.Errorf("%w: Scope must only add predicates and optionally select a connection", ErrInvalidOptions)
+	}
+	return nil
 }

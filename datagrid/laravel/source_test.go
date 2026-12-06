@@ -117,6 +117,12 @@ func checkEffectiveScope(t *testing.T, ctx context.Context) {
 	for _, scope := range []func(*model.Builder[gridProduct]) *model.Builder[gridProduct]{
 		func(q *model.Builder[gridProduct]) *model.Builder[gridProduct] { return q },
 		func(q *model.Builder[gridProduct]) *model.Builder[gridProduct] { return q.OrderBy("name") },
+		func(q *model.Builder[gridProduct]) *model.Builder[gridProduct] {
+			return q.WhereEq("tenant", "allowed").Limit(1)
+		},
+		func(q *model.Builder[gridProduct]) *model.Builder[gridProduct] {
+			return q.WhereEq("tenant", "allowed").LimitPer("status")
+		},
 	} {
 		load, err := gridmodel.Model(gridmodel.Options[gridProduct]{
 			Key: "id", Scope: func(_ context.Context, q *model.Builder[gridProduct]) (*model.Builder[gridProduct], error) {
@@ -155,6 +161,48 @@ func TestModelRejectsUnknownLaravelColumnsAtRegistration(t *testing.T) {
 		}
 		if source, err := gridmodel.Model(options); source != nil || !errors.Is(err, gridmodel.ErrInvalidOptions) {
 			t.Fatalf("invalid Laravel mapping accepted: %+v, err=%v", options, err)
+		}
+	}
+}
+
+func TestModelSourcePreservesScopeConnection(t *testing.T) {
+	newDB := func(label string, count int) (context.Context, *db.DB) {
+		t.Helper()
+		dsn := "sqlite:" + filepath.Join(t.TempDir(), "tenant.sqlite")
+		ctx := laraveltest.New(t, laravelgo.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(
+			map[string]string{"DATABASE_URL": dsn},
+		)).Context()
+		if err := schema.Create(ctx, "grid_products", func(columns *schema.Blueprint) {
+			columns.ID()
+			columns.String("tenant")
+			columns.String("name")
+			columns.String("status")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		values := db.Values{"tenant": "same-key", "name": label, "status": "visible"}
+		for range count {
+			if err := db.Table("grid_products").Insert(ctx, values); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return ctx, db.From(ctx)
+	}
+	ctx, _ := newDB("Different database fixture", 2)
+	_, tenant := newDB("Selected database fixture", 1)
+	load, err := gridmodel.Model(gridmodel.Options[gridProduct]{
+		Key: "id",
+		Scope: func(_ context.Context, q *model.Builder[gridProduct]) (*model.Builder[gridProduct], error) {
+			return q.On(tenant).WhereEq("tenant", "same-key"), nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, request := range []context.Context{ctx, t.Context()} {
+		page, err := load(request, datagrid.Query{})
+		if err != nil || page.Total != 1 || len(page.Rows) != 1 || page.Rows[0].Name != "Selected database fixture" {
+			t.Fatalf("scope lost its tenant connection: %+v, %v", page, err)
 		}
 	}
 }
