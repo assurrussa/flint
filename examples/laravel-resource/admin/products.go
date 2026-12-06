@@ -1,0 +1,48 @@
+// Package admin declares the host application's Flint resources.
+package admin
+
+import (
+	"context"
+
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/examples/laravel-resource/models"
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+// Products exposes the model using Flint's native resource list (DataGrid) and forms.
+func Products() flint.Registration {
+	return flint.Model(flint.Resource[models.Product]{
+		Key: "products", Title: "Products",
+		Fields: []flint.Field{
+			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable()),
+			fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
+			fields.Boolean("active", "Active", fields.Editable(), fields.ToggleFilter("active", "Only active", nil)),
+		},
+		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+	}, flint.ModelOptions[models.Product]{
+		// The local sample is single-tenant. An existing app supplies its own scope.
+		Scope: func(_ context.Context, query *model.Builder[models.Product]) *model.Builder[models.Product] {
+			return query
+		},
+		Authorize: authorizeProduct,
+	})
+}
+
+func authorizeProduct(ctx context.Context, operation resource.Operation, product *models.Product) error {
+	if _, ok := flint.PrincipalFrom(ctx); !ok {
+		return resource.ErrForbidden
+	}
+	switch operation {
+	case resource.List, resource.Create, resource.Update:
+		return nil
+	case resource.Delete:
+		// Example row-level rule. Flint checks it again on the actual delete.
+		if product != nil && !product.Active {
+			return nil
+		}
+	}
+	return resource.ErrForbidden
+}
