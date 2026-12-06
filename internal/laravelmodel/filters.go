@@ -30,9 +30,9 @@ func compileFilters[T any](fields []binding, options []crud.Option[T]) ([]filter
 	for _, key := range excluded {
 		exclusions[key] = false
 	}
-	readable, legacy := compileLegacyFilters[T](fields, exclusions)
+	readable, legacy, toggles := compileFieldFilters[T](fields, exclusions)
 	declarations := modelFilters(exclusions, added)
-	filters := make([]filterBinding[T], 0, len(legacy)+len(declarations))
+	filters := make([]filterBinding[T], 0, len(legacy)+len(declarations)+len(toggles))
 	filters = append(filters, legacy...)
 	for _, declared := range declarations {
 		filter, err := bindFilter(declared, readable)
@@ -41,6 +41,7 @@ func compileFilters[T any](fields []binding, options []crud.Option[T]) ([]filter
 		}
 		filters = append(filters, filter)
 	}
+	filters = append(filters, toggles...)
 	for _, key := range excluded {
 		if !exclusions[key] {
 			return nil, fmt.Errorf("excluded filter %q is not inherited", key)
@@ -50,12 +51,19 @@ func compileFilters[T any](fields []binding, options []crud.Option[T]) ([]filter
 	return filters, uniqueFilters(filters)
 }
 
-func compileLegacyFilters[T any](fields []binding, exclusions map[string]bool) (map[string]binding, []filterBinding[T]) {
-	readable := make(map[string]binding, len(fields))
-	legacy := make([]filterBinding[T], 0, len(fields))
+func compileFieldFilters[T any](fields []binding, exclusions map[string]bool) (
+	readable map[string]binding, legacy, toggles []filterBinding[T],
+) {
+	readable = make(map[string]binding, len(fields))
+	legacy = make([]filterBinding[T], 0, len(fields))
 	for i, field := range fields {
 		if field.field.Read {
 			readable[field.field.Key] = field
+		}
+		if toggle := field.field.ToggleFilter; toggle.Kind == resource.Toggle && !excludedFilter(exclusions, toggle.Key) {
+			filter := exactFilter[T](field, false)
+			filter.descriptor = toggle
+			toggles = append(toggles, filter)
 		}
 		if !field.field.Filter {
 			continue
@@ -67,7 +75,7 @@ func compileLegacyFilters[T any](fields []binding, exclusions map[string]bool) (
 		}
 	}
 
-	return readable, legacy
+	return readable, legacy, toggles
 }
 
 func modelFilters[T any](exclusions map[string]bool, added []crud.Filter[T]) []crud.Filter[T] {
