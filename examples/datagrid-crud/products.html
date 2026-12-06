@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataGrid · Product catalog</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:64rem;margin:2rem auto;padding:0 1rem;color:#172334}
+  table{width:100%;border-collapse:collapse} th,td{text-align:left;border-bottom:1px solid #d7e0e9;padding:.7rem}
+  input,select,button{font:inherit;margin:.2rem;padding:.35rem} fieldset{border:0;padding:0}
+  details{margin:.3rem 0} nav{margin:1rem 0} a{color:#11539a} .scroll {overflow:auto}
+</style>
+<main>
+  <h1>Product catalog</h1>
+  <nav><a href="/">Catalog</a> · <a href="/?view=trash">Trash</a></nav>
+  <h2>{{if .Trash}}Trash{{else}}Catalog{{end}}</h2>
+  <form method="get" action="/">
+    {{if .Trash}}<input type="hidden" name="view" value="trash">{{end}}
+    <label>Search <input name="search" value="{{.Search}}"></label>
+    <label>Status <select name="status">
+      <option value="">Any</option>
+      <option value="active" {{if eq .Filter "active"}}selected{{end}}>Active</option>
+      <option value="archived" {{if eq .Filter "archived"}}selected{{end}}>Archived</option>
+    </select></label>
+    <label>Sort by <select name="sort"><option value="">Default</option><option value="name" {{if eq .Sort "name"}}selected{{end}}>Name</option><option value="price" {{if eq .Sort "price"}}selected{{end}}>Price</option></select></label>
+    <label><input type="checkbox" name="direction" value="desc" {{if .Desc}}checked{{end}}> Descending</label>
+    <button>Apply</button>
+  </form>
+  {{if not .Trash}}
+  <details><summary>Add product</summary>
+    <form method="post" action="/products">{{csrfField}}
+      <label>Name <input name="name" required maxlength="100"></label>
+      <label>Price in cents <input name="price" type="number" required min="0"></label>
+      <label>Status <select name="status"><option value="active">Active</option><option value="archived">Archived</option></select></label>
+      <button>Create</button>
+    </form>
+  </details>
+  {{end}}
+  <p>{{.Total}} matching products</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Price (cents)</th><th scope="col">Status</th>{{if .Trash}}<th scope="col">Deleted at</th>{{end}}<th scope="col">Actions</th></tr></thead>
+    <tbody>
+      {{range .Rows}}{{$row := .}}
+      <tr><td>{{.Name}}</td><td>{{.Price}}</td><td>{{.Status}}</td>{{if $.Trash}}<td>{{.DeletedAt.Format "2006-01-02 15:04:05 MST"}}</td>{{end}}<td>
+        {{range .Actions}}
+        {{if eq .Key "edit"}}
+        <details><summary>{{.Label}}</summary>
+          <form method="post" action="/products/{{$row.ID}}/edit">{{csrfField}}
+            <label>Name <input name="name" value="{{$row.Name}}" required maxlength="100"></label>
+            <label>Price in cents <input name="price" type="number" value="{{$row.Price}}" required min="0"></label>
+            <label>Status <select name="status"><option value="active" {{if eq $row.Status "active"}}selected{{end}}>Active</option><option value="archived" {{if eq $row.Status "archived"}}selected{{end}}>Archived</option></select></label>
+            <button>Save</button>
+          </form>
+        </details>
+        {{else if eq .Key "purge"}}
+        <details><summary>{{.Label}}</summary>
+          <form method="post" action="/products/{{$row.ID}}/purge">{{csrfField}}
+            <label><input type="checkbox" name="confirm" value="yes" required> I understand this cannot be undone.</label>
+            <button>Confirm permanent deletion</button>
+          </form>
+        </details>
+        {{else}}
+        <form method="post" action="/products/{{$row.ID}}/{{.Key}}">{{csrfField}}<button>{{.Label}}</button></form>
+        {{end}}
+        {{end}}
+      </td></tr>
+      {{end}}
+    </tbody>
+  </table>
+  </div>
+  <nav aria-label="Pagination">{{with .Links.Previous}}<a href="{{.}}">Previous</a> {{end}}{{with .Links.Next}}<a href="{{.}}">Next</a>{{end}}</nav>
+  <p role="status">Last model event: {{.Event}}</p>
+</main>
