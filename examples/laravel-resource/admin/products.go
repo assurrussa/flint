@@ -3,10 +3,12 @@ package admin
 
 import (
 	"context"
+	"strings"
 
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/laravel-resource/models"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -28,6 +30,9 @@ func Products() flint.Registration {
 			return query
 		},
 		Authorize: authorizeProduct,
+		Filters: []crud.Option[models.Product]{crud.WithFilters(
+			crud.Scope("name", "Search by name", searchProductName),
+		)},
 	})
 }
 
@@ -45,4 +50,14 @@ func authorizeProduct(ctx context.Context, operation resource.Operation, product
 		}
 	}
 	return resource.ErrForbidden
+}
+
+func searchProductName(query *model.Builder[models.Product], search string) *model.Builder[models.Product] {
+	search = strings.TrimSpace(search)
+	if search == "" {
+		return query
+	}
+	// Treat characters typed by the user as literal text, not LIKE wildcards.
+	pattern := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(search)
+	return query.WhereRaw("LOWER(name) LIKE LOWER(?) ESCAPE '!'", "%"+pattern+"%")
 }

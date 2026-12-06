@@ -27,7 +27,7 @@ export APP_KEY="$(./resource-example key:generate --show)"
 Create your own password when prompted, then open
 [the host page](http://127.0.0.1:8010) and follow **Open Products in Flint**.
 Create two products with different prices and mark one active. Sort by price
-and try **Only active**. Active products can be edited but not deleted; the
+and try **Search by name** with part of a product name, alongside **Only active**. Active products can be edited but not deleted; the
 rule applies to the delete route, not just the button.
 
 The SQLite file is local to this directory. Keep the same `APP_KEY` if you
