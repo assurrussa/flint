@@ -12,15 +12,16 @@ import (
 func TestAdministratorDirectoryNegotiatesAdditivePageContract(t *testing.T) {
 	directory := AccessWithAdministrators()
 	for _, test := range []struct {
-		name   string
-		bundle clientBundle
-		page   string
+		name      string
+		bundle    clientBundle
+		page      string
+		mutations int
 	}{
-		{"existing contract 4", clientBundle{pages: []string{accessAdministratorsPage}}, accessAdministratorsPage},
+		{"existing contract 4", clientBundle{pages: []string{accessAdministratorsPage}}, accessAdministratorsPage, 0},
 		{
 			name:   "new directory page",
 			bundle: clientBundle{pages: []string{accessAdministratorsPage, accessAdministratorGridPage}},
-			page:   accessAdministratorGridPage,
+			page:   accessAdministratorGridPage, mutations: 2,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -28,20 +29,34 @@ func TestAdministratorDirectoryNegotiatesAdditivePageContract(t *testing.T) {
 			if !slices.Contains(module.Pages, test.page) || len(module.Pages) != len(directory.Pages) {
 				t.Fatalf("incorrect registered pages: %v", module.Pages)
 			}
-			for _, route := range module.Routes {
-				if route.Destination != access.AdministratorsID {
-					continue
-				}
-				if route.Page != test.page || route.Path != access.AdministratorsPath ||
-					!route.ReadOnlyView || route.Method != http.MethodGet {
-					t.Fatalf("directory route changed its access boundary: %+v", route)
-				}
-				return
-			}
-			t.Fatal("directory route is missing")
+			checkAdministratorDirectoryRoutes(t, module, test.page, test.mutations)
 		})
 	}
 	if !slices.Contains(directory.Pages, accessAdministratorsPage) || slices.Contains(directory.Pages, accessAdministratorGridPage) {
 		t.Fatalf("a client registration mutated the reusable module: %v", directory.Pages)
+	}
+}
+
+func checkAdministratorDirectoryRoutes(t *testing.T, module Module, page string, expectedMutations int) {
+	t.Helper()
+	var reads, mutations int
+	for _, route := range module.Routes {
+		if route.Destination != access.AdministratorsID {
+			continue
+		}
+		if route.Method == http.MethodGet {
+			if route.Page != page || route.Path != access.AdministratorsPath || !route.ReadOnlyView {
+				t.Fatalf("directory route changed its access boundary: %+v", route)
+			}
+			reads++
+			continue
+		}
+		if route.ReadOnlyView || route.Method != http.MethodDelete && route.Method != http.MethodPatch {
+			t.Fatalf("unexpected directory mutation boundary: %+v", route)
+		}
+		mutations++
+	}
+	if reads != 1 || mutations != expectedMutations {
+		t.Fatalf("incorrect directory routing: %d view and %d mutation routes", reads, mutations)
 	}
 }

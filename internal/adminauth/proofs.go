@@ -193,7 +193,7 @@ func FindEmail(ctx context.Context, raw string) (Account, error) {
 	if !ok {
 		return Account{}, ErrInvalid
 	}
-	account, err := securityTableQuery(ctx, "admin_accounts").WhereEq("email", email).First[Account](ctx)
+	account, err := securityTableQuery(ctx, "admin_accounts").WhereNull("deleted_at").WhereEq("email", email).First[Account](ctx)
 	if err == nil && account.Email != email {
 		return Account{}, ErrInvalid
 	}

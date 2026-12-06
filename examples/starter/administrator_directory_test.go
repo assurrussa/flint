@@ -83,7 +83,12 @@ func exerciseAdministratorDirectory(t *testing.T, dsn string) {
 		Props     struct {
 			Page  int `json:"page"`
 			Total int `json:"total"`
-			Rows  []struct {
+			Pager struct {
+				Next     string `json:"next"`
+				Previous string `json:"previous"`
+				Refresh  string `json:"refresh"`
+			} `json:"gridPager"`
+			Rows []struct {
 				Values map[string]string `json:"values"`
 			} `json:"rows"`
 		} `json:"props"`
@@ -109,6 +114,14 @@ func exerciseAdministratorDirectory(t *testing.T, dsn string) {
 	paged := read("?page=2")
 	if paged.Props.Page != 2 || paged.Props.Total != 27 || len(paged.Props.Rows) != 2 {
 		t.Fatalf("second page incorrect: %+v", paged.Props)
+	}
+	firstSearchPage := read("?filter.search=TEST+ACCOUNT&unrelated=hidden")
+	if firstSearchPage.Props.Pager.Next != path+"?filter.search=TEST+ACCOUNT&page=2" {
+		t.Fatalf("filtered link did not retain the search and configured panel path: %+v", firstSearchPage.Props.Pager)
+	}
+	lastSearchPage := read("?filter.search=TEST+ACCOUNT&page=3")
+	if len(lastSearchPage.Props.Rows) != 0 || lastSearchPage.Props.Pager.Refresh != path+"?filter.search=TEST+ACCOUNT&page=2" {
+		t.Fatalf("missing recovery link for an exhausted page: %+v", lastSearchPage.Props)
 	}
 	filtered := read("?filter.search=TEST+ACCOUNT+25")
 	if filtered.Props.Total != 1 || len(filtered.Props.Rows) != 1 ||

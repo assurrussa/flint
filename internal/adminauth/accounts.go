@@ -39,7 +39,8 @@ type credentials struct {
 // Find loads a current administrator from the writer connection.
 func Find(ctx context.Context, id int64) (Account, error) {
 	return db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
-		Select("id", "email", "display_name", "security_version").WhereEq("id", id).First[Account](ctx)
+		Select("id", "email", "display_name", "security_version").
+		WhereNull("deleted_at").WhereEq("id", id).First[Account](ctx)
 }
 
 // Authenticate verifies a valid email and password against Flint's own catalog.
@@ -50,7 +51,8 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 	}
 
 	record, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
-		Select("id", "email", "password_hash", "display_name", "security_version").WhereEq("email", email).First[credentials](ctx)
+		Select("id", "email", "password_hash", "display_name", "security_version").
+		WhereNull("deleted_at").WhereEq("email", email).First[credentials](ctx)
 	if err != nil && !db.IsNotFound(err) {
 		return Account{}, false, fmt.Errorf("flint: load administrator credentials: %w", err)
 	}
