@@ -93,8 +93,11 @@ and central session lifetime.
 In the independent panel, browser Back/Forward and a restored browser
 document request a fresh page from the server. This prevents an open tab
 from restoring a previous session's panel data after sign-in changes in
-another tab. Ordinary Inertia links inside the panel and the host site's
-own navigation are unchanged.
+another tab. If you cancel the warning about unsaved appearance changes,
+the current page and its address are restored without discarding the draft.
+Continuing discards the draft and requests the selected page from the server.
+Ordinary Inertia links inside the panel and the host site's own navigation
+are unchanged.
 
 ## Configure mail and AuthHub
 
