@@ -186,6 +186,9 @@ function actionLabel(kind: RowAction) {
         </template>
         <template #actions="{ row }">
           <div class="flint-list-actions">
+            <Link v-for="link in row.links" :key="link.url" :href="link.url" class="flint-list-action flint-list-link">
+              {{ localized(locale.language, link.label, link.labels) }}
+            </Link>
             <component v-for="group in rowActionGroups(resource, row, columns.length > 0)" :key="String(group.overflow)"
               :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
               <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? Link : 'button'"

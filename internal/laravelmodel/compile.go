@@ -48,12 +48,15 @@ type Options[T any] struct {
 	Filters []crud.Option[T]
 	// Relations declares native belongs_to fields, appended after the ordinary fields.
 	Relations []Relation[T]
+	// HasMany declares read-only links to other registered model resources.
+	HasMany []ChildList[T]
 }
 
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
+	RelatedLists(resources map[string]Compiled) ([]RelatedList, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error

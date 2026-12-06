@@ -146,6 +146,7 @@ export interface RecordData {
 }
 
 export interface ListRecord extends RecordData {
+  links?: { url: string; label: string; labels?: Localized }[]
   values: Record<string, FieldValue>
   editUrl?: string
   deleteUrl?: string

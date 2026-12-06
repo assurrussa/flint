@@ -96,6 +96,9 @@ export function IndexPage(props: ListProps) {
               : selected.filter(item => item.id !== row.id).map(row => row.id))} /> : undefined}
           renderActions={row => {
             return <div className="flint-list-actions">
+              {row.links?.map(link => <Link key={link.url} href={link.url} className="flint-list-action flint-list-link">
+                {localized(language, link.label, link.labels)}
+              </Link>)}
               {rowActionGroups(resource, row, columns.length > 0).map(({ overflow, actions: kinds }) => {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'

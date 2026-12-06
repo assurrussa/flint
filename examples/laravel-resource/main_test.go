@@ -336,6 +336,7 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 		fmt.Sprintf(`{"values":{"name":"Linked one","price":"300","category":%q}}`, first)).AssertOK()
 	browser.request(t, ctx, http.MethodPost, products,
 		fmt.Sprintf(`{"values":{"name":"Linked two","price":"500","category":%q}}`, second)).AssertOK()
+	checkCategoryProducts(t, ctx, browser, first, second)
 	list := products + "?filter.name=Linked&sort=price"
 	reads.Store(0)
 	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", "Office").
@@ -362,6 +363,8 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 		t.Fatal(err)
 	}
 
+	browser.get(t, ctx, "/admin/categories/"+second+"/related/products").AssertStatus(http.StatusNotFound)
+
 	// A choice that was available when the form opened can be revoked before
 	// submit. A missing ID and a hidden ID are both ordinary validation errors.
 	for _, id := range []string{second, "999999"} {
@@ -387,6 +390,28 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 	browser.request(t, ctx, http.MethodPatch, edit, `{"revision":"1","values":{"category":null}}`).AssertOK()
 	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", nil).
 		AssertProp("rows.0.values.name", "Linked one")
+}
+
+func checkCategoryProducts(t *testing.T, ctx context.Context, browser exampleBrowser, first, second string) {
+	t.Helper()
+	const categories = "/admin/categories"
+	office := categories + "/" + first + "/related/products"
+	browser.get(t, ctx, categories+"?sort=-name").AssertOK().
+		AssertProp("rows.0.values.name", "Office").
+		AssertProp("rows.0.links.0.url", office).
+		AssertProp("rows.0.links.0.label", "Products")
+	browser.get(t, ctx, office+"?filter.name=Linked&sort=price&perPage=2").AssertOK().
+		AssertInertia("Flint/Resources/Index").
+		AssertProp("resource.url", office).AssertProp("resource.canCreate", false).
+		AssertProp("pageSize", 2).AssertProp("total", 1).
+		AssertProp("rows.0.values.name", "Linked one · Office").
+		AssertPropMissing("rows.0.editUrl").AssertPropMissing("rows.0.deleteUrl").
+		AssertPropMissing("rows.0.restoreUrl").AssertPropMissing("bulkUpdates")
+	browser.get(t, ctx, categories+"/"+second+"/related/products").AssertOK().
+		AssertProp("total", 1).AssertProp("rows.0.values.name", "Linked two · Accessories")
+	browser.get(t, ctx, categories+"/999999/related/products").AssertStatus(http.StatusNotFound)
+	browser.request(t, ctx, http.MethodPost, office, `{"values":{"name":"Not a write endpoint"}}`).
+		AssertStatus(http.StatusMethodNotAllowed)
 }
 
 func checkProductSizes(t *testing.T, ctx context.Context, browser exampleBrowser) {

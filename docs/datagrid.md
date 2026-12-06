@@ -240,3 +240,26 @@ storage remains readable and is preserved when the field is omitted from an
 update; to change the selection, remove retired keys before saving. Choice
 filtering, relation-backed multi-selection and inline table editing are not
 part of these field types. Use matching Flint server and client SDK versions.
+
+### Browse a HasMany relationship
+
+Declare the native association on the parent Laravel Go model, then reference
+an installed child resource by its key:
+
+```go
+// In the Category model:
+Products []Product `model:"has_many"`
+
+// In flint.ModelOptions[Category]:
+HasMany: []flint.ChildList[Category]{
+    flint.HasMany[Category, Product]("products", "products"),
+},
+```
+
+The first argument is the Laravel association name; the second is the resource
+key. Install both resources in the same Flint CRUD module. The parent row links
+to a **read-only** list using the child resource's columns, filters, sorting
+and pagination. The server checks list access and applies scopes for both
+resources. The related query must use the same database connection as the
+parent. Opening the parent list does not load the child rows. No create,
+update, delete, or bulk actions are added to the related page.

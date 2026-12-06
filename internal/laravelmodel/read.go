@@ -26,12 +26,24 @@ func (s *store[T]) scoped(ctx context.Context) *model.Builder[T] {
 }
 
 func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Page, error) {
+	return s.list(ctx, query, func(ctx context.Context) (*model.Builder[T], error) {
+		return s.scoped(ctx), nil
+	}, true)
+}
+
+func (s *store[T]) list(
+	ctx context.Context, query resource.Query, scope func(context.Context) (*model.Builder[T], error), writable bool,
+) (resource.Page, error) {
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return resource.Page{}, err
 	}
-	canCreate, err := s.permission(ctx, resource.Create, nil)
-	if err != nil {
-		return resource.Page{}, err
+	var canCreate bool
+	if writable {
+		var err error
+		canCreate, err = s.permission(ctx, resource.Create, nil)
+		if err != nil {
+			return resource.Page{}, err
+		}
 	}
 	page, size, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor)
 	if err != nil {
@@ -45,7 +57,7 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
-	builder, err := s.filter(ctx, filters, trashed)
+	builder, err := s.filter(ctx, scope, filters, trashed)
 	if err != nil {
 		return resource.Page{}, err
 	}
@@ -76,7 +88,7 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 		return resource.Page{}, err
 	}
 
-	records, err := s.records(ctx, result.Rows)
+	records, err := s.records(ctx, result.Rows, writable)
 	if err != nil {
 		return resource.Page{}, err
 	}
@@ -102,10 +114,10 @@ func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {
 	return "", resource.ErrInvalidQuery
 }
 
-func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, error) {
+func (s *store[T]) records(ctx context.Context, rows []T, writable bool) ([]resource.Record, error) {
 	out := make([]resource.Record, 0, len(rows))
 	for _, row := range rows {
-		record, err := s.project(ctx, row)
+		record, err := s.projectListRow(ctx, row, writable)
 		if err != nil {
 			return nil, err
 		}
@@ -126,12 +138,18 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 	return out, nil
 }
 
-func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashed bool) (*model.Builder[T], error) {
+func (s *store[T]) filter(
+	ctx context.Context, scope func(context.Context) (*model.Builder[T], error), filters map[string]string, trashed bool,
+) (*model.Builder[T], error) {
 	predicates, err := s.prepareFilters(filters)
 	if err != nil {
 		return nil, err
 	}
-	builder, err := s.visible(ctx, s.trashScope(s.scoped(ctx), trashed))
+	base, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	builder, err := s.visible(ctx, s.trashScope(base, trashed))
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +245,18 @@ func (s *store[T]) findOn(ctx context.Context, builder *model.Builder[T], id str
 	return row, err
 }
 
+func (s *store[T]) projectListRow(ctx context.Context, row T, writable bool) (resource.Record, error) {
+	if writable {
+		return s.project(ctx, row)
+	}
+	value := reflect.ValueOf(row)
+	id, err := s.id(value)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return resource.Record{ID: id, Values: s.visibleValues(value)}, nil
+}
+
 func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) {
 	modelValue := reflect.ValueOf(row)
 	id, err := s.id(modelValue)
@@ -234,7 +264,8 @@ func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) 
 		return resource.Record{}, err
 	}
 	record := resource.Record{ID: id, Values: s.visibleValues(modelValue)}
-	if s.isTrashed(row) {
+	record.Trashed = s.isTrashed(row)
+	if record.Trashed {
 		record.CanRestore, err = s.permission(ctx, resource.Restore, &row)
 	} else {
 		record.CanUpdate, err = s.permission(ctx, resource.Update, &row)

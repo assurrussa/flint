@@ -50,7 +50,7 @@ func main() {
 func options(root, port, key string, client flint.Client, paging datagrid.Pagination) laravel.Options {
 	panel := flint.NewWithModules(
 		flint.Config{IndependentAuth: true, Client: client},
-		flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products(paging)),
+		flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products(paging), admin.Categories(paging)),
 	)
 	return laravel.Options{
 		Env: config.NewEnv(map[string]string{

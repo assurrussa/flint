@@ -7,4 +7,5 @@ type Category struct {
 	ID        int64
 	Name      string
 	DeletedAt *time.Time
+	Products  []Product `model:"has_many"`
 }

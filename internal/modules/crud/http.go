@@ -26,22 +26,32 @@ const (
 type resourceHandler struct {
 	resource laravelmodel.Compiled
 	base     string
+	related  []laravelmodel.RelatedList
 }
 
 func (h resourceHandler) index(r *web.Request) *web.Response {
+	return h.renderIndex(r, func(query resource.Query) (resource.Page, error) {
+		return h.resource.List(r, query)
+	}, true)
+}
+
+func (h resourceHandler) renderIndex(
+	r *web.Request, read func(resource.Query) (resource.Page, error), writable bool,
+) *web.Response {
 	query, err := listQuery(r)
 	if err != nil {
-		if err := h.resource.Authorize(r, resource.List); err != nil {
-			return h.resourceError(r, err)
+		if writable {
+			if err := h.resource.Authorize(r, resource.List); err != nil {
+				return h.resourceError(r, err)
+			}
 		}
-
 		return h.invalidListQuery(r)
 	}
 
 	collection := h.collectionURL(r)
 	paging := h.resource.Pagination()
 	query.PageURL = panelweb.ListPageURL(collection, query, sizeParameter(query.PageSize, paging.DefaultSize))
-	page, err := h.resource.List(r, query)
+	page, err := read(query)
 	if errors.Is(err, resource.ErrInvalidQuery) {
 		return h.invalidListQuery(r)
 	}
@@ -50,8 +60,14 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	definition := h.resource.Definition()
-	bulkUpdates := h.resource.BulkUpdates()
+	var bulkUpdates []resource.BulkUpdate
+	if writable {
+		bulkUpdates = h.resource.BulkUpdates()
+	}
 	rows, hasRestore, hasUpdate := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0)
+	if err := h.addRelatedLinks(r, rows, page.Records); err != nil {
+		return h.resourceError(r, err)
+	}
 
 	props := panelweb.ResourceListProps(
 		panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
@@ -483,4 +499,8 @@ func validationNotice(r *web.Request, count int) *panelweb.Notification {
 	default:
 		return panelweb.Notice(r, "warning", "Check the highlighted fields ({count}).", "{count}", strconv.Itoa(count))
 	}
+}
+
+func relatedPath(parent, id, relation string) string {
+	return "/" + parent + "/" + url.PathEscape(id) + "/related/" + relation
 }

@@ -188,6 +188,7 @@ type Choice struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	Trashed    bool                `json:"-"`
 	Choices    map[string][]Choice `json:"-"`
 	ID         string              `json:"id"`
 	Revision   string              `json:"revision,omitempty"`

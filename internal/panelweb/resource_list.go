@@ -20,12 +20,20 @@ type ResourcePage struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
-	ID         string         `json:"id"`
-	Values     map[string]any `json:"values"`
-	EditURL    string         `json:"editUrl,omitempty"`
-	DeleteURL  string         `json:"deleteUrl,omitempty"`
-	RestoreURL string         `json:"restoreUrl,omitempty"`
-	Revision   string         `json:"revision,omitempty"`
+	Links      []ResourceListLink `json:"links,omitempty"`
+	ID         string             `json:"id"`
+	Values     map[string]any     `json:"values"`
+	EditURL    string             `json:"editUrl,omitempty"`
+	DeleteURL  string             `json:"deleteUrl,omitempty"`
+	RestoreURL string             `json:"restoreUrl,omitempty"`
+	Revision   string             `json:"revision,omitempty"`
+}
+
+// ResourceListLink is a server-selected, read-only row destination.
+type ResourceListLink struct {
+	URL    string            `json:"url"`
+	Label  string            `json:"label"`
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // BulkUpdateAction exposes presentation only; values stay in the server declaration.

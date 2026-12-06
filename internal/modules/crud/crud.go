@@ -36,7 +36,8 @@ func CompileWithResources(
 	}
 	module = panelweb.CloneModule(module)
 	resources := make(map[string]laravelmodel.Compiled, len(registrations))
-	for order, registration := range registrations {
+	ordered := make([]laravelmodel.Compiled, 0, len(registrations))
+	for _, registration := range registrations {
 		compiled, err := panelweb.CompileRegistration(registration)
 		if err != nil {
 			return panelweb.Module{}, nil, err
@@ -46,7 +47,18 @@ func CompileWithResources(
 			return panelweb.Module{}, nil, err
 		}
 		resources[definition.Key] = compiled
-		installResource(&module, compiled, definition, order)
+		ordered = append(ordered, compiled)
+	}
+	for order, compiled := range ordered {
+		definition := compiled.Definition()
+		related, err := compiled.RelatedLists(resources)
+		if err != nil {
+			return panelweb.Module{}, nil, fmt.Errorf("resource %s: %w", definition.Key, err)
+		}
+		installResource(&module, compiled, definition, order, related)
+		for _, list := range related {
+			installRelatedList(&module, definition.Key, list)
+		}
 	}
 
 	return module, resources, nil
@@ -65,12 +77,15 @@ func checkResource(
 	return checkComponents(definition)
 }
 
-func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, definition resource.Descriptor, order int) {
+func installResource(
+	module *panelweb.Module, compiled laravelmodel.Compiled, definition resource.Descriptor,
+	order int, related []laravelmodel.RelatedList,
+) {
 	id := panelweb.ResourceIDPrefix + definition.Key
 	createID := id + ".create"
 	editID := id + ".edit"
 	path := "/" + definition.Key
-	h := resourceHandler{resource: compiled, base: path}
+	h := resourceHandler{resource: compiled, base: path, related: related}
 	canList := func(r *web.Request) error { return compiled.Authorize(r, resource.List) }
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{
@@ -110,4 +125,24 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}/restore", Handler: h.restore})
 	}
+}
+
+func installRelatedList(module *panelweb.Module, parent string, list laravelmodel.RelatedList) {
+	parentID := panelweb.ResourceIDPrefix + parent
+	id := parentID + ".related." + list.Name
+	path := "/" + parent + "/{id}/related/" + list.Name
+	definition := list.Child.Definition()
+	module.Navigation = append(module.Navigation, panelweb.Navigation{
+		ID: id, Title: definition.Title, Titles: definition.Titles, Parent: parentID, Hidden: true,
+	})
+	module.Routes = append(module.Routes, panelweb.Route{
+		Method: http.MethodGet, ReadOnlyView: true, Path: path, Page: indexPage, Destination: id,
+		Handler: func(r *web.Request) *web.Response {
+			recordID := r.PathValue("id")
+			h := resourceHandler{resource: list.Child, base: relatedPath(parent, recordID, list.Name)}
+			return h.renderIndex(r, func(query resource.Query) (resource.Page, error) {
+				return list.Read(r, recordID, query)
+			}, false)
+		},
+	})
 }

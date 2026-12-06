@@ -132,3 +132,15 @@ The Laravel model owns `CategoryID` and `Category *Category` with
 selector and supplies the related model's visibility predicates and label.
 The same scope drives batched list loading, offered choices and the
 transactional check when assigning a category.
+
+### List related records
+
+Open **Categories**, then choose **Products** on a category row. The same product
+resource supplies the columns, filters and pagination. This related page is
+read-only: changing a product still uses the main Products resource.
+
+`models.Category.Products` declares the Laravel `has_many` association.
+`admin.Categories` references the installed Products resource through
+`flint.HasMany[models.Category, models.Product]("products", "products")`.
+Flint checks the parent and child resources' list access and applies their
+scopes on the server. It does not preload every category's products.

@@ -62,6 +62,14 @@ func BelongsTo[T, R any](
 	return laravelmodel.BelongsTo[T](key, title, name, scope, label, options...)
 }
 
+// ChildList describes a read-only list of related Laravel models.
+type ChildList[T any] = laravelmodel.ChildList[T]
+
+// HasMany displays a native has_many association through another installed resource.
+func HasMany[T, R any](name, childResourceKey string) ChildList[T] {
+	return laravelmodel.HasMany[T, R](name, childResourceKey)
+}
+
 // Client selects the embedded browser client.
 type Client string
 
