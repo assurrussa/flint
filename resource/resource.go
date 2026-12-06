@@ -80,6 +80,13 @@ const (
 	RowDelete  RowAction = "delete"
 )
 
+// ComputedField declares a read-only text column evaluated on the loaded model.
+type ComputedField[T any] struct {
+	Key   string
+	Label string
+	Value func(T) string
+}
+
 // Definition binds a resource declaration to its application model.
 type Definition[T any] struct {
 	Key         string
@@ -88,6 +95,8 @@ type Definition[T any] struct {
 	Fields      []Field
 	Concurrency Concurrency
 	Pagination  datagrid.Pagination
+	// ComputedFields appends server-rendered text columns to the list.
+	ComputedFields []ComputedField[T]
 	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
 	SoftDelete bool
 	// BulkRestore adds atomic, versioned recovery from a paginated trash list.

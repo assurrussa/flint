@@ -74,6 +74,7 @@ type store[T any] struct {
 	descriptor    resource.Descriptor
 	fields        []binding
 	relations     []relationBinding[T]
+	computed      []resource.ComputedField[T]
 	filters       []filterBinding[T]
 	key           binding
 	revision      binding
@@ -158,7 +159,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	descriptor := resource.Descriptor{
 		BulkRestore: def.BulkRestore, CompactActions: def.CompactActions,
 		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
-		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
+		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)+len(def.ComputedFields)),
 		Filters: make([]resource.Filter, 0, len(filters)),
 	}
 	if def.OverflowActions != nil {
@@ -174,6 +175,10 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 	for _, field := range fields {
 		descriptor.Fields = append(descriptor.Fields, field.field)
+	}
+	descriptor.Fields, err = appendComputedFields(descriptor.Fields, def.ComputedFields)
+	if err != nil {
+		return nil, err
 	}
 	for _, filter := range filters {
 		descriptor.Filters = append(descriptor.Filters, filter.descriptor)
@@ -191,7 +196,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 
 	return &store[T]{
-		pagination: paging, descriptor: descriptor, fields: fields, relations: relations,
+		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, computed: slices.Clone(def.ComputedFields),
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
 		lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil

@@ -199,3 +199,26 @@ cleared explicitly. Use the current React or Vue client for the selector.
 
 This does not add relationship sorting, filtering, bulk assignment, or a
 remote search picker. Use a scoped small reference catalogue for this control.
+
+#### Computed text columns
+
+Use a computed column when a list cell needs more than one field from the
+same model, including its loaded relationships:
+
+```go
+ComputedFields: []flint.ComputedField[Product]{
+    flint.ComputedText("product_category", "Product and category", func(p Product) string {
+        if p.Category == nil {
+            return p.Name
+        }
+        return p.Name + " · " + p.Category.Name
+    }),
+},
+```
+
+The callback receives the Laravel model after pagination and eager loading.
+An existing `BelongsTo` declaration uses its scope here too: an unavailable
+category remains nil. Computed columns don't query or load relations on their
+own. Only the returned text is exposed to the browser; return only values
+appropriate for the viewer. These columns are for display, not forms,
+filtering, or sorting.
