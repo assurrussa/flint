@@ -10,9 +10,12 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.laravel.com/crypt"
+	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
@@ -50,6 +53,18 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	const email, password = "editor@example.test", "local-resource-example-password"
 	paging := datagrid.Pagination{Style: datagrid.Links, Sizes: []int{2, 5, 25}, DefaultSize: 25}
 	opts := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), ui, paging)
+	var categoryReads atomic.Int64
+	opts.QueryListener = func(_ context.Context, query db.ExecutedQuery) {
+		sql := strings.Map(func(r rune) rune {
+			if r == '"' || r == '`' {
+				return -1
+			}
+			return r
+		}, strings.ToLower(query.SQL))
+		if strings.HasPrefix(sql, "select") && strings.Contains(sql, "from categories") {
+			categoryReads.Add(1)
+		}
+	}
 	var fixtures []laraveltest.Option
 	if dsn != "" {
 		opts.Drivers = append(opts.Drivers, mysql.Driver, postgres.Driver)
@@ -122,6 +137,7 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	checkTrashLifecycle(t, app.Context(), browser)
 	checkBulkRestore(t, app.Context(), browser)
 	checkBulkActivation(t, app.Context(), browser)
+	checkProductCategory(t, app.Context(), browser, &categoryReads)
 }
 
 func TestNativeScrollResponse(t *testing.T) {
@@ -298,4 +314,71 @@ func checkBulkActivation(t *testing.T, ctx context.Context, b exampleBrowser) {
 	b.get(t, ctx, pencil).AssertOK().AssertProp("rows.0.values.active", true).AssertProp("rows.0.revision", "4")
 	b.get(t, ctx, "/admin/products?filter.name=Ruler").AssertOK().
 		AssertProp("rows.0.values.active", true).AssertProp("rows.0.revision", "4")
+}
+
+func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrowser, reads *atomic.Int64) {
+	t.Helper()
+	const products = "/admin/products"
+	office := models.Category{Name: "Office"}
+	moved := models.Category{Name: "Accessories"}
+	for _, category := range []*models.Category{&office, &moved} {
+		if err := model.Create(ctx, category); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := strconv.FormatInt(office.ID, 10), strconv.FormatInt(moved.ID, 10)
+	create := browser.get(t, ctx, products+"/create").AssertOK()
+	create.AssertProp("choices.category.0.label", "Office").AssertProp("choices.category.0.value", first).
+		AssertProp("choices.category.1.label", "Accessories").AssertPropMissing("choices.category.2")
+	browser.request(t, ctx, http.MethodPost, products,
+		fmt.Sprintf(`{"values":{"name":"Linked one","price":"300","category":%q}}`, first)).AssertOK()
+	browser.request(t, ctx, http.MethodPost, products,
+		fmt.Sprintf(`{"values":{"name":"Linked two","price":"500","category":%q}}`, second)).AssertOK()
+	list := products + "?filter.name=Linked&sort=price"
+	reads.Store(0)
+	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", "Office").
+		AssertProp("rows.1.values.category", "Accessories").AssertPropMissing("choices")
+	if calls := reads.Load(); calls != 1 {
+		t.Fatalf("read %d category queries for two products, want one", calls)
+	}
+	reads.Store(0)
+	browser.get(t, ctx, products+"?filter.name=not-found").AssertOK().AssertProp("total", 0)
+	if calls := reads.Load(); calls != 0 {
+		t.Fatalf("read %d category queries for an empty page", calls)
+	}
+
+	product, err := model.Query[models.Product]().WhereEq("name", "Linked one").First(ctx)
+	if err != nil || product.CategoryID == nil || *product.CategoryID != office.ID {
+		t.Fatalf("created relation = %+v, %v", product, err)
+	}
+	edit := fmt.Sprintf("%s/%d", products, product.ID)
+	browser.get(t, ctx, edit+"/edit").AssertOK().AssertProp("record.values.category", first).
+		AssertProp("choices.category.1.value", second)
+	if err := model.Update(ctx, &moved, db.Values{"deleted_at": time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A choice that was available when the form opened can be revoked before
+	// submit. A missing ID and a hidden ID are both ordinary validation errors.
+	for _, id := range []string{second, "999999"} {
+		browser.request(t, ctx, http.MethodPatch, edit,
+			fmt.Sprintf(`{"revision":"1","values":{"price":"999","category":%q}}`, id)).
+			AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errorCodes.category", "invalid_choice")
+		browser.request(t, ctx, http.MethodPost, products,
+			fmt.Sprintf(`{"values":{"name":"Denied","price":"5","category":%q}}`, id)).
+			AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errorCodes.category", "invalid_choice")
+	}
+	stored, err := model.Query[models.Product]().Find(ctx, product.ID)
+	if err != nil || stored.Price != 300 || stored.Revision != 1 || stored.CategoryID == nil || *stored.CategoryID != office.ID {
+		t.Fatalf("rejected update changed the product: %+v, %v", stored, err)
+	}
+	browser.get(t, ctx, list).AssertOK().AssertProp("rows.1.values.category", nil)
+	hidden, err := model.Query[models.Product]().WhereEq("name", "Linked two").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser.get(t, ctx, fmt.Sprintf("%s/%d/edit", products, hidden.ID)).AssertOK().
+		AssertPropMissing("record.values.category").AssertPropMissing("choices.category.1")
+	browser.request(t, ctx, http.MethodPatch, edit, `{"revision":"1","values":{"category":null}}`).AssertOK()
+	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", nil)
 }

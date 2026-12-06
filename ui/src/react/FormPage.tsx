@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
-import type { Field, FieldValue, FormProps, ReactFieldProps } from '../shared/contracts.ts'
+import type { Field, FieldChoice, FieldValue, FormProps, ReactFieldProps } from '../shared/contracts.ts'
 import { createEditor, editorMessage, focusInvalidEditorField, formFields, hasRecordChanges } from '../shared/editor.ts'
 import type { EditorState } from '../shared/editor.ts'
 import { display, entryValue } from '../shared/list.ts'
@@ -13,8 +13,9 @@ import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, value, error, disabled, onChange }: {
+function EditorField({ field, choices, value, error, disabled, onChange }: {
   field: Field
+  choices?: FieldChoice[]
   value?: FieldValue
   error?: string
   disabled: boolean
@@ -36,7 +37,14 @@ function EditorField({ field, value, error, disabled, onChange }: {
       <label htmlFor={id}>{localized(language, field.label, field.labels)}</label>
       {Custom ? <Custom id={id} field={field} value={value ?? null} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
-        : field.kind === 'boolean'
+        : choices
+          ? <select {...attributes} value={value === null ? 'none' : String(value ?? '')}
+              onChange={event => onChange(event.currentTarget.value === 'none' ? null : event.currentTarget.value)}>
+              <option value="" disabled>{t('Choose an option')}</option>
+              {field.nullable && !field.required && <option value="none">{t('No selection')}</option>}
+              {choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+            </select>
+          : field.kind === 'boolean'
           ? <input {...attributes} type="checkbox" checked={value === true}
               onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />
           : field.kind === 'textarea'
@@ -45,7 +53,7 @@ function EditorField({ field, value, error, disabled, onChange }: {
             : <input {...attributes} type="text" value={String(value ?? '')}
                 inputMode={field.kind === 'integer' ? 'numeric' : undefined}
                 onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />}
-      {field.nullable && !field.required && value != null && (
+      {!choices && field.nullable && !field.required && value != null && (
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>
           {t('Clear value')}
         </button>
@@ -126,7 +134,7 @@ function Editor(props: FormProps) {
         }}>
           {message && <p className="flint-alert" tabIndex={-1} data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
           {formFields(props).map(field => (
-            <EditorField key={field.key} field={field} value={state.values[field.key]}
+            <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} value={state.values[field.key]}
               error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl}
               onChange={value => editor.set(field.key, value)} />
           ))}

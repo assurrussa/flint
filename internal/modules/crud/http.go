@@ -226,7 +226,8 @@ func listQuery(r *web.Request) (resource.Query, error) {
 }
 
 func (h resourceHandler) createForm(r *web.Request) *web.Response {
-	if _, err := h.resource.Form(r, "", resource.Create); err != nil {
+	record, err := h.resource.Form(r, "", resource.Create)
+	if err != nil {
 		return h.resourceError(r, err)
 	}
 
@@ -235,6 +236,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 		"mode":       "create",
 	}
 	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), h.collectionURL(r)))
+	putChoices(props, record)
 	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
@@ -255,8 +257,15 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	if record.CanDelete {
 		putAction(props, "deleteUrl", action)
 	}
+	putChoices(props, record)
 	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
+}
+
+func putChoices(props inertia.Props, record resource.Record) {
+	if len(record.Choices) != 0 {
+		props["choices"] = record.Choices
+	}
 }
 
 func putAction(props inertia.Props, key, target string) {
