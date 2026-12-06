@@ -114,7 +114,8 @@ func (h *panelHandler) presentAdminAuth(r *web.Request, next web.Next) *web.Resp
 	if r.Method == http.MethodPost && r.URL.Path == PanelURL(r, "/settings/brand") {
 		limitBrandUploads(r)
 	}
-	if r.URL.Path != h.config.LoginURL && !strings.HasPrefix(r.URL.Path, PanelURL(r, "/auth/")) {
+	if r.URL.Path != h.config.LoginURL && !strings.HasPrefix(r.URL.Path, PanelURL(r, "/auth/")) &&
+		(h.invitation == nil || r.URL.Path != h.url(adminInvitationSettings)) {
 		return next(r)
 	}
 	return rememberGuestPreferences(r, next(guestPresentation(r, h.registry.modules[panelweb.AppearanceID])))

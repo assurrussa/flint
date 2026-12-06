@@ -1,0 +1,5 @@
+You have been invited to administer {{.Brand}}.
+
+Set your password using this one-time link: {{.Link}}
+
+The invitation expires 24 hours after it was created. If you did not expect an invitation, ignore this message.

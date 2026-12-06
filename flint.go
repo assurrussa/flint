@@ -78,6 +78,8 @@ type Config struct {
 	AdminSecurity AdminSecurityConfig
 	// AdminSSO is an optional external browser identity provider for IndependentAuth.
 	AdminSSO AdminSSO
+	// AdminInvitations enables owner-issued invitations for independent accounts.
+	AdminInvitations bool
 	// FirstAdminSetupToken enables one-time browser setup for an empty installation.
 	FirstAdminSetupToken string
 	// ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication.
@@ -216,7 +218,14 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		return err
 	}
 
-	handler, err := p.compile(bundle)
+	var invitation *invitationPanel
+	if p.config.AdminInvitations {
+		invitation, err = p.newInvitationPanel(registrar.Config(), prefix)
+		if err != nil {
+			return err
+		}
+	}
+	handler, err := p.compile(bundle, invitation)
 	if err != nil {
 		return err
 	}
@@ -232,6 +241,12 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		}
 	}
 
+	if invitation != nil {
+		invitation.service.Mail = handler.config.AdminSecurity
+		if err := invitation.register(registrar); err != nil {
+			return err
+		}
+	}
 	handler.config.AdminSecurity.RegisterMailViews(registrar)
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
@@ -364,7 +379,7 @@ func (p *Panel) validate() error {
 	return nil
 }
 
-func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
+func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*panelHandler, error) {
 	modules := make([]Module, 0, len(p.modules))
 	operations := &panelOperations{resources: make(map[string]laravelmodel.Compiled)}
 	for _, module := range p.modules {
@@ -378,6 +393,9 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 			operations.appearance = &service
 		}
 	}
+	if invitation != nil {
+		modules = append(modules, invitation.module())
+	}
 	registry, err := compileRegistry(modules, bundle, p.config.BasePath)
 	if err != nil {
 		return nil, err
@@ -385,7 +403,7 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 
 	if p.config.IndependentAuth {
 		for _, route := range registry.routes {
-			if isAdminAuthRoute(route.Path) {
+			if isAdminAuthRoute(route.Path) || (invitation != nil && route.Path == invitationAcceptRoute) {
 				return nil, fmt.Errorf("flint: independent authentication reserves %s%s", p.config.BasePath, route.Path)
 			}
 		}
@@ -396,6 +414,6 @@ func (p *Panel) compile(bundle clientBundle) (*panelHandler, error) {
 	}
 	return &panelHandler{
 		panel: p, config: p.config, version: bundle.version, registry: registry, operations: operations,
-		accountSecurityInShell: slices.Contains(bundle.pages, accountSecurityPage),
+		accountSecurityInShell: slices.Contains(bundle.pages, accountSecurityPage), invitation: invitation,
 	}, nil
 }

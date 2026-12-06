@@ -31,6 +31,7 @@ versions.mkdir(parents=True)
 )
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
 release_directories = (
+    "workflows",
     "appearance", "authhub", "authmail", "cmd", "crud", "locks", "notifyhub", "otp", "resource", "realtime",
     "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
 )
@@ -69,12 +70,15 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/otp"
+	"github.com/assurrussa/flint/workflows/admininvite"
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
 )
 
 // The confirmation API and its mail adapter are available to a consumer.
 var _ otp.Outbox = (*authmail.OTPOutbox)(nil)
+var _ laravel.Package = (*admininvite.Package)(nil)
 
 // Compile the public extension contract from outside the Flint module.
 func extension(resolve func(*web.Request) (flint.Principal, bool, error)) *flint.Panel {

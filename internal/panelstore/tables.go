@@ -34,7 +34,7 @@ func ValidatePrefix(prefix string) error {
 	names := []string{
 		ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions,
 		"admin_factor", "admin_codes", "admin_proofs", "admin_spent", "admin_audit", "admin_outbox",
-		"admin_sso_link", "admin_mail_cap",
+		"admin_sso_link", "admin_mail_cap", "admin_invites",
 	}
 	for _, name := range names {
 		if len(prefix)+len(name)+len("_pkey") > maxIdentifierBytes {

@@ -15,6 +15,9 @@ import (
 )
 
 const (
+	// InvitationMailEvent identifies the optional administrator invitation in the shared outbox.
+	InvitationMailEvent = "admin_invite"
+
 	pollInterval        = time.Second
 	mailCleanupInterval = time.Minute
 	deliveryTimeout     = 10 * time.Second
@@ -91,12 +94,16 @@ func activeOutbox(ctx context.Context) *db.Query {
 	return securityTableQuery(ctx, AdminOutbox).WhereIn(statusField, pendingMailStates).WhereNotNull(payloadField)
 }
 
-func deliverNext(ctx context.Context, sender Sender) (bool, error) {
+func deliverNext(ctx context.Context, sender Sender, excludedEvent string) (bool, error) {
 	now := time.Now().Unix()
 	if err := expireMail(ctx, now); err != nil {
 		return false, err
 	}
-	row, err := activeOutbox(ctx).WhereLe(mailDueField, now).WhereGt(expiryField, now).
+	due := activeOutbox(ctx).WhereLe(mailDueField, now).WhereGt(expiryField, now)
+	if excludedEvent != "" {
+		due = due.WhereNe("event", excludedEvent)
+	}
+	row, err := due.
 		OrderBy(mailDueField).OrderBy("id").First[outboxRow](ctx)
 	if db.IsNotFound(err) {
 		return false, nil
@@ -282,9 +289,14 @@ func indexActiveOutbox(ctx context.Context) error {
 }
 
 func RunMail(ctx context.Context, sender Sender, ready func(bool)) error {
+	return RunMailExcept(ctx, sender, "", ready)
+}
+
+// RunMailExcept leaves one event type unclaimed while still expiring all mail.
+func RunMailExcept(ctx context.Context, sender Sender, excludedEvent string, ready func(bool)) error {
 	defer ready(false)
 	for ctx.Err() == nil {
-		processed, err := deliverNext(ctx, sender)
+		processed, err := deliverNext(ctx, sender, excludedEvent)
 		ready(err == nil)
 		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "Flint auth mail database operation failed")
