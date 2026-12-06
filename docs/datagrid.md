@@ -87,6 +87,18 @@ primary key to break ties. Text and null ordering follow the selected database.
 With no sort selected, the existing order stays unchanged. Both clients keep
 the current sort when changing filters or pages.
 
+### Resource trash
+
+Opt in with `SoftDelete: true` on a versioned resource whose model directly
+declares `DeletedAt *time.Time` mapped to nullable `deleted_at`. Create the
+column with a native Laravel migration. Keep the host scope about ownership
+and visibility; Flint itself filters by the deletion state. Deletion and
+restoration use native Laravel model updates, increment the revision and both
+run the existing write hooks. Restoring requires an explicit `resource.Restore`
+policy decision (and its own permission when Access is enabled). There is no
+permanent-delete endpoint for an opted-in resource. The trash mutations use
+the request database connection, not a database selected inside `Scope`.
+
 ## Resource acceptance
 
 The [resource map](datagrid-resource-map.md) describes the public API and

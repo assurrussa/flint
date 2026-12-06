@@ -38,6 +38,7 @@ export interface Resource {
   fields: Field[]
   filters?: Filter[]
   canCreate: boolean
+  softDelete?: boolean
 }
 
 export interface NavigationLink {
@@ -141,6 +142,7 @@ export interface RecordData {
 export interface ListRecord extends RecordData {
   editUrl?: string
   deleteUrl?: string
+  restoreUrl?: string
 }
 
 export interface ListProps extends ShellProps {

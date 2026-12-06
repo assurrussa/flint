@@ -44,7 +44,11 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
-	builder, err := s.filter(ctx, query.Filters)
+	filters, trashed, err := s.trashFilter(query.Filters)
+	if err != nil {
+		return resource.Page{}, err
+	}
+	builder, err := s.filter(ctx, filters, trashed)
 	if err != nil {
 		return resource.Page{}, err
 	}
@@ -73,7 +77,7 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 		return resource.Page{}, err
 	}
 
-	return resource.Page{Records: records, Page: page, PageSize: pageSize, Total: total, CanCreate: canCreate}, nil
+	return resource.Page{Records: records, Page: page, PageSize: pageSize, Total: total, CanCreate: canCreate && !trashed}, nil
 }
 
 func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {
@@ -104,12 +108,12 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 	return out, nil
 }
 
-func (s *store[T]) filter(ctx context.Context, filters map[string]string) (*model.Builder[T], error) {
+func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashed bool) (*model.Builder[T], error) {
 	predicates, err := s.prepareFilters(filters)
 	if err != nil {
 		return nil, err
 	}
-	builder, err := s.visible(ctx, s.scoped(ctx))
+	builder, err := s.visible(ctx, s.trashScope(s.scoped(ctx), trashed))
 	if err != nil {
 		return nil, err
 	}
@@ -168,11 +172,18 @@ func (s *store[T]) find(ctx context.Context, id string, lock bool) (T, error) {
 }
 
 func (s *store[T]) findRow(ctx context.Context, id string, lock, requireVisible bool) (T, error) {
+	return s.findRowIn(ctx, id, lock, requireVisible, false)
+}
+
+func (s *store[T]) findRowIn(ctx context.Context, id string, lock, requireVisible, trashed bool) (T, error) {
+	return s.findOn(ctx, s.trashScope(s.scoped(ctx), trashed), id, lock, requireVisible)
+}
+
+func (s *store[T]) findOn(ctx context.Context, builder *model.Builder[T], id string, lock, requireVisible bool) (T, error) {
 	var empty T
 	if s.key.typ.Kind() == reflect.String && !textID.MatchString(id) {
 		return empty, resource.ErrNotFound
 	}
-	builder := s.scoped(ctx)
 	if requireVisible {
 		var err error
 		builder, err = s.visible(ctx, builder)
@@ -199,17 +210,17 @@ func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) 
 	if err != nil {
 		return resource.Record{}, err
 	}
-	canUpdate, err := s.permission(ctx, resource.Update, &row)
+	record := resource.Record{ID: id, Values: s.visibleValues(modelValue)}
+	if s.isTrashed(row) {
+		record.CanRestore, err = s.permission(ctx, resource.Restore, &row)
+	} else {
+		record.CanUpdate, err = s.permission(ctx, resource.Update, &row)
+		if err == nil {
+			record.CanDelete, err = s.permission(ctx, resource.Delete, &row)
+		}
+	}
 	if err != nil {
 		return resource.Record{}, err
-	}
-	canDelete, err := s.permission(ctx, resource.Delete, &row)
-	if err != nil {
-		return resource.Record{}, err
-	}
-
-	record := resource.Record{
-		ID: id, Values: s.visibleValues(modelValue), CanUpdate: canUpdate, CanDelete: canDelete,
 	}
 	if s.descriptor.Versioned {
 		record.Revision = strconv.FormatInt(modelValue.FieldByIndex(s.revision.index).Int(), 10)

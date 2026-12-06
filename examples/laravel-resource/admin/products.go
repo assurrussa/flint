@@ -21,9 +21,10 @@ func Products() flint.Registration {
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
-			fields.Boolean("active", "Active", fields.Editable(), fields.ToggleFilter("active", "Only active", nil)),
+			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		SoftDelete:  true,
 	}, flint.ModelOptions[models.Product]{
 		// The local sample is single-tenant. An existing app supplies its own scope.
 		Scope: func(_ context.Context, query *model.Builder[models.Product]) *model.Builder[models.Product] {
@@ -41,7 +42,7 @@ func authorizeProduct(ctx context.Context, operation resource.Operation, product
 		return resource.ErrForbidden
 	}
 	switch operation {
-	case resource.List, resource.Create, resource.Update:
+	case resource.List, resource.Create, resource.Update, resource.Restore:
 		return nil
 	case resource.Delete:
 		// Example row-level rule. Flint checks it again on the actual delete.

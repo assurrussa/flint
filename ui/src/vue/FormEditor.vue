@@ -49,7 +49,7 @@ function apply(event: MouseEvent) {
           </button>
           <a :href="resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
           <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
-                  :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">{{ t('Delete') }}</button>
+                  :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}</button>
         </div>
       </form>
     </div>

@@ -60,6 +60,13 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 			}
 		}
 
+		if record.CanRestore && record.Revision != "" {
+			row.RestoreURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/restore")
+			if row.RestoreURL != "" {
+				row.Revision = record.Revision
+			}
+		}
+
 		rows = append(rows, row)
 	}
 
@@ -247,7 +254,24 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
+	if h.resource.Definition().SoftDelete {
+		return mutationSuccess(r, h.collectionURL(r), "Record moved to trash.")
+	}
 	return mutationSuccess(r, h.collectionURL(r), "Record deleted.")
+}
+
+func (h resourceHandler) restore(r *web.Request) *web.Response {
+	mutation, invalid := panelweb.ReadJSON[resource.Mutation](r)
+	if invalid != nil {
+		return invalid
+	}
+	if len(mutation.Values) != 0 {
+		return panelweb.CodedResponseError(r, http.StatusBadRequest, "restore_values", "A restore request cannot contain field values.")
+	}
+	if err := h.resource.Restore(r, r.PathValue("id"), mutation.Revision); err != nil {
+		return h.resourceError(r, err)
+	}
+	return mutationSuccess(r, h.collectionURL(r), "Record restored.")
 }
 
 func mutationSuccess(r *web.Request, target, message string) *web.Response {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/laravel-resource/models"
@@ -74,24 +76,83 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	signed := client.WithIP("127.0.0.1").Do(req).AssertRedirect("/admin")
 
-	getList := func(query string) {
-		t.Helper()
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, origin+"/admin/products?"+query, nil)
-		for _, cookie := range (&http.Response{Header: signed.Header}).Cookies() {
-			req.AddCookie(cookie)
-		}
-		client.WithIP("127.0.0.1").Do(req).AssertOK().AssertProp("total", 1).
-			AssertProp("rows.0.values.name", "Desk 10%_!")
+	browser := exampleBrowser{
+		client: client.WithIP("127.0.0.1"), origin: origin,
+		cookies: (&http.Response{Header: signed.Header}).Cookies(),
 	}
-	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, origin+"/admin/products?sort=price", nil)
-	for _, cookie := range (&http.Response{Header: signed.Header}).Cookies() {
-		req.AddCookie(cookie)
-	}
-	client.WithIP("127.0.0.1").Do(req).AssertOK().AssertInertia("Flint/Resources/Index").
+	list := browser.get(t, t.Context(), "/admin/products?sort=price").AssertOK().AssertInertia("Flint/Resources/Index").
 		AssertProp("rows.0.values.name", "Pencil").
 		AssertProp("rows.0.deleteUrl", "/admin/products/2").
 		AssertProp("rows.1.values.name", "Desk").
 		AssertPropMissing("rows.1.deleteUrl")
-	getList(url.Values{"filter.name": {"SK 10"}, "filter.active": {"true"}, "sort": {"-price"}}.Encode())
-	getList(url.Values{"filter.name": {"%_!"}}.Encode())
+	for _, query := range []url.Values{
+		{"filter.name": {"SK 10"}, "filter.active": {"true"}, "sort": {"-price"}},
+		{"filter.name": {"%_!"}},
+	} {
+		browser.get(t, t.Context(), "/admin/products?"+query.Encode()).AssertOK().AssertProp("total", 1).
+			AssertProp("rows.0.values.name", "Desk 10%_!")
+	}
+	browser.get(t, t.Context(), "/admin/products?filter.active=false&filter.name=Pen&sort=price").AssertOK().
+		AssertProp("total", 1).AssertProp("rows.0.values.name", "Pencil")
+	browser.token = list.Request.Session().Token()
+	checkTrashLifecycle(t, app.Context(), browser)
+}
+
+type exampleBrowser struct {
+	client  *webtest.Client
+	origin  string
+	cookies []*http.Cookie
+	token   string
+}
+
+func (b exampleBrowser) request(t *testing.T, ctx context.Context, method, path, body string) *webtest.Response {
+	t.Helper()
+	req := httptest.NewRequestWithContext(ctx, method, b.origin+path, strings.NewReader(body))
+	for _, cookie := range b.cookies {
+		req.AddCookie(cookie)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("X-CSRF-TOKEN", b.token)
+	}
+	return b.client.Do(req)
+}
+
+func (b exampleBrowser) get(t *testing.T, ctx context.Context, path string) *webtest.Response {
+	t.Helper()
+	return b.request(t, ctx, http.MethodGet, path, "")
+}
+
+func checkTrashLifecycle(t *testing.T, ctx context.Context, b exampleBrowser) {
+	t.Helper()
+	const product = "/admin/products/2"
+	const restore = product + "/restore"
+	const list = "/admin/products?filter.name=Pencil"
+	const trash = list + "&filter.deleted=true&sort=-price"
+
+	b.request(t, ctx, http.MethodPatch, restore, `{"revision":"1"}`).AssertStatus(http.StatusNotFound)
+	b.request(t, ctx, http.MethodDelete, "/admin/products/1", `{"revision":"1"}`).AssertStatus(http.StatusForbidden)
+	b.request(t, ctx, http.MethodDelete, product, `{"revision":"1"}`).AssertOK().
+		AssertJSONPath("notification.message", "Record moved to trash.")
+	row, err := model.Query[models.Product]().Find(ctx, 2)
+	if err != nil || row.DeletedAt == nil || row.Revision != 2 {
+		t.Fatalf("soft delete did not keep a versioned row: %+v, %v", row, err)
+	}
+	b.get(t, ctx, list).AssertOK().AssertProp("total", 0)
+	b.get(t, ctx, product+"/edit").AssertStatus(http.StatusNotFound)
+	b.get(t, ctx, trash).AssertOK().AssertProp("total", 1).
+		AssertProp("resource.canCreate", false).
+		AssertProp("rows.0.restoreUrl", restore).AssertProp("rows.0.revision", "2").
+		AssertPropMissing("rows.0.editUrl").AssertPropMissing("rows.0.deleteUrl")
+	b.request(t, ctx, http.MethodPatch, restore, `{"revision":"2","values":{"name":"altered"}}`).AssertStatus(http.StatusBadRequest)
+	b.request(t, ctx, http.MethodPatch, restore, `{"revision":"1"}`).AssertStatus(http.StatusConflict)
+	b.request(t, ctx, http.MethodPatch, restore, `{"revision":"2"}`).AssertOK().
+		AssertJSONPath("notification.message", "Record restored.")
+	row, err = model.Query[models.Product]().Find(ctx, 2)
+	if err != nil || row.DeletedAt != nil || row.Revision != 3 {
+		t.Fatalf("restore did not recover a versioned row: %+v, %v", row, err)
+	}
+	b.get(t, ctx, list).AssertOK().AssertProp("total", 1).AssertProp("rows.0.values.name", "Pencil")
+	b.get(t, ctx, trash).AssertOK().AssertProp("total", 0)
 }
