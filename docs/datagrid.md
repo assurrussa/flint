@@ -60,6 +60,7 @@ rules. Mapped columns are validated when creating the adapter. Do not serialize 
 directly: project only approved display fields and use a string row ID.
 
 Try the [standalone CRUD example](../examples/datagrid-crud) for search, filtering, sorting, row actions, native Laravel model events, and a Trash workflow without installing Flint.
+For the same model-to-table flow inside Flint, try the [Laravel resource example](../examples/laravel-resource). It uses the built-in grid and forms, with no custom frontend.
 
 ## Row actions
 

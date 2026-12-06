@@ -1,0 +1,73 @@
+// The resource example installs Flint in an otherwise ordinary Laravel Go app.
+package main
+
+import (
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/examples/laravel-resource/admin"
+	"github.com/assurrussa/flint/examples/laravel-resource/database/migrations"
+)
+
+func main() {
+	root, err := os.Getwd()
+	if err != nil {
+		log.Fatal(err)
+	}
+	port := os.Getenv("RESOURCE_EXAMPLE_PORT")
+	if port == "" {
+		port = "8010"
+	}
+	laravel.Run(options(root, port, os.Getenv("APP_KEY"), flint.Client(os.Getenv("FLINT_CLIENT"))))
+}
+
+func options(root, port, key string, client flint.Client) laravel.Options {
+	panel := flint.NewWithModules(
+		flint.Config{IndependentAuth: true, Client: client},
+		flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products()),
+	)
+	return laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_BASE_PATH": root, "APP_ENV": "local", "APP_KEY": key,
+			"APP_NAME": "Flint product example", "APP_URL": "http://127.0.0.1:" + port,
+			"SERVER_HOST": "127.0.0.1", "SERVER_PORT": port,
+			"DATABASE_URL": "sqlite:./resource-example.sqlite", "SESSION_DRIVER": "memory",
+		}),
+		Drivers:  []db.Driver{sqlite.Driver},
+		Packages: []laravel.Package{panel},
+		Register: func(reg *laravel.Registrar) error {
+			reg.Migrations(migrations.All...)
+			return nil
+		},
+		Middleware: loopbackOnly,
+		Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {
+			router.Get("/", func(*web.Request) *web.Response {
+				return web.HTML(`<!doctype html><html lang="en"><title>Product site</title>
+<h1>Product site</h1><p>This route belongs to the Laravel application.</p>
+<a href="/admin/products">Open Products in Flint</a></html>`)
+			})
+		}},
+	}
+}
+
+func loopbackOnly(m *laravel.Middleware, cfg *config.Config) {
+	host := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Server.Port))
+	m.Global.Append(web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		peer, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil || peer != "127.0.0.1" || r.Host != host {
+			return web.Abort(http.StatusForbidden)
+		}
+		return next(r)
+	}))
+}
