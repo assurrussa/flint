@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"net/http"
 
 	"go.laravel.com/crypt"
 	"go.laravel.com/session"
@@ -32,6 +33,7 @@ type loadedSessionIDKey struct{}
 
 func bindCSRFRecovery(r *web.Request, encrypter *crypt.Encrypter, loadedID string) *web.Request {
 	r = r.WithContext(context.WithValue(r.Context(), loadedSessionIDKey{}, loadedID))
+	r = view.Share(r, "flintHistoryFormResponse", r.Method != http.MethodGet && r.Method != http.MethodHead)
 	return view.Share(r, "flintSessionBinding", func() string {
 		return csrfSessionBinding(r, encrypter)
 	})

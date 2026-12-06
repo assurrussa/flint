@@ -5,18 +5,28 @@ import { runInNewContext } from 'node:vm'
 
 const script = readFileSync(new URL('../src/native/session-history.js', import.meta.url), 'utf8')
 const marker = 'flint:history-session:/staff/'
+type TestEvent = { persisted: boolean; stopImmediatePropagation: () => void }
 
-function launchDocument(binding: string, storage: Map<string, string>, storageBlocked = false) {
-  const handlers = new Map<string, (event: { persisted: boolean }) => void>()
+function launchDocument(binding: string, storage: Map<string, string>, opts: {
+  storageBlocked?: boolean; base?: string; formResponse?: boolean
+} = {}) {
+  const { storageBlocked = false, base = '/staff' } = opts
+  const handlers = new Map<string, { handle: (event: TestEvent) => void; capture: boolean }>()
   const style = { value: 'block', priority: '' }
   let reloads = 0
+  const replacements: string[] = []
+  const location = {
+    pathname: base || '/', href: 'https://example.test' + (base || '/'), reload: () => reloads++,
+    replace: (url: string) => replacements.push(url),
+  }
   runInNewContext(script, {
     URL,
     document: {
-      currentScript: { src: 'https://example.test/staff/session-history.js' },
+      currentScript: {
+        src: 'https://example.test' + base + '/csrf-native.js',
+        hasAttribute: (name: string) => name === 'data-flint-history-form-response' && opts.formResponse,
+      },
       documentElement: { style: {
-        getPropertyValue: () => style.value,
-        getPropertyPriority: () => style.priority,
         setProperty: (_name: string, value: string, priority: string) => Object.assign(style, { value, priority }),
       } },
       querySelector: () => ({ content: binding }),
@@ -30,13 +40,21 @@ function launchDocument(binding: string, storage: Map<string, string>, storageBl
       setItem: (name: string, value: string) => storage.set(name, value),
     },
     window: {
-      addEventListener: (name: string, handler: (event: { persisted: boolean }) => void) => handlers.set(name, handler),
-      location: { reload: () => reloads++ },
+      addEventListener: (name: string, handle: (event: TestEvent) => void, capture = false) => handlers.set(name, { handle, capture }),
+      location,
     },
   })
   return {
-    fire: (type: string, persisted: boolean) => handlers.get(type)?.({ persisted }),
+    fire: (type: string, persisted = false, pathname = base || '/') => {
+      location.pathname = pathname
+      location.href = 'https://example.test' + pathname + '?lang=ru#section'
+      let stopped = false
+      handlers.get(type)?.handle({ persisted, stopImmediatePropagation: () => { stopped = true } })
+      return stopped
+    },
+    captures: (type: string) => handlers.get(type)?.capture,
     style,
+    replacements,
     reloads: () => reloads,
   }
 }
@@ -55,30 +73,48 @@ test('the first document and session changes rotate only Inertia history keys', 
   assert.deepEqual([...storage], [['host', 'keep'], [marker, 'next']])
 })
 
-test('a document restored from cache becomes visible only in its original session', () => {
+test('history traversal revalidates panel pages before Inertia, regardless of tab storage', () => {
   const storage = new Map<string, string>()
   const page = launchDocument('first', storage)
-  page.fire('pagehide', false)
-  assert.deepEqual(page.style, { value: 'block', priority: '' })
-  page.fire('pagehide', true)
-  assert.deepEqual(page.style, { value: 'none', priority: 'important' })
-  page.fire('pageshow', true)
-  assert.deepEqual(page.style, { value: 'block', priority: '' })
+  storage.set('historyKey', 'current')
+  assert.equal(page.captures('popstate'), true)
+  assert.equal(page.fire('popstate', false, '/site'), false)
+  assert.equal(page.fire('popstate', false, '/staffing'), false)
   assert.equal(page.reloads(), 0)
-
-  page.fire('pagehide', true)
-  launchDocument('next', storage)
-  page.fire('pageshow', true)
-  assert.deepEqual(page.style, { value: 'none', priority: 'important' })
+  assert.equal(page.fire('popstate', false, '/staff'), true)
+  assert.deepEqual(page.style, { value: 'block', priority: '' })
   assert.equal(page.reloads(), 1)
-  assert.equal(storage.get(marker), 'next')
+  assert.equal(storage.get('historyKey'), 'current')
 })
 
-test('a document still revalidates when tab storage is blocked on initial load', () => {
-  const page = launchDocument('first', new Map(), true)
-  page.fire('pagehide', true)
-  assert.deepEqual(page.style, { value: 'none', priority: 'important' })
-  page.fire('pageshow', true)
-  assert.deepEqual(page.style, { value: 'none', priority: 'important' })
+test('the root panel enforces revalidation and pages without its binding do not', () => {
+  const page = launchDocument('first', new Map(), { base: '' })
+  const host = launchDocument('', new Map(), { base: '' })
+  assert.equal(page.fire('popstate', false, '/'), true)
   assert.equal(page.reloads(), 1)
+  assert.equal(host.fire('popstate', false, '/'), false)
+  assert.equal(host.reloads(), 0)
+})
+
+test('a restored document stays hidden until the server responds, even with tab storage blocked', () => {
+  for (const storageBlocked of [false, true]) {
+    const page = launchDocument('first', new Map(), { storageBlocked })
+    assert.equal(page.captures('pageshow'), true)
+    page.fire('pagehide', false)
+    assert.deepEqual(page.style, { value: 'block', priority: '' })
+    assert.equal(page.fire('pageshow', false), false)
+    assert.equal(page.reloads(), 0)
+    page.fire('pagehide', true)
+    assert.deepEqual(page.style, { value: 'none', priority: 'important' })
+    assert.equal(page.fire('pageshow', true), true)
+    assert.deepEqual(page.style, { value: 'none', priority: 'important' })
+    assert.equal(page.reloads(), 1)
+  }
+})
+
+test('a restored native form response replaces its slot with a GET instead of resubmitting', () => {
+  const page = launchDocument('first', new Map(), { formResponse: true })
+  assert.equal(page.fire('pageshow', true, '/staff/login'), true)
+  assert.equal(page.reloads(), 0)
+  assert.deepEqual(page.replacements, ['https://example.test/staff/login?lang=ru'])
 })
