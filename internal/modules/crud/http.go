@@ -38,6 +38,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		return h.invalidListQuery(r)
 	}
 
+	collection := h.collectionURL(r)
+	paging := h.resource.Pagination()
+	query.PageURL = panelweb.ListPageURL(collection, query, sizeParameter(query.PageSize, paging.DefaultSize))
 	page, err := h.resource.List(r, query)
 	if errors.Is(err, resource.ErrInvalidQuery) {
 		return h.invalidListQuery(r)
@@ -78,19 +81,30 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if query.Sort.Key != "" {
 		props["sort"] = query.Sort
 	}
-	paging := h.resource.Pagination()
-	props["pagination"] = paging
-	props["gridNavigation"] = page.Navigation
-	if paging.Style == datagrid.LoadMore && r.Header.Get("X-Flint-Append-Grid") == "1" &&
-		r.Header.Get("X-Inertia-Partial-Component") == indexPage && (query.Page > 1 || query.Cursor != "") {
-		props["rows"] = inertia.Merge(rows).MatchOn("id")
+	pager := panelweb.ResourcePager(page.Navigation, paging.Style)
+	pager.Sizes = make([]panelweb.PageSizeLink, 0, len(paging.Sizes))
+	for _, size := range paging.Sizes {
+		nextURL := panelweb.ListPageURL(collection, query, sizeParameter(size, paging.DefaultSize))
+		pager.Sizes = append(pager.Sizes, panelweb.PageSizeLink{Size: size, URL: nextURL.String()})
+	}
+	props["gridPager"] = pager
+	if paging.Style == datagrid.LoadMore {
+		delete(props, "rows")
+		props["gridScroll"] = inertia.Scroll(panelweb.ListScroll{Data: rows, Position: page.Navigation.Scroll}).MatchOn("data.id")
 	}
 	panelweb.DeliverFormFeedback(r, props)
-	if page.Total < 0 || page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
+	if pager.Refresh == "" {
 		refreshNotice(r, props, "info", "Data refreshed.")
 	}
 
 	return inertia.Render(indexPage, props)
+}
+
+func sizeParameter(size, defaultSize int) int {
+	if size == defaultSize {
+		return 0
+	}
+	return size
 }
 
 func (h resourceHandler) invalidListQuery(r *web.Request) *web.Response {

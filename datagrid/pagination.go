@@ -91,9 +91,29 @@ func (p Pagination) Resolve(number, size int, cursor string) (pageNumber, pageSi
 
 // Navigation is the source's result for a page without a known total.
 type Navigation struct {
-	Restart        bool   `json:"restart,omitempty"`
-	Previous       bool   `json:"previous,omitempty"`
-	Next           bool   `json:"next,omitempty"`
-	PreviousCursor string `json:"previousCursor,omitempty"`
-	NextCursor     string `json:"nextCursor,omitempty"`
+	PreviousURL    string     `json:"previousUrl,omitempty"`
+	NextURL        string     `json:"nextUrl,omitempty"`
+	ResetURL       string     `json:"resetUrl,omitempty"`
+	Links          []PageLink `json:"links,omitempty"`
+	Scroll         ScrollPage `json:"-"`
+	Restart        bool       `json:"restart,omitempty"`
+	Previous       bool       `json:"previous,omitempty"`
+	Next           bool       `json:"next,omitempty"`
+	PreviousCursor string     `json:"previousCursor,omitempty"`
+	NextCursor     string     `json:"nextCursor,omitempty"`
+}
+
+// PageLink is a ready-to-render numbered link, or a gap if Label and URL are empty.
+type PageLink struct {
+	URL    string `json:"url,omitempty"`
+	Label  string `json:"label,omitempty"`
+	Active bool   `json:"active,omitempty"`
+}
+
+// ScrollPage contains the opaque page identifiers from the data source.
+type ScrollPage struct {
+	Name     string
+	Previous any
+	Current  any
+	Next     any
 }
