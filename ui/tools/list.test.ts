@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { ListProps, ListRecord } from '../src/shared/contracts.ts'
-import { createListActions, pageURL, selectableRows } from '../src/shared/list.ts'
+import { createListActions, pageURL, rowActionGroups, selectableRows } from '../src/shared/list.ts'
 
 const props: ListProps = {
   resource: { key: 'categories', title: 'Categories', fields: [], url: '/admin/categories', canCreate: false },
@@ -124,4 +124,39 @@ test('bulk restore uses only explicit row IDs and versions and refreshes the tra
   assert.deepEqual(requests, [{ records: [{ id: '41', revision: '3' }] }])
   assert.deepEqual(visits, ['reload'])
   assert.equal(actions.getState().needsRefresh, false)
+})
+
+test('bulk update sends only selected editable row IDs and revisions', async t => {
+  const requests = mockBrowser(t, 200, { location: props.resource.url })
+  const { router, visits } = mockRouter(41)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const action = { url: '/admin/categories/bulk-update/activate', label: 'Activate selected' }
+  const activePage = { ...props, bulkUpdates: [action], rows: [
+    { ...row, editUrl: '/admin/categories/41/edit' }, { ...row, id: '42' },
+  ] }
+
+  const selected = selectableRows(activePage)
+  assert.deepEqual(selected.map(item => item.id), ['41'])
+  await actions.updateSelected(activePage, action, selected)
+  assert.deepEqual(requests, [{ records: [{ id: '41', revision: '3' }] }])
+  assert.deepEqual(visits, ['reload'])
+})
+
+test('row action placement keeps legacy defaults and never exposes missing row actions', () => {
+  const resource = { ...props.resource, compactActions: true }
+  const editable = { ...row, editUrl: '/admin/categories/41/edit' }
+  assert.deepEqual(rowActionGroups(resource, editable, true), [
+    { overflow: false, actions: ['view', 'edit'] },
+    { overflow: true, actions: ['delete'] },
+  ])
+  assert.deepEqual(rowActionGroups({ ...resource, overflowActions: [] }, editable, true),
+    [{ overflow: false, actions: ['view', 'edit', 'delete'] }])
+  const custom = { ...resource, overflowActions: ['view', 'edit', 'restore'] as const }
+  const options = { ...custom, overflowActions: [...custom.overflowActions] }
+  assert.deepEqual(rowActionGroups(options, editable, true), [
+    { overflow: false, actions: ['delete'] },
+    { overflow: true, actions: ['view', 'edit'] },
+  ])
+  assert.deepEqual(rowActionGroups(options, row, false), [{ overflow: false, actions: ['delete'] }])
 })

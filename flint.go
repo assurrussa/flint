@@ -36,6 +36,8 @@ type Resource[T any] = resource.Definition[T]
 // Field declares a model field exposed to the panel.
 type Field = resource.Field
 
+type BulkUpdate = resource.BulkUpdate
+
 // Concurrency configures the revision policy of a resource.
 type Concurrency = resource.Concurrency
 

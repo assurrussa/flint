@@ -101,6 +101,11 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 			Method: http.MethodPost, Path: path + "/bulk-restore", Handler: h.restoreMany,
 		})
 	}
+	if len(compiled.BulkUpdates()) != 0 {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: path + "/bulk-update/{action}", Handler: h.updateMany,
+		})
+	}
 	if definition.SoftDelete {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}/restore", Handler: h.restore})

@@ -92,8 +92,11 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 		AssertProp("rows.1.values.name", "Desk").
 		AssertProp("rows.1.values.image_url", imageURL).
 		AssertProp("rows.1.values.thumbnail", imageURL).
-		AssertProp("resource.fields.1.display", "image").
-		AssertProp("resource.fields.2.display", "avatar").
+		AssertProp("resource.fields.2.display", "image").
+		AssertProp("resource.fields.3.display", "avatar").
+		AssertProp("resource.fields.0.key", "id").
+		AssertProp("resource.overflowActions.0", "delete").
+		AssertProp("rows.0.values.id", "2").
 		AssertPropMissing("rows.1.deleteUrl")
 	for _, query := range []url.Values{
 		{"filter.name": {"SK 10"}, "filter.active": {"true"}, "sort": {"-price"}},
@@ -118,6 +121,7 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	browser.token = list.Request.Session().Token()
 	checkTrashLifecycle(t, app.Context(), browser)
 	checkBulkRestore(t, app.Context(), browser)
+	checkBulkActivation(t, app.Context(), browser)
 }
 
 func TestNativeScrollResponse(t *testing.T) {
@@ -273,4 +277,25 @@ func checkBulkRestore(t *testing.T, ctx context.Context, b exampleBrowser) {
 	b.request(t, ctx, http.MethodPost, path, body("2")).AssertOK().
 		AssertJSONPath("notification.message", "Restored records: 2.")
 	b.get(t, ctx, trash).AssertOK().AssertProp("total", 0).AssertPropMissing("bulkRestoreUrl")
+}
+
+func checkBulkActivation(t *testing.T, ctx context.Context, b exampleBrowser) {
+	t.Helper()
+	const endpoint = "/admin/products/bulk-update/activate"
+	const pencil = "/admin/products?filter.name=Pencil"
+	list := b.get(t, ctx, pencil).AssertOK().AssertProp("bulkUpdates.0.url", endpoint).
+		AssertPropMissing("bulkUpdates.0.values").AssertProp("rows.0.values.active", false)
+	list.AssertProp("rows.0.revision", "3")
+	const batch = `{"records":[{"id":"2","revision":"3"},{"id":"5","revision":"3"}]}`
+	b.request(t, ctx, http.MethodPost, endpoint, `{"records":[{"id":"2","revision":"3"},{"id":"5","revision":"2"}]}`).
+		AssertStatus(http.StatusConflict).AssertJSONPath("code", "records_changed")
+	b.get(t, ctx, pencil).AssertOK().AssertProp("rows.0.values.active", false).AssertProp("rows.0.revision", "3")
+	b.request(t, ctx, http.MethodPost, endpoint, `{"records":[{"id":"2","revision":"3"}],"values":{"active":false}}`).
+		AssertStatus(http.StatusBadRequest)
+	b.request(t, ctx, http.MethodPost, "/admin/products/bulk-update/unknown", batch).AssertStatus(http.StatusForbidden)
+	b.request(t, ctx, http.MethodPost, endpoint, batch).AssertOK().
+		AssertJSONPath("notification.message", "Selected records updated.")
+	b.get(t, ctx, pencil).AssertOK().AssertProp("rows.0.values.active", true).AssertProp("rows.0.revision", "4")
+	b.get(t, ctx, "/admin/products?filter.name=Ruler").AssertOK().
+		AssertProp("rows.0.values.active", true).AssertProp("rows.0.revision", "4")
 }
