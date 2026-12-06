@@ -87,3 +87,21 @@ The scheduler attempts recovery of saved invitations missing a workflow
 (`workflow:recover`). An invitation past its deadline cannot be used even
 without these workers. Keep these processes opt-in; the default Dokploy Compose
 does not start them.
+
+### Turning invitations off
+
+Disabling invitations removes their routes and workflow registration. Flint's
+auth mail runner skips queued invitation mail while the feature is off, but
+continues to deliver ordinary auth mail and clear expired payloads. On
+re-enabling, queued, unexpired and uncancelled invitation mail is again eligible
+under its original delivery ID and deadline.
+
+The host owns shutdown order and in-flight jobs. Stop or drain workers using
+the old configuration before removing the workflow registration. A shared
+Laravel worker running with the feature disabled can mark an already queued
+workflow advance as failed because the definition is absent. Re-enabling does
+not retry failed workflows automatically. For a still-pending invitation with no
+mail queued and time remaining, inspect the failure and use Laravel's
+`workflow:retry` for that specific run after restoring the configuration.
+Neither a retry nor a restart extends an invitation's deadline. Mail already
+accepted by an external provider cannot be paused by Flint.

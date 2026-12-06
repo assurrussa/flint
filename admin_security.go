@@ -44,6 +44,9 @@ func (p *Panel) RunAuthMail(ctx context.Context) error {
 		return errors.New("flint: register the panel before running auth mail")
 	}
 	ctx = panelstore.WithPrefix(ctx, operations.prefix)
+	if !p.config.AdminInvitations {
+		return adminauth.RunMailExcept(ctx, sender, adminauth.InvitationMailEvent, p.authMailReady.Store)
+	}
 	return adminauth.RunMail(ctx, sender, p.authMailReady.Store)
 }
 
