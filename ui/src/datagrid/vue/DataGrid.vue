@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { nextSort, type GridColumn, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
+import Pager from './Pager.vue'
 
 const props = defineProps<GridProps<Row>>()
 const slots = defineSlots<{
@@ -42,12 +43,14 @@ const actions = computed(() => !!slots.actions || (!!props.onAction && props.row
     </table>
     <p v-else class="datagrid-empty" role="status">{{ emptyLabel }}</p>
   </div>
-  <nav v-if="pagination && onPage" class="datagrid-pagination" :aria-label="paginationLabel ?? 'Pagination'">
+  <Pager v-if="pager" :pager="pager" :page-size="pagination?.pageSize ?? 0" :busy="busy"
+    :label="paginationLabel" :previous-label="previousLabel" :next-label="nextLabel" :size-label="sizeLabel"
+    :restart-label="restartLabel" :on-navigate="onNavigate" />
+  <nav v-else-if="pagination && onPage" class="datagrid-pagination" :aria-label="paginationLabel ?? 'Pagination'">
     <button type="button" :disabled="busy || pagination.page <= 1" @click="onPage?.(pagination.page - 1)">
       {{ previousLabel ?? 'Previous' }}
     </button>
-    <button type="button" :disabled="busy || pagination.page * pagination.pageSize >= pagination.total" @click="onPage?.(pagination.page + 1)">
-      {{ nextLabel ?? 'Next' }}
-    </button>
+    <button type="button" :disabled="busy || pagination.page * pagination.pageSize >= pagination.total"
+      @click="onPage?.(pagination.page + 1)">{{ nextLabel ?? 'Next' }}</button>
   </nav>
 </template>

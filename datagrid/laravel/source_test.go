@@ -99,10 +99,64 @@ func checkModelSource(t *testing.T, dsn string, driver db.Driver) {
 	if err != nil || result.Total != 2 || result.Page != 2 || len(result.Rows) != 1 || result.Rows[0].Tenant != "also-allowed" {
 		t.Fatalf("unexpected model result: %+v, %v", result, err)
 	}
+	checkNavigation(t, ctx, source, q)
 	checkEffectiveScope(t, ctx)
 	q.Sort = "unexpected"
 	if _, err := source(ctx, q); !errors.Is(err, gridmodel.ErrInvalidQuery) {
 		t.Fatalf("unregistered sort should be rejected, got %v", err)
+	}
+}
+
+func checkNavigation(t *testing.T, ctx context.Context, source datagrid.Source[gridProduct], q datagrid.Query) {
+	t.Helper()
+	q.Strategy = datagrid.Simple
+	q.Page = 1
+	first, err := source(ctx, q)
+	if err != nil || first.Total != -1 || !first.Navigation.Next || first.Navigation.Previous ||
+		len(first.Rows) != 1 || first.Rows[0].Tenant != "allowed" {
+		t.Fatalf("simple first: %+v, %v", first, err)
+	}
+	q.Page++
+	second, err := source(ctx, q)
+	if err != nil || second.Total != -1 || second.Navigation.Next || !second.Navigation.Previous ||
+		len(second.Rows) != 1 || second.Rows[0].Tenant != "also-allowed" {
+		t.Fatalf("simple second: %+v, %v", second, err)
+	}
+
+	q.Strategy, q.Page = datagrid.Cursor, 0
+	first, err = source(ctx, q)
+	if err != nil || first.Total != -1 || first.Navigation.NextCursor == "" || first.Navigation.PreviousCursor != "" ||
+		len(first.Rows) != 1 || first.Rows[0].Tenant != "allowed" {
+		t.Fatalf("cursor first: %+v, %v", first, err)
+	}
+	q.Cursor = first.Navigation.NextCursor
+	second, err = source(ctx, q)
+	if err != nil || second.Navigation.NextCursor != "" || second.Navigation.PreviousCursor == "" ||
+		len(second.Rows) != 1 || second.Rows[0].Tenant != "also-allowed" {
+		t.Fatalf("cursor second: %+v, %v", second, err)
+	}
+	q.Cursor = second.Navigation.PreviousCursor
+	previous, err := source(ctx, q)
+	if err != nil || len(previous.Rows) != 1 || previous.Rows[0].Tenant != "allowed" {
+		t.Fatalf("cursor previous: %+v, %v", previous, err)
+	}
+	checkExhaustedCursor(t, ctx, source, q, first.Navigation.NextCursor)
+
+	q.Cursor = "not-a-cursor"
+	if _, err := source(ctx, q); !errors.Is(err, gridmodel.ErrInvalidQuery) {
+		t.Fatalf("invalid cursor: %v", err)
+	}
+}
+
+func checkExhaustedCursor(
+	t *testing.T, ctx context.Context, source datagrid.Source[gridProduct], q datagrid.Query, cursor string,
+) {
+	t.Helper()
+	q.Cursor = cursor
+	q.Filters = map[string]string{"state": "no-such-status"}
+	empty, err := source(ctx, q)
+	if err != nil || len(empty.Rows) != 0 || !empty.Navigation.Restart || empty.Navigation.Next || empty.Navigation.Previous {
+		t.Fatalf("empty cursor can restart at first page: %+v, %v", empty, err)
 	}
 }
 

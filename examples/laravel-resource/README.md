@@ -50,3 +50,17 @@ Declare the resource under `admin/` with `flint.Model`, add it to the existing
 `flint.CRUD(...)` call, rebuild and run `migrate`. There is no separate
 Flint resource generator in this example. The native Laravel commands manage
 the application; the Flint declaration describes its admin screen.
+
+### Try the pagination controls
+
+Products uses numbered pagination with sizes 5, 10, 25 and 50. Add more
+than five products and select five rows per page to try it. Set
+`RESOURCE_EXAMPLE_PAGINATION` before starting the example to try:
+
+- `links` (default): numbers and an exact count.
+- `simple`: previous/next without a count query.
+- `cursor`: previous/next without a count or an offset.
+- `load-more`: appends the next cursor page to the current list.
+
+All four preserve the current filter, ordering and page size while navigating.
+Changing a filter, sort or size starts again at the first page.

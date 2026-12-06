@@ -38,6 +38,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		return h.invalidListQuery(r)
 	}
 
+	collection := h.collectionURL(r)
+	paging := h.resource.Pagination()
+	query.PageURL = panelweb.ListPageURL(collection, query, sizeParameter(query.PageSize, paging.DefaultSize))
 	page, err := h.resource.List(r, query)
 	if errors.Is(err, resource.ErrInvalidQuery) {
 		return h.invalidListQuery(r)
@@ -78,12 +81,30 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if query.Sort.Key != "" {
 		props["sort"] = query.Sort
 	}
+	pager := panelweb.ResourcePager(page.Navigation, paging.Style)
+	pager.Sizes = make([]panelweb.PageSizeLink, 0, len(paging.Sizes))
+	for _, size := range paging.Sizes {
+		nextURL := panelweb.ListPageURL(collection, query, sizeParameter(size, paging.DefaultSize))
+		pager.Sizes = append(pager.Sizes, panelweb.PageSizeLink{Size: size, URL: nextURL.String()})
+	}
+	props["gridPager"] = pager
+	if paging.Style == datagrid.LoadMore {
+		delete(props, "rows")
+		props["gridScroll"] = inertia.Scroll(panelweb.ListScroll{Data: rows, Position: page.Navigation.Scroll}).MatchOn("data.id")
+	}
 	panelweb.DeliverFormFeedback(r, props)
-	if page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
+	if pager.Refresh == "" {
 		refreshNotice(r, props, "info", "Data refreshed.")
 	}
 
 	return inertia.Render(indexPage, props)
+}
+
+func sizeParameter(size, defaultSize int) int {
+	if size == defaultSize {
+		return 0
+	}
+	return size
 }
 
 func (h resourceHandler) invalidListQuery(r *web.Request) *web.Response {
@@ -117,13 +138,26 @@ func listQuery(r *web.Request) (resource.Query, error) {
 		return resource.Query{}, resource.ErrInvalidQuery
 	}
 	query := resource.Query{Page: 1, Filters: make(map[string]string)}
-	if value := params.Get("page"); value != "" {
-		page, err := strconv.Atoi(value)
-		if err != nil || page < 1 {
+	for _, field := range []struct {
+		key  string
+		dest *int
+	}{{"page", &query.Page}, {"perPage", &query.PageSize}} {
+		if values, ok := params[field.key]; ok {
+			if len(values) != 1 {
+				return resource.Query{}, resource.ErrInvalidQuery
+			}
+			number, err := strconv.Atoi(values[0])
+			if err != nil || number < 1 {
+				return resource.Query{}, resource.ErrInvalidQuery
+			}
+			*field.dest = number
+		}
+	}
+	if values, ok := params["cursor"]; ok {
+		if len(values) != 1 || values[0] == "" || params.Has("page") {
 			return resource.Query{}, resource.ErrInvalidQuery
 		}
-
-		query.Page = page
+		query.Cursor = values[0]
 	}
 
 	if values, ok := params["sort"]; ok {

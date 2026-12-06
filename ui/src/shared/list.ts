@@ -10,8 +10,9 @@ export function resourceFilters(resource: Resource) {
   return resource.filters ?? resource.fields.filter(field => field.filter)
 }
 
-export function filterValues(form: HTMLFormElement, sort?: GridSort) {
+export function filterValues(form: HTMLFormElement, sort?: GridSort, size?: number) {
   const filters: Record<string, string> = sort ? { sort: sortValue(sort) } : {}
+  if (size !== undefined) filters.perPage = String(size)
   new FormData(form).forEach((value, key) => {
     if (typeof value === 'string' && value !== '') filters[key] = value
   })
@@ -22,9 +23,16 @@ function sortValue(sort: GridSort) {
   return sort.direction === 'descending' ? '-' + sort.key : sort.key
 }
 
-export function pageURL(props: Pick<ListProps, 'resource' | 'filters' | 'sort'>, page?: number) {
+type ListLocation = Pick<ListProps, 'resource' | 'filters' | 'sort'> & Partial<Pick<ListProps, 'gridPager' | 'pageSize'>>
+
+export function selectedPageSize(props: ListLocation) {
+  return props.gridPager?.sizes?.length ? props.pageSize : undefined
+}
+
+export function pageURL(props: ListLocation) {
   const params = new URLSearchParams()
-  if (page !== undefined) params.set('page', String(page))
+  const size = selectedPageSize(props)
+  if (size !== undefined) params.set('perPage', String(size))
   if (props.sort) params.set('sort', sortValue(props.sort))
   for (const [key, value] of Object.entries(props.filters ?? {})) {
     params.set(`filter.${key}`, value)
@@ -63,6 +71,7 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
     router.reload({
       ...handlers,
       showProgress: true,
+      reset: props.gridScroll ? ['gridScroll'] : [],
       onSuccess: ({ props: fresh, flash }) => {
         if (!accepted || !isActive()) {
           result = { status: 'cancelled' }
@@ -70,22 +79,22 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
         }
         if (typeof fresh.page !== 'number' || typeof fresh.total !== 'number' ||
             typeof fresh.pageSize !== 'number' || fresh.pageSize <= 0) return
-        const lastPage = Math.max(1, Math.ceil(fresh.total / fresh.pageSize))
-        if (fresh.page <= lastPage) {
+        const refresh = (fresh.gridPager as ListProps['gridPager'])?.refresh
+        if (!refresh) {
           result = { status: 'loaded', notification: readNotification(flash?.notification ?? fresh.refreshNotification) }
           return
         }
 
         correctingPage = true
         accepted = false
-        router.get(pageURL(props, lastPage), {}, {
+        router.get(refresh, {}, {
           ...handlers,
           replace: true,
           preserveScroll: true,
           preserveState: true,
           onSuccess: ({ props: corrected, flash }) => {
             if (!accepted || !isActive()) result = { status: 'cancelled' }
-            else if (corrected.page === lastPage) result = { status: 'loaded', notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
+            else if (!(corrected.gridPager as ListProps['gridPager'])?.refresh) result = { status: 'loaded', notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
           },
           onFinish: () => resolve(result),
         })

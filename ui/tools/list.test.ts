@@ -42,7 +42,7 @@ function mockRouter(total: number, fail = false) {
   const router = {
     reload(options: VisitOptions) {
       visits.push('reload')
-      if (!fail) accept(options, { props: { page: 3, pageSize: 20, total } })
+      if (!fail) accept(options, { props: { page: 3, pageSize: 20, total, gridPager: total === 40 ? { refresh: '/admin/categories?filter.name=Office+supplies&page=2' } : undefined } })
       options.onFinish()
     },
     get(url: string, _: object, options: VisitOptions & { replace: boolean }) {
@@ -64,7 +64,7 @@ test('deleting the last row of a page keeps filters on the new last page', async
   await actions.remove(props, row)
 
   assert.deepEqual(requests, [{ revision: '3' }])
-  assert.deepEqual(visits, ['reload', { url: '/admin/categories?page=2&filter.name=Office+supplies', replace: true }])
+  assert.deepEqual(visits, ['reload', { url: '/admin/categories?filter.name=Office+supplies&page=2', replace: true }])
   assert.equal(actions.getState().needsRefresh, false)
   assert.equal(actions.getState().error, false)
 })
@@ -104,7 +104,7 @@ test('an unconfirmed delete blocks repeated writes until a successful refresh', 
 
 test('resource navigation keeps the selected order with or without filters', () => {
   const sort = { key: 'name', direction: 'descending' } as const
-  assert.equal(pageURL({ ...props, sort }, 2), '/admin/categories?page=2&sort=-name&filter.name=Office+supplies')
+  assert.equal(pageURL({ ...props, sort }), '/admin/categories?sort=-name&filter.name=Office+supplies')
   assert.equal(pageURL({ resource: props.resource, sort }), '/admin/categories?sort=-name')
   assert.equal(pageURL({ resource: props.resource }), '/admin/categories')
 })
