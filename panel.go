@@ -428,22 +428,27 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	return nil
 }
 
-func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
-	runtime := panelweb.StateData(state)
+func (reg *registry) availableDestinations(r *web.Request, state *PanelState) map[string]NavigationItem {
+	settings := panelweb.StateData(state).Settings
 	byID := make(map[string]NavigationItem, len(reg.navigation))
-	showAppearance := !state.HasModule(panelweb.SettingsID) || panelweb.HasSettingGroup(runtime.Settings, SettingAppearance)
+	showAppearance := !state.HasModule(panelweb.SettingsID) || panelweb.HasSettingGroup(settings, SettingAppearance)
 	for _, destination := range reg.navigation {
 		if destination.ID == panelweb.AppearanceID && !showAppearance {
 			continue
 		}
-		if destination.ID == panelweb.SettingsID && state.HasModule(panelweb.SettingsID) && len(runtime.Settings) == 0 {
+		if destination.ID == panelweb.SettingsID && state.HasModule(panelweb.SettingsID) && len(settings) == 0 {
 			continue
 		}
 		if destinationAllowed(destination, r, reg.navRoutes[destination.Path]) {
 			byID[destination.ID] = publicDestination(r, destination)
 		}
 	}
+	return byID
+}
 
+func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
+	runtime := panelweb.StateData(state)
+	byID := reg.availableDestinations(r, state)
 	groupsWithLinks := reg.navigationGroups(byID)
 
 	state.Navigation = make([]NavigationItem, 0, len(byID))
@@ -479,6 +484,10 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	if name == rootRouteName {
 		state.Destination = HomeDestination
 		state.ActiveURL = PanelURL(r, "/")
+		destination := reg.navRoutes[panelweb.AppearancePath].Destination
+		if appearance, ok := byID[destination]; ok && appearance.URL == PanelURL(r, panelweb.AppearancePath) {
+			state.Props["appearanceSettingsUrl"] = appearance.URL
+		}
 
 		return
 	}

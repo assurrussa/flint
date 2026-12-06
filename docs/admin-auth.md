@@ -109,7 +109,9 @@ requiring email are unavailable while mail is disabled.
 
 Choose the built-in Laravel Resend or SES transport through `authmail.Laravel`,
 or configure `authmail.NotifyHub` with a gateway that accepts
-`POST /v1/notifications`. Flint gives security messages that contain secrets
+`POST /v1/notifications`. Set `NOTIFYHUB_URL` to the gateway origin or its
+deployment prefix, such as `https://notify.example/prefix`. Flint appends the
+endpoint path. Flint gives security messages that contain secrets
 high priority and passes their original expiry. NotifyHub encrypts pending
 bodies. A successful queue receipt transfers delivery ownership to NotifyHub.
 Flint clears the encrypted body and retains NotifyHub's `receipt_id` alongside

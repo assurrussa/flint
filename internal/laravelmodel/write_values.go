@@ -86,7 +86,7 @@ func (b binding) decodeValue(input any, provided bool, operation resource.Operat
 		target = decoded.Elem()
 	}
 	source := reflect.ValueOf(input)
-	if source.Type() != target.Type() && hasWireDecoder(target.Addr().Interface()) {
+	if source.Type() != target.Type() && hasWireDecoder(target.Addr().Type()) {
 		return nil, b.invalidValue()
 	}
 	if !assignScalar(target, source) {
@@ -96,13 +96,9 @@ func (b binding) decodeValue(input any, provided bool, operation resource.Operat
 	return b.decoded(decoded)
 }
 
-func hasWireDecoder(scalarPointer any) bool {
-	switch scalarPointer.(type) {
-	case json.Unmarshaler, encoding.TextUnmarshaler:
-		return true
-	default:
-		return false
-	}
+func hasWireDecoder(scalarPointer reflect.Type) bool {
+	return scalarPointer.Implements(reflect.TypeFor[json.Unmarshaler]()) ||
+		scalarPointer.Implements(reflect.TypeFor[encoding.TextUnmarshaler]())
 }
 
 func assignScalar(target, input reflect.Value) bool {
@@ -151,11 +147,15 @@ func (b binding) unmarshal(raw json.RawMessage, value reflect.Value) error {
 	if b.field.Kind != resource.Integer || len(trimmed) == 0 || trimmed[0] != '"' {
 		return json.Unmarshal(raw, value.Interface())
 	}
+	scalarType := b.scalarType()
+	if hasWireDecoder(reflect.PointerTo(scalarType)) {
+		return json.Unmarshal(raw, value.Interface())
+	}
 	var decimal string
 	if err := json.Unmarshal(raw, &decimal); err != nil {
 		return err
 	}
-	number, err := strconv.ParseInt(decimal, 10, b.scalarType().Bits())
+	number, err := strconv.ParseInt(decimal, 10, scalarType.Bits())
 	if err != nil {
 		return err
 	}

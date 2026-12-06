@@ -307,8 +307,8 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
-From the repository root, use Go 1.27.4, Node 24, npm, and GNU Make (including
-macOS's system make).
+From the repository root, use Go 1.27.4, Node 24, npm, Python 3 (for the
+clean consumer check), and GNU Make (including macOS's system make).
 
 ```sh
 make deps
@@ -323,13 +323,13 @@ look for `golangci-lint` on `PATH`. The configured formatters, including
 gofumpt and gci, come with golangci-lint. Run `make fmt` to apply the same
 formatting rules that `make fmt-check` verifies.
 
-`make check` runs the Go suite (including SQLite integration tests), `go vet`,
-format and lint checks, UI type checks and tests, and Chromium scenarios with
-React and Vue. The browser suite covers host login, separate admin accounts,
-the admin directory, and notification preferences. No live providers or external
-databases are needed. The individual check targets are listed by `make help`.
-Run `make ui-build` before browser checks if you changed the UI. It regenerates
-the embedded bundles and SDK archives that the browser checks use.
+`make check` runs the Go suite (including the minimal example and SQLite),
+format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
+clean consumer that installs the packaged module and both SDKs. It compares
+the generated bundles, SDK archives and scaffold lockfiles with a fresh build.
+Run `make ui-build` to refresh those files after UI changes. See `make help`
+for individual commands and [the starter checks](examples/starter#run-the-checks)
+for prerequisites.
 
 Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 `make check-all` to require them alongside the normal checks. For each engine,
@@ -339,7 +339,5 @@ DSNs are missing. Use **dedicated disposable databases**; tests run migrations,
 write fixtures, and may clean up tables. Redis and the PostgreSQL replica
 scenarios remain opt-in via their test environment variables.
 
-Run `make test-realtime` (local TLS/browser), `make test-echo` (published
-GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`), and `make test-consumer`
-(release-shaped package and SDKs) when changing those integrations. See
-[the starter checks](examples/starter#run-the-checks) for their prerequisites.
+Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
+GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.
