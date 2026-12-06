@@ -2,7 +2,7 @@ import type { Appearance } from './appearance.ts'
 import type { Language } from './locale.ts'
 import type { Notification } from './feedback.ts'
 
-import type { GridPagerData, GridSort } from '../datagrid/contract.ts'
+import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/contract.ts'
 
 export type FieldValue = string | number | boolean | null
 export type Values = Record<string, FieldValue>
@@ -21,6 +21,7 @@ export interface Field {
   filter: boolean
   sortable?: boolean
   component?: string
+  display?: GridImageDisplay
 }
 
 export interface Filter {

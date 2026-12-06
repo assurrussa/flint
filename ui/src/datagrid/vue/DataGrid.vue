@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { nextSort, type GridColumn, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
 import Pager from './Pager.vue'
+import GridImage from './GridImage.vue'
 
 const props = defineProps<GridProps<Row>>()
 const slots = defineSlots<{
@@ -28,7 +29,10 @@ const actions = computed(() => !!slots.actions || (!!props.onAction && props.row
       <tbody>
         <tr v-for="row in rows" :key="row.id">
           <td v-for="column in columns" :key="column.key">
-            <slot name="cell" :row="row" :column="column">{{ String(row.values[column.key] ?? '') }}</slot>
+            <slot name="cell" :row="row" :column="column">
+              <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.imageAlt ?? column.label" />
+              <template v-else>{{ String(row.values[column.key] ?? '') }}</template>
+            </slot>
           </td>
           <td v-if="actions" class="datagrid-actions">
             <slot name="actions" :row="row">
