@@ -231,7 +231,8 @@ func (c *catalog) index(r *web.Request) *web.Response {
 		q.Del("direction")
 	}
 	page, err := load(r.Context(), datagrid.Query{
-		Page: number, PageSize: 3, Search: q.Get("search"), Sort: sort, Desc: desc, Filters: filters,
+		Page: number, PageSize: 3, PageURL: &url.URL{Path: "/", RawQuery: q.Encode()},
+		Search: q.Get("search"), Sort: sort, Desc: desc, Filters: filters,
 	})
 	if errors.Is(err, gridmodel.ErrInvalidQuery) {
 		return web.Abort(http.StatusBadRequest)
@@ -249,22 +250,17 @@ func (c *catalog) index(r *web.Request) *web.Response {
 		rows = append(rows, productRow{Product: p, Actions: allowed})
 	}
 	links := map[string]string{}
-	if page.Page > 1 {
-		links["Previous"] = pageURL(q, page.Page-1)
+	if page.Navigation.PreviousURL != "" {
+		links["Previous"] = page.Navigation.PreviousURL
 	}
-	if page.Page*page.PageSize < page.Total {
-		links["Next"] = pageURL(q, page.Page+1)
+	if page.Navigation.NextURL != "" {
+		links["Next"] = page.Navigation.NextURL
 	}
 	return web.View("products", map[string]any{
 		"Rows": rows, "Trash": trashed, "Search": q.Get("search"),
 		"Sort": sort, "Desc": desc, "Filter": status,
 		"Event": c.recentEvent(), "Total": page.Total, "Links": links,
 	})
-}
-
-func pageURL(q url.Values, page int) string {
-	q.Set("page", strconv.Itoa(page))
-	return "/?" + q.Encode()
 }
 
 func input(r *web.Request) (Product, bool) {

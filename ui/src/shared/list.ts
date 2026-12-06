@@ -1,5 +1,5 @@
 import type { Router } from '@inertiajs/core'
-import type { GridSort, GridVisit } from '../datagrid/contract.ts'
+import type { GridSort } from '../datagrid/contract.ts'
 
 import type { DiagnosticDetails, FailureDetails, FieldValue, ListProps, ListRecord, RecordData, Resource } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
@@ -23,19 +23,16 @@ function sortValue(sort: GridSort) {
   return sort.direction === 'descending' ? '-' + sort.key : sort.key
 }
 
-type ListLocation = Pick<ListProps, 'resource' | 'filters' | 'sort'> & Partial<Pick<ListProps, 'pagination' | 'pageSize'>>
+type ListLocation = Pick<ListProps, 'resource' | 'filters' | 'sort'> & Partial<Pick<ListProps, 'gridPager' | 'pageSize'>>
 
 export function selectedPageSize(props: ListLocation) {
-  return props.pagination?.sizes?.length ? props.pageSize : undefined
+  return props.gridPager?.sizes?.length ? props.pageSize : undefined
 }
 
-export function pageURL(props: ListLocation, request?: number | GridVisit) {
-  const visit = typeof request === 'number' ? { page: request } : request
+export function pageURL(props: ListLocation) {
   const params = new URLSearchParams()
-  if (visit?.page !== undefined) params.set('page', String(visit.page))
-  if (visit?.cursor) params.set('cursor', visit.cursor)
-  const size = visit?.size ?? selectedPageSize(props)
-  if (size !== undefined && size !== props.pagination?.defaultSize) params.set('perPage', String(size))
+  const size = selectedPageSize(props)
+  if (size !== undefined) params.set('perPage', String(size))
   if (props.sort) params.set('sort', sortValue(props.sort))
   for (const [key, value] of Object.entries(props.filters ?? {})) {
     params.set(`filter.${key}`, value)
@@ -44,15 +41,6 @@ export function pageURL(props: ListLocation, request?: number | GridVisit) {
 }
 
 type ListRouter = Pick<Router, 'get' | 'reload'>
-export function visitGridPage(router: ListRouter, props: ListProps, visit: GridVisit) {
-  router.get(pageURL(props, visit), {}, visit.append ? {
-    only: ['rows', 'page', 'total', 'gridNavigation', 'pageSize'],
-    headers: { 'X-Flint-Append-Grid': '1' },
-    preserveState: true,
-    preserveScroll: true,
-  } : { preserveScroll: true })
-}
-
 type RefreshResult = { status: 'loaded' | 'failed' | 'cancelled', notification?: Notification, details?: FailureDetails }
 
 function refreshList(router: ListRouter, props: ListProps, isActive: () => boolean, explicit = false) {
@@ -83,6 +71,7 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
     router.reload({
       ...handlers,
       showProgress: true,
+      reset: props.gridScroll ? ['gridScroll'] : [],
       onSuccess: ({ props: fresh, flash }) => {
         if (!accepted || !isActive()) {
           result = { status: 'cancelled' }
@@ -90,25 +79,22 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
         }
         if (typeof fresh.page !== 'number' || typeof fresh.total !== 'number' ||
             typeof fresh.pageSize !== 'number' || fresh.pageSize <= 0) return
-        const restart = Boolean((fresh.gridNavigation as ListProps['gridNavigation'])?.restart)
-        const target = fresh.total >= 0
-          ? Math.min(100_000, Math.max(1, Math.ceil(fresh.total / fresh.pageSize)))
-          : fresh.page > 1 && Array.isArray(fresh.rows) && !fresh.rows.length ? fresh.page - 1 : fresh.page
-        if (!restart && fresh.page <= target) {
+        const refresh = (fresh.gridPager as ListProps['gridPager'])?.refresh
+        if (!refresh) {
           result = { status: 'loaded', notification: readNotification(flash?.notification ?? fresh.refreshNotification) }
           return
         }
 
         correctingPage = true
         accepted = false
-        router.get(pageURL(props, restart ? undefined : target), {}, {
+        router.get(refresh, {}, {
           ...handlers,
           replace: true,
           preserveScroll: true,
           preserveState: true,
           onSuccess: ({ props: corrected, flash }) => {
             if (!accepted || !isActive()) result = { status: 'cancelled' }
-            else if (corrected.page === (restart ? 1 : target)) result = { status: 'loaded', notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
+            else if (!(corrected.gridPager as ListProps['gridPager'])?.refresh) result = { status: 'loaded', notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
           },
           onFinish: () => resolve(result),
         })

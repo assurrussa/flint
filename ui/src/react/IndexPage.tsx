@@ -1,8 +1,8 @@
-import { Link, router } from '@inertiajs/react'
+import { InfiniteScroll, Link, router } from '@inertiajs/react'
 import { type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize, visitGridPage } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
@@ -34,7 +34,7 @@ function FilterControl({ filter, value }: { filter: Filter, value: string }) {
 }
 
 export function IndexPage(props: ListProps) {
-  const { resource, rows = [], filters = {}, page, pageSize, total } = props
+  const { resource, rows = [], filters = {}, pageSize, total } = props
   const columns = resource.fields.filter(field => field.read)
   const filterFields = resourceFilters(resource)
   const { language, t } = useLocale()
@@ -56,6 +56,39 @@ export function IndexPage(props: ListProps) {
     setViewed(row)
     dialog.current?.showModal()
   }
+
+  const table = (
+        <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable }))}
+          sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })}
+          rows={props.gridScroll?.data ?? rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
+          renderCell={(row, column) => {
+            const value = row.values[column.key]
+            return typeof value === 'boolean'
+              ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
+              : display(value, language)
+          }}
+          renderActions={row => (
+            <div className="flint-list-actions">
+              {columns.length > 0 && (
+                <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
+                        onClick={() => view(row)}><Icon name="eye" /></button>
+              )}
+              {row.editUrl && (
+                <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" /></Link>
+              )}
+              {row.deleteUrl && (
+                <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t(resource.softDelete ? 'Move to trash' : 'Delete')}
+                        title={t(resource.softDelete ? 'Move to trash' : 'Delete')} disabled={busy || needsRefresh}
+                        onClick={event => void actions.confirmRemove(props, row, event.currentTarget)}><Icon name="trash" /></button>
+              )}
+              {row.restoreUrl && (
+                <button className="flint-list-action" type="button" aria-label={t('Restore')} title={t('Restore')}
+                        disabled={busy || needsRefresh} onClick={() => void actions.restore(props, row)}><Icon name="refresh" /></button>
+              )}
+            </div>
+          )}
+        />
+  )
 
   return (
     <Shell {...props} title={title} active={resource.url}>
@@ -116,42 +149,17 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable }))}
-          sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })}
-          rows={rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
-          renderCell={(row, column) => {
-            const value = row.values[column.key]
-            return typeof value === 'boolean'
-              ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
-              : display(value, language)
-          }}
-          renderActions={row => (
-            <div className="flint-list-actions">
-              {columns.length > 0 && (
-                <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
-                        onClick={() => view(row)}><Icon name="eye" /></button>
-              )}
-              {row.editUrl && (
-                <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" /></Link>
-              )}
-              {row.deleteUrl && (
-                <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t(resource.softDelete ? 'Move to trash' : 'Delete')}
-                        title={t(resource.softDelete ? 'Move to trash' : 'Delete')} disabled={busy || needsRefresh}
-                        onClick={event => void actions.confirmRemove(props, row, event.currentTarget)}><Icon name="trash" /></button>
-              )}
-              {row.restoreUrl && (
-                <button className="flint-list-action" type="button" aria-label={t('Restore')} title={t('Restore')}
-                        disabled={busy || needsRefresh} onClick={() => void actions.restore(props, row)}><Icon name="refresh" /></button>
-              )}
-            </div>
-          )}
-        />
+        {props.gridScroll ? <InfiniteScroll data="gridScroll" manual onlyNext preserveUrl
+          next={({ fetch, hasMore, loading }) => hasMore && <div className="flint-pagination">
+            <button type="button" className="flint-button flint-button-secondary" disabled={busy || loading}
+              onClick={() => fetch()}>{t('Load more')}</button>
+          </div>}>{table}</InfiniteScroll> : table}
         <div className="flint-list-footer">
           {total >= 0 && <span className="flint-count">{recordCount(language, total)}</span>}
-          <Pager page={{ page, pageSize, total }} options={props.pagination} navigation={props.gridNavigation}
+          {props.gridPager && <Pager pager={props.gridPager} pageSize={pageSize}
             label={t('Pagination')} previousLabel={t('Previous')} nextLabel={t('Next')}
-            sizeLabel={t('Rows per page')} moreLabel={t('Load more')} restartLabel={t('First page')} busy={busy}
-            href={visit => pageURL(props, visit)} onVisit={visit => visitGridPage(router, props, visit)} />
+            sizeLabel={t('Rows per page')} restartLabel={t('First page')} busy={busy}
+            onNavigate={url => router.get(url, {}, { preserveScroll: true })} />}
         </div>
       </section>
       <dialog ref={dialog} className="flint-list-dialog" aria-labelledby="flint-list-record-title" onClose={() => setViewed(null)}>

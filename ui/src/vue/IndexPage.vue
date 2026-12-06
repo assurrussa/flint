@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3'
+import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize, visitGridPage } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
-import type { GridSort, GridVisit } from '../datagrid/contract.ts'
+import type { GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import Pager from '../datagrid/vue/Pager.vue'
 
@@ -41,8 +41,7 @@ function changeSort(sort: GridSort) {
   router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })
 }
 
-function href(visit: GridVisit) { return pageURL(props, visit) }
-function visit(visit: GridVisit) { visitGridPage(router, props, visit) }
+function navigate(url: string) { router.get(url, {}, { preserveScroll: true }) }
 
 function view(row: ListRecord) {
   viewed.value = row
@@ -119,10 +118,12 @@ function view(row: ListRecord) {
           </table>
         </div>
       </section>
+      <component :is="gridScroll ? InfiniteScroll : 'div'"
+        v-bind="gridScroll ? { data: 'gridScroll', manual: true, onlyNext: true, preserveUrl: true } : {}">
       <DataGrid
         :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels), sortable: field.sortable }))"
         :sort="sort" :on-sort="changeSort"
-        :rows="rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
+        :rows="gridScroll?.data ?? rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
         <template #cell="{ row, column }">
           <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
             <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
@@ -144,11 +145,18 @@ function view(row: ListRecord) {
           </div>
         </template>
       </DataGrid>
+        <template v-if="gridScroll" #next="{ fetch, hasMore, loading }">
+          <div v-if="hasMore" class="flint-pagination">
+            <button type="button" class="flint-button flint-button-secondary" :disabled="state.busy || loading"
+              @click="fetch()">{{ t('Load more') }}</button>
+          </div>
+        </template>
+      </component>
       <div class="flint-list-footer">
         <span v-if="total >= 0" class="flint-count">{{ recordCount(locale.language, total) }}</span>
-        <Pager :page="{ page, pageSize, total }" :options="pagination" :navigation="gridNavigation" :busy="state.busy"
+        <Pager v-if="gridPager" :pager="gridPager" :page-size="pageSize" :busy="state.busy"
           :label="t('Pagination')" :previous-label="t('Previous')" :next-label="t('Next')"
-          :size-label="t('Rows per page')" :more-label="t('Load more')" :restart-label="t('First page')" :href="href" :on-visit="visit" />
+          :size-label="t('Rows per page')" :restart-label="t('First page')" :on-navigate="navigate" />
       </div>
     </section>
     <dialog ref="dialog" class="flint-list-dialog" aria-labelledby="flint-list-record-title" @close="viewed = null">

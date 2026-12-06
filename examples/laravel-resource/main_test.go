@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -97,13 +98,75 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	browser.get(t, t.Context(), "/admin/products?filter.active=false&filter.name=Pen&sort=price").AssertOK().
 		AssertProp("total", 1).AssertProp("rows.0.values.name", "Pencil")
 	browser.get(t, t.Context(), "/admin/products?sort=price&perPage=2&page=2").AssertOK().
-		AssertProp("pagination.style", "links").AssertProp("page", 2).AssertProp("pageSize", 2).
+		AssertProp("page", 2).AssertProp("pageSize", 2).
+		AssertProp("gridPager.previous", "/admin/products?perPage=2&sort=price&page=1").
+		AssertProp("gridPager.links.1.active", true).
 		AssertProp("total", 3).AssertProp("rows.0.values.name", "Desk 10%_!").AssertPropMissing("rows.1")
+	browser.get(t, t.Context(), "/admin/products?perPage=2&page=3&sort=price&unrelated=not-a-filter").
+		AssertOK().AssertProp("gridPager.refresh", "/admin/products?perPage=2&sort=price&page=2")
+
 	for _, invalid := range []string{"perPage=3", "perPage=2&perPage=5", "page=0", "cursor=invalid", "page=1&cursor=invalid"} {
 		browser.get(t, t.Context(), "/admin/products?"+invalid).AssertStatus(http.StatusBadRequest)
 	}
 	browser.token = list.Request.Session().Token()
 	checkTrashLifecycle(t, app.Context(), browser)
+}
+
+func TestNativeScrollResponse(t *testing.T) {
+	const origin = "http://127.0.0.1:8010"
+	const email, password = "editor@example.test", "local-resource-example-password"
+	paging := datagrid.Pagination{Style: datagrid.LoadMore, Strategy: datagrid.Cursor, DefaultSize: 1}
+	app := laraveltest.New(t, options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), flint.React, paging))
+	app.Command("migrate --force").AssertSuccessful()
+	app.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", password),
+		laraveltest.Answer("Repeat the administrator password", password)).AssertSuccessful()
+	for _, name := range []string{"First", "Second"} {
+		row := models.Product{Name: name, Price: 10, Revision: 1}
+		if err := model.Create(app.Context(), &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client := app.Client.WithoutRedirects().WithIP("127.0.0.1")
+	login := client.Get(origin + "/admin/login").AssertOK()
+	credentials := url.Values{"email": {email}, "password": {password}, "_token": {login.Request.Session().Token()}}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, origin+"/admin/login",
+		strings.NewReader(credentials.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	signed := client.Do(req).AssertRedirect("/admin")
+	cookies := (&http.Response{Header: signed.Header}).Cookies()
+	version := ""
+	get := func(path string) *http.Request {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, origin+path, nil)
+		for _, cookie := range cookies {
+			request.AddCookie(cookie)
+		}
+		request.Header.Set("X-Inertia", "true")
+		request.Header.Set("X-Inertia-Version", version)
+		return request
+	}
+	version = client.Do(get("/admin/products?sort=name")).AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")
+	page := client.Do(get("/admin/products?sort=name")).AssertOK().
+		AssertProp("gridScroll.data.0.values.name", "First").AssertPropMissing("rows").
+		AssertJSONPath("scrollProps.gridScroll.pageName", "cursor")
+	var envelope struct {
+		ScrollProps map[string]struct {
+			NextPage string `json:"nextPage"`
+		} `json:"scrollProps"`
+	}
+	if err := json.Unmarshal([]byte(page.Body), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	next := envelope.ScrollProps["gridScroll"].NextPage
+	if next == "" {
+		t.Fatal("Laravel scroll did not provide the next cursor")
+	}
+	appendPage := get("/admin/products?sort=name&cursor=" + url.QueryEscape(next))
+	appendPage.Header.Set("X-Inertia-Partial-Component", "Flint/Resources/Index")
+	appendPage.Header.Set("X-Inertia-Partial-Data", "gridScroll")
+	appendPage.Header.Set("X-Inertia-Infinite-Scroll-Merge-Intent", "append")
+	client.Do(appendPage).AssertOK().AssertProp("gridScroll.data.0.values.name", "Second").
+		AssertPropMissing("rows").AssertJSONPath("mergeProps.0", "gridScroll.data").
+		AssertJSONPath("matchPropsOn.0", "gridScroll.data.id")
 }
 
 type exampleBrowser struct {

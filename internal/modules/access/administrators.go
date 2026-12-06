@@ -8,9 +8,11 @@ import (
 	"strings"
 
 	"go.laravel.com/inertia"
+	"go.laravel.com/pagination"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/datagrid"
+	gridlaravel "github.com/assurrussa/flint/datagrid/laravel"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
@@ -185,9 +187,13 @@ func readAdministrators(r *web.Request) *web.Response {
 	props := panelweb.ResourceListProps(view,
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page, PageSize: DirectoryPageSize, Total: total}, filters,
 	)
+	pageURL := panelweb.ListPageURL(view.URL, resource.Query{Filters: filters}, 0)
+	navigation := gridlaravel.CountedNavigation(pagination.New(rows, min(total, directoryMaximumPage*DirectoryPageSize),
+		pagination.Page{Number: page, Size: DirectoryPageSize, URL: pageURL}))
+	props["gridPager"] = panelweb.ResourcePager(navigation, datagrid.PreviousNext)
 	// The rows contain server-localized labels. Keep the bounded page and
 	// pagination metadata together when Inertia reloads just the locale.
-	for _, key := range []string{"rows", "page", "pageSize", "total", "filters"} {
+	for _, key := range []string{"rows", "page", "pageSize", "total", "filters", "gridPager"} {
 		props[key] = inertia.Always(props[key])
 	}
 	return inertia.Render(AdministratorGridPage, props)
