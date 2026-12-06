@@ -82,9 +82,12 @@ func bindBelongsTo[T, R any](
 		return relationBinding[T]{}, err
 	}
 	target := relatedModel[R]{key: key, scope: scope, label: label}
-	search, err := target.searchHandler(field.field)
-	if err != nil {
-		return relationBinding[T]{}, err
+	var search func(context.Context, *db.DB, string) ([]resource.Choice, error)
+	if field.field.RelationSearchColumn != "" {
+		search, err = target.searchHandler(field.field)
+		if err != nil {
+			return relationBinding[T]{}, err
+		}
 	}
 	return relationBinding[T]{
 		field: field,
@@ -339,12 +342,16 @@ func compileRelations[T any](declared []Relation[T], fields []binding, bulk []re
 		}
 		seen[spec.name] = true
 	}
+	return relations, validateSearchableRelationFields(fields)
+}
+
+func validateSearchableRelationFields(fields []binding) error {
 	for _, field := range fields {
 		if field.field.RelationSearchColumn != "" && !field.relation {
-			return nil, fmt.Errorf("field %q: SearchChoicesBy requires a belongs-to field", field.field.Key)
+			return fmt.Errorf("field %q: SearchChoicesBy requires a belongs-to field", field.field.Key)
 		}
 	}
-	return relations, nil
+	return nil
 }
 
 func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {

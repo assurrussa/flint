@@ -19,9 +19,6 @@ func (r relatedModel[R]) searchHandler(
 	field resource.Field,
 ) (func(context.Context, *db.DB, string) ([]resource.Choice, error), error) {
 	column := field.RelationSearchColumn
-	if column == "" {
-		return nil, nil
-	}
 	columns, err := mappedColumns(reflect.TypeFor[R]())
 	if err != nil {
 		return nil, err
