@@ -224,9 +224,14 @@ func (c *catalog) index(r *web.Request) *web.Response {
 		}
 		number = parsed
 	}
-	desc := q.Get("direction") == "desc"
+	sort := q.Get("sort")
+	// The form can submit Descending with Default selected. Default has no explicit direction.
+	desc := sort != "" && q.Get("direction") == "desc"
+	if sort == "" {
+		q.Del("direction")
+	}
 	page, err := load(r.Context(), datagrid.Query{
-		Page: number, PageSize: 3, Search: q.Get("search"), Sort: q.Get("sort"), Desc: desc, Filters: filters,
+		Page: number, PageSize: 3, Search: q.Get("search"), Sort: sort, Desc: desc, Filters: filters,
 	})
 	if errors.Is(err, gridmodel.ErrInvalidQuery) {
 		return web.Abort(http.StatusBadRequest)
@@ -252,7 +257,7 @@ func (c *catalog) index(r *web.Request) *web.Response {
 	}
 	return web.View("products", map[string]any{
 		"Rows": rows, "Trash": trashed, "Search": q.Get("search"),
-		"Sort": q.Get("sort"), "Desc": desc, "Filter": status,
+		"Sort": sort, "Desc": desc, "Filter": status,
 		"Event": c.recentEvent(), "Total": page.Total, "Links": links,
 	})
 }
