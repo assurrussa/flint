@@ -60,6 +60,15 @@ func Filterable() Option {
 	return func(field *resource.Field) { field.Filter = true }
 }
 
+// ToggleFilter adds a checkbox bound to the boolean field's mapped column.
+// The filter key is independent of the field key, so existing links stay valid.
+func ToggleFilter(key, label string, labels map[string]string) Option {
+	labels = maps.Clone(labels)
+	return func(field *resource.Field) {
+		field.ToggleFilter = resource.Filter{Key: key, Label: label, Kind: resource.Toggle, Labels: maps.Clone(labels)}
+	}
+}
+
 // Labels supplies localized presentation labels.
 func Labels(labels map[string]string) Option {
 	labels = maps.Clone(labels)

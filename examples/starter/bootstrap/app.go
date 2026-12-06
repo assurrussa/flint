@@ -316,18 +316,14 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(),
 				fields.Labels(map[string]string{"ru": "Название"})),
 			fields.Textarea("description", "Description", descriptionOptions...),
-			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Labels(map[string]string{"ru": "Активна"})),
+			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Labels(map[string]string{"ru": "Активна"}),
+				fields.ToggleFilter("active", "Only active", map[string]string{"ru": "Только активные"})),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 	}, flint.ModelOptions[models.Category]{
 		Scope:      policies.CategoryScope,
 		Authorize:  policies.Category,
 		AfterWrite: categoryAudit(failAudit, pilot),
-		Filters: []crud.Option[models.Category]{crud.WithFilters(crud.Toggle(
-			"active", "Only active", func(query *model.Builder[models.Category], active bool) *model.Builder[models.Category] {
-				return query.WhereEq("enabled", active)
-			},
-		).WithLabels(map[string]string{"ru": "Только активные"}))},
 	})
 }
 

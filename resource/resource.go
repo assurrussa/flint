@@ -48,6 +48,9 @@ type Field struct {
 	Nullable  bool              `json:"nullable"`
 	Column    string            `json:"-"`
 	Labels    map[string]string `json:"labels,omitempty"`
+	// ToggleFilter optionally projects this readable boolean field as a named checkbox.
+	// Only the compiled filter descriptor is sent to clients.
+	ToggleFilter Filter `json:"-"`
 }
 
 // Concurrency protects versioned writes or explicitly allows the last write.

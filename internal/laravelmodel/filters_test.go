@@ -11,6 +11,7 @@ import (
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
 )
 
 type filterExample struct {
@@ -96,5 +97,66 @@ func TestFilterOptionsUseOneNamespace(t *testing.T) {
 	metadata = compiled.Definition()
 	if metadata.Titles["ru"] != "Примеры" || metadata.Filters[0].Labels["ru"] != "Только активные" {
 		t.Fatalf("external metadata mutation changed compiled metadata: %+v", metadata)
+	}
+}
+
+func TestFieldToggleUsesExistingFilterContract(t *testing.T) {
+	t.Parallel()
+	translations := map[string]string{"ru": "Только активные"}
+	field := fields.Boolean("available", "Available",
+		fields.Column("enabled"), fields.ToggleFilter("active", "Only active", translations))
+	options := laravelmodel.Options[filterExample]{
+		Scope:     func(_ context.Context, q *model.Builder[filterExample]) *model.Builder[filterExample] { return q },
+		Authorize: func(_ context.Context, _ resource.Operation, _ *filterExample) error { return nil },
+	}
+	definition := resource.Definition[filterExample]{
+		Key: "examples", Title: "Examples",
+		Fields: []resource.Field{fields.Text("name", "Name", fields.Column("display_name")), field},
+	}
+	compiled, err := laravelmodel.Compile(definition, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	translations["ru"] = "mutated"
+	metadata := compiled.Definition()
+	if len(metadata.Filters) != 2 || metadata.Filters[0].Key != "name" {
+		t.Fatalf("inherited name filter order changed: %+v", metadata.Filters)
+	}
+	got := metadata.Filters[1]
+	if got.Key != "active" || got.Kind != resource.Toggle || got.Label != "Only active" || got.Labels["ru"] != "Только активные" {
+		t.Fatalf("unexpected named checkbox: %+v", got)
+	}
+	metadata.Fields[1].ToggleFilter.Labels["ru"] = "mutated"
+	if got := compiled.Definition().Filters[1].Labels["ru"]; got != "Только активные" {
+		t.Fatalf("compiled label changed to %q", got)
+	}
+	duplicate := crud.Toggle("active", "Another", func(q *model.Builder[filterExample], v bool) *model.Builder[filterExample] {
+		return q.WhereEq("enabled", v)
+	})
+	options.Filters = []crud.Option[filterExample]{crud.WithFilters(duplicate)}
+	_, err = laravelmodel.Compile(definition, options)
+	if err == nil || !strings.Contains(err.Error(), `duplicate filter key "active"`) {
+		t.Fatal("filter with a duplicate public key must fail")
+	}
+	options.Filters = []crud.Option[filterExample]{crud.ExcludeFilters[filterExample]("active")}
+	compiled, err = laravelmodel.Compile(definition, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := compiled.Definition().Filters; len(got) != 1 || got[0].Key != "name" {
+		t.Fatalf("wrong effective filters: %+v", got)
+	}
+	options.Filters = append(options.Filters, crud.WithFilters(duplicate))
+	compiled, err = laravelmodel.Compile(definition, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := compiled.Definition().Filters; len(got) != 2 || got[1].Label != "Another" {
+		t.Fatalf("excluded checkbox should be replaceable with a custom filter: %+v", got)
+	}
+
+	definition.Fields[1].Read = false
+	if _, err := laravelmodel.Compile(definition, options); err == nil || !strings.Contains(err.Error(), "readable boolean") {
+		t.Fatalf("hidden field filter was accepted: %v", err)
 	}
 }
