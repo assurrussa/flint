@@ -18,7 +18,6 @@ import (
 	"go.laravel.com/schedule"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/admininvite"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/invitations"
@@ -26,6 +25,7 @@ import (
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/workflows/admininvite"
 )
 
 const (

@@ -21,7 +21,7 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint/admininvite"
+	"github.com/assurrussa/flint/workflows/admininvite"
 )
 
 const (
@@ -87,8 +87,8 @@ func TestInvitationRunsOnLaravelWorkers(t *testing.T) {
 		driver    db.Driver
 	}{
 		{"sqlite", "", sqlite.Driver},
-		{"postgres", "FLINT_TEST_INVITE_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_INVITE_MYSQL_URL", mysql.Driver},
+		{"postgres", "FLINT_TEST_INVITE_WORKFLOW_POSTGRES_URL", postgres.Driver},
+		{"mysql", "FLINT_TEST_INVITE_WORKFLOW_MYSQL_URL", mysql.Driver},
 	}
 	for _, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {
