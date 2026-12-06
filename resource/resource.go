@@ -36,6 +36,10 @@ const (
 	Integer = "integer"
 	// Toggle is a boolean filter rendered as an optional checkbox.
 	Toggle = "toggle"
+	// Avatar displays a text URL as a circular image.
+	Avatar = "avatar"
+	// Image displays a text URL as a thumbnail.
+	Image = "image"
 )
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
@@ -44,6 +48,7 @@ type Field struct {
 	Label     string            `json:"label"`
 	Kind      string            `json:"kind"`
 	Component string            `json:"component,omitempty"`
+	Display   string            `json:"display,omitempty"`
 	Read      bool              `json:"read"`
 	Create    bool              `json:"create"`
 	Update    bool              `json:"update"`

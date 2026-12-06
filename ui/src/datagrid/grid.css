@@ -35,3 +35,15 @@ th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }
 .datagrid-pagination label { display: inline-flex; align-items: center; gap: .4rem; }
 .datagrid-pagination :is(a, button, [aria-current], select) { padding: .3rem .45rem; }
 .datagrid-pagination [aria-current] { font-weight: 700; }
+
+.datagrid-image, .datagrid-image-empty {
+  inline-size: 3.5rem;
+  block-size: 2.5rem;
+  border-radius: .35rem;
+  background: var(--datagrid-heading, #f3f5f7);
+  color: var(--datagrid-muted, #425166);
+  vertical-align: middle;
+}
+.datagrid-image { object-fit: contain; }
+.datagrid-image-empty { display: inline-grid; place-items: center; }
+:is(.datagrid-image, .datagrid-image-empty)[data-shape="avatar"] { inline-size: 2.3rem; block-size: 2.3rem; border-radius: 50%; object-fit: cover; }

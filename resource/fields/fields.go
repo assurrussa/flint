@@ -15,6 +15,20 @@ func Text(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Text, options)
 }
 
+// Avatar displays a string URL as a circular image without changing form input.
+func Avatar(key, label string, options ...Option) resource.Field {
+	result := Text(key, label, options...)
+	result.Display = resource.Avatar
+	return result
+}
+
+// Image displays a string URL as a thumbnail without changing form input.
+func Image(key, label string, options ...Option) resource.Field {
+	result := Text(key, label, options...)
+	result.Display = resource.Image
+	return result
+}
+
 // Textarea declares a multiline text field.
 func Textarea(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Textarea, options)

@@ -12,6 +12,7 @@ import Shell from './Shell.vue'
 import type { GridSort, GridVisit } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import Pager from '../datagrid/vue/Pager.vue'
+import GridImage from '../datagrid/vue/GridImage.vue'
 
 const props = defineProps<ListProps>()
 const columns = computed(() => props.resource.fields.filter(field => field.read))
@@ -120,11 +121,12 @@ function view(row: ListRecord) {
         </div>
       </section>
       <DataGrid
-        :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels), sortable: field.sortable }))"
+        :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels), sortable: field.sortable, image: field.display }))"
         :sort="sort" :on-sort="changeSort"
         :rows="rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
         <template #cell="{ row, column }">
-          <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
+          <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" />
+          <span v-else-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
             <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
           </span>
           <template v-else>{{ display(row.values[column.key], locale.language) }}</template>
@@ -161,7 +163,11 @@ function view(row: ListRecord) {
       <dl v-if="viewed">
         <div v-for="field in columns" :key="field.key">
           <dt>{{ localized(locale.language, field.label, field.labels) }}</dt>
-          <dd>{{ display(viewed.values[field.key], locale.language) }}</dd>
+          <dd>
+            <GridImage v-if="field.display" :value="viewed.values[field.key]" :display="field.display"
+              :alt="localized(locale.language, field.label, field.labels)" />
+            <template v-else>{{ display(viewed.values[field.key], locale.language) }}</template>
+          </dd>
         </div>
       </dl>
     </dialog>

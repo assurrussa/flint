@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { nextSort, type GridColumn, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
 import { Pager } from './Pager.tsx'
+import { GridImage } from './GridImage.tsx'
 
 interface ReactGridProps<Row extends GridRow> extends GridProps<Row> {
   renderCell?: (row: Row, column: GridColumn) => ReactNode
@@ -25,7 +26,9 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
         <tbody>{rows.map(row => <tr key={row.id}>
           {columns.map(column => <td key={column.key}>{renderCell
             ? renderCell(row, column)
-            : String(row.values[column.key] ?? '')}</td>)}
+            : column.image
+              ? <GridImage value={row.values[column.key]} display={column.image} alt={column.imageAlt ?? column.label} />
+              : String(row.values[column.key] ?? '')}</td>)}
           {actions && <td className="datagrid-actions">
             {renderActions ? renderActions(row) : <div className="datagrid-action-list">
               {row.actions?.map(action => <button key={action.key} type="button" disabled={busy}

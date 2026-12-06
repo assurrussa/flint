@@ -65,6 +65,9 @@ func options(root, port, key string, client flint.Client, paging datagrid.Pagina
 		},
 		Middleware: loopbackOnly,
 		Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {
+			router.Get("/demo-product.svg", func(*web.Request) *web.Response {
+				return web.Text(demoProduct).WithHeader("Content-Type", "image/svg+xml")
+			})
 			router.Get("/", func(*web.Request) *web.Response {
 				return web.HTML(`<!doctype html><html lang="en"><title>Product site</title>
 <h1>Product site</h1><p>This route belongs to the Laravel application.</p>
@@ -84,3 +87,9 @@ func loopbackOnly(m *laravel.Middleware, cfg *config.Config) {
 		return next(r)
 	}))
 }
+
+const demoProduct = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60">
+  <rect width="80" height="60" rx="8" fill="#e0ecfe"/>
+  <path d="M40 11 58 21v18L40 49 22 39V21z" fill="#244d9b"/>
+  <path d="M23 21l17 10 17-10M40 31v18" fill="none" stroke="#e0ecfe" stroke-width="2"/>
+</svg>`
