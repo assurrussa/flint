@@ -115,8 +115,10 @@ export function confirmRecordRemoval(resource: Resource, record?: RecordData, tr
   const name = typeof value === 'string' ? value.trim() : ''
   const { language } = currentLocale.getState()
   return confirmAction({
-    title: name ? translate(language, 'Delete “{name}”?', { name }) : translate(language, 'Delete this record?'),
-    confirmLabel: translate(language, 'Delete'),
+    title: name
+      ? translate(language, resource.softDelete ? 'Move “{name}” to trash?' : 'Delete “{name}”?', { name })
+      : translate(language, resource.softDelete ? 'Move this record to trash?' : 'Delete this record?'),
+    confirmLabel: translate(language, resource.softDelete ? 'Move to trash' : 'Delete'),
     cancelLabel: translate(language, 'Cancel'),
     danger: true,
     trigger,
@@ -170,14 +172,23 @@ export function createListActions(router: ListRouter) {
     }
   }
 
-  async function remove(props: ListProps, row: ListRecord) {
-    if (!row.deleteUrl || state.busy || state.needsRefresh) return
+  function remove(props: ListProps, row: ListRecord) {
+    const partialMessage = props.resource.softDelete ? 'Record moved to trash. Could not refresh the list.' : 'Record deleted. Could not refresh the list.'
+    return mutate(props, row, row.deleteUrl, 'DELETE', partialMessage)
+  }
+
+  function restore(props: ListProps, row: ListRecord) {
+    return mutate(props, row, row.restoreUrl, 'PATCH', 'Record restored. Could not refresh the list.')
+  }
+
+  async function mutate(props: ListProps, row: ListRecord, url: string | undefined, method: 'DELETE' | 'PATCH', partialMessage: string) {
+    if (!url || state.busy || state.needsRefresh) return
 
     const source = window.location.href
     const ownsPage = () => window.location.href === source && listeners.size > 0
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
-      const { response, data } = await requestJSON<{ location: string, record: RecordData }>(row.deleteUrl, 'DELETE', { revision: row.revision })
+      const { response, data } = await requestJSON<{ location: string, record: RecordData }>(url, method, { revision: row.revision })
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
       if (!ownsPage()) {
         if (response.ok && data.location === props.resource.url) notifyServer(data.notification)
@@ -207,8 +218,8 @@ export function createListActions(router: ListRouter) {
       }
       const failed = result.status === 'failed'
       const partial = failed && response.ok
-      const outcome = partial ? feedbackMessage('Record deleted. Could not refresh the list.') : notice
-      const message = outcome?.message ?? (partial ? 'Record deleted. Could not refresh the list.' : '')
+      const outcome = partial ? feedbackMessage(partialMessage) : notice
+      const message = outcome?.message ?? (partial ? partialMessage : '')
       update({ error: !response.ok || failed, message: response.ok && !failed ? '' : message, needsRefresh: result.status !== 'loaded', conflict })
       notifyServer(outcome, failed ? result.details : details)
     } catch {
@@ -230,6 +241,7 @@ export function createListActions(router: ListRouter) {
     refresh,
     confirmRemove,
     remove,
+    restore,
   }
 }
 

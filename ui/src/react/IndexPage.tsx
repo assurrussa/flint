@@ -134,9 +134,13 @@ export function IndexPage(props: ListProps) {
                 <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" /></Link>
               )}
               {row.deleteUrl && (
-                <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t('Delete')}
-                        title={t('Delete')} disabled={busy || needsRefresh}
+                <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t(resource.softDelete ? 'Move to trash' : 'Delete')}
+                        title={t(resource.softDelete ? 'Move to trash' : 'Delete')} disabled={busy || needsRefresh}
                         onClick={event => void actions.confirmRemove(props, row, event.currentTarget)}><Icon name="trash" /></button>
+              )}
+              {row.restoreUrl && (
+                <button className="flint-list-action" type="button" aria-label={t('Restore')} title={t('Restore')}
+                        disabled={busy || needsRefresh} onClick={() => void actions.restore(props, row)}><Icon name="refresh" /></button>
               )}
             </div>
           )}

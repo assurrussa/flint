@@ -27,8 +27,12 @@ export APP_KEY="$(./resource-example key:generate --show)"
 Create your own password when prompted, then open
 [the host page](http://127.0.0.1:8010) and follow **Open Products in Flint**.
 Create two products with different prices and mark one active. Sort by price
-and try **Search by name** with part of a product name, alongside **Only active**. Active products can be edited but not deleted; the
-rule applies to the delete route, not just the button.
+and try **Search by name** with part of a product name, alongside the **Active** filter. Its choices are **Any**, **Yes**, and **No**. Active products can be edited but not deleted; the
+rule applies to the delete route, not just the button. For an inactive product,
+choose **Move to trash**, enable the **Deleted only** filter, and choose
+**Restore** to bring it back. There is no permanent-delete action. If the
+example was already initialized, rerun `migrate` to add nullable `deleted_at`
+without replacing your database.
 
 The SQLite file is local to this directory. Keep the same `APP_KEY` if you
 reuse the database, and keep it out of source control. Use
