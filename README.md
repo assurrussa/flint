@@ -307,8 +307,8 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
-From the repository root, use Go 1.27.4, Node 24, npm, and GNU Make (including
-macOS's system make).
+From the repository root, use Go 1.27.4, Node 24, npm, Python 3 (for the
+clean consumer check), and GNU Make (including macOS's system make).
 
 ```sh
 make deps
