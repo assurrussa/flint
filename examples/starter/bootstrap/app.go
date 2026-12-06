@@ -46,6 +46,7 @@ func Options(env *config.Env) laravel.Options {
 	}
 	panel.HomeURL = site
 	panel.AdminInvitations = env.Bool("FLINT_ADMIN_INVITATIONS", false)
+	monitorWorkflows := env.Bool("FLINT_WORKFLOW_MONITOR", false)
 	var adminErr error
 	if panel.IndependentAuth {
 		adminErr = configureIndependentAuth(env, &panel)
@@ -96,6 +97,17 @@ func Options(env *config.Env) laravel.Options {
 		modules = append(modules, flint.Sidebar())
 	}
 
+	if monitorWorkflows {
+		modules = append(modules, flint.WorkflowMonitor(flint.WorkflowMonitorConfig{Scenarios: map[string]flint.WorkflowMonitorScenario{
+			"flint.admin-invitation.v1": {
+				Title: "Administrator invitation",
+				Steps: map[string]string{"queue delivery": "Queue invitation email", "settle invitation 1": "Confirm invitation state"},
+				SafeErrors: map[string]string{
+					"administrator invitation did not reach a terminal state": "Invitation state could not be confirmed",
+				},
+			},
+		}}))
+	}
 	appPanel := flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
 		Env:      env,
@@ -131,6 +143,10 @@ func Options(env *config.Env) laravel.Options {
 	if panel.AdminInvitations {
 		options.Migrations = append(slices.Clone(options.Migrations),
 			db.Migration{Name: "2026_12_06_100001_create_queue_tables", Run: queue.CreateTables},
+		)
+	}
+	if panel.AdminInvitations || monitorWorkflows {
+		options.Migrations = append(slices.Clone(options.Migrations),
 			db.Migration{Name: "2026_12_06_100002_create_workflow_tables", Run: workflow.CreateTables},
 		)
 	}

@@ -139,7 +139,7 @@ test-integration-db:
 	@missing=0; \
 	  for engine in POSTGRES MYSQL; do \
 	    for prefix in FLINT_TEST FLINT_TEST_STARTER_ACCESS FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
-	      FLINT_TEST_PREFS FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_WORKFLOW; do \
+	      FLINT_TEST_PREFS FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_WORKFLOW FLINT_TEST_WORKFLOW_MONITOR; do \
 	      var="$${prefix}_$${engine}_URL"; \
 	      if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; missing=1; fi; \
 	    done; \
