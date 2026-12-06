@@ -13,18 +13,21 @@ import (
 type Query struct {
 	Page     int
 	PageSize int
+	Strategy string // empty uses counted offset pagination
+	Cursor   string
 	Search   string
 	Filters  map[string]string
 	Sort     string
 	Desc     bool
 }
 
-// Page reports the total matching rows before pagination.
+// Page reports matching rows and the total, or -1 when it was not counted.
 type Page[T any] struct {
-	Rows     []T
-	Page     int
-	PageSize int
-	Total    int
+	Rows       []T
+	Page       int
+	PageSize   int
+	Total      int
+	Navigation Navigation
 }
 
 // Source reads rows through host-owned authorization and storage.

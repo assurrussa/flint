@@ -2,13 +2,14 @@ import { Link, router } from '@inertiajs/react'
 import { type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize, visitGridPage } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
+import { Pager } from '../datagrid/react/Pager.tsx'
 
 function FilterControl({ filter, value }: { filter: Filter, value: string }) {
   const { language, t } = useLocale()
@@ -48,7 +49,7 @@ export function IndexPage(props: ListProps) {
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!busy) router.get(resource.url, filterValues(event.currentTarget, props.sort))
+    if (!busy) router.get(resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props)))
   }
 
   function view(row: ListRecord) {
@@ -85,7 +86,7 @@ export function IndexPage(props: ListProps) {
             <div className="flint-filter-actions">
               <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Apply filters')}</button>
               {filterCount > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={busy}
-                onClick={() => router.get(pageURL({ resource, sort: props.sort }))}>{t('Reset filters')}</button>}
+                onClick={() => router.get(pageURL({ ...props, filters: {} }))}>{t('Reset filters')}</button>}
             </div>
           </form>
         )}
@@ -116,7 +117,7 @@ export function IndexPage(props: ListProps) {
           </section>
         )}
         <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable }))}
-          sort={props.sort} onSort={sort => router.get(pageURL({ resource, filters, sort }), {}, { preserveState: true, preserveScroll: true })}
+          sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })}
           rows={rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
             const value = row.values[column.key]
@@ -145,10 +146,12 @@ export function IndexPage(props: ListProps) {
             </div>
           )}
         />
-        <div className="flint-pagination" aria-label={t('Pagination')}>
-          <span className="flint-count">{recordCount(language, total)}</span>
-          {page > 1 && <Link href={pageURL(props, page - 1)}>{t('Previous')}</Link>}
-          {page * pageSize < total && <Link href={pageURL(props, page + 1)}>{t('Next')}</Link>}
+        <div className="flint-list-footer">
+          {total >= 0 && <span className="flint-count">{recordCount(language, total)}</span>}
+          <Pager page={{ page, pageSize, total }} options={props.pagination} navigation={props.gridNavigation}
+            label={t('Pagination')} previousLabel={t('Previous')} nextLabel={t('Next')}
+            sizeLabel={t('Rows per page')} moreLabel={t('Load more')} busy={busy}
+            href={visit => pageURL(props, visit)} onVisit={visit => visitGridPage(router, props, visit)} />
         </div>
       </section>
       <dialog ref={dialog} className="flint-list-dialog" aria-labelledby="flint-list-record-title" onClose={() => setViewed(null)}>

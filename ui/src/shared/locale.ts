@@ -203,6 +203,8 @@ const russian: Record<string, string> = {
   'Navigation': 'Навигация',
   'New record': 'Новая запись',
   'Next': 'Далее',
+  'Rows per page': 'Строк на странице',
+  'Load more': 'Показать ещё',
   'No': 'Нет',
   'No matching pages.': 'Подходящих страниц нет.',
   'No records found.': 'Записи не найдены.',

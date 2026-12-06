@@ -119,3 +119,24 @@ Treat saved views, bulk commands, export, replication, polling, and alternate
 views as independently selectable extensions. Keep extension points in Go
 interfaces and callbacks, and mark features complete only after checking
 their user-facing behavior.
+
+## Pagination
+
+Flint resources opt in through `Pagination: datagrid.Pagination{Style: datagrid.Links,
+Sizes: []int{10, 25, 50}, DefaultSize: 25}`. The zero config retains the original
+counted, 25-row Previous/Next list; it does not add a size selector.
+Styles are `PreviousNext`, `Links` (requires `Counted`), and `LoadMore`.
+Strategies are `Counted` (default), `Simple` (offset without a total),
+and `Cursor` (keyset without offset or total). A cursor resource uses
+non-null, direct sortable columns and a unique primary-key tie-break.
+Laravel cursors encode order keys; do not configure a sensitive value as a cursor
+sort key. Cursor traversal is not a snapshot of concurrent database writes.
+
+The standalone Laravel adapter takes the same strategies via `datagrid.Query`.
+Host code validates user-selectable sizes, passes each query to its own
+authorized source, and renders the returned rows and navigation. The React and
+Vue DataGrid accept optional `paginationOptions`, `navigation` and `onVisit`.
+An `onVisit` request may contain a page number, a cursor, a new size, or an
+append flag. For append, the standalone host owns accumulation; in Flint the
+built-in Inertia page appends the returned rows. Normal navigation does not append.
+Use matching server and frontend SDK versions when enabling new modes.
