@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/assurrussa/flint/datagrid"
 	gridlaravel "github.com/assurrussa/flint/datagrid/laravel"
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
@@ -25,13 +27,16 @@ const (
 	AdministratorsPath = "/access/administrators"
 	AdministratorsPage = "Flint/Access/Administrators"
 	// AdministratorGridPage is a distinct page contract advertised by current SDKs.
-	AdministratorGridPage = "Flint/Access/AdministratorGrid"
-	DirectoryPageSize     = 25
-	directoryMaximumPage  = 100_000
-	directorySearchFilter = "search"
+	AdministratorGridPage   = "Flint/Access/AdministratorGrid"
+	DirectoryPageSize       = 25
+	directoryMaximumPage    = 100_000
+	directorySearchFilter   = "search"
+	directoryTrashFilter    = "deleted"
+	directoryTrashActive    = "true"
+	administratorRecordPath = AdministratorsPath + "/{administrator}"
 )
 
-// WithAdministrators adds a read-only directory to the Access module.
+// WithAdministrators adds a directory to the Access module.
 func WithAdministrators() panelweb.Module {
 	module := New()
 	module.Pages = append(module.Pages, AdministratorsPage)
@@ -68,6 +73,16 @@ func EnableAdministratorGrid(module *panelweb.Module) {
 		for page, name := range module.Pages {
 			if name == AdministratorsPage {
 				module.Pages[page] = AdministratorGridPage
+				module.Routes = append(module.Routes,
+					panelweb.Route{
+						Method: http.MethodDelete, Path: administratorRecordPath,
+						Destination: AdministratorsID, Handler: trashAdministrator,
+					},
+					panelweb.Route{
+						Method: http.MethodPatch, Path: administratorRecordPath + "/restore",
+						Destination: AdministratorsID, Handler: restoreAdministrator,
+					},
+				)
 				return
 			}
 		}
@@ -98,9 +113,10 @@ func readLegacyAdministrators(r *web.Request) *web.Response {
 
 // DirectoryAccount exposes only fields required by the local administrators page.
 type DirectoryAccount struct {
-	ID          int64  `json:"id,string"`
-	Email       string `json:"email"`
-	DisplayName string `json:"displayName"`
+	ID              int64  `json:"id,string"`
+	Email           string `json:"email"`
+	DisplayName     string `json:"displayName"`
+	SecurityVersion int64  `json:"-"`
 }
 
 type directoryRole struct {
@@ -131,37 +147,24 @@ func readAdministrators(r *web.Request) *web.Response {
 		return accessResponseError(r, err)
 	}
 	directory, ok := ops.(interface {
-		PageLocalAdministratorAccounts(ctx context.Context, search string, page int) ([]DirectoryAccount, int, error)
+		PageLocalAdministratorAccounts(
+			ctx context.Context, search string, trashed bool, page pagination.Page,
+		) (*pagination.Paginator[DirectoryAccount], error)
 	})
 	if !ok {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
-	query, err := url.ParseQuery(r.URL.RawQuery)
+	ctx := r.Context()
+	principal, authenticated := panel.PrincipalFrom(ctx)
+	lifecycle, supported := ops.(administratorLifecycle)
+	canManageTrash := authenticated && supported && lifecycle.AdministratorTrashEnabled() &&
+		principal.Namespace == panel.AdminNamespace && slices.Contains(access.Superusers, principal) && accesscheck.AllowsMutation(ctx)
+	page, search, trashed, err := directoryQuery(r.URL.RawQuery)
 	if err != nil {
 		return web.Abort(http.StatusBadRequest)
 	}
-	for key := range query {
-		if strings.HasPrefix(key, "filter.") && key != "filter."+directorySearchFilter {
-			return web.Abort(http.StatusBadRequest)
-		}
-	}
-	page := 1
-	if pages, exists := query["page"]; exists {
-		if len(pages) != 1 {
-			return web.Abort(http.StatusBadRequest)
-		}
-		page, err = strconv.Atoi(pages[0])
-		if err != nil || page < 1 || page > directoryMaximumPage {
-			return web.Abort(http.StatusBadRequest)
-		}
-	}
-	search := strings.TrimSpace(query.Get("filter." + directorySearchFilter))
-	if len(search) > 254 || len(query["filter."+directorySearchFilter]) > 1 {
-		return web.Abort(http.StatusBadRequest)
-	}
-	accounts, total, err := directory.PageLocalAdministratorAccounts(r.Context(), search, page)
-	if err != nil {
-		return web.Fail(err)
+	if trashed && !canManageTrash {
+		return accessResponseError(r, rbac.ErrDenied)
 	}
 	fields := []resource.Field{
 		directoryField("identity", "Identity", "Идентификатор"),
@@ -177,19 +180,52 @@ func readAdministrators(r *web.Request) *web.Response {
 	view := panelweb.ResourcePage{
 		Descriptor: resource.Descriptor{
 			Key: AdministratorsID, Title: "Administrators", Titles: map[string]string{"ru": "Администраторы"},
-			Fields: fields, Filters: []resource.Filter{{
+			Fields: fields, SoftDelete: canManageTrash, Versioned: canManageTrash, Filters: []resource.Filter{{
 				Key: directorySearchFilter, Label: "Email or name", Labels: map[string]string{"ru": "Почта или имя"}, Kind: resource.Text,
 			}},
 		},
 		URL: panelweb.URL(panelweb.BasePath(r.Context()), AdministratorsPath),
 	}
-	rows := directoryTableRows(ProjectDirectory(accounts, access), panelweb.NoticeLocale(r) == "ru")
-	props := panelweb.ResourceListProps(view,
-		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page, PageSize: DirectoryPageSize, Total: total}, filters,
-	)
+	if canManageTrash {
+		view.Filters = append(view.Filters, resource.Filter{
+			Key: directoryTrashFilter, Label: "Deleted", Labels: map[string]string{"ru": "Удалённые"}, Kind: resource.Toggle,
+		})
+	}
+	if trashed {
+		filters[directoryTrashFilter] = directoryTrashActive
+	}
 	pageURL := panelweb.ListPageURL(view.URL, resource.Query{Filters: filters}, 0)
-	navigation := gridlaravel.CountedNavigation(pagination.New(rows, min(total, directoryMaximumPage*DirectoryPageSize),
-		pagination.Page{Number: page, Size: DirectoryPageSize, URL: pageURL}))
+	requestedPage := pagination.Page{Number: page, Size: DirectoryPageSize, URL: pageURL}
+	accounts, err := directory.PageLocalAdministratorAccounts(r.Context(), search, trashed, requestedPage)
+	if err != nil {
+		return web.Fail(err)
+	}
+	projected := ProjectDirectory(accounts.Items(), access)
+	rows := directoryTableRows(projected, panelweb.NoticeLocale(r) == "ru")
+	if canManageTrash {
+		for i, account := range projected {
+			if account.Owner {
+				continue
+			}
+			recordURL := view.URL + "/" + rows[i].ID
+			if trashed {
+				rows[i].RestoreURL = panelweb.MutationURL(ctx, recordURL+"/restore")
+			} else {
+				rows[i].DeleteURL = panelweb.MutationURL(ctx, recordURL)
+			}
+			rows[i].Revision = strconv.FormatInt(account.SecurityVersion, 10)
+		}
+	}
+	props := panelweb.ResourceListProps(view,
+		datagrid.Page[panelweb.ResourceListRow]{
+			Rows: rows, Page: accounts.CurrentPage(), PageSize: accounts.PerPage(), Total: accounts.Total(),
+		}, filters,
+	)
+	if accounts.LastPage() > directoryMaximumPage {
+		// Cap navigation, without changing the advertised record count.
+		accounts = pagination.New(accounts.Items(), directoryMaximumPage*DirectoryPageSize, requestedPage)
+	}
+	navigation := gridlaravel.CountedNavigation(accounts)
 	props["gridPager"] = panelweb.ResourcePager(navigation, datagrid.PreviousNext)
 	// The rows contain server-localized labels. Keep the bounded page and
 	// pagination metadata together when Inertia reloads just the locale.
@@ -197,6 +233,40 @@ func readAdministrators(r *web.Request) *web.Response {
 		props[key] = inertia.Always(props[key])
 	}
 	return inertia.Render(AdministratorGridPage, props)
+}
+
+func directoryQuery(raw string) (int, string, bool, error) {
+	query, err := url.ParseQuery(raw)
+	if err != nil {
+		return 0, "", false, resource.ErrInvalidQuery
+	}
+	for key := range query {
+		if strings.HasPrefix(key, "filter.") && key != "filter."+directorySearchFilter && key != "filter."+directoryTrashFilter {
+			return 0, "", false, resource.ErrInvalidQuery
+		}
+	}
+	page := 1
+	if pages, exists := query["page"]; exists {
+		if len(pages) != 1 {
+			return 0, "", false, resource.ErrInvalidQuery
+		}
+		page, err = strconv.Atoi(pages[0])
+		if err != nil || page < 1 || page > directoryMaximumPage {
+			return 0, "", false, resource.ErrInvalidQuery
+		}
+	}
+	search := strings.TrimSpace(query.Get("filter." + directorySearchFilter))
+	if len(search) > 254 || len(query["filter."+directorySearchFilter]) > 1 {
+		return 0, "", false, resource.ErrInvalidQuery
+	}
+	trashed := false
+	if flags, present := query["filter."+directoryTrashFilter]; present {
+		if len(flags) != 1 || flags[0] != "" && flags[0] != directoryTrashActive && flags[0] != "false" {
+			return 0, "", false, resource.ErrInvalidQuery
+		}
+		trashed = flags[0] == directoryTrashActive
+	}
+	return page, search, trashed, nil
 }
 
 func directoryTableRows(projected []DirectoryRow, russian bool) []panelweb.ResourceListRow {

@@ -88,6 +88,35 @@ test('groups local administrators and roles without making the catalogue public'
     const blocked = await client.goto(directory);
     expect(blocked.status()).toBe(403);
     await expect(client.getByText(ownerEmail, {exact: true})).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    const owner = people.getByRole('row').filter({hasText: ownerEmail});
+    const member = people.getByRole('row').filter({hasText: memberEmail});
+    await expect(owner.getByRole('button', {name: 'Move to trash'})).toHaveCount(0);
+    await member.getByRole('button', {name: 'Move to trash'}).click();
+    await page.getByRole('dialog').getByRole('button', {name: 'Move to trash'}).click();
+    await expect(member).toHaveCount(0);
+    await client.goto(base);
+    await expect(client).toHaveURL(/\/panel\/login/);
+
+    const deleted = people.getByRole('checkbox', {name: 'Deleted', exact: true});
+    if (!(await deleted.isVisible())) {
+      await people.getByRole('button', {name: 'Filters', exact: true}).click();
+    }
+    await deleted.check();
+    await people.getByRole('button', {name: 'Apply filters', exact: true}).click();
+    await expect(page).toHaveURL(/filter\.deleted=true/);
+    await expect(owner).toHaveCount(0);
+    await expect(member).toContainText('Editor · team/42');
+    await member.getByRole('button', {name: 'Restore', exact: true}).click();
+    await expect(member).toHaveCount(0);
+
+    await people.getByRole('button', {name: 'Reset filters'}).click();
+    await expect(member).toContainText('Editor · team/42');
+    await client.goto(base);
+    await expect(client).toHaveURL(/\/panel\/login/);
+    await signIn(client, memberEmail);
+
   } finally {
     await client.close();
   }

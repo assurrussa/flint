@@ -3,13 +3,19 @@ package flint
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/db"
+	"go.laravel.com/pagination"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	accessmodule "github.com/assurrussa/flint/internal/modules/access"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/internal/rbacsql"
 )
 
 const (
@@ -28,7 +34,7 @@ func (ops accessOperations) AssignablePermissions() []string {
 }
 
 func (ops accessOperations) ListLocalAdministratorAccounts(ctx context.Context) ([]accessmodule.DirectoryAccount, error) {
-	return localAdministratorQuery(ctx).OrderBy("id").Get[accessmodule.DirectoryAccount](ctx)
+	return localAdministratorQuery(ctx).WhereNull("deleted_at").OrderBy("id").Get[accessmodule.DirectoryAccount](ctx)
 }
 
 func localAdministratorQuery(ctx context.Context) *db.Query {
@@ -37,9 +43,14 @@ func localAdministratorQuery(ctx context.Context) *db.Query {
 }
 
 func (ops accessOperations) PageLocalAdministratorAccounts(
-	ctx context.Context, search string, page int,
-) ([]accessmodule.DirectoryAccount, int, error) {
-	query := localAdministratorQuery(ctx)
+	ctx context.Context, search string, trashed bool, page pagination.Page,
+) (*pagination.Paginator[accessmodule.DirectoryAccount], error) {
+	query := localAdministratorQuery(ctx).Reselect("id", "email", "display_name", "security_version")
+	if trashed {
+		query = query.WhereNotNull("deleted_at")
+	} else {
+		query = query.WhereNull("deleted_at")
+	}
 	if search != "" {
 		// A person searches for an email/name substring, not a LIKE pattern.
 		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(search) + "%"
@@ -48,14 +59,29 @@ func (ops accessOperations) PageLocalAdministratorAccounts(
 				OrWhereRaw("lower(display_name) like lower(?) escape '!'", pattern)
 		})
 	}
-	total, err := query.Count(ctx)
-	if err != nil {
-		return nil, 0, err
+	return query.OrderBy("id").Paginate[accessmodule.DirectoryAccount](ctx, page)
+}
+
+func (ops accessOperations) AdministratorTrashEnabled() bool {
+	return ops.config.IndependentAuth && ops.config.Access != nil && ops.config.Access.Source == nil
+}
+
+func (ops accessOperations) ChangeAdministratorTrash(ctx context.Context, id, revision int64, restore bool) error {
+	if !ops.AdministratorTrashEnabled() || !accesscheck.AllowsMutation(ctx) {
+		return rbac.ErrDenied
 	}
-	accounts, err := query.OrderBy("id").
-		Offset((page - 1) * accessmodule.DirectoryPageSize).Limit(accessmodule.DirectoryPageSize).
-		Get[accessmodule.DirectoryAccount](ctx)
-	return accounts, total, err
+	ctx, principal, _, err := ops.managementContext(ctx)
+	if err != nil {
+		return err
+	}
+	if principal.Namespace != panel.AdminNamespace {
+		return rbac.ErrDenied
+	}
+	actorID, err := strconv.ParseInt(principal.Subject, 10, 64)
+	if err != nil || actorID <= 0 || strconv.FormatInt(actorID, 10) != principal.Subject {
+		return rbac.ErrDenied
+	}
+	return rbacsql.ChangeAdminTrash(ctx, actorID, id, revision, restore)
 }
 
 func withAccessPanel(r *web.Request, p *Panel) *web.Request {
@@ -65,7 +91,7 @@ func withAccessPanel(r *web.Request, p *Panel) *web.Request {
 // Access installs the access management page for a panel with RBAC enabled.
 func Access() Module { return accessmodule.New() }
 
-// AccessWithAdministrators installs Access plus a read-only directory of local
+// AccessWithAdministrators installs Access plus a directory of local
 // accounts. It requires independent Flint authentication and AccessConfig.
 func AccessWithAdministrators() Module { return accessmodule.WithAdministrators() }
 

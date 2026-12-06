@@ -142,7 +142,7 @@ func DesignateAdminOwner(
 	audit func(context.Context, int64) error,
 ) (uint64, error) {
 	return changeAdminOwner(ctx, builtInAccess, func(ctx context.Context, _ adminSetupState) (int64, error) {
-		account, err := adminAccounts(ctx).Select("id", "email").WhereEq("email", email).First[struct {
+		account, err := adminAccounts(ctx).Select("id", "email").WhereNull("deleted_at").WhereEq("email", email).First[struct {
 			ID    int64
 			Email string
 		}](ctx)
@@ -223,7 +223,8 @@ func adminPrincipal(id int64) panel.Principal {
 }
 
 func (store *Store) activeOwners() string {
-	return store.table(adminOwnerTable) + " o JOIN " + store.table(panelstore.AdminAccounts) + " a ON a.id = o.account_id"
+	return store.table(adminOwnerTable) + " o JOIN " + store.table(panelstore.AdminAccounts) +
+		" a ON a.id = o.account_id AND a.deleted_at IS NULL"
 }
 
 func (store *Store) ownerExists(ctx context.Context, tx *sql.Tx, memberKey string) (bool, error) {

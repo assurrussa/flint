@@ -23,7 +23,10 @@ import (
 	"github.com/assurrussa/flint/internal/rbacsql"
 )
 
-func TestAdminSetupAndOwnerInvariant(t *testing.T) {
+func TestAdminSetupAndOwnerInvariant(t *testing.T) { withAdminDB(t, verifyAtomicSetup) }
+
+func withAdminDB(t *testing.T, verify func(*testing.T, *db.DB, string)) {
+	t.Helper()
 	for _, tc := range []struct {
 		name   string
 		env    string
@@ -58,7 +61,7 @@ func TestAdminSetupAndOwnerInvariant(t *testing.T) {
 			if _, err := (db.Migrator{DB: database, Migrations: migrations}).Migrate(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			verifyAtomicSetup(t, database, prefix)
+			verify(t, database, prefix)
 		})
 	}
 }

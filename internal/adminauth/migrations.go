@@ -20,6 +20,7 @@ func Migrations() []db.Migration {
 	migrations = append(migrations, ProfileMigration)
 	return append(migrations,
 		db.Migration{Name: "2026_12_04_010010_flint_admin_proof_indexes", Run: migrateProofIndexes},
+		db.Migration{Name: "2026_12_06_230000_flint_admin_trash", Run: migrateTrash},
 		db.Migration{Name: "2026_12_05_010100_flint_admin_session_deadlines", Run: migrateSessionDeadlines},
 	)
 }
@@ -108,4 +109,12 @@ func migrateProofIndexes(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func migrateTrash(ctx context.Context) error {
+	table := panelstore.Table(ctx, panelstore.AdminAccounts)
+	if exists, err := schema.HasColumn(ctx, table, "deleted_at"); err != nil || exists {
+		return err
+	}
+	return schema.Alter(ctx, table, func(b *schema.Blueprint) { b.Timestamp("deleted_at").Nullable() })
 }

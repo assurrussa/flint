@@ -82,7 +82,7 @@ func TestIndependentRealtimeRenewsOnlyTheSameSSOLogin(t *testing.T) {
 	p := flint.NewWithModules(flint.Config{
 		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired}, AdminSSO: stub,
 	})
-	app := newRealtimeSSOBrowser(t, p)
+	app := newRealtimeSSOBrowser(t, p, recoveryEmail)
 	client := app.Client.WithoutRedirects()
 	local, codes := enrollSSOBrowserTOTP(t, client)
 	linkPage, _ := startTestSSOLink(t, client, local, codes[0])
@@ -116,7 +116,7 @@ func TestIndependentRealtimeRenewsOnlyTheSameSSOLogin(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, cookie).AssertRedirect(recoveryLogin)
 }
 
-func newRealtimeSSOBrowser(t *testing.T, p *flint.Panel) *laraveltest.Client {
+func newRealtimeSSOBrowser(t *testing.T, p *flint.Panel, initialEmail string) *laraveltest.Client {
 	t.Helper()
 	options := appearanceAppOptions(t, p, "test_realtime_sso_")
 	options.Routes.Bare = func(router *routing.Router, _ *config.Config) {
@@ -137,7 +137,7 @@ func newRealtimeSSOBrowser(t *testing.T, p *flint.Panel) *laraveltest.Client {
 	}
 	app := laraveltest.New(t, options, laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"}))
 	app.Command("migrate --force").AssertSuccessful()
-	app.Command("flint:admin:create "+recoveryEmail,
+	app.Command("flint:admin:create "+initialEmail,
 		laraveltest.Answer("Administrator password", recoveryPassword),
 		laraveltest.Answer("Repeat the administrator password", recoveryPassword),
 	).AssertSuccessful()
