@@ -67,6 +67,7 @@ type binding struct {
 	index    []int
 	typ      reflect.Type
 	relation bool
+	choices  map[string]string
 }
 
 type store[T any] struct {
@@ -180,6 +181,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	for _, field := range fields {
 		metadata := field.field
 		metadata.ListText = nil
+		metadata.Options = nil
 		descriptor.Fields = append(descriptor.Fields, metadata)
 	}
 	for _, filter := range filters {
@@ -331,9 +333,12 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	if declared.Nullable {
 		typ = typ.Elem()
 	}
-	if err := compatibleKind(declared.Kind, typ.Kind()); err != nil {
+	choices, err := compileChoiceOptions(declared, typ)
+	if err != nil {
 		return binding{}, err
 	}
+	column.choices = choices
+	declared.Options = slices.Clone(declared.Options)
 	if err := validateFieldDisplay(declared); err != nil {
 		return binding{}, err
 	}
@@ -356,7 +361,7 @@ func validateFieldDisplay(field resource.Field) error {
 
 func compatibleKind(kind string, goKind reflect.Kind) error {
 	switch kind {
-	case resource.Text, resource.Textarea:
+	case resource.Text, resource.Textarea, resource.Select:
 		if goKind == reflect.String {
 			return nil
 		}

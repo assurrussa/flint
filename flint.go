@@ -129,6 +129,7 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	definition.Fields = slices.Clone(definition.Fields)
 	for i, field := range definition.Fields {
 		definition.Fields[i].Labels = maps.Clone(field.Labels)
+		definition.Fields[i].Options = slices.Clone(field.Options)
 		definition.Fields[i].ToggleFilter.Labels = maps.Clone(field.ToggleFilter.Labels)
 	}
 	options.Filters = slices.Clone(options.Filters)

@@ -3,6 +3,7 @@ package fields
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/assurrussa/flint/resource"
 )
@@ -51,6 +52,20 @@ func field(key, label, kind string, options []Option) resource.Field {
 			option(&result)
 		}
 	}
+	return result
+}
+
+// Select declares one choice stored as a string.
+func Select(key, label string, choices []resource.Choice, options ...Option) resource.Field {
+	result := field(key, label, resource.Select, options)
+	result.Options = slices.Clone(choices)
+	return result
+}
+
+// MultiSelect declares multiple choices stored as a Laravel db.JSON[[]string].
+func MultiSelect(key, label string, choices []resource.Choice, options ...Option) resource.Field {
+	result := field(key, label, resource.MultiSelect, options)
+	result.Options = slices.Clone(choices)
 	return result
 }
 

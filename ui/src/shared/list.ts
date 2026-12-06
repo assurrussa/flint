@@ -1,7 +1,7 @@
 import type { Router } from '@inertiajs/core'
 import type { GridSort } from '../datagrid/contract.ts'
 
-import type { BulkUpdateAction, DiagnosticDetails, FailureDetails, FieldValue, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
+import type { BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldValue, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
 import { currentLocale, feedbackMessage, translate, type Language } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
@@ -280,8 +280,9 @@ export function selectableRows(props: Pick<ListProps, 'bulkRestoreUrl' | 'bulkUp
   return []
 }
 
-export function display(value: FieldValue | undefined, language: Language = 'en') {
+export function display(value: EditorValue | undefined, language: Language = 'en') {
   if (value === null || value === undefined || value === '') return '—'
+  if (Array.isArray(value)) return value.length ? value.join(', ') : '—'
   if (typeof value === 'boolean') return translate(language, value ? 'Yes' : 'No')
   return String(value)
 }
