@@ -2,9 +2,11 @@ package flint_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +21,9 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/invitations"
+	"github.com/assurrussa/flint/internal/panelstore"
 )
 
 const (
@@ -60,7 +64,9 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	env := map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4", "QUEUE_CONNECTION": "database", "WORKFLOW_STORE": "database",
 	}
-	if dsn != "" {
+	if dsn == "" {
+		env["DATABASE_URL"] = "sqlite:" + filepath.Join(t.TempDir(), "invitations.sqlite")
+	} else {
 		options.Drivers = []db.Driver{driver}
 		env["DATABASE_URL"] = dsn
 	}
@@ -92,6 +98,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	sendAdminCookieRequest(t, client, http.MethodPost, inviteSettings, form, owner).AssertStatus(http.StatusConflict)
 	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK()
 	app.Command("queue:work --stop-when-empty --max-time=5").AssertSuccessful()
+	queued := checkDisabledInvitationMail(t, options, env, app)
 
 	ctx, cancel := context.WithCancel(app.Context())
 	done := make(chan struct{})
@@ -101,7 +108,8 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	message := mailbox.requireEvent(t, "admin_invite")
-	if message.To != invitedAddress || !message.Secret || !strings.Contains(message.HTML, "<a ") {
+	if message.ID != queued.ID || message.ExpiresAt.Unix() != queued.ExpiresAt ||
+		message.To != invitedAddress || !message.Secret || !strings.Contains(message.HTML, "<a ") {
 		t.Fatal("invitation did not use confidential delivery with a link")
 	}
 	link := capturedInvitationLink(t, message)
@@ -141,6 +149,76 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	}
 	checkInvitationExpiryAndRecovery(t, app, mailbox)
 	checkInvitedAccountMFA(t, options, env)
+}
+
+type pendingInvitationMail struct {
+	ID        string
+	ExpiresAt int64
+}
+
+func checkDisabledInvitationMail(
+	t *testing.T, options laravel.Options, env map[string]string, enabled *laraveltest.Client,
+) pendingInvitationMail {
+	t.Helper()
+	const invitationEvent = "admin_invite"
+	outbox := db.Table("http_invite_admin_outbox")
+	queued, err := outbox.WhereEq("event", invitationEvent).First[pendingInvitationMail](enabled.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mailbox := make(accountRecoveryMailbox, 3)
+	disabled := flint.NewWithModules(flint.Config{
+		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{},
+		AdminSecurity: flint.AdminSecurityConfig{Mail: mailbox},
+	}, flint.Settings(), flint.PersonalTheme(), flint.AccessWithAdministrators())
+	options.Packages = []laravel.Package{disabled}
+	app := laraveltest.New(t, options, laraveltest.Env(env))
+	ctx := panelstore.WithPrefix(app.Context(), "http_invite_")
+	now := time.Now()
+	ordinary, err := adminauth.EnqueueDelivery(ctx, adminauth.Delivery{
+		To: recoveryEmail, Event: "password_reset", Subject: "Test password reset", Text: "Test body", ExpiresAt: now.Add(time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired, err := adminauth.EnqueueDelivery(ctx, adminauth.Delivery{
+		To: invitedAddress, Event: invitationEvent, Subject: "Expired test invitation",
+		Text: "Test body", ExpiresAt: now.Add(-time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := outbox.WhereEq("id", queued.ID).Update(ctx, db.Values{"due_at": now.Unix() - 1}); err != nil {
+		t.Fatal(err)
+	}
+	runCtx, stop := context.WithCancel(app.Context())
+	done := make(chan error, 1)
+	go func() { done <- disabled.RunAuthMail(runCtx) }()
+	defer func() {
+		stop()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("disabled mail runner did not stop with its context: %v", err)
+		}
+	}()
+	select {
+	case message := <-mailbox:
+		if message.ID != ordinary {
+			t.Fatalf("disabled module sent %s instead of ordinary mail", message.Event)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a disabled invitation blocked ordinary mail")
+	}
+	untouched, err := outbox.WhereEq("id", queued.ID).WhereEq("status", "queued").
+		WhereEq("attempts", 0).WhereEq("expires_at", queued.ExpiresAt).WhereNotNull("payload").Exists(ctx)
+	if err != nil || !untouched {
+		t.Fatalf("disabled invitation was changed: %v", err)
+	}
+	cleaned, err := outbox.WhereEq("id", expired).WhereEq("status", "expired").WhereNull("payload").Exists(ctx)
+	if err != nil || !cleaned {
+		t.Fatalf("expired invitation was not scrubbed: %v", err)
+	}
+	return queued
 }
 
 func signInForInvitation(t *testing.T, client *webtest.Client, email, password string) *http.Cookie {

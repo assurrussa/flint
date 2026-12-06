@@ -246,7 +246,7 @@ func (s *Service) QueueDelivery(ctx context.Context, delivery admininvite.Delive
 		link.Path += "/" + id
 		link.Fragment = "proof=" + proof
 		ctx = adminauth.WithMailPresentation(ctx, observed.Language, observed.Brand)
-		messageID, err := adminauth.EnqueueTemplate(ctx, s.Mail, observed.Email, "admin_invite", "admin_invite",
+		messageID, err := adminauth.EnqueueTemplate(ctx, s.Mail, observed.Email, adminauth.InvitationMailEvent, "admin_invite",
 			adminauth.MailData{Link: link.String()}, true, time.Unix(observed.ExpiresAt, 0))
 		if err != nil {
 			return err

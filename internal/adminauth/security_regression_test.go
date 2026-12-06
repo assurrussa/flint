@@ -199,7 +199,7 @@ func verifyPasswordReset(
 	if err := BeginReset(ctx, s, account); err != nil {
 		t.Fatal(err)
 	}
-	if processed, err := deliverNext(ctx, mailer); processed || err != nil {
+	if processed, err := deliverNext(ctx, mailer, ""); processed || err != nil {
 		t.Fatal("a duplicate public request queued another reset email")
 	}
 	link, _, _ := strings.Cut(mailer.delivered[0].Text, "\n")
@@ -223,7 +223,7 @@ func verifyPasswordReset(
 
 func processSecurityDelivery(t *testing.T, ctx context.Context, mailer Sender) {
 	t.Helper()
-	if processed, err := deliverNext(ctx, mailer); !processed || err != nil {
+	if processed, err := deliverNext(ctx, mailer, ""); !processed || err != nil {
 		t.Fatalf("expected a claimed outbox item: processed=%v err=%v", processed, err)
 	}
 }

@@ -164,7 +164,7 @@ func TestOutboxPreservesSupersessionDuringGatewayHandoff(t *testing.T) {
 	ctx, id := queueTestDelivery(t, sender)
 	processSecurityDelivery(t, ctx, sender)
 	assertOutboxState(t, ctx, id, "superseded", false)
-	processed, err := deliverNext(ctx, sender)
+	processed, err := deliverNext(ctx, sender, "")
 	if err != nil || processed || calls != 1 {
 		t.Fatalf("superseded delivery was scheduled again: processed=%v calls=%d err=%v", processed, calls, err)
 	}
