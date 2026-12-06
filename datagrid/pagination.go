@@ -29,6 +29,8 @@ type Pagination struct {
 	Style       string `json:"style,omitempty"`
 	DefaultSize int    `json:"defaultSize,omitempty"`
 	Sizes       []int  `json:"sizes,omitempty"`
+	// AutoLoad uses native Inertia scroll observers in a LoadMore Resource. The default is a manual button.
+	AutoLoad bool `json:"autoLoad,omitempty"`
 }
 
 // Normalize validates a configuration and owns a copy of the allowed sizes.
@@ -51,6 +53,9 @@ func (p Pagination) Normalize() (Pagination, error) {
 			return p, ErrPagination
 		}
 	default:
+		return p, ErrPagination
+	}
+	if p.AutoLoad && p.Style != LoadMore {
 		return p, ErrPagination
 	}
 	p.Sizes = slices.Clone(p.Sizes)

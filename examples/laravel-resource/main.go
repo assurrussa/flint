@@ -37,10 +37,11 @@ func main() {
 		paging.Style, paging.Strategy = datagrid.PreviousNext, datagrid.Simple
 	case datagrid.Cursor:
 		paging.Style, paging.Strategy = datagrid.PreviousNext, datagrid.Cursor
-	case datagrid.LoadMore:
+	case datagrid.LoadMore, "infinite":
 		paging.Style, paging.Strategy = datagrid.LoadMore, datagrid.Cursor
+		paging.AutoLoad = os.Getenv("RESOURCE_EXAMPLE_PAGINATION") == "infinite"
 	default:
-		log.Fatal("RESOURCE_EXAMPLE_PAGINATION must be links, simple, cursor, or load-more")
+		log.Fatal("RESOURCE_EXAMPLE_PAGINATION must be links, simple, cursor, load-more, or infinite")
 	}
 	laravel.Run(options(root, port, os.Getenv("APP_KEY"), flint.Client(os.Getenv("FLINT_CLIENT")), paging))
 }

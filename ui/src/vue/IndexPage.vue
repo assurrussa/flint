@@ -8,6 +8,7 @@ import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
+import ImagePreview from './ImagePreview.vue'
 import RowActions from './RowActions.vue'
 import Shell from './Shell.vue'
 import type { GridSort } from '../datagrid/contract.ts'
@@ -28,6 +29,11 @@ const changes = computed(() => recordChanges(props.resource, state.value.conflic
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const viewed = shallowRef<ListRecord | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
+const imagePreview = ref<InstanceType<typeof ImagePreview>>()
+function previewImage(label: string) {
+  return { label: t('Open image: {name}', { name: label }), open: (src: string, alt: string) => imagePreview.value?.show(src, alt) }
+}
+
 
 const eligible = computed(() => selectableRows(props))
 const eligibleIDs = computed(() => new Set(eligible.value.map(row => row.id)))
@@ -78,7 +84,7 @@ function view(row: ListRecord) {
         <Icon name="plus" />{{ t('New record') }}
       </Link>
     </header>
-    <section class="flint-panel flint-list" :aria-label="title">
+    <section class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
       <div class="flint-list-toolbar">
         <button v-if="filterFields.length" class="flint-button flint-button-secondary" type="button"
                 :aria-expanded="filtersOpen" aria-controls="flint-list-filters"
@@ -142,7 +148,7 @@ function view(row: ListRecord) {
         </div>
       </section>
       <component :is="gridScroll ? InfiniteScroll : 'div'"
-        v-bind="gridScroll ? { data: 'gridScroll', manual: true, onlyNext: true, preserveUrl: true } : {}">
+        v-bind="gridScroll ? { data: 'gridScroll', manual: !gridAutoLoad, onlyNext: true, preserveUrl: true } : {}">
       <DataGrid
         :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels), sortable: field.sortable, image: field.display }))"
         :sort="sort" :on-sort="changeSort"
@@ -157,27 +163,30 @@ function view(row: ListRecord) {
             :disabled="blocked" :checked="selection.has(row.id)" @change="toggleSelection(row.id, ($event.target as HTMLInputElement).checked)">
         </template>
         <template #cell="{ row, column }">
-          <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" />
+          <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />
           <span v-else-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
             <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
           </span>
           <template v-else>{{ display(row.values[column.key], locale.language) }}</template>
         </template>
         <template #actions="{ row }">
-          <component v-if="columns.length || row.editUrl || row.deleteUrl || row.restoreUrl"
-            :is="resource.compactActions ? RowActions : 'div'"
-            v-bind="resource.compactActions ? { label: t('Row actions') } : { class: 'flint-list-actions' }">
+          <div class="flint-list-actions">
             <button v-if="columns.length" class="flint-list-action" type="button" :aria-label="t('View')" :title="t('View')"
-                    @click="view(row)"><Icon name="eye" /><template v-if="resource.compactActions">{{ t('View') }}</template></button>
+                    @click="view(row)"><Icon name="eye" /></button>
             <Link v-if="row.editUrl" class="flint-list-action" :href="row.editUrl" :aria-label="t('Edit')" :title="t('Edit')">
-              <Icon name="pencil" /><template v-if="resource.compactActions">{{ t('Edit') }}</template>
+              <Icon name="pencil" />
             </Link>
-            <button v-if="row.deleteUrl" class="flint-list-action flint-list-action-danger" type="button"
-                    :aria-label="t(resource.softDelete ? 'Move to trash' : 'Delete')" :title="t(resource.softDelete ? 'Move to trash' : 'Delete')" :disabled="state.busy || state.needsRefresh"
-                    @click="actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement))"><Icon name="trash" /><template v-if="resource.compactActions">{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}</template></button>
             <button v-if="row.restoreUrl" class="flint-list-action" type="button" :aria-label="t('Restore')" :title="t('Restore')"
-                    :disabled="state.busy || state.needsRefresh" @click="actions.restore(props, row)"><Icon name="refresh" /><template v-if="resource.compactActions">{{ t('Restore') }}</template></button>
-          </component>
+                    :disabled="blocked" @click="actions.restore(props, row)"><Icon name="refresh" /></button>
+            <component v-if="row.deleteUrl" :is="resource.compactActions ? RowActions : 'span'"
+              v-bind="resource.compactActions ? { label: t('Row actions') } : {}">
+              <button class="flint-list-action flint-list-action-danger" type="button"
+                :aria-label="t(resource.softDelete ? 'Move to trash' : 'Delete')" :title="t(resource.softDelete ? 'Move to trash' : 'Delete')"
+                :disabled="blocked" @click="actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement))">
+                <Icon name="trash" /><template v-if="resource.compactActions">{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}</template>
+              </button>
+            </component>
+          </div>
         </template>
       </DataGrid>
         <template v-if="gridScroll" #next="{ fetch, hasMore, loading }">
@@ -206,11 +215,13 @@ function view(row: ListRecord) {
           <dt>{{ localized(locale.language, field.label, field.labels) }}</dt>
           <dd>
             <GridImage v-if="field.display" :value="viewed.values[field.key]" :display="field.display"
-              :alt="localized(locale.language, field.label, field.labels)" />
+              :alt="localized(locale.language, field.label, field.labels)" detail
+              :preview="previewImage(localized(locale.language, field.label, field.labels))" />
             <template v-else>{{ display(viewed.values[field.key], locale.language) }}</template>
           </dd>
         </div>
       </dl>
     </dialog>
+    <ImagePreview ref="imagePreview" />
   </Shell>
 </template>
