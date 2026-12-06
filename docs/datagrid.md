@@ -59,6 +59,8 @@ Search follows Laravel Go's LIKE matching and the database’s case-folding
 rules. Mapped columns are validated when creating the adapter. Do not serialize ORM records
 directly: project only approved display fields and use a string row ID.
 
+Try the [standalone CRUD example](../examples/datagrid-crud) for search, filtering, sorting, row actions, native Laravel model events, and a Trash workflow without installing Flint.
+
 ## Row actions
 
 Declare `datagrid.Action[T]` with a key, display label, and `Visible`
