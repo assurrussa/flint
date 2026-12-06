@@ -32,10 +32,10 @@ test('groups local administrators and roles without making the catalogue public'
 
   await people.getByRole('button', {name: 'Filters', exact: true}).click();
   await people.getByLabel('Email or name').fill('DIRECTORY-MEMBER');
-  await people.getByRole('button', {name: 'Filter', exact: true}).click();
+  await people.getByRole('button', {name: 'Apply filters', exact: true}).click();
   await expect(people.getByRole('row').filter({hasText: memberEmail})).toBeVisible();
   await expect(people.getByRole('row').filter({hasText: ownerEmail})).toHaveCount(0);
-  await people.getByRole('link', {name: 'Clear filters'}).click();
+  await people.getByRole('button', {name: 'Reset filters'}).click();
   await expect(people.getByRole('row').filter({hasText: ownerEmail})).toBeVisible();
 
   await page.setViewportSize({width: 1280, height: 800});

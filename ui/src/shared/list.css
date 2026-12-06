@@ -16,6 +16,25 @@
   text-align: center;
 }
 .flint-list .flint-filters { border-block-end: 1px solid var(--flint-border); }
+.flint-filter-fields, .flint-filter-actions { align-items: end; display: flex; flex-wrap: wrap; gap: .5rem; min-inline-size: 0; }
+.flint-filter-actions { margin-inline-start: auto; }
+.flint-filter-toggle {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: .9375rem;
+  font-weight: 600;
+  gap: .5rem;
+  min-block-size: 36px;
+}
+.flint-filter-toggle input { accent-color: var(--flint-accent); block-size: 1.2rem; flex: none; inline-size: 1.2rem; margin: 0; }
+@media (max-width: 36rem) {
+  .flint-filter-fields { flex-basis: 100%; }
+  .flint-filter-actions { margin-inline-start: 0; }
+}
+@media (pointer: coarse) {
+  .flint-filter-toggle { min-block-size: 44px; }
+}
 .flint-list .flint-filters[hidden] { display: none; }
 .flint-list-message { border-block-end: 1px solid var(--flint-border); margin: 0; padding: .65rem .85rem; }
 .flint-list-message[data-error] { color: var(--flint-danger); }

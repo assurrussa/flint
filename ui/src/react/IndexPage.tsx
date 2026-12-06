@@ -14,11 +14,16 @@ function FilterControl({ filter, value }: { filter: Filter, value: string }) {
   const { language, t } = useLocale()
   const id = 'filter-' + filter.key
   const name = 'filter.' + filter.key
+  if (filter.kind === 'toggle') {
+    return <label className="flint-filter-toggle">
+      <input id={id} name={name} type="checkbox" value="true" defaultChecked={value === 'true'} />
+      {localized(language, filter.label, filter.labels)}
+    </label>
+  }
   return (
     <div className="flint-field">
       <label htmlFor={id}>{localized(language, filter.label, filter.labels)}</label>
-      {filter.kind === 'toggle' ? <input id={id} name={name} type="checkbox" value="true" defaultChecked={value === 'true'} />
-        : filter.kind === 'boolean' ? (
+      {filter.kind === 'boolean' ? (
           <select id={id} name={name} defaultValue={value}>
             <option value="">{t('Any')}</option><option value="true">{t('Yes')}</option><option value="false">{t('No')}</option>
           </select>
@@ -74,9 +79,14 @@ export function IndexPage(props: ListProps) {
         </div>
         {filterFields.length > 0 && (
           <form id="flint-list-filters" className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>
-            {filterFields.map(field => <FilterControl key={field.key} filter={field} value={filters[field.key] ?? ''} />)}
-            <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Filter')}</button>
-            {filterCount > 0 && <Link href={pageURL({ resource, sort: props.sort })}>{t('Clear filters')}</Link>}
+            <div className="flint-filter-fields">
+              {filterFields.map(field => <FilterControl key={field.key} filter={field} value={filters[field.key] ?? ''} />)}
+            </div>
+            <div className="flint-filter-actions">
+              <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Apply filters')}</button>
+              {filterCount > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={busy}
+                onClick={() => router.get(pageURL({ resource, sort: props.sort }))}>{t('Reset filters')}</button>}
+            </div>
           </form>
         )}
         {message && <p className="flint-list-message" data-error={error || undefined}>{t(message)}</p>}

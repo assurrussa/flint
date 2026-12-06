@@ -180,6 +180,8 @@ const russian: Record<string, string> = {
   'Field': 'Поле',
   'Fix the highlighted colors before applying.': 'Перед применением исправьте выделенные цвета.',
   'Filter': 'Применить фильтры',
+  'Apply filters': 'Применить фильтры',
+  'Reset filters': 'Сбросить фильтры',
   'Filters': 'Фильтры',
   'From palette': 'Из палитры',
   'Gradient': 'Градиент',
