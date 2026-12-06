@@ -35,6 +35,7 @@ func TestCategoryDatabaseMatrix(t *testing.T) {
 			t.Run("Inertia action notification", f.checkInertiaFeedback)
 			t.Run("CRUD and rollback", f.checkCRUD)
 			t.Run("concurrent stale writes", f.checkConcurrent)
+			t.Run("sorting before pagination", f.checkSort)
 		})
 	}
 }
@@ -173,6 +174,53 @@ func (f fixture) checkFilters(_ *testing.T) {
 		pages.GetJSON(archive+"?"+query).AssertStatus(http.StatusBadRequest).
 			AssertJSONPath("code", "invalid_filters")
 	}
+}
+
+func (f fixture) checkSort(t *testing.T) {
+	insert := func(name string, team int64, enabled bool) string {
+		t.Helper()
+		row := models.Category{TeamID: team, Name: name, Enabled: enabled, Revision: 1}
+		if err := model.Create(f.client.Context(), &row); err != nil {
+			t.Fatal(err)
+		}
+		return strconv.FormatInt(row.ID, 10)
+	}
+
+	last := insert("Zulu fixture", f.team, true)
+	equal := make([]string, 26)
+	for i := range equal {
+		equal[i] = insert("Middle fixture", f.team, true)
+	}
+	first := insert("Alpha fixture", f.team, true)
+	insert("Middle fixture", f.team, false)
+	insert("Middle fixture", -f.team, true)
+
+	const active = categoriesURL + "?filter.active=true"
+	f.client.Get(active).AssertOK().AssertPropMissing("sort").AssertProp("rows.0.id", last)
+	for _, tt := range []struct {
+		param, direction, lead, tail string
+	}{
+		{"name", "ascending", first, last},
+		{"-name", "descending", last, first},
+	} {
+		target := active + "&sort=" + tt.param
+		one := f.client.Get(target).AssertOK().AssertProp("total", 28).AssertProp("page", 1).
+			AssertProp("sort.key", "name").AssertProp("sort.direction", tt.direction).
+			AssertProp("resource.fields.0.sortable", true).
+			AssertProp("rows.0.id", tt.lead)
+		for i, id := range equal[:24] {
+			one.AssertProp(fmt.Sprintf("rows.%d.id", i+1), id)
+		}
+		f.client.Get(target+"&page=2").AssertOK().AssertProp("page", 2).
+			AssertProp("rows.0.id", equal[24]).AssertProp("rows.1.id", equal[25]).
+			AssertProp("rows.2.id", tt.tail).AssertPropMissing("rows.3.id")
+	}
+
+	for _, sort := range []string{"description", "display_name", "search_name", "", "-", "name&sort=-name"} {
+		f.client.GetJSON(categoriesURL + "?sort=" + sort).AssertStatus(http.StatusBadRequest)
+	}
+	f.client.GetJSON("/admin/archived-categories?sort=name").AssertStatus(http.StatusBadRequest)
+	f.client.ActingAs(&f.ordinary).Get(categoriesURL + "?sort=name").AssertStatus(http.StatusForbidden)
 }
 
 func (f fixture) checkCRUD(t *testing.T) {

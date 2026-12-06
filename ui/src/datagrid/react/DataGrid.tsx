@@ -16,7 +16,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
         <thead><tr>
           {columns.map(column => <th key={column.key} scope="col" aria-sort={sort?.key === column.key ? sort.direction : undefined}>
             {column.sortable && onSort
-              ? <button className="datagrid-sort" type="button" disabled={busy} onClick={() => onSort(nextSort(column.key, sort))}>{column.label}</button>
+              ? <button className="datagrid-sort" type="button" disabled={busy} onClick={() => onSort(nextSort(column.key, sort))}>{column.label}<span className="datagrid-sort-indicator" aria-hidden="true" /></button>
               : column.label}
           </th>)}
           {actions && <th scope="col" className="datagrid-actions">{props.actionsLabel ?? 'Actions'}</th>}

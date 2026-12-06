@@ -43,7 +43,7 @@ export function IndexPage(props: ListProps) {
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!busy) router.get(resource.url, filterValues(event.currentTarget))
+    if (!busy) router.get(resource.url, filterValues(event.currentTarget, props.sort))
   }
 
   function view(row: ListRecord) {
@@ -76,7 +76,7 @@ export function IndexPage(props: ListProps) {
           <form id="flint-list-filters" className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>
             {filterFields.map(field => <FilterControl key={field.key} filter={field} value={filters[field.key] ?? ''} />)}
             <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Filter')}</button>
-            {filterCount > 0 && <Link href={resource.url}>{t('Clear filters')}</Link>}
+            {filterCount > 0 && <Link href={pageURL({ resource, sort: props.sort })}>{t('Clear filters')}</Link>}
           </form>
         )}
         {message && <p className="flint-list-message" data-error={error || undefined}>{t(message)}</p>}
@@ -105,7 +105,8 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels) }))}
+        <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable }))}
+          sort={props.sort} onSort={sort => router.get(pageURL({ resource, filters, sort }), {}, { preserveState: true, preserveScroll: true })}
           rows={rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
             const value = row.values[column.key]

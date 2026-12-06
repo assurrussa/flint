@@ -247,6 +247,27 @@ func TestReturnToOnceAfterLocalLogin(t *testing.T) {
 	}
 }
 
+func TestReturnToSortedListAfterLocalLogin(t *testing.T) {
+	const page = "Flint/Resources/Index"
+	module := flint.Module{ID: "test.sorted", Pages: []string{page}, Routes: []flint.Route{
+		{Method: http.MethodGet, Path: "/sorted", Page: page, Handler: func(r *web.Request) *web.Response {
+			return web.Text(r.URL.RawQuery)
+		}},
+	}}
+	client := policyBrowser(t, flint.AdminSecurityConfig{}, module).Client.WithoutRedirects()
+	const query = "filter.active=true&page=2&sort=-displayName"
+	const target = "/admin/sorted?" + query
+	entry := recoveryLogin + "?" + url.Values{"return_to": {target}}.Encode()
+	sendAdminCookieRequest(t, client, http.MethodGet, target, nil).AssertRedirect(entry)
+	login := policyLogin(t, client, entry, false).AssertRedirect(target)
+	sendAdminCookieRequest(t, client, http.MethodGet, target, nil, flintWireCookie(t, login)).AssertOK().AssertSee(query)
+
+	for _, invalid := range []string{"sort=", "sort=--name", "sort=name%2Fedit", "sort=name&sort=-name"} {
+		entry := recoveryLogin + "?" + url.Values{"return_to": {"/admin/sorted?" + invalid}}.Encode()
+		policyLogin(t, client, entry, false).AssertRedirect("/admin")
+	}
+}
+
 func TestReturnToAccountSettings(t *testing.T) {
 	app := policyBrowser(t, flint.AdminSecurityConfig{})
 	client := app.Client.WithoutRedirects()

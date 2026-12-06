@@ -76,6 +76,16 @@ See the independent React and Vue examples in
 [ui/testdata/datagrid](../ui/testdata/datagrid). Check both with
 `make test-datagrid` after installing the UI and starter browser dependencies.
 
+### Resource list sorting
+
+Add `fields.Sortable()` to a readable field in a model resource. For example,
+`fields.Text("name", "Name", fields.Column("display_name"), fields.Sortable())`
+uses the public key in the URL (`?sort=name` or `?sort=-name`), not the column name.
+The database orders the scoped, filtered rows before pagination, using the
+primary key to break ties. Text and null ordering follow the selected database.
+With no sort selected, the existing order stays unchanged. Both clients keep
+the current sort when changing filters or pages.
+
 ## Resource acceptance
 
 The [resource map](datagrid-resource-map.md) describes the public API and
@@ -86,7 +96,7 @@ a conventional model-backed resource and a specialized resource.
 | Scenario | Current boundary | Acceptance |
 | --- | --- | --- |
 | Declare a resource | A typed model registration describes fields and checks policy/scope. | A short declaration for `Category` yields index, record view, and create/edit/delete UI without duplicating page or form code; hidden fields and denied operations stay hidden. |
-| Browse the resource | The standalone grid exposes sort and page events; its Laravel adapter handles scoped search, sorting, filters and counts. Existing CRUD keeps its current list query and pagination. | The resource index and the standalone grid offer the same server-driven search, sort, filters and page-size choices without bypassing scope; navigation preserves query state. |
+| Browse the resource | The standalone grid exposes sort and page events; its Laravel adapter handles scoped search, sorting, filters and counts. Model-backed resource lists also support opt-in field sorting before pagination. | The resource index and the standalone grid offer the same server-driven search, sort, filters and page-size choices without bypassing scope; navigation preserves query state. |
 | Change a model | Flint already provides write hooks and optimistic concurrency for registered resources. | Default values and field validation work in forms, domain hooks retain their transaction semantics, and a stale edit cannot silently overwrite a newer record. |
 | Show per-row commands | A standalone grid accepts allowed actions from server callbacks; existing CRUD checks edit and delete per row. | Both a normal resource and a specialized resource can attach custom commands; a denied action is absent in UI and rejected by its handler. |
 | Use relationships | Laravel Go has native relationships; a reusable relation-field and eager-load declaration for these grid/CRUD screens is not yet implemented. | A relationship selector and a related display column use the host model's relationship APIs. Related choices are scoped and page rendering does not issue one query per row. |

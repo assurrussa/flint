@@ -60,6 +60,11 @@ func Filterable() Option {
 	return func(field *resource.Field) { field.Filter = true }
 }
 
+// Sortable allows server-side list ordering by this readable field.
+func Sortable() Option {
+	return func(field *resource.Field) { field.Sortable = true }
+}
+
 // ToggleFilter adds a checkbox bound to the boolean field's mapped column.
 // The filter key is independent of the field key, so existing links stay valid.
 func ToggleFilter(key, label string, labels map[string]string) Option {
