@@ -56,6 +56,8 @@ type Compiled interface {
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
 	RestoreMany(ctx context.Context, records []resource.RevisionedID) error
+	BulkUpdates() []resource.BulkUpdate
+	UpdateMany(ctx context.Context, key string, records []resource.RevisionedID) error
 }
 
 type binding struct {
@@ -72,6 +74,7 @@ type store[T any] struct {
 	key           binding
 	revision      binding
 	options       Options[T]
+	bulkUpdates   []resource.BulkUpdate
 	lastWriteWins bool
 	deletedAt     binding
 }
@@ -144,11 +147,26 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if def.BulkRestore && !def.SoftDelete {
 		return nil, errors.New("bulk restore requires soft delete")
 	}
+	bulkUpdates, err := compileBulkUpdates(def.BulkUpdates, fields, revision.typ != nil, options.Update != nil)
+	if err != nil {
+		return nil, err
+	}
 	descriptor := resource.Descriptor{
 		BulkRestore: def.BulkRestore, CompactActions: def.CompactActions,
 		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
 		Filters: make([]resource.Filter, 0, len(filters)),
+	}
+	if def.OverflowActions != nil {
+		placement := slices.Clone(def.OverflowActions)
+		for _, action := range placement {
+			switch action {
+			case resource.RowView, resource.RowEdit, resource.RowRestore, resource.RowDelete:
+			default:
+				return nil, fmt.Errorf("unknown overflow action %q", action)
+			}
+		}
+		descriptor.OverflowActions = &placement
 	}
 	for _, field := range fields {
 		descriptor.Fields = append(descriptor.Fields, field.field)
@@ -165,7 +183,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 
 	return &store[T]{
 		pagination: paging, descriptor: descriptor, fields: fields, key: key, revision: revision, options: options,
-		filters: filters, lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
+		filters: filters, bulkUpdates: bulkUpdates, lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
 }
 

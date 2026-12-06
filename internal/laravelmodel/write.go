@@ -71,7 +71,13 @@ func (s *store[T]) UpdateRecord(
 func (s *store[T]) update(
 	ctx context.Context, id, revision string, validate func() (map[string]any, error),
 ) (resource.UpdateOutcome, error) {
-	operations := recordupdate.Store[T]{
+	return db.TransactionValue(ctx, func(ctx context.Context) (resource.UpdateOutcome, error) {
+		return recordupdate.Run(ctx, s.updateOperations(), id, revision, validate)
+	})
+}
+
+func (s *store[T]) updateOperations() recordupdate.Store[T] {
+	return recordupdate.Store[T]{
 		Lock: func(ctx context.Context, id string) (T, error) {
 			return s.find(ctx, id, true)
 		},
@@ -86,10 +92,6 @@ func (s *store[T]) update(
 			return s.after(ctx, resource.Update, row)
 		},
 	}
-
-	return db.TransactionValue(ctx, func(ctx context.Context) (resource.UpdateOutcome, error) {
-		return recordupdate.Run(ctx, operations, id, revision, validate)
-	})
 }
 
 func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64) error {

@@ -70,6 +70,16 @@ type Concurrency struct {
 	LastWriteWins  bool
 }
 
+// RowAction names a built-in resource list action.
+type RowAction string
+
+const (
+	RowView    RowAction = "view"
+	RowEdit    RowAction = "edit"
+	RowRestore RowAction = "restore"
+	RowDelete  RowAction = "delete"
+)
+
 // Definition binds a resource declaration to its application model.
 type Definition[T any] struct {
 	Key         string
@@ -82,21 +92,36 @@ type Definition[T any] struct {
 	SoftDelete bool
 	// BulkRestore adds atomic, versioned recovery from a paginated trash list.
 	BulkRestore bool
+	// BulkUpdates opts a versioned resource into named, server-declared batch updates.
+	BulkUpdates []BulkUpdate
 	// CompactActions groups a resource's row actions in a popover.
 	CompactActions bool
+	// OverflowActions explicitly selects which allowed actions go into the row
+	// menu. Nil uses CompactActions; an empty slice keeps all actions inline.
+	OverflowActions []RowAction
 }
 
 // Descriptor is the renderer-independent metadata exposed by a resource.
 type Descriptor struct {
-	Key            string            `json:"key"`
-	Title          string            `json:"title"`
-	Fields         []Field           `json:"fields"`
-	Filters        []Filter          `json:"filters"`
-	SoftDelete     bool              `json:"softDelete,omitempty"`
-	BulkRestore    bool              `json:"-"`
-	CompactActions bool              `json:"compactActions,omitempty"`
-	Versioned      bool              `json:"versioned"`
-	Titles         map[string]string `json:"titles,omitempty"`
+	Key             string            `json:"key"`
+	Title           string            `json:"title"`
+	Fields          []Field           `json:"fields"`
+	Filters         []Filter          `json:"filters"`
+	SoftDelete      bool              `json:"softDelete,omitempty"`
+	BulkRestore     bool              `json:"-"`
+	CompactActions  bool              `json:"compactActions,omitempty"`
+	OverflowActions *[]RowAction      `json:"overflowActions,omitempty"`
+	Versioned       bool              `json:"versioned"`
+	Titles          map[string]string `json:"titles,omitempty"`
+}
+
+// BulkUpdate applies fixed values through the ordinary Resource update policy
+// and model lifecycle. Values are declared by the host, never supplied by clients.
+type BulkUpdate struct {
+	Key    string
+	Label  string
+	Labels map[string]string
+	Values map[string]any
 }
 
 // RevisionedID identifies an existing versioned row for an explicit batch action.

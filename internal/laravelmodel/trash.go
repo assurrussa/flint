@@ -7,9 +7,7 @@ import (
 	"maps"
 	"math"
 	"reflect"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -95,16 +93,9 @@ func (s *store[T]) RestoreMany(ctx context.Context, records []resource.Revisione
 	if !s.descriptor.BulkRestore || s.pagination.Style == datagrid.LoadMore {
 		return resource.ErrForbidden
 	}
-	if len(records) == 0 || len(records) > datagrid.MaxPageSize {
-		return resource.ErrInvalidQuery
-	}
-	ordered := slices.Clone(records)
-	slices.SortFunc(ordered, func(a, b resource.RevisionedID) int { return strings.Compare(a.ID, b.ID) })
-	for i, item := range ordered {
-		if !s.trashID(item.ID) || !canonicalInt(item.Revision, 64) ||
-			(i > 0 && ordered[i-1].ID == item.ID) {
-			return resource.ErrInvalidQuery
-		}
+	ordered, err := s.validBatch(records)
+	if err != nil {
+		return err
 	}
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		var first T
@@ -151,18 +142,6 @@ func (s *store[T]) prepareBulkRestore(ctx context.Context, item resource.Revisio
 	return row, nil
 }
 
-func (s *store[T]) trashID(id string) bool {
-	if s.key.typ.Kind() == reflect.String {
-		return textID.MatchString(id)
-	}
-	return canonicalInt(id, s.key.typ.Bits())
-}
-
-func canonicalInt(raw string, bits int) bool {
-	value, err := strconv.ParseInt(raw, 10, bits)
-	return err == nil && strconv.FormatInt(value, 10) == raw
-}
-
 func (s *store[T]) transitionTrash(ctx context.Context, id, expected string, operation resource.Operation) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		row, err := s.prepareTrashTransition(ctx, id, expected, operation)
@@ -178,7 +157,7 @@ func (s *store[T]) transitionTrash(ctx context.Context, id, expected string, ope
 func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected string, operation resource.Operation) (T, error) {
 	var empty T
 	builder := s.trashScope(s.scoped(ctx), operation == resource.Restore)
-	if err := s.checkTrashConnection(ctx, builder); err != nil {
+	if err := s.checkMutationConnection(ctx, builder); err != nil {
 		return empty, err
 	}
 	row, err := s.findOn(ctx, builder, id, true, true)
@@ -216,7 +195,7 @@ func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation re
 
 // Model writes use the connection carried by ctx. Reject a scope that routes
 // the locked read elsewhere rather than writing to a different tenant database.
-func (s *store[T]) checkTrashConnection(ctx context.Context, builder *model.Builder[T]) error {
+func (s *store[T]) checkMutationConnection(ctx context.Context, builder *model.Builder[T]) error {
 	key := s.key.field.Column
 	var target *db.DB
 	probe := model.Query[T]().Select(key).WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
@@ -227,7 +206,7 @@ func (s *store[T]) checkTrashConnection(ctx context.Context, builder *model.Buil
 		return err
 	}
 	if target == nil || target != db.From(ctx) {
-		return errors.New("soft delete scope must use the context database connection")
+		return errors.New("resource mutation scope must use the context database connection")
 	}
 	return nil
 }
