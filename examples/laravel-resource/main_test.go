@@ -121,9 +121,15 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 }
 
 func TestNativeScrollResponse(t *testing.T) {
+	t.Run("manual", func(t *testing.T) { checkNativeScrollResponse(t, false) })
+	t.Run("auto", func(t *testing.T) { checkNativeScrollResponse(t, true) })
+}
+
+func checkNativeScrollResponse(t *testing.T, autoLoad bool) {
+	t.Helper()
 	const origin = "http://127.0.0.1:8010"
 	const email, password = "editor@example.test", "local-resource-example-password"
-	paging := datagrid.Pagination{Style: datagrid.LoadMore, Strategy: datagrid.Cursor, DefaultSize: 1}
+	paging := datagrid.Pagination{Style: datagrid.LoadMore, Strategy: datagrid.Cursor, DefaultSize: 1, AutoLoad: autoLoad}
 	app := laraveltest.New(t, options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), flint.React, paging))
 	app.Command("migrate --force").AssertSuccessful()
 	app.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", password),
@@ -156,6 +162,11 @@ func TestNativeScrollResponse(t *testing.T) {
 	page := client.Do(get("/admin/products?sort=name")).AssertOK().
 		AssertProp("gridScroll.data.0.values.name", "First").AssertPropMissing("rows").
 		AssertJSONPath("scrollProps.gridScroll.pageName", "cursor")
+	if autoLoad {
+		page.AssertProp("gridAutoLoad", true)
+	} else {
+		page.AssertPropMissing("gridAutoLoad")
+	}
 	var envelope struct {
 		ScrollProps map[string]struct {
 			NextPage string `json:"nextPage"`

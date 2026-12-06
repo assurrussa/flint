@@ -60,9 +60,11 @@ than five products and select five rows per page to try it. Set
 - `links` (default): numbers and an exact count.
 - `simple`: previous/next without a count query.
 - `cursor`: previous/next without a count or an offset.
-- `load-more`: appends the next cursor page to the current list.
+- `load-more`: appends the next cursor page when you press **Load more**.
+- `infinite`: appends next cursor pages at the bottom using native Inertia scroll
+  (`AutoLoad: true` with the same `LoadMore` style). The button remains available.
 
-All four preserve the current filter, ordering and page size while navigating.
+All modes preserve the current filter, ordering and page size while navigating.
 Changing a filter, sort or size starts again at the first page.
 
 ### Image and avatar columns
@@ -70,11 +72,14 @@ Changing a filter, sort or size starts again at the first page.
 Run the migrations, then create or edit a product with `/demo-product.svg` as
 its Image URL. The same stored URL is shown as a thumbnail and a round avatar.
 The avatar is a read-only declaration: only Image URL appears in the form.
-Images load lazily; an empty or failed image displays a placeholder.
+Images load lazily; an empty or failed image displays a placeholder. Click
+either image in the list or record details to open a larger, uncropped view.
+**Actual size** switches from fitting the window to the original image size.
 
 ### Row actions and bulk restore
 
-`CompactActions` puts the row's existing actions in the three-dot menu.
+`CompactActions` keeps View, Edit and Restore directly available where the
+server permits them. It puts Delete or Move to trash in the three-dot menu.
 `BulkRestore` enables selection only on the current trash page of a
 soft-delete resource. It is disabled in Load more mode, where several pages
 share one table. Select one or more rows, or use the header checkbox to
