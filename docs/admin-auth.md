@@ -90,6 +90,12 @@ extend inactivity. Sessions from before the upgrade retain the remaining time
 up to their last activity plus two hours. AuthHub owns its own token rotation
 and central session lifetime.
 
+In the independent panel, browser Back/Forward and a restored browser
+document request a fresh page from the server. This prevents an open tab
+from restoring a previous session's panel data after sign-in changes in
+another tab. Ordinary Inertia links inside the panel and the host site's
+own navigation are unchanged.
+
 ## Configure mail and AuthHub
 
 With optional mail configured, the host runs `panel.RunAuthMail(app.Context(ctx))`

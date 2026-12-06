@@ -243,4 +243,34 @@ test('independent login, account settings and the public project brand', async (
     expect(signedIn.key).not.toBe(active.key);
     expect(signedIn.unrelated).toBe('preserved');
   });
+  await test.step('refresh panel history after a concurrent tab starts a new session', async () => {
+    const binding = page.locator('meta[name="flint-session-binding"]');
+    const previous = await binding.getAttribute('content');
+    // Create a second same-document history entry without changing panel data.
+    await page.evaluate(() => window.history.pushState(null, '', '#history-check'));
+    await expect(page).toHaveURL(/\/admin#history-check$/);
+    await expect(binding).toHaveAttribute('content', previous);
+
+    const second = await context.newPage();
+    try {
+      await second.goto('/admin');
+      await second.locator('.flint-account summary').click();
+      await second.getByRole('button', { name: 'Sign out' }).click();
+      await second.getByLabel('Email', { exact: true }).fill(email);
+      await second.getByLabel('Password', { exact: true }).fill(password);
+      await second.getByRole('button', { name: 'Sign in' }).click();
+      await expect(second.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+      const current = await second.locator('meta[name="flint-session-binding"]').getAttribute('content');
+      expect(current).not.toBe(previous);
+
+      const refreshed = page.waitForRequest(request =>
+        new URL(request.url()).pathname === '/admin' && request.method() === 'GET' && request.isNavigationRequest());
+      await page.evaluate(() => window.history.back());
+      await refreshed;
+      await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+      await expect(binding).toHaveAttribute('content', current);
+    } finally {
+      await second.close();
+    }
+  });
 });
