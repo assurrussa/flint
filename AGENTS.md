@@ -1,4 +1,26 @@
-# Flint
+# Repository Guidelines
+
+## Project Structure
+
+The root `flint` package assembles the panel. Built-in modules live in `internal/modules/` and share the web contract in `internal/panelweb/`. React and Vue sources live in `ui/src/react/` and `ui/src/vue/`, with shared client code in `ui/src/shared/`. Go embeds templates from `views/`, client bundles from `ui/dist/`, and SDK archives from `ui/sdk/`. `examples/minimal/` demonstrates embedding. `examples/starter/` is the full Laravel Go and Dokploy example.
+
+## Build and Run
+
+Run Make targets from the repository root.
+
+- `make minimal-react` or `make minimal-vue` starts the embedded panel preview.
+- Run `make starter-assets`, then `make starter-init` once for a fresh SQLite setup. Start the full example with `make starter-react` or `make starter-vue`.
+- `make ui-build` regenerates the embedded bundles, SDK archives and scaffold lockfiles after client changes.
+
+## Style and Testing
+
+Use Go naming conventions and `make fmt` for the configured gofumpt and gci formatters. Use two-space indentation and PascalCase component filenames in the React and Vue clients.
+
+Put Go `TestXxx` functions in neighboring `*_test.go` files, Node tests in `ui/tools/*.test.ts`, and Playwright specs in `examples/starter/web/tests/*.spec.js`. Use `make test` or `make test-ui` while iterating. Run `make check` for lint, tests, generated files, browser scenarios and the clean consumer. See [Build and check Flint](README.md#build-and-check-flint) for setup and database fixtures.
+
+## Commits and Pull Requests
+
+Use a short, imperative commit subject. In the PR, summarize the change, list checks run, link relevant issues and attach screenshots for visible UI changes.
 
 ## Mission and acceptance
 
