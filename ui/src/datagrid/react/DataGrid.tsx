@@ -40,7 +40,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     </div>
     {pagination && (props.onVisit || onPage) && <Pager page={pagination} options={props.paginationOptions} navigation={props.navigation} busy={busy}
       label={props.paginationLabel} previousLabel={props.previousLabel} nextLabel={props.nextLabel}
-      sizeLabel={props.sizeLabel} moreLabel={props.moreLabel}
+      sizeLabel={props.sizeLabel} moreLabel={props.moreLabel} restartLabel={props.restartLabel}
       onVisit={props.onVisit ?? (visit => { if (visit.page !== undefined) onPage?.(visit.page) })} />}
   </>
 }

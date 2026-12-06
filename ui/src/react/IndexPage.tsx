@@ -152,7 +152,7 @@ export function IndexPage(props: ListProps) {
           {total >= 0 && <span className="flint-count">{recordCount(language, total)}</span>}
           <Pager page={{ page, pageSize, total }} options={props.pagination} navigation={props.gridNavigation}
             label={t('Pagination')} previousLabel={t('Previous')} nextLabel={t('Next')}
-            sizeLabel={t('Rows per page')} moreLabel={t('Load more')} busy={busy}
+            sizeLabel={t('Rows per page')} moreLabel={t('Load more')} restartLabel={t('First page')} busy={busy}
             href={visit => pageURL(props, visit)} onVisit={visit => visitGridPage(router, props, visit)} />
         </div>
       </section>

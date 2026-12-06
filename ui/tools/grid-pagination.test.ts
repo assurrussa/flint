@@ -18,3 +18,8 @@ test('simple and cursor pagination do not invent totals or numbered links', () =
   }), { previous: { cursor: 'back' }, next: { cursor: 'forward' }, numbers: [] })
   assert.equal(gridPageLinks(page, { strategy: 'cursor' }).next, undefined)
 })
+
+test('a counted page derives its next link from the page count, not optional navigation metadata', () => {
+  const links = gridPageLinks({ page: 1, pageSize: 25, total: 26 }, { strategy: 'counted' }, { next: false })
+  assert.deepEqual(links.next, { page: 2 })
+})
