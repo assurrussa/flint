@@ -49,3 +49,18 @@ th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }
 :is(.datagrid-image, .datagrid-image-empty)[data-shape="avatar"] { inline-size: 2.3rem; block-size: 2.3rem; border-radius: 50%; object-fit: cover; }
 
 .datagrid-table .datagrid-leading { inline-size: 1%; text-align: center; white-space: nowrap; }
+
+.datagrid-image-trigger {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: .4rem;
+  cursor: zoom-in;
+  display: inline-block;
+  padding: 0;
+  vertical-align: middle;
+}
+.datagrid-image-trigger:hover { outline: 1px solid currentColor; outline-offset: 2px; }
+.datagrid-image-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.datagrid-image[data-detail] { inline-size: min(100%, 15rem); block-size: 9rem; object-fit: contain; }
+.datagrid-image[data-detail][data-shape="avatar"] { inline-size: 4.5rem; block-size: 4.5rem; }
