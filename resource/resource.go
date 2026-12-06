@@ -45,20 +45,22 @@ const (
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
-	Key       string            `json:"key"`
-	Label     string            `json:"label"`
-	Kind      string            `json:"kind"`
-	Component string            `json:"component,omitempty"`
-	Display   string            `json:"display,omitempty"`
-	Read      bool              `json:"read"`
-	Create    bool              `json:"create"`
-	Update    bool              `json:"update"`
-	Filter    bool              `json:"filter"`
-	Sortable  bool              `json:"sortable,omitempty"`
-	Required  bool              `json:"required"`
-	Nullable  bool              `json:"nullable"`
-	Column    string            `json:"-"`
-	Labels    map[string]string `json:"labels,omitempty"`
+	Key       string `json:"key"`
+	Label     string `json:"label"`
+	Kind      string `json:"kind"`
+	Component string `json:"component,omitempty"`
+	Display   string `json:"display,omitempty"`
+	Read      bool   `json:"read"`
+	Create    bool   `json:"create"`
+	Update    bool   `json:"update"`
+	Filter    bool   `json:"filter"`
+	Sortable  bool   `json:"sortable,omitempty"`
+	Required  bool   `json:"required"`
+	Nullable  bool   `json:"nullable"`
+	Column    string `json:"-"`
+	// ListText is the typed server formatter set by fields.DisplayUsing.
+	ListText any               `json:"-"`
+	Labels   map[string]string `json:"labels,omitempty"`
 	// ToggleFilter optionally projects this readable boolean field as a named checkbox.
 	// Only the compiled filter descriptor is sent to clients.
 	ToggleFilter Filter `json:"-"`
@@ -80,13 +82,6 @@ const (
 	RowDelete  RowAction = "delete"
 )
 
-// ComputedField declares a read-only text column evaluated on the loaded model.
-type ComputedField[T any] struct {
-	Key   string
-	Label string
-	Value func(T) string
-}
-
 // Definition binds a resource declaration to its application model.
 type Definition[T any] struct {
 	Key         string
@@ -95,8 +90,6 @@ type Definition[T any] struct {
 	Fields      []Field
 	Concurrency Concurrency
 	Pagination  datagrid.Pagination
-	// ComputedFields appends server-rendered text columns to the list.
-	ComputedFields []ComputedField[T]
 	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
 	SoftDelete bool
 	// BulkRestore adds atomic, versioned recovery from a paginated trash list.
