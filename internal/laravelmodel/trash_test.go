@@ -160,9 +160,9 @@ func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
 		if check.want == nil && !errors.As(err, &conflict) || check.want != nil && !errors.Is(err, check.want) {
 			t.Fatalf("restore with %v = %v, want %v", check.item, err, check.want)
 		}
-		row, err := model.Query[trashFixture]().Find(ctx, 1)
-		if err != nil || row.DeletedAt == nil || row.Revision != 2 || len(observed) != 0 || len(committed) != 0 {
-			t.Fatalf("failed batch leaked changes or lifecycle calls: %+v, %v, %v, %v", row, err, observed, committed)
+		assertBulkTrashRow(t, ctx, 1, 2, true)
+		if len(observed) != 0 || len(committed) != 0 {
+			t.Fatalf("rejected batch ran lifecycle callbacks: %v, %v", observed, committed)
 		}
 	}
 	batch := []resource.RevisionedID{{ID: "2", Revision: "2"}, first}
@@ -174,12 +174,8 @@ func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
 	if len(observed) != 1 || observed[0] != 1 || len(committed) != 0 {
 		t.Fatalf("unexpected lifecycle after rollback: %v, %v", observed, committed)
 	}
-	for _, id := range []int{1, 2} {
-		row, err := model.Query[trashFixture]().Find(ctx, id)
-		if err != nil || row.DeletedAt == nil || row.Revision != 2 {
-			t.Fatalf("record %d was not rolled back: %+v, %v", id, row, err)
-		}
-	}
+	assertBulkTrashRow(t, ctx, 1, 2, true)
+	assertBulkTrashRow(t, ctx, 2, 2, true)
 	changeNextRow = false
 	if err := store.RestoreMany(ctx, batch); err != nil {
 		t.Fatal(err)
@@ -187,10 +183,16 @@ func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
 	if len(committed) != 2 || committed[0] != 1 || committed[1] != 2 {
 		t.Fatalf("committed lifecycle = %v", committed)
 	}
-	for _, id := range []int{1, 2, 3, 4} {
-		row, err := model.Query[trashFixture]().Find(ctx, id)
-		if err != nil || (row.DeletedAt == nil) != (id <= 2) {
-			t.Fatalf("record %d: %+v, %v", id, row, err)
-		}
+	assertBulkTrashRow(t, ctx, 1, 3, false)
+	assertBulkTrashRow(t, ctx, 2, 3, false)
+	assertBulkTrashRow(t, ctx, 3, 2, true)
+	assertBulkTrashRow(t, ctx, 4, 2, true)
+}
+
+func assertBulkTrashRow(t *testing.T, ctx context.Context, id int, revision int64, trashed bool) {
+	t.Helper()
+	row, err := model.Query[trashFixture]().Find(ctx, id)
+	if err != nil || (row.DeletedAt != nil) != trashed || row.Revision != revision {
+		t.Fatalf("unexpected state for record %d: %+v, %v", id, row, err)
 	}
 }
