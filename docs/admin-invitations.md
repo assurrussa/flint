@@ -1,0 +1,111 @@
+# Administrator invitation workflow
+
+The optional [`workflows/admininvite`](../workflows/admininvite) package connects an invitation lifecycle to the
+native Laravel Go workflow engine. It is not installed by default. It does not
+register browser routes, create credentials, assign roles, or send mail
+on its own.
+
+## Install and connect
+
+- Import `github.com/assurrussa/flint/workflows/admininvite` and add
+  `admininvite.New(lifecycle)` to the application's
+  `laravel.Options.Packages`. It uses the standard package registrar for the
+  workflow and application service, not a second queue or workflow engine.
+- Keep `WORKFLOW_STORE=database` for a durable deployment. Register the
+  framework's `workflow.CreateTables` migration in the host **once**, using
+  the existing migration mechanism. Use a queue connection that supports
+  delayed jobs and run the standard Laravel `queue:work`. The same worker
+  processes other jobs; no worker stays occupied while an invitation waits.
+- Start with `admininvite.Start` only from an authorized application
+  operation for a committed invitation. Pass an opaque unique ID and the
+  expiry already stored by the application. Do not pass passwords, raw
+  invitation tokens, addresses or credentials as workflow inputs.
+- Implement `Lifecycle.QueueDelivery` as an idempotent enqueue operation,
+  using its stable delivery key and current invitation state. Delivery can
+  use Laravel Notifications or another application transport. The workflow
+  journals that delivery was queued, not that an email was received.
+- Verify and consume any invitation proof in the application. After a
+  successful commit, `NotifyDecided` wakes the workflow for either acceptance
+  or revocation. The wake signal is not proof of acceptance. A pending invitation waits again. Do not expose it
+  as a public endpoint or put its token in email links.
+- Implement `Lifecycle.Settle` against the authoritative invitation record.
+  It must not overwrite a committed acceptance/revocation and must not
+  expire a pending invite before its real deadline. All credential and role
+  changes belong to authorized domain operations outside this workflow.
+  The application must reject expired proofs itself, even when workers lag.
+
+The run queues delivery, waits or times out, and settles the latest
+committed decision. A repeated start shares an unfinished run; the
+application's durable delivery key also covers retries or starts after a
+run is terminal. If a process fails between a domain commit and workflow
+dispatch or resume, use the application's durable outbox/recovery process
+to reconcile the two. If Laravel has already stored a run but not enqueued
+its advance, use its `workflow:recover` operation. If the host invitation
+expired before a run was stored, reconcile it as expired in the domain
+instead of starting an overdue invitation. For exhausted workflow step retries,
+inspect the failure before using `workflow:retry` or host reconciliation.
+Creating or waking a workflow
+after commit is not atomic with that commit.
+
+The test fixture processes acceptance, early revocation and expiry through
+Laravel's real database queue and workflow store, with a second application
+instance on the same database. It does not send real notifications or modify
+administrator accounts. Use separate disposable PostgreSQL/MySQL databases for
+`FLINT_TEST_INVITE_WORKFLOW_{POSTGRES,MYSQL}_URL` (standalone workflow) and
+`FLINT_TEST_INVITE_{POSTGRES,MYSQL}_URL` (panel). Both suites create Laravel's
+queue and workflow tables. SQLite uses separate temporary database files.
+
+## Independent Flint panel
+
+The full starter exposes **Settings → Administrator invitations** only to
+installation owners when explicit opt-in is enabled. The recipient receives an
+email valid for 24 hours, sets a password and returns to the ordinary sign-in
+page. Accepting does not start a session, assign a role or skip configured MFA.
+It creates an ordinary panel member; the owner can assign roles separately.
+Existing accounts are not relinked or overwritten. The existing minimal example,
+host authentication and SSO require no changes.
+
+For an isolated local starter with a development mail capture:
+
+```dotenv
+FLINT_INDEPENDENT_AUTH=true
+FLINT_ACCESS=true
+FLINT_ADMIN_INVITATIONS=true
+FLINT_AUTH_MAILER=mailpit
+WORKFLOW_STORE=database
+QUEUE_CONNECTION=database
+```
+
+Use the same stable APP_KEY, APP_URL, database and process environment for the
+web server, `queue:work` and `schedule:work`. The starter registers the native
+queue and workflow migrations when invitations are enabled. Run `migrate --force`
+once before starting the worker or scheduler. The web runtime continues to run
+Flint's existing encrypted authentication mail outbox. Installed custom Laravel
+applications pass `flint.Config.AdminInvitations: true`, install
+`flint.Settings()`, and register the native migrations once themselves.
+Templates are native mail views; the existing auth mail sender determines the
+transport, and NotifyHub is not required.
+
+The scheduler attempts recovery of saved invitations missing a workflow
+(`flint:invitations:recover`) and then reconciles abandoned native wakes
+(`workflow:recover`). An invitation past its deadline cannot be used even
+without these workers. Keep these processes opt-in; the default Dokploy Compose
+does not start them.
+
+### Turning invitations off
+
+Disabling invitations removes their routes and workflow registration. Flint's
+auth mail runner skips queued invitation mail while the feature is off, but
+continues to deliver ordinary auth mail and clear expired payloads. On
+re-enabling, queued, unexpired and uncancelled invitation mail is again eligible
+under its original delivery ID and deadline.
+
+The host owns shutdown order and in-flight jobs. Stop or drain workers using
+the old configuration before removing the workflow registration. A shared
+Laravel worker running with the feature disabled can mark an already queued
+workflow advance as failed because the definition is absent. Re-enabling does
+not retry failed workflows automatically. For a still-pending invitation with no
+mail queued and time remaining, inspect the failure and use Laravel's
+`workflow:retry` for that specific run after restoring the configuration.
+Neither a retry nor a restart extends an invitation's deadline. Mail already
+accepted by an external provider cannot be paused by Flint.
