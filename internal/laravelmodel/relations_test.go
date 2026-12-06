@@ -122,7 +122,9 @@ func relatedResource(scope func(context.Context, *model.Builder[relatedCategory]
 ) {
 	return resource.Definition[relatedProduct]{
 		Key: "products", Title: "Products", Concurrency: resource.Concurrency{LastWriteWins: true},
-		Fields: []resource.Field{{Key: "category", Column: "category_id", Kind: resource.Integer, Read: true, Create: true, Update: true}},
+		Fields: []resource.Field{{
+			Key: "category", Column: "category_id", Kind: resource.Integer, Read: true, Create: true, Update: true,
+		}},
 	}, laravelmodel.Options[relatedProduct]{
 		Scope:     func(_ context.Context, q *model.Builder[relatedProduct]) *model.Builder[relatedProduct] { return q },
 		Authorize: func(context.Context, resource.Operation, *relatedProduct) error { return nil },

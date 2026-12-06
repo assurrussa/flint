@@ -45,7 +45,9 @@ func Products(paging datagrid.Pagination) flint.Registration {
 		},
 		Authorize: authorizeProduct,
 		Relations: []flint.Relation[models.Product]{
-			flint.BelongsTo[models.Product]("category", "category", availableCategories, func(category models.Category) string { return category.Name }),
+			flint.BelongsTo[models.Product]("category", "category", availableCategories, func(category models.Category) string {
+				return category.Name
+			}),
 		},
 		Filters: []crud.Option[models.Product]{crud.WithFilters(
 			crud.Scope("name", "Search by name", searchProductName),
