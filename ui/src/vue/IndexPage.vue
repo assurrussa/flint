@@ -2,8 +2,8 @@
 import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
-import type { ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
@@ -41,7 +41,7 @@ const selection = shallowRef(new Set<string>())
 const selected = computed(() => eligible.value.filter(row => selection.value.has(row.id)))
 const allSelected = computed(() => eligible.value.length > 0 && selected.value.length === eligible.value.length)
 const blocked = computed(() => state.value.busy || state.value.needsRefresh)
-watch([() => props.rows, () => props.bulkRestoreUrl], () => { selection.value = new Set() }, { flush: 'sync' })
+watch([() => props.rows, () => props.bulkRestoreUrl, () => props.bulkUpdates], () => { selection.value = new Set() }, { flush: 'sync' })
 function toggleSelection(id: string, checked: boolean) {
   const ids = new Set(selection.value)
   if (checked) ids.add(id)
@@ -50,6 +50,11 @@ function toggleSelection(id: string, checked: boolean) {
 }
 function restoreSelected() {
   void actions.restoreSelected(props, selected.value)
+  selection.value = new Set()
+}
+
+function updateSelected(action: BulkUpdateAction) {
+  void actions.updateSelected(props, action, selected.value)
   selection.value = new Set()
 }
 
@@ -74,6 +79,10 @@ function view(row: ListRecord) {
   dialog.value?.showModal()
 }
 
+function actionLabel(kind: RowAction) {
+  return t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
+    : props.resource.softDelete ? 'Move to trash' : 'Delete')
+}
 </script>
 
 <template>
@@ -95,9 +104,15 @@ function view(row: ListRecord) {
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="actions.refresh(props)">
           <Icon name="refresh" />{{ t('Refresh') }}
         </button>
-        <button v-if="selected.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="restoreSelected">
+        <button v-if="bulkRestoreUrl && selected.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="restoreSelected">
           {{ t('Restore selected ({count})', { count: selected.length }) }}
         </button>
+        <template v-if="selected.length">
+          <button v-for="action in bulkUpdates" :key="action.url" class="flint-button flint-button-secondary" type="button"
+            :disabled="blocked" @click="updateSelected(action)">
+            {{ localized(locale.language, action.label, action.labels) }} ({{ selected.length }})
+          </button>
+        </template>
       </div>
       <form v-if="filterFields.length" id="flint-list-filters" :key="JSON.stringify(filters)" class="flint-filters"
             :hidden="!filtersOpen" @submit.prevent="filter">
@@ -171,20 +186,17 @@ function view(row: ListRecord) {
         </template>
         <template #actions="{ row }">
           <div class="flint-list-actions">
-            <button v-if="columns.length" class="flint-list-action" type="button" :aria-label="t('View')" :title="t('View')"
-                    @click="view(row)"><Icon name="eye" /></button>
-            <Link v-if="row.editUrl" class="flint-list-action" :href="row.editUrl" :aria-label="t('Edit')" :title="t('Edit')">
-              <Icon name="pencil" />
-            </Link>
-            <button v-if="row.restoreUrl" class="flint-list-action" type="button" :aria-label="t('Restore')" :title="t('Restore')"
-                    :disabled="blocked" @click="actions.restore(props, row)"><Icon name="refresh" /></button>
-            <component v-if="row.deleteUrl" :is="resource.compactActions ? RowActions : 'span'"
-              v-bind="resource.compactActions ? { label: t('Row actions') } : {}">
-              <button class="flint-list-action flint-list-action-danger" type="button"
-                :aria-label="t(resource.softDelete ? 'Move to trash' : 'Delete')" :title="t(resource.softDelete ? 'Move to trash' : 'Delete')"
-                :disabled="blocked" @click="actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement))">
-                <Icon name="trash" /><template v-if="resource.compactActions">{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}</template>
-              </button>
+            <component v-for="group in rowActionGroups(resource, row, columns.length > 0)" :key="String(group.overflow)"
+              :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
+              <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? Link : 'button'"
+                class="flint-list-action" :class="{ 'flint-list-action-danger': kind === 'delete' }"
+                v-bind="kind === 'edit' ? { href: row.editUrl } : { type: 'button', disabled: kind !== 'view' && blocked }"
+                :aria-label="actionLabel(kind)" :title="actionLabel(kind)"
+                @click="kind === 'view' ? view(row) : kind === 'restore' ? actions.restore(props, row)
+                  : kind === 'delete' ? actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement)) : undefined">
+                <Icon :name="kind === 'view' ? 'eye' : kind === 'edit' ? 'pencil' : kind === 'restore' ? 'refresh' : 'trash'" />
+                <template v-if="group.overflow">{{ actionLabel(kind) }}</template>
+              </component>
             </component>
           </div>
         </template>

@@ -4,6 +4,8 @@ import type { Notification } from './feedback.ts'
 
 import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/contract.ts'
 
+export type RowAction = 'view' | 'edit' | 'restore' | 'delete'
+
 export type FieldValue = string | number | boolean | null
 export type Values = Record<string, FieldValue>
 export type Localized = Partial<Record<Language, string>>
@@ -40,6 +42,7 @@ export interface Resource {
   filters?: Filter[]
   canCreate: boolean
   compactActions?: boolean
+  overflowActions?: RowAction[]
   softDelete?: boolean
 }
 
@@ -147,6 +150,12 @@ export interface ListRecord extends RecordData {
   restoreUrl?: string
 }
 
+export interface BulkUpdateAction {
+  url: string
+  label: string
+  labels?: Localized
+}
+
 export interface ListProps extends ShellProps {
   resource: Resource
   rows?: ListRecord[]
@@ -157,6 +166,7 @@ export interface ListProps extends ShellProps {
   total: number
   gridPager?: GridPagerData
   bulkRestoreUrl?: string
+  bulkUpdates?: BulkUpdateAction[]
   gridAutoLoad?: boolean
   gridScroll?: { data: ListRecord[] }
 }

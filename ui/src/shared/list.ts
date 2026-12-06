@@ -1,7 +1,7 @@
 import type { Router } from '@inertiajs/core'
 import type { GridSort } from '../datagrid/contract.ts'
 
-import type { DiagnosticDetails, FailureDetails, FieldValue, ListProps, ListRecord, RecordData, Resource } from './contracts.ts'
+import type { BulkUpdateAction, DiagnosticDetails, FailureDetails, FieldValue, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
 import { currentLocale, feedbackMessage, translate, type Language } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
@@ -196,6 +196,12 @@ export function createListActions(router: ListRouter) {
       'Records restored. Could not refresh the list.')
   }
 
+  function updateSelected(props: ListProps, action: BulkUpdateAction, rows: ListRecord[]) {
+    if (!rows.length) return
+    return mutate(props, action.url, 'POST', { records: rows.map(({ id, revision }) => ({ id, revision })) },
+      'Selected records updated. Could not refresh the list.')
+  }
+
   async function mutate(props: ListProps, url: string | undefined, method: 'DELETE' | 'PATCH' | 'POST', body: unknown, partialMessage: string, row?: ListRecord) {
     if (!url || state.busy || state.needsRefresh) return
 
@@ -258,6 +264,7 @@ export function createListActions(router: ListRouter) {
     remove,
     restore,
     restoreSelected,
+    updateSelected,
   }
 }
 
@@ -267,8 +274,10 @@ export function rowActionTrigger(control: HTMLElement): HTMLElement {
   return popup?.parentElement?.querySelector<HTMLElement>('[popovertarget]') ?? control
 }
 
-export function selectableRows(props: Pick<ListProps, 'bulkRestoreUrl' | 'rows'>) {
-  return props.bulkRestoreUrl ? (props.rows ?? []).filter(row => row.restoreUrl && row.revision) : []
+export function selectableRows(props: Pick<ListProps, 'bulkRestoreUrl' | 'bulkUpdates' | 'rows'>) {
+  if (props.bulkRestoreUrl) return (props.rows ?? []).filter(row => row.restoreUrl && row.revision)
+  if (props.bulkUpdates?.length) return (props.rows ?? []).filter(row => row.editUrl && row.revision)
+  return []
 }
 
 export function display(value: FieldValue | undefined, language: Language = 'en') {
@@ -283,4 +292,18 @@ export function entryValue(kind: string, input: HTMLInputElement | HTMLTextAreaE
     return input.value === '' ? null : input.value
   }
   return input.value
+}
+
+// Partition the row's available actions; placement never creates a capability.
+export function rowActionGroups(
+  resource: ListProps['resource'], row: ListRecord, canView: boolean,
+): { overflow: boolean; actions: RowAction[] }[] {
+  const placements = resource.overflowActions ?? (resource.compactActions ? ['delete'] : [])
+  const available = [
+    canView && 'view', row.editUrl && 'edit', row.restoreUrl && 'restore', row.deleteUrl && 'delete',
+  ].filter((action): action is RowAction => Boolean(action))
+  return [false, true].map(overflow => ({
+    overflow,
+    actions: available.filter(action => placements.includes(action) === overflow),
+  })).filter(group => group.actions.length > 0)
 }

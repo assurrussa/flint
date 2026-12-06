@@ -28,6 +28,13 @@ type ResourceListRow struct {
 	Revision   string         `json:"revision,omitempty"`
 }
 
+// BulkUpdateAction exposes presentation only; values stay in the server declaration.
+type BulkUpdateAction struct {
+	URL    string            `json:"url"`
+	Label  string            `json:"label"`
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
 // ResourceListProps is shared by built-in CRUD and application-owned lists.
 func ResourceListProps(
 	view ResourcePage, page datagrid.Page[ResourceListRow], filters map[string]string,
