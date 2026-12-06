@@ -138,6 +138,18 @@ test('independent login, account settings and the public project brand', async (
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
   await nav.getByRole('link', { name: 'Project appearance' }).click();
 
+  await test.step('cancel or confirm history revalidation with a dirty settings draft', async () => {
+    await checkDraftHistory(page);
+    const fallback = await context.newPage();
+    try {
+      await fallback.addInitScript(() => Object.defineProperty(window, 'navigation', { value: undefined }));
+      await fallback.goto('/admin/settings/appearance');
+      await checkDraftHistory(fallback);
+    } finally {
+      await fallback.close();
+    }
+  });
+
   await page.emulateMedia({ colorScheme: 'dark' });
   const canvasBefore = await page.locator('html').evaluate(root => getComputedStyle(root).backgroundColor);
   await page.getByRole('group', { name: 'Colors for mode' }).getByRole('button', { name: 'Dark', exact: true }).click();
@@ -274,3 +286,50 @@ test('independent login, account settings and the public project brand', async (
     }
   });
 });
+
+async function checkDraftHistory(page) {
+  const settings = page.getByRole('navigation', { name: 'Settings' });
+  const appearance = page.url();
+  const emerald = page.getByRole('radio', { name: 'Emerald', exact: true });
+  const interfaceLink = settings.getByRole('link', { name: 'Interface', exact: true });
+  const appearanceLink = settings.getByRole('link', { name: 'Project appearance', exact: true });
+  // Put several settings entries in the same document for rapid Back clicks.
+  await interfaceLink.click();
+  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await appearanceLink.click();
+  await emerald.check();
+  await interfaceLink.click();
+  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  const interfaceURL = page.url();
+  const confirmation = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
+
+  async function backWithRepeatedKeypress(sourceURL) {
+    await page.evaluate(() => { history.back(); history.back(); });
+    await expect(confirmation).toBeVisible();
+    await expect(page).toHaveURL(sourceURL);
+    const bounced = page.waitForEvent('framenavigated', frame => frame === page.mainFrame() && frame.url() === sourceURL);
+    await page.evaluate(() => history.back());
+    await bounced;
+    await expect(confirmation).toHaveCount(1);
+    await expect(confirmation).toBeVisible();
+  }
+
+  await backWithRepeatedKeypress(interfaceURL);
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page).toHaveURL(interfaceURL);
+  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+
+  await appearanceLink.click();
+  await expect(emerald).toBeChecked();
+  // Back must still have the original order, not a duplicate entry from cancellation.
+  await backWithRepeatedKeypress(appearance);
+  const fresh = page.waitForResponse(response => response.url() === interfaceURL &&
+    response.request().method() === 'GET' && response.request().isNavigationRequest());
+  await confirmation.getByRole('button', { name: 'Leave page' }).click();
+  expect((await fresh).status()).toBe(200);
+  await expect(page).toHaveURL(interfaceURL);
+  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await appearanceLink.click();
+  await expect(page).toHaveURL(appearance);
+  await expect(page.getByRole('radio', { name: 'Ocean', exact: true })).toBeChecked();
+}

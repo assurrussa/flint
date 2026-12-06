@@ -41,23 +41,31 @@ export async function reloadSettingsDraft() {
   await confirmExit(() => window.location.reload(), 'Reload current settings')
 }
 
-async function confirmExit(resume: () => void, label = 'Leave page') {
+async function confirmDiscard(label: string) {
   const draft = editor
-  if (draft?.getState().dirty) {
-    const source = window.location.href
-    const language = currentLocale.getState().language
-    const confirmed = await confirmAction({
-      title: translate(language, 'Leave without applying appearance changes?'),
-      confirmLabel: translate(language, label),
-      danger: true,
-    })
-    if (!confirmed || draft !== editor || source !== window.location.href) return
-    discardDraft()
-  }
-  resume()
+  if (!draft?.getState().dirty) return true
+  const source = window.location.href
+  const language = currentLocale.getState().language
+  const confirmed = await confirmAction({
+    title: translate(language, 'Leave without applying appearance changes?'),
+    confirmLabel: translate(language, label),
+    danger: true,
+  })
+  if (!confirmed || draft !== editor || source !== window.location.href) return false
+  discardDraft()
+  return true
+}
+
+async function confirmExit(resume: () => void, label = 'Leave page') {
+  if (!editor?.getState().dirty || await confirmDiscard(label)) resume()
 }
 
 export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on' | 'reload' | 'visit'>) {
+  window.addEventListener('flint:history-revalidate', event => {
+    if (editor?.getState().dirty) {
+      (event as CustomEvent<{ defer: (confirm: () => Promise<boolean>) => void }>).detail.defer(() => confirmDiscard('Leave page'))
+    }
+  })
   let pendingSaveOnExit = false
   // Native history can confirm a document exit. Inertia cannot cancel popstate.
   router.on('before', event => {
