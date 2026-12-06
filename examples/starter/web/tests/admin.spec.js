@@ -66,6 +66,41 @@ test('isolates the application and panel across browser history', async ({ page 
   expect(runtimeErrors).toEqual([]);
 });
 
+test('sorts Category on the server and retains the selection through filters and history', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const name = page.getByRole('columnheader', { name: 'Name', exact: true });
+  const sort = name.getByRole('button', { name: 'Name', exact: true });
+  await expect(page.getByRole('columnheader', { name: 'Description', exact: true }).getByRole('button')).toHaveCount(0);
+  const first = page.locator('.datagrid-table tbody tr').first();
+  await expect(name).not.toHaveAttribute('aria-sort', /.+/);
+  await sort.click();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await sort.click();
+  await expect(page).toHaveURL(/[?&]sort=-name(?:&|$)/);
+  await expect(name).toHaveAttribute('aria-sort', 'descending');
+  await expect(first).toContainText('Restricted');
+
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Only active' }).check();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]filter\.active=true(?:&|$)/);
+  await expect(name).toHaveAttribute('aria-sort', 'descending');
+  await expect(row(page, 'Restricted')).toHaveCount(0);
+  await sort.click();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page).toHaveURL(/[?&]filter\.active=true(?:&|$)/);
+  await page.reload();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await expect(row(page, 'Restricted')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(page).toHaveURL(/\?sort=name$/);
+  await expect(row(page, 'Restricted')).toBeVisible();
+  await page.goBack();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await expect(row(page, 'Restricted')).toHaveCount(0);
+});
+
 test('creates, edits, and deletes with validation and revision recovery', async ({ page, browser, baseURL }) => {
   await signIn(page);
   await page.goto(categoriesURL);
@@ -253,7 +288,7 @@ test('opens a read-only row and refreshes after a stale table deletion', async (
   expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
 });
 
-test('refresh preserves the current page and deletion moves off an empty final page', async ({ page }) => {
+test('sorted pagination survives navigation, refresh and deletion on the final page', async ({ page }) => {
   await signIn(page);
   await page.goto(categoriesURL);
   const headers = await panelHeaders(page);
@@ -261,10 +296,18 @@ test('refresh preserves the current page and deletion moves off an empty final p
   for (let index = 0; index < 26; index++) {
     expect((await page.request.post(categoriesURL, { headers, data: { values: { name } } })).ok()).toBeTruthy();
   }
-  const params = new URLSearchParams({ page: '2', 'filter.name': name });
+  const params = new URLSearchParams({ sort: '-name', 'filter.name': name });
   await page.goto(categoriesURL + '?' + params);
   const record = row(page, name);
+  await expect(record).toHaveCount(25);
+  await page.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(record).toHaveCount(1);
+  await page.getByRole('link', { name: 'Previous', exact: true }).click();
+  await expect(record).toHaveCount(25);
+  await page.getByRole('link', { name: 'Next', exact: true }).click();
+  await expect(record).toHaveCount(1);
+  expect(new URL(page.url()).searchParams.get('sort')).toBe('-name');
+  await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toHaveAttribute('aria-sort', 'descending');
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAccessibleDescription('Active filters: 1');
   const listRequests = '**/admin/categories?*';
   let resumeRefresh;
@@ -289,6 +332,7 @@ test('refresh preserves the current page and deletion moves off an empty final p
   await page.locator('.flint-notification[data-type="info"]').getByRole('button', { name: 'Close notification', exact: true }).click();
   expect(new URL(page.url()).searchParams.get('page')).toBe('2');
   expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
+  expect(new URL(page.url()).searchParams.get('sort')).toBe('-name');
   await record.getByRole('button', { name: 'Delete', exact: true }).click();
   await deleteDialog(page, name).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(record).toHaveCount(25);
@@ -296,6 +340,7 @@ test('refresh preserves the current page and deletion moves off an empty final p
   await expect(toast(page, 'info', 'Data refreshed.')).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get('page') ?? '1').toBe('1');
   expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
+  expect(new URL(page.url()).searchParams.get('sort')).toBe('-name');
 });
 
 test('reports successful table deletion if the automatic reload fails', async ({ page }) => {

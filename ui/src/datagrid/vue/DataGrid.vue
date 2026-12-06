@@ -18,7 +18,7 @@ const actions = computed(() => !!slots.actions || (!!props.onAction && props.row
         <tr>
           <th v-for="column in columns" :key="column.key" scope="col" :aria-sort="sort?.key === column.key ? sort.direction : undefined">
             <button v-if="column.sortable && onSort" class="datagrid-sort" type="button" :disabled="busy"
-                    @click="onSort?.(nextSort(column.key, sort))">{{ column.label }}</button>
+                    @click="onSort?.(nextSort(column.key, sort))">{{ column.label }}<span class="datagrid-sort-indicator" aria-hidden="true" /></button>
             <template v-else>{{ column.label }}</template>
           </th>
           <th v-if="actions" scope="col" class="datagrid-actions">{{ actionsLabel ?? 'Actions' }}</th>

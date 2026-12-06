@@ -185,7 +185,10 @@ func (h *panelHandler) returnTarget(raw string) string {
 	return u.RequestURI()
 }
 
-var returnSegment = regexp.MustCompile(`^[a-zA-Z0-9_.~-]+$`)
+var (
+	returnSegment = regexp.MustCompile(`^[a-zA-Z0-9_.~-]+$`)
+	returnSort    = regexp.MustCompile(`^-?[a-z][A-Za-z0-9_-]{0,63}$`)
+)
 
 func (h *panelHandler) isReturnDocument(target string) bool {
 	if target == h.url("/") || target == h.authPath("account") {
@@ -241,6 +244,10 @@ func (h *panelHandler) safeReturnParam(route, key, value string) bool {
 	if key == "page" {
 		n, err := strconv.Atoi(value)
 		return err == nil && n > 0 && strconv.Itoa(n) == value
+	}
+	if key == "sort" {
+		// Only preserve the public key's shape here. The resource still authorizes the list and validates its sort.
+		return returnSort.MatchString(value)
 	}
 	field, ok := strings.CutPrefix(key, "filter.")
 	return ok && len(field) <= 64 && moduleID.MatchString(field) && len(value) <= 256 &&

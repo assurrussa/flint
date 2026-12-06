@@ -2,6 +2,8 @@ import type { Appearance } from './appearance.ts'
 import type { Language } from './locale.ts'
 import type { Notification } from './feedback.ts'
 
+import type { GridSort } from '../datagrid/contract.ts'
+
 export type FieldValue = string | number | boolean | null
 export type Values = Record<string, FieldValue>
 export type Localized = Partial<Record<Language, string>>
@@ -17,6 +19,7 @@ export interface Field {
   nullable: boolean
   required: boolean
   filter: boolean
+  sortable?: boolean
   component?: string
 }
 
@@ -144,6 +147,7 @@ export interface ListProps extends ShellProps {
   resource: Resource
   rows?: ListRecord[]
   filters?: Record<string, string>
+  sort?: GridSort
   page: number
   pageSize: number
   total: number

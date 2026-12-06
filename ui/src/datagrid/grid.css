@@ -26,3 +26,7 @@
 .datagrid-pagination { justify-content: end; margin-block: .5rem; }
 .datagrid-empty { margin: 0; padding: 1rem; text-align: center; color: var(--datagrid-muted, #425166); }
 .datagrid-sort { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: start; text-transform: inherit; }
+.datagrid-sort-indicator { display: inline-block; margin-inline-start: .35em; }
+.datagrid-sort-indicator::before { content: '↕'; }
+th[aria-sort="ascending"] .datagrid-sort-indicator::before { content: '↑'; }
+th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }

@@ -160,3 +160,33 @@ func TestFieldToggleUsesExistingFilterContract(t *testing.T) {
 		t.Fatalf("hidden field filter was accepted: %v", err)
 	}
 }
+
+func TestSortRequiresReadableFieldAndValidDirection(t *testing.T) {
+	t.Parallel()
+	name := fields.Text("name", "Name", fields.Column("display_name"), fields.Sortable())
+	definition := resource.Definition[filterExample]{
+		Key: "examples", Title: "Examples", Fields: []resource.Field{name},
+	}
+	options := laravelmodel.Options[filterExample]{
+		Scope: func(_ context.Context, builder *model.Builder[filterExample]) *model.Builder[filterExample] {
+			t.Error("scope applied before sort validation")
+			return builder
+		},
+		Authorize: func(_ context.Context, _ resource.Operation, _ *filterExample) error { return nil },
+	}
+	definition.Fields[0].Read = false
+	_, err := laravelmodel.Compile(definition, options)
+	if err == nil || !strings.Contains(err.Error(), "sorting requires read access") {
+		t.Fatalf("Compile returned %v, want unreadable sort rejection", err)
+	}
+	definition.Fields[0].Read = true
+	compiled, err := laravelmodel.Compile(definition, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sort := range []resource.Sort{{Key: "name"}, {Key: "name", Direction: "sideways"}, {Direction: resource.Descending}} {
+		if _, err := compiled.List(t.Context(), resource.Query{Sort: sort}); !errors.Is(err, resource.ErrInvalidQuery) {
+			t.Errorf("List returned %v for %+v, want ErrInvalidQuery", err, sort)
+		}
+	}
+}
