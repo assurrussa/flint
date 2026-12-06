@@ -138,6 +138,18 @@ test('independent login, account settings and the public project brand', async (
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
   await nav.getByRole('link', { name: 'Project appearance' }).click();
 
+  await test.step('cancel or confirm history revalidation with a dirty settings draft', async () => {
+    await checkDraftHistory(page);
+    const fallback = await context.newPage();
+    try {
+      await fallback.addInitScript(() => Object.defineProperty(window, 'navigation', { value: undefined }));
+      await fallback.goto('/admin/settings/appearance');
+      await checkDraftHistory(fallback);
+    } finally {
+      await fallback.close();
+    }
+  });
+
   await page.emulateMedia({ colorScheme: 'dark' });
   const canvasBefore = await page.locator('html').evaluate(root => getComputedStyle(root).backgroundColor);
   await page.getByRole('group', { name: 'Colors for mode' }).getByRole('button', { name: 'Dark', exact: true }).click();
@@ -243,4 +255,81 @@ test('independent login, account settings and the public project brand', async (
     expect(signedIn.key).not.toBe(active.key);
     expect(signedIn.unrelated).toBe('preserved');
   });
+  await test.step('refresh panel history after a concurrent tab starts a new session', async () => {
+    const binding = page.locator('meta[name="flint-session-binding"]');
+    const previous = await binding.getAttribute('content');
+    // Create a second same-document history entry without changing panel data.
+    await page.evaluate(() => window.history.pushState(null, '', '#history-check'));
+    await expect(page).toHaveURL(/\/admin#history-check$/);
+    await expect(binding).toHaveAttribute('content', previous);
+
+    const second = await context.newPage();
+    try {
+      await second.goto('/admin');
+      await second.locator('.flint-account summary').click();
+      await second.getByRole('button', { name: 'Sign out' }).click();
+      await second.getByLabel('Email', { exact: true }).fill(email);
+      await second.getByLabel('Password', { exact: true }).fill(password);
+      await second.getByRole('button', { name: 'Sign in' }).click();
+      await expect(second.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+      const current = await second.locator('meta[name="flint-session-binding"]').getAttribute('content');
+      expect(current).not.toBe(previous);
+
+      const refreshed = page.waitForRequest(request =>
+        new URL(request.url()).pathname === '/admin' && request.method() === 'GET' && request.isNavigationRequest());
+      await page.evaluate(() => window.history.back());
+      await refreshed;
+      await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+      await expect(binding).toHaveAttribute('content', current);
+    } finally {
+      await second.close();
+    }
+  });
 });
+
+async function checkDraftHistory(page) {
+  const settings = page.getByRole('navigation', { name: 'Settings' });
+  const appearance = page.url();
+  const emerald = page.getByRole('radio', { name: 'Emerald', exact: true });
+  const interfaceLink = settings.getByRole('link', { name: 'Interface', exact: true });
+  const appearanceLink = settings.getByRole('link', { name: 'Project appearance', exact: true });
+  // Put several settings entries in the same document for rapid Back clicks.
+  await interfaceLink.click();
+  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await appearanceLink.click();
+  await emerald.check();
+  await interfaceLink.click();
+  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  const interfaceURL = page.url();
+  const confirmation = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
+
+  async function backWithRepeatedKeypress(sourceURL) {
+    await page.evaluate(() => { history.back(); history.back(); });
+    await expect(confirmation).toBeVisible();
+    await expect(page).toHaveURL(sourceURL);
+    const bounced = page.waitForEvent('framenavigated', frame => frame === page.mainFrame() && frame.url() === sourceURL);
+    await page.evaluate(() => history.back());
+    await bounced;
+    await expect(confirmation).toHaveCount(1);
+    await expect(confirmation).toBeVisible();
+  }
+
+  await backWithRepeatedKeypress(interfaceURL);
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page).toHaveURL(interfaceURL);
+  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+
+  await appearanceLink.click();
+  await expect(emerald).toBeChecked();
+  // Back must still have the original order, not a duplicate entry from cancellation.
+  await backWithRepeatedKeypress(appearance);
+  const fresh = page.waitForResponse(response => response.url() === interfaceURL &&
+    response.request().method() === 'GET' && response.request().isNavigationRequest());
+  await confirmation.getByRole('button', { name: 'Leave page' }).click();
+  expect((await fresh).status()).toBe(200);
+  await expect(page).toHaveURL(interfaceURL);
+  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await appearanceLink.click();
+  await expect(page).toHaveURL(appearance);
+  await expect(page.getByRole('radio', { name: 'Ocean', exact: true })).toBeChecked();
+}

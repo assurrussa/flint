@@ -26,6 +26,9 @@ func TestFirstAdminSetupBrowser(t *testing.T) {
 	}
 
 	page := sendAdminCookieRequest(t, client, http.MethodGet, setupPath, nil).AssertOK()
+	if strings.Contains(page.Body, "data-flint-history-form-response") {
+		t.Fatal("setup GET must not be marked as a form response")
+	}
 	cookie := flintWireCookie(t, page)
 	form := url.Values{
 		"_token":       {page.Request.Session().Token()},
@@ -37,6 +40,9 @@ func TestFirstAdminSetupBrowser(t *testing.T) {
 	bad := sendAdminCookieRequest(t, client, http.MethodPost, setupPath, form, cookie).AssertStatus(http.StatusUnprocessableEntity)
 	if strings.Contains(bad.Body, form.Get("token")) {
 		t.Fatal("setup form reflected an invalid token")
+	}
+	if !strings.Contains(bad.Body, "data-flint-history-form-response") {
+		t.Fatal("setup validation response must not be resubmitted on history restore")
 	}
 	form.Set("token", token)
 	sendAdminCookieRequest(t, client, http.MethodPost, setupPath, form, cookie).AssertRedirect(recoveryLogin)
