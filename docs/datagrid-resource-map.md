@@ -23,7 +23,7 @@ for the expected behavior in React and Vue.
 
 The built-in administrator directory selects the DataGrid page only when
 the loaded SDK advertises it. Existing client-contract 4 bundles keep the
-original directory and its complete list until they are rebuilt. The current
+original read-only directory and its complete list of live accounts until they are rebuilt. The current
 page searches and paginates on the server; permissions and assigned scopes
 are unchanged. Search treats SQL wildcard characters as ordinary text. Case folding follows
 the database; bare SQLite does not fold non-ASCII names.
