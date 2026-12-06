@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { ListProps, ListRecord } from '../src/shared/contracts.ts'
-import { createListActions, pageURL } from '../src/shared/list.ts'
+import { createListActions, pageURL, selectableRows } from '../src/shared/list.ts'
 
 const props: ListProps = {
   resource: { key: 'categories', title: 'Categories', fields: [], url: '/admin/categories', canCreate: false },
@@ -107,4 +107,21 @@ test('resource navigation keeps the selected order with or without filters', () 
   assert.equal(pageURL({ ...props, sort }), '/admin/categories?sort=-name&filter.name=Office+supplies')
   assert.equal(pageURL({ resource: props.resource, sort }), '/admin/categories?sort=-name')
   assert.equal(pageURL({ resource: props.resource }), '/admin/categories')
+})
+
+test('bulk restore uses only explicit row IDs and versions and refreshes the trash page', async t => {
+  const requests = mockBrowser(t, 200, { location: props.resource.url })
+  const { router, visits } = mockRouter(41)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const trashed = { ...row, restoreUrl: '/admin/categories/41/restore' }
+  const page = { ...props, bulkRestoreUrl: '/admin/categories/bulk-restore', rows: [trashed, row] }
+
+  assert.deepEqual(selectableRows({ rows: page.rows }), [])
+  assert.deepEqual(selectableRows(page), [trashed])
+  await actions.restoreSelected(page, selectableRows(page))
+
+  assert.deepEqual(requests, [{ records: [{ id: '41', revision: '3' }] }])
+  assert.deepEqual(visits, ['reload'])
+  assert.equal(actions.getState().needsRefresh, false)
 })

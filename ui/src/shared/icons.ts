@@ -1,4 +1,5 @@
 export const icons = {
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   menu: 'M4 6h16M4 12h16M4 18h16',
   sidebar: 'M3 5h18v14H3zM9 5v14',
   close: 'm6 6 12 12M18 6 6 18',

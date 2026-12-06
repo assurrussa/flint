@@ -80,17 +80,29 @@ type Definition[T any] struct {
 	Pagination  datagrid.Pagination
 	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
 	SoftDelete bool
+	// BulkRestore adds atomic, versioned recovery from a paginated trash list.
+	BulkRestore bool
+	// CompactActions groups a resource's row actions in a popover.
+	CompactActions bool
 }
 
 // Descriptor is the renderer-independent metadata exposed by a resource.
 type Descriptor struct {
-	Key        string            `json:"key"`
-	Title      string            `json:"title"`
-	Fields     []Field           `json:"fields"`
-	Filters    []Filter          `json:"filters"`
-	SoftDelete bool              `json:"softDelete,omitempty"`
-	Versioned  bool              `json:"versioned"`
-	Titles     map[string]string `json:"titles,omitempty"`
+	Key            string            `json:"key"`
+	Title          string            `json:"title"`
+	Fields         []Field           `json:"fields"`
+	Filters        []Filter          `json:"filters"`
+	SoftDelete     bool              `json:"softDelete,omitempty"`
+	BulkRestore    bool              `json:"-"`
+	CompactActions bool              `json:"compactActions,omitempty"`
+	Versioned      bool              `json:"versioned"`
+	Titles         map[string]string `json:"titles,omitempty"`
+}
+
+// RevisionedID identifies an existing versioned row for an explicit batch action.
+type RevisionedID struct {
+	ID       string `json:"id"`
+	Revision string `json:"revision"`
 }
 
 // Filter describes an allowlisted list control.

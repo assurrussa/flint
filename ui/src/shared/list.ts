@@ -183,21 +183,27 @@ export function createListActions(router: ListRouter) {
 
   function remove(props: ListProps, row: ListRecord) {
     const partialMessage = props.resource.softDelete ? 'Record moved to trash. Could not refresh the list.' : 'Record deleted. Could not refresh the list.'
-    return mutate(props, row, row.deleteUrl, 'DELETE', partialMessage)
+    return mutate(props, row.deleteUrl, 'DELETE', { revision: row.revision }, partialMessage, row)
   }
 
   function restore(props: ListProps, row: ListRecord) {
-    return mutate(props, row, row.restoreUrl, 'PATCH', 'Record restored. Could not refresh the list.')
+    return mutate(props, row.restoreUrl, 'PATCH', { revision: row.revision }, 'Record restored. Could not refresh the list.', row)
   }
 
-  async function mutate(props: ListProps, row: ListRecord, url: string | undefined, method: 'DELETE' | 'PATCH', partialMessage: string) {
+  function restoreSelected(props: ListProps, rows: ListRecord[]) {
+    if (!rows.length) return
+    return mutate(props, props.bulkRestoreUrl, 'POST', { records: rows.map(({ id, revision }) => ({ id, revision })) },
+      'Records restored. Could not refresh the list.')
+  }
+
+  async function mutate(props: ListProps, url: string | undefined, method: 'DELETE' | 'PATCH' | 'POST', body: unknown, partialMessage: string, row?: ListRecord) {
     if (!url || state.busy || state.needsRefresh) return
 
     const source = window.location.href
     const ownsPage = () => window.location.href === source && listeners.size > 0
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
-      const { response, data } = await requestJSON<{ location: string, record: RecordData }>(url, method, { revision: row.revision })
+      const { response, data } = await requestJSON<{ location: string, record: RecordData }>(url, method, body)
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
       if (!ownsPage()) {
         if (response.ok && data.location === props.resource.url) notifyServer(data.notification)
@@ -218,7 +224,7 @@ export function createListActions(router: ListRouter) {
 
       const notice = readNotification(data.notification) ?? (response.ok ? undefined : rejectionNotice(response.status))
       const current = data.record
-      const conflict = response.status === 409 && current?.id === row.id && current.values
+      const conflict = response.status === 409 && row && current?.id === row.id && current.values
         ? { before: row, current } : undefined
       const result = await refreshList(router, props, () => listeners.size > 0)
       if (!listeners.size || result.status === 'cancelled' && !ownsPage()) {
@@ -251,7 +257,18 @@ export function createListActions(router: ListRouter) {
     confirmRemove,
     remove,
     restore,
+    restoreSelected,
   }
+}
+
+// Selection is presentation state, scoped to the latest page of server-authorized rows.
+export function rowActionTrigger(control: HTMLElement): HTMLElement {
+  const popup = control.closest('.flint-list-popover')
+  return popup?.parentElement?.querySelector<HTMLElement>('[popovertarget]') ?? control
+}
+
+export function selectableRows(props: Pick<ListProps, 'bulkRestoreUrl' | 'rows'>) {
+  return props.bulkRestoreUrl ? (props.rows ?? []).filter(row => row.restoreUrl && row.revision) : []
 }
 
 export function display(value: FieldValue | undefined, language: Language = 'en') {
