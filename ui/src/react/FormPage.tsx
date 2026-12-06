@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
-import type { Field, FieldChoice, FieldValue, FormProps, ReactFieldProps } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps } from '../shared/contracts.ts'
 import { createEditor, editorMessage, focusInvalidEditorField, formFields, hasRecordChanges } from '../shared/editor.ts'
 import type { EditorState } from '../shared/editor.ts'
 import { display, entryValue } from '../shared/list.ts'
@@ -16,10 +16,10 @@ const customFields = registeredFields as Record<string, ComponentType<ReactField
 function EditorField({ field, choices, value, error, disabled, onChange }: {
   field: Field
   choices?: FieldChoice[]
-  value?: FieldValue
+  value?: EditorValue
   error?: string
   disabled: boolean
-  onChange: (value: FieldValue) => void
+  onChange: (value: EditorValue) => void
 }) {
   const { language, t } = useLocale()
   const id = `field-${field.key}`
@@ -32,16 +32,24 @@ function EditorField({ field, choices, value, error, disabled, onChange }: {
     'aria-describedby': errorID,
     disabled,
   }
+  const multi = field.kind === 'multiselect'
+  const single = field.kind === 'select'
+  const customValue = Array.isArray(value) ? null : value ?? null
   return (
     <div className="flint-field" data-field-invalid={error ? '' : undefined}>
       <label htmlFor={id}>{localized(language, field.label, field.labels)}</label>
-      {Custom ? <Custom id={id} field={field} value={value ?? null} disabled={disabled}
+      {Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : choices
-          ? <select {...attributes} value={value === null ? 'none' : String(value ?? '')}
-              onChange={event => onChange(event.currentTarget.value === 'none' ? null : event.currentTarget.value)}>
-              <option value="" disabled>{t('Choose an option')}</option>
-              {field.nullable && !field.required && <option value="none">{t('No selection')}</option>}
+          ? <select {...attributes} multiple={multi}
+              value={multi ? (Array.isArray(value) ? value : []) : (value === null && !single ? 'none' : String(value ?? ''))}
+              onChange={({ currentTarget: input }) => onChange(multi
+                ? Array.from(input.selectedOptions, option => option.value)
+                : input.value === (single ? '' : 'none') ? null : input.value)}>
+              {!multi && <option value="" disabled={!single || !field.nullable || field.required}>
+                {t(single && field.nullable && !field.required ? 'No selection' : 'Choose an option')}
+              </option>}
+              {!multi && !single && field.nullable && !field.required && <option value="none">{t('No selection')}</option>}
               {choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </select>
           : field.kind === 'boolean'

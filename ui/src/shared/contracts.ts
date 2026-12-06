@@ -7,7 +7,8 @@ import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/cont
 export type RowAction = 'view' | 'edit' | 'restore' | 'delete'
 
 export type FieldValue = string | number | boolean | null
-export type Values = Record<string, FieldValue>
+export type EditorValue = FieldValue | string[]
+export type Values = Record<string, EditorValue>
 export type Localized = Partial<Record<Language, string>>
 
 export interface Field {
@@ -145,6 +146,7 @@ export interface RecordData {
 }
 
 export interface ListRecord extends RecordData {
+  values: Record<string, FieldValue>
   editUrl?: string
   deleteUrl?: string
   restoreUrl?: string
