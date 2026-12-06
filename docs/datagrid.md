@@ -140,3 +140,17 @@ An `onVisit` request may contain a page number, a cursor, a new size, or an
 append flag. For append, the standalone host owns accumulation; in Flint the
 built-in Inertia page appends the returned rows. Normal navigation does not append.
 Use matching server and frontend SDK versions when enabling new modes.
+
+## Image and avatar fields
+
+Use `fields.Image("image_url", "Product image", fields.Editable())` or
+`fields.Avatar("avatar_url", "Avatar")` for a readable string URL. Set
+`fields.Column(...)` to point the declaration at a differently named model
+column. Both are presentation options: editable fields accept the URL as text.
+Uploads, resizing and storage drivers are not part of this feature.
+
+Standalone renderers accept `image: 'image'` or `image: 'avatar'` on a column,
+with optional `imageAlt`. The browser loads a same-origin absolute path or an
+HTTPS URL, lazily and without a referrer. A missing or failed URL gets a
+placeholder. Hosts should restrict which HTTPS origins their users may supply
+where required by their privacy policy.

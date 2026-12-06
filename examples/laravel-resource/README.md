@@ -64,3 +64,10 @@ than five products and select five rows per page to try it. Set
 
 All four preserve the current filter, ordering and page size while navigating.
 Changing a filter, sort or size starts again at the first page.
+
+### Image and avatar columns
+
+Run the migrations, then create or edit a product with `/demo-product.svg` as
+its Image URL. The same stored URL is shown as a thumbnail and a round avatar.
+The avatar is a read-only declaration: only Image URL appears in the form.
+Images load lazily; an empty or failed image displays a placeholder.

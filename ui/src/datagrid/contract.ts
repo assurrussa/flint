@@ -1,10 +1,14 @@
 // Transport-neutral vocabulary for the React and Vue renderers.
 export type GridValue = string | number | boolean | null
 
+export type GridImageDisplay = 'avatar' | 'image'
+
 export interface GridColumn {
   key: string
   label: string
   sortable?: boolean
+  image?: GridImageDisplay
+  imageAlt?: string
 }
 
 export interface GridAction {

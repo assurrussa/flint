@@ -10,6 +10,7 @@ import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { Pager } from '../datagrid/react/Pager.tsx'
+import { GridImage } from '../datagrid/react/GridImage.tsx'
 
 function FilterControl({ filter, value }: { filter: Filter, value: string }) {
   const { language, t } = useLocale()
@@ -116,11 +117,12 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable }))}
+        <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable, image: field.display }))}
           sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })}
           rows={rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
             const value = row.values[column.key]
+            if (column.image) return <GridImage value={value} display={column.image} alt={column.label} />
             return typeof value === 'boolean'
               ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
               : display(value, language)
@@ -165,7 +167,8 @@ export function IndexPage(props: ListProps) {
             {columns.map(field => (
               <div key={field.key}>
                 <dt>{localized(language, field.label, field.labels)}</dt>
-                <dd>{display(viewed.values[field.key], language)}</dd>
+                <dd>{field.display ? <GridImage value={viewed.values[field.key]} display={field.display}
+                  alt={localized(language, field.label, field.labels)} /> : display(viewed.values[field.key], language)}</dd>
               </div>
             ))}
           </dl>
