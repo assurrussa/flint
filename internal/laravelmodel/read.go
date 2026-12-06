@@ -62,6 +62,10 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if column != s.key.field.Column {
 		builder = builder.OrderBy(s.key.field.Column)
 	}
+	builder, err = s.withRelations(ctx, builder)
+	if err != nil {
+		return resource.Page{}, err
+	}
 	result, err := gridlaravel.ReadPage(ctx, builder, datagrid.Query{
 		Page: page, PageSize: size, PageURL: query.PageURL, Strategy: s.pagination.Strategy, Cursor: query.Cursor,
 	})
@@ -104,6 +108,9 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 		record, err := s.project(ctx, row)
 		if err != nil {
 			return nil, err
+		}
+		for _, related := range s.relations {
+			record.Values[related.field.field.Key] = related.label(row)
 		}
 		out = append(out, record)
 	}
@@ -153,9 +160,10 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 			return resource.Record{}, err
 		}
 
-		return resource.Record{Values: map[string]any{}}, nil
+		return s.formChoices(ctx, s.scoped(ctx), operation, reflect.Value{}, resource.Record{Values: map[string]any{}})
 	case resource.Update:
-		row, err := s.find(ctx, id, false)
+		builder := s.trashScope(s.scoped(ctx), false)
+		row, err := s.findOn(ctx, builder, id, false, true)
 		if err != nil {
 			return resource.Record{}, err
 		}
@@ -164,7 +172,11 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 			return resource.Record{}, err
 		}
 
-		return s.project(ctx, row)
+		record, err := s.project(ctx, row)
+		if err != nil {
+			return resource.Record{}, err
+		}
+		return s.formChoices(ctx, builder, operation, reflect.ValueOf(row), record)
 	default:
 		return resource.Record{}, resource.ErrForbidden
 	}
@@ -235,7 +247,7 @@ func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) 
 func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
 	values := make(map[string]any, len(s.fields))
 	for _, field := range s.fields {
-		if field.field.Read {
+		if field.field.Read && !field.relation {
 			value, err := row.FieldByIndexErr(field.index)
 			if err == nil {
 				values[field.field.Key] = field.publicValue(value)

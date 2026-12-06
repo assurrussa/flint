@@ -196,17 +196,31 @@ func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation re
 // Model writes use the connection carried by ctx. Reject a scope that routes
 // the locked read elsewhere rather than writing to a different tenant database.
 func (s *store[T]) checkMutationConnection(ctx context.Context, builder *model.Builder[T]) error {
-	key := s.key.field.Column
+	conn, err := s.scopeConnection(ctx, builder)
+	if err != nil {
+		return err
+	}
+	if conn != db.From(ctx) {
+		return errors.New("resource mutation scope must use the context database connection")
+	}
+	return nil
+}
+
+func (s *store[T]) scopeConnection(ctx context.Context, builder *model.Builder[T]) (*db.DB, error) {
+	return builderConnection(ctx, s.key.field.Column, builder)
+}
+
+func builderConnection[T any](ctx context.Context, key string, builder *model.Builder[T]) (*db.DB, error) {
 	var target *db.DB
 	probe := model.Query[T]().Select(key).WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
 		target = conn
 		return group
 	})
 	if _, _, err := builder.WhereIn(key, probe).ToSQL(ctx); err != nil {
-		return err
+		return nil, err
 	}
-	if target == nil || target != db.From(ctx) {
-		return errors.New("resource mutation scope must use the context database connection")
+	if target == nil {
+		return nil, errors.New("unable to resolve resource database connection")
 	}
-	return nil
+	return target, nil
 }

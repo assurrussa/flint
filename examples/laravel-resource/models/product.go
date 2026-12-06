@@ -5,11 +5,13 @@ import "time"
 
 // Product is a plain Laravel Go model. It has no dependency on Flint or DataGrid.
 type Product struct {
-	ID        int64
-	Name      string
-	Price     int64
-	Active    bool
-	Revision  int64
-	DeletedAt *time.Time
-	ImageURL  *string
+	ID         int64
+	Name       string
+	Price      int64
+	Active     bool
+	Revision   int64
+	DeletedAt  *time.Time
+	ImageURL   *string
+	CategoryID *int64
+	Category   *Category `json:"category,omitzero" model:"belongs_to"`
 }

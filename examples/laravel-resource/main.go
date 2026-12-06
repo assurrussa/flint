@@ -19,6 +19,7 @@ import (
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/examples/laravel-resource/admin"
 	"github.com/assurrussa/flint/examples/laravel-resource/database/migrations"
+	"github.com/assurrussa/flint/examples/laravel-resource/database/seeders"
 )
 
 func main() {
@@ -60,6 +61,7 @@ func options(root, port, key string, client flint.Client, paging datagrid.Pagina
 		}),
 		Drivers:  []db.Driver{sqlite.Driver},
 		Packages: []laravel.Package{panel},
+		Seeders:  []laravel.Seeder{seeders.Categories},
 		Register: func(reg *laravel.Registrar) error {
 			reg.Migrations(migrations.All...)
 			return nil

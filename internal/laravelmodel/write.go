@@ -39,6 +39,14 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 		if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
 			return resource.Record{}, err
 		}
+		if len(s.relations) != 0 {
+			if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
+				return resource.Record{}, err
+			}
+			if err := s.validateRelations(ctx, values); err != nil {
+				return resource.Record{}, err
+			}
+		}
 		if err := create(ctx, &row); err != nil {
 			return resource.Record{}, err
 		}
@@ -72,14 +80,27 @@ func (s *store[T]) update(
 	ctx context.Context, id, revision string, validate func() (map[string]any, error),
 ) (resource.UpdateOutcome, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.UpdateOutcome, error) {
-		return recordupdate.Run(ctx, s.updateOperations(), id, revision, validate)
+		return recordupdate.Run(ctx, s.updateOperations(), id, revision, func() (map[string]any, error) {
+			changes, err := validate()
+			if err != nil {
+				return nil, err
+			}
+			return changes, s.validateRelations(ctx, changes)
+		})
 	})
 }
 
 func (s *store[T]) updateOperations() recordupdate.Store[T] {
 	return recordupdate.Store[T]{
 		Lock: func(ctx context.Context, id string) (T, error) {
-			return s.find(ctx, id, true)
+			builder := s.trashScope(s.scoped(ctx), false)
+			if len(s.relations) != 0 {
+				var empty T
+				if err := s.checkMutationConnection(ctx, builder); err != nil {
+					return empty, err
+				}
+			}
+			return s.findOn(ctx, builder, id, true, true)
 		},
 		Authorize: func(ctx context.Context, row *T) error {
 			return s.authorize(ctx, resource.Update, row)

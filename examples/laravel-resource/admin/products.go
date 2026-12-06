@@ -43,10 +43,21 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			return query
 		},
 		Authorize: authorizeProduct,
+		Relations: []flint.Relation[models.Product]{
+			flint.BelongsTo[models.Product]("category", "Category", "category", availableCategories, categoryName, fields.Editable()),
+		},
 		Filters: []crud.Option[models.Product]{crud.WithFilters(
 			crud.Scope("name", "Search by name", searchProductName),
 		)},
 	})
+}
+
+func categoryName(category models.Category) string {
+	return category.Name
+}
+
+func availableCategories(_ context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
+	return query.WhereNull("deleted_at")
 }
 
 func authorizeProduct(ctx context.Context, operation resource.Operation, product *models.Product) error {

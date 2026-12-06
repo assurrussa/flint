@@ -1,0 +1,399 @@
+package laravelmodel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+const choiceLimit = 50
+
+// Relation describes a single native belongs_to field for a resource.
+type Relation[T any] struct {
+	field resource.Field
+	name  string
+	bind  func(binding) (relationBinding[T], error)
+}
+
+type relationBinding[T any] struct {
+	field binding
+	load  func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
+	label func(T) any
+	list  func(context.Context, *db.DB, reflect.Value) ([]resource.Choice, bool, error)
+	check func(context.Context, any) error
+}
+
+// BelongsTo declares a readable resource field for the foreign key of
+// a Laravel belongs_to association targeting the related model's int64 ID.
+// Scope must only add WHERE predicates to the supplied builder. The same
+// grouped predicates constrain labels, form choices and assignments.
+func BelongsTo[T, R any](
+	key, title, name string,
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
+	label func(R) string,
+	options ...fields.Option,
+) Relation[T] {
+	field := fields.Integer(key, title, options...)
+	if field.Column == "" {
+		field.Column = name + "_id"
+	}
+	return Relation[T]{field: field, name: name, bind: func(f binding) (relationBinding[T], error) {
+		return bindBelongsTo[T](name, f, scope, label)
+	}}
+}
+
+type relatedModel[R any] struct {
+	key   binding
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R]
+	label func(R) string
+}
+
+func bindBelongsTo[T, R any](
+	name string, field binding,
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
+	label func(R) string,
+) (_ relationBinding[T], err error) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			err = fmt.Errorf("invalid Laravel relation %q: %v", name, failure)
+		}
+	}()
+	if scope == nil || label == nil || !relationField(field) {
+		return relationBinding[T]{}, fmt.Errorf(
+			"relation %q requires a readable int64 field without a custom renderer, filter or sort", name,
+		)
+	}
+	fk, err := associationField[T, R](name)
+	if err != nil {
+		return relationBinding[T]{}, err
+	}
+	key, err := associationKey[T, R](name, field)
+	if err != nil {
+		return relationBinding[T]{}, err
+	}
+	target := relatedModel[R]{key: key, scope: scope, label: label}
+	return relationBinding[T]{
+		field: field,
+		load: func(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
+			predicates, err := target.predicates(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return query.WithQuery(name, predicates), nil
+		},
+		label: func(row T) any {
+			value, _ := reflect.ValueOf(row).FieldByIndex(fk.Index).Interface().(*R)
+			if value == nil {
+				return nil
+			}
+			return label(*value)
+		},
+		list: target.choices,
+		check: func(ctx context.Context, raw any) error {
+			return target.validate(ctx, field.field.Key, raw)
+		},
+	}, nil
+}
+
+func relationField(f binding) bool {
+	field := f.field
+	return field.Kind == resource.Integer && f.scalarType().Kind() == reflect.Int64 &&
+		field.Read && !field.Filter && !field.Sortable && field.ToggleFilter.Kind == "" && field.Component == "" &&
+		len(f.index) == 1
+}
+
+func associationField[T, R any](name string) (reflect.StructField, error) {
+	parent := reflect.TypeFor[T]()
+	fk, ok := parent.FieldByNameFunc(func(goName string) bool { return db.ColumnName(goName) == name })
+	if !ok || !fk.IsExported() || len(fk.Index) != 1 || fk.Type != reflect.TypeFor[*R]() {
+		return reflect.StructField{}, fmt.Errorf("relation %q requires a direct *%s belongs_to field", name, reflect.TypeFor[R]())
+	}
+	tag, options, _ := strings.Cut(fk.Tag.Get("model"), ",")
+	if tag != "belongs_to" {
+		return reflect.StructField{}, fmt.Errorf("relation %q must be belongs_to", name)
+	}
+	for option := range strings.SplitSeq(options, ",") {
+		if strings.HasPrefix(option, "scope=") {
+			return reflect.StructField{}, fmt.Errorf("relation %q: pass the model scope to Flint instead of using the scope tag", name)
+		}
+	}
+	return fk, nil
+}
+
+func associationKey[T, R any](name string, f binding) (binding, error) {
+	columns, err := mappedColumns(reflect.TypeFor[R]())
+	if err != nil {
+		return binding{}, err
+	}
+	key, err := primaryKey(reflect.TypeFor[R](), columns)
+	if err != nil {
+		return binding{}, err
+	}
+	if key.typ.Kind() != reflect.Int64 {
+		return binding{}, fmt.Errorf("relation %q requires an int64 related ID", name)
+	}
+	// Laravel resolves the native association keys. A nonzero probe confirms
+	// that it writes the declared resource column from the related primary key.
+	const probeID = 941
+	var child T
+	var related R
+	reflect.ValueOf(&related).Elem().FieldByIndex(key.index).SetInt(probeID)
+	model.Associate(&child, name, &related)
+	if id, held := relationID(reflect.ValueOf(child).FieldByIndex(f.index)); !held || id != probeID {
+		return binding{}, fmt.Errorf("relation %q does not link field %q to the related ID", name, f.field.Key)
+	}
+	return key, nil
+}
+
+func (r relatedModel[R]) choice(model R) resource.Choice {
+	return resource.Choice{
+		Value: strconv.FormatInt(reflect.ValueOf(model).FieldByIndex(r.key.index).Int(), 10),
+		Label: r.label(model),
+	}
+}
+
+func (r relatedModel[R]) choices(ctx context.Context, conn *db.DB, current reflect.Value) ([]resource.Choice, bool, error) {
+	predicates, err := r.predicates(conn.Context(ctx))
+	if err != nil {
+		return nil, false, err
+	}
+	query := predicates(model.Query[R]().On(conn))
+	rows, err := query.OrderBy(r.key.field.Column).Limit(choiceLimit).Get(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	id, held := relationID(current)
+	value := strconv.FormatInt(id, 10)
+	items := make([]resource.Choice, 0, len(rows)+1)
+	found := false
+	for _, row := range rows {
+		item := r.choice(row)
+		found = found || held && item.Value == value
+		items = append(items, item)
+	}
+	if !held || found {
+		return items, found, nil
+	}
+	// Keep an authorized current choice outside the bounded list. Do not
+	// expose the ID of an unavailable row.
+	row, err := query.Find(ctx, id)
+	if db.IsNotFound(err) {
+		return items, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return append(items, r.choice(row)), true, nil
+}
+
+func (r relatedModel[R]) validate(ctx context.Context, field string, raw any) error {
+	value, held := relationID(reflect.ValueOf(raw))
+	if !held {
+		return nil
+	}
+	predicates, err := r.predicates(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = predicates(model.Query[R]()).LockForUpdate().Find(ctx, value)
+	if db.IsNotFound(err) {
+		return codedValidation(map[string]fieldProblem{field: {
+			code: "invalid_choice", message: "Select an available option.",
+		}})
+	}
+	return err
+}
+
+// predicates prepares only the host's predicate group. Do not silently
+// drop a connection switch or a non-predicate clause from the authorization
+// callback. ToSQL checks the shape without issuing any database queries.
+func (r relatedModel[R]) predicates(ctx context.Context) (func(*model.Builder[R]) *model.Builder[R], error) {
+	base := model.Query[R]()
+	var candidate *model.Builder[R]
+	applied := base.Scope(func(q *model.Builder[R]) *model.Builder[R] {
+		candidate = r.scope(ctx, q)
+		if candidate == nil {
+			return q
+		}
+		return candidate
+	})
+	invalid := errors.New("relationship scope must add WHERE predicates without changing the connection")
+	if candidate == nil {
+		return nil, invalid
+	}
+	conn, err := builderConnection(ctx, r.key.field.Column, applied)
+	if err != nil {
+		return nil, err
+	}
+	if conn != db.From(ctx) {
+		return nil, invalid
+	}
+	group := func(q *model.Builder[R]) *model.Builder[R] {
+		return q.WhereGroup(func(*model.Builder[R]) *model.Builder[R] { return candidate })
+	}
+	filtered := group(base)
+	unfilteredSQL, _, err := base.ToSQL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	filteredSQL, _, err := filtered.ToSQL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if filteredSQL == unfilteredSQL {
+		return nil, invalid
+	}
+	// Compare a paged shape too: a per-parent limit is otherwise dormant.
+	for _, pair := range [][2]*model.Builder[R]{
+		{applied, filtered},
+		{applied.Limit(1).Offset(1), filtered.Limit(1).Offset(1)},
+	} {
+		got, _, err := pair[0].ToSQL(ctx)
+		if err != nil {
+			return nil, err
+		}
+		want, _, err := pair[1].ToSQL(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if got != want {
+			return nil, invalid
+		}
+	}
+	return group, nil
+}
+
+func relationID(value reflect.Value) (int64, bool) {
+	if !value.IsValid() {
+		return 0, false
+	}
+	if value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			return 0, false
+		}
+		value = value.Elem()
+	}
+	return value.Int(), true
+}
+
+func withRelationFields[T any](fields []resource.Field, relations []Relation[T]) []resource.Field {
+	if len(relations) == 0 {
+		return fields
+	}
+	result := make([]resource.Field, 0, len(fields)+len(relations))
+	result = append(result, fields...)
+	for _, relation := range relations {
+		result = append(result, relation.field)
+	}
+	return result
+}
+
+func compileRelations[T any](declared []Relation[T], fields []binding, bulk []resource.BulkUpdate) ([]relationBinding[T], error) {
+	var relations []relationBinding[T]
+	seen := map[string]bool{}
+	for _, spec := range declared {
+		key := spec.field.Key
+		if spec.bind == nil || seen[spec.name] {
+			return nil, fmt.Errorf("invalid or duplicate belongs_to field %q", key)
+		}
+		found := false
+		for i, field := range fields {
+			if field.field.Key != key {
+				continue
+			}
+			relation, err := spec.bind(field)
+			if err != nil {
+				return nil, err
+			}
+			for j, other := range fields {
+				if j != i && other.field.Column == field.field.Column {
+					return nil, fmt.Errorf("belongs_to field %q cannot expose its foreign key through %q", key, other.field.Key)
+				}
+			}
+			for _, action := range bulk {
+				if _, exists := action.Values[key]; exists {
+					return nil, fmt.Errorf("bulk update %q cannot assign a relationship", action.Key)
+				}
+			}
+			relations, found = append(relations, relation), true
+			fields[i].relation = true
+			break
+		}
+		if !found {
+			return nil, fmt.Errorf("unknown belongs_to field %q", key)
+		}
+		seen[spec.name] = true
+	}
+	return relations, nil
+}
+
+func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
+	if len(s.relations) == 0 {
+		return query, nil
+	}
+	conn, err := s.scopeConnection(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	for _, related := range s.relations {
+		query, err = related.load(conn.Context(ctx), query)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return query, nil
+}
+
+func (s *store[T]) formChoices(
+	ctx context.Context, query *model.Builder[T], op resource.Operation, row reflect.Value, record resource.Record,
+) (resource.Record, error) {
+	if len(s.relations) == 0 {
+		return record, nil
+	}
+	conn, err := s.scopeConnection(ctx, query)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	for _, relation := range s.relations {
+		if !relation.field.writable(op) {
+			continue
+		}
+		var current reflect.Value
+		if row.IsValid() {
+			current = row.FieldByIndex(relation.field.index)
+		}
+		items, hasCurrent, err := relation.list(ctx, conn, current)
+		if err != nil {
+			return resource.Record{}, err
+		}
+		if record.Choices == nil {
+			record.Choices = make(map[string][]resource.Choice)
+		}
+		key := relation.field.field.Key
+		record.Choices[key] = items
+		if hasCurrent {
+			record.Values[key] = relation.field.publicValue(current)
+		}
+	}
+	return record, nil
+}
+
+func (s *store[T]) validateRelations(ctx context.Context, changes map[string]any) error {
+	for _, relation := range s.relations {
+		if raw, supplied := changes[relation.field.field.Column]; supplied {
+			if err := relation.check(ctx, raw); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
