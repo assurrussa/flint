@@ -269,19 +269,8 @@ func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
 }
 
 func (b binding) publicValue(value reflect.Value) any {
-	if b.field.Kind == resource.Select || b.field.Kind == resource.MultiSelect {
-		if value.Kind() == reflect.Pointer {
-			if value.IsNil() {
-				return nil
-			}
-			value = value.Elem()
-		}
-		if b.field.Kind == resource.Select {
-			return value.String()
-		}
-		if wrapped, ok := value.Interface().(db.JSON[[]string]); ok {
-			return wrapped.V
-		}
+	if b.choices != nil {
+		return b.publicChoiceValue(value)
 	}
 	if b.field.Kind != resource.Integer {
 		return value.Interface()
