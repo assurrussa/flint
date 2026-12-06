@@ -330,8 +330,10 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 	create := browser.get(t, ctx, products+"/create").AssertOK()
 	create.AssertProp("choices.category.0.label", "Office").AssertProp("choices.category.0.value", first).
 		AssertProp("choices.category.1.label", "Accessories").AssertPropMissing("choices.category.2")
-	browser.request(t, ctx, http.MethodPost, products, fmt.Sprintf(`{"values":{"name":"Linked one","price":"300","category":%q}}`, first)).AssertOK()
-	browser.request(t, ctx, http.MethodPost, products, fmt.Sprintf(`{"values":{"name":"Linked two","price":"500","category":%q}}`, second)).AssertOK()
+	browser.request(t, ctx, http.MethodPost, products,
+		fmt.Sprintf(`{"values":{"name":"Linked one","price":"300","category":%q}}`, first)).AssertOK()
+	browser.request(t, ctx, http.MethodPost, products,
+		fmt.Sprintf(`{"values":{"name":"Linked two","price":"500","category":%q}}`, second)).AssertOK()
 	list := products + "?filter.name=Linked&sort=price"
 	reads.Store(0)
 	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", "Office").

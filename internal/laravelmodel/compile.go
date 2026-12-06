@@ -191,8 +191,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 
 	return &store[T]{
-		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, key: key, revision: revision, options: options,
-		filters: filters, bulkUpdates: bulkUpdates, lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
+		pagination: paging, descriptor: descriptor, fields: fields, relations: relations,
+		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
+		lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
 }
 
