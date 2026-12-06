@@ -80,6 +80,22 @@ The refresh interval defaults to 30 seconds. `MaxAge=0` keeps using the latest s
 
 Expose `AccessStatus()` through the host's authenticated operations or health interface. It gives the local generation, snapshot observation, last successful reload and sanitized source and bus diagnostics. This interface remains usable while the authorization snapshot is unavailable. `WatchAccessChanges(ctx)` observes applied generations. It reports participant changes when they can be attributed safely. A changed role, a generation gap or an ambiguous update requests a full recheck.
 
+## Observe administrator trash and restore
+
+Register typed handlers in the host's Laravel `Options.Listeners`, for example
+`laravel.Listen(func(ctx context.Context, e flint.AdministratorTrashed) error { ... })`
+and a separate handler for `flint.AdministratorRestored`. Both events carry
+only the local `AdministratorID` and `ActorID`. Flint dispatches them after
+the built-in directory commits a successful state change, never for a denied
+or stale request. This is separate from Laravel model observers and does not
+observe direct database edits.
+
+If a listener returns an error, Laravel reports it and the account change
+remains successful. Dispatch is synchronous and not durable: there is no
+persisted event or retry between the commit and the listener. Route optional
+side effects through the host's own listeners rather than relying on these
+events for a security control or guaranteed audit delivery.
+
 ## Optional role preview
 
 Install `flint.RolePreview()` alongside your RBAC configuration and a profile module

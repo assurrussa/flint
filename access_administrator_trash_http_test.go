@@ -1,12 +1,17 @@
 package flint_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
@@ -30,7 +35,39 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	panel := flint.NewWithModules(flint.Config{
 		BasePath: "/panel", Client: frontend, IndependentAuth: true, Access: &flint.AccessConfig{},
 	}, flint.AccessWithAdministrators())
-	app := laraveltest.New(t, appearanceAppOptions(t, panel, "directory_trash_"), laraveltest.Env(map[string]string{
+	const prefix = "directory_trash_"
+	options := appearanceAppOptions(t, panel, prefix)
+	var events []any
+	listenerErr := errors.New("test administrator trash listener failed")
+	checkCommitted := func(ctx context.Context, id, actor, revision int64, deleted bool) {
+		t.Helper()
+		if id != 2 || actor != 1 || db.InTransaction(ctx) {
+			t.Errorf("event target=%d actor=%d in transaction=%t", id, actor, db.InTransaction(ctx))
+		}
+		q := db.Table(prefix+"admin_accounts").On(db.From(ctx).Writer()).
+			WhereEq("id", id).WhereEq("security_version", revision)
+		if deleted {
+			q = q.WhereNotNull("deleted_at")
+		} else {
+			q = q.WhereNull("deleted_at")
+		}
+		if exists, err := q.Exists(ctx); err != nil || !exists {
+			t.Errorf("listener did not see committed revision %d (deleted=%t): %v", revision, deleted, err)
+		}
+	}
+	options.Listeners = []laravel.Listener{
+		laravel.ListenAtDispatch(func(ctx context.Context, event flint.AdministratorTrashed) error {
+			checkCommitted(ctx, event.AdministratorID, event.ActorID, 1, true)
+			events = append(events, event)
+			return listenerErr
+		}),
+		laravel.Listen(func(ctx context.Context, event flint.AdministratorRestored) error {
+			checkCommitted(ctx, event.AdministratorID, event.ActorID, 2, false)
+			events = append(events, event)
+			return nil
+		}),
+	}
+	app := laraveltest.New(t, options, laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))
 	app.Command("migrate --force").AssertSuccessful()
@@ -107,7 +144,15 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	assertStatus(http.MethodDelete, path+"/1", `{"revision":"0"}`, token, http.StatusForbidden)
 	assertStatus(http.MethodDelete, path+"/2", `{}`, token, http.StatusBadRequest)
 	assertStatus(http.MethodDelete, path+"/2", `{"revision":"0"}`, "", 419)
-	assertStatus(http.MethodDelete, path+"/2", `{"revision":"0"}`, token, http.StatusOK)
+	wantTrash := flint.AdministratorTrashed{AdministratorID: 2, ActorID: 1}
+	if len(events) != 0 {
+		t.Fatalf("rejected mutations dispatched events: %+v", events)
+	}
+	send(owner, http.MethodDelete, path+"/2", `{"revision":"0"}`, token).AssertOK().AssertReported(listenerErr)
+	if !slices.Equal(events, []any{wantTrash}) {
+		t.Fatalf("trash events = %+v", events)
+	}
+	assertStatus(http.MethodDelete, path+"/2", `{"revision":"0"}`, token, http.StatusConflict)
 	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, managerCookie).
 		AssertRedirect(loginReturn)
 	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, owner).AssertOK().AssertInertia("Flint/Access/AdministratorGrid").
@@ -116,7 +161,15 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 		AssertInertia("Flint/Access/AdministratorGrid").AssertProp("total", 1).
 		AssertProp("rows.0.restoreUrl", path+"/2/restore").AssertProp("rows.0.revision", "1")
 	assertStatus(http.MethodPatch, path+"/2/restore", `{"revision":"0"}`, token, http.StatusConflict)
+	if !slices.Equal(events, []any{wantTrash}) {
+		t.Fatalf("stale or duplicate mutations dispatched events: %+v", events)
+	}
 	assertStatus(http.MethodPatch, path+"/2/restore", `{"revision":"1"}`, token, http.StatusOK)
+	assertStatus(http.MethodPatch, path+"/2/restore", `{"revision":"1"}`, token, http.StatusConflict)
+	wantRestore := flint.AdministratorRestored{AdministratorID: 2, ActorID: 1}
+	if !slices.Equal(events, []any{wantTrash, wantRestore}) {
+		t.Fatalf("trash/restore events = %+v", events)
+	}
 	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, managerCookie).
 		AssertRedirect(loginReturn)
 	freshCookie := signInForInvitation(t, client, targetEmail, recoveryPassword)
