@@ -28,6 +28,37 @@ type relatedCategory struct {
 	Available bool
 }
 
+type modelScopedProduct struct {
+	ID         int64
+	CategoryID *int64
+	Category   *relatedCategory `model:"belongs_to,scope=Selectable"`
+}
+
+func (relatedCategory) Selectable(q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+	return q.WhereEq("available", true)
+}
+
+func TestBelongsToRejectsASeparateNativeRelationScope(t *testing.T) {
+	_, err := laravelmodel.Compile(resource.Definition[modelScopedProduct]{
+		Key: "products", Title: "Products",
+		Fields: []resource.Field{{Key: "category", Column: "category_id", Kind: resource.Integer, Read: true}},
+	}, laravelmodel.Options[modelScopedProduct]{
+		Scope: func(_ context.Context, q *model.Builder[modelScopedProduct]) *model.Builder[modelScopedProduct] {
+			return q
+		},
+		Authorize: func(context.Context, resource.Operation, *modelScopedProduct) error { return nil },
+		Relations: []laravelmodel.Relation[modelScopedProduct]{
+			laravelmodel.BelongsTo[modelScopedProduct]("category", "category",
+				func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+					return q.WhereRaw("1 = 1")
+				}, func(c relatedCategory) string { return c.Name }),
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "model scope") {
+		t.Fatalf("allowed incompatible display and assignment scopes: %v", err)
+	}
+}
+
 func TestBelongsToUsesParentConnectionAndBoundsChoices(t *testing.T) {
 	primary, tenant := relationDB(t), relationDB(t)
 	ctx := primary.Context(t.Context())

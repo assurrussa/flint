@@ -111,9 +111,14 @@ func associationField[T, R any](name string) (reflect.StructField, error) {
 	if !ok || !fk.IsExported() || len(fk.Index) != 1 || fk.Type != reflect.TypeFor[*R]() {
 		return reflect.StructField{}, fmt.Errorf("relation %q requires a direct *%s belongs_to field", name, reflect.TypeFor[R]())
 	}
-	tag, _, _ := strings.Cut(fk.Tag.Get("model"), ",")
+	tag, options, _ := strings.Cut(fk.Tag.Get("model"), ",")
 	if tag != "belongs_to" {
 		return reflect.StructField{}, fmt.Errorf("relation %q must be belongs_to", name)
+	}
+	for option := range strings.SplitSeq(options, ",") {
+		if strings.HasPrefix(option, "scope=") {
+			return reflect.StructField{}, fmt.Errorf("relation %q: pass the model scope to Flint instead of using the scope tag", name)
+		}
 	}
 	return fk, nil
 }
