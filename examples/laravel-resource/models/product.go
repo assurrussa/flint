@@ -1,0 +1,11 @@
+// Package models contains the host application's Laravel Go models.
+package models
+
+// Product is a plain Laravel Go model. It has no dependency on Flint or DataGrid.
+type Product struct {
+	ID       int64
+	Name     string
+	Price    int64
+	Active   bool
+	Revision int64
+}

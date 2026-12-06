@@ -1,0 +1,48 @@
+# Laravel Go application with a Flint resource
+
+Unlike the [standalone DataGrid demo](../datagrid-crud), this app installs
+**Flint** and uses its built-in DataGrid and CRUD forms. It contains no custom
+table, frontend build, or HTTP handlers for products.
+
+| File | Owns |
+| --- | --- |
+| [models/product.go](models/product.go) | Plain Laravel Go model. No Flint imports, column UI definitions or access rules. |
+| [database/migrations](database/migrations) | The host's table and revision column. The scaffold came from Laravel's `make:migration create_products_table`. |
+| [admin/products.go](admin/products.go) | The model's Flint resource: list and form fields, sortable columns, active filter, scope and operation policy. |
+| [main.go](main.go) | Host app, SQLite and native commands. Explicitly installs Flint and its CRUD module. |
+
+## Build and run
+
+From the repository root:
+
+```sh
+cd examples/laravel-resource
+go build -o resource-example .
+export APP_KEY="$(./resource-example key:generate --show)"
+./resource-example migrate
+./resource-example flint:admin:create editor@example.test
+./resource-example serve
+```
+
+Create your own password when prompted, then open
+[the host page](http://127.0.0.1:8010) and follow **Open Products in Flint**.
+Create two products with different prices and mark one active. Sort by price
+and try **Only active**. Active products can be edited but not deleted; the
+rule applies to the delete route, not just the button.
+
+The SQLite file is local to this directory. Keep the same `APP_KEY` if you
+reuse the database, and keep it out of source control. Use
+`FLINT_CLIENT=vue ./resource-example serve` for Vue or the default React.
+`RESOURCE_EXAMPLE_PORT` changes the port (default 8010). The sample serves
+only the literal loopback host. Its policy admits any signed-in panel admin to
+this single-tenant catalogue; use your application's policy and scope outside
+the example.
+
+## Add another model
+
+Use `./resource-example make:migration create_suppliers_table` for the table
+scaffold, then edit the columns and define a plain Go struct under `models/`.
+Declare the resource under `admin/` with `flint.Model`, add it to the existing
+`flint.CRUD(...)` call, rebuild and run `migrate`. There is no separate
+Flint resource generator in this example. The native Laravel commands manage
+the application; the Flint declaration describes its admin screen.
