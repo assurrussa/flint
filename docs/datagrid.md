@@ -87,6 +87,16 @@ primary key to break ties. Text and null ordering follow the selected database.
 With no sort selected, the existing order stays unchanged. Both clients keep
 the current sort when changing filters or pages.
 
+### Automatic scrolling in Resources
+
+Use the native Laravel strategies `Counted` (`Paginate`), `Simple`
+(`SimplePaginate`) or `Cursor` (`CursorPaginate`). Numbered links require
+`Counted`. Set `Pagination{Style: datagrid.LoadMore, AutoLoad: true}` with
+your chosen strategy to append pages automatically using Inertia. Leaving
+`AutoLoad` unset keeps the **Load more** button as the only trigger. Both
+variants render server navigation and do not offer page-wide bulk selection
+on the accumulated list.
+
 ### Resource trash
 
 Opt in with `SoftDelete: true` on a versioned resource whose model directly

@@ -7,6 +7,7 @@ import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
+import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
 import { RowActions } from './RowActions.tsx'
 import { Shell } from './Shell.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
@@ -48,6 +49,14 @@ export function IndexPage(props: ListProps) {
   const changes = recordChanges(resource, conflict)
   const [viewed, setViewed] = useState<ListRecord | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const imageDialog = useRef<HTMLDialogElement>(null)
+  const [image, setImage] = useState<PreviewImage | null>(null)
+  function previewImage(label: string) {
+    return { label: t('Open image: {name}', { name: label }), open: (src: string, alt: string) => {
+      setImage({ src, alt })
+      imageDialog.current?.showModal()
+    } }
+  }
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -73,7 +82,7 @@ export function IndexPage(props: ListProps) {
           rows={props.gridScroll?.data ?? rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
             const value = row.values[column.key]
-            if (column.image) return <GridImage value={value} display={column.image} alt={column.label} />
+            if (column.image) return <GridImage value={value} display={column.image} alt={column.label} preview={previewImage(column.label)} />
             return typeof value === 'boolean'
               ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
               : display(value, language)
@@ -86,27 +95,23 @@ export function IndexPage(props: ListProps) {
             onChange={event => select(event.currentTarget.checked ? [...selected.map(row => row.id), row.id]
               : selected.filter(item => item.id !== row.id).map(row => row.id))} /> : undefined}
           renderActions={row => {
-            const controls = <>
-              {columns.length > 0 && (
-                <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
-                        onClick={() => view(row)}><Icon name="eye" />{resource.compactActions && t('View')}</button>
-              )}
-              {row.editUrl && (
-                <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" />{resource.compactActions && t('Edit')}</Link>
-              )}
-              {row.deleteUrl && (
-                <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t(resource.softDelete ? 'Move to trash' : 'Delete')}
-                        title={t(resource.softDelete ? 'Move to trash' : 'Delete')} disabled={busy || needsRefresh}
-                        onClick={event => void actions.confirmRemove(props, row, rowActionTrigger(event.currentTarget))}><Icon name="trash" />{resource.compactActions && t(resource.softDelete ? 'Move to trash' : 'Delete')}</button>
-              )}
-              {row.restoreUrl && (
-                <button className="flint-list-action" type="button" aria-label={t('Restore')} title={t('Restore')}
-                        disabled={busy || needsRefresh} onClick={() => void actions.restore(props, row)}><Icon name="refresh" />{resource.compactActions && t('Restore')}</button>
-              )}
-            </>
-            if (resource.compactActions) return columns.length || row.editUrl || row.deleteUrl || row.restoreUrl
-              ? <RowActions label={t('Row actions')}>{controls}</RowActions> : null
-            return <div className="flint-list-actions">{controls}</div>
+            const deleteLabel = t(resource.softDelete ? 'Move to trash' : 'Delete')
+            const remove = row.deleteUrl && (
+              <button className="flint-list-action flint-list-action-danger" type="button" aria-label={deleteLabel}
+                title={deleteLabel} disabled={blocked} onClick={event => void actions.confirmRemove(props, row, rowActionTrigger(event.currentTarget))}>
+                <Icon name="trash" />{resource.compactActions && deleteLabel}
+              </button>
+            )
+            return <div className="flint-list-actions">
+              {columns.length > 0 && <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
+                onClick={() => view(row)}><Icon name="eye" /></button>}
+              {row.editUrl && <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}>
+                <Icon name="pencil" />
+              </Link>}
+              {row.restoreUrl && <button className="flint-list-action" type="button" aria-label={t('Restore')} title={t('Restore')}
+                disabled={blocked} onClick={() => void actions.restore(props, row)}><Icon name="refresh" /></button>}
+              {resource.compactActions && remove ? <RowActions label={t('Row actions')}>{remove}</RowActions> : remove}
+            </div>
           }}
         />
   )
@@ -119,7 +124,7 @@ export function IndexPage(props: ListProps) {
           <Link className="flint-button" href={resource.url + '/create'}><Icon name="plus" />{t('New record')}</Link>
         )}
       </header>
-      <section className="flint-panel flint-list" aria-label={title}>
+      <section className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
         <div className="flint-list-toolbar">
           {filterFields.length > 0 && (
             <button className="flint-button flint-button-secondary" type="button" aria-expanded={filtersOpen}
@@ -172,7 +177,7 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        {props.gridScroll ? <InfiniteScroll data="gridScroll" manual onlyNext preserveUrl
+        {props.gridScroll ? <InfiniteScroll data="gridScroll" manual={!props.gridAutoLoad} onlyNext preserveUrl
           next={({ fetch, hasMore, loading }) => hasMore && <div className="flint-pagination">
             <button type="button" className="flint-button flint-button-secondary" disabled={busy || loading}
               onClick={() => fetch()}>{t('Load more')}</button>
@@ -197,12 +202,14 @@ export function IndexPage(props: ListProps) {
               <div key={field.key}>
                 <dt>{localized(language, field.label, field.labels)}</dt>
                 <dd>{field.display ? <GridImage value={viewed.values[field.key]} display={field.display}
-                  alt={localized(language, field.label, field.labels)} /> : display(viewed.values[field.key], language)}</dd>
+                  alt={localized(language, field.label, field.labels)} detail
+                  preview={previewImage(localized(language, field.label, field.labels))} /> : display(viewed.values[field.key], language)}</dd>
               </div>
             ))}
           </dl>
         )}
       </dialog>
+      <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
     </Shell>
   )
 }

@@ -157,6 +157,7 @@ export interface ListProps extends ShellProps {
   total: number
   gridPager?: GridPagerData
   bulkRestoreUrl?: string
+  gridAutoLoad?: boolean
   gridScroll?: { data: ListRecord[] }
 }
 

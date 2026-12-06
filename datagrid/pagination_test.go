@@ -11,10 +11,10 @@ func TestPaginationConfig(t *testing.T) {
 	if err != nil || paging.DefaultSize != 25 || paging.Style != datagrid.PreviousNext || paging.Strategy != datagrid.Counted {
 		t.Fatalf("legacy defaults: %+v %v", paging, err)
 	}
-	config := datagrid.Pagination{Strategy: datagrid.Cursor, Style: datagrid.LoadMore, Sizes: []int{10, 20}}
+	config := datagrid.Pagination{Strategy: datagrid.Cursor, Style: datagrid.LoadMore, Sizes: []int{10, 20}, AutoLoad: true}
 	paging, err = config.Normalize()
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !paging.AutoLoad {
+		t.Fatalf("LoadMore auto config: %+v %v", paging, err)
 	}
 	config.Sizes[0] = 50
 	if page, size, err := paging.Resolve(0, 0, "cursor"); page != 1 || size != 10 || err != nil {
@@ -33,6 +33,7 @@ func TestPaginationConfig(t *testing.T) {
 		{Sizes: []int{101}},
 		{DefaultSize: 5, Sizes: []int{10}},
 		{Style: "unknown"},
+		{Style: datagrid.PreviousNext, AutoLoad: true},
 	} {
 		if _, err := config.Normalize(); err == nil {
 			t.Fatalf("accepted %+v", config)

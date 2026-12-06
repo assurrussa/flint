@@ -95,6 +95,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 	if paging.Style == datagrid.LoadMore {
 		delete(props, "rows")
+		if paging.AutoLoad {
+			props["gridAutoLoad"] = true
+		}
 		props["gridScroll"] = inertia.Scroll(panelweb.ListScroll{Data: rows, Position: page.Navigation.Scroll}).MatchOn("data.id")
 	}
 	panelweb.DeliverFormFeedback(r, props)
