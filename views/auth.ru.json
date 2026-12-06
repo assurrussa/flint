@@ -117,5 +117,16 @@
   "Two-step verification is enabled.": "Двухфакторная защита включена.",
   "Email verification is unavailable. Use a recovery code to manage two-step verification.": "Проверка по почте недоступна. Для управления двухфакторной защитой используйте резервный код.",
   "Replace verification method": "Заменить способ проверки",
-  "Set up two-step verification": "Настроить двухфакторную защиту"
+  "Set up two-step verification": "Настроить двухфакторную защиту",
+  "Invite an administrator": "Пригласить администратора",
+  "Accept administrator invitation": "Принять приглашение администратора",
+  "Enter a valid email address.": "Введите корректный адрес электронной почты.",
+  "This address already has an account or pending invitation.": "Для этого адреса уже есть учётная запись или действующее приглашение.",
+  "Invitation saved for email delivery.": "Приглашение сохранено для отправки по почте.",
+  "This invitation is invalid or no longer available.": "Приглашение недействительно или больше не доступно.",
+  "Enter a password of at least 12 characters.": "Введите пароль длиной не менее 12 символов.",
+  "Invitations expire after 24 hours. Roles can be assigned after acceptance.": "Приглашение действует 24 часа. Роли можно назначить после принятия приглашения.",
+  "Send invitation": "Отправить приглашение",
+  "Invitation code": "Код приглашения",
+  "Back to settings": "Назад к настройкам"
 }
