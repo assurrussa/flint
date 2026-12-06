@@ -70,6 +70,13 @@ func TestStandaloneCatalog(t *testing.T) {
 	filtered := get("/?status=archived")
 	contains(t, filtered, "Retired planner")
 	absent(t, filtered, ">Notebook<", ">Pencil<")
+	defaultSort := get("/?search=&status=&sort=&direction=desc")
+	contains(t, defaultSort, "3 matching products", ">Notebook<", ">Retired planner<", ">Pencil<")
+	absent(t, defaultSort, `name="direction" value="desc" checked`)
+	if strings.Index(defaultSort, ">Notebook<") >= strings.Index(defaultSort, ">Pencil<") {
+		t.Fatal("empty sort must keep default order")
+	}
+	request(http.MethodGet, "/?sort=unknown&direction=desc", nil, http.StatusBadRequest)
 	sorted := get("/?sort=price&direction=desc")
 	if strings.Index(sorted, ">Retired planner<") >= strings.Index(sorted, ">Pencil<") {
 		t.Fatal("sort was not applied")
