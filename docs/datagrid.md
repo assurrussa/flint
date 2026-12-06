@@ -50,7 +50,10 @@ Here `gridmodel` is an import alias for
 then call `load(ctx, datagrid.Query{Page: 1, PageSize: 25})` in a protected
 handler. The adapter scopes first, applies an allowlisted filter and sort,
 and counts before pagination. The key serves as a stable tie-breaker. A scope
-that adds no predicates is rejected. For an explicitly authorized unscoped
+that adds no predicates is rejected. It may use `q.On(tenantDB)` to select the
+database: both the count and the page read use that connection. Define filters
+in the scope, not ordering, limits, joins or unions. The query loads no
+relationships from this callback. For an explicitly authorized unscoped
 list, return `gridmodel.AllRows(q)` from the scope callback.
 Search follows Laravel Go's LIKE matching and the database’s case-folding
 rules. Mapped columns are validated when creating the adapter. Do not serialize ORM records
