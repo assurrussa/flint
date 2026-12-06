@@ -88,3 +88,6 @@
 @media (pointer: coarse) {
   .flint-list-action { block-size: 44px; inline-size: 44px; }
 }
+
+.flint-list-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; align-items: center; padding: .65rem 1rem; }
+.flint-list-footer .flint-pagination { margin: 0; padding: 0; }

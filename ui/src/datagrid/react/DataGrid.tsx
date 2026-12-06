@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { nextSort, type GridColumn, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
+import { Pager } from './Pager.tsx'
 
 interface ReactGridProps<Row extends GridRow> extends GridProps<Row> {
   renderCell?: (row: Row, column: GridColumn) => ReactNode
@@ -34,12 +35,10 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
         </tr>)}</tbody>
       </table> : <p className="datagrid-empty" role="status">{props.emptyLabel}</p>}
     </div>
-    {pagination && onPage && <nav className="datagrid-pagination" aria-label={props.paginationLabel ?? 'Pagination'}>
-      <button type="button" disabled={busy || pagination.page <= 1}
-        onClick={() => onPage(pagination.page - 1)}>{props.previousLabel ?? 'Previous'}</button>
-      <button type="button" disabled={busy || pagination.page * pagination.pageSize >= pagination.total}
-        onClick={() => onPage(pagination.page + 1)}>{props.nextLabel ?? 'Next'}</button>
-    </nav>}
+    {pagination && (props.onVisit || onPage) && <Pager page={pagination} options={props.paginationOptions} navigation={props.navigation} busy={busy}
+      label={props.paginationLabel} previousLabel={props.previousLabel} nextLabel={props.nextLabel}
+      sizeLabel={props.sizeLabel} moreLabel={props.moreLabel}
+      onVisit={props.onVisit ?? (visit => { if (visit.page !== undefined) onPage?.(visit.page) })} />}
   </>
 }
 export type { GridAction, GridColumn, GridPage, GridProps, GridRow, GridSort, GridValue } from '../contract.ts'

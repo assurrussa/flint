@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/examples/laravel-resource/admin"
 	"github.com/assurrussa/flint/examples/laravel-resource/database/migrations"
 )
@@ -29,13 +30,25 @@ func main() {
 	if port == "" {
 		port = "8010"
 	}
-	laravel.Run(options(root, port, os.Getenv("APP_KEY"), flint.Client(os.Getenv("FLINT_CLIENT"))))
+	paging := datagrid.Pagination{Style: datagrid.Links, DefaultSize: 25, Sizes: []int{5, 10, 25, 50}}
+	switch os.Getenv("RESOURCE_EXAMPLE_PAGINATION") {
+	case "", datagrid.Links:
+	case datagrid.Simple:
+		paging.Style, paging.Strategy = datagrid.PreviousNext, datagrid.Simple
+	case datagrid.Cursor:
+		paging.Style, paging.Strategy = datagrid.PreviousNext, datagrid.Cursor
+	case datagrid.LoadMore:
+		paging.Style, paging.Strategy = datagrid.LoadMore, datagrid.Cursor
+	default:
+		log.Fatal("RESOURCE_EXAMPLE_PAGINATION must be links, simple, cursor, or load-more")
+	}
+	laravel.Run(options(root, port, os.Getenv("APP_KEY"), flint.Client(os.Getenv("FLINT_CLIENT")), paging))
 }
 
-func options(root, port, key string, client flint.Client) laravel.Options {
+func options(root, port, key string, client flint.Client, paging datagrid.Pagination) laravel.Options {
 	panel := flint.NewWithModules(
 		flint.Config{IndependentAuth: true, Client: client},
-		flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products()),
+		flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products(paging)),
 	)
 	return laravel.Options{
 		Env: config.NewEnv(map[string]string{

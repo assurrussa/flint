@@ -78,8 +78,15 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if query.Sort.Key != "" {
 		props["sort"] = query.Sort
 	}
+	paging := h.resource.Pagination()
+	props["pagination"] = paging
+	props["gridNavigation"] = page.Navigation
+	if paging.Style == datagrid.LoadMore && r.Header.Get("X-Flint-Append-Grid") == "1" &&
+		r.Header.Get("X-Inertia-Partial-Component") == indexPage && (query.Page > 1 || query.Cursor != "") {
+		props["rows"] = inertia.Merge(rows).MatchOn("id")
+	}
 	panelweb.DeliverFormFeedback(r, props)
-	if page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
+	if page.Total < 0 || page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
 		refreshNotice(r, props, "info", "Data refreshed.")
 	}
 
@@ -117,13 +124,26 @@ func listQuery(r *web.Request) (resource.Query, error) {
 		return resource.Query{}, resource.ErrInvalidQuery
 	}
 	query := resource.Query{Page: 1, Filters: make(map[string]string)}
-	if value := params.Get("page"); value != "" {
-		page, err := strconv.Atoi(value)
-		if err != nil || page < 1 {
+	for _, field := range []struct {
+		key  string
+		dest *int
+	}{{"page", &query.Page}, {"perPage", &query.PageSize}} {
+		if values, ok := params[field.key]; ok {
+			if len(values) != 1 {
+				return resource.Query{}, resource.ErrInvalidQuery
+			}
+			number, err := strconv.Atoi(values[0])
+			if err != nil || number < 1 {
+				return resource.Query{}, resource.ErrInvalidQuery
+			}
+			*field.dest = number
+		}
+	}
+	if values, ok := params["cursor"]; ok {
+		if len(values) != 1 || values[0] == "" || params.Has("page") {
 			return resource.Query{}, resource.ErrInvalidQuery
 		}
-
-		query.Page = page
+		query.Cursor = values[0]
 	}
 
 	if values, ok := params["sort"]; ok {

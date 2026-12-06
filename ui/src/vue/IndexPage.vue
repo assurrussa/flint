@@ -3,14 +3,15 @@ import { Link, router } from '@inertiajs/vue3'
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize, visitGridPage } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
-import type { GridSort } from '../datagrid/contract.ts'
+import type { GridSort, GridVisit } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
+import Pager from '../datagrid/vue/Pager.vue'
 
 const props = defineProps<ListProps>()
 const columns = computed(() => props.resource.fields.filter(field => field.read))
@@ -28,17 +29,20 @@ const dialog = ref<HTMLDialogElement | null>(null)
 
 function filter(event: Event) {
   if (!state.value.busy && event.currentTarget instanceof HTMLFormElement) {
-    router.get(props.resource.url, filterValues(event.currentTarget, props.sort))
+    router.get(props.resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props)))
   }
 }
 
 function resetFilters() {
-  if (!state.value.busy) router.get(pageURL({ resource: props.resource, sort: props.sort }))
+  if (!state.value.busy) router.get(pageURL({ ...props, filters: {} }))
 }
 
 function changeSort(sort: GridSort) {
-  router.get(pageURL({ resource: props.resource, filters: props.filters, sort }), {}, { preserveState: true, preserveScroll: true })
+  router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })
 }
+
+function href(visit: GridVisit) { return pageURL(props, visit) }
+function visit(visit: GridVisit) { visitGridPage(router, props, visit) }
 
 function view(row: ListRecord) {
   viewed.value = row
@@ -140,10 +144,11 @@ function view(row: ListRecord) {
           </div>
         </template>
       </DataGrid>
-      <div class="flint-pagination" :aria-label="t('Pagination')">
-        <span class="flint-count">{{ recordCount(locale.language, total) }}</span>
-        <Link v-if="page > 1" :href="pageURL(props, page - 1)">{{ t('Previous') }}</Link>
-        <Link v-if="page * pageSize < total" :href="pageURL(props, page + 1)">{{ t('Next') }}</Link>
+      <div class="flint-list-footer">
+        <span v-if="total >= 0" class="flint-count">{{ recordCount(locale.language, total) }}</span>
+        <Pager :page="{ page, pageSize, total }" :options="pagination" :navigation="gridNavigation" :busy="state.busy"
+          :label="t('Pagination')" :previous-label="t('Previous')" :next-label="t('Next')"
+          :size-label="t('Rows per page')" :more-label="t('Load more')" :href="href" :on-visit="visit" />
       </div>
     </section>
     <dialog ref="dialog" class="flint-list-dialog" aria-labelledby="flint-list-record-title" @close="viewed = null">

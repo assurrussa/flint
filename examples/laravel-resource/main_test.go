@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/examples/laravel-resource/models"
 )
 
@@ -44,7 +45,8 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	t.Helper()
 	const origin = "http://127.0.0.1:8010"
 	const email, password = "editor@example.test", "local-resource-example-password"
-	opts := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), ui)
+	paging := datagrid.Pagination{Style: datagrid.Links, Sizes: []int{2, 5, 25}, DefaultSize: 25}
+	opts := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), ui, paging)
 	var fixtures []laraveltest.Option
 	if dsn != "" {
 		opts.Drivers = append(opts.Drivers, mysql.Driver, postgres.Driver)
@@ -94,6 +96,12 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	}
 	browser.get(t, t.Context(), "/admin/products?filter.active=false&filter.name=Pen&sort=price").AssertOK().
 		AssertProp("total", 1).AssertProp("rows.0.values.name", "Pencil")
+	browser.get(t, t.Context(), "/admin/products?sort=price&perPage=2&page=2").AssertOK().
+		AssertProp("pagination.style", "links").AssertProp("page", 2).AssertProp("pageSize", 2).
+		AssertProp("total", 3).AssertProp("rows.0.values.name", "Desk 10%_!").AssertPropMissing("rows.1")
+	for _, invalid := range []string{"perPage=3", "perPage=2&perPage=5", "page=0", "cursor=invalid", "page=1&cursor=invalid"} {
+		browser.get(t, t.Context(), "/admin/products?"+invalid).AssertStatus(http.StatusBadRequest)
+	}
 	browser.token = list.Request.Session().Token()
 	checkTrashLifecycle(t, app.Context(), browser)
 }

@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
@@ -50,6 +51,7 @@ type Options[T any] struct {
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
+	Pagination() datagrid.Pagination
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
@@ -62,6 +64,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	pagination    datagrid.Pagination
 	descriptor    resource.Descriptor
 	fields        []binding
 	filters       []filterBinding[T]
@@ -126,6 +129,17 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	paging, err := def.Pagination.Normalize()
+	if err != nil {
+		return nil, err
+	}
+	if paging.Strategy == datagrid.Cursor {
+		for _, field := range fields {
+			if field.field.Sortable && (field.field.Nullable || field.typ.Kind() == reflect.Pointer || len(field.index) != 1) {
+				return nil, fmt.Errorf("cursor pagination requires non-null direct sort fields: %s", field.field.Key)
+			}
+		}
+	}
 	descriptor := resource.Descriptor{
 		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
@@ -145,7 +159,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 
 	return &store[T]{
-		descriptor: descriptor, fields: fields, key: key, revision: revision, options: options,
+		pagination: paging, descriptor: descriptor, fields: fields, key: key, revision: revision, options: options,
 		filters: filters, lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
 }
@@ -322,4 +336,10 @@ func (s *store[T]) Definition() resource.Descriptor {
 	}
 
 	return descriptor
+}
+
+func (s *store[T]) Pagination() datagrid.Pagination {
+	p := s.pagination
+	p.Sizes = slices.Clone(p.Sizes)
+	return p
 }
