@@ -133,10 +133,13 @@ Laravel cursors encode order keys; do not configure a sensitive value as a curso
 sort key. Cursor traversal is not a snapshot of concurrent database writes.
 
 The standalone Laravel adapter takes the same strategies via `datagrid.Query`.
-Host code validates user-selectable sizes, passes each query to its own
-authorized source, and renders the returned rows and navigation. The React and
-Vue DataGrid accept optional `paginationOptions`, `navigation` and `onVisit`.
-An `onVisit` request may contain a page number, a cursor, a new size, or an
-append flag. For append, the standalone host owns accumulation; in Flint the
-built-in Inertia page appends the returned rows. Normal navigation does not append.
-Use matching server and frontend SDK versions when enabling new modes.
+Pass a host-approved relative `PageURL` with the allowed filters and sorting;
+Laravel builds the numbered links, previous/next links, and cursor targets.
+The React and Vue DataGrid accept render-ready links and size choices in the
+optional `pager` prop; other data sources can provide the same shape. The
+existing `pagination` / `onPage` pair remains for older standalone consumers.
+
+Flint renders the links returned by the server. `LoadMore` uses manual,
+forward-only Inertia `Scroll` with the original list URL preserved; refreshing
+returns the first loaded page at that URL. It does not require a custom append
+header. Use matching server and frontend SDK versions for the new modes.

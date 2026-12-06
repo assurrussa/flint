@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 
 	"github.com/assurrussa/flint/datagrid"
 )
@@ -110,6 +111,8 @@ const (
 
 // Query describes allowlisted filters, optional ordering, and a one-based page.
 type Query struct {
+	// PageURL is the host-approved relative URL and query for pagination links.
+	PageURL  *url.URL
 	PageSize int
 	Cursor   string
 	Filters  map[string]string
