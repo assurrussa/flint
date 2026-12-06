@@ -140,6 +140,13 @@ func checkNavigation(t *testing.T, ctx context.Context, source datagrid.Source[g
 	if err != nil || len(previous.Rows) != 1 || previous.Rows[0].Tenant != "allowed" {
 		t.Fatalf("cursor previous: %+v, %v", previous, err)
 	}
+	q.Cursor = first.Navigation.NextCursor
+	q.Filters = map[string]string{"state": "no-such-status"}
+	empty, err := source(ctx, q)
+	if err != nil || len(empty.Rows) != 0 || !empty.Navigation.Restart || empty.Navigation.Next || empty.Navigation.Previous {
+		t.Fatalf("empty cursor can restart at first page: %+v, %v", empty, err)
+	}
+
 	q.Cursor = "not-a-cursor"
 	if _, err := source(ctx, q); !errors.Is(err, gridmodel.ErrInvalidQuery) {
 		t.Fatalf("invalid cursor: %v", err)

@@ -90,22 +90,25 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
         }
         if (typeof fresh.page !== 'number' || typeof fresh.total !== 'number' ||
             typeof fresh.pageSize !== 'number' || fresh.pageSize <= 0) return
-        const lastPage = Math.min(100_000, Math.max(1, Math.ceil(fresh.total / fresh.pageSize)))
-        if (fresh.total < 0 || fresh.page <= lastPage) {
+        const restart = Boolean((fresh.gridNavigation as ListProps['gridNavigation'])?.restart)
+        const target = fresh.total >= 0
+          ? Math.min(100_000, Math.max(1, Math.ceil(fresh.total / fresh.pageSize)))
+          : fresh.page > 1 && Array.isArray(fresh.rows) && !fresh.rows.length ? fresh.page - 1 : fresh.page
+        if (!restart && fresh.page <= target) {
           result = { status: 'loaded', notification: readNotification(flash?.notification ?? fresh.refreshNotification) }
           return
         }
 
         correctingPage = true
         accepted = false
-        router.get(pageURL(props, lastPage), {}, {
+        router.get(pageURL(props, restart ? undefined : target), {}, {
           ...handlers,
           replace: true,
           preserveScroll: true,
           preserveState: true,
           onSuccess: ({ props: corrected, flash }) => {
             if (!accepted || !isActive()) result = { status: 'cancelled' }
-            else if (corrected.page === lastPage) result = { status: 'loaded', notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
+            else if (corrected.page === (restart ? 1 : target)) result = { status: 'loaded', notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
           },
           onFinish: () => resolve(result),
         })

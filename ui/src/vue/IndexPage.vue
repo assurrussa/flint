@@ -150,7 +150,7 @@ function view(row: ListRecord) {
         <span v-if="total >= 0" class="flint-count">{{ recordCount(locale.language, total) }}</span>
         <Pager :page="{ page, pageSize, total }" :options="pagination" :navigation="gridNavigation" :busy="state.busy"
           :label="t('Pagination')" :previous-label="t('Previous')" :next-label="t('Next')"
-          :size-label="t('Rows per page')" :more-label="t('Load more')" :href="href" :on-visit="visit" />
+          :size-label="t('Rows per page')" :more-label="t('Load more')" :restart-label="t('First page')" :href="href" :on-visit="visit" />
       </div>
     </section>
     <dialog ref="dialog" class="flint-list-dialog" aria-labelledby="flint-list-record-title" @close="viewed = null">

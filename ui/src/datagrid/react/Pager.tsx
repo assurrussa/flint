@@ -16,6 +16,7 @@ export function Pager(props: GridPagerProps) {
         {options.sizes.map(size => <option key={size} value={size}>{size}</option>)}
       </select>
     </label>}
+    {navigation?.restart && control({}, props.restartLabel ?? 'First page')}
     {!more && (previous ? control(previous, props.previousLabel ?? 'Previous') :
       !href && <button type="button" disabled>{props.previousLabel ?? 'Previous'}</button>)}
     {numbers.map((number, index) => <span key={number ?? 'gap-' + index}>
