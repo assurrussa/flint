@@ -1,0 +1,52 @@
+{{$ru := eq .Lang "ru"}}{{$theme := shared "flintNativeAppearance"}}
+<!doctype html>
+<html lang="{{.Lang}}" data-theme-mode="{{$theme.Mode}}" data-palette="{{$theme.Palette}}">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
+  {{with shared "flintSessionBinding"}}<meta name="flint-session-binding" content="{{call .}}">
+  <script src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"></script>{{end}}
+  <title>{{if $ru}}Сценарии{{else}}Workflows{{end}} · {{or $theme.BrandName "Flint"}}</title>
+  <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
+  {{with $theme.Style}}<style>:root{ {{.}} }</style>{{end}}
+</head>
+<body class="auth-page"><main class="auth-frame auth-frame--wide">
+  <nav class="auth-links auth-links--canvas">
+    <a href="{{.Home}}">{{if $ru}}Главная{{else}}Home{{end}}</a>
+    {{if .Run}} · <a href="{{.List}}">{{if $ru}}Все сценарии{{else}}All workflows{{end}}</a>{{end}}
+  </nav>
+  <header class="auth-heading"><h1>{{if .Run}}{{.Run.Title}}{{else}}{{if $ru}}Сценарии{{else}}Workflows{{end}}{{end}}</h1></header>
+  <section class="auth-card security-account">
+    {{if .Run}}
+      <p>{{if .Diagnostics}}<code>{{.Run.ID}}</code> · {{end}}<strong>{{.Run.Status}}</strong></p>
+      {{if .Run.Wake}}<p>{{if $ru}}Следующее пробуждение{{else}}Next wake{{end}}: <time datetime="{{.Run.Wake}}">{{.Run.Wake}}</time></p>{{end}}
+      {{if .Run.Error}}<p role="status">{{if and $ru (eq .Run.Error "Error occurred")}}Произошла ошибка{{else}}{{.Run.Error}}{{end}}</p>{{end}}
+      {{if .Diagnostics}}<p><a href="{{.Run.Path}}">{{if $ru}}К запуску{{else}}Back to run{{end}}</a></p>{{end}}
+      {{if .Run.DiagnosticPath}}<p><a href="{{.Run.DiagnosticPath}}">{{if $ru}}Диагностика{{else}}Diagnostics{{end}}</a></p>{{end}}
+      <h2>{{if $ru}}Шаги{{else}}Steps{{end}}</h2>
+      <ol>
+        {{range .Run.Steps}}<li><strong>{{.Label}}</strong> · {{.Status}}
+          {{if .Attempts}} · {{if $ru}}Попыток{{else}}Attempts{{end}}: {{.Attempts}}{{end}}
+          {{if .PreviousAttemptFailed}}<p>{{if $ru}}Предыдущая попытка завершилась ошибкой{{else}}Previous attempt failed{{end}}{{with .Error}}: {{.}}{{end}}</p>
+          {{else if .Error}}<p>{{if and $ru (eq .Error "Error occurred")}}Произошла ошибка{{else}}{{.Error}}{{end}}</p>{{end}}
+        </li>{{else}}<li>{{if $ru}}Шагов пока нет{{else}}No steps yet{{end}}</li>{{end}}
+      </ol>
+    {{else}}
+      <p>{{if $ru}}Последние 50 запусков{{else}}Latest 50 runs{{end}}</p>
+      <div class="flint-table-wrap"><table class="flint-table">
+        <thead><tr>
+          <th scope="col">{{if $ru}}Сценарий{{else}}Workflow{{end}}</th>
+          <th scope="col">{{if $ru}}Статус{{else}}Status{{end}}</th>
+          <th scope="col">{{if $ru}}Запуск{{else}}Started{{end}}</th>
+          <th scope="col">{{if $ru}}Следующее пробуждение{{else}}Next wake{{end}}</th>
+        </tr></thead>
+        <tbody>{{range .Runs}}<tr>
+          <td><a href="{{.Path}}">{{.Title}}</a></td>
+          <td>{{.Status}}</td><td><time datetime="{{.Created}}">{{.Created}}</time></td>
+          <td>{{if .Wake}}<time datetime="{{.Wake}}">{{.Wake}}</time>{{else}}&ndash;{{end}}</td>
+        </tr>{{else}}<tr><td colspan="4">{{if $ru}}Запусков пока нет{{else}}No runs yet{{end}}</td></tr>{{end}}</tbody>
+      </table></div>
+    {{end}}
+  </section>
+</main></body></html>
