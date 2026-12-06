@@ -1,0 +1,53 @@
+{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
+{{$title := "Accept administrator invitation"}}
+{{if .issue}}{{$title = "Invite an administrator"}}{{end}}
+<!doctype html>
+<html lang="{{$appearance.Locale}}" data-theme-mode="{{$appearance.Mode}}" data-palette="{{$appearance.Palette}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>{{call $t $title}} · {{$appearance.Name}}</title>
+  {{template "flint::auth-layout" .}}
+</head>
+<body class="auth-page">
+  <main class="auth-frame" aria-labelledby="auth-title">
+    <header class="auth-heading">{{template "flint-auth-brand" .}}
+      <h1 id="auth-title">{{call $t $title}}</h1>
+    </header>
+    <div class="auth-card">
+      {{template "flint-auth-notice" .}}
+      {{with .feedback}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}
+      <form class="auth-form" method="post" action="{{.action}}">
+        {{csrfField}}
+        {{if .issue}}
+          <p>{{call $t "Invitations expire after 24 hours. Roles can be assigned after acceptance."}}</p>
+          <label>{{call $t "Email"}} <input required name="email" type="email" maxlength="254" autocomplete="off"></label>
+          <button class="auth-button" type="submit">{{call $t "Send invitation"}}</button>
+        {{else}}
+          <label id="invitation-proof-label" {{if .proof}}hidden{{end}}>
+            {{call $t "Invitation code"}} <input id="invitation-proof" name="proof" required value="{{.proof}}" maxlength="64" autocomplete="off" spellcheck="false">
+          </label>
+          <label>{{call $t "Password"}} <input required name="password" type="password" autocomplete="new-password" minlength="12"></label>
+          <label>{{call $t "Repeat password"}} <input required name="confirmation" type="password" autocomplete="new-password" minlength="12"></label>
+          <button class="auth-button" type="submit">{{call $t "Set password"}}</button>
+        {{end}}
+      </form>
+      <div class="auth-links"><a href="{{.back}}">{{if .issue}}{{call $t "Back to settings"}}{{else}}{{call $t "Return to sign in"}}{{end}}</a></div>
+    </div>
+  </main>
+  {{if not .issue}}
+  <script>
+    (() => {
+      const proof = new URLSearchParams(location.hash.slice(1)).get('proof');
+      if (!proof) return;
+      history.replaceState(null, '', location.pathname + location.search);
+      if (!/^[a-f0-9]{64}$/.test(proof)) return;
+      document.getElementById('invitation-proof').value = proof;
+      document.getElementById('invitation-proof-label').hidden = true;
+    })();
+  </script>
+  {{end}}
+</body>
+</html>

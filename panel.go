@@ -27,6 +27,7 @@ type panelHandler struct {
 	registry               *registry
 	operations             *panelOperations
 	accountSecurityInShell bool
+	invitation             *invitationPanel
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
@@ -42,6 +43,9 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 		h.registerAdminSecurity(authGroup)
 		h.registerAdminSSO(authGroup)
 		h.registerAdminSetup(authGroup)
+		if h.invitation != nil {
+			h.invitation.registerGuest(authGroup)
+		}
 		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), web.MiddlewareFunc(h.panelSessions),
 			web.MiddlewareFunc(panelFormCSRF))
 		group.Middleware(sessions, csrf).Post(panelweb.AdminLogoutPath, h.signOutAdmin).Name("flint.admin.logout")

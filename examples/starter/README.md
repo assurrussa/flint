@@ -63,6 +63,7 @@ go run . serve
 ```
 
 Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. Set `FLINT_ACCESS=true` to enable the **Access** page at `/admin/access` for owners and global access managers. With the flag off this page is not installed. The starter enables `FLINT_ACCESS_DIRECTORY` by default in this mode to group **Administrators** and **Roles** under **Access** in the sidebar. The read-only administrators page lists existing independent Flint accounts, including those without panel access, plus their assigned roles and areas. It is available only to global access managers. It does not list host Laravel users or enumerate AuthHub; linked local accounts appear as normal. The category resources use the host's team policies and are available in the default host login mode.
+Optional: [issue one-time administrator invitations](../../docs/admin-invitations.md#independent-flint-panel) with the native Laravel workflow worker and a configured auth mail sender. This is off by default.
 With `FLINT_ACCESS=false`, the independent starter displays project appearance
 in read-only mode. With Access enabled, read-only role preview is enabled by
 default. Use `FLINT_ACCESS_DIRECTORY=false` or

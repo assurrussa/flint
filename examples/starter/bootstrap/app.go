@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	laravel "go.laravel.com"
@@ -19,8 +20,10 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
+	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/crud"
@@ -42,6 +45,7 @@ func Options(env *config.Env) laravel.Options {
 		site, signIn, signOut = "/site", "/site/login", "/site/logout"
 	}
 	panel.HomeURL = site
+	panel.AdminInvitations = env.Bool("FLINT_ADMIN_INVITATIONS", false)
 	var adminErr error
 	if panel.IndependentAuth {
 		adminErr = configureIndependentAuth(env, &panel)
@@ -123,6 +127,12 @@ func Options(env *config.Env) laravel.Options {
 
 			return nil
 		},
+	}
+	if panel.AdminInvitations {
+		options.Migrations = append(slices.Clone(options.Migrations),
+			db.Migration{Name: "2026_12_06_100001_create_queue_tables", Run: queue.CreateTables},
+			db.Migration{Name: "2026_12_06_100002_create_workflow_tables", Run: workflow.CreateTables},
+		)
 	}
 	if pilot != nil {
 		wireCategoryPilot(&options, pilot, appPanel, panel.IndependentAuth || legacyPolicies)

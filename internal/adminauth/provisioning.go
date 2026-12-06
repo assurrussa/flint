@@ -19,7 +19,7 @@ func PrepareAdminCredentials(ctx context.Context, rawEmail, password string) (em
 	if !valid {
 		return "", "", errors.New("enter a valid administrator email address")
 	}
-	if err := checkProvisioningPassword(password); err != nil {
+	if err := CheckProvisioningPassword(password); err != nil {
 		return "", "", err
 	}
 	digest, err = hash.Make(ctx, password)
@@ -32,7 +32,7 @@ func PromptAdminPassword(ctx context.Context, output *console.Console) (string, 
 	if err != nil {
 		return "", err
 	}
-	if err := checkProvisioningPassword(password); err != nil {
+	if err := CheckProvisioningPassword(password); err != nil {
 		return "", err
 	}
 	confirmation, err := output.Secret(ctx, confirmationPrompt, console.Required())
@@ -45,9 +45,19 @@ func PromptAdminPassword(ctx context.Context, output *console.Console) (string, 
 	return password, nil
 }
 
-func checkProvisioningPassword(password string) error {
+// CheckProvisioningPassword validates a proposed independent-account password.
+func CheckProvisioningPassword(password string) error {
 	if utf8.RuneCountInString(password) < minPasswordRunes || len(password) > hash.MaxBytes {
 		return fmt.Errorf("the password must contain at least %d characters and at most %d bytes", minPasswordRunes, hash.MaxBytes)
 	}
 	return nil
+}
+
+// InvitationProof issues a proof bound to the installation and opaque invite ID.
+func InvitationProof(ctx context.Context, prefix, id string) (string, error) {
+	return digest(ctx, "admin-invitation", prefix, id)
+}
+
+func ValidInvitationProof(ctx context.Context, prefix, id, proof string) bool {
+	return len(proof) == 64 && matches(ctx, "admin-invitation", prefix, id, proof)
 }

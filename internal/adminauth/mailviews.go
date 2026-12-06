@@ -61,6 +61,7 @@ func mailSamples(minutes int) map[string]MailData {
 			ManualLink: "https://example.test" + ManualPasswordResetPath, ValidMinutes: minutes,
 		},
 		"email_change_requested": {},
+		"admin_invite":           {Link: "https://example.test/admin/auth/invitation/example#proof=example"},
 		"security_changed":       {Change: "Your sign-in method changed."},
 	}
 }
