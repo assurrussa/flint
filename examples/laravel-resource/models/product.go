@@ -11,4 +11,5 @@ type Product struct {
 	Active    bool
 	Revision  int64
 	DeletedAt *time.Time
+	ImageURL  *string
 }

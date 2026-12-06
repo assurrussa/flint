@@ -143,3 +143,17 @@ Flint renders the links returned by the server. `LoadMore` uses manual,
 forward-only Inertia `Scroll` with the original list URL preserved; refreshing
 returns the first loaded page at that URL. It does not require a custom append
 header. Use matching server and frontend SDK versions for the new modes.
+
+## Image and avatar fields
+
+Use `fields.Image("image_url", "Product image", fields.Editable())` or
+`fields.Avatar("avatar_url", "Avatar")` for a readable string URL. Set
+`fields.Column(...)` to point the declaration at a differently named model
+column. Both are presentation options: editable fields accept the URL as text.
+Uploads, resizing and storage drivers are not part of this feature.
+
+Standalone renderers accept `image: 'image'` or `image: 'avatar'` on a column,
+with optional `imageAlt`. The browser loads a same-origin absolute path or an
+HTTPS URL, lazily and without a referrer. A missing or failed URL gets a
+placeholder. Hosts should restrict which HTTPS origins their users may supply
+where required by their privacy policy.

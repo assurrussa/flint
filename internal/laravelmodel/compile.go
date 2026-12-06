@@ -294,9 +294,24 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	if err := compatibleKind(declared.Kind, typ.Kind()); err != nil {
 		return binding{}, err
 	}
+	if err := validateFieldDisplay(declared); err != nil {
+		return binding{}, err
+	}
 	column.field = declared
 
 	return column, nil
+}
+
+func validateFieldDisplay(field resource.Field) error {
+	switch field.Display {
+	case "":
+		return nil
+	case resource.Avatar, resource.Image:
+		if field.Read && field.Kind == resource.Text {
+			return nil
+		}
+	}
+	return fmt.Errorf("display %q requires a readable text field and a supported display type", field.Display)
 }
 
 func compatibleKind(kind string, goKind reflect.Kind) error {

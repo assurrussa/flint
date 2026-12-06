@@ -58,8 +58,9 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	app.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", password),
 		laraveltest.Answer("Repeat the administrator password", password)).AssertSuccessful()
 
+	imageURL := "/demo-product.svg"
 	for _, row := range []models.Product{
-		{Name: "Desk", Price: 150, Active: true, Revision: 1},
+		{Name: "Desk", Price: 150, Active: true, Revision: 1, ImageURL: &imageURL},
 		{Name: "Pencil", Price: 20, Revision: 1},
 		{Name: "Desk 10%_!", Price: 300, Active: true, Revision: 1},
 	} {
@@ -87,6 +88,10 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 		AssertProp("rows.0.values.name", "Pencil").
 		AssertProp("rows.0.deleteUrl", "/admin/products/2").
 		AssertProp("rows.1.values.name", "Desk").
+		AssertProp("rows.1.values.image_url", imageURL).
+		AssertProp("rows.1.values.thumbnail", imageURL).
+		AssertProp("resource.fields.1.display", "image").
+		AssertProp("resource.fields.2.display", "avatar").
 		AssertPropMissing("rows.1.deleteUrl")
 	for _, query := range []url.Values{
 		{"filter.name": {"SK 10"}, "filter.active": {"true"}, "sort": {"-price"}},
