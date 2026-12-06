@@ -16,6 +16,9 @@ import (
 )
 
 func TestSSOLinkIdentityIndexMigration(t *testing.T) {
+	if got := SSOLinkMigration().Name; got != "2026_12_04_010008_flint_admin_sso_link" {
+		t.Fatalf("original SSO migration name changed: %q", got)
+	}
 	forEachSecurityDB(t, func(t *testing.T, dsn string, driver db.Driver) {
 		t.Helper()
 		client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{driver}},
@@ -28,7 +31,53 @@ func TestSSOLinkIdentityIndexMigration(t *testing.T) {
 		t.Run("conflicting records", func(t *testing.T) {
 			checkSSOIdentityIndexConflict(t, client.Context())
 		})
+		if db.From(client.Context()).Dialect() != db.MySQL {
+			for _, scenario := range []string{"partial", "expression"} {
+				t.Run(scenario, func(t *testing.T) {
+					checkIncompleteSSOIndex(t, client.Context(), scenario)
+				})
+			}
+		}
 	})
+}
+
+func checkIncompleteSSOIndex(t *testing.T, base context.Context, scenario string) {
+	t.Helper()
+	ctx, install, repair := ssoIndexFixture(base)
+	table := panelstore.Table(ctx, AdminSSOLinks)
+	runSSOIndexMigrations(t, ctx, 1, legacySSOLinkTable(ctx, install.Name, false))
+	t.Cleanup(func() {
+		if err := schema.Drop(ctx, table); err != nil {
+			t.Error(err)
+		}
+	})
+	quote := db.From(ctx).Dialect().Quote
+	sql := "create unique index " + quote(panelstore.Table(ctx, "admin_sso_extra_uq")) + " on " + quote(table)
+	switch scenario {
+	case "partial":
+		sql += " (identity_key) where account_id = 3"
+	case "expression":
+		sql += " (identity_key, (account_id + 1))"
+	default:
+		t.Fatalf("unknown index fixture %q", scenario)
+	}
+	if _, err := db.Exec(ctx, sql); err != nil {
+		t.Fatal(err)
+	}
+
+	runSSOIndexMigrations(t, ctx, 1, install, repair)
+	values := func(id int) db.Values {
+		return db.Values{
+			accountIDField: id, "identity_key": strings.Repeat("b", 64),
+			"issuer": "https://issuer.example.test", "subject": "synthetic-test-identity",
+		}
+	}
+	if err := db.Table(table).Insert(ctx, values(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table(table).Insert(ctx, values(2)); !db.IsUniqueViolation(err) {
+		t.Fatalf("identity key did not have a full unique index: %v", err)
+	}
 }
 
 func checkSSOIdentityIndex(t *testing.T, base context.Context, scenario string) {

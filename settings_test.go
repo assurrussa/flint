@@ -202,6 +202,7 @@ func newSettingsClient(t *testing.T, modules ...flint.Module) *laraveltest.Clien
 func TestRolePreviewUsesDeclaredReadOnlySettings(t *testing.T) {
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
 	cfg := panelConfig()
+	cfg.BasePath = "/staff"
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil }
 	cfg.Access = &flint.AccessConfig{Source: readOnlyAccessSource{flint.AccessSnapshot{
 		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
@@ -221,8 +222,9 @@ func TestRolePreviewUsesDeclaredReadOnlySettings(t *testing.T) {
 	t.Cleanup(panel.StopAccess)
 	waitForAccess(t, panel)
 
-	client.Get(appearanceURL).AssertOK().AssertProp("settingsItems.0.url", "/auth/security")
-	base := "/admin/access/preview/view/reader/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
+	client.Get(cfg.BasePath).AssertOK().AssertProp("appearanceSettingsUrl", cfg.BasePath+"/settings/appearance")
+	client.Get(cfg.BasePath+"/settings/appearance").AssertOK().AssertProp("settingsItems.0.url", "/auth/security")
+	base := cfg.BasePath + "/access/preview/view/reader/" + base64.RawURLEncoding.EncodeToString([]byte(cfg.BasePath))
 	client.Get(base).AssertOK().AssertInertia("Flint/Dashboard").AssertProp("appearanceSettingsUrl", base+"/settings/appearance")
 	client.WithoutRedirects().Get(base + "/settings").AssertRedirect(base + "/settings/appearance")
 	client.Get(base+"/settings/appearance").AssertOK().AssertInertia(hubPage).

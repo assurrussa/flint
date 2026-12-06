@@ -41,15 +41,12 @@ func SSOLinkIndexMigration() db.Migration {
 
 func ensureSSOLinkIdentityIndex(ctx context.Context) error {
 	table := panelstore.Table(ctx, AdminSSOLinks)
-	indexes, err := schema.Indexes(ctx, table)
+	indexed, err := hasFullSSOLinkIdentityIndex(ctx, table)
 	if err != nil {
 		return err
 	}
-	for _, index := range indexes {
-		// Preserve the index that existing installations received from Column.Unique.
-		if index.Unique && len(index.Columns) == 1 && index.Columns[0] == "identity_key" {
-			return nil
-		}
+	if indexed {
+		return nil
 	}
 	name := panelstore.Table(ctx, "admin_sso_key_uq")
 	if err := schema.Alter(ctx, table, func(t *schema.Blueprint) {
@@ -58,6 +55,34 @@ func ensureSSOLinkIdentityIndex(ctx context.Context) error {
 		return fmt.Errorf("ensure unique Flint SSO identity index on %s: %w", table, err)
 	}
 	return nil
+}
+
+// The generic schema index metadata omits predicates, validity and expression
+// keys. Inspect the full uniqueness key before preserving an existing index.
+func hasFullSSOLinkIdentityIndex(ctx context.Context, table string) (bool, error) {
+	conn := db.From(ctx).Writer()
+	const identityColumn = "identity_key"
+	switch conn.Dialect() {
+	case db.Postgres:
+		return conn.SelectOne[bool](ctx, `select exists (select 1 from pg_index i
+			join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+			where i.indrelid = to_regclass(?) and i.indisunique and i.indisvalid
+			and i.indisready and i.indislive and i.indpred is null and i.indnkeyatts = 1 and a.attname = ?)`,
+			conn.Dialect().Quote(table), identityColumn)
+	case db.MySQL, db.MariaDB:
+		return conn.SelectOne[bool](ctx, `select exists (select 1 from information_schema.statistics
+			where table_schema = database() and table_name = ? group by index_name
+			having count(*) = 1 and min(non_unique) = 0
+			and sum(case when column_name = ? and sub_part is null then 1 else 0 end) = 1)`, table, identityColumn)
+	case db.SQLite:
+		return conn.SelectOne[bool](ctx, `select exists (select 1 from pragma_index_list(?) i
+			where i."unique" = 1 and i.partial = 0 and (select count(*) from pragma_index_xinfo(i.name) k
+			where k."key" = 1) = 1 and exists (select 1 from pragma_index_xinfo(i.name) k
+			where k."key" = 1 and k.name = ?))`,
+			table, identityColumn)
+	default:
+		return false, fmt.Errorf("unsupported Flint SSO index dialect %v", conn.Dialect())
+	}
 }
 
 func FindSSOLink(ctx context.Context, issuer, subject string) (SSOLink, error) {
