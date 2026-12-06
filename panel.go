@@ -484,7 +484,8 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	if name == rootRouteName {
 		state.Destination = HomeDestination
 		state.ActiveURL = PanelURL(r, "/")
-		if appearance, ok := byID[panelweb.AppearanceID]; ok {
+		destination := reg.navRoutes[panelweb.AppearancePath].Destination
+		if appearance, ok := byID[destination]; ok && appearance.URL == PanelURL(r, panelweb.AppearancePath) {
 			state.Props["appearanceSettingsUrl"] = appearance.URL
 		}
 

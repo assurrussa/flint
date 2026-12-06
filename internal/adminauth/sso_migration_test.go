@@ -28,7 +28,54 @@ func TestSSOLinkIdentityIndexMigration(t *testing.T) {
 		t.Run("conflicting records", func(t *testing.T) {
 			checkSSOIdentityIndexConflict(t, client.Context())
 		})
+		for name, definition := range incompleteSSOIndexFixtures(db.From(client.Context()).Dialect()) {
+			t.Run(name, func(t *testing.T) {
+				checkSSOIdentityIndexRepair(t, client.Context(), definition)
+			})
+		}
 	})
+}
+
+func incompleteSSOIndexFixtures(dialect db.Dialect) map[string]string {
+	switch dialect {
+	case db.Postgres, db.SQLite:
+		return map[string]string{
+			"partial unique index": "(identity_key) where account_id = 1",
+			"expression key part":  "(identity_key, length(issuer))",
+		}
+	case db.MySQL:
+		return map[string]string{
+			"expression key part": "(identity_key, (char_length(issuer)))",
+			"column prefix":       "(identity_key(16))",
+		}
+	case db.MariaDB:
+		return map[string]string{"column prefix": "(identity_key(16))"}
+	default:
+		return nil
+	}
+}
+
+func checkSSOIdentityIndexRepair(t *testing.T, base context.Context, definition string) {
+	t.Helper()
+	ctx, install, repair := ssoIndexFixture(base)
+	table := panelstore.Table(ctx, AdminSSOLinks)
+	index := panelstore.Table(ctx, "admin_sso_fixture")
+	runSSOIndexMigrations(t, ctx, 1, legacySSOLinkTable(ctx, install.Name, false))
+	// The identifiers and index definition originate only from this fixture.
+	if _, err := db.Exec(ctx, "create unique index "+index+" on "+table+" "+definition); err != nil {
+		t.Fatal(err)
+	}
+	runSSOIndexMigrations(t, ctx, 1, install, repair)
+	runSSOIndexMigrations(t, ctx, 0, install, repair)
+
+	for _, name := range []string{index, panelstore.Table(ctx, "admin_sso_key_uq")} {
+		if exists, err := schema.HasUnique(ctx, table, name); err != nil || !exists {
+			t.Errorf("unique index %s: exists=%v, err=%v", name, exists, err)
+		}
+	}
+	if err := schema.Drop(ctx, table); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func checkSSOIdentityIndex(t *testing.T, base context.Context, scenario string) {

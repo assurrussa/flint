@@ -95,6 +95,63 @@ func TestSettingsDeniedAppearanceHasNoStandaloneFallback(t *testing.T) {
 	client.Get("/admin").AssertOK().AssertPropMissing("appearanceSettingsUrl")
 }
 
+func TestDashboardUsesHostAppearanceDestination(t *testing.T) {
+	t.Run("own destination", func(t *testing.T) {
+		checkDashboardHostAppearance(t, "/settings/appearance")
+	})
+	t.Run("shared destination", func(t *testing.T) {
+		checkDashboardHostAppearance(t, "/host/preferences")
+	})
+}
+
+func checkDashboardHostAppearance(t *testing.T, navPath string) {
+	t.Helper()
+	const destination = "host.appearance"
+	const path = "/settings/appearance"
+	const page = "Flint/Settings/Appearance"
+	cfg := panelConfig()
+	cfg.BasePath = "/staff"
+	ownerOnly := func(r *web.Request) error {
+		if r.Header.Get("X-Test-Role") == "owner" {
+			return nil
+		}
+		return resource.ErrForbidden
+	}
+	hostAppearance := flint.Module{
+		ID: destination, Pages: []string{page},
+		Routes: []flint.Route{{
+			Method: http.MethodGet, Path: path, Page: page, Destination: destination,
+			Handler: func(r *web.Request) *web.Response {
+				if err := ownerOnly(r); err != nil {
+					return web.Abort(http.StatusForbidden)
+				}
+				return inertia.Render(page)
+			},
+		}},
+		Navigation: []flint.Navigation{{
+			ID: destination, Path: navPath, Title: "Host appearance", Parent: flint.HomeDestination,
+			Authorize: ownerOnly,
+		}},
+	}
+	if navPath != path {
+		navRoute := hostAppearance.Routes[0]
+		navRoute.Path = navPath
+		hostAppearance.Routes = append(hostAppearance.Routes, navRoute)
+	}
+	panel := flint.NewWithModules(cfg, flint.Dashboard(), flint.Settings(), hostAppearance)
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
+	client.Get("/staff").AssertOK().AssertInertia("Flint/Dashboard").AssertPropMissing("appearanceSettingsUrl")
+	client.Get("/staff" + path).AssertStatus(http.StatusForbidden)
+	owner := client.WithHeader("X-Test-Role", "owner")
+	dashboard := owner.Get("/staff").AssertOK().AssertInertia("Flint/Dashboard")
+	if navPath == path {
+		dashboard.AssertProp("appearanceSettingsUrl", "/staff"+path)
+	} else {
+		dashboard.AssertPropMissing("appearanceSettingsUrl")
+	}
+	owner.Get("/staff" + path).AssertOK().AssertInertia(page)
+}
+
 func TestSettingsHostContributions(t *testing.T) {
 	const hostSecurity = "/auth/security?from=flint#password"
 	ownerOnly := func(r *web.Request) error {
