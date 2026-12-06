@@ -53,6 +53,7 @@ func ReadPage[T any](ctx context.Context, builder *model.Builder[T], query datag
 		result.Navigation.NextCursor = rows.NextCursor().String()
 		result.Navigation.Previous = result.Navigation.PreviousCursor != ""
 		result.Navigation.Next = result.Navigation.NextCursor != ""
+		result.Navigation.Restart = query.Cursor != "" && len(result.Rows) == 0
 	default:
 		return result, ErrInvalidQuery
 	}

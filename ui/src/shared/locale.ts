@@ -205,6 +205,7 @@ const russian: Record<string, string> = {
   'Next': 'Далее',
   'Rows per page': 'Строк на странице',
   'Load more': 'Показать ещё',
+  'First page': 'Первая страница',
   'No': 'Нет',
   'No matching pages.': 'Подходящих страниц нет.',
   'No records found.': 'Записи не найдены.',
