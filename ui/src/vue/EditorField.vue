@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
-import type { Field, FieldChoice, FieldValue } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice } from '../shared/contracts.ts'
 import { entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
@@ -11,11 +11,11 @@ import { useLocale } from './locale.ts'
 const props = defineProps<{
   field: Field
   choices?: FieldChoice[]
-  modelValue?: FieldValue
+  modelValue?: EditorValue
   error?: string
   disabled: boolean
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: FieldValue] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: EditorValue] }>()
 const { locale, t } = useLocale()
 const customFields = registeredFields as Record<string, Component>
 const id = computed(() => 'field-' + props.field.key)
@@ -29,10 +29,18 @@ const attributes = computed(() => ({
   disabled: props.disabled,
 }))
 
+const multiValue = computed({
+  get: () => Array.isArray(props.modelValue) ? props.modelValue : [],
+  set: (values: string[]) => emit('update:modelValue', values),
+})
+const scalarValue = computed(() => Array.isArray(props.modelValue) ? null : props.modelValue ?? null)
+const customValue = computed(() => scalarValue.value)
+const staticSelect = computed(() => props.field.kind === 'select')
+
 function update(event: Event) {
   const input = event.currentTarget
   if (input instanceof HTMLSelectElement) {
-    emit('update:modelValue', input.value === 'none' ? null : input.value)
+    emit('update:modelValue', input.value === (staticSelect.value ? '' : 'none') ? null : input.value)
   } else if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
     emit('update:modelValue', entryValue(props.field.kind, input))
   }
@@ -43,11 +51,16 @@ function update(event: Event) {
   <div class="flint-field" :data-field-invalid="error ? '' : undefined">
     <label :for="id">{{ localized(locale.language, field.label, field.labels) }}</label>
     <component v-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
-               :invalid="!!error" :error-id="errorID" :model-value="modelValue ?? null"
+               :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
-    <select v-else-if="choices" v-bind="attributes" :value="modelValue === null ? 'none' : String(modelValue ?? '')" @change="update">
-      <option value="" disabled>{{ t('Choose an option') }}</option>
-      <option v-if="field.nullable && !field.required" value="none">{{ t('No selection') }}</option>
+    <select v-else-if="choices && field.kind === 'multiselect'" v-model="multiValue" v-bind="attributes" multiple>
+      <option v-for="choice in choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+    </select>
+    <select v-else-if="choices" v-bind="attributes" :value="scalarValue === null && modelValue === null && !staticSelect ? 'none' : String(scalarValue ?? '')" @change="update">
+      <option value="" :disabled="!staticSelect || !field.nullable || field.required">
+        {{ t(staticSelect && field.nullable && !field.required ? 'No selection' : 'Choose an option') }}
+      </option>
+      <option v-if="!staticSelect && field.nullable && !field.required" value="none">{{ t('No selection') }}</option>
       <option v-for="choice in choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
     </select>
     <input v-else-if="field.kind === 'boolean'" v-bind="attributes" type="checkbox" :checked="modelValue === true"

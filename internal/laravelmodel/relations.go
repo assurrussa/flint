@@ -356,6 +356,7 @@ func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (
 func (s *store[T]) formChoices(
 	ctx context.Context, query *model.Builder[T], op resource.Operation, row reflect.Value, record resource.Record,
 ) (resource.Record, error) {
+	record = s.staticFormChoices(op, record)
 	if len(s.relations) == 0 {
 		return record, nil
 	}

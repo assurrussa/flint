@@ -1,5 +1,5 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
-import type { FailureDetails, FieldValue, FormProps, RecordData, Values } from './contracts.ts'
+import type { EditorValue, FailureDetails, FormProps, RecordData, Values } from './contracts.ts'
 import { csrfOperation } from './csrf.ts'
 import { beginProgress, confirmAction, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
@@ -45,8 +45,15 @@ export function formFields({ mode, resource }: FormProps) {
 
 export function changedValues(initial: Values, edited: Values) {
   return Object.fromEntries(
-    Object.entries(edited).filter(([key, value]) => !Object.is(initial[key], value)),
+    Object.entries(edited).filter(([key, value]) => !sameValue(initial[key], value)),
   )
+}
+
+function sameValue(before: EditorValue | undefined, after: EditorValue) {
+  if (Array.isArray(before) && Array.isArray(after)) {
+    return before.length === after.length && before.every((key, index) => key === after[index])
+  }
+  return Object.is(before, after)
 }
 
 export function hasRecordChanges(mode: FormProps['mode'], changed: Values) {
@@ -183,7 +190,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     for (const subscriber of subscribers) subscriber()
   }
 
-  function set(key: string, value: FieldValue) {
+  function set(key: string, value: EditorValue) {
     edited = { ...edited, [key]: value }
     show({ values: { ...initial, ...edited }, changed: changedValues(initial, edited) })
   }

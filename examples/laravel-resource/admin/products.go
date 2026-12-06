@@ -17,6 +17,7 @@ import (
 
 // Products exposes the model using Flint's native resource list (DataGrid) and forms.
 func Products(paging datagrid.Pagination) flint.Registration {
+	sizes := []resource.Choice{{Value: "S", Label: "Small"}, {Value: "M", Label: "Medium"}, {Value: "L", Label: "Large"}}
 	return flint.Model(flint.Resource[models.Product]{
 		Key: "products", Title: "Products",
 		Fields: []flint.Field{
@@ -27,6 +28,8 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			fields.Avatar("thumbnail", "Avatar", fields.Column("image_url")),
 			fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
+			fields.Select("size", "Default size", sizes, fields.Editable()),
+			fields.MultiSelect("sizes", "Available sizes", sizes, fields.Editable()),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,

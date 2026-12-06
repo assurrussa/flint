@@ -35,6 +35,10 @@ const (
 	Boolean = "boolean"
 	// Integer is a signed integer field, represented as decimal text in clients.
 	Integer = "integer"
+	// Select stores one configured string key.
+	Select = "select"
+	// MultiSelect stores configured string keys in a Laravel JSON column.
+	MultiSelect = "multiselect"
 	// Toggle is a boolean filter rendered as an optional checkbox.
 	Toggle = "toggle"
 	// Avatar displays a text URL as a circular image.
@@ -59,8 +63,10 @@ type Field struct {
 	Nullable  bool   `json:"nullable"`
 	Column    string `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
-	ListText any               `json:"-"`
-	Labels   map[string]string `json:"labels,omitempty"`
+	ListText any `json:"-"`
+	// Options are the static choices for Select and MultiSelect.
+	Options []Choice          `json:"-"`
+	Labels  map[string]string `json:"labels,omitempty"`
 	// ToggleFilter optionally projects this readable boolean field as a named checkbox.
 	// Only the compiled filter descriptor is sent to clients.
 	ToggleFilter Filter `json:"-"`
