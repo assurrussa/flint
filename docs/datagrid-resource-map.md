@@ -27,3 +27,20 @@ original directory and its complete list until they are rebuilt. The current
 page searches and paginates on the server; permissions and assigned scopes
 are unchanged. Search treats SQL wildcard characters as ordinary text. Case folding follows
 the database; bare SQLite does not fold non-ASCII names.
+
+## Laravel Go model lifecycle
+
+The default Laravel-backed CRUD persists through the framework's
+`model.Create`, `model.Update`, and `model.Delete`. A host can implement the
+model hooks and register native `Created[T]`, `Updated[T]`, and `Deleted[T]`
+listeners. Unchanged, rejected, or rolled-back writes do not reach ordinary
+post-commit listeners. A host-supplied write callback owns its lifecycle;
+bulk SQL on a builder is not equivalent to a model write.
+
+Use `laravel.Listen` for work after commit and `laravel.ListenQueued` for
+native queue handoff. Neither makes the domain commit and successful handoff
+one atomic operation: a crash or queue outage after commit can lose delivery.
+When the delivery is mandatory, persist an outbox intent in the same writer
+transaction (for example via the resource's transactional `AfterWrite`),
+and use a retrying worker and an idempotent consumer. Queue/outbox payloads
+should contain only the identifiers and fields actually needed.
