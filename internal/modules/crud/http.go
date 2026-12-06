@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
@@ -25,20 +26,6 @@ const (
 type resourceHandler struct {
 	resource laravelmodel.Compiled
 	base     string
-}
-
-type resourcePage struct {
-	resource.Descriptor
-	URL       string `json:"url"`
-	CanCreate bool   `json:"canCreate"`
-}
-
-type listRow struct {
-	ID        string         `json:"id"`
-	Values    map[string]any `json:"values"`
-	EditURL   string         `json:"editUrl,omitempty"`
-	DeleteURL string         `json:"deleteUrl,omitempty"`
-	Revision  string         `json:"revision,omitempty"`
 }
 
 func (h resourceHandler) index(r *web.Request) *web.Response {
@@ -60,9 +47,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	definition := h.resource.Definition()
-	rows := make([]listRow, 0, len(page.Records))
+	rows := make([]panelweb.ResourceListRow, 0, len(page.Records))
 	for _, record := range page.Records {
-		row := listRow{ID: record.ID, Values: record.Values}
+		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 		}
@@ -76,14 +63,11 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		rows = append(rows, row)
 	}
 
-	props := inertia.Props{
-		resourceProp: resourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
-		"rows":       rows,
-		"filters":    query.Filters,
-		"page":       page.Page,
-		"pageSize":   page.PageSize,
-		"total":      page.Total,
-	}
+	props := panelweb.ResourceListProps(
+		panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
+		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
+		query.Filters,
+	)
 	panelweb.DeliverFormFeedback(r, props)
 	if page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
 		refreshNotice(r, props, "info", "Data refreshed.")
@@ -151,7 +135,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r), CanCreate: true},
+		resourceProp: panelweb.ResourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r), CanCreate: true},
 		"mode":       "create",
 	}
 	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), h.collectionURL(r)))
@@ -166,7 +150,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		resourceProp: resourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r)},
+		resourceProp: panelweb.ResourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r)},
 		recordProp:   record,
 		"mode":       "edit",
 	}

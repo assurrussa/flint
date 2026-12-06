@@ -1,0 +1,72 @@
+// Package fields provides short, composable declarations for Flint model resources.
+package fields
+
+import (
+	"maps"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+// Option customizes a public field declaration.
+type Option func(*resource.Field)
+
+// Text declares a single-line text field.
+func Text(key, label string, options ...Option) resource.Field {
+	return field(key, label, resource.Text, options)
+}
+
+// Textarea declares a multiline text field.
+func Textarea(key, label string, options ...Option) resource.Field {
+	return field(key, label, resource.Textarea, options)
+}
+
+// Boolean declares a boolean field.
+func Boolean(key, label string, options ...Option) resource.Field {
+	return field(key, label, resource.Boolean, options)
+}
+
+// Integer declares an integer field.
+func Integer(key, label string, options ...Option) resource.Field {
+	return field(key, label, resource.Integer, options)
+}
+
+func field(key, label, kind string, options []Option) resource.Field {
+	result := resource.Field{Key: key, Label: label, Kind: kind, Read: true}
+	for _, option := range options {
+		if option != nil {
+			option(&result)
+		}
+	}
+	return result
+}
+
+// Column maps the public key to a different Laravel model column.
+func Column(column string) Option {
+	return func(field *resource.Field) { field.Column = column }
+}
+
+// Editable includes the field in create and edit. It does not authorize writes.
+func Editable() Option {
+	return func(field *resource.Field) { field.Create, field.Update = true, true }
+}
+
+// Required marks the field as required for the resource's server-side validation.
+func Required() Option {
+	return func(field *resource.Field) { field.Required = true }
+}
+
+// Filterable adds the existing typed filter for this field.
+func Filterable() Option {
+	return func(field *resource.Field) { field.Filter = true }
+}
+
+// Labels supplies localized presentation labels.
+func Labels(labels map[string]string) Option {
+	labels = maps.Clone(labels)
+	return func(field *resource.Field) { field.Labels = maps.Clone(labels) }
+}
+
+// Component selects a separately registered field renderer.
+func Component(name string) Option {
+	return func(field *resource.Field) { field.Component = name }
+}

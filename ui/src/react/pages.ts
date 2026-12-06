@@ -1,3 +1,4 @@
+export { IndexPage as AdministratorGridPage } from './IndexPage.tsx'
 export { AdministratorsPage } from './AdministratorsPage.tsx'
 export { AccessPage } from './AccessPage.tsx'
 export { AppearancePage } from './AppearancePage.tsx'

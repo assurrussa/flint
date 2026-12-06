@@ -60,19 +60,20 @@ application origin. A custom SSO provider must implement
 Create a typed registration and pass it to `flint.CRUD(category)` in `NewWithModules`, alongside the other modules you want. For example:
 
 ```go
+// fields is github.com/assurrussa/flint/resource/fields.
 category := flint.Model(flint.Resource[models.Category]{
     Key: "categories", Title: "Categories",
-    Fields: []flint.Field{{
-        Key: "name", Column: "display_name", Label: "Name", Kind: "text",
-        Read: true, Create: true, Update: true, Filter: true, Required: true,
-    }},
+    Fields: []flint.Field{
+        fields.Text("name", "Name", fields.Column("display_name"),
+            fields.Editable(), fields.Required(), fields.Filterable()),
+    },
     Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 }, flint.ModelOptions[models.Category]{
     Scope: policies.CategoryScope, Authorize: policies.Category,
 })
 ```
 
-Open `/admin/categories` for the resource. The `settings` key is reserved for the panel. `flint.New` remains available as the older preset; use `NewWithModules` when you want exact control over the installed modules.
+Open `/admin/categories` for the resource. The same [DataGrid](docs/datagrid.md) can also be used on a custom page without registering CRUD. The `settings` key is reserved for the panel. `flint.New` remains available as the older preset; use `NewWithModules` when you want exact control over the installed modules.
 
 `Scope` restricts which records a user may see. `Authorize` checks operations and receives the selected model for updates and deletes. Return `resource.ErrForbidden` for a denial. Declare only data the panel is allowed to expose. `Column` defaults to `Key`. URLs, filters, forms and errors use the public key. Flint validates the binding during application startup.
 

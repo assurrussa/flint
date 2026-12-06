@@ -34,6 +34,7 @@ release_directories = (
     "workflows",
     "appearance", "authhub", "authmail", "cmd", "crud", "locks", "notifyhub", "otp", "resource", "realtime",
     "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
+    "datagrid",
 )
 with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
     files = list(source.glob("*.go")) + [source / "go.mod", source / "go.sum"]
@@ -144,6 +145,10 @@ VITE
     cmp "$temporary/expected-sdk.tgz" "$output/flint-sdk.tgz"
     cmp "$temporary/expected-vite.config.ts" "$output/vite.config.ts"
     cmp "web/custom/DescriptionField.$extension" "$output/DescriptionField.$extension"
+    cat >>"$output/app.ts" <<GRID
+import { DataGrid } from '@assurrussa/flint-$client/datagrid'
+if (!DataGrid) throw new Error('Grid SDK subpath failed to load')
+GRID
     npm --prefix "$output" ci --no-audit --no-fund
     npm --prefix "$output" run build
 
