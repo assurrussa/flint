@@ -170,11 +170,19 @@ where required by their privacy policy.
 
 ### Native belongs-to fields
 
-Declare the association on the Laravel model and add the foreign key as a
-readable integer resource field. Register
-`flint.BelongsTo[Product]("category", "category", visibleCategories, categoryLabel)`
-in `ModelOptions.Relations`. The two names are the public field key and
-Laravel's association name. See the [product example](../examples/laravel-resource).
+Declare the native association on the Laravel model. In Flint, declare it
+once in `ModelOptions.Relations`:
+
+```go
+flint.BelongsTo[Product]("category", "Category", "category",
+    visibleCategories, categoryLabel, fields.Editable())
+```
+
+The strings are the public field key, the display label and Laravel's
+association name. The foreign key defaults to `category_id`; use
+`fields.Column(...)` if Laravel maps it to another column. The field is
+appended after the ordinary resource fields. Omit `fields.Editable()` for
+a read-only field. See the [product example](../examples/laravel-resource).
 
 The target must have an int64 ID. The related scope must add WHERE predicates,
 not change the query shape or connection. Use an explicit `WhereRaw("1 = 1")`

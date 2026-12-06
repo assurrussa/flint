@@ -14,6 +14,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
 )
 
 type relatedProduct struct {
@@ -41,14 +42,13 @@ func (relatedCategory) Selectable(q *model.Builder[relatedCategory]) *model.Buil
 func TestBelongsToRejectsASeparateNativeRelationScope(t *testing.T) {
 	_, err := laravelmodel.Compile(resource.Definition[modelScopedProduct]{
 		Key: "products", Title: "Products",
-		Fields: []resource.Field{{Key: "category", Column: "category_id", Kind: resource.Integer, Read: true}},
 	}, laravelmodel.Options[modelScopedProduct]{
 		Scope: func(_ context.Context, q *model.Builder[modelScopedProduct]) *model.Builder[modelScopedProduct] {
 			return q
 		},
 		Authorize: func(context.Context, resource.Operation, *modelScopedProduct) error { return nil },
 		Relations: []laravelmodel.Relation[modelScopedProduct]{
-			laravelmodel.BelongsTo[modelScopedProduct]("category", "category",
+			laravelmodel.BelongsTo[modelScopedProduct]("category", "Category", "category",
 				func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 					return q.WhereRaw("1 = 1")
 				}, func(c relatedCategory) string { return c.Name }),
@@ -148,19 +148,61 @@ func TestBelongsToRejectsUnsupportedScopesAndMapping(t *testing.T) {
 	}
 }
 
+type mappedProduct struct {
+	ID               int64
+	ClassificationID *int64
+	Category         *relatedCategory `model:"belongs_to,foreign_key=classification_id"`
+}
+
+func TestBelongsToDeclaresOneReadOnlyFieldWithCustomForeignKey(t *testing.T) {
+	def := resource.Definition[mappedProduct]{
+		Key: "products", Title: "Products", Concurrency: resource.Concurrency{LastWriteWins: true},
+		Fields: []resource.Field{fields.Integer("id", "ID")},
+	}
+	opts := laravelmodel.Options[mappedProduct]{
+		Scope:     func(_ context.Context, q *model.Builder[mappedProduct]) *model.Builder[mappedProduct] { return q },
+		Authorize: func(context.Context, resource.Operation, *mappedProduct) error { return nil },
+		Relations: []laravelmodel.Relation[mappedProduct]{
+			laravelmodel.BelongsTo[mappedProduct]("group", "Product category", "category",
+				func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+					return q.WhereEq("available", true)
+				},
+				func(c relatedCategory) string { return c.Name }, fields.Column("classification_id")),
+		},
+	}
+	compiled, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := compiled.Definition().Fields
+	if len(declared) != 2 || declared[0].Key != "id" {
+		t.Fatalf("expected one appended relationship field, got %+v", declared)
+	}
+	if relation := declared[1]; relation.Key != "group" || relation.Label != "Product category" ||
+		relation.Column != "classification_id" || !relation.Nullable || !relation.Read || relation.Create || relation.Update {
+		t.Fatalf("unexpected relationship field: %+v", relation)
+	}
+	def.Fields = append(def.Fields, fields.Integer("group", "Duplicated", fields.Column("classification_id")))
+	if _, err := laravelmodel.Compile(def, opts); err == nil || !strings.Contains(err.Error(), "unique public key") {
+		t.Fatalf("accepted an ordinary field with the same public key: %v", err)
+	}
+	def.Fields[1] = resource.Field{Key: "raw", Column: "classification_id", Kind: resource.Integer, Create: true}
+	if _, err := laravelmodel.Compile(def, opts); err == nil || !strings.Contains(err.Error(), "foreign key") {
+		t.Fatalf("accepted a write-only alias that bypasses relationship validation: %v", err)
+	}
+}
+
 func relatedResource(scope func(context.Context, *model.Builder[relatedCategory]) *model.Builder[relatedCategory]) (
 	resource.Definition[relatedProduct], laravelmodel.Options[relatedProduct],
 ) {
 	return resource.Definition[relatedProduct]{
 		Key: "products", Title: "Products", Concurrency: resource.Concurrency{LastWriteWins: true},
-		Fields: []resource.Field{{
-			Key: "category", Column: "category_id", Kind: resource.Integer, Read: true, Create: true, Update: true,
-		}},
 	}, laravelmodel.Options[relatedProduct]{
 		Scope:     func(_ context.Context, q *model.Builder[relatedProduct]) *model.Builder[relatedProduct] { return q },
 		Authorize: func(context.Context, resource.Operation, *relatedProduct) error { return nil },
 		Relations: []laravelmodel.Relation[relatedProduct]{
-			laravelmodel.BelongsTo[relatedProduct]("category", "category", scope, func(c relatedCategory) string { return c.Name }),
+			laravelmodel.BelongsTo[relatedProduct]("category", "Category", "category", scope,
+				func(c relatedCategory) string { return c.Name }, fields.Editable()),
 		},
 	}
 }
