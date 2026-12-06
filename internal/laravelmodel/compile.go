@@ -46,7 +46,7 @@ type Options[T any] struct {
 	AfterWrite func(context.Context, resource.Operation, T) error
 	// Filters adds to or excludes filters inherited from fields and the model.
 	Filters []crud.Option[T]
-	// Relations opts fields into native Laravel belongs_to loading and selection.
+	// Relations declares native belongs_to fields, appended after the ordinary fields.
 	Relations []Relation[T]
 }
 
@@ -122,7 +122,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	fields, err := compileFields(def.Fields, columns, key, revision)
+	fields, err := compileFields(withRelationFields(def.Fields, options.Relations), columns, key, revision)
 	if err != nil {
 		return nil, err
 	}

@@ -27,6 +27,7 @@ import (
 	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
 )
 
 const panelPath = panelweb.PanelPath
@@ -48,14 +49,17 @@ type ModelOptions[T any] = laravelmodel.Options[T]
 // Relation connects a resource field to a Laravel model relationship.
 type Relation[T any] = laravelmodel.Relation[T]
 
-// BelongsTo exposes a Laravel belongs_to association as a scoped form
-// selector and a labelled list column. Scope must add only WHERE predicates.
+// BelongsTo declares a labelled list column backed by a Laravel belongs_to
+// association. Use fields.Editable to enable the scoped form selector. The
+// foreign key defaults to <association>_id; override it with fields.Column.
+// Scope must add only WHERE predicates.
 func BelongsTo[T, R any](
-	field, name string,
+	key, title, name string,
 	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
 	label func(R) string,
+	options ...fields.Option,
 ) Relation[T] {
-	return laravelmodel.BelongsTo[T](field, name, scope, label)
+	return laravelmodel.BelongsTo[T](key, title, name, scope, label, options...)
 }
 
 // Client selects the embedded browser client.
@@ -128,6 +132,7 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 		definition.Fields[i].ToggleFilter.Labels = maps.Clone(field.ToggleFilter.Labels)
 	}
 	options.Filters = slices.Clone(options.Filters)
+	options.Relations = slices.Clone(options.Relations)
 
 	return panelweb.NewRegistration(func() (laravelmodel.Compiled, error) {
 		return laravelmodel.Compile(definition, options)

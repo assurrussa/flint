@@ -12,13 +12,14 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
 )
 
 const choiceLimit = 50
 
 // Relation describes a single native belongs_to field for a resource.
 type Relation[T any] struct {
-	field string
+	field resource.Field
 	name  string
 	bind  func(binding) (relationBinding[T], error)
 }
@@ -31,15 +32,20 @@ type relationBinding[T any] struct {
 	check func(context.Context, any) error
 }
 
-// BelongsTo connects a readable integer resource field to the foreign key of
+// BelongsTo declares a readable resource field for the foreign key of
 // a Laravel belongs_to association targeting the related model's int64 ID.
 // Scope must only add WHERE predicates to the supplied builder. The same
 // grouped predicates constrain labels, form choices and assignments.
 func BelongsTo[T, R any](
-	field, name string,
+	key, title, name string,
 	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
 	label func(R) string,
+	options ...fields.Option,
 ) Relation[T] {
+	field := fields.Integer(key, title, options...)
+	if field.Column == "" {
+		field.Column = name + "_id"
+	}
 	return Relation[T]{field: field, name: name, bind: func(f binding) (relationBinding[T], error) {
 		return bindBelongsTo[T](name, f, scope, label)
 	}}
@@ -279,16 +285,29 @@ func relationID(value reflect.Value) (int64, bool) {
 	return value.Int(), true
 }
 
+func withRelationFields[T any](fields []resource.Field, relations []Relation[T]) []resource.Field {
+	if len(relations) == 0 {
+		return fields
+	}
+	result := make([]resource.Field, 0, len(fields)+len(relations))
+	result = append(result, fields...)
+	for _, relation := range relations {
+		result = append(result, relation.field)
+	}
+	return result
+}
+
 func compileRelations[T any](declared []Relation[T], fields []binding, bulk []resource.BulkUpdate) ([]relationBinding[T], error) {
 	var relations []relationBinding[T]
 	seen := map[string]bool{}
 	for _, spec := range declared {
-		if spec.bind == nil || seen[spec.name] || seen[spec.field] {
-			return nil, fmt.Errorf("invalid or duplicate belongs_to field %q", spec.field)
+		key := spec.field.Key
+		if spec.bind == nil || seen[spec.name] {
+			return nil, fmt.Errorf("invalid or duplicate belongs_to field %q", key)
 		}
 		found := false
 		for i, field := range fields {
-			if field.field.Key != spec.field {
+			if field.field.Key != key {
 				continue
 			}
 			relation, err := spec.bind(field)
@@ -296,12 +315,12 @@ func compileRelations[T any](declared []Relation[T], fields []binding, bulk []re
 				return nil, err
 			}
 			for j, other := range fields {
-				if j != i && other.field.Read && other.field.Column == field.field.Column {
-					return nil, fmt.Errorf("belongs_to field %q cannot expose its foreign key through %q", spec.field, other.field.Key)
+				if j != i && other.field.Column == field.field.Column {
+					return nil, fmt.Errorf("belongs_to field %q cannot expose its foreign key through %q", key, other.field.Key)
 				}
 			}
 			for _, action := range bulk {
-				if _, exists := action.Values[spec.field]; exists {
+				if _, exists := action.Values[key]; exists {
 					return nil, fmt.Errorf("bulk update %q cannot assign a relationship", action.Key)
 				}
 			}
@@ -310,9 +329,9 @@ func compileRelations[T any](declared []Relation[T], fields []binding, bulk []re
 			break
 		}
 		if !found {
-			return nil, fmt.Errorf("unknown belongs_to field %q", spec.field)
+			return nil, fmt.Errorf("unknown belongs_to field %q", key)
 		}
-		seen[spec.name], seen[spec.field] = true, true
+		seen[spec.name] = true
 	}
 	return relations, nil
 }
