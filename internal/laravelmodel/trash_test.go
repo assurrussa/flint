@@ -145,26 +145,7 @@ func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := resource.RevisionedID{ID: "1", Revision: "2"}
-	for _, check := range []struct {
-		item resource.RevisionedID
-		want error
-	}{
-		{first, resource.ErrInvalidQuery},
-		{resource.RevisionedID{ID: "01", Revision: "2"}, resource.ErrInvalidQuery},
-		{resource.RevisionedID{ID: "3", Revision: "2"}, resource.ErrNotFound},
-		{resource.RevisionedID{ID: "4", Revision: "2"}, resource.ErrForbidden},
-		{resource.RevisionedID{ID: "2", Revision: "1"}, nil}, // stale second row
-	} {
-		err := store.RestoreMany(ctx, []resource.RevisionedID{first, check.item})
-		var conflict *resource.ConflictError
-		if check.want == nil && !errors.As(err, &conflict) || check.want != nil && !errors.Is(err, check.want) {
-			t.Fatalf("restore with %v = %v, want %v", check.item, err, check.want)
-		}
-		assertBulkTrashRow(t, ctx, 1, 2, true)
-		if len(observed) != 0 || len(committed) != 0 {
-			t.Fatalf("rejected batch ran lifecycle callbacks: %v, %v", observed, committed)
-		}
-	}
+	checkBulkRestoreRejections(t, ctx, store, first, &observed, &committed)
 	batch := []resource.RevisionedID{{ID: "2", Revision: "2"}, first}
 	changeNextRow = true
 	var conflict *resource.ConflictError
@@ -187,6 +168,32 @@ func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
 	assertBulkTrashRow(t, ctx, 2, 3, false)
 	assertBulkTrashRow(t, ctx, 3, 2, true)
 	assertBulkTrashRow(t, ctx, 4, 2, true)
+}
+
+func checkBulkRestoreRejections(
+	t *testing.T, ctx context.Context, store laravelmodel.Compiled, first resource.RevisionedID, observed, committed *[]int64,
+) {
+	t.Helper()
+	for _, check := range []struct {
+		item resource.RevisionedID
+		want error
+	}{
+		{first, resource.ErrInvalidQuery},
+		{resource.RevisionedID{ID: "01", Revision: "2"}, resource.ErrInvalidQuery},
+		{resource.RevisionedID{ID: "3", Revision: "2"}, resource.ErrNotFound},
+		{resource.RevisionedID{ID: "4", Revision: "2"}, resource.ErrForbidden},
+		{resource.RevisionedID{ID: "2", Revision: "1"}, nil}, // stale second row
+	} {
+		err := store.RestoreMany(ctx, []resource.RevisionedID{first, check.item})
+		var conflict *resource.ConflictError
+		if check.want == nil && !errors.As(err, &conflict) || check.want != nil && !errors.Is(err, check.want) {
+			t.Fatalf("restore with %v = %v, want %v", check.item, err, check.want)
+		}
+		assertBulkTrashRow(t, ctx, 1, 2, true)
+		if len(*observed) != 0 || len(*committed) != 0 {
+			t.Fatalf("rejected batch ran lifecycle callbacks: %v, %v", *observed, *committed)
+		}
+	}
 }
 
 func assertBulkTrashRow(t *testing.T, ctx context.Context, id int, revision int64, trashed bool) {
