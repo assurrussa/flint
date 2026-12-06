@@ -313,7 +313,7 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 		Title:  "Categories",
 		Titles: map[string]string{"ru": "Категории"},
 		Fields: []flint.Field{
-			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(),
+			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(), fields.Sortable(),
 				fields.Labels(map[string]string{"ru": "Название"})),
 			fields.Textarea("description", "Description", descriptionOptions...),
 			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Labels(map[string]string{"ru": "Активна"}),

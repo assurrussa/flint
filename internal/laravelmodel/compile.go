@@ -243,6 +243,9 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	if declared.Filter && !declared.Read {
 		return binding{}, errors.New("filtering requires read access")
 	}
+	if declared.Sortable && !declared.Read {
+		return binding{}, errors.New("sorting requires read access")
+	}
 	if declared.Label == "" {
 		declared.Label = declared.Key
 	}

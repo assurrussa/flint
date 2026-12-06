@@ -68,6 +68,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
 		query.Filters,
 	)
+	if query.Sort.Key != "" {
+		props["sort"] = query.Sort
+	}
 	panelweb.DeliverFormFeedback(r, props)
 	if page.PageSize > 0 && page.Total >= 0 && page.Page > 0 && page.Page <= 1+max(0, page.Total-1)/page.PageSize {
 		refreshNotice(r, props, "info", "Data refreshed.")
@@ -114,6 +117,21 @@ func listQuery(r *web.Request) (resource.Query, error) {
 		}
 
 		query.Page = page
+	}
+
+	if values, ok := params["sort"]; ok {
+		if len(values) != 1 {
+			return resource.Query{}, resource.ErrInvalidQuery
+		}
+		key, descending := strings.CutPrefix(values[0], "-")
+		if key == "" {
+			return resource.Query{}, resource.ErrInvalidQuery
+		}
+		direction := resource.Ascending
+		if descending {
+			direction = resource.Descending
+		}
+		query.Sort = resource.Sort{Key: key, Direction: direction}
 	}
 
 	for name, values := range params {

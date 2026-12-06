@@ -66,6 +66,41 @@ test('isolates the application and panel across browser history', async ({ page 
   expect(runtimeErrors).toEqual([]);
 });
 
+test('sorts Category on the server and retains the selection through filters and history', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const name = page.getByRole('columnheader', { name: 'Name', exact: true });
+  const sort = name.getByRole('button', { name: 'Name', exact: true });
+  await expect(page.getByRole('columnheader', { name: 'Description', exact: true }).getByRole('button')).toHaveCount(0);
+  const first = page.locator('.datagrid-table tbody tr').first();
+  await expect(name).not.toHaveAttribute('aria-sort', /.+/);
+  await sort.click();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await sort.click();
+  await expect(page).toHaveURL(/[?&]sort=-name(?:&|$)/);
+  await expect(name).toHaveAttribute('aria-sort', 'descending');
+  await expect(first).toContainText('Restricted');
+
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Only active' }).check();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]filter\.active=true(?:&|$)/);
+  await expect(name).toHaveAttribute('aria-sort', 'descending');
+  await expect(row(page, 'Restricted')).toHaveCount(0);
+  await sort.click();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page).toHaveURL(/[?&]filter\.active=true(?:&|$)/);
+  await page.reload();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await expect(row(page, 'Restricted')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(page).toHaveURL(/\?sort=name$/);
+  await expect(row(page, 'Restricted')).toBeVisible();
+  await page.goBack();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await expect(row(page, 'Restricted')).toHaveCount(0);
+});
+
 test('creates, edits, and deletes with validation and revision recovery', async ({ page, browser, baseURL }) => {
   await signIn(page);
   await page.goto(categoriesURL);

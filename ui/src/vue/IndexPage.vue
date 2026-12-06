@@ -9,6 +9,7 @@ import '../shared/list.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
+import type { GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 
 const props = defineProps<ListProps>()
@@ -27,8 +28,12 @@ const dialog = ref<HTMLDialogElement | null>(null)
 
 function filter(event: Event) {
   if (!state.value.busy && event.currentTarget instanceof HTMLFormElement) {
-    router.get(props.resource.url, filterValues(event.currentTarget))
+    router.get(props.resource.url, filterValues(event.currentTarget, props.sort))
   }
+}
+
+function changeSort(sort: GridSort) {
+  router.get(pageURL({ resource: props.resource, filters: props.filters, sort }), {}, { preserveState: true, preserveScroll: true })
 }
 
 function view(row: ListRecord) {
@@ -72,7 +77,7 @@ function view(row: ListRecord) {
                  :inputmode="field.kind === 'integer' ? 'numeric' : undefined">
         </div>
         <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Filter') }}</button>
-        <Link v-if="filterCount" :href="resource.url">{{ t('Clear filters') }}</Link>
+        <Link v-if="filterCount" :href="pageURL({ resource, sort })">{{ t('Clear filters') }}</Link>
       </form>
       <p v-if="state.message" class="flint-list-message" :data-error="state.error || undefined">{{ t(state.message) }}</p>
       <section v-if="state.conflict && changes.length" class="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
@@ -97,7 +102,8 @@ function view(row: ListRecord) {
         </div>
       </section>
       <DataGrid
-        :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels) }))"
+        :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels), sortable: field.sortable }))"
+        :sort="sort" :on-sort="changeSort"
         :rows="rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
         <template #cell="{ row, column }">
           <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">

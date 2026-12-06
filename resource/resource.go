@@ -44,6 +44,7 @@ type Field struct {
 	Create    bool              `json:"create"`
 	Update    bool              `json:"update"`
 	Filter    bool              `json:"filter"`
+	Sortable  bool              `json:"sortable,omitempty"`
 	Required  bool              `json:"required"`
 	Nullable  bool              `json:"nullable"`
 	Column    string            `json:"-"`
@@ -86,10 +87,24 @@ type Filter struct {
 	Labels map[string]string `json:"labels,omitempty"`
 }
 
-// Query describes allowlisted filter values and a one-based page.
+// Sort selects a readable, explicitly sortable field by public key.
+type Sort struct {
+	Key       string `json:"key"`
+	Direction string `json:"direction"`
+}
+
+const (
+	// Ascending orders smaller values first.
+	Ascending = "ascending"
+	// Descending orders larger values first.
+	Descending = "descending"
+)
+
+// Query describes allowlisted filters, optional ordering, and a one-based page.
 type Query struct {
 	Filters map[string]string
 	Page    int
+	Sort    Sort
 }
 
 // Page carries scoped rows and pagination metadata.
@@ -148,7 +163,7 @@ var (
 	ErrForbidden = errors.New("resource access denied")
 	// ErrNotFound describes an absent or out-of-scope record.
 	ErrNotFound = errors.New("record not found")
-	// ErrInvalidQuery describes an invalid list filter or page.
+	// ErrInvalidQuery describes an invalid list filter, order or page.
 	ErrInvalidQuery = errors.New("invalid resource query")
 )
 
