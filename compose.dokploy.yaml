@@ -42,7 +42,7 @@ services:
       LOG_CHANNEL: stderr
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-dokploy-traefik}
       FLINT_AUTO_MIGRATE: ${FLINT_AUTO_MIGRATE:-true}
-      FLINT_CLIENT: react
+      FLINT_CLIENT: ${FLINT_CLIENT:-react}
       FLINT_BASE_PATH: ${FLINT_BASE_PATH:-/admin}
       FLINT_INDEPENDENT_AUTH: "true"
       FLINT_ACCESS: "true"
