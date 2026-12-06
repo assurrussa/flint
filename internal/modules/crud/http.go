@@ -93,9 +93,8 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 
 func (h resourceHandler) indexRows(
 	r *web.Request, records []resource.Record, versioned, withBulkUpdate bool,
-) ([]panelweb.ResourceListRow, bool, bool) {
-	rows := make([]panelweb.ResourceListRow, 0, len(records))
-	var hasRestore, hasUpdate bool
+) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate bool) {
+	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
 		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values}
 		if record.CanUpdate {
