@@ -13,6 +13,10 @@ import (
 // LockInvitationOwner checks the authoritative owner and serializes the
 // invitation operation with access catalog writes and ownership changes.
 func LockInvitationOwner(ctx context.Context, ownerID int64) error {
+	return lockCurrentOwner(ctx, ownerID, false)
+}
+
+func lockCurrentOwner(ctx context.Context, ownerID int64, lockOwnershipChanges bool) error {
 	if !db.InTransaction(ctx) || ownerID <= 0 {
 		return rbac.ErrDenied
 	}
@@ -20,10 +24,17 @@ func LockInvitationOwner(ctx context.Context, ownerID int64) error {
 	if _, err := db.Exec(db.Writer(ctx), "UPDATE "+table+" SET generation = generation WHERE singleton_id = 1"); err != nil {
 		return err
 	}
+	// CLI owner designation also takes the setup lock when Access is disabled.
+	if lockOwnershipChanges {
+		if _, err := lockAdminSetup(ctx); err != nil {
+			return err
+		}
+	}
 	owners := panelstore.Table(ctx, adminOwnerTable)
 	accounts := panelstore.Table(ctx, panelstore.AdminAccounts)
 	found, err := db.SelectOne[bool](db.Writer(ctx),
-		"SELECT EXISTS (SELECT 1 FROM "+owners+" o JOIN "+accounts+" a ON a.id = o.account_id WHERE o.account_id = ?)", ownerID)
+		"SELECT EXISTS (SELECT 1 FROM "+owners+" o JOIN "+accounts+
+			" a ON a.id = o.account_id WHERE o.account_id = ? AND a.deleted_at IS NULL)", ownerID)
 	if err != nil {
 		return err
 	}
