@@ -43,6 +43,14 @@ test('isolates the application and panel across browser history', async ({ page 
   await expect(row(page, 'Restricted')).toHaveCount(0);
   await page.getByRole('link', { name: 'Clear filters' }).click();
   await expect(row(page, 'Restricted')).toBeVisible();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Only active' }).check();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]filter\.active=true(?:&|$)/);
+  await expect(row(page, 'Office')).toBeVisible();
+  await expect(row(page, 'Restricted')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(row(page, 'Restricted')).toBeVisible();
   await page.getByRole('link', { name: 'Back to application' }).click();
   await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
   await openPanelFromHost(page);
