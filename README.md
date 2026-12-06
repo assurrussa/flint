@@ -350,3 +350,13 @@ scenarios remain opt-in via their test environment variables.
 
 Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
 GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local development and pull request
+checks. The [resource example](examples/laravel-resource) is a good starting
+point for changes to lists, forms, or fields.
+
+## License
+
+Flint's own code is licensed under the [MIT License](LICENSE).
+Third-party code and assets retain their respective licenses.
