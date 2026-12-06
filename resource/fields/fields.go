@@ -54,6 +54,12 @@ func field(key, label, kind string, options []Option) resource.Field {
 	return result
 }
 
+// DisplayUsing formats the list value of a readable text field using the
+// loaded model. Forms, sorting and filtering still use the mapped column.
+func DisplayUsing[T any](format func(T) string) Option {
+	return func(field *resource.Field) { field.ListText = format }
+}
+
 // Column maps the public key to a different Laravel model column.
 func Column(column string) Option {
 	return func(field *resource.Field) { field.Column = column }

@@ -15,3 +15,11 @@ type Product struct {
 	CategoryID *int64
 	Category   *Category `json:"category,omitzero" model:"belongs_to"`
 }
+
+// NameWithCategory combines the product name and its already loaded category.
+func (p Product) NameWithCategory() string {
+	if p.Category == nil {
+		return p.Name
+	}
+	return p.Name + " · " + p.Category.Name
+}

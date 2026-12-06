@@ -38,14 +38,6 @@ type Resource[T any] = resource.Definition[T]
 // Field declares a model field exposed to the panel.
 type Field = resource.Field
 
-// ComputedField is a read-only column backed by a typed model callback.
-type ComputedField[T any] = resource.ComputedField[T]
-
-// ComputedText renders a list cell using the row and any already loaded relationships.
-func ComputedText[T any](key, label string, value func(T) string) ComputedField[T] {
-	return ComputedField[T]{Key: key, Label: label, Value: value}
-}
-
 type BulkUpdate = resource.BulkUpdate
 
 // Concurrency configures the revision policy of a resource.
@@ -135,7 +127,6 @@ type Registration = panelweb.Registration
 func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
 	definition.Titles = maps.Clone(definition.Titles)
 	definition.Fields = slices.Clone(definition.Fields)
-	definition.ComputedFields = slices.Clone(definition.ComputedFields)
 	for i, field := range definition.Fields {
 		definition.Fields[i].Labels = maps.Clone(field.Labels)
 		definition.Fields[i].ToggleFilter.Labels = maps.Clone(field.ToggleFilter.Labels)
