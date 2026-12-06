@@ -1,0 +1,93 @@
+# DataGrid
+
+A grid can be used on a custom page or as the list of a Flint resource. Both
+paths render the same table. A host using the grid alone does not register
+CRUD, a panel session, or a default data endpoint.
+
+## The three boundaries
+
+- `datagrid` is a Go package with a request, a paged source and row action
+  metadata. It imports only the standard library. It can be moved independently.
+- `datagrid/laravel` is the optional adapter for Laravel Go models. For other
+  data (an API, an aggregate, or a static list), implement `datagrid.Source[T]`
+  directly. Neither Go package imports Flint's panel or resource code.
+- The React and Vue renderers in `ui/src/datagrid` take the same shape of
+  columns, projected rows and optional page/sort state. They do not own HTTP,
+  authorization, a router, or an application layout. The host implements
+  loading and command handlers. The renderers include standalone styles.
+
+The SDK exposes each renderer at `@assurrussa/flint-react/datagrid` or
+`@assurrussa/flint-vue/datagrid`. These are SDK entry points today; no new
+distribution or dependency on Flint at runtime is required by the components.
+
+## CRUD or just the model-backed list
+
+For full CRUD, keep using `flint.Model` with a typed `flint.Resource[T]`
+and pass its registration to `flint.CRUD`. The fields, scopes, validators,
+and write hooks stay on the server. The resource list uses the DataGrid
+renderers automatically.
+
+For a standalone list using a model, construct an optional adapter:
+
+```go
+load, err := gridmodel.Model(gridmodel.Options[models.Category]{
+    Key: "id",
+    Scope: func(ctx context.Context, q *model.Builder[models.Category]) (*model.Builder[models.Category], error) {
+        // Resolve and authorize the tenant from trusted host state first.
+        tenantID, err := requireTenant(ctx)
+        if err != nil {
+            return nil, err
+        }
+        return q.WhereEq("tenant_id", tenantID), nil
+    },
+    SearchColumns: []string{"display_name"},
+    SortColumns: map[string]string{"name": "display_name"},
+})
+```
+
+Here `gridmodel` is an import alias for
+`github.com/assurrussa/flint/datagrid/laravel`. Handle registration errors,
+then call `load(ctx, datagrid.Query{Page: 1, PageSize: 25})` in a protected
+handler. The adapter scopes first, applies an allowlisted filter and sort,
+and counts before pagination. The key serves as a stable tie-breaker. A scope
+that adds no predicates is rejected. For an explicitly authorized unscoped
+list, return `gridmodel.AllRows(q)` from the scope callback.
+Search follows Laravel Go's LIKE matching and the database’s case-folding
+rules. Mapped columns are validated when creating the adapter. Do not serialize ORM records
+directly: project only approved display fields and use a string row ID.
+
+## Row actions
+
+Declare `datagrid.Action[T]` with a key, display label, and `Visible`
+callback. For example, your server checks edit against the current account
+and the loaded row. `datagrid.ResolveActions` evaluates the callback once
+per requested row/action and returns only the permitted presentation metadata.
+A nil callback or a denied check never publishes the button. If authorization
+fails with an error, do not publish partial results. The mutation handler
+must re-check policy, record scope, and any revision or CSRF requirements.
+A visible button is not a grant.
+
+See the independent React and Vue examples in
+[ui/testdata/datagrid](../ui/testdata/datagrid). Check both with
+`make test-datagrid` after installing the UI and starter browser dependencies.
+
+## Resource acceptance
+
+The [resource map](datagrid-resource-map.md) describes the public API and
+its implementation status. Use the [Laravel Go model API](https://laravel.com/go/docs/models)
+and the host's policies and lifecycle. Verify the scenarios below with both
+a conventional model-backed resource and a specialized resource.
+
+| Scenario | Current boundary | Acceptance |
+| --- | --- | --- |
+| Declare a resource | A typed model registration describes fields and checks policy/scope. | A short declaration for `Category` yields index, record view, and create/edit/delete UI without duplicating page or form code; hidden fields and denied operations stay hidden. |
+| Browse the resource | The standalone grid exposes sort and page events; its Laravel adapter handles scoped search, sorting, filters and counts. Existing CRUD keeps its current list query and pagination. | The resource index and the standalone grid offer the same server-driven search, sort, filters and page-size choices without bypassing scope; navigation preserves query state. |
+| Change a model | Flint already provides write hooks and optimistic concurrency for registered resources. | Default values and field validation work in forms, domain hooks retain their transaction semantics, and a stale edit cannot silently overwrite a newer record. |
+| Show per-row commands | A standalone grid accepts allowed actions from server callbacks; existing CRUD checks edit and delete per row. | Both a normal resource and a specialized resource can attach custom commands; a denied action is absent in UI and rejected by its handler. |
+| Use relationships | Laravel Go has native relationships; a reusable relation-field and eager-load declaration for these grid/CRUD screens is not yet implemented. | A relationship selector and a related display column use the host model's relationship APIs. Related choices are scoped and page rendering does not issue one query per row. |
+| Use the grid alone | Standalone React and Vue examples run without Flint's shell or CRUD routes. A Laravel-model source is optional. | The same renderer works with a model or another source without registering a resource. Its Go core is removable without the panel or ORM. |
+
+Treat saved views, bulk commands, export, replication, polling, and alternate
+views as independently selectable extensions. Keep extension points in Go
+interfaces and callbacks, and mark features complete only after checking
+their user-facing behavior.

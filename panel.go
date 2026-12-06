@@ -241,7 +241,8 @@ func (h *panelHandler) isAccessRoute(route registeredRoute) bool {
 		return true
 	}
 	return route.Destination == accessAdministratorsID &&
-		route.Path == accessAdministratorsPath && route.Page == accessAdministratorsPage
+		route.Path == accessAdministratorsPath &&
+		(route.Page == accessAdministratorsPage || route.Page == accessAdministratorGridPage)
 }
 
 func routeAccess(r *web.Request, route registeredRoute) error {

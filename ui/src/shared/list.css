@@ -21,9 +21,14 @@
 .flint-list-message[data-error] { color: var(--flint-danger); }
 .flint-list-conflict { margin: .85rem; }
 .flint-list-conflict .flint-table { margin-block-end: 0; }
-.flint-list-table th { font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; }
-.flint-list-table :is(th, td) { padding: .5rem .75rem; }
-.flint-list-table td:last-child { inline-size: 1%; }
+/* Flint theme adapter; the standalone grid has usable fallback colors. */
+.flint-list {
+  --datagrid-ink: var(--flint-ink);
+  --datagrid-border: var(--flint-border);
+  --datagrid-heading: var(--flint-surface-muted);
+  --datagrid-muted: var(--flint-muted);
+  --datagrid-hover: var(--flint-hover);
+}
 .flint-list-actions { align-items: center; display: flex; gap: .2rem; justify-content: end; }
 .flint-list-action {
   align-items: center;

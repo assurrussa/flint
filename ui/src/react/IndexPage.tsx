@@ -8,6 +8,7 @@ import '../shared/list.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
+import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 
 function FilterControl({ filter, value }: { filter: Filter, value: string }) {
   const { language, t } = useLocale()
@@ -104,46 +105,31 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        <div className="flint-table-wrap" aria-busy={busy}>
-          {rows.length > 0 ? (
-            <table className="flint-table flint-list-table">
-              <thead>
-                <tr>
-                  {columns.map(field => <th scope="col" key={field.key}>{localized(language, field.label, field.labels)}</th>)}
-                  <th scope="col">{t('Actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(row => (
-                  <tr key={row.id}>
-                    {columns.map(field => {
-                      const value = row.values[field.key]
-                      return <td key={field.key}>{typeof value === 'boolean'
-                        ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
-                        : display(value, language)}</td>
-                    })}
-                    <td>
-                      <div className="flint-list-actions">
-                        {columns.length > 0 && (
-                          <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
-                                  onClick={() => view(row)}><Icon name="eye" /></button>
-                        )}
-                        {row.editUrl && (
-                          <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" /></Link>
-                        )}
-                        {row.deleteUrl && (
-                          <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t('Delete')}
-                                  title={t('Delete')} disabled={busy || needsRefresh}
-                                  onClick={event => void actions.confirmRemove(props, row, event.currentTarget)}><Icon name="trash" /></button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : <p className="flint-empty">{t('No records found.')}</p>}
-        </div>
+        <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels) }))}
+          rows={rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
+          renderCell={(row, column) => {
+            const value = row.values[column.key]
+            return typeof value === 'boolean'
+              ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
+              : display(value, language)
+          }}
+          renderActions={row => (
+            <div className="flint-list-actions">
+              {columns.length > 0 && (
+                <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
+                        onClick={() => view(row)}><Icon name="eye" /></button>
+              )}
+              {row.editUrl && (
+                <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}><Icon name="pencil" /></Link>
+              )}
+              {row.deleteUrl && (
+                <button className="flint-list-action flint-list-action-danger" type="button" aria-label={t('Delete')}
+                        title={t('Delete')} disabled={busy || needsRefresh}
+                        onClick={event => void actions.confirmRemove(props, row, event.currentTarget)}><Icon name="trash" /></button>
+              )}
+            </div>
+          )}
+        />
         <div className="flint-pagination" aria-label={t('Pagination')}>
           <span className="flint-count">{recordCount(language, total)}</span>
           {page > 1 && <Link href={pageURL(props, page - 1)}>{t('Previous')}</Link>}
