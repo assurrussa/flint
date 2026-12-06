@@ -52,6 +52,7 @@ type Compiled interface {
 	resource.Compiled
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
+	Restore(ctx context.Context, id, revision string) error
 }
 
 type binding struct {
@@ -68,6 +69,7 @@ type store[T any] struct {
 	revision      binding
 	options       Options[T]
 	lastWriteWins bool
+	deletedAt     binding
 }
 
 var (
@@ -120,8 +122,12 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	deletedAt, err := compileTrash(def, options, columns, fields, filters, revision)
+	if err != nil {
+		return nil, err
+	}
 	descriptor := resource.Descriptor{
-		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil,
+		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
 		Filters: make([]resource.Filter, 0, len(filters)),
 	}
@@ -132,9 +138,15 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		descriptor.Filters = append(descriptor.Filters, filter.descriptor)
 	}
 
+	if def.SoftDelete {
+		descriptor.Filters = append(descriptor.Filters, resource.Filter{
+			Key: trashKey, Kind: resource.Toggle, Label: "Deleted only", Labels: map[string]string{"ru": "Только удалённые"},
+		})
+	}
+
 	return &store[T]{
 		descriptor: descriptor, fields: fields, key: key, revision: revision, options: options,
-		filters: filters, lastWriteWins: def.Concurrency.LastWriteWins,
+		filters: filters, lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
 }
 

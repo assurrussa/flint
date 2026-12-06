@@ -129,6 +129,9 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 	if !s.deleteEnabled() {
 		return resource.ErrForbidden
 	}
+	if s.descriptor.SoftDelete {
+		return s.transitionTrash(ctx, id, revision, resource.Delete)
+	}
 	remove := s.options.Delete
 	if remove == nil {
 		remove = model.Delete[T]

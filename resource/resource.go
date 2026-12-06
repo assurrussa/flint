@@ -19,6 +19,8 @@ const (
 	Update Operation = "update"
 	// Delete permits removing a record.
 	Delete Operation = "delete"
+	// Restore permits recovering a soft-deleted record.
+	Restore Operation = "restore"
 )
 
 const (
@@ -67,16 +69,19 @@ type Definition[T any] struct {
 	Titles      map[string]string
 	Fields      []Field
 	Concurrency Concurrency
+	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
+	SoftDelete bool
 }
 
 // Descriptor is the renderer-independent metadata exposed by a resource.
 type Descriptor struct {
-	Key       string            `json:"key"`
-	Title     string            `json:"title"`
-	Fields    []Field           `json:"fields"`
-	Filters   []Filter          `json:"filters"`
-	Versioned bool              `json:"versioned"`
-	Titles    map[string]string `json:"titles,omitempty"`
+	Key        string            `json:"key"`
+	Title      string            `json:"title"`
+	Fields     []Field           `json:"fields"`
+	Filters    []Filter          `json:"filters"`
+	SoftDelete bool              `json:"softDelete,omitempty"`
+	Versioned  bool              `json:"versioned"`
+	Titles     map[string]string `json:"titles,omitempty"`
 }
 
 // Filter describes an allowlisted list control.
@@ -118,11 +123,12 @@ type Page struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
-	ID        string         `json:"id"`
-	Revision  string         `json:"revision,omitempty"`
-	Values    map[string]any `json:"values"`
-	CanUpdate bool           `json:"canUpdate"`
-	CanDelete bool           `json:"canDelete"`
+	ID         string         `json:"id"`
+	Revision   string         `json:"revision,omitempty"`
+	Values     map[string]any `json:"values"`
+	CanUpdate  bool           `json:"canUpdate"`
+	CanDelete  bool           `json:"canDelete"`
+	CanRestore bool           `json:"canRestore,omitempty"`
 }
 
 // Mutation retains presence, null, and zero-value distinctions.

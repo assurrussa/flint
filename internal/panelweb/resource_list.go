@@ -16,11 +16,12 @@ type ResourcePage struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
-	ID        string         `json:"id"`
-	Values    map[string]any `json:"values"`
-	EditURL   string         `json:"editUrl,omitempty"`
-	DeleteURL string         `json:"deleteUrl,omitempty"`
-	Revision  string         `json:"revision,omitempty"`
+	ID         string         `json:"id"`
+	Values     map[string]any `json:"values"`
+	EditURL    string         `json:"editUrl,omitempty"`
+	DeleteURL  string         `json:"deleteUrl,omitempty"`
+	RestoreURL string         `json:"restoreUrl,omitempty"`
+	Revision   string         `json:"revision,omitempty"`
 }
 
 // ResourceListProps is shared by built-in CRUD and application-owned lists.

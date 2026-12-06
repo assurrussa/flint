@@ -673,8 +673,8 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	if ops.appearance != nil {
 		keys[AppearanceUpdate] = true
 	}
-	for key := range ops.resources {
-		for _, op := range []resource.Operation{resource.List, resource.Create, resource.Update, resource.Delete} {
+	for key, compiled := range ops.resources {
+		for _, op := range resourceOperations(compiled.Definition()) {
 			keys[ResourcePermission(key, op)] = true
 		}
 	}
@@ -702,6 +702,14 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	ops.permissions = keys
 	ops.ownerPermissions = cfg.superuserPermissions(keys)
 	return nil
+}
+
+func resourceOperations(definition resource.Descriptor) []resource.Operation {
+	operations := []resource.Operation{resource.List, resource.Create, resource.Update, resource.Delete}
+	if definition.SoftDelete {
+		operations = append(operations, resource.Restore)
+	}
+	return operations
 }
 
 func (cfg *AccessConfig) superuserPermissions(keys map[string]bool) map[string]bool {
