@@ -247,6 +247,15 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 		declared.Label = declared.Key
 	}
 	declared.Labels = maps.Clone(declared.Labels)
+	if toggle := declared.ToggleFilter; toggle.Kind != "" || toggle.Key != "" || toggle.Label != "" || len(toggle.Labels) != 0 {
+		if !declared.Read || declared.Kind != resource.Boolean {
+			return binding{}, errors.New("toggle filter requires a readable boolean field")
+		}
+		if toggle.Kind != resource.Toggle || !publicKey.MatchString(toggle.Key) || strings.TrimSpace(toggle.Label) == "" {
+			return binding{}, errors.New("toggle filter requires a valid key and label")
+		}
+		declared.ToggleFilter.Labels = maps.Clone(toggle.Labels)
+	}
 
 	typ := column.typ
 	declared.Nullable = typ.Kind() == reflect.Pointer
@@ -290,6 +299,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i := range descriptor.Fields {
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
+		descriptor.Fields[i].ToggleFilter.Labels = maps.Clone(descriptor.Fields[i].ToggleFilter.Labels)
 	}
 	descriptor.Filters = slices.Clone(descriptor.Filters)
 	for i := range descriptor.Filters {
