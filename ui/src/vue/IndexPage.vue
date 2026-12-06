@@ -32,6 +32,10 @@ function filter(event: Event) {
   }
 }
 
+function resetFilters() {
+  if (!state.value.busy) router.get(pageURL({ resource: props.resource, sort: props.sort }))
+}
+
 function changeSort(sort: GridSort) {
   router.get(pageURL({ resource: props.resource, filters: props.filters, sort }), {}, { preserveState: true, preserveScroll: true })
 }
@@ -65,19 +69,29 @@ function view(row: ListRecord) {
       </div>
       <form v-if="filterFields.length" id="flint-list-filters" :key="JSON.stringify(filters)" class="flint-filters"
             :hidden="!filtersOpen" @submit.prevent="filter">
-        <div v-for="field in filterFields" :key="field.key" class="flint-field">
-          <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
-          <input v-if="field.kind === 'toggle'" :id="'filter-' + field.key" :name="'filter.' + field.key" type="checkbox"
-                 value="true" :checked="filters?.[field.key] === 'true'">
-          <select v-else-if="field.kind === 'boolean'" :id="'filter-' + field.key" :name="'filter.' + field.key"
-                  :value="filters?.[field.key] ?? ''">
-            <option value="">{{ t('Any') }}</option><option value="true">{{ t('Yes') }}</option><option value="false">{{ t('No') }}</option>
-          </select>
-          <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key" :value="filters?.[field.key] ?? ''"
-                 :inputmode="field.kind === 'integer' ? 'numeric' : undefined">
+        <div class="flint-filter-fields">
+          <template v-for="field in filterFields" :key="field.key">
+            <label v-if="field.kind === 'toggle'" class="flint-filter-toggle">
+              <input :id="'filter-' + field.key" :name="'filter.' + field.key" type="checkbox"
+                     value="true" :checked="filters?.[field.key] === 'true'">
+              {{ localized(locale.language, field.label, field.labels) }}
+            </label>
+            <div v-else class="flint-field">
+              <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
+              <select v-if="field.kind === 'boolean'" :id="'filter-' + field.key" :name="'filter.' + field.key"
+                      :value="filters?.[field.key] ?? ''">
+                <option value="">{{ t('Any') }}</option><option value="true">{{ t('Yes') }}</option><option value="false">{{ t('No') }}</option>
+              </select>
+              <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key" :value="filters?.[field.key] ?? ''"
+                     :inputmode="field.kind === 'integer' ? 'numeric' : undefined">
+            </div>
+          </template>
         </div>
-        <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Filter') }}</button>
-        <Link v-if="filterCount" :href="pageURL({ resource, sort })">{{ t('Clear filters') }}</Link>
+        <div class="flint-filter-actions">
+          <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Apply filters') }}</button>
+          <button v-if="filterCount" class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
+                  @click="resetFilters">{{ t('Reset filters') }}</button>
+        </div>
       </form>
       <p v-if="state.message" class="flint-list-message" :data-error="state.error || undefined">{{ t(state.message) }}</p>
       <section v-if="state.conflict && changes.length" class="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
