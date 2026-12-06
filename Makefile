@@ -16,6 +16,11 @@ GOWEBSOCKET ?= v0.4.0
 BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_AUTH_MAILER= \
 	FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync
 BROWSER_ASSETS = [ "$${FLINT_TEST_BROWSER_ASSETS_READY:-0}" = 1 ] || $(NPM) --prefix examples/starter/web run build
+BROWSER_STANDARD = $(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDENT_AUTH=false \
+	$(NPM) --prefix examples/starter/web run test:browser
+BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
+BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
+BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
@@ -119,15 +124,15 @@ lint-fix:
 # The test servers use their own temporary SQLite databases, not the demo .env writer.
 test-browser:
 	$(BROWSER_ASSETS)
-	$(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDENT_AUTH=false $(NPM) --prefix examples/starter/web run test:browser
+	$(BROWSER_STANDARD)
 
 test-browser-accounts:
 	$(BROWSER_ASSETS)
-	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
+	$(BROWSER_ACCOUNTS)
 
 test-browser-directory:
 	$(BROWSER_ASSETS)
-	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
+	$(BROWSER_DIRECTORY)
 
 # Require separate disposable SQL fixtures; the ordinary Go suite skips these when unset.
 test-integration-db:
@@ -149,7 +154,7 @@ test-echo:
 	cd examples/starter && sh web/test-echo-integration.sh "$(GOWEBSOCKET)"
 
 test-notifications:
-	cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh
+	$(BROWSER_NOTIFICATIONS)
 
 test-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh
@@ -170,7 +175,8 @@ check-common:
 	  $(NPM) --prefix examples/starter/web run build; \
 	  $(GO) build -o "$$fixture/starter" ./examples/starter; \
 	  export FLINT_TEST_STARTER_BIN="$$fixture/starter" FLINT_TEST_BROWSER_ASSETS_READY=1; \
-	  for target in test-browser test-browser-accounts test-browser-directory test-notifications; do \
-	    $(MAKE) "$$target"; \
-	  done
+	  $(BROWSER_STANDARD); \
+	  $(BROWSER_ACCOUNTS); \
+	  $(BROWSER_DIRECTORY); \
+	  $(BROWSER_NOTIFICATIONS)
 	$(MAKE) test-consumer

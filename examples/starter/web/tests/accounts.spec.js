@@ -224,9 +224,14 @@ test('independent login, account settings and the public project brand', async (
     await page.locator('.flint-account summary').click();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/admin\/login/);
+    await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
     const signedOut = await history();
     expect(signedOut).toMatchObject({key: null, iv: null, unrelated: 'preserved'});
     expect(signedOut.binding).not.toBe(active.binding);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/admin\/login/);
+    await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
 
     await page.getByLabel('Email', { exact: true }).fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
