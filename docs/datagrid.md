@@ -216,3 +216,27 @@ its configured relationships. It does not initiate another load. The method
 should handle a nil relation, which may be missing or outside the allowed
 scope. Only the formatted text is displayed. The form, writes, sorting and
 filtering still use the original mapped column.
+
+### Select and MultiSelect fields
+
+Declare the choices once on a resource field, in the order they should appear:
+
+```go
+sizes := []resource.Choice{
+    {Value: "S", Label: "Small"},
+    {Value: "M", Label: "Medium"},
+    {Value: "L", Label: "Large"},
+}
+fields.Select("size", "Default size", sizes, fields.Editable())
+fields.MultiSelect("sizes", "Available sizes", sizes, fields.Editable())
+```
+
+Use a string for Select and Laravel's `db.JSON[[]string]` backed by a JSON
+column for MultiSelect. Use pointer fields for nullable columns. The table
+shows labels; the form and model use the stored keys. An empty selection
+saves an empty array for an optional MultiSelect. Submitted values must be
+configured keys and cannot contain duplicates. A retired key already in
+storage remains readable and is preserved when the field is omitted from an
+update; to change the selection, remove retired keys before saving. Choice
+filtering, relation-backed multi-selection and inline table editing are not
+part of these field types. Use matching Flint server and client SDK versions.

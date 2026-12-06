@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -138,6 +139,7 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	checkBulkRestore(t, app.Context(), browser)
 	checkBulkActivation(t, app.Context(), browser)
 	checkProductCategory(t, app.Context(), browser, &categoryReads)
+	checkProductSizes(t, app.Context(), browser)
 }
 
 func TestNativeScrollResponse(t *testing.T) {
@@ -385,4 +387,40 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 	browser.request(t, ctx, http.MethodPatch, edit, `{"revision":"1","values":{"category":null}}`).AssertOK()
 	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", nil).
 		AssertProp("rows.0.values.name", "Linked one")
+}
+
+func checkProductSizes(t *testing.T, ctx context.Context, browser exampleBrowser) {
+	t.Helper()
+	const products = "/admin/products"
+	const list = products + "?filter.name=Choice%20fixture"
+	browser.get(t, ctx, products+"/create").AssertOK().
+		AssertProp("choices.size.0.label", "Small").AssertProp("choices.sizes.2.value", "L")
+	browser.request(t, ctx, http.MethodPost, products,
+		`{"values":{"name":"Choice fixture","price":"5","size":"M","sizes":["S","L"]}}`).AssertOK()
+	row, err := model.Query[models.Product]().WhereEq("name", "Choice fixture").First(ctx)
+	if err != nil || row.Size == nil || *row.Size != "M" || row.Sizes == nil || !slices.Equal(row.Sizes.V, []string{"S", "L"}) {
+		t.Fatalf("choice keys were not stored: %+v, %v", row, err)
+	}
+	path := fmt.Sprintf("%s/%d", products, row.ID)
+	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.size", "Medium").
+		AssertProp("rows.0.values.sizes", "Small, Large")
+	browser.get(t, ctx, path+"/edit").AssertOK().AssertProp("record.values.size", "M").
+		AssertProp("record.values.sizes.0", "S").AssertProp("record.values.sizes.1", "L")
+	browser.request(t, ctx, http.MethodPatch, path, `{"revision":"1","values":{"size":"XL","sizes":["S","S"]}}`).
+		AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errorCodes.size", "invalid_choice").
+		AssertJSONPath("errorCodes.sizes", "invalid_choice")
+	browser.request(t, ctx, http.MethodPatch, path, `{"revision":"1","values":{"sizes":["XL"]}}`).
+		AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errorCodes.sizes", "invalid_choice")
+	if err := model.Update(ctx, &row, db.Values{"sizes": db.NewJSON([]string{"L", "RETIRED"})}); err != nil {
+		t.Fatal(err)
+	}
+	browser.get(t, ctx, path+"/edit").AssertOK().AssertProp("record.values.sizes.1", "RETIRED")
+	browser.request(t, ctx, http.MethodPatch, path, `{"revision":"1","values":{"price":"6"}}`).AssertOK()
+	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.sizes", "Large, RETIRED")
+	browser.request(t, ctx, http.MethodPatch, path, `{"revision":"2","values":{"size":null,"sizes":[]}}`).AssertOK()
+	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.size", nil).AssertProp("rows.0.values.sizes", "")
+	stored, err := model.Query[models.Product]().Find(ctx, row.ID)
+	if err != nil || stored.Size != nil || stored.Sizes == nil || len(stored.Sizes.V) != 0 {
+		t.Fatalf("cleared choice keys were not stored: %+v, %v", stored, err)
+	}
 }

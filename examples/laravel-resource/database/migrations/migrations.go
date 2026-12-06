@@ -11,4 +11,5 @@ var All = []db.Migration{
 	{Name: "2026_12_06_153000_add_image_url_to_products_table", Run: addImageURLToProductsTable},
 	{Name: "2026_12_06_160000_create_categories_table", Run: createCategoriesTable},
 	{Name: "2026_12_06_160001_add_product_category", Run: addProductCategory},
+	{Name: "2026_12_06_160002_add_product_sizes", Run: addProductSizes},
 }

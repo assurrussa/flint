@@ -112,6 +112,11 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 		for _, related := range s.relations {
 			record.Values[related.field.field.Key] = related.label(row)
 		}
+		for _, field := range s.fields {
+			if field.choices != nil && field.field.Read {
+				record.Values[field.field.Key] = field.choiceDisplay(record.Values[field.field.Key])
+			}
+		}
 		for _, formatter := range s.listText {
 			record.Values[formatter.key] = formatter.format(row)
 		}
@@ -264,6 +269,9 @@ func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
 }
 
 func (b binding) publicValue(value reflect.Value) any {
+	if b.choices != nil {
+		return b.publicChoiceValue(value)
+	}
 	if b.field.Kind != resource.Integer {
 		return value.Interface()
 	}

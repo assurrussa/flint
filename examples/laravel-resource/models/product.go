@@ -1,7 +1,11 @@
 // Package models contains the host application's Laravel Go models.
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/db"
+)
 
 // Product is a plain Laravel Go model. It has no dependency on Flint or DataGrid.
 type Product struct {
@@ -12,6 +16,8 @@ type Product struct {
 	Revision   int64
 	DeletedAt  *time.Time
 	ImageURL   *string
+	Size       *string
+	Sizes      *db.JSON[[]string]
 	CategoryID *int64
 	Category   *Category `json:"category,omitzero" model:"belongs_to"`
 }

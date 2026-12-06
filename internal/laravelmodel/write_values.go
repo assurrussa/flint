@@ -79,6 +79,9 @@ func (b binding) decodeValue(input any, provided bool, operation resource.Operat
 		return reflect.Zero(b.typ).Interface(), fieldProblem{}
 	}
 
+	if b.field.Kind == resource.MultiSelect {
+		return b.decodeMultiInput(input)
+	}
 	decoded := reflect.New(b.typ).Elem()
 	target := decoded
 	if b.field.Nullable {
@@ -131,6 +134,9 @@ func (b binding) decoded(value reflect.Value) (any, fieldProblem) {
 		return nil, requiredFieldProblem()
 	}
 
+	if problem := b.validateChoice(value); problem.code != "" {
+		return nil, problem
+	}
 	return value.Interface(), fieldProblem{}
 }
 
