@@ -26,6 +26,7 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			fields.Avatar("thumbnail", "Avatar", fields.Column("image_url")),
 			fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
+			fields.Integer("category", "Category", fields.Column("category_id"), fields.Editable()),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
@@ -43,10 +44,17 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			return query
 		},
 		Authorize: authorizeProduct,
+		Relations: []flint.Relation[models.Product]{
+			flint.BelongsTo[models.Product]("category", "category", availableCategories, func(category models.Category) string { return category.Name }),
+		},
 		Filters: []crud.Option[models.Product]{crud.WithFilters(
 			crud.Scope("name", "Search by name", searchProductName),
 		)},
 	})
+}
+
+func availableCategories(_ context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
+	return query.WhereNull("deleted_at")
 }
 
 func authorizeProduct(ctx context.Context, operation resource.Operation, product *models.Product) error {

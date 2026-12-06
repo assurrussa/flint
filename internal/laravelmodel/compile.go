@@ -46,6 +46,8 @@ type Options[T any] struct {
 	AfterWrite func(context.Context, resource.Operation, T) error
 	// Filters adds to or excludes filters inherited from fields and the model.
 	Filters []crud.Option[T]
+	// Relations opts fields into native Laravel belongs_to loading and selection.
+	Relations []Relation[T]
 }
 
 // Compiled provides typed updates and compatibility for existing JSON mutations.
@@ -61,15 +63,17 @@ type Compiled interface {
 }
 
 type binding struct {
-	field resource.Field
-	index []int
-	typ   reflect.Type
+	field    resource.Field
+	index    []int
+	typ      reflect.Type
+	relation bool
 }
 
 type store[T any] struct {
 	pagination    datagrid.Pagination
 	descriptor    resource.Descriptor
 	fields        []binding
+	relations     []relationBinding[T]
 	filters       []filterBinding[T]
 	key           binding
 	revision      binding
@@ -181,8 +185,13 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		})
 	}
 
+	relations, err := compileRelations(options.Relations, fields, bulkUpdates)
+	if err != nil {
+		return nil, err
+	}
+
 	return &store[T]{
-		pagination: paging, descriptor: descriptor, fields: fields, key: key, revision: revision, options: options,
+		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, key: key, revision: revision, options: options,
 		filters: filters, bulkUpdates: bulkUpdates, lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
 }

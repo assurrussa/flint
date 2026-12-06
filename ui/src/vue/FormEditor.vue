@@ -39,7 +39,7 @@ function apply(event: MouseEvent) {
       <header class="flint-heading"><h1>{{ title }}</h1></header>
       <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save')">
         <p v-if="message" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
-        <EditorField v-for="field in formFields(props)" :key="field.key" :field="field"
+        <EditorField v-for="field in formFields(props)" :key="field.key" :field="field" :choices="choices?.[field.key]"
                      :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || !submitUrl"
                      @update:model-value="editor.set(field.key, $event)" />
         <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
