@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { ListProps, ListRecord } from '../src/shared/contracts.ts'
-import { createListActions } from '../src/shared/list.ts'
+import { createListActions, pageURL } from '../src/shared/list.ts'
 
 const props: ListProps = {
   resource: { key: 'categories', title: 'Categories', fields: [], url: '/admin/categories', canCreate: false },
@@ -100,4 +100,11 @@ test('an unconfirmed delete blocks repeated writes until a successful refresh', 
   await actions.refresh(props)
   assert.equal(actions.getState().needsRefresh, false)
   assert.deepEqual(visits, ['reload'])
+})
+
+test('resource navigation keeps the selected order with or without filters', () => {
+  const sort = { key: 'name', direction: 'descending' } as const
+  assert.equal(pageURL({ ...props, sort }, 2), '/admin/categories?page=2&sort=-name&filter.name=Office+supplies')
+  assert.equal(pageURL({ resource: props.resource, sort }), '/admin/categories?sort=-name')
+  assert.equal(pageURL({ resource: props.resource }), '/admin/categories')
 })

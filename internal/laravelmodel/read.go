@@ -40,6 +40,10 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if query.Page < 0 || page > maxPage {
 		return resource.Page{}, resource.ErrInvalidQuery
 	}
+	column, err := s.sortColumn(query.Sort)
+	if err != nil {
+		return resource.Page{}, err
+	}
 	builder, err := s.filter(ctx, query.Filters)
 	if err != nil {
 		return resource.Page{}, err
@@ -48,7 +52,18 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
-	rows, err := builder.OrderBy(s.key.field.Column).Offset((page - 1) * pageSize).Limit(pageSize).Get(ctx)
+	if column != "" {
+		builder = builder.Reorder()
+		if query.Sort.Direction == resource.Descending {
+			builder = builder.OrderByDesc(column)
+		} else {
+			builder = builder.OrderBy(column)
+		}
+	}
+	if column != s.key.field.Column {
+		builder = builder.OrderBy(s.key.field.Column)
+	}
+	rows, err := builder.Offset((page - 1) * pageSize).Limit(pageSize).Get(ctx)
 	if err != nil {
 		return resource.Page{}, err
 	}
@@ -59,6 +74,21 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	}
 
 	return resource.Page{Records: records, Page: page, PageSize: pageSize, Total: total, CanCreate: canCreate}, nil
+}
+
+func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {
+	if sort == (resource.Sort{}) {
+		return "", nil
+	}
+	if sort.Direction != resource.Ascending && sort.Direction != resource.Descending {
+		return "", resource.ErrInvalidQuery
+	}
+	for _, binding := range s.fields {
+		if binding.field.Key == sort.Key && binding.field.Sortable {
+			return binding.field.Column, nil
+		}
+	}
+	return "", resource.ErrInvalidQuery
 }
 
 func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, error) {

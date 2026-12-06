@@ -1,4 +1,5 @@
 import type { Router } from '@inertiajs/core'
+import type { GridSort } from '../datagrid/contract.ts'
 
 import type { DiagnosticDetails, FailureDetails, FieldValue, ListProps, ListRecord, RecordData, Resource } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
@@ -9,20 +10,26 @@ export function resourceFilters(resource: Resource) {
   return resource.filters ?? resource.fields.filter(field => field.filter)
 }
 
-export function filterValues(form: HTMLFormElement) {
-  const filters: Record<string, string> = {}
+export function filterValues(form: HTMLFormElement, sort?: GridSort) {
+  const filters: Record<string, string> = sort ? { sort: sortValue(sort) } : {}
   new FormData(form).forEach((value, key) => {
     if (typeof value === 'string' && value !== '') filters[key] = value
   })
   return filters
 }
 
-export function pageURL(props: Pick<ListProps, 'resource' | 'filters'>, page: number) {
-  const params = new URLSearchParams({ page: String(page) })
+function sortValue(sort: GridSort) {
+  return sort.direction === 'descending' ? '-' + sort.key : sort.key
+}
+
+export function pageURL(props: Pick<ListProps, 'resource' | 'filters' | 'sort'>, page?: number) {
+  const params = new URLSearchParams()
+  if (page !== undefined) params.set('page', String(page))
+  if (props.sort) params.set('sort', sortValue(props.sort))
   for (const [key, value] of Object.entries(props.filters ?? {})) {
     params.set(`filter.${key}`, value)
   }
-  return `${props.resource.url}?${params}`
+  return params.size ? `${props.resource.url}?${params}` : props.resource.url
 }
 
 type ListRouter = Pick<Router, 'get' | 'reload'>
