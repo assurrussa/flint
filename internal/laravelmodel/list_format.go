@@ -18,7 +18,8 @@ func compileListFormatters[T any](fields []binding) ([]listFormatter[T], error) 
 		if field.ListText == nil {
 			continue
 		}
-		if !field.Read || (field.Kind != resource.Text && field.Kind != resource.Textarea) || field.Display != "" || field.Component != "" {
+		if !field.Read || (field.Kind != resource.Text && field.Kind != resource.Textarea) ||
+			field.Display != "" || field.Component != "" {
 			return nil, fmt.Errorf("field %q: DisplayUsing requires a readable plain text field", field.Key)
 		}
 		format, ok := field.ListText.(func(T) string)
