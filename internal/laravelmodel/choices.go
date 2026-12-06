@@ -95,6 +95,22 @@ func invalidChoice() fieldProblem {
 	return fieldProblem{code: "invalid_choice", message: "Select an available option."}
 }
 
+func (b binding) publicChoiceValue(value reflect.Value) any {
+	if value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			return nil
+		}
+		value = value.Elem()
+	}
+	if b.field.Kind == resource.Select {
+		return value.String()
+	}
+	if wrapped, ok := value.Interface().(db.JSON[[]string]); ok {
+		return wrapped.V
+	}
+	return nil
+}
+
 func (b binding) choiceDisplay(value any) any {
 	switch key := value.(type) {
 	case string:
