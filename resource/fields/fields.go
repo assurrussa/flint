@@ -69,6 +69,11 @@ func MultiSelect(key, label string, choices []resource.Choice, options ...Option
 	return result
 }
 
+// SearchChoicesBy enables remote choice search on an editable BelongsTo field.
+func SearchChoicesBy(column string) Option {
+	return func(field *resource.Field) { field.RelationSearchColumn = column }
+}
+
 // DisplayUsing formats the list value of a readable text field using the
 // loaded model. Forms, sorting and filtering still use the mapped column.
 func DisplayUsing[T any](format func(T) string) Option {

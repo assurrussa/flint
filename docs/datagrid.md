@@ -197,8 +197,17 @@ connection. An unavailable association is not projected, and an update that
 omits the field preserves the stored reference. A nullable field can be
 cleared explicitly. Use the current React or Vue client for the selector.
 
-This does not add relationship sorting, filtering, bulk assignment, or a
-remote search picker. Use a scoped small reference catalogue for this control.
+This does not add relationship sorting, filtering, or bulk assignment.
+
+#### Searching related choices
+
+Add `fields.SearchChoicesBy("name")` to an editable native `BelongsTo` field
+for a catalogue too large for the first 50 options. The column must be a
+mapped string on the related model. The server searches it case-insensitively
+as literal text and returns at most 50 allowed choices. The create or edit
+authorization, per-row edit scope, and the original related model scope still
+apply. Submitting an assignment still runs the ordinary scoped write
+validation. Without the option, the bounded selector is unchanged.
 
 ### Format the list value of an existing field
 

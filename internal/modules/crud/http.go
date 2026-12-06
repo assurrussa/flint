@@ -226,6 +226,9 @@ func listQuery(r *web.Request) (resource.Query, error) {
 }
 
 func (h resourceHandler) createForm(r *web.Request) *web.Response {
+	if search := h.tryChoiceSearch(r, "", resource.Create); search != nil {
+		return search
+	}
 	record, err := h.resource.Form(r, "", resource.Create)
 	if err != nil {
 		return h.resourceError(r, err)
@@ -236,12 +239,15 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 		"mode":       "create",
 	}
 	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), h.collectionURL(r)))
-	putChoices(props, record)
+	putChoices(props, record, h.collectionURL(r)+"/create")
 	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
 
 func (h resourceHandler) editForm(r *web.Request) *web.Response {
+	if search := h.tryChoiceSearch(r, r.PathValue("id"), resource.Update); search != nil {
+		return search
+	}
 	record, err := h.resource.Form(r, r.PathValue("id"), resource.Update)
 	if err != nil {
 		return h.resourceError(r, err)
@@ -257,12 +263,19 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	if record.CanDelete {
 		putAction(props, "deleteUrl", action)
 	}
-	putChoices(props, record)
+	putChoices(props, record, h.recordURL(r, record.ID)+"/edit")
 	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
 
-func putChoices(props inertia.Props, record resource.Record) {
+func putChoices(props inertia.Props, record resource.Record, formURL string) {
+	if len(record.SearchableChoices) != 0 {
+		urls := make(map[string]string, len(record.SearchableChoices))
+		for _, key := range record.SearchableChoices {
+			urls[key] = formURL + "?" + url.Values{"choice": {key}}.Encode()
+		}
+		props["choiceSearchUrls"] = urls
+	}
 	if len(record.Choices) != 0 {
 		props["choices"] = record.Choices
 	}

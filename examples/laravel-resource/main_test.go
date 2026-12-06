@@ -140,6 +140,7 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	checkBulkActivation(t, app.Context(), browser)
 	checkProductCategory(t, app.Context(), browser, &categoryReads)
 	checkProductSizes(t, app.Context(), browser)
+	checkCategoryChoiceSearch(t, app.Context(), browser)
 }
 
 func TestNativeScrollResponse(t *testing.T) {
@@ -423,4 +424,32 @@ func checkProductSizes(t *testing.T, ctx context.Context, browser exampleBrowser
 	if err != nil || stored.Size != nil || stored.Sizes == nil || len(stored.Sizes.V) != 0 {
 		t.Fatalf("cleared choice keys were not stored: %+v, %v", stored, err)
 	}
+}
+
+func checkCategoryChoiceSearch(t *testing.T, ctx context.Context, browser exampleBrowser) {
+	t.Helper()
+	const form = "/admin/products/create"
+	const search = form + "?choice=category&q="
+	for i := range 50 {
+		entry := models.Category{Name: fmt.Sprintf("Routine category %02d", i)}
+		if err := model.Create(ctx, &entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := models.Category{Name: "Special 10%_ label"}
+	hiddenAt := time.Now().UTC()
+	hidden := models.Category{Name: "Special 10%_ hidden", DeletedAt: &hiddenAt}
+	for _, entry := range []*models.Category{&target, &hidden} {
+		if err := model.Create(ctx, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	browser.get(t, ctx, form).AssertOK().AssertProp("choiceSearchUrls.category", form+"?choice=category").
+		AssertPropMissing("choices.category.50")
+	browser.get(t, ctx, search+"SPECIAL%2010%25_").AssertOK().
+		AssertJSONPath("choices", []map[string]string{{"value": strconv.FormatInt(target.ID, 10), "label": target.Name}})
+	browser.get(t, ctx, search+"hidden").AssertOK().AssertJSONPath("choices", []any{})
+	browser.get(t, ctx, search+strings.Repeat("x", 101)).AssertStatus(http.StatusBadRequest)
+	browser.get(t, ctx, form+"?choice=name&q=Special").AssertStatus(http.StatusNotFound)
+	browser.get(t, ctx, "/admin/products/999999/edit?choice=category&q=Special").AssertStatus(http.StatusNotFound)
 }

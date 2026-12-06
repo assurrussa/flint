@@ -153,6 +153,8 @@ const russian: Record<string, string> = {
   'Clear filters': 'Сбросить фильтры',
   'Choose an option': 'Выберите вариант',
   'No selection': 'Не выбрано',
+  'Search choices': 'Поиск вариантов',
+  'Could not search choices.': 'Не удалось найти варианты.',
   'Clear value': 'Очистить значение',
   'Colors for mode': 'Цвета для режима',
   'Close navigation': 'Закрыть меню',

@@ -7,21 +7,36 @@ import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps } from
 import { createEditor, editorMessage, focusInvalidEditorField, formFields, hasRecordChanges } from '../shared/editor.ts'
 import type { EditorState } from '../shared/editor.ts'
 import { display, entryValue } from '../shared/list.ts'
+import { includeSelectedChoice, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, choices, value, error, disabled, onChange }: {
+function EditorField({ field, choices, searchUrl, value, error, disabled, onChange }: {
   field: Field
   choices?: FieldChoice[]
+  searchUrl?: string
   value?: EditorValue
   error?: string
   disabled: boolean
   onChange: (value: EditorValue) => void
 }) {
   const { language, t } = useLocale()
+  const [term, setTerm] = useState('')
+  const [found, setFound] = useState<FieldChoice[]>()
+  const [searchError, setSearchError] = useState(false)
+  const selected = useRef(value)
+  selected.current = value
+  useEffect(() => {
+    if (!searchUrl || disabled || !term.trim()) return
+    return scheduleChoiceSearch(searchUrl, term, options => {
+      setFound(previous => includeSelectedChoice(options, previous ?? choices ?? [], selected.current))
+    }, () => setSearchError(true))
+  }, [searchUrl, disabled, term, choices])
+  const visibleChoices = found && term.trim() ? found
+    : choices && includeSelectedChoice(choices, found ?? [], value)
   const id = `field-${field.key}`
   const errorID = error ? `${id}-error` : undefined
   const Custom = field.component ? customFields[field.component] : undefined
@@ -38,6 +53,9 @@ function EditorField({ field, choices, value, error, disabled, onChange }: {
   return (
     <div className="flint-field" data-field-invalid={error ? '' : undefined}>
       <label htmlFor={id}>{localized(language, field.label, field.labels)}</label>
+      {searchUrl && <input type="search" aria-label={t('Search choices')} placeholder={t('Search choices')}
+        value={term} maxLength={100} disabled={disabled} onChange={event => { setSearchError(false); setTerm(event.currentTarget.value) }} />}
+      {searchError && <small role="status">{t('Could not search choices.')}</small>}
       {Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : choices
@@ -50,7 +68,7 @@ function EditorField({ field, choices, value, error, disabled, onChange }: {
                 {t(single && field.nullable && !field.required ? 'No selection' : 'Choose an option')}
               </option>}
               {!multi && !single && field.nullable && !field.required && <option value="none">{t('No selection')}</option>}
-              {choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+              {visibleChoices?.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </select>
           : field.kind === 'boolean'
           ? <input {...attributes} type="checkbox" checked={value === true}
@@ -142,7 +160,7 @@ function Editor(props: FormProps) {
         }}>
           {message && <p className="flint-alert" tabIndex={-1} data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
           {formFields(props).map(field => (
-            <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} value={state.values[field.key]}
+            <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
               error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl}
               onChange={value => editor.set(field.key, value)} />
           ))}

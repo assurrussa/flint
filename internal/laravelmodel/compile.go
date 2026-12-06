@@ -54,6 +54,7 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
+	SearchChoices(ctx context.Context, id string, operation resource.Operation, key, term string) ([]resource.Choice, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
@@ -182,6 +183,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		metadata := field.field
 		metadata.ListText = nil
 		metadata.Options = nil
+		metadata.RelationSearchColumn = ""
 		descriptor.Fields = append(descriptor.Fields, metadata)
 	}
 	for _, filter := range filters {
