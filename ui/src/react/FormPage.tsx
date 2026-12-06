@@ -141,7 +141,7 @@ function Editor(props: FormProps) {
             {props.deleteUrl && (
               <button className="flint-button flint-button-danger" type="button"
                 disabled={state.busy || !!state.conflict}
-                onClick={event => void editor.remove(false, event.currentTarget)}>{t('Delete')}</button>
+                onClick={event => void editor.remove(false, event.currentTarget)}>{t(resource.softDelete ? 'Move to trash' : 'Delete')}</button>
             )}
           </div>
         </form>

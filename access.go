@@ -673,7 +673,10 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	if ops.appearance != nil {
 		keys[AppearanceUpdate] = true
 	}
-	for key := range ops.resources {
+	for key, compiled := range ops.resources {
+		if compiled.Definition().SoftDelete {
+			keys[ResourcePermission(key, resource.Restore)] = true
+		}
 		for _, op := range []resource.Operation{resource.List, resource.Create, resource.Update, resource.Delete} {
 			keys[ResourcePermission(key, op)] = true
 		}
