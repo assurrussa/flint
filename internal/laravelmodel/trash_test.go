@@ -113,6 +113,7 @@ func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
 		}
 	}
 	var observed, committed []int64
+	var changeNextRow bool
 	store, err := laravelmodel.Compile(resource.Definition[trashFixture]{
 		Key: "items", Title: "Items", SoftDelete: true, BulkRestore: true,
 		Fields: []resource.Field{fields.Text("name", "Name")}, Concurrency: resource.Concurrency{RevisionColumn: "revision"},
@@ -131,6 +132,12 @@ func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
 				t.Fatalf("unexpected restore lifecycle: %v, %+v", operation, row)
 			}
 			observed = append(observed, row.ID)
+			if changeNextRow && row.ID == 1 {
+				_, err := model.Query[trashFixture]().WhereEq("id", 2).Update(ctx, db.Values{"revision": 3})
+				if err != nil {
+					return err
+				}
+			}
 			return db.AfterCommit(ctx, func(context.Context) error { committed = append(committed, row.ID); return nil })
 		},
 	})
@@ -158,7 +165,23 @@ func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
 			t.Fatalf("failed batch leaked changes or lifecycle calls: %+v, %v, %v, %v", row, err, observed, committed)
 		}
 	}
-	if err := store.RestoreMany(ctx, []resource.RevisionedID{{ID: "2", Revision: "2"}, first}); err != nil {
+	batch := []resource.RevisionedID{{ID: "2", Revision: "2"}, first}
+	changeNextRow = true
+	var conflict *resource.ConflictError
+	if err := store.RestoreMany(ctx, batch); !errors.As(err, &conflict) {
+		t.Fatalf("expected conflict after hook changed the next revision, got %v", err)
+	}
+	if len(observed) != 1 || observed[0] != 1 || len(committed) != 0 {
+		t.Fatalf("unexpected lifecycle after rollback: %v, %v", observed, committed)
+	}
+	for _, id := range []int{1, 2} {
+		row, err := model.Query[trashFixture]().Find(ctx, id)
+		if err != nil || row.DeletedAt == nil || row.Revision != 2 {
+			t.Fatalf("record %d was not rolled back: %+v, %v", id, row, err)
+		}
+	}
+	changeNextRow = false
+	if err := store.RestoreMany(ctx, batch); err != nil {
 		t.Fatal(err)
 	}
 	if len(committed) != 2 || committed[0] != 1 || committed[1] != 2 {
