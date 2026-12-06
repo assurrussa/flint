@@ -91,3 +91,26 @@
 
 .flint-list-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; align-items: center; padding: .65rem 1rem; }
 .flint-list-footer .flint-pagination { margin: 0; padding: 0; }
+
+.flint-list-select { accent-color: var(--flint-accent); block-size: 1.15rem; inline-size: 1.15rem; margin: 0; vertical-align: middle; }
+.flint-list-popover {
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: .55rem;
+  box-shadow: 0 .4rem 1.5rem rgb(0 0 0 / 20%);
+  color: var(--flint-ink);
+  min-inline-size: 10rem;
+  max-inline-size: calc(100vw - 1.5rem);
+  padding: .25rem;
+}
+@supports (position-area: block-end span-inline-start) {
+  .flint-list-popover { margin: .25rem 0; position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline; }
+}
+.flint-list-popover .flint-list-action {
+  gap: .55rem;
+  inline-size: 100%;
+  justify-content: start;
+  padding-inline: .55rem;
+  font: inherit;
+  font-size: .875rem;
+}

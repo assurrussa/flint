@@ -7,13 +7,16 @@ import (
 	"maps"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -86,42 +89,109 @@ func (s *store[T]) Restore(ctx context.Context, id, revision string) error {
 	return s.transitionTrash(ctx, id, revision, resource.Restore)
 }
 
-// Both transitions are versioned updates. They never call the model's physical
-// delete method; Laravel's ordinary Updating and Updated lifecycle applies.
-func (s *store[T]) transitionTrash(ctx context.Context, id, expected string, operation resource.Operation) error {
-	restoring := operation == resource.Restore
-	return db.Transaction(ctx, func(ctx context.Context) error {
-		builder := s.trashScope(s.scoped(ctx), restoring)
-		if err := s.checkTrashConnection(ctx, builder); err != nil {
-			return err
+// RestoreMany validates the complete command before locking any rows. Ordering
+// locks consistently reduces deadlocks between overlapping requests.
+func (s *store[T]) RestoreMany(ctx context.Context, records []resource.RevisionedID) error {
+	if !s.descriptor.BulkRestore || s.pagination.Style == datagrid.LoadMore {
+		return resource.ErrForbidden
+	}
+	if len(records) == 0 || len(records) > datagrid.MaxPageSize {
+		return resource.ErrInvalidQuery
+	}
+	ordered := slices.Clone(records)
+	slices.SortFunc(ordered, func(a, b resource.RevisionedID) int { return strings.Compare(a.ID, b.ID) })
+	for i, item := range ordered {
+		if !s.trashID(item.ID) || !canonicalInt(item.Revision, 64) ||
+			(i > 0 && ordered[i-1].ID == item.ID) {
+			return resource.ErrInvalidQuery
 		}
-		row, err := s.findOn(ctx, builder, id, true, true)
+	}
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		rows := make([]T, 0, len(ordered))
+		for _, item := range ordered {
+			row, err := s.prepareTrashTransition(ctx, item.ID, item.Revision, resource.Restore)
+			if err != nil {
+				return err
+			}
+			id, err := s.id(reflect.ValueOf(row))
+			if err != nil {
+				return err
+			}
+			if id != item.ID { // Do not let a case-insensitive collation alias a selected row.
+				return resource.ErrNotFound
+			}
+			rows = append(rows, row)
+		}
+		for _, row := range rows {
+			if err := s.writeTrashTransition(ctx, row, resource.Restore); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *store[T]) trashID(id string) bool {
+	if s.key.typ.Kind() == reflect.String {
+		return textID.MatchString(id)
+	}
+	return canonicalInt(id, s.key.typ.Bits())
+}
+
+func canonicalInt(raw string, bits int) bool {
+	value, err := strconv.ParseInt(raw, 10, bits)
+	return err == nil && strconv.FormatInt(value, 10) == raw
+}
+
+func (s *store[T]) transitionTrash(ctx context.Context, id, expected string, operation resource.Operation) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		row, err := s.prepareTrashTransition(ctx, id, expected, operation)
 		if err != nil {
 			return err
 		}
-		if err := s.authorize(ctx, operation, &row); err != nil {
-			return err
-		}
-		if err := s.checkRevision(ctx, row, expected); err != nil {
-			return err
-		}
-		revision, _ := s.version(row)
-		if revision == math.MaxInt64 {
-			return errors.New("record revision exhausted")
-		}
-		values := db.Values{deletedAtColumn: nil, s.revision.field.Column: revision + 1}
-		if !restoring {
-			values[deletedAtColumn] = date.Now(ctx).UTC()
-		}
-		if err := model.Update(ctx, &row, values); err != nil {
-			return err
-		}
-		actualRevision, _ := s.version(row)
-		if s.isTrashed(row) == restoring || actualRevision != revision+1 {
-			return errors.New("model update did not persist the trash transition")
-		}
-		return s.notify(ctx, operation, row)
+		return s.writeTrashTransition(ctx, row, operation)
 	})
+}
+
+// Both transitions use the same locked, authorized, versioned model update.
+// In a batch, validate every row before any write or model event runs.
+func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected string, operation resource.Operation) (T, error) {
+	var empty T
+	builder := s.trashScope(s.scoped(ctx), operation == resource.Restore)
+	if err := s.checkTrashConnection(ctx, builder); err != nil {
+		return empty, err
+	}
+	row, err := s.findOn(ctx, builder, id, true, true)
+	if err != nil {
+		return empty, err
+	}
+	if err := s.authorize(ctx, operation, &row); err != nil {
+		return empty, err
+	}
+	if err := s.checkRevision(ctx, row, expected); err != nil {
+		return empty, err
+	}
+	if revision, _ := s.version(row); revision == math.MaxInt64 {
+		return empty, errors.New("record revision exhausted")
+	}
+	return row, nil
+}
+
+func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation resource.Operation) error {
+	restoring := operation == resource.Restore
+	revision, _ := s.version(row)
+	values := db.Values{deletedAtColumn: nil, s.revision.field.Column: revision + 1}
+	if !restoring {
+		values[deletedAtColumn] = date.Now(ctx).UTC()
+	}
+	if err := model.Update(ctx, &row, values); err != nil {
+		return err
+	}
+	actualRevision, _ := s.version(row)
+	if s.isTrashed(row) == restoring || actualRevision != revision+1 {
+		return errors.New("model update did not persist the trash transition")
+	}
+	return s.notify(ctx, operation, row)
 }
 
 // Model writes use the connection carried by ctx. Reject a scope that routes

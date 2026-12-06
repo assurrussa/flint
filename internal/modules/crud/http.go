@@ -51,6 +51,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 
 	definition := h.resource.Definition()
 	rows := make([]panelweb.ResourceListRow, 0, len(page.Records))
+	var hasRestore bool
 	for _, record := range page.Records {
 		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values}
 		if record.CanUpdate {
@@ -66,6 +67,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		if record.CanRestore && record.Revision != "" {
 			row.RestoreURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/restore")
 			if row.RestoreURL != "" {
+				hasRestore = true
 				row.Revision = record.Revision
 			}
 		}
@@ -88,6 +90,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		pager.Sizes = append(pager.Sizes, panelweb.PageSizeLink{Size: size, URL: nextURL.String()})
 	}
 	props["gridPager"] = pager
+	if definition.BulkRestore && paging.Style != datagrid.LoadMore && hasRestore {
+		props["bulkRestoreUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-restore")
+	}
 	if paging.Style == datagrid.LoadMore {
 		delete(props, "rows")
 		props["gridScroll"] = inertia.Scroll(panelweb.ListScroll{Data: rows, Position: page.Navigation.Scroll}).MatchOn("data.id")
@@ -306,6 +311,34 @@ func (h resourceHandler) restore(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 	return mutationSuccess(r, h.collectionURL(r), "Record restored.")
+}
+
+func (h resourceHandler) restoreMany(r *web.Request) *web.Response {
+	if err := h.resource.Authorize(r, resource.List); err != nil {
+		return h.resourceError(r, err)
+	}
+	command, invalid := panelweb.ReadJSON[struct {
+		Records []resource.RevisionedID `json:"records"`
+	}](r)
+	if invalid != nil {
+		return invalid
+	}
+	if err := h.resource.RestoreMany(r, command.Records); err != nil {
+		var conflict *resource.ConflictError
+		switch {
+		case errors.Is(err, resource.ErrInvalidQuery):
+			return panelweb.CodedResponseError(r, http.StatusBadRequest, "invalid_selection", "Select records from the current page.")
+		case errors.As(err, &conflict):
+			return panelweb.CodedResponseError(r, http.StatusConflict, "records_changed",
+				"The selection changed. No records were restored.")
+		default:
+			return h.resourceError(r, err)
+		}
+	}
+	return web.JSON(map[string]any{
+		"location":     h.collectionURL(r),
+		"notification": panelweb.Notice(r, "success", "Restored records: {count}.", "{count}", strconv.Itoa(len(command.Records))),
+	})
 }
 
 func mutationSuccess(r *web.Request, target, message string) *web.Response {

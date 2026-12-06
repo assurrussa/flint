@@ -29,8 +29,8 @@ Create your own password when prompted, then open
 Create two products with different prices and mark one active. Sort by price
 and try **Search by name** with part of a product name, alongside the **Active** filter. Its choices are **Any**, **Yes**, and **No**. Active products can be edited but not deleted; the
 rule applies to the delete route, not just the button. For an inactive product,
-choose **Move to trash**, enable the **Deleted only** filter, and choose
-**Restore** to bring it back. There is no permanent-delete action. If the
+open **Row actions** (the three dots) and choose **Move to trash**. Enable
+**Deleted only** and use **Restore** in the same menu to bring it back. There is no permanent-delete action. If the
 example was already initialized, rerun `migrate` to add nullable `deleted_at`
 without replacing your database.
 
@@ -71,3 +71,18 @@ Run the migrations, then create or edit a product with `/demo-product.svg` as
 its Image URL. The same stored URL is shown as a thumbnail and a round avatar.
 The avatar is a read-only declaration: only Image URL appears in the form.
 Images load lazily; an empty or failed image displays a placeholder.
+
+### Row actions and bulk restore
+
+`CompactActions` puts the row's existing actions in the three-dot menu.
+`BulkRestore` enables selection only on the current trash page of a
+soft-delete resource. It is disabled in Load more mode, where several pages
+share one table. Select one or more rows, or use the header checkbox to
+select all eligible rows on this page, then click **Restore selected**.
+Changing the page, sort, or filters clears the selection.
+
+The server rechecks scope, the Restore permission and the version of each
+explicitly selected record. If one record is stale, unavailable or denied,
+the whole batch rolls back. It uses the same versioned model update and
+Laravel lifecycle as the single-row action; there is no mass delete or
+restore-all-filtered operation.

@@ -26,9 +26,11 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
 		},
-		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-		SoftDelete:  true,
-		Pagination:  paging,
+		Concurrency:    flint.Concurrency{RevisionColumn: "revision"},
+		SoftDelete:     true,
+		BulkRestore:    true,
+		CompactActions: true,
+		Pagination:     paging,
 	}, flint.ModelOptions[models.Product]{
 		// The local sample is single-tenant. An existing app supplies its own scope.
 		Scope: func(_ context.Context, query *model.Builder[models.Product]) *model.Builder[models.Product] {

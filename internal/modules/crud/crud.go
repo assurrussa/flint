@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -95,6 +96,11 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 		panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
+	if definition.BulkRestore && compiled.Pagination().Style != datagrid.LoadMore {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: path + "/bulk-restore", Handler: h.restoreMany,
+		})
+	}
 	if definition.SoftDelete {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}/restore", Handler: h.restore})

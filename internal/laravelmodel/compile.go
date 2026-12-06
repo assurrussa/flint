@@ -55,6 +55,7 @@ type Compiled interface {
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
+	RestoreMany(ctx context.Context, records []resource.RevisionedID) error
 }
 
 type binding struct {
@@ -140,7 +141,11 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 			}
 		}
 	}
+	if def.BulkRestore && !def.SoftDelete {
+		return nil, errors.New("bulk restore requires soft delete")
+	}
 	descriptor := resource.Descriptor{
+		BulkRestore: def.BulkRestore, CompactActions: def.CompactActions,
 		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
 		Filters: make([]resource.Filter, 0, len(filters)),
