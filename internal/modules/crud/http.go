@@ -50,30 +50,8 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	definition := h.resource.Definition()
-	rows := make([]panelweb.ResourceListRow, 0, len(page.Records))
-	var hasRestore bool
-	for _, record := range page.Records {
-		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values}
-		if record.CanUpdate {
-			row.EditURL = h.recordURL(r, record.ID) + "/edit"
-		}
-		if record.CanDelete && (!definition.Versioned || record.Revision != "") {
-			row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
-			if row.DeleteURL != "" {
-				row.Revision = record.Revision
-			}
-		}
-
-		if record.CanRestore && record.Revision != "" {
-			row.RestoreURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/restore")
-			if row.RestoreURL != "" {
-				hasRestore = true
-				row.Revision = record.Revision
-			}
-		}
-
-		rows = append(rows, row)
-	}
+	bulkUpdates := h.resource.BulkUpdates()
+	rows, hasRestore, hasUpdate := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0)
 
 	props := panelweb.ResourceListProps(
 		panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
@@ -93,6 +71,11 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if definition.BulkRestore && paging.Style != datagrid.LoadMore && hasRestore {
 		props["bulkRestoreUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-restore")
 	}
+	if hasUpdate {
+		if actions := bulkUpdateActions(r, collection, bulkUpdates); len(actions) != 0 {
+			props["bulkUpdates"] = actions
+		}
+	}
 	if paging.Style == datagrid.LoadMore {
 		delete(props, "rows")
 		if paging.AutoLoad {
@@ -106,6 +89,53 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render(indexPage, props)
+}
+
+func (h resourceHandler) indexRows(
+	r *web.Request, records []resource.Record, versioned, withBulkUpdate bool,
+) ([]panelweb.ResourceListRow, bool, bool) {
+	rows := make([]panelweb.ResourceListRow, 0, len(records))
+	var hasRestore, hasUpdate bool
+	for _, record := range records {
+		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values}
+		if record.CanUpdate {
+			row.EditURL = h.recordURL(r, record.ID) + "/edit"
+			if withBulkUpdate && record.Revision != "" {
+				row.Revision = record.Revision
+				hasUpdate = true
+			}
+		}
+		if record.CanDelete && (!versioned || record.Revision != "") {
+			row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
+			if row.DeleteURL != "" {
+				row.Revision = record.Revision
+			}
+		}
+
+		if record.CanRestore && record.Revision != "" {
+			row.RestoreURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/restore")
+			if row.RestoreURL != "" {
+				hasRestore = true
+				row.Revision = record.Revision
+			}
+		}
+
+		rows = append(rows, row)
+	}
+
+	return rows, hasRestore, hasUpdate
+}
+
+func bulkUpdateActions(
+	r *web.Request, collection string, updates []resource.BulkUpdate,
+) []panelweb.BulkUpdateAction {
+	actions := make([]panelweb.BulkUpdateAction, 0, len(updates))
+	for _, update := range updates {
+		if target := panelweb.MutationURL(r.Context(), collection+"/bulk-update/"+update.Key); target != "" {
+			actions = append(actions, panelweb.BulkUpdateAction{URL: target, Label: update.Label, Labels: update.Labels})
+		}
+	}
+	return actions
 }
 
 func sizeParameter(size, defaultSize int) int {
@@ -342,6 +372,31 @@ func (h resourceHandler) restoreMany(r *web.Request) *web.Response {
 		"location":     h.collectionURL(r),
 		"notification": panelweb.Notice(r, "success", "Restored records: {count}.", "{count}", strconv.Itoa(len(command.Records))),
 	})
+}
+
+func (h resourceHandler) updateMany(r *web.Request) *web.Response {
+	if err := h.resource.Authorize(r, resource.List); err != nil {
+		return h.resourceError(r, err)
+	}
+	command, invalid := panelweb.ReadJSON[struct {
+		Records []resource.RevisionedID `json:"records"`
+	}](r)
+	if invalid != nil {
+		return invalid
+	}
+	if err := h.resource.UpdateMany(r, r.PathValue("action"), command.Records); err != nil {
+		var conflict *resource.ConflictError
+		switch {
+		case errors.Is(err, resource.ErrInvalidQuery):
+			return panelweb.CodedResponseError(r, http.StatusBadRequest, "invalid_selection", "Select valid records.")
+		case errors.As(err, &conflict):
+			return panelweb.CodedResponseError(r, http.StatusConflict, "records_changed",
+				"The selection changed. No records were updated.")
+		default:
+			return h.resourceError(r, err)
+		}
+	}
+	return mutationSuccess(r, h.collectionURL(r), "Selected records updated.")
 }
 
 func mutationSuccess(r *web.Request, target, message string) *web.Response {

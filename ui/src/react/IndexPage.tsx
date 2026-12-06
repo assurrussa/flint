@@ -1,8 +1,8 @@
 import { InfiniteScroll, Link, router } from '@inertiajs/react'
-import { type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
@@ -95,22 +95,26 @@ export function IndexPage(props: ListProps) {
             onChange={event => select(event.currentTarget.checked ? [...selected.map(row => row.id), row.id]
               : selected.filter(item => item.id !== row.id).map(row => row.id))} /> : undefined}
           renderActions={row => {
-            const deleteLabel = t(resource.softDelete ? 'Move to trash' : 'Delete')
-            const remove = row.deleteUrl && (
-              <button className="flint-list-action flint-list-action-danger" type="button" aria-label={deleteLabel}
-                title={deleteLabel} disabled={blocked} onClick={event => void actions.confirmRemove(props, row, rowActionTrigger(event.currentTarget))}>
-                <Icon name="trash" />{resource.compactActions && deleteLabel}
-              </button>
-            )
             return <div className="flint-list-actions">
-              {columns.length > 0 && <button className="flint-list-action" type="button" aria-label={t('View')} title={t('View')}
-                onClick={() => view(row)}><Icon name="eye" /></button>}
-              {row.editUrl && <Link className="flint-list-action" href={row.editUrl} aria-label={t('Edit')} title={t('Edit')}>
-                <Icon name="pencil" />
-              </Link>}
-              {row.restoreUrl && <button className="flint-list-action" type="button" aria-label={t('Restore')} title={t('Restore')}
-                disabled={blocked} onClick={() => void actions.restore(props, row)}><Icon name="refresh" /></button>}
-              {resource.compactActions && remove ? <RowActions label={t('Row actions')}>{remove}</RowActions> : remove}
+              {rowActionGroups(resource, row, columns.length > 0).map(({ overflow, actions: kinds }) => {
+                const buttons = kinds.map(kind => {
+                  const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
+                    : resource.softDelete ? 'Move to trash' : 'Delete')
+                  const icon = kind === 'view' ? 'eye' : kind === 'edit' ? 'pencil' : kind === 'restore' ? 'refresh' : 'trash'
+                  const content = <><Icon name={icon} />{overflow && label}</>
+                  if (kind === 'edit' && row.editUrl) return <Link key={kind} className="flint-list-action" href={row.editUrl}
+                    aria-label={label} title={label}>{content}</Link>
+                  return <button key={kind} className={'flint-list-action' + (kind === 'delete' ? ' flint-list-action-danger' : '')}
+                    type="button" aria-label={label} title={label} disabled={kind !== 'view' && blocked}
+                    onClick={event => {
+                      if (kind === 'view') view(row)
+                      else if (kind === 'restore') void actions.restore(props, row)
+                      else void actions.confirmRemove(props, row, rowActionTrigger(event.currentTarget))
+                    }}>{content}</button>
+                })
+                return overflow ? <RowActions key="overflow" label={t('Row actions')}>{buttons}</RowActions>
+                  : <Fragment key="inline">{buttons}</Fragment>
+              })}
             </div>
           }}
         />
@@ -136,8 +140,12 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
-          {selected.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+          {props.bulkRestoreUrl && selected.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
             onClick={() => { void actions.restoreSelected(props, selected); select([]) }}>{t('Restore selected ({count})', { count: selected.length })}</button>}
+          {selected.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary"
+            type="button" disabled={blocked} onClick={() => { void actions.updateSelected(props, action, selected); select([]) }}>
+            {localized(language, action.label, action.labels)} ({selected.length})
+          </button>)}
         </div>
         {filterFields.length > 0 && (
           <form id="flint-list-filters" className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>

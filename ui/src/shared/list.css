@@ -155,3 +155,7 @@
   .flint-list[data-compact-actions] td.datagrid-actions { background: var(--flint-surface); }
   .flint-list[data-compact-actions] tr:hover td.datagrid-actions { background: var(--flint-hover); }
 }
+
+.flint-inline-actions {
+  display: contents;
+}

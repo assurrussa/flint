@@ -78,8 +78,12 @@ either image in the list or record details to open a larger, uncropped view.
 
 ### Row actions and bulk restore
 
-`CompactActions` keeps View, Edit and Restore directly available where the
-server permits them. It puts Delete or Move to trash in the three-dot menu.
+Products shows the database ID as a read-only column. Set
+`OverflowActions: []resource.RowAction{resource.RowDelete}` to put only Delete
+(or Move to trash) in the three-dot menu. Add `resource.RowView`,
+`resource.RowEdit` or `resource.RowRestore` to move those there too.
+An explicit empty slice keeps all actions inline; nil keeps the legacy
+`CompactActions` behavior. This setting does not grant permissions.
 `BulkRestore` enables selection only on the current trash page of a
 soft-delete resource. It is disabled in Load more mode, where several pages
 share one table. Select one or more rows, or use the header checkbox to
@@ -91,3 +95,25 @@ explicitly selected record. If one record is stale, unavailable or denied,
 the whole batch rolls back. It uses the same versioned model update and
 Laravel lifecycle as the single-row action; there is no mass delete or
 restore-all-filtered operation.
+
+### Bulk activation
+
+On the normal Products list, tick rows or select the eligible rows on the
+current page, then click **Activate selected**. It applies a fixed value to
+the editable `active` field through the same versioned model update as the
+edit form. The server checks scope, update permission and revision for each
+row. A rejected row rolls back the whole batch. The control is absent in
+Load More and infinite modes, which accumulate several pages.
+
+Configure the action in the Resource declaration:
+
+```go
+BulkUpdates: []flint.BulkUpdate{{
+    Key: "activate", Label: "Activate selected",
+    Values: map[string]any{"active": true},
+}},
+```
+
+Page selection is a UI affordance; server authorization is per submitted record.
+The browser only sends selected IDs and revisions. The field and value stay
+on the server. This does not enable mass deletion.

@@ -20,17 +20,23 @@ func Products(paging datagrid.Pagination) flint.Registration {
 	return flint.Model(flint.Resource[models.Product]{
 		Key: "products", Title: "Products",
 		Fields: []flint.Field{
+			fields.Integer("id", "ID"),
 			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Image("image_url", "Image URL", fields.Editable()),
 			fields.Avatar("thumbnail", "Avatar", fields.Column("image_url")),
 			fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
 		},
-		Concurrency:    flint.Concurrency{RevisionColumn: "revision"},
-		SoftDelete:     true,
-		BulkRestore:    true,
-		CompactActions: true,
-		Pagination:     paging,
+		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		SoftDelete:  true,
+		BulkRestore: true,
+		BulkUpdates: []flint.BulkUpdate{{
+			Key: "activate", Label: "Activate selected", Labels: map[string]string{"ru": "Активировать выбранные"},
+			Values: map[string]any{"active": true},
+		}},
+		CompactActions:  true,
+		OverflowActions: []resource.RowAction{resource.RowDelete},
+		Pagination:      paging,
 	}, flint.ModelOptions[models.Product]{
 		// The local sample is single-tenant. An existing app supplies its own scope.
 		Scope: func(_ context.Context, query *model.Builder[models.Product]) *model.Builder[models.Product] {
