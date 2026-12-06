@@ -9,6 +9,7 @@ import '../shared/list.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
+import DataGrid from '../datagrid/vue/DataGrid.vue'
 
 const props = defineProps<ListProps>()
 const columns = computed(() => props.resource.fields.filter(field => field.read))
@@ -95,39 +96,28 @@ function view(row: ListRecord) {
           </table>
         </div>
       </section>
-      <div class="flint-table-wrap" :aria-busy="state.busy">
-        <table v-if="rows?.length" class="flint-table flint-list-table">
-          <thead>
-            <tr>
-              <th v-for="field in columns" :key="field.key" scope="col">{{ localized(locale.language, field.label, field.labels) }}</th>
-              <th scope="col">{{ t('Actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in rows" :key="row.id">
-              <td v-for="field in columns" :key="field.key">
-                <span v-if="typeof row.values[field.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[field.key])">
-                  <Icon :name="row.values[field.key] ? 'check' : 'close'" />{{ display(row.values[field.key], locale.language) }}
-                </span>
-                <template v-else>{{ display(row.values[field.key], locale.language) }}</template>
-              </td>
-              <td>
-                <div class="flint-list-actions">
-                  <button v-if="columns.length" class="flint-list-action" type="button" :aria-label="t('View')" :title="t('View')"
-                          @click="view(row)"><Icon name="eye" /></button>
-                  <Link v-if="row.editUrl" class="flint-list-action" :href="row.editUrl" :aria-label="t('Edit')" :title="t('Edit')">
-                    <Icon name="pencil" />
-                  </Link>
-                  <button v-if="row.deleteUrl" class="flint-list-action flint-list-action-danger" type="button"
-                          :aria-label="t('Delete')" :title="t('Delete')" :disabled="state.busy || state.needsRefresh"
-                          @click="actions.confirmRemove(props, row, $event.currentTarget as HTMLElement)"><Icon name="trash" /></button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="flint-empty">{{ t('No records found.') }}</p>
-      </div>
+      <DataGrid
+        :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels) }))"
+        :rows="rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
+        <template #cell="{ row, column }">
+          <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
+            <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
+          </span>
+          <template v-else>{{ display(row.values[column.key], locale.language) }}</template>
+        </template>
+        <template #actions="{ row }">
+          <div class="flint-list-actions">
+            <button v-if="columns.length" class="flint-list-action" type="button" :aria-label="t('View')" :title="t('View')"
+                    @click="view(row)"><Icon name="eye" /></button>
+            <Link v-if="row.editUrl" class="flint-list-action" :href="row.editUrl" :aria-label="t('Edit')" :title="t('Edit')">
+              <Icon name="pencil" />
+            </Link>
+            <button v-if="row.deleteUrl" class="flint-list-action flint-list-action-danger" type="button"
+                    :aria-label="t('Delete')" :title="t('Delete')" :disabled="state.busy || state.needsRefresh"
+                    @click="actions.confirmRemove(props, row, $event.currentTarget as HTMLElement)"><Icon name="trash" /></button>
+          </div>
+        </template>
+      </DataGrid>
       <div class="flint-pagination" :aria-label="t('Pagination')">
         <span class="flint-count">{{ recordCount(locale.language, total) }}</span>
         <Link v-if="page > 1" :href="pageURL(props, page - 1)">{{ t('Previous') }}</Link>

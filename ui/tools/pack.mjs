@@ -19,6 +19,10 @@ try {
       filter: source => !source.endsWith('/entry.ts'),
     })
     await cp(join(root, 'src', 'shared'), join(stage, 'shared'), { recursive: true })
+    await cp(join(root, 'src', 'datagrid'), join(stage, 'datagrid'), {
+      recursive: true,
+      filter: source => !source.endsWith('/' + (client === 'react' ? 'vue' : 'react')),
+    })
     await copyFile(join(root, 'tools', 'build.mjs'), join(stage, 'build.mjs'))
     await copyFile(join(root, 'tools', 'build.d.mts'), join(stage, 'build.d.mts'))
 
@@ -27,6 +31,7 @@ try {
     const plugin = '@vitejs/plugin-' + client
     const peers = Object.fromEntries([...framework, inertia].map(name => [name, config.dependencies[name]]))
     const entry = `./${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
+    const gridEntry = client === 'react' ? './datagrid/react/DataGrid.tsx' : './datagrid/vue/index.ts'
     const fieldProps = client === 'react' ? 'ReactFieldProps' : 'VueFieldProps'
     const types = "export type { Field, FieldValue, SettingsSection, SettingItem, SettingComponentProps, ShellProps, SlotProps, " + fieldProps + " } from './shared/contracts.ts'\n"
     await writeFile(join(stage, 'index.d.ts'), types +
@@ -40,6 +45,7 @@ try {
       types: './index.d.ts',
       exports: {
         '.': { types: './index.d.ts', import: entry },
+        './datagrid': { types: gridEntry, import: gridEntry },
         './build': { types: './build.d.mts', import: './build.mjs' },
       },
       peerDependencies: { ...peers, [plugin]: config.devDependencies[plugin], vite: config.devDependencies.vite },
