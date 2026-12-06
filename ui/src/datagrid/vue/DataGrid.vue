@@ -7,6 +7,8 @@ import GridImage from './GridImage.vue'
 
 const props = defineProps<GridProps<Row>>()
 const slots = defineSlots<{
+  leadingHeader?: () => unknown
+  leadingCell?: (slot: { row: Row }) => unknown
   cell?: (slot: { row: Row, column: GridColumn }) => unknown
   actions?: (slot: { row: Row }) => unknown
 }>()
@@ -18,6 +20,7 @@ const actions = computed(() => !!slots.actions || (!!props.onAction && props.row
     <table v-if="rows.length" class="datagrid-table" :aria-label="label">
       <thead>
         <tr>
+          <th v-if="slots.leadingCell" scope="col" class="datagrid-leading"><slot name="leadingHeader" /></th>
           <th v-for="column in columns" :key="column.key" scope="col" :aria-sort="sort?.key === column.key ? sort.direction : undefined">
             <button v-if="column.sortable && onSort" class="datagrid-sort" type="button" :disabled="busy"
                     @click="onSort?.(nextSort(column.key, sort))">{{ column.label }}<span class="datagrid-sort-indicator" aria-hidden="true" /></button>
@@ -28,6 +31,7 @@ const actions = computed(() => !!slots.actions || (!!props.onAction && props.row
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="row.id">
+          <td v-if="slots.leadingCell" class="datagrid-leading"><slot name="leadingCell" :row="row" /></td>
           <td v-for="column in columns" :key="column.key">
             <slot name="cell" :row="row" :column="column">
               <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.imageAlt ?? column.label" />

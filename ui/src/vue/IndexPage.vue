@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
-import { computed, onScopeDispose, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
+import RowActions from './RowActions.vue'
 import Shell from './Shell.vue'
 import type { GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
@@ -27,6 +28,24 @@ const changes = computed(() => recordChanges(props.resource, state.value.conflic
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const viewed = shallowRef<ListRecord | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
+
+const eligible = computed(() => selectableRows(props))
+const eligibleIDs = computed(() => new Set(eligible.value.map(row => row.id)))
+const selection = shallowRef(new Set<string>())
+const selected = computed(() => eligible.value.filter(row => selection.value.has(row.id)))
+const allSelected = computed(() => eligible.value.length > 0 && selected.value.length === eligible.value.length)
+const blocked = computed(() => state.value.busy || state.value.needsRefresh)
+watch([() => props.rows, () => props.bulkRestoreUrl], () => { selection.value = new Set() }, { flush: 'sync' })
+function toggleSelection(id: string, checked: boolean) {
+  const ids = new Set(selection.value)
+  if (checked) ids.add(id)
+  else ids.delete(id)
+  selection.value = ids
+}
+function restoreSelected() {
+  void actions.restoreSelected(props, selected.value)
+  selection.value = new Set()
+}
 
 function filter(event: Event) {
   if (!state.value.busy && event.currentTarget instanceof HTMLFormElement) {
@@ -69,6 +88,9 @@ function view(row: ListRecord) {
         </button>
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="actions.refresh(props)">
           <Icon name="refresh" />{{ t('Refresh') }}
+        </button>
+        <button v-if="selected.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="restoreSelected">
+          {{ t('Restore selected ({count})', { count: selected.length }) }}
         </button>
       </div>
       <form v-if="filterFields.length" id="flint-list-filters" :key="JSON.stringify(filters)" class="flint-filters"
@@ -125,6 +147,15 @@ function view(row: ListRecord) {
         :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels), sortable: field.sortable, image: field.display }))"
         :sort="sort" :on-sort="changeSort"
         :rows="gridScroll?.data ?? rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
+        <template v-if="eligible.length" #leadingHeader>
+          <input class="flint-list-select" type="checkbox" :aria-label="t('Select all on this page')" :disabled="blocked"
+            :checked="allSelected" :indeterminate.prop="selected.length > 0 && !allSelected"
+            @change="selection = new Set(($event.target as HTMLInputElement).checked ? eligible.map(row => row.id) : [])">
+        </template>
+        <template v-if="eligible.length" #leadingCell="{ row }">
+          <input v-if="eligibleIDs.has(row.id)" class="flint-list-select" type="checkbox" :aria-label="t('Select record {id}', { id: row.id })"
+            :disabled="blocked" :checked="selection.has(row.id)" @change="toggleSelection(row.id, ($event.target as HTMLInputElement).checked)">
+        </template>
         <template #cell="{ row, column }">
           <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" />
           <span v-else-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
@@ -133,18 +164,20 @@ function view(row: ListRecord) {
           <template v-else>{{ display(row.values[column.key], locale.language) }}</template>
         </template>
         <template #actions="{ row }">
-          <div class="flint-list-actions">
+          <component v-if="columns.length || row.editUrl || row.deleteUrl || row.restoreUrl"
+            :is="resource.compactActions ? RowActions : 'div'"
+            v-bind="resource.compactActions ? { label: t('Row actions') } : { class: 'flint-list-actions' }">
             <button v-if="columns.length" class="flint-list-action" type="button" :aria-label="t('View')" :title="t('View')"
-                    @click="view(row)"><Icon name="eye" /></button>
+                    @click="view(row)"><Icon name="eye" /><template v-if="resource.compactActions">{{ t('View') }}</template></button>
             <Link v-if="row.editUrl" class="flint-list-action" :href="row.editUrl" :aria-label="t('Edit')" :title="t('Edit')">
-              <Icon name="pencil" />
+              <Icon name="pencil" /><template v-if="resource.compactActions">{{ t('Edit') }}</template>
             </Link>
             <button v-if="row.deleteUrl" class="flint-list-action flint-list-action-danger" type="button"
                     :aria-label="t(resource.softDelete ? 'Move to trash' : 'Delete')" :title="t(resource.softDelete ? 'Move to trash' : 'Delete')" :disabled="state.busy || state.needsRefresh"
-                    @click="actions.confirmRemove(props, row, $event.currentTarget as HTMLElement)"><Icon name="trash" /></button>
+                    @click="actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement))"><Icon name="trash" /><template v-if="resource.compactActions">{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}</template></button>
             <button v-if="row.restoreUrl" class="flint-list-action" type="button" :aria-label="t('Restore')" :title="t('Restore')"
-                    :disabled="state.busy || state.needsRefresh" @click="actions.restore(props, row)"><Icon name="refresh" /></button>
-          </div>
+                    :disabled="state.busy || state.needsRefresh" @click="actions.restore(props, row)"><Icon name="refresh" /><template v-if="resource.compactActions">{{ t('Restore') }}</template></button>
+          </component>
         </template>
       </DataGrid>
         <template v-if="gridScroll" #next="{ fetch, hasMore, loading }">

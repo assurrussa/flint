@@ -47,3 +47,5 @@ th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }
 .datagrid-image { object-fit: contain; }
 .datagrid-image-empty { display: inline-grid; place-items: center; }
 :is(.datagrid-image, .datagrid-image-empty)[data-shape="avatar"] { inline-size: 2.3rem; block-size: 2.3rem; border-radius: 50%; object-fit: cover; }
+
+.datagrid-table .datagrid-leading { inline-size: 1%; text-align: center; white-space: nowrap; }
