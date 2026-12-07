@@ -241,6 +241,12 @@ func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) 
 	}
 	record := resource.Record{ID: id, Values: s.visibleValues(modelValue)}
 	if s.isTrashed(row) {
+		// Assets of trashed records are not served by FileKey until restored.
+		for _, field := range s.fields {
+			if field.field.Upload != nil {
+				delete(record.Values, field.field.Key)
+			}
+		}
 		record.CanRestore, err = s.permission(ctx, resource.Restore, &row)
 	} else {
 		record.CanUpdate, err = s.permission(ctx, resource.Update, &row)
@@ -275,6 +281,13 @@ func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
 }
 
 func (b binding) publicValue(value reflect.Value) any {
+	if b.field.Upload != nil {
+		value := reflect.Indirect(value)
+		if value.IsValid() {
+			return value.String()
+		}
+		return nil
+	}
 	if b.choices != nil {
 		return b.publicChoiceValue(value)
 	}

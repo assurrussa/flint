@@ -19,13 +19,14 @@ export async function requestJSON<T>(url: string, method: string, body: unknown,
   const finish = beginProgress()
   try {
     const csrf = csrfOperation(url, method)
-    const payload = JSON.stringify(body)
+    const multipart = body instanceof FormData
+    const payload = multipart ? body : JSON.stringify(body)
     const send = (credentials: typeof csrf.headers) => fetch(url, {
       method,
       redirect: credentials['X-Flint-Session-Binding'] ? 'error' : undefined,
       headers: {
         Accept: 'application/json',
-        'Content-Type': 'application/json',
+        ...(!multipart && { 'Content-Type': 'application/json' }),
         'X-Flint-Locale': currentLocale.getState().language,
         ...headers,
         ...credentials,

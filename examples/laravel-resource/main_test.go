@@ -143,6 +143,7 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	checkProductCategory(t, app.Context(), browser, &categoryReads)
 	checkProductSizes(t, app.Context(), browser)
 	checkCategoryChoicesSearch(t, app.Context(), browser)
+	checkProductUpload(t, app.Context(), browser)
 }
 
 func TestNativeScrollResponse(t *testing.T) {

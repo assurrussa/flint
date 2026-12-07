@@ -28,7 +28,7 @@ func compileResourceField[T any](field resource.Field, columns map[string]bindin
 	if !dotted || !publicKey.MatchString(relation) || !publicKey.MatchString(column) {
 		return binding{}, errors.New("invalid public key")
 	}
-	if !field.Read || field.Kind != resource.Text || field.Create || field.Update || field.Sortable ||
+	if field.Upload != nil || !field.Read || field.Kind != resource.Text || field.Create || field.Update || field.Sortable ||
 		field.Required || field.Column != "" || field.ToggleFilter.Key != "" || field.ToggleFilter.Kind != "" ||
 		field.ToggleFilter.Label != "" || len(field.ToggleFilter.Labels) != 0 || len(field.Options) != 0 {
 		return binding{}, errors.New("relationship projections require a read-only text field without sorting")

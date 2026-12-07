@@ -134,3 +134,19 @@ func Labels(labels map[string]string) Option {
 func Component(name string) Option {
 	return func(field *resource.Field) { field.Component = name }
 }
+
+// File declares an editable model string that stores a Laravel disk object key.
+// Pass Column when the database column differs from the public field key.
+func File(key, label string, upload resource.Upload, options ...Option) resource.Field {
+	result := field(key, label, resource.Text, options)
+	upload.MediaTypes = slices.Clone(upload.MediaTypes)
+	if upload.Mode == "" {
+		upload.Mode = resource.Multipart
+	}
+	result.Upload = &upload
+	if upload.Preview == resource.Image {
+		result.Display = resource.Image
+	}
+	result.Create, result.Update = upload.Mode != resource.TUS, true
+	return result
+}
