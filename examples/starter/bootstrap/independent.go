@@ -20,7 +20,7 @@ import (
 
 func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 	panel.FirstAdminSetupToken = env.String("FIRST_ADMIN_SETUP_TOKEN", "")
-	if env.Bool("FLINT_ACCESS", false) {
+	if env.Bool("FLINT_ACCESS", true) {
 		panel.Access = &flint.AccessConfig{}
 	}
 
