@@ -291,3 +291,34 @@ storage remains readable and is preserved when the field is omitted from an
 update; to change the selection, remove retired keys before saving. Choice
 filtering, relation-backed multi-selection and inline table editing are not
 part of these field types. Use matching Flint server and client SDK versions.
+
+### File fields
+
+`fields.File` is an opt-in Flint Resource field, not a standalone
+DataGrid transport. Declare it against a mapped string or nullable string
+model column. Laravel's normal multipart parser enforces application request
+limits; each field further restricts size and the MIME type detected from
+the uploaded bytes. Files are stored under newly generated disk-relative
+keys. A record's normal write policy and revision checks still apply, and
+a JSON client cannot substitute a storage key for a file upload.
+Rebuild a custom React or Vue client with the matching Flint SDK before
+enabling file fields. Older SDKs do not have the upload control.
+
+```go
+fields.File("photo", "Product photo", resource.Upload{
+    Directory: "product-photos",
+    Preview:   resource.Image,
+    MaxBytes:  2 << 20,
+    MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
+}, fields.Column("photo_key"))
+```
+
+The disk defaults to Laravel's configured default; set `Disk` to select a
+named disk. `Preview` can also be `video` or `audio`; omit it for a download
+link. This does not transcode media: preview requires a format supported by
+the browser. Existing files are delivered through a record-authorized route
+with range support. For public sites use Laravel's own disk API with the site's
+permission rules. Old and unattached objects are not deleted automatically.
+Multipart is the default. To enable resumable upload for a field on an
+existing row, opt in to `resource.TUS` and supply a host provider. See the
+[optional GoUploads bridge](../integrations/gouploads/README.md).

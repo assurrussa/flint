@@ -5,6 +5,7 @@ import { beginProgress, confirmAction, notifyServer, readNotification } from './
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
+import { uploadTus, type UploadStatus } from './tusUpload.ts'
 
 type Mutation = 'save' | 'delete'
 
@@ -14,6 +15,8 @@ interface Conflict {
 }
 
 export interface EditorState {
+  files: Record<string, File>
+  tus: Record<string, UploadStatus>
   values: Values
   changed: Values
   errors: Record<string, string>
@@ -56,8 +59,25 @@ function sameValue(before: EditorValue | undefined, after: EditorValue) {
   return Object.is(before, after)
 }
 
-export function hasRecordChanges(mode: FormProps['mode'], changed: Values) {
-  return mode === 'create' || Object.keys(changed).length > 0
+export function hasRecordChanges(mode: FormProps['mode'], changed: Values, files?: Record<string, File>) {
+  return mode === 'create' || Object.keys(changed).length > 0 || !!files && Object.keys(files).length > 0
+}
+
+export function editorHasChanges(mode: FormProps['mode'], state: EditorState) {
+  return hasRecordChanges(mode, state.changed, state.files) || Object.keys(state.tus).length > 0
+}
+
+export function editorUploadsReady(state: EditorState) {
+  return Object.values(state.tus).every(upload => upload.step === 'ready')
+}
+
+export function formPayload(values: Values, revision?: string, files?: Record<string, File>, uploads?: Record<string, string>) {
+  const mutation = { values, revision, ...(uploads && Object.keys(uploads).length > 0 ? { uploads } : {}) }
+  if (!files || Object.keys(files).length === 0) return mutation
+  const form = new FormData()
+  form.append('mutation', JSON.stringify(mutation))
+  for (const [key, file] of Object.entries(files)) form.append('files[' + key + ']', file)
+  return form
 }
 
 function validationMessage(language: Language, count: number) {
@@ -94,6 +114,8 @@ type FormRequest = {
   method: 'post' | 'patch' | 'delete'
   values: Values
   revision?: string
+  files?: Record<string, File>
+  uploads?: Record<string, string>
   ownsPage: () => boolean
   beforeUpdate: () => void
 }
@@ -136,7 +158,7 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
     }
     router.visit(form.url, {
       method: form.method,
-      data: { values: form.values, revision: form.revision },
+      data: formPayload(form.values, form.revision, form.files, form.uploads),
       headers: {
         'X-Flint-Form': '1', 'X-Flint-Form-Id': formId,
         'X-Flint-Locale': currentLocale.getState().language,
@@ -181,9 +203,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   let edited: Values = {}
-  let state: EditorState = { values: initial, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
+  let state: EditorState = { files: {}, tus: {}, values: initial, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
   let confirming = false
   const subscribers = new Set<() => void>()
+  const uploads = new Map<string, { file: File, controller: AbortController }>()
 
   function show(patch: Partial<EditorState>) {
     state = { ...state, ...patch }
@@ -195,11 +218,50 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     show({ values: { ...initial, ...edited }, changed: changedValues(initial, edited) })
   }
 
+  function setFile(key: string, value?: File) {
+    const field = fields.find(field => field.key === key)?.upload
+    if (field?.mode === 'tus') {
+      uploads.get(key)?.controller.abort()
+      uploads.delete(key)
+      const tus = { ...state.tus }
+      if (!value) {
+        delete tus[key]
+        show({ tus })
+        return
+      }
+      const config = props.tusUploads?.[key]
+      if (!config || !props.submitUrl) return
+      const controller = new AbortController()
+      uploads.set(key, { file: value, controller })
+      const update = (status: UploadStatus) => {
+        if (!controller.signal.aborted) show({ tus: { ...state.tus, [key]: status } })
+      }
+      update({ name: value.name, step: 'uploading', percent: 0 })
+      if (value.size <= 0 || value.size > field.maxBytes) {
+        update({ name: value.name, step: 'failed', percent: 0 })
+        return
+      }
+      void uploadTus(value, props.submitUrl + '#' + key, config, controller.signal, update).then(
+        receipt => update({ name: value.name, step: 'ready', percent: 100, receipt }),
+        () => update({ name: value.name, step: 'failed', percent: state.tus[key]?.percent ?? 0 }),
+      )
+      return
+    }
+    const files = { ...state.files }
+    if (value) files[key] = value
+    else delete files[key]
+    show({ files })
+  }
+
+  function retryFile(key: string) {
+    setFile(key, uploads.get(key)?.file)
+  }
+
   async function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault' | 'currentTarget'>) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
     if (confirming) return
-    if (Object.keys(state.changed).length === 0) {
+    if (Object.keys(state.changed).length === 0 && Object.keys(state.files).length === 0 && Object.keys(state.tus).length === 0) {
       navigate(props.resource.url)
       return
     }
@@ -240,7 +302,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   async function submit(operation: Mutation, compare = false) {
     if (state.busy || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
-    if (!deleting && !hasRecordChanges(props.mode, state.changed)) return
+    if (!deleting && (!editorHasChanges(props.mode, state) || !editorUploadsReady(state))) return
     if (compare && state.conflict?.operation !== operation) return
     const url = deleting ? props.deleteUrl : props.submitUrl
     if (!url) return
@@ -255,10 +317,14 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     try {
       const native = props.nativeForms && router
       const submitted = deleting ? {} : values
+      const files = deleting ? undefined : state.files
+      const uploads = deleting ? undefined : Object.fromEntries(
+        Object.entries(state.tus).flatMap(([key, value]) => value.receipt ? [[key, value.receipt]] : []),
+      )
       let acceptedVisit = false
       const outcome = await (native
-        ? visitForm(native, { url, method, values: submitted, revision, ownsPage, beforeUpdate: () => { acceptedVisit = ownsPage() } })
-        : mutate(url, method.toUpperCase(), submitted, revision).then(({ response, data }) => ({ status: response.status, data }))
+        ? visitForm(native, { url, method, values: submitted, revision, files, uploads, ownsPage, beforeUpdate: () => { acceptedVisit = ownsPage() } })
+        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads)).then(({ response, data }) => ({ status: response.status, data }))
       ).catch(() => undefined)
       const status = outcome?.status ?? 0
       const data = outcome?.data ?? {}
@@ -301,13 +367,19 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   return {
     set,
+    setFile,
+    retryFile,
     submit,
     remove,
     leave,
     getState: () => state,
     subscribe(subscriber: () => void) {
       subscribers.add(subscriber)
-      return () => { subscribers.delete(subscriber) }
+      return () => {
+        subscribers.delete(subscriber)
+        // React can immediately re-subscribe; only abort for a genuine unmount.
+        queueMicrotask(() => { if (!subscribers.size) uploads.forEach(upload => upload.controller.abort()) })
+      }
     },
   }
 }

@@ -71,6 +71,9 @@ func (b binding) decodeValue(input any, provided bool, operation resource.Operat
 	if !provided {
 		return nil, b.omitted(operation)
 	}
+	if b.field.Upload != nil {
+		return nil, uploadValueProblem()
+	}
 	if input == nil {
 		if b.field.Required || !b.field.Nullable {
 			return nil, missingValueProblem()
@@ -142,6 +145,10 @@ func (b binding) decoded(value reflect.Value) (any, fieldProblem) {
 
 func (b binding) invalidValue() fieldProblem {
 	return fieldProblem{code: "invalid_" + b.field.Kind, message: fmt.Sprintf("Provide a valid %s value.", b.field.Kind)}
+}
+
+func uploadValueProblem() fieldProblem {
+	return fieldProblem{code: "file_upload_required", message: "Choose a file to upload."}
 }
 
 func missingValueProblem() fieldProblem {
