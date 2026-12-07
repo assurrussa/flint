@@ -6,8 +6,10 @@ Enable role-based access control with `Config.Access`. It works with the host's 
 
 Install `flint.Access()` in `NewWithModules` to add the Access page to React and Vue. The management API is available through the registered panel with or without the page.
 
-For built-in storage, enable `Access` on the host's panel, run its migrations, then run the host command `flint:access:bootstrap NAMESPACE SUBJECT` with the exact ID of a verified administrator. Bootstrap grants global `access.manage`
-and is safe to repeat. It does not designate a host user as an administrator. A built-in
+For built-in storage, enable `Access` on the host's panel, run its migrations, then run the host command `flint:admin:access:bootstrap NAMESPACE SUBJECT` with the exact ID of a verified administrator. Bootstrap grants global `access.manage`
+and is safe to repeat. The old name, `flint:access:bootstrap`, remains a
+Laravel CLI alias for existing scripts. The command does not designate a host
+user as an administrator. A built-in
 independent account must exist, not be deleted, and already be a panel member. A panel
 using host identities or a custom admission policy must set `AccessConfig.VerifyBootstrapTarget`
 to a read-only check of the target’s current eligibility using its authoritative account source.
