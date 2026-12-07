@@ -247,9 +247,12 @@ func (f dormantAccessFixture) start(t *testing.T, features bool) (*flint.Panel, 
 			Source:                f.source,
 			VerifyBootstrapTarget: bootstrapStaff("manager"),
 			Permissions:           []string{dormantReportsRead, appearanceViewProbe},
-			Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager"), ByPermission: map[string]flint.BusinessAccessPolicy{
-				appearanceViewProbe: inspectAppearanceSnapshot,
-			}},
+			Policies: &flint.AccessPolicies{
+				Admission: bootstrapStaffAdmission("manager"),
+				ByPermission: map[string]flint.BusinessAccessPolicy{
+					appearanceViewProbe: inspectAppearanceSnapshot,
+				},
+			},
 		},
 	}
 	modules := []flint.Module{flint.Access()}

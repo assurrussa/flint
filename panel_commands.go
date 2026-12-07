@@ -40,13 +40,14 @@ func (p *Panel) accessBootstrapCommand(prefix string) laravel.Command {
 	independent := p.config.IndependentAuth
 	requireVerifier := !independent || p.hasCustomAdmission() ||
 		p.config.Authorize != nil || p.config.AuthorizePrincipal != nil
-	command := rbacsql.BootstrapCommand(prefix, independent, !p.hasCustomAdmission(), verify, func(ctx context.Context, generation uint64) error {
+	publish := func(ctx context.Context, generation uint64) error {
 		bus, err := p.accessBus(ctx, prefix)
 		if err != nil {
 			return err
 		}
 		return rbaccache.Publish(ctx, bus, generation)
-	})
+	}
+	command := rbacsql.BootstrapCommand(prefix, independent, !p.hasCustomAdmission(), verify, publish)
 	if !p.setupUsesBuiltInAccess() {
 		return requiring(command, false, "configure built-in Flint Access (without a custom source)")
 	}

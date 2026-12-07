@@ -12,12 +12,14 @@ import (
 	"github.com/assurrussa/flint"
 )
 
+const bootstrapGuardPrefix = "guard_"
+
 func TestAccessBootstrapRejectsUnverifiedHostTarget(t *testing.T) {
 	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{}})
-	client := laraveltest.New(t, appearanceAppOptions(t, panel, "guard_"))
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Command("flint:access:bootstrap staff unknown").AssertFailed().AssertErrorOutputContains("Access.VerifyBootstrapTarget")
-	assertBootstrapGeneration(t, client, "guard_", 0)
+	assertBootstrapGeneration(t, client, 0)
 }
 
 func bootstrapStaff(subject string) func(context.Context, flint.Principal) error {
@@ -29,7 +31,9 @@ func bootstrapStaff(subject string) func(context.Context, flint.Principal) error
 	}
 }
 
-func bootstrapStaffAdmission(subject string) func(context.Context, flint.AdmissionRequest, flint.SnapshotView) (flint.AdmissionDecision, error) {
+func bootstrapStaffAdmission(subject string) func(
+	context.Context, flint.AdmissionRequest, flint.SnapshotView,
+) (flint.AdmissionDecision, error) {
 	return func(_ context.Context, request flint.AdmissionRequest, view flint.SnapshotView) (flint.AdmissionDecision, error) {
 		if request.Principal.Namespace == "staff" && request.Principal.Subject == subject {
 			return flint.AdmissionDecision{Allowed: true}, nil
@@ -41,10 +45,10 @@ func bootstrapStaffAdmission(subject string) func(context.Context, flint.Admissi
 
 func TestAccessBootstrapDoesNotOpenPanelForHostNonMember(t *testing.T) {
 	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{VerifyBootstrapTarget: bootstrapStaff("manager")}})
-	client := laraveltest.New(t, appearanceAppOptions(t, panel, "guard_"))
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Command("flint:access:bootstrap staff manager").AssertFailed()
-	assertBootstrapGeneration(t, client, "guard_", 0)
+	assertBootstrapGeneration(t, client, 0)
 }
 
 func TestAccessBootstrapGrantsOnlyHostVerifiedAdministrator(t *testing.T) {
@@ -52,20 +56,20 @@ func TestAccessBootstrapGrantsOnlyHostVerifiedAdministrator(t *testing.T) {
 		VerifyBootstrapTarget: bootstrapStaff("manager"),
 		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
 	}})
-	client := laraveltest.New(t, appearanceAppOptions(t, panel, "guard_"))
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	for _, target := range []string{"staff user", "staff missing", "other manager", "flint-admin 1"} {
 		client.Command("flint:access:bootstrap " + target).AssertFailed().AssertErrorOutputContains("verify bootstrap target")
 	}
-	assertBootstrapGeneration(t, client, "guard_", 0)
+	assertBootstrapGeneration(t, client, 0)
 	client.Command("flint:access:bootstrap staff manager").AssertSuccessful()
 	client.Command("flint:access:bootstrap staff manager").AssertSuccessful()
-	assertBootstrapGeneration(t, client, "guard_", 1)
+	assertBootstrapGeneration(t, client, 1)
 }
 
-func assertBootstrapGeneration(t *testing.T, client *laraveltest.Client, prefix string, want int64) {
+func assertBootstrapGeneration(t *testing.T, client *laraveltest.Client, want int64) {
 	t.Helper()
-	row, err := db.Table(prefix + "rbac_gen").First[struct{ Generation int64 }](client.Context())
+	row, err := db.Table(bootstrapGuardPrefix + "rbac_gen").First[struct{ Generation int64 }](client.Context())
 	if err != nil || row.Generation != want {
 		t.Fatalf("want generation %d, got %d: %v", want, row.Generation, err)
 	}
@@ -73,7 +77,7 @@ func assertBootstrapGeneration(t *testing.T, client *laraveltest.Client, prefix 
 
 func TestAccessBootstrapRequiresCurrentIndependentMembership(t *testing.T) {
 	panel := flint.NewWithModules(flint.Config{IndependentAuth: true, Access: &flint.AccessConfig{}})
-	client := laraveltest.New(t, appearanceAppOptions(t, panel, "guard_"))
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	owner := bootstrapAdmin(t, client, "owner@example.test")
 	member := bootstrapAdmin(t, client, "staff@example.test")
@@ -98,13 +102,13 @@ func TestAccessBootstrapRequiresCurrentIndependentMembership(t *testing.T) {
 	command := "flint:access:bootstrap flint-admin " + member.Subject
 	client.Command(command).AssertSuccessful()
 	client.Command(command).AssertSuccessful()
-	assertBootstrapGeneration(t, client, "guard_", int64(catalog.Generation)+2)
-	if _, err := db.Table("guard_admin_accounts").WhereEq("email", "staff@example.test").
+	assertBootstrapGeneration(t, client, int64(catalog.Generation)+2)
+	if _, err := db.Table(bootstrapGuardPrefix+"admin_accounts").WhereEq("email", "staff@example.test").
 		Update(client.Context(), db.Values{"deleted_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	client.Command(command).AssertFailed()
-	assertBootstrapGeneration(t, client, "guard_", int64(catalog.Generation)+2)
+	assertBootstrapGeneration(t, client, int64(catalog.Generation)+2)
 }
 
 func bootstrapAdmin(t *testing.T, client *laraveltest.Client, email string) flint.Principal {
@@ -112,7 +116,7 @@ func bootstrapAdmin(t *testing.T, client *laraveltest.Client, email string) flin
 	const password = "bootstrap-operator-test-password"
 	client.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", password),
 		laraveltest.Answer("Repeat the administrator password", password)).AssertSuccessful()
-	account, err := db.Table("guard_admin_accounts").WhereEq("email", email).First[struct{ ID int64 }](client.Context())
+	account, err := db.Table(bootstrapGuardPrefix+"admin_accounts").WhereEq("email", email).First[struct{ ID int64 }](client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
