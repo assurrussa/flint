@@ -292,6 +292,20 @@ update; to change the selection, remove retired keys before saving. Choice
 filtering, relation-backed multi-selection and inline table editing are not
 part of these field types. Use matching Flint server and client SDK versions.
 
+### Formatted text
+
+`fields.RichText("body", "Message", fields.Editable(), fields.Required())`
+binds the form editor to a Laravel model's `string` (or nullable `*string`)
+column. Use a text column. The field stores a Tiptap JSON document, not HTML.
+The editor supports paragraphs, hard line breaks, bold
+and italic; paste inserts plain text. Links, media and arbitrary attributes are
+not accepted. The server validates the structure and limits it to 32 KiB and
+1,000 nodes, including marks. An empty document does not satisfy `Required`.
+
+The grid and its quick-view dialog show an escaped plain-text excerpt
+(up to 120 characters), never the editor document. For filtering or searching a
+message, declare a separate text field such as its subject.
+
 ### File fields
 
 `fields.File` is an opt-in Flint Resource field, not a standalone

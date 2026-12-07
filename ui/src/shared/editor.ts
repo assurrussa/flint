@@ -95,6 +95,7 @@ export function editorMessage(language: Language, state: EditorState) {
 export function focusInvalidEditorField(form: HTMLFormElement) {
   const field = form.querySelector<HTMLElement>('[data-field-invalid]')
   const control = field?.querySelector<HTMLLabelElement>('label')?.control
+    ?? field?.querySelector<HTMLElement>('[role="textbox"][contenteditable="true"]')
   if (control && !control.matches(':disabled')) {
     control.focus()
     if (form.ownerDocument.activeElement === control) return

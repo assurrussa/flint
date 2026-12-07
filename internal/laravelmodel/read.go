@@ -119,6 +119,11 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 			if field.projection != nil {
 				record.Values[field.field.Key] = field.projection.text(reflect.ValueOf(row))
 			}
+			if field.field.Kind == resource.RichText && field.field.Read {
+				if raw, ok := record.Values[field.field.Key].(string); ok {
+					record.Values[field.field.Key] = richTextSummary(raw)
+				}
+			}
 			if field.choices != nil && field.field.Read {
 				record.Values[field.field.Key] = field.choiceDisplay(record.Values[field.field.Key])
 			}
@@ -290,6 +295,13 @@ func (b binding) publicValue(value reflect.Value) any {
 	}
 	if b.choices != nil {
 		return b.publicChoiceValue(value)
+	}
+	if b.field.Kind == resource.RichText {
+		value := reflect.Indirect(value)
+		if !value.IsValid() {
+			return nil
+		}
+		return value.String()
 	}
 	if b.field.Kind != resource.Integer {
 		return value.Interface()

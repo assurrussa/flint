@@ -1,0 +1,2 @@
+# Tiptap emits literal Markdown line-break spaces; preserve the generated chunks byte for byte.
+ui/dist/*/assets/richText-*.js whitespace=-blank-at-eol

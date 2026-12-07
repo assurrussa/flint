@@ -8,6 +8,7 @@ import { choiceResults, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
 import { entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import type { UploadStatus } from '../shared/tusUpload.ts'
+import RichTextField from './RichTextField.vue'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
@@ -74,7 +75,7 @@ function update(event: Event) {
 
 <template>
   <div class="flint-field" :data-field-invalid="error ? '' : undefined">
-    <label :for="id">{{ localized(locale.language, field.label, field.labels) }}</label>
+    <label :for="id" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</label>
     <template v-if="searchUrl">
       <input v-model="term" type="search" maxlength="100" :disabled="disabled"
              :aria-label="t('Search options')" :placeholder="t('Search options')" @keydown.enter.prevent />
@@ -84,6 +85,9 @@ function update(event: Event) {
     <component v-else-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
+    <RichTextField v-else-if="field.kind === 'richtext'" :id="id"
+                   :value="typeof scalarValue === 'string' ? scalarValue : null"
+                   :disabled="disabled" :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />
     <select v-else-if="options && field.kind === 'multiselect'" v-model="multiValue" v-bind="attributes" multiple>
       <option v-for="choice in options" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
     </select>

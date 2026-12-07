@@ -31,6 +31,8 @@ const (
 	Text = "text"
 	// Textarea is a multiline string field.
 	Textarea = "textarea"
+	// RichText stores a restricted Tiptap JSON document as text.
+	RichText = "richtext"
 	// Boolean is a boolean field.
 	Boolean = "boolean"
 	// Integer is a signed integer field, represented as decimal text in clients.

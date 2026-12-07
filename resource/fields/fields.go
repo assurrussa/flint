@@ -36,6 +36,12 @@ func Textarea(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Textarea, options)
 }
 
+// RichText declares a Tiptap JSON document stored in a string or *string.
+// Lists display plain-text summaries. Pass Editable() to expose the editor.
+func RichText(key, label string, options ...Option) resource.Field {
+	return field(key, label, resource.RichText, options)
+}
+
 // Boolean declares a boolean field.
 func Boolean(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Boolean, options)
