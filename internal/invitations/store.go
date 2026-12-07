@@ -136,10 +136,17 @@ func (s *Service) Issue(ctx context.Context, owner int64, rawEmail, language, br
 // Start keeps the durable application row recoverable if workflow dispatch fails.
 func (s *Service) Start(ctx context.Context, invite admininvite.Invitation) error {
 	ctx = panelstore.WithPrefix(ctx, s.Prefix)
-	if _, err := admininvite.Start(ctx, invite); err != nil {
+	started, err := admininvite.Start(ctx, invite)
+	if started.ID == "" {
 		return err
 	}
-	_, err := rows(ctx).WhereEq("id", invite.ID).WhereEq("started", false).Update(ctx, db.Values{"started": true})
+	// A queue error after Create still leaves a real native run. Never start
+	// another one to repair a missing advance.
+	return errors.Join(err, s.markStarted(ctx, invite.ID))
+}
+
+func (s *Service) markStarted(ctx context.Context, id string) error {
+	_, err := rows(ctx).WhereEq("id", id).WhereEq("started", false).Update(ctx, db.Values{"started": true})
 	return err
 }
 
@@ -150,14 +157,38 @@ func (s *Service) Recover(ctx context.Context) error {
 		WhereLe("expires_at", now).Update(ctx, terminal(admininvite.Expired)); err != nil {
 		return err
 	}
-	batch, err := rows(ctx).WhereEq("status", string(admininvite.Pending)).WhereEq("started", false).
-		WhereGt("expires_at", now).OrderBy("expires_at").Limit(50).Get[Record](ctx)
+	pending, err := recoverable(ctx).Exists(ctx)
+	if err != nil || !pending {
+		return err
+	}
+	history, err := loadRecoveryHistory(ctx)
+	if err != nil {
+		return err
+	}
+	batch, err := history.candidates(ctx).Select("id").OrderBy("expires_at").OrderBy("id").Limit(50).Get[Record](ctx)
 	if err != nil {
 		return err
 	}
 	var failed error
 	for _, row := range batch {
-		failed = errors.Join(failed, s.Start(ctx, admininvite.Invitation{ID: row.ID, ExpiresAt: time.Unix(row.ExpiresAt, 0)}))
+		if err := s.dispatchMissing(ctx, row.ID, history, true); !errors.Is(err, ErrUnavailable) {
+			failed = errors.Join(failed, err)
+		}
+	}
+	// A labelled run can exist even when the legacy history no longer goes
+	// back as far as the invitation. Try exact reconciliation for a separate
+	// bounded slice; these rows cannot start a new run or block newer ones.
+	if !history.cutoff.IsZero() {
+		older, err := recoverable(ctx).WhereLe("expires_at", history.cutoff.Add(lifetime).Unix()).
+			Select("id").OrderByDesc("expires_at").OrderBy("id").Limit(50).Get[Record](ctx)
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		for _, row := range older {
+			if err := s.dispatchMissing(ctx, row.ID, history, true); !errors.Is(err, ErrUnavailable) {
+				failed = errors.Join(failed, err)
+			}
+		}
 	}
 	return failed
 }
