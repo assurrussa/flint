@@ -31,6 +31,9 @@ func TestLaravelPersistenceRejectsInvalidMapping(t *testing.T) {
 		{name: "S3 staging", writer: writer, driver: host.StorageDriverS3, prefix: base.Public.Prefix, jobs: nativeJobs},
 		{name: "native queue", writer: writer, driver: base.Driver, prefix: base.Public.Prefix, jobs: "jobs"},
 		{name: "staging prefix", writer: writer, driver: base.Driver, prefix: "tmp", jobs: nativeJobs},
+		{name: "uppercase prefix", writer: writer, driver: base.Driver, prefix: "Media/Products", jobs: nativeJobs},
+		{name: "repeated dashes", writer: writer, driver: base.Driver, prefix: "product--photos", jobs: nativeJobs},
+		{name: "space in prefix", writer: writer, driver: base.Driver, prefix: "media/My Photos", jobs: nativeJobs},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := base

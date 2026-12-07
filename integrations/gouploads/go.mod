@@ -6,7 +6,7 @@ require (
 	github.com/assurrussa/flint v0.0.0
 	github.com/assurrussa/gouploads v0.15.3-0.20261207184840-17231037e19b
 	github.com/assurrussa/gouploads/backends v0.0.0-20261207184642-4ba71befc9fa
-	github.com/assurrussa/laravel-go-uploads v0.0.0-20261207201008-e6827edced12
+	github.com/assurrussa/laravel-go-uploads v0.0.0-20261207211440-0afac841ddf2
 	github.com/assurrussa/outbox v0.17.0
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2-0.20261207184436-b41b8f7c4fb7
 	github.com/jackc/pgx/v5 v5.12.0

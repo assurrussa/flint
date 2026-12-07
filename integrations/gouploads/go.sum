@@ -16,8 +16,8 @@ github.com/assurrussa/gouploads v0.15.3-0.20261207184840-17231037e19b h1:TRvyJ+9
 github.com/assurrussa/gouploads v0.15.3-0.20261207184840-17231037e19b/go.mod h1:qcfbc/L3LcqDpQ3btp0+nn07C3sOwIo27yDmTyPVtkw=
 github.com/assurrussa/gouploads/backends v0.0.0-20261207184642-4ba71befc9fa h1:94tqu+DxP1l7hFx6yEOkfYtM6VQcfmsLY9xQkMCTO3w=
 github.com/assurrussa/gouploads/backends v0.0.0-20261207184642-4ba71befc9fa/go.mod h1:BNiWEtNnzbbyuY2dQyutynmYbK79TbtALy11DnLsvCY=
-github.com/assurrussa/laravel-go-uploads v0.0.0-20261207201008-e6827edced12 h1:ZisAh/5T5o5nVqwbW/qpX79R+2FgH5cczkQe8bE5mH8=
-github.com/assurrussa/laravel-go-uploads v0.0.0-20261207201008-e6827edced12/go.mod h1:K1CeXWIkYLqs9CmeDfXTO+8jMYwUYZPLMNBYl3O0bt4=
+github.com/assurrussa/laravel-go-uploads v0.0.0-20261207211440-0afac841ddf2 h1:R7WsUDLeAMmqEcVdDKu1c5dqkWN/8sMzhviEE1tftDI=
+github.com/assurrussa/laravel-go-uploads v0.0.0-20261207211440-0afac841ddf2/go.mod h1:K1CeXWIkYLqs9CmeDfXTO+8jMYwUYZPLMNBYl3O0bt4=
 github.com/assurrussa/outbox v0.17.0 h1:dDptnwDBs+G501MeWZOnpB8HvbvCvZgPWsOi/DiLZL0=
 github.com/assurrussa/outbox v0.17.0/go.mod h1:fzNmhtaNHltUtnUsj5KMQPNlnEB9tY/Z5MfsxJYvBgg=
 github.com/assurrussa/outbox/backends/mysql v0.17.2-0.20261207184436-b41b8f7c4fb7 h1:yZ8HiQvuwvkiNXG84yKuv/dkyRUdJAtWvCyoyFSek7k=

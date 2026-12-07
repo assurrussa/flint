@@ -91,7 +91,10 @@ replace the optional distributed S3 multipart staging described above.
 
 Use `NewLaravelPersistence(writer, uploadConfig, finalDisk, jobsTable)`; it
 builds the adapter from the same `uploadConfig.Public.Prefix` used by the
-GoUploads runtime. Use that prefix for the Resource's upload directory too.
+GoUploads runtime. Use that canonical lowercase prefix for the Resource's
+upload directory too. The adapter rejects spellings that the GoUploads
+finalizer would rewrite (e.g. `Media/Products` or `product--photos`) instead
+of allowing completed files to fall back to local staging.
 Pass its reader, transaction and Outbox producer to the host-owned GoUploads
 SQL runtime and its storage as the final-storage override, as in the
 [native Products example](native_browser_test.go). Run versioned migrations and
