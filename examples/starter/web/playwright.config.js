@@ -3,7 +3,8 @@ import { defineConfig } from '@playwright/test';
 
 const host = '127.0.0.1';
 const directory = process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
-const independent = directory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
+const monitoring = process.env.FLINT_TEST_MONITORING === '1';
+const independent = monitoring || directory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
 if (independent && !process.env.FLINT_TEST_SETUP_TOKEN) {
   process.env.FLINT_TEST_SETUP_TOKEN = randomBytes(32).toString('hex');
 }
@@ -26,8 +27,8 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 
 export default defineConfig({
   testDir: './tests',
-  ...(directory ? {testMatch: '**/administrator-directory.spec.js'} : independent
-    ? {testMatch: '**/accounts.spec.js'} : {testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js']}),
+  ...(monitoring ? {testMatch: '**/monitoring.spec.js'} : directory ? {testMatch: '**/administrator-directory.spec.js'} : independent
+    ? {testMatch: '**/accounts.spec.js'} : {testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js', '**/monitoring.spec.js']}),
   fullyParallel: false,
   timeout: 30_000,
   workers: 1,
@@ -46,6 +47,8 @@ export default defineConfig({
       APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
       APP_URL: `http://${host}:${port}`,
       FLINT_TEST_PORT: String(port),
+      FLINT_MONITOR_DEMO: monitoring ? 'true' : 'false',
+      ...(monitoring && { QUEUE_CONNECTION: 'database', WORKFLOW_STORE: 'database', DB_QUEUE_CONNECTION: '', DB_WORKFLOW_CONNECTION: '' }),
       FLINT_CLIENT: client,
       FLINT_INDEPENDENT_AUTH: String(independent),
       ...(independent && {
