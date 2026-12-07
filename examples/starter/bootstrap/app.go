@@ -109,6 +109,9 @@ func Options(env *config.Env) laravel.Options {
 			},
 		}}))
 	}
+	if env.Bool("FLINT_QUEUE_MONITOR", false) {
+		modules = append(modules, flint.QueueMonitor(flint.QueueMonitorTarget{Title: "Default queue"}))
+	}
 	appPanel := flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
 		Env:      env,

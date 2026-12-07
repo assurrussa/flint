@@ -81,6 +81,10 @@ Set `FLINT_AUTH_MAILER=mailpit`, keep `APP_ENV=local` and `SERVER_HOST=127.0.0.1
 
 When running multiple independent Flint previews on the same loopback host, set a distinct `FLINT_LOCAL_ADMIN_SESSION_SUFFIX` for each, such as `react` and `vue`. Browsers share cookies across ports on the same host.
 
+Enable `FLINT_QUEUE_MONITOR=true` to show the default Laravel queue under
+**Queues** when Flint Access is enabled. See the [queue monitor guide](../../docs/queue-monitor.md)
+for backend setup and permissions. This is separate from the Workflows journal.
+
 In a development build the panel footer shows the short Git revision when available. For a local `go run`, pass the branch with `FLINT_SOURCE_BRANCH="$(git branch --show-current)" go run . serve`.
 
 ## Deploy the starter on Dokploy

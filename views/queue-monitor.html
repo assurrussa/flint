@@ -1,0 +1,39 @@
+{{$ru := eq .Lang "ru"}}{{$theme := shared "flintNativeAppearance"}}
+<!doctype html>
+<html lang="{{.Lang}}" data-theme-mode="{{$theme.Mode}}" data-palette="{{$theme.Palette}}">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
+  {{with shared "flintSessionBinding"}}<meta name="flint-session-binding" content="{{call .}}">
+  <script src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"></script>{{end}}
+  <title>{{if $ru}}Очереди{{else}}Queues{{end}} · {{or $theme.BrandName "Flint"}}</title>
+  <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
+  {{with $theme.Style}}<style>:root{ {{.}} }</style>{{end}}
+</head>
+<body class="auth-page"><main class="auth-frame auth-frame--wide">
+  <nav class="auth-links auth-links--canvas"><a href="{{.Home}}">{{if $ru}}Главная{{else}}Home{{end}}</a></nav>
+  <header class="auth-heading"><h1>{{if $ru}}Очереди{{else}}Queues{{end}}</h1></header>
+  <section class="auth-card security-account">
+    <p>{{if $ru}}Состояние настроенных очередей на момент открытия страницы.{{else}}Snapshot of the configured queues at page load.{{end}}</p>
+    <div class="flint-table-wrap"><table class="flint-table">
+      <thead><tr>
+        <th scope="col">{{if $ru}}Очередь{{else}}Queue{{end}}</th>
+        <th scope="col">{{if $ru}}Готово к обработке{{else}}Pending{{end}}</th>
+        <th scope="col">{{if $ru}}Отложено{{else}}Delayed{{end}}</th>
+        <th scope="col">{{if $ru}}Зарезервировано{{else}}Reserved{{end}}</th>
+        <th scope="col">{{if $ru}}Отправлена старейшая готовая задача{{else}}Oldest pending dispatched{{end}}</th>
+      </tr></thead>
+      <tbody>{{range .Rows}}<tr>
+        <th scope="row">{{.Title}}</th>
+        {{if eq .Status "available"}}
+          <td>{{.Pending}}</td><td>{{.Delayed}}</td><td>{{.Reserved}}</td>
+          <td>{{if .Oldest}}<time datetime="{{.Oldest}}">{{.Oldest}}</time>{{else}}&ndash;{{end}}</td>
+        {{else}}
+          <td colspan="4">{{if eq .Status "unsupported"}}{{if $ru}}Драйвер не сообщает размер очереди{{else}}This driver does not report queue sizes{{end}}
+          {{else}}{{if $ru}}Состояние сейчас недоступно{{else}}Queue status is currently unavailable{{end}}{{end}}</td>
+        {{end}}
+      </tr>{{end}}</tbody>
+    </table></div>
+  </section>
+</main></body></html>
