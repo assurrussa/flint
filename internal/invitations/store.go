@@ -157,15 +157,15 @@ func (s *Service) Recover(ctx context.Context) error {
 		WhereLe("expires_at", now).Update(ctx, terminal(admininvite.Expired)); err != nil {
 		return err
 	}
-	batch, err := rows(ctx).WhereEq("status", string(admininvite.Pending)).WhereEq("started", false).
-		WhereGt("expires_at", now).OrderBy("expires_at").Limit(50).Get[Record](ctx)
+	pending, err := recoverable(ctx).Exists(ctx)
+	if err != nil || !pending {
+		return err
+	}
+	history, err := loadRecoveryHistory(ctx)
 	if err != nil {
 		return err
 	}
-	if len(batch) == 0 {
-		return nil
-	}
-	history, err := loadRecoveryHistory(ctx)
+	batch, err := history.candidates(ctx).Select("id").OrderBy("expires_at").OrderBy("id").Limit(50).Get[Record](ctx)
 	if err != nil {
 		return err
 	}
@@ -173,6 +173,21 @@ func (s *Service) Recover(ctx context.Context) error {
 	for _, row := range batch {
 		if err := s.dispatchMissing(ctx, row.ID, history, true); !errors.Is(err, ErrUnavailable) {
 			failed = errors.Join(failed, err)
+		}
+	}
+	// A labelled run can exist even when the legacy history no longer goes
+	// back as far as the invitation. Try exact reconciliation for a separate
+	// bounded slice; these rows cannot start a new run or block newer ones.
+	if !history.cutoff.IsZero() {
+		older, err := recoverable(ctx).WhereLe("expires_at", history.cutoff.Add(lifetime).Unix()).
+			Select("id").OrderByDesc("expires_at").OrderBy("id").Limit(50).Get[Record](ctx)
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		for _, row := range older {
+			if err := s.dispatchMissing(ctx, row.ID, history, true); !errors.Is(err, ErrUnavailable) {
+				failed = errors.Join(failed, err)
+			}
 		}
 	}
 	return failed

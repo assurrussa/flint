@@ -2,6 +2,7 @@ package invitations
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"go.laravel.com/date"
@@ -13,6 +14,8 @@ import (
 )
 
 const (
+	recoveryAuditAction     = "admin.invite.recover"
+	recoveryAuditOutcome    = "requested"
 	recoveryCandidatesLimit = 20
 	recoveryHistoryLimit    = 500
 )
@@ -37,6 +40,17 @@ func loadRecoveryHistory(ctx context.Context) (recoveryHistory, error) {
 	return recoveryHistory{existing: existing, cutoff: cutoff}, err
 }
 
+// candidates prioritizes rows for which bounded legacy history can prove a
+// run is absent. Older rows are handled separately by the scheduler and
+// are never allowed to fill the dispatchable batch or the UI list.
+func (h recoveryHistory) candidates(ctx context.Context) *db.Query {
+	query := recoverable(ctx)
+	if !h.cutoff.IsZero() {
+		query = query.WhereGt("expires_at", h.cutoff.Add(lifetime).Unix())
+	}
+	return query
+}
+
 func (h recoveryHistory) lookup(ctx context.Context, candidate RecoveryCandidate) (present, safe bool, err error) {
 	if h.existing[candidate.ID] {
 		return true, false, nil
@@ -49,12 +63,12 @@ func (h recoveryHistory) lookup(ctx context.Context, candidate RecoveryCandidate
 
 func (s *Service) RecoveryCandidates(ctx context.Context) ([]RecoveryCandidate, error) {
 	ctx = panelstore.WithPrefix(ctx, s.Prefix)
-	candidates, err := recoverable(ctx).Select("id", "email", "expires_at").
-		OrderBy("expires_at").OrderBy("id").Limit(recoveryCandidatesLimit).Get[RecoveryCandidate](ctx)
-	if err != nil || len(candidates) == 0 {
+	history, err := loadRecoveryHistory(ctx)
+	if err != nil {
 		return nil, err
 	}
-	history, err := loadRecoveryHistory(ctx)
+	candidates, err := history.candidates(ctx).Select("id", "email", "expires_at").
+		OrderBy("expires_at").OrderBy("id").Limit(recoveryCandidatesLimit * 5).Get[RecoveryCandidate](ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +80,9 @@ func (s *Service) RecoveryCandidates(ctx context.Context) ([]RecoveryCandidate, 
 		}
 		if safe {
 			eligible = append(eligible, candidate)
+			if len(eligible) == recoveryCandidatesLimit {
+				break
+			}
 		}
 	}
 	return eligible, nil
@@ -99,11 +116,12 @@ func (s *Service) RecoverOne(ctx context.Context, actor int64, id string) error 
 		if !safe {
 			return ErrUnavailable
 		}
-		return adminauth.Audit(ctx, actor, "admin.invite.recover", "requested")
+		return adminauth.Audit(ctx, actor, recoveryAuditAction, recoveryAuditOutcome)
 	})
 	if err != nil {
 		return err
 	}
+	adminauth.LogSecurity(ctx, recoveryAuditAction, recoveryAuditOutcome, slog.String("invitation_id", id))
 	history, err := loadRecoveryHistory(ctx)
 	if err != nil {
 		return err

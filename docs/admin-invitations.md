@@ -104,7 +104,9 @@ issue invitations.
 The panel lists up to 20 candidates and displays the recipient so an operator
 can choose the correct invitation. It offers only pending invitations before
 their original deadline, when the available native workflow history confirms
-no run exists, and records the requesting administrator in the security audit.
+no run exists, and records the requesting administrator in the security audit. The structured
+security log correlates the audit operation ID with the opaque invitation ID,
+not with the recipient's address.
 It never creates a new invitation, extends the deadline, or exposes an
 invitation proof, delivery identifier, or workflow error. Recovery does not
 retry, resume, or cancel existing runs: if a run was saved but its first
@@ -113,7 +115,8 @@ Keep the normal queue worker and scheduler running.
 
 The scheduler and manual action both check the native journal. If the bounded
 history does not establish whether a run exists, the panel declines to
-dispatch; it does not guess or replace a run. Laravel's native deduplication
+dispatch; it does not guess or replace a run. Older, ambiguous invites do not
+block newer eligible invitations. Laravel's native deduplication
 shares an unfinished run, and delivery keeps the same durable delivery key.
 The audited request and native dispatch are separate commits. If another
 operator or the scheduler starts the same invitation and that run is made

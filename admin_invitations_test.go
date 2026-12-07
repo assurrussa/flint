@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -156,6 +158,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	checkManualInvitationRecovery(t, app, panel, owner, account)
 	checkInvitationEnqueueGap(t, app, options, env)
 	checkInvitationExpiryAndRecovery(t, app, mailbox)
+	checkRecoveryHistoryCutoffDoesNotStarveRecentInvitations(t, app)
 	checkInvitedAccountMFA(t, options, env)
 }
 
@@ -225,7 +228,9 @@ func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintP
 		sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertStatus(http.StatusConflict)
 	}
 	form.Set("id", missing.ID)
-	sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertRedirect(path)
+	logPath := captureInvitationRecoveryLog(t, func() {
+		sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertRedirect(path)
+	})
 	sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertStatus(http.StatusConflict)
 	after := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, ordinary).AssertOK()
 	if strings.Contains(after.Body, missingEmail) {
@@ -239,6 +244,20 @@ func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintP
 		WhereEq("account_id", operatorID).WhereEq("outcome", "requested").Count(ctx)
 	if err != nil || count != 1 {
 		t.Fatalf("expected one audited request, got %d: %v", count, err)
+	}
+	auditOperation, err := db.Table("http_invite_admin_audit").WhereEq("action", "admin.invite.recover").
+		WhereEq("account_id", operatorID).First[struct{ Operation string }](ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logBytes, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logBody := string(logBytes)
+	if !strings.Contains(logBody, missing.ID) || !strings.Contains(logBody, auditOperation.Operation) ||
+		strings.Contains(logBody, missingEmail) {
+		t.Fatal("manual recovery audit did not safely correlate the target")
 	}
 	// Cancel the fixture only; the existing expiry/recovery test expects its own email.
 	runs, err := workflow.From(ctx).Store().List(ctx, workflow.Filter{Workflow: "flint.admin-invitation.v1", Limit: 10})
@@ -257,6 +276,93 @@ func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintP
 	}
 	if n != 1 {
 		t.Fatalf("expected exactly one native run for invitation, got %d", n)
+	}
+}
+
+func captureInvitationRecoveryLog(t *testing.T, run func()) string {
+	t.Helper()
+	file, err := os.CreateTemp(t.TempDir(), "invitation-audit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(file, nil)))
+	defer func() {
+		slog.SetDefault(previous)
+		if err := file.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	run()
+	return file.Name()
+}
+
+func checkRecoveryHistoryCutoffDoesNotStarveRecentInvitations(t *testing.T, app *laraveltest.Client) {
+	t.Helper()
+	ctx := app.Context()
+	service := invitations.Service{Prefix: "http_invite_"}
+	actor, err := db.SelectOne[int64](ctx, "SELECT id FROM http_invite_admin_accounts WHERE email = ?", recoveryEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const n = 55
+	now := time.Now()
+	// Insert candidates older than the bounded history, simulating stored
+	// invitations whose historic workflows cannot safely be ruled out.
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		for i := range n {
+			if err := db.Table("http_invite_admin_invites").Insert(ctx, db.Values{
+				"id": fmt.Sprintf("b%031x", i), "email": fmt.Sprintf("old-%d@example.test", i),
+				"language": "en", "brand": "Flint", "owner_id": actor, "expires_at": now.Add(time.Hour).Unix(),
+				"status": "pending", "delivery_id": "", "started": false,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	labelled, err := service.Issue(ctx, actor, "old-labelled@example.test", "en", "Flint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admininvite.Start(ctx, labelled); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("http_invite_admin_invites").WhereEq("id", labelled.ID).
+		Update(ctx, db.Values{"expires_at": now.Add(2 * time.Hour).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	// The native journal is bound to its own writer. Seed it outside the
+	// invitation transaction, just like the actual dispatch path.
+	for i := range 500 {
+		_, err := workflow.From(ctx).Store().Create(ctx, workflow.NewRun{
+			ID: workflow.RunID(fmt.Sprintf("b%035x", i)), Workflow: "flint.admin-invitation.v1",
+			Input: fmt.Sprintf(`{"id":"b%031x"}`, 1000+i), Context: "{}", Connection: "database", Queue: "default",
+			CreatedAt: now.Add(-time.Hour), WakeAt: now.Add(time.Hour),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	target, err := service.Issue(ctx, actor, "new-after-cutoff@example.test", "en", "Flint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := service.RecoveryCandidates(ctx)
+	if err != nil || len(list) != 1 || list[0].ID != target.ID {
+		t.Fatalf("new candidate was starved or an old candidate leaked: %+v, %v", list, err)
+	}
+	app.Command("flint:invitations:recover").AssertSuccessful()
+	row, err := db.Table("http_invite_admin_invites").WhereEq("id", target.ID).First[invitations.Record](ctx)
+	if err != nil || !row.Started {
+		t.Fatalf("old candidates blocked a safely dispatchable invitation: %v", err)
+	}
+	oldRow, err := db.Table("http_invite_admin_invites").WhereEq("id", labelled.ID).First[invitations.Record](ctx)
+	if err != nil || !oldRow.Started {
+		t.Fatalf("older labelled run was not recognized by exact lookup: %v", err)
 	}
 }
 
