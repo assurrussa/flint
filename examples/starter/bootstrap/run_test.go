@@ -33,6 +33,7 @@ func starterInvocations() []struct {
 		{name: "implicit", args: []string{"--port", "8080"}, want: true},
 		{name: "verbosity", args: []string{"--verbose=2", "serve"}, want: true},
 		{name: "migration", args: []string{"-vv", "migrate", "--force"}},
+		{name: "queue worker", args: []string{"queue:work"}},
 		{name: "password command", args: []string{"flint:admin:password", "admin@example.test"}},
 		{name: "help", args: []string{"serve", "-help"}},
 	}
@@ -45,7 +46,7 @@ func TestContainerEntrypointAndStarterAgreeOnMigrations(t *testing.T) {
 	}
 	bin := t.TempDir()
 	script := filepath.Join(bin, "flint-starter")
-	const fixture = "#!/bin/sh\nprintf 'starter command\\n'"
+	const fixture = "#!/bin/sh\nprintf 'starter command: %s\\n' \"$*\""
 	if err := os.WriteFile(script, []byte(fixture), 0o700); err != nil { // #nosec G306 -- owner-only test executable.
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestContainerEntrypointAndStarterAgreeOnMigrations(t *testing.T) {
 				if err == nil || !strings.Contains(text, "set APP_KEY") {
 					t.Fatalf("serve path should stop at the missing key before migrations: %v %s", err, text)
 				}
-			} else if err != nil || !strings.Contains(text, "starter command") {
+			} else if err != nil || text != "starter command: "+strings.Join(test.args, " ")+"\n" {
 				t.Fatalf("CLI path should skip serve setup: %v %s", err, text)
 			}
 		})
