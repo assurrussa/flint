@@ -5,6 +5,7 @@ import registeredFields from 'virtual:flint-fields'
 
 import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps } from '../shared/contracts.ts'
 import { createEditor, editorMessage, focusInvalidEditorField, formFields, hasRecordChanges } from '../shared/editor.ts'
+import { choiceResults, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
 import type { EditorState } from '../shared/editor.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
@@ -13,15 +14,25 @@ import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, choices, value, error, disabled, onChange }: {
+function EditorField({ field, choices, searchUrl, value, error, disabled, onChange }: {
   field: Field
   choices?: FieldChoice[]
+  searchUrl?: string
   value?: EditorValue
   error?: string
   disabled: boolean
   onChange: (value: EditorValue) => void
 }) {
   const { language, t } = useLocale()
+  const [term, setTerm] = useState('')
+  const [remote, setRemote] = useState<FieldChoice[]>()
+  const [selected, setSelected] = useState<FieldChoice>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!searchUrl || !term.trim()) return
+    return scheduleChoiceSearch(searchUrl, term, setRemote, () => { setRemote([]); setFailed(true) })
+  }, [searchUrl, term])
+  const options = choiceResults(term.trim() ? remote ?? [] : choices, choices, selected, value)
   const id = `field-${field.key}`
   const errorID = error ? `${id}-error` : undefined
   const Custom = field.component ? customFields[field.component] : undefined
@@ -38,19 +49,28 @@ function EditorField({ field, choices, value, error, disabled, onChange }: {
   return (
     <div className="flint-field" data-field-invalid={error ? '' : undefined}>
       <label htmlFor={id}>{localized(language, field.label, field.labels)}</label>
+      {searchUrl && <>
+        <input type="search" maxLength={100} value={term} disabled={disabled}
+          aria-label={t('Search options')} placeholder={t('Search options')}
+          onChange={event => { setRemote(undefined); setFailed(false); setTerm(event.currentTarget.value) }}
+          onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }} />
+        {failed && <p role="status">{t('Could not search options.')}</p>}
+      </>}
       {Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
-        : choices
+        : options
           ? <select {...attributes} multiple={multi}
               value={multi ? (Array.isArray(value) ? value : []) : (value === null && !single ? 'none' : String(value ?? ''))}
-              onChange={({ currentTarget: input }) => onChange(multi
-                ? Array.from(input.selectedOptions, option => option.value)
-                : input.value === (single ? '' : 'none') ? null : input.value)}>
+              onChange={({ currentTarget: input }) => {
+                if (searchUrl) setSelected(options.find(option => option.value === input.value))
+                onChange(multi ? Array.from(input.selectedOptions, option => option.value)
+                  : input.value === (single ? '' : 'none') ? null : input.value)
+              }}>
               {!multi && <option value="" disabled={!single || !field.nullable || field.required}>
                 {t(single && field.nullable && !field.required ? 'No selection' : 'Choose an option')}
               </option>}
               {!multi && !single && field.nullable && !field.required && <option value="none">{t('No selection')}</option>}
-              {choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+              {options.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </select>
           : field.kind === 'boolean'
           ? <input {...attributes} type="checkbox" checked={value === true}
@@ -142,7 +162,7 @@ function Editor(props: FormProps) {
         }}>
           {message && <p className="flint-alert" tabIndex={-1} data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
           {formFields(props).map(field => (
-            <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} value={state.values[field.key]}
+            <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
               error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl}
               onChange={value => editor.set(field.key, value)} />
           ))}
