@@ -1,0 +1,26 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Flint",
+  "description": "A composable admin panel and model-backed CRUD toolkit for Laravel Go with embedded React and Vue clients and a reusable DataGrid.",
+  "folders": [
+    "docs",
+    "examples/minimal",
+    "examples/laravel-resource",
+    "examples/datagrid-crud",
+    "examples/starter"
+  ],
+  "excludeFolders": [
+    "node_modules",
+    "dist",
+    "testdata",
+    "archive",
+    "archived",
+    "old",
+    "legacy"
+  ],
+  "rules": [
+    "Use the host application's Laravel Go models, authentication and policies.",
+    "Keep record scope and action authorization on the server. React and Vue render server-authorized data and actions.",
+    "Use the minimal example for embedding and the Laravel resource example for model-backed CRUD."
+  ]
+}
