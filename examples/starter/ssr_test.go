@@ -44,7 +44,7 @@ func TestStarterSSRDoesNotRenderPanel(t *testing.T) {
 			client := laraveltest.New(t, bootstrap.Options(config.NewEnv(map[string]string{
 				"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_ENV": "testing",
 				"DATABASE_URL": "sqlite::memory:", "SESSION_DRIVER": "memory", "FLINT_CLIENT": frontend,
-				"INERTIA_SSR": "true", "INERTIA_SSR_URL": renderer.URL,
+				"FLINT_INDEPENDENT_AUTH": "false", "INERTIA_SSR": "true", "INERTIA_SSR_URL": renderer.URL,
 			})))
 			client.Command("migrate --force").AssertSuccessful()
 			client.Get("/").AssertOK().AssertSee(marker)
