@@ -116,7 +116,8 @@ func bootstrapAdmin(t *testing.T, client *laraveltest.Client, email string) flin
 	const password = "bootstrap-operator-test-password"
 	client.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", password),
 		laraveltest.Answer("Repeat the administrator password", password)).AssertSuccessful()
-	account, err := db.Table(bootstrapGuardPrefix+"admin_accounts").WhereEq("email", email).First[struct{ ID int64 }](client.Context())
+	account, err := db.Table(bootstrapGuardPrefix+"admin_accounts").WhereEq("email", email).
+		First[struct{ ID int64 }](client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
