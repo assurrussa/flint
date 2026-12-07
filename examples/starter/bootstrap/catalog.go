@@ -14,12 +14,13 @@ import (
 )
 
 func independentDemoCatalog(
-	env *config.Env, panel *flint.Config, modules []flint.Module, video *ProductVideo,
+	env *config.Env, panel *flint.Config, modules []flint.Module, video *ProductVideo, messages bool,
 ) ([]flint.Module, bool) {
-	if !panel.IndependentAuth || !env.Bool("FLINT_DEMO_CATALOG", true) {
+	catalog := panel.IndependentAuth && env.Bool("FLINT_DEMO_CATALOG", true)
+	if !catalog && !messages {
 		return modules, false
 	}
-	photoUploads := panel.Access != nil && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", false)
+	photoUploads := catalog && panel.Access != nil && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", false)
 	if photoUploads {
 		panel.UploadProfiles = demoUploadProfiles()
 		if video != nil {
@@ -27,7 +28,14 @@ func independentDemoCatalog(
 			modules = append(modules, video.Transport)
 		}
 	}
-	return append(modules, flint.CRUD(demoCatalog(photoUploads, video)...)), photoUploads
+	var registrations []flint.Registration
+	if catalog {
+		registrations = demoCatalog(photoUploads, video)
+	}
+	if messages {
+		registrations = append(registrations, demoMessageResource())
+	}
+	return append(modules, flint.CRUD(registrations...)), photoUploads
 }
 
 func demoCatalog(photoUploads bool, video *ProductVideo) []flint.Registration {
@@ -100,7 +108,7 @@ func demoProducts(photoUploads bool, video *ProductVideo) flint.Registration {
 			)
 		}
 		definition.UploadDirectory = "demo-product-photos"
-		definition.Concurrency.RevisionColumn = "revision"
+		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		options.Relations = []flint.Relation[models.DemoProduct]{
 			flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
 				availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },

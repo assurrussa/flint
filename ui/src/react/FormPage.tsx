@@ -11,6 +11,7 @@ import type { UploadStatus } from '../shared/tusUpload.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
+import { RichTextField } from './RichTextField.tsx'
 import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
@@ -53,7 +54,7 @@ function EditorField({ field, choices, searchUrl, value, error, disabled, onChan
   const customValue = Array.isArray(value) ? null : value ?? null
   return (
     <div className="flint-field" data-field-invalid={error ? '' : undefined}>
-      <label htmlFor={id}>{localized(language, field.label, field.labels)}</label>
+      <label htmlFor={id} id={`${id}-label`}>{localized(language, field.label, field.labels)}</label>
       {searchUrl && <>
         <input type="search" maxLength={100} value={term} disabled={disabled}
           aria-label={t('Search options')} placeholder={t('Search options')}
@@ -65,6 +66,9 @@ function EditorField({ field, choices, searchUrl, value, error, disabled, onChan
         onChange={event => onFile(event.currentTarget.files?.[0])} />
         : Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
+        : field.kind === 'richtext'
+          ? <RichTextField id={id} value={typeof value === 'string' ? value : null} disabled={disabled}
+              required={field.required} errorId={errorID} change={onChange} />
         : options
           ? <select {...attributes} multiple={multi}
               value={multi ? (Array.isArray(value) ? value : []) : (value === null && !single ? 'none' : String(value ?? ''))}

@@ -15,6 +15,7 @@ func TestDefaultsAreReadOnly(t *testing.T) {
 	}{
 		{resource.Text, fields.Text},
 		{resource.Textarea, fields.Textarea},
+		{resource.RichText, fields.RichText},
 		{resource.Boolean, fields.Boolean},
 		{resource.Integer, fields.Integer},
 	}

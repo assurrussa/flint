@@ -1,0 +1,62 @@
+package laravelmodel //nolint:testpackage // Internal transport contract.
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestRichTextDocumentAndSummary(t *testing.T) {
+	const document = `{
+	  "type":"doc","content":[
+	    {"type":"paragraph","content":[{"type":"text","text":"Hello","marks":[{"type":"bold"}]},
+	      {"type":"text","text":" world <video>"}]},
+	    {"type":"paragraph","content":[{"type":"text","text":"Another"}, {"type":"hardBreak"},
+	      {"type":"text","text":"line","marks":[{"type":"italic"}]}]}
+	  ]}`
+	canonical, nonblank, err := canonicalRichText(document)
+	if err != nil || !nonblank || strings.Contains(canonical, "<video>") {
+		t.Fatalf("canonical = %q, nonblank = %v, error = %v", canonical, nonblank, err)
+	}
+	if got := richTextSummary(canonical); got != "Hello world <video> Another line" {
+		t.Fatalf("summary = %q", got)
+	}
+	if got := richTextSummary(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` +
+		strings.Repeat("世", 140) + `"}]}]}`); got != strings.Repeat("世", 120)+"…" {
+		t.Fatalf("summary was not rune-limited: %q", got)
+	}
+}
+
+func TestRichTextRejectsUnknownOrOversizedDocuments(t *testing.T) {
+	for name, invalid := range map[string]string{
+		"HTML string":          `"<img src=x onerror=alert(1)>"`,
+		"broken":               `{"type":"doc"`,
+		"wrong casing":         `{"TYPE":"doc","content":[{"type":"paragraph"}]}`,
+		"missing paragraphs":   `{"type":"doc","content":[]}`,
+		"unexpected attribute": `{"type":"doc","content":[{"type":"paragraph","attrs":{"onclick":"x"}}]}`,
+		"nested paragraph":     `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"paragraph"}]}]}`,
+		"remote node":          `{"type":"doc","content":[{"type":"image","attrs":{"src":"https://example.test/"}}]}`,
+		"remote mark": `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hello",
+		  "marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}`,
+		"null content":   `{"type":"doc","content":[{"type":"paragraph","content":null}]}`,
+		"too many nodes": `{"type":"doc","content":[` + strings.Repeat(`{"type":"paragraph"},`, 1000) + `{"type":"paragraph"}]}`,
+		"too large":      strings.Repeat("x", richTextMaxBytes+1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, _, err := canonicalRichText(invalid); err == nil || richTextSummary(invalid) != "" {
+				t.Fatal("invalid formatted value accepted or rendered")
+			}
+		})
+	}
+}
+
+func TestRichTextRequiredTreatsInvisibleContentAsEmpty(t *testing.T) {
+	for _, body := range []string{
+		`{"type":"doc","content":[{"type":"paragraph"}]}`,
+		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"hardBreak"},
+		  {"type":"text","text":" \u200b\u2060\t "}]}]}`,
+	} {
+		if _, nonblank, err := canonicalRichText(body); err != nil || nonblank {
+			t.Fatalf("empty document considered filled: %v, %v", nonblank, err)
+		}
+	}
+}
