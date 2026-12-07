@@ -1,3 +1,5 @@
+.flint-heading:has(> .flint-list-title-hint) { flex-wrap: wrap; gap: .35rem 1rem; }
+.flint-list-title-hint { color: var(--flint-page-muted); font-size: .875rem; margin: 0; }
 .flint-list-toolbar {
   align-items: center;
   border-block-end: 1px solid var(--flint-border);

@@ -225,6 +225,18 @@ func readAdministrators(r *web.Request) *web.Response {
 		// Cap navigation, without changing the advertised record count.
 		accounts = pagination.New(accounts.Items(), directoryMaximumPage*DirectoryPageSize, requestedPage)
 	}
+	if issuer, ok := ops.(interface {
+		AdministratorInvitationLink(*web.Request) (string, bool)
+	}); ok && !trashed {
+		if link, show := issuer.AdministratorInvitationLink(r); show {
+			action := panelweb.ListTitleAction{URL: link, Label: "Invite administrator", Labels: map[string]string{"ru": "Пригласить администратора"}}
+			if link == "" {
+				action.Label = "Administrator invitations are disabled. Enable invitations and configure an authentication mail sender."
+				action.Labels["ru"] = "Приглашения отключены. Включите приглашения и настройте отправку почты."
+			}
+			props["titleAction"] = action
+		}
+	}
 	navigation := gridlaravel.CountedNavigation(accounts)
 	props["gridPager"] = panelweb.ResourcePager(navigation, datagrid.PreviousNext)
 	// The rows contain server-localized labels. Keep the bounded page and

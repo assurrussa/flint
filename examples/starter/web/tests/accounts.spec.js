@@ -1,7 +1,33 @@
 import { expect, test } from '@playwright/test';
 import { checkAccessRoles } from './access-roles.js';
 
+const invitationsEnabled = process.env.FLINT_ADMIN_INVITATIONS === 'true';
+
+test('owner opens the configured invitation form from the directory', async ({ page }) => {
+  test.skip(!invitationsEnabled, 'configured mail and invitation runtime required');
+  const email = 'owner@example.test';
+  const password = 'starter-accounts-example';
+  await page.goto('/admin/login?lang=en');
+  await page.getByRole('link', { name: 'Set up the first administrator' }).click();
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Repeat password', { exact: true }).fill(password);
+  await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
+  await page.getByRole('button', { name: 'Create administrator' }).click();
+  await page.goto('/admin/login?lang=en');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto('/admin/access/administrators');
+  const invite = page.getByRole('link', { name: 'Invite administrator', exact: true });
+  await expect(invite).toHaveAttribute('href', '/admin/settings/admin-invitations');
+  await invite.click();
+  await expect(page.getByRole('heading', { name: 'Invite an administrator' })).toBeVisible();
+});
+
 test('independent login, account settings and the public project brand', async ({ page, context, browser, baseURL }) => {
+  test.skip(invitationsEnabled, 'this scenario checks account settings without a mail sender');
   const email = 'owner@example.test';
   const password = 'starter-accounts-example';
   await page.setViewportSize({ width: 390, height: 844 });
@@ -34,6 +60,11 @@ test('independent login, account settings and the public project brand', async (
   const session = (await context.cookies()).find(cookie => cookie.name === 'flint_admin_session');
   expect(session.expires).toBeGreaterThan(Date.now() / 1000);
 
+  await page.goto('/admin/access/administrators');
+  await expect(page.getByText('Administrator invitations are disabled. Enable invitations and configure an authentication mail sender.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Invite administrator' })).toHaveCount(0);
+  await page.goto('/admin');
+
   await test.step('access: select role permissions and an explicit scope', () => checkAccessRoles(page, test.info()));
 
   await page.getByRole('tab', { name: 'Roles' }).click();
@@ -56,7 +87,13 @@ test('independent login, account settings and the public project brand', async (
     const before = await getGeneration();
     const sessionBefore = (await context.cookies()).find(cookie => cookie.name === 'flint_admin_session');
     await page.locator('.flint-account summary').click();
-    await page.getByRole('button', { name: 'Role preview', exact: true }).click();
+    const previewButton = page.getByRole('button', { name: 'Role preview', exact: true });
+    const menu = page.locator('.flint-account-menu');
+    const menuColor = await menu.evaluate(element => getComputedStyle(element).color);
+    await expect(previewButton).toHaveCSS('color', menuColor);
+    await expect(previewButton).toHaveCSS('text-align', 'start');
+    await expect(menu.getByRole('button', { name: 'Sign out', exact: true })).not.toHaveCSS('color', menuColor);
+    await previewButton.click();
     const picker = page.getByRole('dialog', { name: 'Role preview' });
     await expect(picker.getByRole('button', { name: 'Open preview' })).toBeDisabled();
     await picker.getByRole('searchbox', { name: 'Search roles' }).fill('Preview example');
