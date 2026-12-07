@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 
 	"go.laravel.com/db"
@@ -18,7 +19,7 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 	if err := s.Authorize(ctx, resource.Create); err != nil {
 		return resource.Record{}, err
 	}
-	values, err := s.validate(resource.Create, mutation.Values)
+	values, err := s.validate(resource.Create, mutation)
 	if err != nil {
 		return resource.Record{}, err
 	}
@@ -64,7 +65,7 @@ func (s *store[T]) UpdateWithOutcome(
 	ctx context.Context, id string, mutation resource.Mutation,
 ) (resource.UpdateOutcome, error) {
 	return s.update(ctx, id, mutation.Revision, func() (map[string]any, error) {
-		return s.validate(resource.Update, mutation.Values)
+		return s.validate(resource.Update, mutation)
 	})
 }
 
@@ -273,6 +274,28 @@ func (s *store[T]) assign(row reflect.Value, values db.Values, operation resourc
 	}
 }
 
-func (s *store[T]) validate(operation resource.Operation, supplied map[string]json.RawMessage) (db.Values, error) {
-	return validateValues(s.fields, operation, supplied, binding.decode)
+func (s *store[T]) validate(operation resource.Operation, mutation resource.Mutation) (db.Values, error) {
+	supplied := maps.Clone(mutation.Values)
+	if supplied == nil {
+		supplied = make(map[string]json.RawMessage, len(mutation.StoredFiles))
+	}
+	for key, value := range mutation.StoredFiles {
+		if _, duplicate := supplied[key]; duplicate {
+			return nil, &resource.ValidationError{Fields: map[string]string{key: "Send one value for this field."}}
+		}
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		supplied[key] = encoded
+	}
+
+	decode := func(b binding, raw json.RawMessage, provided bool, operation resource.Operation) (any, fieldProblem) {
+		_, stored := mutation.StoredFiles[b.field.Key]
+		if stored && b.field.Upload == nil || b.field.Upload != nil && provided && !stored {
+			return nil, uploadValueProblem()
+		}
+		return b.decode(raw, provided, operation)
+	}
+	return validateValues(s.fields, operation, supplied, decode)
 }

@@ -16,6 +16,7 @@ type Product struct {
 	Revision   int64
 	DeletedAt  *time.Time
 	ImageURL   *string
+	PhotoKey   *string
 	Size       *string
 	Sizes      *db.JSON[[]string]
 	CategoryID *int64

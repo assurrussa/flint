@@ -51,19 +51,20 @@ const (
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
-	Key       string `json:"key"`
-	Label     string `json:"label"`
-	Kind      string `json:"kind"`
-	Component string `json:"component,omitempty"`
-	Display   string `json:"display,omitempty"`
-	Read      bool   `json:"read"`
-	Create    bool   `json:"create"`
-	Update    bool   `json:"update"`
-	Filter    bool   `json:"filter"`
-	Sortable  bool   `json:"sortable,omitempty"`
-	Required  bool   `json:"required"`
-	Nullable  bool   `json:"nullable"`
-	Column    string `json:"-"`
+	Upload    *Upload `json:"upload,omitempty"`
+	Key       string  `json:"key"`
+	Label     string  `json:"label"`
+	Kind      string  `json:"kind"`
+	Component string  `json:"component,omitempty"`
+	Display   string  `json:"display,omitempty"`
+	Read      bool    `json:"read"`
+	Create    bool    `json:"create"`
+	Update    bool    `json:"update"`
+	Filter    bool    `json:"filter"`
+	Sortable  bool    `json:"sortable,omitempty"`
+	Required  bool    `json:"required"`
+	Nullable  bool    `json:"nullable"`
+	Column    string  `json:"-"`
 	// Searchable opts a mapped text value into server-side list search.
 	Searchable bool `json:"-"`
 	// ChoiceSearchColumn opts an editable relation's existing choices into search.
@@ -206,8 +207,11 @@ type Record struct {
 
 // Mutation retains presence, null, and zero-value distinctions.
 type Mutation struct {
-	Values   map[string]json.RawMessage `json:"values"`
-	Revision string                     `json:"revision,omitempty"`
+	// StoredFiles is server-owned and never decoded from a JSON request.
+	StoredFiles map[string]string          `json:"-"`
+	Uploads     map[string]string          `json:"uploads,omitempty"`
+	Values      map[string]json.RawMessage `json:"values"`
+	Revision    string                     `json:"revision,omitempty"`
 }
 
 // UpdateCommand changes the supplied public fields. Keys with nil values

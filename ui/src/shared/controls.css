@@ -126,3 +126,9 @@
   :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action) { border-color: ButtonText; }
   :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):disabled { border-color: GrayText; }
 }
+
+.flint-file-preview {
+  display: block;
+  max-width: min(100%, 32rem);
+  max-height: 20rem;
+}
