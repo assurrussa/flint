@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -82,7 +83,7 @@ func checkStarterProductPhotos(t *testing.T, dsn string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := fmt.Sprintf(`{"values":{"name":"Photo product","seller":%q}}`, fmt.Sprint(seller.ID))
+	input := fmt.Sprintf(`{"values":{"name":"Photo product","seller":%q}}`, strconv.FormatInt(seller.ID, 10))
 	old := fixturePhotoPNG(t, 20)
 	next := fixturePhotoPNG(t, 80)
 	starterPhotoRequest(t, owner, http.MethodPost, products, csrf, input, "not an image").

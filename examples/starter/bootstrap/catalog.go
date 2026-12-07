@@ -13,6 +13,17 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
+func independentDemoCatalog(env *config.Env, panel *flint.Config, modules []flint.Module) ([]flint.Module, bool) {
+	if !panel.IndependentAuth || !env.Bool("FLINT_DEMO_CATALOG", true) {
+		return modules, false
+	}
+	photoUploads := panel.Access != nil && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", false)
+	if photoUploads {
+		panel.UploadProfiles = demoUploadProfiles()
+	}
+	return append(modules, flint.CRUD(demoCatalog(photoUploads)...)), photoUploads
+}
+
 func demoCatalog(photoUploads bool) []flint.Registration {
 	return []flint.Registration{
 		demoProducts(photoUploads),
@@ -29,7 +40,10 @@ func demoCatalog(photoUploads bool) []flint.Registration {
 	}
 }
 
-func validateDemoPhotoDisk(disks config.Filesystems) error {
+func validateDemoPhotoDisk(enabled bool, disks config.Filesystems) error {
+	if !enabled {
+		return nil
+	}
 	switch disk := disks.Disks[disks.Default].(type) {
 	case config.LocalDisk:
 		if !disk.Public {
