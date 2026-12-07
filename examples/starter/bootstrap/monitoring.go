@@ -1,0 +1,60 @@
+package bootstrap
+
+import (
+	"strings"
+
+	"go.laravel.com/config"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/examples/starter/database/seeders"
+)
+
+func monitoringModules(
+	env *config.Env, panel flint.Config, modules []flint.Module,
+) (configured []flint.Module, workflows, demo bool) {
+	monitorWorkflows := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_WORKFLOW_MONITOR", true)
+	monitorQueues := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_QUEUE_MONITOR", true)
+	monitorDemo := monitorWorkflows && monitorQueues && monitoringDemoEnabled(env)
+	if monitorWorkflows {
+		scenarios := map[string]flint.WorkflowMonitorScenario{
+			"flint.admin-invitation.v1": {
+				Title: "Administrator invitation",
+				Steps: map[string]string{"queue delivery": "Queue invitation email", "settle invitation 1": "Confirm invitation state"},
+				SafeErrors: map[string]string{
+					"administrator invitation did not reach a terminal state": "Invitation state could not be confirmed",
+				},
+			},
+		}
+		if monitorDemo {
+			scenarios[seeders.MonitorScenario] = flint.WorkflowMonitorScenario{
+				Title:      "Demo order",
+				Steps:      map[string]string{seeders.MonitorStep: "Prepare demo order"},
+				SafeErrors: map[string]string{seeders.MonitorError: "Demo warehouse unavailable"},
+			}
+		}
+		modules = append(modules, flint.WorkflowMonitor(flint.WorkflowMonitorConfig{Scenarios: scenarios}))
+	}
+	if monitorQueues {
+		targets := []flint.QueueMonitorTarget{{Title: "Default queue"}}
+		if monitorDemo {
+			targets = append(targets, flint.QueueMonitorTarget{
+				Title: "Demo jobs", Connection: databaseDriver, Queue: seeders.MonitorQueue,
+			})
+		}
+		modules = append(modules, flint.QueueMonitor(targets...))
+	}
+	return modules, monitorWorkflows, monitorDemo
+}
+
+func monitoringDemoEnabled(env *config.Env) bool {
+	return env.Bool("FLINT_MONITOR_DEMO", false) &&
+		env.String("APP_ENV", "") == string(config.Local) &&
+		env.String("QUEUE_CONNECTION", "") == databaseDriver &&
+		env.String("WORKFLOW_STORE", "") == databaseDriver &&
+		strings.HasPrefix(env.String("DATABASE_URL", ""), "sqlite:") &&
+		env.String("DB_CONNECTION", "") == "" &&
+		env.String("DB_WRITE_URL", "") == "" &&
+		len(env.List("DB_READ_HOSTS")) == 0 &&
+		env.String("DB_QUEUE_CONNECTION", "") == "" &&
+		env.String("DB_WORKFLOW_CONNECTION", "") == ""
+}

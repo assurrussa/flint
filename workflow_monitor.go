@@ -97,7 +97,7 @@ func workflowPermission(ctx context.Context, permission string) error {
 }
 
 func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
-	if r.Header.Get("X-Inertia") != "" {
+	if !hasMonitorShell(r) && r.Header.Get("X-Inertia") != "" {
 		return inertia.Location(PanelURL(r, workflowMonitorPath))
 	}
 	runs, err := cfg.List(r.Context(), workflow.From(r.Context()).Store())
@@ -107,6 +107,9 @@ func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
 	for i := range runs {
 		runs[i].Path = PanelURL(r, workflowMonitorPath+"/"+url.PathEscape(runs[i].ID))
 	}
+	if hasMonitorShell(r) {
+		return renderMonitor(workflowMonitorPageName, workflowScreen(runs))
+	}
 	return workflowMonitorView(r, map[string]any{"Runs": runs})
 }
 
@@ -115,7 +118,7 @@ func workflowDetailPage(r *web.Request, cfg WorkflowMonitorConfig, diagnostics b
 	if id == "" || len(id) > 64 {
 		return web.Abort(http.StatusNotFound)
 	}
-	if r.Header.Get("X-Inertia") != "" {
+	if !hasMonitorShell(r) && r.Header.Get("X-Inertia") != "" {
 		return inertia.Location(r.URL.EscapedPath())
 	}
 	run, found, err := cfg.Detail(r.Context(), workflow.From(r.Context()).Store(), workflow.RunID(id), diagnostics)
@@ -128,6 +131,9 @@ func workflowDetailPage(r *web.Request, cfg WorkflowMonitorConfig, diagnostics b
 	run.Path = PanelURL(r, workflowMonitorPath+"/"+url.PathEscape(run.ID))
 	if !diagnostics && workflowPermission(r.Context(), WorkflowsErrorsView) == nil {
 		run.DiagnosticPath = run.Path + "/diagnostics"
+	}
+	if hasMonitorShell(r) {
+		return renderMonitor(workflowMonitorPageName, workflowRunScreen(r, run, diagnostics))
 	}
 	return workflowMonitorView(r, map[string]any{"Run": run, "Diagnostics": diagnostics})
 }

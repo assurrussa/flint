@@ -87,7 +87,7 @@ type queueMonitorRow struct {
 }
 
 func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
-	if r.Header.Get("X-Inertia") != "" {
+	if !hasMonitorShell(r) && r.Header.Get("X-Inertia") != "" {
 		return inertia.Location(PanelURL(r, queueMonitorPath))
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
@@ -96,6 +96,9 @@ func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget) *web.Respons
 	rows := make([]queueMonitorRow, 0, len(targets))
 	for _, target := range targets {
 		rows = append(rows, queueMonitorDepth(ctx, native, target))
+	}
+	if hasMonitorShell(r) {
+		return renderMonitor(queueMonitorPageName, queueScreen(rows))
 	}
 	return web.View("flint::queue-monitor", map[string]any{
 		"Home": PanelURL(r, "/"), "Lang": panelweb.NoticeLocale(r), "Rows": rows,
