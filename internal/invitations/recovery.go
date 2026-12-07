@@ -96,8 +96,29 @@ func (s *Service) RecoverOne(ctx context.Context, actor int64, id string) error 
 		return ErrUnavailable
 	}
 	ctx = adminauth.WithOperation(panelstore.WithPrefix(ctx, s.Prefix))
-	err := db.Transaction(ctx, func(ctx context.Context) error {
-		candidate, err := recoverable(ctx).WhereEq("id", id).Select("id", "expires_at").
+	// The native workflow store reads through its own writer handle. Do not
+	// hold the invitation transaction while it acquires a pool connection.
+	query := recoverable(ctx).WhereEq("id", id).Select("id", "expires_at")
+	candidate, err := query.First[RecoveryCandidate](ctx)
+	if db.IsNotFound(err) {
+		return ErrUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	history, err := loadRecoveryHistory(ctx)
+	if err != nil {
+		return err
+	}
+	_, safe, err := history.lookup(ctx, candidate)
+	if err != nil {
+		return err
+	}
+	if !safe {
+		return ErrUnavailable
+	}
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		_, err := recoverable(ctx).WhereEq("id", candidate.ID).Select("id").
 			LockForUpdate().First[RecoveryCandidate](ctx)
 		if db.IsNotFound(err) {
 			return ErrUnavailable
@@ -105,24 +126,13 @@ func (s *Service) RecoverOne(ctx context.Context, actor int64, id string) error 
 		if err != nil {
 			return err
 		}
-		history, err := loadRecoveryHistory(ctx)
-		if err != nil {
-			return err
-		}
-		_, safe, err := history.lookup(ctx, candidate)
-		if err != nil {
-			return err
-		}
-		if !safe {
-			return ErrUnavailable
-		}
 		return adminauth.Audit(ctx, actor, recoveryAuditAction, recoveryAuditOutcome)
 	})
 	if err != nil {
 		return err
 	}
 	adminauth.LogSecurity(ctx, recoveryAuditAction, recoveryAuditOutcome, slog.String("invitation_id", id))
-	history, err := loadRecoveryHistory(ctx)
+	history, err = loadRecoveryHistory(ctx)
 	if err != nil {
 		return err
 	}

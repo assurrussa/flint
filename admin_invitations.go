@@ -85,6 +85,8 @@ func (i *invitationPanel) module() Module {
 		Routes: []Route{
 			{Method: http.MethodGet, Path: adminInvitationSettings, Authorize: invitationOwner, Handler: i.showIssue},
 			{Method: http.MethodPost, Path: adminInvitationSettings, Authorize: invitationOwner, Handler: i.issue},
+			// Native history restores a POST document with a safe GET.
+			{Method: http.MethodGet, Path: adminInvitationResend, Authorize: invitationOwner, Handler: i.redirectResend},
 			{Method: http.MethodPost, Path: adminInvitationResend, Authorize: invitationOwner, Handler: i.resend},
 			{
 				Method: http.MethodGet, Path: adminInvitationRecovery, Permission: AdminInvitationsRecover,
@@ -192,6 +194,11 @@ func (i *invitationPanel) issuePage(r *web.Request, message string, status int) 
 		"resendAction":     panelweb.URL(i.panel.config.BasePath, adminInvitationResend),
 		"resendCandidates": candidates, "resendUnavailable": err != nil,
 	}).WithStatus(status).WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
+}
+
+func (i *invitationPanel) redirectResend(_ *web.Request) *web.Response {
+	return web.Redirect(panelweb.URL(i.panel.config.BasePath, adminInvitationSettings)).WithStatus(http.StatusSeeOther).
+		WithHeader("Cache-Control", "private, no-store")
 }
 
 func (i *invitationPanel) resend(r *web.Request) *web.Response {
