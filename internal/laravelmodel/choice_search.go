@@ -17,7 +17,18 @@ const maxChoiceSearchRunes = 100
 
 var choiceSearchLiteral = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 
-func (r relatedModel[R]) choiceSearch(field resource.Field) (func(context.Context, *db.DB, string) ([]resource.Choice, error), error) {
+func validateChoiceSearchFields(fields []resource.Field) error {
+	for _, field := range fields {
+		if field.ChoiceSearchColumn != "" {
+			return fmt.Errorf("field %q: SearchChoicesBy belongs to an editable BelongsTo field", field.Key)
+		}
+	}
+	return nil
+}
+
+type choiceLookup func(context.Context, *db.DB, string) ([]resource.Choice, error)
+
+func (r relatedModel[R]) choiceSearch(field resource.Field) (choiceLookup, error) {
 	column := field.ChoiceSearchColumn
 	columns, err := mappedColumns(reflect.TypeFor[R]())
 	if err != nil {
