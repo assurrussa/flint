@@ -288,7 +288,7 @@ func inspectAppearanceSnapshot(_ context.Context, _ flint.AccessRequest, view fl
 
 func (f dormantAccessFixture) grantRole(t *testing.T, panel *flint.Panel, client *laraveltest.Client) uint64 {
 	t.Helper()
-	client.Command("flint:access:bootstrap staff manager").AssertSuccessful()
+	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
 	changes := []flint.AccessChange{
 		{Operation: flint.AccessAddMember, Principal: f.operator},
 		{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
