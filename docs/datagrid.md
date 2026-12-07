@@ -322,3 +322,52 @@ permission rules. Old and unattached objects are not deleted automatically.
 Multipart is the default. To enable resumable upload for a field on an
 existing row, opt in to `resource.TUS` and supply a host provider. See the
 [optional GoUploads bridge](../integrations/gouploads/README.md).
+
+#### Shared upload profiles
+
+The host can name reusable upload settings in `flint.Config.UploadProfiles`.
+Laravel still owns the disks; omit `Disk` to use Laravel's default.
+
+```go
+cfg := flint.Config{
+    UploadProfiles: map[string]resource.Upload{
+        "image": {
+            Preview: resource.Image, MaxBytes: 2 << 20,
+            MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
+        },
+    },
+}
+```
+
+Select the profile in a resource, and declare the common directory once:
+
+```go
+products := flint.Resource[Product]{
+    Key: "products", Title: "Products", UploadDirectory: "product-photos",
+    Fields: []flint.Field{
+        fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
+    },
+    // Other resource settings omitted.
+}
+```
+
+`UploadDirectory` applies when a file field or its named profile does not
+choose a directory. Use `fields.ConfigureUpload` to change `u.Directory` on
+a profiled field only when it needs a different prefix. The override runs
+last and changes neither the profile nor other fields. Setting
+`u.Directory = ""` in the callback uses the disk root for multipart; TUS
+requires a non-empty final-object prefix.
+
+When adopting a profile on a field that already has files, keep the
+effective disk and directory unchanged. Reads check the current disk and
+directory, so moving to another prefix or disk requires migrating the
+existing objects and updating their saved keys if those keys change.
+
+Profiles and overrides are resolved at panel startup. Unknown names or
+invalid effective settings fail registration. `fields.File` still supports
+a completely inline declaration. To share TUS settings, give a separate
+profile `Mode: resource.TUS` and the application's `Resumable` provider;
+the effective configuration must include a final-object directory. TUS fields
+remain edit-only. If a new record needs a large upload, the host can create
+and authorize a draft row, then use its ordinary resource edit form. Flint
+does not create, publish, or clean up drafts automatically.

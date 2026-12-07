@@ -161,18 +161,21 @@ func startBrowserApp(
 	t.Helper()
 	panel := flint.NewWithModules(flint.Config{
 		Client: variant,
+		UploadProfiles: map[string]resource.Upload{
+			"resumable-image": {
+				Mode: resource.TUS, Resumable: bridge, Preview: resource.Image,
+				MaxBytes: files.maxBytes, MediaTypes: []string{"image/png"},
+			},
+		},
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "fixture", Subject: "42"}, true, nil
 		},
 		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
 	}, flint.Dashboard(), flint.Sidebar(), flint.CRUD(flint.Model(flint.Resource[browserProduct]{
-		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Key: "products", Title: "Products", UploadDirectory: files.directory, Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Editable()),
-			fields.File("photo", "Photo", resource.Upload{
-				Mode: resource.TUS, Resumable: bridge, Directory: files.directory, Preview: resource.Image,
-				MaxBytes: files.maxBytes, MediaTypes: []string{"image/png"},
-			}),
+			fields.FileFromProfile("photo", "Photo", "resumable-image"),
 		},
 	}, flint.ModelOptions[browserProduct]{
 		Scope:     func(_ context.Context, q *model.Builder[browserProduct]) *model.Builder[browserProduct] { return q },

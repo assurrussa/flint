@@ -20,6 +20,7 @@ import (
 	"github.com/assurrussa/flint/examples/laravel-resource/admin"
 	"github.com/assurrussa/flint/examples/laravel-resource/database/migrations"
 	"github.com/assurrussa/flint/examples/laravel-resource/database/seeders"
+	"github.com/assurrussa/flint/resource"
 )
 
 func main() {
@@ -49,7 +50,15 @@ func main() {
 
 func options(root, port, key string, client flint.Client, paging datagrid.Pagination) laravel.Options {
 	panel := flint.NewWithModules(
-		flint.Config{IndependentAuth: true, Client: client},
+		flint.Config{
+			IndependentAuth: true, Client: client,
+			UploadProfiles: map[string]resource.Upload{
+				"image": {
+					Preview: resource.Image, MaxBytes: 2 << 20,
+					MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
+				},
+			},
+		},
 		flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products(paging)),
 	)
 	return laravel.Options{
