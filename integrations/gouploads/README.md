@@ -78,3 +78,41 @@ dedicated private bucket in `us-east-1`; the test adds migrations and
 objects. It interrupts the first 5 MiB part, resumes with a second full
 part and a short tail, and verifies both full bytes and a byte range via
 Laravel after the actual GoUploads worker finalizes the object.
+
+## Laravel-owned final storage and metadata
+
+The alternative, opt-in runtime uses
+[Laravel Go Uploads](https://github.com/assurrussa/laravel-go-uploads) to stage
+GoUploads metadata and its Outbox job in the existing Laravel writer
+transaction. Keep Laravel's queues separate. GoUploads still uses a private,
+persistent **local** TUS spool; the worker and web app need access to that same
+spool. Laravel's configured final disk can be local or S3. This path does not
+replace the optional distributed S3 multipart staging described above.
+
+Use `NewLaravelPersistence(writer, uploadConfig, finalDisk, jobsTable)`; it
+builds the adapter from the same `uploadConfig.Public.Prefix` used by the
+GoUploads runtime. Use that prefix for the Resource's upload directory too.
+Pass its reader, transaction and Outbox producer to the host-owned GoUploads
+SQL runtime and its storage as the final-storage override, as in the
+[native Products example](native_browser_test.go). Run versioned migrations and
+start the worker explicitly. For MySQL, configure the Laravel writer
+connection with `Init: []string{"SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED"}`.
+
+Use the Flint bridge around the HTTP transport even for this optional
+integration. It validates metadata and returns the receipt as a string;
+mounting Laravel Go Uploads' raw TUS routes instead would skip those checks.
+For streaming bodies, let the Laravel route cap admit one extra byte while
+the GoUploads transport enforces the exact chunk limit and returns HTTP 413.
+Authentication, CSRF and object-level policies remain the host's
+responsibility. The browser fixture has a synthetic loopback credential and
+is not production authentication guidance.
+
+From the Flint root, set `FLINT_PLAYWRIGHT_PACKAGE` to the installed Playwright
+`index.mjs` and run `make test-starter-uploads`. SQLite/local works by default;
+set `FLINT_TUS_NATIVE_POSTGRES` and `FLINT_TUS_NATIVE_MYSQL` to disposable
+**loopback fixture-server** admin URLs ending in `/postgres` and `/mysql`
+respectively for the other engines. The test creates and drops only its own
+databases. Set the `FLINT_TUS_S3_TEST_*` variables above (except the legacy
+PostgreSQL DSN) for the private loopback S3 final-disk cases; skip messages identify
+unconfigured cases. Use a dedicated bucket with its own cleanup policy, as
+fixtures leave namespaced final objects behind.
