@@ -244,9 +244,10 @@ func (f dormantAccessFixture) start(t *testing.T, features bool) (*flint.Panel, 
 	cfg := flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return f.manager, true, nil },
 		Access: &flint.AccessConfig{
-			Source:      f.source,
-			Permissions: []string{dormantReportsRead, appearanceViewProbe},
-			Policies: &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{
+			Source:                f.source,
+			VerifyBootstrapTarget: bootstrapStaff("manager"),
+			Permissions:           []string{dormantReportsRead, appearanceViewProbe},
+			Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager"), ByPermission: map[string]flint.BusinessAccessPolicy{
 				appearanceViewProbe: inspectAppearanceSnapshot,
 			}},
 		},

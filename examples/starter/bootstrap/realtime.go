@@ -28,6 +28,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/realtime"
 	"github.com/assurrussa/flint/resource"
 )
@@ -298,6 +299,12 @@ func liveChannel(_ context.Context, channel string) (realtime.ChannelAccess, err
 func categoryLiveAccess() *flint.AccessConfig {
 	return &flint.AccessConfig{
 		Permissions: []string{categoryLivePermission},
+		VerifyBootstrapTarget: func(ctx context.Context, principal flint.Principal) error {
+			if _, err := livePrincipalID(principal); err != nil {
+				return err
+			}
+			return policies.PanelPrincipal(db.Writer(ctx), principal)
+		},
 		Policies: &flint.AccessPolicies{
 			Admission: func(ctx context.Context, request flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
 				observed := time.Now()

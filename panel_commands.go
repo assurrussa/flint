@@ -16,14 +16,7 @@ func (p *Panel) registerCommands(registrar *laravel.Registrar, prefix string, se
 	invitation *invitationPanel,
 ) {
 	registrar.Commands(&prepareCommand{client: p.config.Client})
-	access := rbacsql.BootstrapCommand(prefix, func(ctx context.Context, generation uint64) error {
-		bus, err := p.accessBus(ctx, prefix)
-		if err != nil {
-			return err
-		}
-		return rbaccache.Publish(ctx, bus, generation)
-	})
-	registrar.Commands(requiring(access, p.setupUsesBuiltInAccess(), "configure built-in Flint Access (without a custom source)"))
+	registrar.Commands(p.accessBootstrapCommand(prefix))
 
 	admin := append(p.adminProvisionCommands(prefix), adminauth.PasswordCommand(prefix, security))
 	for _, command := range admin {
@@ -37,6 +30,27 @@ func (p *Panel) registerCommands(registrar *laravel.Registrar, prefix string, se
 	}
 	registrar.Commands(requiring(recovery, invitation != nil,
 		"enable AdminInvitations (FLINT_ADMIN_INVITATIONS=true in the starter)"))
+}
+
+func (p *Panel) accessBootstrapCommand(prefix string) laravel.Command {
+	var verify func(context.Context, Principal) error
+	if p.config.Access != nil {
+		verify = p.config.Access.VerifyBootstrapTarget
+	}
+	independent := p.config.IndependentAuth
+	requireVerifier := !independent || p.hasCustomAdmission() ||
+		p.config.Authorize != nil || p.config.AuthorizePrincipal != nil
+	command := rbacsql.BootstrapCommand(prefix, independent, !p.hasCustomAdmission(), verify, func(ctx context.Context, generation uint64) error {
+		bus, err := p.accessBus(ctx, prefix)
+		if err != nil {
+			return err
+		}
+		return rbaccache.Publish(ctx, bus, generation)
+	})
+	if !p.setupUsesBuiltInAccess() {
+		return requiring(command, false, "configure built-in Flint Access (without a custom source)")
+	}
+	return requiring(command, !requireVerifier || verify != nil, "configure Access.VerifyBootstrapTarget")
 }
 
 // Only disabled commands are wrapped. Enabled commands are still parsed and
