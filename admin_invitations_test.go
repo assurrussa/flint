@@ -162,7 +162,22 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	if strings.Contains(normalSettings.Body, inviteSettings) {
 		t.Fatal("ordinary invited account sees the invitation form")
 	}
-	checkManualInvitationRecovery(t, app, panel, owner, account)
+	t.Run("manual_recovery_single_connection", func(t *testing.T) {
+		// Migrations require a second connection for their lock. Limit the
+		// actual application's writer only after migrations have finished.
+		pool := db.From(app.Context()).Writer().Pool()
+		previous := pool.Stats().MaxOpenConnections
+		pool.SetMaxOpenConns(1)
+		t.Cleanup(func() { pool.SetMaxOpenConns(previous) })
+		checkManualInvitationRecovery(t, app, panel, owner, account)
+	})
+	t.Run("resend_history_get", func(t *testing.T) {
+		const route = inviteSettings + "/resend"
+		sendAdminCookieRequest(t, client, http.MethodGet, route, nil).AssertRedirect(inviteLogin)
+		sendAdminCookieRequest(t, client, http.MethodGet, route, nil, account).AssertStatus(http.StatusForbidden)
+		sendAdminCookieRequest(t, client, http.MethodGet, route, nil, owner).
+			AssertStatus(http.StatusSeeOther).AssertRedirect(inviteSettings)
+	})
 	checkInvitationEnqueueGap(t, app, options, env)
 	checkInvitationExpiryAndRecovery(t, app, mailbox)
 	checkRecoveryHistoryCutoffDoesNotStarveRecentInvitations(t, app)
