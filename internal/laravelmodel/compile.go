@@ -54,6 +54,7 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
+	SearchChoices(context.Context, string, resource.Operation, string, string) ([]resource.Choice, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
@@ -125,6 +126,11 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	revision, err := revisionField(def.Concurrency, columns, key)
 	if err != nil {
 		return nil, err
+	}
+	for _, field := range def.Fields {
+		if field.ChoiceSearchColumn != "" {
+			return nil, fmt.Errorf("field %q: SearchChoicesBy belongs to an editable BelongsTo field", field.Key)
+		}
 	}
 	fields, err := compileFields[T](withRelationFields(def.Fields, options.Relations), columns, key, revision)
 	if err != nil {

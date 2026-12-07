@@ -25,11 +25,12 @@ type Relation[T any] struct {
 }
 
 type relationBinding[T any] struct {
-	field binding
-	load  func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
-	label func(T) any
-	list  func(context.Context, *db.DB, reflect.Value) ([]resource.Choice, bool, error)
-	check func(context.Context, any) error
+	field  binding
+	load   func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
+	label  func(T) any
+	list   func(context.Context, *db.DB, reflect.Value) ([]resource.Choice, bool, error)
+	check  func(context.Context, any) error
+	search func(context.Context, *db.DB, string) ([]resource.Choice, error)
 }
 
 // BelongsTo declares a readable resource field for the foreign key of
@@ -81,6 +82,13 @@ func bindBelongsTo[T, R any](
 		return relationBinding[T]{}, err
 	}
 	target := relatedModel[R]{key: key, scope: scope, label: label}
+	var search func(context.Context, *db.DB, string) ([]resource.Choice, error)
+	if field.field.ChoiceSearchColumn != "" {
+		search, err = target.choiceSearch(field.field)
+		if err != nil {
+			return relationBinding[T]{}, err
+		}
+	}
 	return relationBinding[T]{
 		field: field,
 		load: func(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
@@ -97,7 +105,8 @@ func bindBelongsTo[T, R any](
 			}
 			return label(*value)
 		},
-		list: target.choices,
+		list:   target.choices,
+		search: search,
 		check: func(ctx context.Context, raw any) error {
 			return target.validate(ctx, field.field.Key, raw)
 		},
@@ -161,12 +170,19 @@ func (r relatedModel[R]) choice(model R) resource.Choice {
 	}
 }
 
-func (r relatedModel[R]) choices(ctx context.Context, conn *db.DB, current reflect.Value) ([]resource.Choice, bool, error) {
+func (r relatedModel[R]) choiceQuery(ctx context.Context, conn *db.DB) (*model.Builder[R], error) {
 	predicates, err := r.predicates(conn.Context(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return predicates(model.Query[R]().On(conn)), nil
+}
+
+func (r relatedModel[R]) choices(ctx context.Context, conn *db.DB, current reflect.Value) ([]resource.Choice, bool, error) {
+	query, err := r.choiceQuery(ctx, conn)
 	if err != nil {
 		return nil, false, err
 	}
-	query := predicates(model.Query[R]().On(conn))
 	rows, err := query.OrderBy(r.key.field.Column).Limit(choiceLimit).Get(ctx)
 	if err != nil {
 		return nil, false, err
@@ -381,6 +397,9 @@ func (s *store[T]) formChoices(
 		}
 		key := relation.field.field.Key
 		record.Choices[key] = items
+		if relation.search != nil {
+			record.SearchableChoices = append(record.SearchableChoices, key)
+		}
 		if hasCurrent {
 			record.Values[key] = relation.field.publicValue(current)
 		}
