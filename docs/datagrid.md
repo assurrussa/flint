@@ -179,23 +179,26 @@ flint.BelongsTo[Product]("category", "Category", "category",
 ```
 
 The strings are the public field key, the display label and Laravel's
-association name. The foreign key defaults to `category_id`; use
-`fields.Column(...)` if Laravel maps it to another column. The field is
-appended after the ordinary resource fields. Omit `fields.Editable()` for
-a read-only field. See the [product example](../examples/laravel-resource).
+association name. Flint reads the mapped foreign key from Laravel; do not
+repeat it in the resource. An int64 or string owner key is supported, including
+a custom `owner_key` declared on the model. The owner column must be unique and non-null. Omit `fields.Editable()`
+for a read-only field; if there is no additional panel restriction, pass
+`nil` for the related scope. See the [product example](../examples/laravel-resource).
 
-The target must have an int64 ID. The related scope must add WHERE predicates,
-not change the query shape or connection. Use an explicit `WhereRaw("1 = 1")`
-only for a catalogue fully visible to the caller. Pass a model scope method
-through this callback instead of adding `scope=...` to the association tag:
-this keeps list visibility and write validation identical. The list uses Laravel's constrained
-eager loading: one related query per configured association and page with
-matching keys. Form options are limited to 50 authorized rows in ID order,
-plus the current choice if it is still authorized. The submitted ID is
-checked again inside the write transaction on the resource's context
-connection. An unavailable association is not projected, and an update that
-omits the field preserves the stored reference. A nullable field can be
-cleared explicitly. Use the current React or Vue client for the selector.
+For an editable field, the related scope expresses which target rows the
+caller may select. It must only add WHERE predicates. Use an explicit
+`WhereRaw("1 = 1")` only for a catalogue fully visible to the caller. Keep
+the association's existing `scope=...` on the model: Laravel applies it
+when loading the relation, checking choices in batches and validating the
+submitted key. Flint never substitutes the panel policy for the model scope.
+
+The initial selector returns up to 50 allowed choices plus the current one
+if still allowed. With a model scope, the selector examines at most 1,000
+candidates within a short time limit. Use a more specific choice search for a
+sparse catalogue. An unavailable
+association is not projected, and omitting the field preserves the stored
+reference. A nullable field can be cleared explicitly. Use the current React
+or Vue client for the selector.
 
 This does not add relationship sorting, filtering, or bulk assignment.
 

@@ -38,7 +38,7 @@ func (r relatedModel[R]) searchHandler(
 			literal := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(term)
 			query = query.WhereRaw("LOWER("+quoted+") LIKE LOWER(?) ESCAPE '!'", "%"+literal+"%")
 		}
-		rows, err := query.OrderBy(r.key.field.Column).Limit(choiceLimit).Get(ctx)
+		rows, err := r.visibleChoices(conn.Context(ctx), query, predicates)
 		if err != nil {
 			return nil, err
 		}

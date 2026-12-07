@@ -7,7 +7,7 @@ import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps } from
 import { createEditor, editorMessage, focusInvalidEditorField, formFields, hasRecordChanges } from '../shared/editor.ts'
 import type { EditorState } from '../shared/editor.ts'
 import { display, entryValue } from '../shared/list.ts'
-import { includeSelectedChoice, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
+import { choiceControlValues, includeSelectedChoice, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
@@ -49,6 +49,7 @@ function EditorField({ field, choices, searchUrl, value, error, disabled, onChan
   }
   const multi = field.kind === 'multiselect'
   const single = field.kind === 'select'
+  const { placeholder, none } = choiceControlValues(visibleChoices, value)
   const customValue = Array.isArray(value) ? null : value ?? null
   return (
     <div className="flint-field" data-field-invalid={error ? '' : undefined}>
@@ -60,14 +61,14 @@ function EditorField({ field, choices, searchUrl, value, error, disabled, onChan
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : choices
           ? <select {...attributes} multiple={multi}
-              value={multi ? (Array.isArray(value) ? value : []) : (value === null && !single ? 'none' : String(value ?? ''))}
+              value={multi ? (Array.isArray(value) ? value : []) : (value === null && !single && field.nullable && !field.required ? none : String(value ?? placeholder))}
               onChange={({ currentTarget: input }) => onChange(multi
                 ? Array.from(input.selectedOptions, option => option.value)
-                : input.value === (single ? '' : 'none') ? null : input.value)}>
-              {!multi && <option value="" disabled={!single || !field.nullable || field.required}>
+                : input.value === (single ? placeholder : none) ? null : input.value)}>
+              {!multi && <option value={placeholder} disabled={!single || !field.nullable || field.required}>
                 {t(single && field.nullable && !field.required ? 'No selection' : 'Choose an option')}
               </option>}
-              {!multi && !single && field.nullable && !field.required && <option value="none">{t('No selection')}</option>}
+              {!multi && !single && field.nullable && !field.required && <option value={none}>{t('No selection')}</option>}
               {visibleChoices?.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </select>
           : field.kind === 'boolean'

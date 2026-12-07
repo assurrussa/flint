@@ -125,7 +125,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	fields, err := compileFields(withRelationFields(def.Fields, options.Relations), columns, key, revision)
+	fields, err := compileResourceFields(def.Fields, options.Relations, columns, key, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -206,6 +206,16 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
 		lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
+}
+
+func compileResourceFields[T any](
+	fields []resource.Field, relations []Relation[T], columns map[string]binding, key, revision binding,
+) ([]binding, error) {
+	declared, err := withRelationFields(fields, relations)
+	if err != nil {
+		return nil, err
+	}
+	return compileFields(declared, columns, key, revision)
 }
 
 func mappedColumns(typ reflect.Type) (columns map[string]binding, err error) {

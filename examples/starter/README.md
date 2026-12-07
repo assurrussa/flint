@@ -62,7 +62,7 @@ go run . flint:admin:create staff@example.test
 go run . serve
 ```
 
-Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. Set `FLINT_ACCESS=true` to enable the **Access** page at `/admin/access` for owners and global access managers. With the flag off this page is not installed. The starter enables `FLINT_ACCESS_DIRECTORY` by default in this mode to group **Administrators** and **Roles** under **Access** in the sidebar. The administrators page lists live independent Flint accounts, including those without panel access, plus their assigned roles and areas. Owners can move ordinary accounts to trash and restore them from the **Deleted** filter. Other global access managers can view the live list but cannot change account lifecycle. It does not list host Laravel users or enumerate AuthHub; linked local accounts appear as normal. The category resources use the host's team policies and are available in the default host login mode.
+Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. The starter enables **Access** at `/admin/access` by default in independent mode for owners and global access managers. Set `FLINT_ACCESS=false` to disable it. The starter enables `FLINT_ACCESS_DIRECTORY` by default in this mode to group **Administrators** and **Roles** under **Access** in the sidebar. The administrators page lists live independent Flint accounts, including those without panel access, plus their assigned roles and areas. Owners can move ordinary accounts to trash and restore them from the **Deleted** filter. Other global access managers can view the live list but cannot change account lifecycle. It does not list host Laravel users or enumerate AuthHub; linked local accounts appear as normal. The category resources use the host's team policies and are available in the default host login mode.
 Optional: [issue one-time administrator invitations](../../docs/admin-invitations.md#independent-flint-panel) with the native Laravel workflow worker and a configured auth mail sender. This is off by default.
 With `FLINT_ACCESS=false`, the independent starter displays project appearance
 in read-only mode. With Access enabled, read-only role preview is enabled by
@@ -80,6 +80,16 @@ docker run --rm -p 127.0.0.1:8025:8025 axllent/mailpit:v1.31.1
 Set `FLINT_AUTH_MAILER=mailpit`, keep `APP_ENV=local` and `SERVER_HOST=127.0.0.1`, and set `APP_URL` to the origin you open in the browser, such as `http://127.0.0.1:8000`. Request a reset through **Forgot your password?** on `/admin/login` and open [the test inbox](http://127.0.0.1:8025). `FLINT_AUTH_MAILPIT_ADDR` defaults to `127.0.0.1:8025`. Both the inbox address and the application origin must use a loopback IP. The inbox captures mail locally.
 
 When running multiple independent Flint previews on the same loopback host, set a distinct `FLINT_LOCAL_ADMIN_SESSION_SUFFIX` for each, such as `react` and `vue`. Browsers share cookies across ports on the same host.
+
+With the separate Flint login and Access enabled, **Queues** and **Workflows**
+are on by default. The starter uses Laravel's database queue and workflow
+journal in this mode unless you select other drivers. Run the normal
+`go run . migrate` on an existing starter before opening the monitors. Set
+`FLINT_QUEUE_MONITOR=false` or `FLINT_WORKFLOW_MONITOR=false` to hide either
+screen. Explicit driver settings (including `QUEUE_CONNECTION=sync`) are
+preserved. The monitors do not start any workers or send invitations.
+See the [queue monitor](../../docs/queue-monitor.md) and
+[workflow monitor](../../docs/workflow-monitor.md) guides.
 
 In a development build the panel footer shows the short Git revision when available. For a local `go run`, pass the branch with `FLINT_SOURCE_BRANCH="$(git branch --show-current)" go run . serve`.
 

@@ -2,6 +2,7 @@ package laravelmodel_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -35,13 +36,31 @@ type modelScopedProduct struct {
 	Category   *relatedCategory `model:"belongs_to,scope=Selectable"`
 }
 
+func (modelScopedProduct) TableName() string { return "related_products" }
+
 func (relatedCategory) Selectable(q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 	return q.WhereEq("available", true)
 }
 
-func TestBelongsToRejectsASeparateNativeRelationScope(t *testing.T) {
-	_, err := laravelmodel.Compile(resource.Definition[modelScopedProduct]{
-		Key: "products", Title: "Products",
+func TestEditableBelongsToUsesNativeScopeBeforeCountingChoices(t *testing.T) {
+	conn := relationDB(t)
+	ctx := conn.Context(t.Context())
+	for n := range 55 {
+		category := relatedCategory{Name: fmt.Sprintf("Archived %d", n)}
+		if err := model.Create(ctx, &category); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shown := relatedCategory{Name: "Published", Available: true}
+	if err := model.Create(ctx, &shown); err != nil {
+		t.Fatal(err)
+	}
+	product := relatedProduct{CategoryID: &shown.ID}
+	if err := model.Create(ctx, &product); err != nil {
+		t.Fatal(err)
+	}
+	compiled, err := laravelmodel.Compile(resource.Definition[modelScopedProduct]{
+		Key: "products", Title: "Products", Concurrency: resource.Concurrency{LastWriteWins: true},
 	}, laravelmodel.Options[modelScopedProduct]{
 		Scope: func(_ context.Context, q *model.Builder[modelScopedProduct]) *model.Builder[modelScopedProduct] {
 			return q
@@ -51,11 +70,54 @@ func TestBelongsToRejectsASeparateNativeRelationScope(t *testing.T) {
 			laravelmodel.BelongsTo[modelScopedProduct]("category", "Category", "category",
 				func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 					return q.WhereRaw("1 = 1")
-				}, func(c relatedCategory) string { return c.Name }),
+				}, func(c relatedCategory) string { return c.Name }, fields.Editable()),
 		},
 	})
-	if err == nil || !strings.Contains(err.Error(), "model scope") {
-		t.Fatalf("allowed incompatible display and assignment scopes: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form, err := compiled.Form(ctx, "1", resource.Update)
+	choices := form.Choices["category"]
+	if err != nil || len(choices) != 1 || choices[0].Label != "Published" {
+		t.Fatalf("scoped edit choices = %+v, %v", form, err)
+	}
+	_, err = compiled.UpdateRecord(ctx, "1", resource.UpdateCommand{Values: map[string]any{"category": int64(1)}})
+	var invalid *resource.ValidationError
+	if !errors.As(err, &invalid) {
+		t.Fatalf("accepted hidden category: %v", err)
+	}
+}
+
+func TestReadOnlyBelongsToUsesNativeModelScope(t *testing.T) {
+	conn := relationDB(t)
+	ctx := conn.Context(t.Context())
+	for _, c := range []relatedCategory{{Name: "Published", Available: true}, {Name: "Archived", Available: false}} {
+		if err := model.Create(ctx, &c); err != nil {
+			t.Fatal(err)
+		}
+		id := c.ID
+		if err := model.Create(ctx, &relatedProduct{CategoryID: &id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	def := resource.Definition[modelScopedProduct]{Key: "products", Title: "Products"}
+	compiled, err := laravelmodel.Compile(def, laravelmodel.Options[modelScopedProduct]{
+		Scope: func(_ context.Context, q *model.Builder[modelScopedProduct]) *model.Builder[modelScopedProduct] {
+			return q
+		},
+		Authorize: func(context.Context, resource.Operation, *modelScopedProduct) error { return nil },
+		Relations: []laravelmodel.Relation[modelScopedProduct]{
+			laravelmodel.BelongsTo[modelScopedProduct]("category", "Category", "category",
+				nil, func(c relatedCategory) string { return c.Name }),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := compiled.List(ctx, resource.Query{})
+	if err != nil || len(page.Records) != 2 || page.Records[0].Values["category"] != "Published" ||
+		page.Records[1].Values["category"] != nil {
+		t.Fatalf("native scope records = %+v, %v", page, err)
 	}
 }
 
@@ -167,7 +229,7 @@ func TestBelongsToDeclaresOneReadOnlyFieldWithCustomForeignKey(t *testing.T) {
 				func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 					return q.WhereEq("available", true)
 				},
-				func(c relatedCategory) string { return c.Name }, fields.Column("classification_id")),
+				func(c relatedCategory) string { return c.Name }),
 		},
 	}
 	compiled, err := laravelmodel.Compile(def, opts)

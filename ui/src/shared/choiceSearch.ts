@@ -6,6 +6,19 @@ export function includeSelectedChoice(items: FieldChoice[], previous: FieldChoic
   return current ? [...items, current] : items
 }
 
+// Controls use distinct values even when an association's string key happens
+// to be the same as a placeholder, or as the existing null sentinel.
+export function choiceControlValues(items: FieldChoice[] | undefined, selected: EditorValue | undefined) {
+  const used = new Set(items?.map(choice => choice.value))
+  if (typeof selected === 'string') used.add(selected)
+  const free = (value: string) => {
+    while (used.has(value)) value += '-'
+    used.add(value)
+    return value
+  }
+  return { placeholder: free(''), none: free('none') }
+}
+
 export function scheduleChoiceSearch(
   url: string, term: string, receive: (choices: FieldChoice[]) => void, failed: () => void,
 ) {

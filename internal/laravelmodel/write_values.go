@@ -130,7 +130,9 @@ func (b binding) omitted(operation resource.Operation) fieldProblem {
 }
 
 func (b binding) decoded(value reflect.Value) (any, fieldProblem) {
-	if b.field.Required && blankString(value) {
+	// A string association key can be blank; it is present if supplied
+	// and valid only if the scoped related row accepts that exact key.
+	if b.field.Required && !b.relation && blankString(value) {
 		return nil, requiredFieldProblem()
 	}
 
