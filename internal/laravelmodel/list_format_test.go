@@ -72,7 +72,10 @@ func TestDisplayUsingFormatsNonTextWithoutChangingFormValues(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, row := range []displayModel{{ID: 2, Name: "this row", ImageURL: "/original.svg"}, {ID: 10, Name: "another", Active: true}} {
+	for _, row := range []displayModel{
+		{ID: 2, Name: "this row", ImageURL: "/original.svg"},
+		{ID: 10, Name: "another", Active: true},
+	} {
 		if err := model.Create(ctx, &row); err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +128,8 @@ func checkRawSearchAndUpdate(t *testing.T, ctx context.Context, compiled laravel
 	updated, err := compiled.Update(ctx, "2", resource.Mutation{Values: map[string]json.RawMessage{
 		"active": json.RawMessage("true"), "image_url": json.RawMessage(`"/updated.svg"`),
 	}})
-	if err != nil || updated.Values["active"] != true || updated.Values["image_url"] != "/updated.svg" {
+	active, ok := updated.Values["active"].(bool)
+	if err != nil || !ok || !active || updated.Values["image_url"] != "/updated.svg" {
 		t.Fatalf("the update did not retain raw field values: %+v, %v", updated, err)
 	}
 	persisted, err := model.Query[displayModel]().Find(ctx, 2)
