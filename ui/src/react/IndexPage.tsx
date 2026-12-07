@@ -2,7 +2,7 @@ import { InfiniteScroll, Link, router } from '@inertiajs/react'
 import { Fragment, type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
@@ -39,10 +39,12 @@ function FilterControl({ filter, value }: { filter: Filter, value: string }) {
 export function IndexPage(props: ListProps) {
   const { resource, rows = [], filters = {}, pageSize, total } = props
   const columns = resource.fields.filter(field => field.read)
-  const filterFields = resourceFilters(resource)
+  const filterFields = resourceFilters(resource).filter(field => field.kind !== 'search')
+  const searchField = resourceSearch(resource)
+  const searchValue = searchField ? filters[searchField.key] ?? '' : ''
   const { language, t } = useLocale()
   const title = localized(language, resource.title, resource.titles)
-  const filterCount = Object.keys(filters).length
+  const filterCount = Object.keys(filters).length - (searchValue ? 1 : 0)
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [actions] = useState(() => createListActions(router))
   const { busy, error, message, needsRefresh, conflict } = useSyncExternalStore(actions.subscribe, actions.getState)
@@ -61,6 +63,20 @@ export function IndexPage(props: ListProps) {
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!busy) router.get(resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props)))
+  }
+
+  function search(term: string) {
+    if (!busy && searchField) router.get(pageURL({ ...props, filters: listSearchFilters(filters, searchField.key, term) }))
+  }
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    search(String(new FormData(event.currentTarget).get('search') ?? ''))
+  }
+
+  function resetFilters() {
+    const next = searchField ? listSearchFilters({}, searchField.key, searchValue) : {}
+    router.get(pageURL({ ...props, filters: next }))
   }
 
   function view(row: ListRecord) {
@@ -130,6 +146,16 @@ export function IndexPage(props: ListProps) {
       </header>
       <section className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
         <div className="flint-list-toolbar">
+          {searchField && (
+            <form className="flint-list-search" role="search" onSubmit={submitSearch} key={searchField.key + ':' + searchValue}>
+              <input autoComplete="off" type="search" name="search" defaultValue={searchValue}
+                     aria-label={localized(language, searchField.label, searchField.labels)}
+                     placeholder={localized(language, searchField.label, searchField.labels)} />
+              <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Search')}</button>
+              {searchValue && <button className="flint-button flint-button-secondary" type="button" disabled={busy}
+                onClick={() => search('')}>{t('Clear search')}</button>}
+            </form>
+          )}
           {filterFields.length > 0 && (
             <button className="flint-button flint-button-secondary" type="button" aria-expanded={filtersOpen}
                     aria-controls="flint-list-filters" aria-description={t('Active filters: {count}', { count: filterCount })}
@@ -149,13 +175,14 @@ export function IndexPage(props: ListProps) {
         </div>
         {filterFields.length > 0 && (
           <form id="flint-list-filters" className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>
+            {searchField && <input type="hidden" name={'filter.' + searchField.key} value={searchValue} />}
             <div className="flint-filter-fields">
               {filterFields.map(field => <FilterControl key={field.key} filter={field} value={filters[field.key] ?? ''} />)}
             </div>
             <div className="flint-filter-actions">
               <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Apply filters')}</button>
               {filterCount > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={busy}
-                onClick={() => router.get(pageURL({ ...props, filters: {} }))}>{t('Reset filters')}</button>}
+                onClick={resetFilters}>{t('Reset filters')}</button>}
             </div>
           </form>
         )}
