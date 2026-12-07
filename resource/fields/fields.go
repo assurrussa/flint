@@ -70,8 +70,9 @@ func MultiSelect(key, label string, choices []resource.Choice, options ...Option
 	return result
 }
 
-// DisplayUsing formats the list value of a readable text field using the
-// loaded model. Forms, sorting and filtering still use the mapped column.
+// DisplayUsing formats a readable field's list value using the loaded model.
+// Image and avatar renderers expect a URL. Forms, sorting and filtering
+// still use the original mapped column.
 func DisplayUsing[T any](format func(T) string) Option {
 	return func(field *resource.Field) { field.ListText = format }
 }
