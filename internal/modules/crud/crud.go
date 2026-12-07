@@ -28,7 +28,7 @@ func New(registrations ...panelweb.Registration) panelweb.Module {
 
 // CompileWithResources validates the registrations and returns the installed routes and their stores.
 func CompileWithResources(
-	module panelweb.Module, checkComponents func(resource.Descriptor) error,
+	module panelweb.Module, checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload,
 ) (panelweb.Module, map[string]laravelmodel.Compiled, error) {
 	registrations := panelweb.ModuleResources(module)
 	if len(registrations) == 0 {
@@ -37,7 +37,7 @@ func CompileWithResources(
 	module = panelweb.CloneModule(module)
 	resources := make(map[string]laravelmodel.Compiled, len(registrations))
 	for order, registration := range registrations {
-		compiled, err := panelweb.CompileRegistration(registration)
+		compiled, err := panelweb.CompileRegistration(registration, profiles)
 		if err != nil {
 			return panelweb.Module{}, nil, err
 		}
