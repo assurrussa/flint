@@ -75,13 +75,6 @@ func (c unavailableCommand) Arguments() []laravel.Argument {
 	return nil
 }
 
-func (c unavailableCommand) Aliases() []string {
-	if command, ok := c.Command.(interface{ Aliases() []string }); ok {
-		return command.Aliases()
-	}
-	return nil
-}
-
 func (c unavailableCommand) Run(context.Context, *console.Console) error {
 	return fmt.Errorf("%s is unavailable: %s", c.Name(), c.remedy)
 }

@@ -152,8 +152,6 @@ func BootstrapCommand(
 
 func (*bootstrapCommand) Name() string { return "flint:admin:access:bootstrap" }
 
-func (*bootstrapCommand) Aliases() []string { return []string{"flint:access:bootstrap"} }
-
 func (*bootstrapCommand) Description() string {
 	return "Grant global access management to a verified administrator."
 }
