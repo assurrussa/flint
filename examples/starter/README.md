@@ -68,6 +68,13 @@ Flint passes the association name to Laravel Go for batched eager loading.
 No relationship definition, manual preload or frontend logic is needed.
 A to-many field such as `stores.name` displays the loaded names as a list.
 
+## Flint console commands
+
+Run `go run . --help` (or `go run . list`) to see all built-in `flint:*`
+commands. No authentication or feature flag is needed to list them or view
+their help. If a command needs a disabled feature, it reports the missing
+configuration and exits without running the operation.
+
 ## Use a separate Flint login
 
 Set `FLINT_INDEPENDENT_AUTH=true` in the starter's `.env`. From the starter directory, migrate and provision a Flint account using the interactive password prompts.

@@ -24,7 +24,6 @@ import (
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -274,16 +273,10 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
-	registrar.Commands(&prepareCommand{client: p.config.Client})
-	if p.config.Access != nil && p.config.Access.Source == nil {
+	// Commands remain discoverable independently of feature registration.
+	p.registerCommands(registrar, prefix, handler.config.AdminSecurity, invitation)
+	if p.setupUsesBuiltInAccess() {
 		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
-		registrar.Commands(rbacsql.BootstrapCommand(prefix, func(ctx context.Context, generation uint64) error {
-			bus, err := p.accessBus(ctx, prefix)
-			if err != nil {
-				return err
-			}
-			return rbaccache.Publish(ctx, bus, generation)
-		}))
 	}
 	if handler.registry.modules[panelweb.AppearanceID] {
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
@@ -306,8 +299,6 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if p.config.IndependentAuth {
 		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
 		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
-		registrar.Commands(p.adminProvisionCommands(prefix)...)
-		registrar.Commands(adminauth.PasswordCommand(prefix, handler.config.AdminSecurity))
 		if p.config.AdminSSO != nil {
 			registrar.Migrations(bindMigrationPrefix([]db.Migration{
 				adminauth.SSOLinkMigration(), adminauth.SSOLinkIndexMigration(),

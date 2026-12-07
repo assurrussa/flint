@@ -63,7 +63,6 @@ func (i *invitationPanel) register(app *laravel.Registrar) error {
 	if err := admininvite.New(i.service).Register(app); err != nil {
 		return err
 	}
-	app.Commands(invitationRecoveryCommand{i.service})
 	app.Schedule(func(_ context.Context, s *schedule.Schedule) {
 		s.Command(invitationsRecovery).EveryMinute().WithoutOverlapping()
 		s.Command("workflow:recover").EveryMinute().WithoutOverlapping()
