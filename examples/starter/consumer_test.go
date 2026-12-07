@@ -73,6 +73,7 @@ func databaseOptionsWithSession(t *testing.T, dialect, driver string) laravel.Op
 		"APP_URL":                   "http://example.com",
 		"DATABASE_URL":              databaseURL,
 		"SESSION_DRIVER":            driver,
+		"FLINT_INDEPENDENT_AUTH":    "false",
 		"FLINT_TEST_AUDIT_FAILURE":  "true",
 		"FLINT_TEST_EXTRA_RESOURCE": "true",
 	}))

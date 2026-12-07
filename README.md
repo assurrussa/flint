@@ -10,8 +10,7 @@ Flint adds a model-backed admin panel to a Laravel Go application. Define a reso
 
 From the repository root, run `make minimal-react` or `make minimal-vue`.
 For the full starter, run `make starter-assets` and `make starter-init` once on a fresh
-checkout, then `make starter-react` or `make starter-vue`. Run `make help` for the
-available local commands.
+checkout. Create your first Flint account as shown in the [starter sign-in steps](examples/starter#run-the-example), then run `make starter-react` or `make starter-vue`. Run `make help` for local commands.
 
 ## Workflows
 

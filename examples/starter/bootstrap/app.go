@@ -39,10 +39,17 @@ import (
 
 const databaseDriver = "database"
 
+func independentAuth(env *config.Env) bool {
+	if _, configured := env.Lookup("FLINT_INDEPENDENT_AUTH"); !configured {
+		return true
+	}
+	return env.Bool("FLINT_INDEPENDENT_AUTH", false)
+}
+
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
-	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
+	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
 	site, signIn, signOut := "/", "/login", "/logout"
 	if panel.BasePath == "/" {
 		site, signIn, signOut = "/site", "/site/login", "/site/logout"
@@ -274,7 +281,7 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 		"LOG_LEVEL":        "warn",
 		"QUEUE_CONNECTION": "sync",
 	}
-	if env.Bool("FLINT_INDEPENDENT_AUTH", false) && env.Bool("FLINT_ACCESS", true) {
+	if independentAuth(env) && env.Bool("FLINT_ACCESS", true) {
 		if env.Bool("FLINT_QUEUE_MONITOR", true) {
 			defaults["QUEUE_CONNECTION"] = databaseDriver
 		}
