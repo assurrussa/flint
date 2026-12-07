@@ -59,3 +59,9 @@ func addDemoProductPhoto(ctx context.Context) error {
 		table.BigInteger("revision").Default(1)
 	})
 }
+
+func addDemoProductVideo(ctx context.Context) error {
+	return schema.Alter(ctx, "demo_products", func(table *schema.Blueprint) {
+		table.String("video_key").Default("")
+	})
+}

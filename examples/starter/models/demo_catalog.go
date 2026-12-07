@@ -7,6 +7,7 @@ type DemoProduct struct {
 	Name     string
 	SellerID int64
 	PhotoKey string
+	VideoKey string
 	Revision int64
 	Seller   *DemoSeller        `model:"belongs_to,foreign_key=seller_id"`
 	Detail   *DemoProductDetail `model:"has_one,foreign_key=product_id"`
