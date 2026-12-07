@@ -1,0 +1,116 @@
+import { Upload } from 'tus-js-client'
+import type { TusClient } from './contracts.ts'
+import { csrfOperation } from './csrf.ts'
+
+export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
+export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string }
+
+const waits = [0, 500, 1_000, 2_000, 3_000, 4_000]
+const pollLimit = 30
+
+export function tusPath(base: URL, value: string, collection: string, allowCollection = false) {
+  const endpoint = new URL(collection, base)
+  const target = new URL(value, base)
+  const path = endpoint.pathname.replace(/\/$/, '')
+  if (endpoint.origin !== base.origin || target.origin !== base.origin ||
+      target.username || target.password || target.search || target.hash ||
+      !(target.pathname.startsWith(path + '/') || allowCollection && target.pathname === path)) {
+    throw new Error('Invalid upload URL.')
+  }
+  return target
+}
+
+function wait(signal: AbortSignal, ms: number) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted()
+    const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve() }, ms)
+    function abort() { clearTimeout(timer); reject(signal.reason) }
+    signal.addEventListener('abort', abort, { once: true })
+  })
+}
+
+async function post(url: string, signal: AbortSignal, body?: unknown) {
+  const csrf = csrfOperation(url)
+  const headers: Record<string, string> = { Accept: 'application/json', 'Tus-Resumable': '1.0.0' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const send = (credentials: Record<string, string>) => fetch(url, {
+    method: 'POST', headers: { ...headers, ...credentials }, body: body === undefined ? undefined : JSON.stringify(body),
+    signal, redirect: 'error', credentials: 'same-origin',
+  })
+  let response = await send(csrf.headers)
+  const refreshed = csrf.recover(response.status, name => response.headers.get(name), () => !signal.aborted)
+  if (refreshed) response = await send(refreshed)
+  return response
+}
+
+function receiptID(value: unknown) {
+  const receipt = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : value
+  if (typeof receipt !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(receipt)) throw new Error('Invalid upload receipt.')
+  return receipt
+}
+
+export async function uploadTus(
+  file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void,
+) {
+  signal.throwIfAborted()
+  const base = new URL(window.location.href)
+  const endpoint = tusPath(base, config.endpoint, config.endpoint, true)
+  const statusURL = new URL(config.statusUrl, base)
+  if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) throw new Error('Invalid upload status URL.')
+  const client = new Upload(file, {
+    endpoint: endpoint.href,
+    metadata: { ...config.metadata, filename: file.name, filetype: file.type },
+    chunkSize: config.chunkSize,
+    retryDelays: waits,
+    fingerprint: async () => JSON.stringify(['flint-tus', target, endpoint.href, file.name, file.size, file.lastModified]),
+    onProgress(bytes, total) {
+      if (!signal.aborted) show({ name: file.name, step: 'uploading', percent: Math.floor(100 * bytes / total) })
+    },
+    onBeforeRequest(request) {
+      signal.throwIfAborted()
+      const url = tusPath(base, request.getURL(), config.endpoint, true)
+      const credentials = csrfOperation(url.href, request.getMethod())
+      for (const [key, value] of Object.entries(credentials.headers)) request.setHeader(key, value)
+    },
+    onShouldRetry(error) {
+      const status = error.originalResponse?.getStatus()
+      return !signal.aborted && (!status || status === 409 || status === 423 || status === 429 || status >= 500)
+    },
+  })
+  const previous = (await client.findPreviousUploads()).find(upload => {
+    if (!upload.uploadUrl) return false
+    try { tusPath(base, upload.uploadUrl, config.endpoint); return true } catch { return false }
+  })
+  if (previous) client.resumeFromPreviousUpload(previous)
+  signal.throwIfAborted()
+  await new Promise<void>((resolve, reject) => {
+    function abort() { void client.abort().catch(() => {}); reject(signal.reason) }
+    function done(err?: Error) {
+      signal.removeEventListener('abort', abort)
+      if (err) reject(err)
+      else resolve()
+    }
+    client.options.onSuccess = () => done()
+    client.options.onError = done
+    signal.addEventListener('abort', abort, { once: true })
+    client.start()
+  })
+
+  signal.throwIfAborted()
+  if (!client.url) throw new Error('Missing upload location.')
+  show({ name: file.name, step: 'finalizing', percent: 100 })
+  const completeURL = tusPath(base, client.url, config.endpoint).pathname.replace(/\/$/, '') + '/complete'
+  const result = await post(completeURL, signal)
+  if (!result.ok) throw new Error('The upload could not be finalized.')
+  const data = await result.json() as { file?: { id?: unknown } }
+  const receipt = receiptID(data.file?.id)
+  for (let index = 0; index < pollLimit; index++) {
+    const response = await post(statusURL.href, signal, { receipt })
+    if (response.status === 200 && (await response.json() as { ready?: boolean }).ready === true) {
+      return receipt
+    }
+    if (response.status !== 202) throw new Error('The upload is not available.')
+    await wait(signal, 1_000)
+  }
+  throw new Error('The upload is still finalizing.')
+}

@@ -48,6 +48,7 @@ try {
         './datagrid': { types: gridEntry, import: gridEntry },
         './build': { types: './build.d.mts', import: './build.mjs' },
       },
+      dependencies: { 'tus-js-client': config.dependencies['tus-js-client'] },
       peerDependencies: { ...peers, [plugin]: config.devDependencies[plugin], vite: config.devDependencies.vite },
     }
 

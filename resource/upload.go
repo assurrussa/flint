@@ -1,0 +1,64 @@
+package resource
+
+import (
+	"context"
+	"errors"
+)
+
+// UploadMode selects how the browser transfers a field's file.
+type UploadMode string
+
+const (
+	// Multipart uses the ordinary Laravel form submission.
+	Multipart UploadMode = "multipart"
+	// TUS sends the bytes separately through a host-provided resumable upload.
+	TUS UploadMode = "tus"
+)
+
+// Upload configures a file field. Disk and Directory are trusted host settings,
+// never accepted from a browser. The model stores the disk-relative object key.
+type Upload struct {
+	// Resumable is an optional server-side bridge. It is required for TUS.
+	Resumable ResumableUpload `json:"-"`
+	// Preview selects inline image, video or audio rendering. Empty downloads.
+	Preview    string     `json:"preview,omitempty"`
+	Mode       UploadMode `json:"mode"`
+	MediaTypes []string   `json:"mediaTypes"`
+	MaxBytes   int64      `json:"maxBytes"`
+	Disk       string     `json:"-"`
+	Directory  string     `json:"-"`
+}
+
+// UploadTarget identifies exactly one field on an existing resource row.
+type UploadTarget struct {
+	Resource string
+	RecordID string
+	Field    string
+}
+
+// TusClient is the browser configuration emitted by the host, not user input.
+type TusClient struct {
+	Endpoint  string            `json:"endpoint"`
+	ChunkSize int64             `json:"chunkSize"`
+	Metadata  map[string]string `json:"metadata,omitempty"`
+}
+
+// CompletedUpload is the trusted storage reference of a finalized upload.
+type CompletedUpload struct {
+	Key       string
+	MediaType string
+	Size      int64
+}
+
+// ErrUploadPending means the provider accepted the bytes but has not yet
+// published a finalized object.
+var ErrUploadPending = errors.New("upload is still finalizing")
+
+// ResumableUpload bridges a host's TUS endpoint without importing it into
+// Flint. Both operations must check the current actor against the exact
+// target, and Resolve must verify the receipt and disk provenance. Return
+// resource.ErrNotFound for a receipt not owned by that actor and target.
+type ResumableUpload interface {
+	Prepare(ctx context.Context, target UploadTarget) (TusClient, error)
+	Resolve(ctx context.Context, target UploadTarget, receipt string) (CompletedUpload, error)
+}

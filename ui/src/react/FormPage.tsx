@@ -4,9 +4,10 @@ import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps } from '../shared/contracts.ts'
-import { createEditor, editorMessage, focusInvalidEditorField, formFields, hasRecordChanges } from '../shared/editor.ts'
+import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formFields } from '../shared/editor.ts'
 import { choiceResults, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
 import type { EditorState } from '../shared/editor.ts'
+import type { UploadStatus } from '../shared/tusUpload.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
@@ -14,7 +15,7 @@ import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, choices, searchUrl, value, error, disabled, onChange }: {
+function EditorField({ field, choices, searchUrl, value, error, disabled, onChange, onFile, upload, onRetry }: {
   field: Field
   choices?: FieldChoice[]
   searchUrl?: string
@@ -22,6 +23,9 @@ function EditorField({ field, choices, searchUrl, value, error, disabled, onChan
   error?: string
   disabled: boolean
   onChange: (value: EditorValue) => void
+  onFile: (value?: File) => void
+  upload?: UploadStatus
+  onRetry: () => void
 }) {
   const { language, t } = useLocale()
   const [term, setTerm] = useState('')
@@ -33,6 +37,7 @@ function EditorField({ field, choices, searchUrl, value, error, disabled, onChan
     return scheduleChoiceSearch(searchUrl, term, setRemote, () => { setRemote([]); setFailed(true) })
   }, [searchUrl, term])
   const options = choiceResults(term.trim() ? remote ?? [] : choices, choices, selected, value)
+  const fileInput = useRef<HTMLInputElement>(null)
   const id = `field-${field.key}`
   const errorID = error ? `${id}-error` : undefined
   const Custom = field.component ? customFields[field.component] : undefined
@@ -56,7 +61,9 @@ function EditorField({ field, choices, searchUrl, value, error, disabled, onChan
           onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }} />
         {failed && <p role="status">{t('Could not search options.')}</p>}
       </>}
-      {Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
+      {field.upload ? <input {...attributes} ref={fileInput} type="file" accept={field.upload.mediaTypes.join(',')}
+        onChange={event => onFile(event.currentTarget.files?.[0])} />
+        : Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : options
           ? <select {...attributes} multiple={multi}
@@ -81,7 +88,23 @@ function EditorField({ field, choices, searchUrl, value, error, disabled, onChan
             : <input {...attributes} type="text" value={String(value ?? '')}
                 inputMode={field.kind === 'integer' ? 'numeric' : undefined}
                 onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />}
-      {!choices && field.nullable && !field.required && value != null && (
+      {upload && <div role="status">
+        {upload.step === 'uploading' && <progress max={100} value={upload.percent} aria-label={t('Uploading file')} />}
+        {upload.step === 'finalizing' && <span>{t('Finalizing file')}</span>}
+        {upload.step === 'ready' && <span>{t('File ready to save')}</span>}
+        {upload.step === 'failed' && <button type="button" onClick={onRetry} disabled={disabled}>{t('Retry upload')}</button>}
+        <button type="button" disabled={disabled} onClick={() => {
+          if (fileInput.current) fileInput.current.value = ''
+          onFile()
+        }}>{t('Discard upload')}</button>
+      </div>}
+      {field.upload && typeof value === 'string' && value && (
+        field.upload.preview === 'image' ? <img src={value} className="flint-file-preview" alt={localized(language, field.label, field.labels)} />
+        : field.upload.preview === 'video' ? <video controls preload="metadata" className="flint-file-preview" src={value} />
+        : field.upload.preview === 'audio' ? <audio controls preload="metadata" className="flint-file-preview" src={value} />
+        : <a href={value}>{t('Download')}</a>
+      )}
+      {!field.upload && !choices && field.nullable && !field.required && value != null && (
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>
           {t('Clear value')}
         </button>
@@ -101,7 +124,7 @@ function ConflictNotice({ fields, state, apply }: {
   if (!conflict) return null
   const deleting = conflict.operation === 'delete'
   const compared = fields.filter(field => Object.hasOwn(conflict.record.values, field.key)
-    || (!deleting && Object.hasOwn(state.changed, field.key)))
+    || (!deleting && (Object.hasOwn(state.changed, field.key) || Object.hasOwn(state.files, field.key) || Object.hasOwn(state.tus, field.key))))
   return (
     <section className="flint-conflict" role="alert">
       <h2>{t('Record changed')}</h2>
@@ -121,7 +144,7 @@ function ConflictNotice({ fields, state, apply }: {
                 <tr key={field.key}>
                   <th scope="row">{localized(language, field.label, field.labels)}</th>
                   <td>{display(conflict.record.values[field.key], language)}</td>
-                  {!deleting && <td>{display(state.changed[field.key], language)}</td>}
+                  {!deleting && <td>{display(state.tus[field.key]?.name ?? state.files[field.key]?.name ?? state.changed[field.key], language)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -129,7 +152,7 @@ function ConflictNotice({ fields, state, apply }: {
         </div>
       )}
       <button type="button" className={deleting ? "flint-button flint-button-danger" : "flint-button"} onClick={event => apply(event.currentTarget)}
-        disabled={state.busy || (!deleting && Object.keys(state.changed).length === 0)}>
+        disabled={state.busy || (!deleting && (!editorHasChanges('edit', state) || !editorUploadsReady(state)))}>
         {t(deleting ? 'Delete current record' : 'Apply my changes')}
       </button>
     </section>
@@ -163,8 +186,8 @@ function Editor(props: FormProps) {
           {message && <p className="flint-alert" tabIndex={-1} data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
           {formFields(props).map(field => (
             <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
-              error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl}
-              onChange={value => editor.set(field.key, value)} />
+              error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl || (field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
+              upload={state.tus[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} onFile={file => editor.setFile(field.key, file)} />
           ))}
           <ConflictNotice fields={resource.fields} state={state} apply={trigger => {
             if (state.conflict?.operation === 'delete') void editor.remove(true, trigger)
@@ -172,7 +195,7 @@ function Editor(props: FormProps) {
           }} />
           <div className="flint-actions">
             {props.submitUrl && <button className="flint-button" type="submit"
-              disabled={state.busy || !!state.conflict || !hasRecordChanges(mode, state.changed)}>{t('Save')}</button>}
+              disabled={state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>{t('Save')}</button>}
             <a href={resource.url} onClick={editor.leave}>{t('Cancel')}</a>
             {props.deleteUrl && (
               <button className="flint-button flint-button-danger" type="button"

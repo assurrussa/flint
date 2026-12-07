@@ -12,9 +12,13 @@ import (
 )
 
 func ReadJSON[T any](r *web.Request) (T, *web.Response) {
+	return ReadJSONBody[T](r, r.Body)
+}
+
+func ReadJSONBody[T any](r *web.Request, inputBody io.Reader) (T, *web.Response) {
 	var zero T
 	const maxBody = 1 << 20
-	body := &io.LimitedReader{R: r.Body, N: maxBody + 1}
+	body := &io.LimitedReader{R: inputBody, N: maxBody + 1}
 	decoder := json.NewDecoder(body)
 	decoder.DisallowUnknownFields()
 

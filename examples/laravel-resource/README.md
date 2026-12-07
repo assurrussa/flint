@@ -132,3 +132,26 @@ The Laravel model owns `CategoryID` and `Category *Category` with
 selector and supplies the related model's visibility predicates and label.
 The same scope drives batched list loading, offered choices and the
 transactional check when assigning a category.
+
+### Product photo upload
+
+After updating the example, run `go run . migrate` from this directory.
+Open **Products**, create a product, and select a JPEG, PNG, or WebP file
+up to 2 MiB in **Product photo**. The existing **Image URL** field is a
+separate demonstration of displaying a URL, not an upload.
+
+The photo field stores a disk-relative key in `photo_key`. Flint's link
+checks the current product's visibility before Laravel streams the file.
+The stock field does not expose a bucket key or require a public bucket.
+To use a named local or S3-compatible Laravel disk in an application,
+set `Disk` in the field declaration to the disk configured by that app.
+For the public site, reuse the stored key with the same Laravel disk.
+Serve public assets via that disk's public URL, and authorize private reads
+before using a temporary URL or returning `web.DiskFile`/`web.DiskDownload`
+from a Laravel handler. Do not reuse admin URLs as public URLs.
+
+Replacing the photo does not delete the previous object. A failed or
+ambiguous write never deletes a potentially referenced object. Hosts should
+apply their own retention policy; do not expire all objects under the field
+prefix because current records live there too. This example uses ordinary
+multipart uploads; it does not enable TUS or require GoUploads.

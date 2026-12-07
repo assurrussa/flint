@@ -1,0 +1,158 @@
+package crud
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/resource"
+)
+
+var receiptPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+type tusOptions struct {
+	resource.TusClient
+	StatusURL string `json:"statusUrl"`
+}
+
+func (h resourceHandler) tusField(key string) *resource.Upload {
+	for _, field := range h.fileFields {
+		if field.Key == key && field.Upload.Mode == resource.TUS && field.Update {
+			return field.Upload
+		}
+	}
+
+	return nil
+}
+
+func (h resourceHandler) uploadTarget(id, field string) resource.UploadTarget {
+	return resource.UploadTarget{Resource: strings.TrimPrefix(h.base, "/"), RecordID: id, Field: field}
+}
+
+func (h resourceHandler) putTusProps(r *web.Request, props inertia.Props, id string) error {
+	if !h.hasTUS {
+		return nil
+	}
+	options := make(map[string]tusOptions)
+	for _, field := range h.fileFields {
+		if field.Upload.Mode != resource.TUS {
+			continue
+		}
+		config, err := field.Upload.Resumable.Prepare(r, h.uploadTarget(id, field.Key))
+		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !safeTusEndpoint(config.Endpoint) || config.ChunkSize <= 0 {
+			return errors.New("invalid configuration for resumable file uploads")
+		}
+		target := panelweb.MutationURL(r, h.recordURL(r, id)+"/files/"+url.PathEscape(field.Key)+"/tus-status")
+		if target != "" {
+			options[field.Key] = tusOptions{TusClient: config, StatusURL: target}
+		}
+	}
+	props["tusUploads"] = options
+	return nil
+}
+
+func safeTusEndpoint(endpoint string) bool {
+	u, err := url.ParseRequestURI(endpoint)
+	return err == nil && strings.HasPrefix(endpoint, "/") && !strings.HasPrefix(endpoint, "//") &&
+		!strings.Contains(u.Path, "\\") && u.RawQuery == "" && u.Fragment == ""
+}
+
+func resolveCompleted(
+	ctx context.Context, settings *resource.Upload, target resource.UploadTarget, receipt string,
+) (string, error) {
+	if !receiptPattern.MatchString(receipt) {
+		return "", resource.ErrNotFound
+	}
+	object, err := settings.Resumable.Resolve(ctx, target, receipt)
+	if err != nil {
+		return "", err
+	}
+	if object.Size <= 0 || object.Size > settings.MaxBytes || !slices.Contains(settings.MediaTypes, object.MediaType) ||
+		!fs.ValidPath(object.Key) || !strings.HasPrefix(object.Key, settings.Directory+"/") || strings.Contains(object.Key, "\\") {
+		return "", resource.ErrNotFound
+	}
+	return object.Key, nil
+}
+
+func (h resourceHandler) resolveReceipts(
+	r *web.Request, op resource.Operation, mutation resource.Mutation,
+) (resource.Mutation, *web.Response) {
+	if len(mutation.Uploads) == 0 {
+		return mutation, nil
+	}
+	var zero resource.Mutation
+	if op != resource.Update || !h.hasTUS || len(mutation.Uploads) > len(h.fileFields) {
+		return zero, h.resourceError(r, uploadReceiptFailure("_form"))
+	}
+	id := r.PathValue("id")
+	record, err := h.resource.Form(r, id, resource.Update)
+	if err != nil {
+		return zero, h.resourceError(r, err)
+	}
+	if record.Revision != "" && record.Revision != mutation.Revision {
+		return zero, h.resourceError(r, &resource.ConflictError{Current: record})
+	}
+	mutation.StoredFiles = make(map[string]string, len(mutation.Uploads))
+	for key, receipt := range mutation.Uploads {
+		settings := h.tusField(key)
+		if settings == nil {
+			return zero, h.resourceError(r, uploadReceiptFailure("_form"))
+		}
+		stored, err := resolveCompleted(r, settings, h.uploadTarget(record.ID, key), receipt)
+		if err != nil {
+			if errors.Is(err, resource.ErrUploadPending) || errors.Is(err, resource.ErrNotFound) ||
+				errors.Is(err, resource.ErrForbidden) {
+				return zero, h.resourceError(r, uploadReceiptFailure(key))
+			}
+			return zero, h.resourceError(r, err)
+		}
+		mutation.StoredFiles[key] = stored
+	}
+	return mutation, nil
+}
+
+func uploadReceiptFailure(key string) error {
+	return &resource.ValidationError{Fields: map[string]string{key: "The upload is not ready to attach."}}
+}
+
+func (h resourceHandler) tusStatus(r *web.Request) *web.Response {
+	field := r.PathValue("field")
+	settings := h.tusField(field)
+	if settings == nil {
+		return web.Abort(http.StatusNotFound)
+	}
+	record, err := h.resource.Form(r, r.PathValue("id"), resource.Update)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	input, invalid := panelweb.ReadJSON[struct {
+		Receipt string `json:"receipt"`
+	}](r)
+	if invalid != nil {
+		return invalid
+	}
+	_, err = resolveCompleted(r, settings, h.uploadTarget(record.ID, field), input.Receipt)
+	switch {
+	case errors.Is(err, resource.ErrUploadPending):
+		return web.JSON(map[string]bool{"ready": false}).WithStatus(http.StatusAccepted).WithHeader("Cache-Control", "no-store")
+	case err != nil:
+		return h.resourceError(r, err)
+	default:
+		return web.JSON(map[string]bool{"ready": true}).WithHeader("Cache-Control", "no-store")
+	}
+}

@@ -71,6 +71,14 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 	editID := id + ".edit"
 	path := "/" + definition.Key
 	h := resourceHandler{resource: compiled, base: path}
+	for _, field := range definition.Fields {
+		if field.Upload != nil {
+			h.fileFields = append(h.fileFields, field)
+			if field.Upload.Mode == resource.TUS {
+				h.hasTUS = true
+			}
+		}
+	}
 	canList := func(r *web.Request) error { return compiled.Authorize(r, resource.List) }
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{
@@ -96,12 +104,23 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 		panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
-	var createChoices, editChoices bool
+	var createChoices, editChoices, readFiles bool
 	for _, field := range definition.Fields {
+		readFiles = readFiles || (field.Read && field.Upload != nil)
 		if field.ChoiceSearchColumn != "" {
 			createChoices = createChoices || field.Create
 			editChoices = editChoices || field.Update
 		}
+	}
+	if h.hasTUS {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: path + "/{id}/files/{field}/tus-status", Handler: h.tusStatus,
+		})
+	}
+	if readFiles {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/files/{field}", Handler: h.file,
+		})
 	}
 	if createChoices {
 		module.Routes = append(module.Routes,
