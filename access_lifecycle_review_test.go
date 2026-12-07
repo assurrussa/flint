@@ -119,7 +119,7 @@ func TestAccessBootstrapPublishesCommittedGeneration(t *testing.T) {
 	}})
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	client.Command("migrate --force").AssertSuccessful()
-	client.Command("flint:access:bootstrap staff manager").AssertSuccessful()
+	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
 
 	select {
 	case gen := <-bus.changes:

@@ -39,10 +39,17 @@ import (
 
 const databaseDriver = "database"
 
+func independentAuth(env *config.Env) bool {
+	if _, configured := env.Lookup("FLINT_INDEPENDENT_AUTH"); !configured {
+		return true
+	}
+	return env.Bool("FLINT_INDEPENDENT_AUTH", false)
+}
+
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
-	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
+	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
 	site, signIn, signOut := "/", "/login", "/logout"
 	if panel.BasePath == "/" {
 		site, signIn, signOut = "/site", "/site/login", "/site/logout"
@@ -102,22 +109,7 @@ func Options(env *config.Env) laravel.Options {
 		modules = append(modules, flint.Sidebar())
 	}
 
-	monitorWorkflows := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_WORKFLOW_MONITOR", true)
-	monitorQueues := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_QUEUE_MONITOR", true)
-	if monitorWorkflows {
-		modules = append(modules, flint.WorkflowMonitor(flint.WorkflowMonitorConfig{Scenarios: map[string]flint.WorkflowMonitorScenario{
-			"flint.admin-invitation.v1": {
-				Title: "Administrator invitation",
-				Steps: map[string]string{"queue delivery": "Queue invitation email", "settle invitation 1": "Confirm invitation state"},
-				SafeErrors: map[string]string{
-					"administrator invitation did not reach a terminal state": "Invitation state could not be confirmed",
-				},
-			},
-		}}))
-	}
-	if monitorQueues {
-		modules = append(modules, flint.QueueMonitor(flint.QueueMonitorTarget{Title: "Default queue"}))
-	}
+	modules, monitorWorkflows, monitorDemo := monitoringModules(env, panel, modules)
 	appPanel := flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
 		Env:      env,
@@ -149,6 +141,10 @@ func Options(env *config.Env) laravel.Options {
 
 			return nil
 		},
+	}
+	if monitorDemo {
+		options.Seeders = append(slices.Clone(options.Seeders), seeders.Monitoring)
+		options.Jobs = append(options.Jobs, seeders.MonitorJob{})
 	}
 	if panel.AdminInvitations || env.String("QUEUE_CONNECTION", "") == databaseDriver {
 		options.Migrations = append(slices.Clone(options.Migrations),
@@ -274,7 +270,7 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 		"LOG_LEVEL":        "warn",
 		"QUEUE_CONNECTION": "sync",
 	}
-	if env.Bool("FLINT_INDEPENDENT_AUTH", false) && env.Bool("FLINT_ACCESS", true) {
+	if independentAuth(env) && env.Bool("FLINT_ACCESS", true) {
 		if env.Bool("FLINT_QUEUE_MONITOR", true) {
 			defaults["QUEUE_CONNECTION"] = databaseDriver
 		}

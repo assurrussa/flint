@@ -173,7 +173,9 @@ PYTHON
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"
 done
 
-if FLINT_CLIENT=react FLINT_CUSTOM_FIELD=true "$temporary/starter" route:list >"$temporary/mismatch.log" 2>&1; then
+# Category CRUD and its custom description field are registered in host-login mode.
+if FLINT_INDEPENDENT_AUTH=false FLINT_CLIENT=react FLINT_CUSTOM_FIELD=true \
+    "$temporary/starter" route:list >"$temporary/mismatch.log" 2>&1; then
     printf '%s\n' 'The embedded React bundle accepted an unregistered field.' >&2
     exit 1
 fi

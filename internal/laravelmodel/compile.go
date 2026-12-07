@@ -5,11 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
+	"mime"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -54,6 +57,9 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
+	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
+	FileKey(ctx context.Context, id, key string) (string, error)
+	SearchChoices(ctx context.Context, id string, op resource.Operation, key, term string) ([]resource.Choice, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
@@ -103,6 +109,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	}
 	if (options.AccessScopes == nil) != (options.AccessScopeQuery == nil) {
 		return nil, fmt.Errorf("resource %q requires both RBAC scope adapters", def.Key)
+	}
+	if err := validateChoiceSearchFields(def.Fields); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	compiled, err := compileModel(def, options)
 	if err != nil {
@@ -345,9 +354,69 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	if err := validateFieldDisplay(declared); err != nil {
 		return binding{}, err
 	}
+	if declared.Upload != nil && typ != reflect.TypeFor[string]() {
+		return binding{}, errors.New("file fields require string or *string")
+	}
+	if err := normalizeUpload(&declared); err != nil {
+		return binding{}, err
+	}
 	column.field = declared
 
 	return column, nil
+}
+
+func normalizeUpload(field *resource.Field) error {
+	if field.Upload == nil {
+		return nil
+	}
+	settings := *field.Upload
+	settings.MediaTypes = slices.Clone(settings.MediaTypes)
+	if settings.Mode == "" {
+		settings.Mode = resource.Multipart
+	}
+	switch settings.Mode {
+	case resource.Multipart:
+		if settings.Resumable != nil {
+			return errors.New("ordinary file uploads cannot use a TUS provider")
+		}
+	case resource.TUS:
+		if settings.Resumable == nil || settings.Directory == "" || field.Create || !field.Update {
+			return errors.New("TUS requires an upload provider, a storage prefix and an existing record")
+		}
+	default:
+		return errors.New("unsupported file upload mode")
+	}
+	if field.Kind != resource.Text || (!field.Create && !field.Update) ||
+		field.Sortable || field.Searchable || field.Filter {
+		return errors.New("a file field requires a writable string and cannot be searched, filtered or sorted")
+	}
+	switch settings.Preview {
+	case "", "image", "audio", "video":
+	default:
+		return errors.New("unsupported file preview")
+	}
+	if settings.MaxBytes <= 0 || len(settings.MediaTypes) == 0 {
+		return errors.New("a file field requires a size limit and explicit media types")
+	}
+	if !validUploadDirectory(settings.Directory) {
+		return errors.New("file directory must be a normalized disk-relative prefix")
+	}
+	for _, value := range settings.MediaTypes {
+		kind, params, err := mime.ParseMediaType(value)
+		if err != nil || kind != value || len(params) != 0 || !strings.Contains(kind, "/") || strings.Contains(kind, "*") {
+			return fmt.Errorf("invalid file media type %q", value)
+		}
+		if settings.Preview != "" && (!strings.HasPrefix(kind, settings.Preview+"/") || kind == "image/svg+xml") {
+			return fmt.Errorf("file media type %q does not support the requested preview", value)
+		}
+	}
+	field.Upload = &settings
+	return nil
+}
+
+func validUploadDirectory(name string) bool {
+	return name == "" || (name != "." && fs.ValidPath(name) &&
+		!strings.Contains(name, "\\") && !strings.ContainsFunc(name, unicode.IsControl))
 }
 
 func validateFieldDisplay(field resource.Field) error {
@@ -391,6 +460,11 @@ func (s *store[T]) Definition() resource.Descriptor {
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i := range descriptor.Fields {
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
+		if settings := descriptor.Fields[i].Upload; settings != nil {
+			upload := *settings
+			upload.MediaTypes = slices.Clone(settings.MediaTypes)
+			descriptor.Fields[i].Upload = &upload
+		}
 		descriptor.Fields[i].ToggleFilter.Labels = maps.Clone(descriptor.Fields[i].ToggleFilter.Labels)
 	}
 	descriptor.Filters = slices.Clone(descriptor.Filters)

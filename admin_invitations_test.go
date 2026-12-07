@@ -96,6 +96,8 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	client := app.Client.WithoutRedirects()
 	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil).AssertRedirect(inviteLogin)
 	owner := signInForInvitation(t, client, recoveryEmail, recoveryPassword)
+	sendAdminCookieRequest(t, client, http.MethodGet, "/panel/access/administrators", nil, owner).AssertOK().
+		AssertInertia("Flint/Access/AdministratorGrid").AssertProp("titleAction.url", inviteSettings)
 	settings := sendAdminCookieRequest(t, client, http.MethodGet, "/panel/settings/interface", nil, owner).AssertOK()
 	if !strings.Contains(settings.Body, inviteSettings) {
 		t.Fatal("settings does not link to the invitation form")
@@ -121,6 +123,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 		t.Fatal("invitation did not use confidential delivery with a link")
 	}
 	link := capturedInvitationLink(t, message)
+	checkInvitationResend(t, app, owner, mailbox, message)
 	accept := sendAdminCookieRequest(t, client, http.MethodGet, link.Path, nil).AssertOK()
 	accept.AssertHeader("Cache-Control", "private, no-store")
 	guest := flintWireCookie(t, accept)
@@ -151,6 +154,9 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	account := signInForInvitation(t, client, invitedAddress, invitedPassword)
 	sendAdminCookieRequest(t, client, http.MethodGet, "/panel", nil, account).AssertOK()
 	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, account).AssertStatus(http.StatusForbidden)
+	page = sendAdminCookieRequest(t, client, http.MethodGet, "/panel", nil, account).AssertOK()
+	resendForm := url.Values{"id": {"unavailable"}, "_token": {page.Request.Session().Token()}}
+	sendAdminCookieRequest(t, client, http.MethodPost, inviteSettings+"/resend", resendForm, account).AssertStatus(http.StatusForbidden)
 	normalSettings := sendAdminCookieRequest(t, client, http.MethodGet, "/panel/settings/interface", nil, account).AssertOK()
 	if strings.Contains(normalSettings.Body, inviteSettings) {
 		t.Fatal("ordinary invited account sees the invitation form")

@@ -48,6 +48,25 @@
         {{end}}
       </form>
       {{end}}
+      {{if .issue}}
+      <section aria-labelledby="invitation-resend-title">
+        <h2 id="invitation-resend-title">{{call $t "Resend an invitation"}}</h2>
+        {{if .resendUnavailable}}
+        <p role="status">{{call $t "Pending invitations could not be loaded."}}</p>
+        {{else}}
+        {{range .resendCandidates}}
+        <form class="auth-form" method="post" action="{{$.resendAction}}">
+          {{csrfField}}
+          <input type="hidden" name="id" value="{{.ID}}">
+          <p>{{.Email}}</p>
+          <button class="auth-button" type="submit">{{call $t "Resend invitation email"}}</button>
+        </form>
+        {{else}}
+        <p>{{call $t "No invitations are available to resend."}}</p>
+        {{end}}
+        {{end}}
+      </section>
+      {{end}}
       <div class="auth-links"><a href="{{.back}}">{{if or .issue .recovery}}{{call $t "Back to settings"}}{{else}}{{call $t "Return to sign in"}}{{end}}</a></div>
     </div>
   </main>

@@ -50,6 +50,7 @@
 
 :is(.flint-field, .flint-account-form, .auth-card, :where(.flint-security-content) .security-form)
   :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="color"]), textarea, select),
+.flint-list-search > input[type="search"],
 .flint-mode select {
   background: var(--flint-input-background);
   border: 1px solid var(--flint-input-border);
@@ -63,6 +64,8 @@
   min-inline-size: 0;
   padding: .35rem .65rem;
 }
+.flint-list-search > input[type="search"] { appearance: none; }
+.flint-list-search > input[type="search"]::placeholder { color: var(--flint-muted); opacity: 1; }
 :is(.flint-field, .flint-account-form, .auth-card, :where(.flint-security-content) .security-form)
   :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="color"]), textarea, select) { width: 100%; }
 :is(.flint-field, .flint-account-form) input[type="file"] {
@@ -125,4 +128,10 @@
 @media (forced-colors: active) {
   :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action) { border-color: ButtonText; }
   :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):disabled { border-color: GrayText; }
+}
+
+.flint-file-preview {
+  display: block;
+  max-width: min(100%, 32rem);
+  max-height: 20rem;
 }

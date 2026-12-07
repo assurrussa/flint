@@ -1,0 +1,209 @@
+package gouploads
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/assurrussa/gouploads/host"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+func TestRealGoUploadsTUSResumesAndAttachesOnlyReadyFile(t *testing.T) {
+	// Real GoUploads transport and durable local protocol store. The worker
+	// handoff is controlled so the test can inspect the pre-finalization window.
+	local := host.StorageConfig{Local: host.StorageLocalConfig{Root: t.TempDir()}}
+	store, err := host.NewTusStore(local, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const actor = int64(42)
+	const object = int64(7)
+	target := resource.UploadTarget{Resource: "products", RecordID: "7", Field: "photo"}
+	worker := &pendingUploader{}
+	bridge, err := New(Config{
+		Endpoint: "/uploads/tus", ChunkSize: 32, Strategy: "flint", FileType: host.FileTypeImage,
+		ResolveSlot: func(_ context.Context, got resource.UploadTarget) (Binding, error) {
+			return Binding{ObjectType: host.ObjectType("products_" + got.Field), ObjectID: object, UserID: actor}, nil
+		},
+		LookupFile:   func(_ context.Context, _ int64) (host.File, error) { return worker.file, nil },
+		MatchStorage: func(host.File) bool { return true },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	uploads := host.NewUploadHandlerWithPolicy(worker, nil, store, host.NewSlogLogger(nil), func(
+		ctx context.Context, _ map[string]string,
+	) (host.UploadContext, error) {
+		if requestActor, ok := ctx.Value(actorKey{}).(int64); ok && requestActor > 0 {
+			return host.UploadContext{UserID: requestActor, UserUUID: worker.uuid}, nil
+		}
+		return host.UploadContext{}, errors.New("sign in required")
+	}, func(path string) string { return path }, host.UploadHandlerPolicy{
+		Authorize: func(_ context.Context, user host.UploadContext, _ string, file host.File) error {
+			if user.UserID != actor || file.ObjectType != "products_photo" || file.ObjectID.Int64() != object {
+				return errors.New("denied")
+			}
+			return nil
+		},
+		ResolveActor: func(_ context.Context, user host.UploadContext) (int64, int64, error) {
+			return 0, user.UserID, nil
+		},
+	})
+	worker.uuid = host.NewUserID()
+	uploads.RegisterStrategy("flint", imageStrategy{})
+	transport, err := host.NewStandardUploadHandler(uploads, "/uploads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := bridge.Transport(transport)
+	conf, err := bridge.Prepare(t.Context(), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	png, err := base64.StdEncoding.DecodeString(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata := maps.Clone(conf.Metadata)
+	metadata["filename"] = "file.png"
+	send := tusRequest(t, server, actor)
+	headers := map[string]string{"Upload-Length": strconv.Itoa(len(png))}
+	metadata["replace_file_id"] = "55"
+	headers["Upload-Metadata"] = encodeMetadata(metadata)
+	assertStatus(t, send(http.MethodPost, conf.Endpoint, nil, headers), http.StatusBadRequest)
+	delete(metadata, "replace_file_id")
+	headers["Upload-Metadata"] = encodeMetadata(metadata)
+
+	start := send(http.MethodPost, conf.Endpoint, nil, headers)
+	assertStatus(t, start, http.StatusCreated)
+	location := start.Header().Get("Location")
+
+	const firstChunk = 32
+	patchHeaders := map[string]string{"Content-Type": "application/offset+octet-stream", "Upload-Offset": "0"}
+	first := send(http.MethodPatch, location, png[:firstChunk], patchHeaders)
+	assertStatus(t, first, http.StatusNoContent)
+	assertStatus(t, tusRequest(t, server, 0)(http.MethodHead, location, nil, nil), http.StatusUnauthorized)
+	resume := send(http.MethodHead, location, nil, nil)
+	assertStatus(t, resume, http.StatusOK)
+	if resume.Header().Get("Upload-Offset") != strconv.Itoa(firstChunk) {
+		t.Fatalf("expected saved offset after interrupted upload: %v", resume.Header())
+	}
+	patchHeaders["Upload-Offset"] = resume.Header().Get("Upload-Offset")
+	assertStatus(t, send(http.MethodPatch, location, png[firstChunk:], patchHeaders), http.StatusNoContent)
+	done := send(http.MethodPost, location+"/complete", nil, nil)
+	assertStatus(t, done, http.StatusAccepted)
+	var handoff struct {
+		File struct{ ID string } `json:"file"`
+	}
+	if err := json.Unmarshal(done.Body.Bytes(), &handoff); err != nil || handoff.File.ID == "" {
+		t.Fatalf("invalid JSON handoff: %s", done.Body)
+	}
+	if !bytes.Equal(worker.bytes, png) || worker.req.DeletedID != 0 {
+		t.Fatal("resumed upload altered bytes or attempted replacement")
+	}
+	if _, err := bridge.Resolve(t.Context(), target, handoff.File.ID); !errors.Is(err, resource.ErrUploadPending) {
+		t.Fatalf("queued receipt must not attach: %v", err)
+	}
+	worker.file.Data.Uploader.Status = host.FileUploadTaskStatusCompleted
+	worker.file.Data.Presets = map[host.PresetName]host.FilePreset{
+		"main": {RelativePath: "product-photos/object.png", Size: int64(len(png))},
+	}
+	if _, err := bridge.Resolve(t.Context(), resource.UploadTarget{Resource: "products", RecordID: "7", Field: "other"}, handoff.File.ID); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("cross-field attachment: %v", err)
+	}
+	result, err := bridge.Resolve(t.Context(), target, handoff.File.ID)
+	if err != nil || result.Key != "product-photos/object.png" || result.MediaType != "image/png" {
+		t.Fatalf("unexpected ready file: %+v (%v)", result, err)
+	}
+}
+
+type actorKey struct{}
+
+func tusRequest(t *testing.T, server http.Handler, actor int64) func(string, string, []byte, map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	return func(method, path string, body []byte, headers map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(context.WithValue(t.Context(), actorKey{}, actor), method, path, bytes.NewReader(body))
+		req.Header.Set("Tus-Resumable", "1.0.0")
+		for key, value := range headers {
+			req.Header.Set(key, value)
+		}
+		w := httptest.NewRecorder()
+		server.ServeHTTP(w, req)
+		return w
+	}
+}
+
+func assertStatus(t *testing.T, response *httptest.ResponseRecorder, status int) {
+	t.Helper()
+	if response.Code != status {
+		t.Fatalf("status %d, want %d: %s", response.Code, status, response.Body.String())
+	}
+}
+
+func encodeMetadata(meta map[string]string) string {
+	var values []string
+	for _, key := range slices.Sorted(maps.Keys(meta)) {
+		values = append(values, fmt.Sprintf("%s %s", key, base64.StdEncoding.EncodeToString([]byte(meta[key]))))
+	}
+	return strings.Join(values, ",")
+}
+
+type imageStrategy struct{ limit int64 }
+
+func (imageStrategy) CanUpload(context.Context, host.UploadContext) error { return nil }
+func (s imageStrategy) GetConfig(context.Context, host.UploadContext) *host.FileUploadConfig {
+	limit := s.limit
+	if limit == 0 {
+		limit = 1024
+	}
+	return &host.FileUploadConfig{AllowedExtensions: []string{".png"}, AllowedMimeTypes: map[string][]string{".png": {"image/png"}}, MaxFileSize: limit}
+}
+
+func (imageStrategy) GetAfterJobs(context.Context, host.UploadContext) ([]host.FileEventAfterJob, error) {
+	return nil, nil
+}
+
+type pendingUploader struct {
+	host.TaskUploader
+	mu    sync.Mutex
+	file  host.File
+	req   host.ReaderRequest
+	bytes []byte
+	uuid  host.UserID
+}
+
+func (u *pendingUploader) UploadReader(_ context.Context, req host.ReaderRequest, input host.ReaderUploadInput) (host.File, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.req = req
+	var err error
+	u.bytes, err = io.ReadAll(input.Reader)
+	if err != nil {
+		return host.File{}, err
+	}
+	u.file = host.File{
+		ID: 9007199254740999, UserID: &req.UserID, ObjectID: host.ObjectIDPtr(req.ObjectID.Int64()), ObjectType: req.ObjectType,
+		MimeType: "image/png",
+		Data:     &host.FileData{},
+	}
+	u.file.Data.Uploader.Status = host.FileUploadTaskStatusQueued
+	return u.file, nil
+}

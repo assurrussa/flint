@@ -50,7 +50,8 @@ func TestCompileNativeRelationProjection(t *testing.T) {
 		{"not text", fields.Text("seller.id", "Invalid"), false},
 		{"not writable", fields.Text("seller.name", "Invalid", fields.Editable()), false},
 		{"not sortable", fields.Text("seller.name", "Invalid", fields.Sortable()), false},
-		{"not a filter", fields.Text("seller.name", "Invalid", fields.Filterable()), false},
+		{"filterable", fields.Text("seller.name", "Seller", fields.Filterable()), true},
+		{"searchable", fields.Text("seller.name", "Seller", fields.Searchable()), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

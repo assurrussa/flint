@@ -28,7 +28,7 @@ func New(registrations ...panelweb.Registration) panelweb.Module {
 
 // CompileWithResources validates the registrations and returns the installed routes and their stores.
 func CompileWithResources(
-	module panelweb.Module, checkComponents func(resource.Descriptor) error,
+	module panelweb.Module, checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload,
 ) (panelweb.Module, map[string]laravelmodel.Compiled, error) {
 	registrations := panelweb.ModuleResources(module)
 	if len(registrations) == 0 {
@@ -37,7 +37,7 @@ func CompileWithResources(
 	module = panelweb.CloneModule(module)
 	resources := make(map[string]laravelmodel.Compiled, len(registrations))
 	for order, registration := range registrations {
-		compiled, err := panelweb.CompileRegistration(registration)
+		compiled, err := panelweb.CompileRegistration(registration, profiles)
 		if err != nil {
 			return panelweb.Module{}, nil, err
 		}
@@ -71,6 +71,14 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 	editID := id + ".edit"
 	path := "/" + definition.Key
 	h := resourceHandler{resource: compiled, base: path}
+	for _, field := range definition.Fields {
+		if field.Upload != nil {
+			h.fileFields = append(h.fileFields, field)
+			if field.Upload.Mode == resource.TUS {
+				h.hasTUS = true
+			}
+		}
+	}
 	canList := func(r *web.Request) error { return compiled.Authorize(r, resource.List) }
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{
@@ -96,6 +104,32 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 		panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
+	var createChoices, editChoices, readFiles bool
+	for _, field := range definition.Fields {
+		readFiles = readFiles || (field.Read && field.Upload != nil)
+		if field.ChoiceSearchColumn != "" {
+			createChoices = createChoices || field.Create
+			editChoices = editChoices || field.Update
+		}
+	}
+	if h.hasTUS {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: path + "/{id}/files/{field}/tus-status", Handler: h.tusStatus,
+		})
+	}
+	if readFiles {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/files/{field}", Handler: h.file,
+		})
+	}
+	if createChoices {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodGet, Path: path + "/create/choices", Handler: h.createChoices})
+	}
+	if editChoices {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/choices", Handler: h.editChoices})
+	}
 	if definition.BulkRestore && compiled.Pagination().Style != datagrid.LoadMore {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPost, Path: path + "/bulk-restore", Handler: h.restoreMany,

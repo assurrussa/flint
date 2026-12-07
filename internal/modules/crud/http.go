@@ -24,8 +24,10 @@ const (
 )
 
 type resourceHandler struct {
-	resource laravelmodel.Compiled
-	base     string
+	resource   laravelmodel.Compiled
+	base       string
+	fileFields []resource.Field
+	hasTUS     bool
 }
 
 func (h resourceHandler) index(r *web.Request) *web.Response {
@@ -96,6 +98,7 @@ func (h resourceHandler) indexRows(
 ) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate bool) {
 	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
+		h.fileLinks(r, &record)
 		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
@@ -236,7 +239,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 		"mode":       "create",
 	}
 	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), h.collectionURL(r)))
-	putChoices(props, record)
+	putChoices(props, record, h.collectionURL(r)+"/create")
 	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
@@ -247,6 +250,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
+	h.fileLinks(r, &record)
 	props := inertia.Props{
 		resourceProp: panelweb.ResourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r)},
 		recordProp:   record,
@@ -257,12 +261,24 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	if record.CanDelete {
 		putAction(props, "deleteUrl", action)
 	}
-	putChoices(props, record)
+	putChoices(props, record, h.recordURL(r, record.ID)+"/edit")
+	if props["submitUrl"] != nil {
+		if err := h.putTusProps(r, props, record.ID); err != nil {
+			return h.resourceError(r, err)
+		}
+	}
 	panelweb.DeliverFormFeedback(r, props)
 	return inertia.Render(formComponent, props)
 }
 
-func putChoices(props inertia.Props, record resource.Record) {
+func putChoices(props inertia.Props, record resource.Record, formURL string) {
+	if len(record.SearchableChoices) != 0 && props["submitUrl"] != nil {
+		urls := make(map[string]string, len(record.SearchableChoices))
+		for _, key := range record.SearchableChoices {
+			urls[key] = formURL + "/choices?" + url.Values{"choice": {key}}.Encode()
+		}
+		props["choiceSearchUrls"] = urls
+	}
 	if len(record.Choices) != 0 {
 		props["choices"] = record.Choices
 	}
@@ -283,7 +299,7 @@ func (h resourceHandler) recordURL(r *web.Request, id string) string {
 }
 
 func (h resourceHandler) create(r *web.Request) *web.Response {
-	mutation, invalid := panelweb.ReadJSON[resource.Mutation](r)
+	mutation, invalid := h.readFormMutation(r, resource.Create)
 	if invalid != nil {
 		return invalid
 	}
@@ -297,7 +313,7 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
-	mutation, invalid := panelweb.ReadJSON[resource.Mutation](r)
+	mutation, invalid := h.readFormMutation(r, resource.Update)
 	if invalid != nil {
 		return invalid
 	}
@@ -437,6 +453,7 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 		}
 		return h.mutationFailure(r, http.StatusUnprocessableEntity, response, validationNotice(r, len(validation.Fields)))
 	case errors.As(err, &conflict):
+		h.fileLinks(r, &conflict.Current)
 		response := panelweb.MutationError{
 			Message: "This record changed since you opened it.",
 			Code:    "record_changed",

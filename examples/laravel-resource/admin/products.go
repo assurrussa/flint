@@ -19,7 +19,7 @@ import (
 func Products(paging datagrid.Pagination) flint.Registration {
 	sizes := []resource.Choice{{Value: "S", Label: "Small"}, {Value: "M", Label: "Medium"}, {Value: "L", Label: "Large"}}
 	return flint.Model(flint.Resource[models.Product]{
-		Key: "products", Title: "Products",
+		Key: "products", Title: "Products", UploadDirectory: "product-photos",
 		Fields: []flint.Field{
 			fields.Integer("id", "ID"),
 			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable(),
@@ -30,6 +30,7 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
 			fields.Select("size", "Default size", sizes, fields.Editable()),
 			fields.MultiSelect("sizes", "Available sizes", sizes, fields.Editable()),
+			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
@@ -48,7 +49,8 @@ func Products(paging datagrid.Pagination) flint.Registration {
 		},
 		Authorize: authorizeProduct,
 		Relations: []flint.Relation[models.Product]{
-			flint.BelongsTo[models.Product]("category", "Category", "category", availableCategories, categoryName, fields.Editable()),
+			flint.BelongsTo[models.Product]("category", "Category", "category", availableCategories, categoryName,
+				fields.Editable(), fields.SearchChoicesBy("name")),
 		},
 		Filters: []crud.Option[models.Product]{crud.WithFilters(
 			crud.Scope("name", "Search by name", searchProductName),

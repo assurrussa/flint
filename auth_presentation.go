@@ -115,10 +115,22 @@ func (h *panelHandler) presentAdminAuth(r *web.Request, next web.Next) *web.Resp
 		limitBrandUploads(r)
 	}
 	if r.URL.Path != h.config.LoginURL && !strings.HasPrefix(r.URL.Path, PanelURL(r, "/auth/")) &&
-		(h.invitation == nil || (r.URL.Path != h.url(adminInvitationSettings) && r.URL.Path != h.url(adminInvitationRecovery))) {
+		!h.invitationAuthPage(r.URL.Path) {
 		return next(r)
 	}
 	return rememberGuestPreferences(r, next(guestPresentation(r, h.registry.modules[panelweb.AppearanceID])))
+}
+
+func (h *panelHandler) invitationAuthPage(path string) bool {
+	if h.invitation == nil {
+		return false
+	}
+	switch path {
+	case h.url(adminInvitationSettings), h.url(adminInvitationRecovery), h.url(adminInvitationResend):
+		return true
+	default:
+		return false
+	}
 }
 
 // GuestAuthView renders a host-owned form with Flint's public brand and guest
