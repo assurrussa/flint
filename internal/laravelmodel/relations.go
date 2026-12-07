@@ -30,7 +30,7 @@ type relationBinding[T any] struct {
 	label  func(T) any
 	list   func(context.Context, *db.DB, reflect.Value) ([]resource.Choice, bool, error)
 	check  func(context.Context, any) error
-	search func(context.Context, *db.DB, string) ([]resource.Choice, error)
+	search choiceLookup
 }
 
 // BelongsTo declares a readable resource field for the foreign key of
@@ -82,7 +82,7 @@ func bindBelongsTo[T, R any](
 		return relationBinding[T]{}, err
 	}
 	target := relatedModel[R]{key: key, scope: scope, label: label}
-	var search func(context.Context, *db.DB, string) ([]resource.Choice, error)
+	var search choiceLookup
 	if field.field.ChoiceSearchColumn != "" {
 		search, err = target.choiceSearch(field.field)
 		if err != nil {

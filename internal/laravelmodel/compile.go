@@ -54,7 +54,7 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
-	SearchChoices(context.Context, string, resource.Operation, string, string) ([]resource.Choice, error)
+	SearchChoices(ctx context.Context, id string, op resource.Operation, key, term string) ([]resource.Choice, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
@@ -105,6 +105,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	if (options.AccessScopes == nil) != (options.AccessScopeQuery == nil) {
 		return nil, fmt.Errorf("resource %q requires both RBAC scope adapters", def.Key)
 	}
+	if err := validateChoiceSearchFields(def.Fields); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
 	compiled, err := compileModel(def, options)
 	if err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
@@ -126,11 +129,6 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	revision, err := revisionField(def.Concurrency, columns, key)
 	if err != nil {
 		return nil, err
-	}
-	for _, field := range def.Fields {
-		if field.ChoiceSearchColumn != "" {
-			return nil, fmt.Errorf("field %q: SearchChoicesBy belongs to an editable BelongsTo field", field.Key)
-		}
 	}
 	fields, err := compileFields[T](withRelationFields(def.Fields, options.Relations), columns, key, revision)
 	if err != nil {
