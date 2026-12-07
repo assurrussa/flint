@@ -135,6 +135,20 @@ func Component(name string) Option {
 	return func(field *resource.Field) { field.Component = name }
 }
 
+// FileFromProfile declares a file field using a named panel upload profile.
+// Pass Column when the database column differs from the public field key.
+func FileFromProfile(key, label, profile string, options ...Option) resource.Field {
+	result := field(key, label, resource.Text, options)
+	result.UploadProfile = &profile
+	return result
+}
+
+// ConfigureUpload adjusts a copy of a named profile for this field. Overrides
+// are resolved once when Flint registers the resource, not on each upload.
+func ConfigureUpload(configure func(*resource.Upload)) Option {
+	return func(field *resource.Field) { field.ConfigureUpload = configure }
+}
+
 // File declares an editable model string that stores a Laravel disk object key.
 // Pass Column when the database column differs from the public field key.
 func File(key, label string, upload resource.Upload, options ...Option) resource.Field {

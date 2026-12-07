@@ -30,10 +30,8 @@ func Products(paging datagrid.Pagination) flint.Registration {
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
 			fields.Select("size", "Default size", sizes, fields.Editable()),
 			fields.MultiSelect("sizes", "Available sizes", sizes, fields.Editable()),
-			fields.File("photo", "Product photo", resource.Upload{
-				Preview: resource.Image, Directory: "product-photos",
-				MaxBytes: 2 << 20, MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
-			}, fields.Column("photo_key")),
+			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key"),
+				fields.ConfigureUpload(func(upload *resource.Upload) { upload.Directory = "product-photos" })),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,

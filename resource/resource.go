@@ -65,6 +65,9 @@ type Field struct {
 	Required  bool    `json:"required"`
 	Nullable  bool    `json:"nullable"`
 	Column    string  `json:"-"`
+	// UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup.
+	UploadProfile   *string       `json:"-"`
+	ConfigureUpload func(*Upload) `json:"-"`
 	// Searchable opts a mapped text value into server-side list search.
 	Searchable bool `json:"-"`
 	// ChoiceSearchColumn opts an editable relation's existing choices into search.
