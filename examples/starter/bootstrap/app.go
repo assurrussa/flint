@@ -48,6 +48,16 @@ func independentAuth(env *config.Env) bool {
 
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
+	return starterOptions(env, nil)
+}
+
+// OptionsWithProductVideo installs a host-owned TUS bridge in the real starter.
+// The default executable does not import or start an upload worker.
+func OptionsWithProductVideo(env *config.Env, video ProductVideo) laravel.Options {
+	return starterOptions(env.With(map[string]string{"FLINT_DEMO_PRODUCT_UPLOADS": "true"}), &video)
+}
+
+func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
 	site, signIn, signOut := "/", "/login", "/logout"
@@ -91,7 +101,7 @@ func Options(env *config.Env) laravel.Options {
 		}
 		modules = hostModules(env, legacyPolicies, pilot, signOut)
 	}
-	modules, photoUploads := independentDemoCatalog(env, &panel, modules)
+	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
 		modules = append(modules, flint.Module{
@@ -131,7 +141,7 @@ func Options(env *config.Env) laravel.Options {
 			if adminErr != nil {
 				return adminErr
 			}
-			if err := validateDemoPhotoDisk(photoUploads, registrar.Config().Filesystems); err != nil {
+			if err := validateDemoMedia(photoUploads, video, registrar.Config().Filesystems); err != nil {
 				return err
 			}
 			root := env.String("APP_BASE_PATH", ".")
@@ -221,7 +231,7 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
 	if env.Bool("FLINT_DEMO_CATALOG", true) {
-		registrations = append(registrations, demoCatalog(false)...)
+		registrations = append(registrations, demoCatalog(false, nil)...)
 	}
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())
