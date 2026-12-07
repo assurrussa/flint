@@ -87,7 +87,8 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	index := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, owner).AssertOK().
 		AssertInertia("Flint/Access/AdministratorGrid").AssertProp("total", 2).
 		AssertProp("rows.1.deleteUrl", path+"/2").AssertProp("rows.1.revision", "0").
-		AssertPropMissing("titleAction.url").AssertProp("titleAction.label", "Administrator invitations are disabled. Enable invitations and configure an authentication mail sender.")
+		AssertPropMissing("titleAction.url").AssertProp("titleAction.label",
+		"Administrator invitations are disabled. Enable invitations and configure an authentication mail sender.")
 	if strings.Contains(index.Body, path+"/1") || strings.Contains(index.Body, "securityVersion") {
 		t.Fatal("owner action or raw security version appeared")
 	}
