@@ -23,20 +23,32 @@ import (
 )
 
 func TestResumableReceiptUsesRecordAndRevision(t *testing.T) {
+	for _, client := range []flint.Client{flint.React, flint.Vue} {
+		t.Run(string(client), func(t *testing.T) { checkResumableReceipt(t, client) })
+	}
+}
+
+func checkResumableReceipt(t *testing.T, ui flint.Client) {
+	t.Helper()
 	const origin = "http://127.0.0.1:8010"
 	const email, password = "editor@example.test", "local-resource-example-password"
 	provider := &testResumable{}
-	config := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), flint.React, datagrid.Pagination{})
+	config := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), ui, datagrid.Pagination{})
 	config.Packages = []laravel.Package{flint.NewWithModules(
-		flint.Config{IndependentAuth: true, Client: flint.React}, flint.Dashboard(), flint.Sidebar(),
+		flint.Config{
+			IndependentAuth: true, Client: ui,
+			UploadProfiles: map[string]resource.Upload{
+				"resumable-image": {
+					Mode: resource.TUS, Resumable: provider, Preview: resource.Image,
+					MaxBytes: 1024, MediaTypes: []string{"image/png"},
+				},
+			},
+		}, flint.Dashboard(), flint.Sidebar(),
 		flint.CRUD(flint.Model(flint.Resource[models.Product]{
-			Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+			Key: "products", Title: "Products", UploadDirectory: "photos", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{
 				fields.Text("name", "Name", fields.Editable()),
-				fields.File("photo", "Photo", resource.Upload{
-					Mode: resource.TUS, Resumable: provider, Directory: "photos", Preview: resource.Image,
-					MaxBytes: 1024, MediaTypes: []string{"image/png"},
-				}, fields.Column("photo_key")),
+				fields.FileFromProfile("photo", "Photo", "resumable-image", fields.Column("photo_key")),
 			},
 		}, flint.ModelOptions[models.Product]{
 			Scope: func(_ context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] { return q },
