@@ -20,11 +20,12 @@ BROWSER_STANDARD = $(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDEN
 	$(NPM) --prefix examples/starter/web run test:browser
 BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
+BROWSER_MONITORING = $(BROWSER_ENV) FLINT_TEST_MONITORING=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
-	test-ui test-browser test-browser-accounts test-browser-directory \
+	test-ui test-browser test-browser-accounts test-browser-directory test-browser-monitoring \
 	test-datagrid test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
@@ -33,7 +34,7 @@ help:
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, lint-install, browser-install' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
-	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-notifications, test-datagrid, test-consumer' \
+	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-monitoring, test-notifications, test-datagrid, test-consumer' \
 	  'Optional integration checks: test-integration-db, test-realtime, test-echo' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures' \
@@ -58,7 +59,7 @@ starter-init:
 	    printf '%s\n' 'Existing starter .env or SQLite database; not overwriting or seeding it.' >&2; exit 1; \
 	  fi; \
 	  export APP_BASE_PATH="$$PWD" APP_ENV=local DATABASE_URL=sqlite:./starter.sqlite DB_WRITE_URL= DB_READ_HOSTS=; \
-	  export FLINT_INDEPENDENT_AUTH=false FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync; \
+	  export FLINT_INDEPENDENT_AUTH=true FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync; \
 	  key=$$($(GO) run . key:generate --show); \
 	  (umask 077; set -C; { sed '/^APP_KEY=/d' .env.example && printf 'APP_KEY=%s\n' "$$key"; } > .env); \
 	  export APP_KEY="$$key"; \
@@ -134,6 +135,10 @@ test-browser-directory:
 	$(BROWSER_ASSETS)
 	$(BROWSER_DIRECTORY)
 
+test-browser-monitoring:
+	$(BROWSER_ASSETS)
+	$(BROWSER_MONITORING)
+
 # Require separate disposable SQL fixtures; the ordinary Go suite skips these when unset.
 test-integration-db:
 	@missing=0; \
@@ -194,5 +199,6 @@ check-common:
 	  $(BROWSER_STANDARD); \
 	  $(BROWSER_ACCOUNTS); \
 	  $(BROWSER_DIRECTORY); \
+	  $(BROWSER_MONITORING); \
 	  $(BROWSER_NOTIFICATIONS)
 	$(MAKE) test-consumer

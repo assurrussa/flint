@@ -217,7 +217,7 @@ button, input, textarea, select { font: inherit; }
   position: absolute;
   z-index: 2;
 }
-.flint-account-menu { min-inline-size: 12rem; }
+.flint-account-menu { min-inline-size: min(14rem, calc(100vw - 2 * var(--flint-page-gutter))); }
 .flint-account-menu-name { display: none; }
 .flint-header-menu :where(a, button) {
   align-items: center;
@@ -227,8 +227,10 @@ button, input, textarea, select { font: inherit; }
   color: inherit;
   cursor: pointer;
   display: flex;
+  font: inherit;
   gap: .6rem;
   padding: .4rem .6rem;
+  text-align: start;
   text-decoration: none;
   width: 100%;
 }
@@ -236,7 +238,7 @@ button, input, textarea, select { font: inherit; }
 .flint-locale-menu button { justify-content: space-between; }
 .flint-locale-menu button[aria-pressed="true"] { background: var(--flint-surface-muted); font-weight: 700; }
 .flint-account-menu form { border-top: 1px solid var(--flint-border); margin-top: .25rem; padding-top: .25rem; }
-.flint-account-menu button { color: var(--flint-danger); }
+.flint-account-menu > form > button[type="submit"] { color: var(--flint-danger); }
 .flint-breadcrumbs { color: var(--flint-page-muted); font-size: .875rem; margin-bottom: 1.1rem; }
 .flint-breadcrumbs ol { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; list-style: none; margin: 0; padding: 0; }
 .flint-breadcrumbs li { display: flex; align-items: center; gap: .45rem; }
@@ -638,3 +640,14 @@ button, input, textarea, select { font: inherit; }
 .flint-role-list { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; }
 .flint-role-list li { border-radius: .45rem; border: 1px solid var(--flint-border); background: var(--flint-surface-muted); padding: .12rem .55rem; }
 .flint-role-list small { margin-inline-start: .45rem; color: var(--flint-muted); }
+
+.flint-monitor-heading { flex-wrap: wrap; }
+.flint-monitor-links, .flint-monitor-highlights { display: flex; flex-wrap: wrap; gap: .5rem; }
+.flint-monitor-highlights { list-style: none; margin: 0 0 1rem; padding: 0; }
+.flint-monitor-highlights > li { background: var(--flint-surface); border: 1px solid var(--flint-border); border-radius: .5rem; padding: .45rem .65rem; overflow-wrap: anywhere; }
+.flint-monitor .flint-table { min-width: 30rem; }
+.flint-monitor time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.flint-monitor-note { display: block; color: var(--flint-muted); }
+.flint-monitor-status { display: inline-block; border-radius: 1rem; padding: .1rem .55rem; background: var(--flint-surface-muted); white-space: nowrap; }
+.flint-monitor-status[data-tone="active"] { color: var(--flint-link); }
+.flint-monitor-status[data-tone="danger"] { color: var(--flint-danger); background: var(--flint-danger-surface); }

@@ -2,10 +2,18 @@ package laravelmodel_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
@@ -18,9 +26,11 @@ func TestDisplayUsingRejectsUnsupportedDeclarations(t *testing.T) {
 		field resource.Field
 		want  string
 	}{
-		{"not a text field", fields.Integer("id", "ID", fields.DisplayUsing(func(displayModel) string {
-			return "ID"
-		})), "readable plain text field"},
+		{
+			"not readable",
+			resource.Field{Key: "name", Kind: resource.Text, ListText: func(displayModel) string { return "hidden" }},
+			"readable field",
+		},
 		{"wrong model", fields.Text("name", "Name", fields.DisplayUsing(func(relatedCategory) string {
 			return "Name"
 		})), "function for this resource model"},
@@ -36,8 +46,10 @@ func TestDisplayUsingRejectsUnsupportedDeclarations(t *testing.T) {
 }
 
 type displayModel struct {
-	ID   int64
-	Name string
+	ID       int64
+	Name     string
+	Active   bool
+	ImageURL string
 }
 
 func displayResource(field resource.Field) (resource.Definition[displayModel], laravelmodel.Options[displayModel]) {
@@ -46,4 +58,82 @@ func displayResource(field resource.Field) (resource.Definition[displayModel], l
 			Scope:     func(_ context.Context, q *model.Builder[displayModel]) *model.Builder[displayModel] { return q },
 			Authorize: func(context.Context, resource.Operation, *displayModel) error { return nil },
 		}
+}
+
+func TestDisplayUsingFormatsNonTextWithoutChangingFormValues(t *testing.T) {
+	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "display.sqlite")}))
+	ctx := app.Context()
+	if err := schema.Create(ctx, "display_models", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name")
+		table.Boolean("active")
+		table.String("image_url")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []displayModel{
+		{ID: 2, Name: "this row", ImageURL: "/original.svg"},
+		{ID: 10, Name: "another", Active: true},
+	} {
+		if err := model.Create(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := fields.Integer("id", "ID", fields.Sortable(), fields.DisplayUsing(func(row displayModel) string {
+		return fmt.Sprintf("ID %d", row.ID)
+	}))
+	def, opts := displayResource(id)
+	def.Concurrency.LastWriteWins = true
+	def.Fields = append(def.Fields,
+		fields.Boolean("active", "Active", fields.Editable(), fields.Filterable(),
+			fields.DisplayUsing(func(row displayModel) string { return "Status of " + row.Name })),
+		fields.Text("name", "Name", fields.Editable(), fields.Searchable(),
+			fields.DisplayUsing(func(displayModel) string { return "Visible title" })),
+		fields.Image("image_url", "Image", fields.Editable(),
+			fields.DisplayUsing(func(displayModel) string { return "/thumbnail.svg" })),
+	)
+	compiled, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := compiled.List(ctx, resource.Query{Sort: resource.Sort{Key: "id", Direction: resource.Ascending}})
+	if err != nil || len(list.Records) != 2 || list.Records[0].Values["id"] != "ID 2" ||
+		list.Records[0].Values["active"] != "Status of this row" || list.Records[1].Values["id"] != "ID 10" {
+		t.Fatalf("list projection or numeric sorting = %+v, %v", list, err)
+	}
+	filtered, err := compiled.List(ctx, resource.Query{Filters: map[string]string{"active": "true"}})
+	if err != nil || len(filtered.Records) != 1 || filtered.Records[0].ID != "10" {
+		t.Fatalf("boolean filter = %+v, %v", filtered, err)
+	}
+	form, err := compiled.Form(ctx, "2", resource.Update)
+	active, ok := form.Values["active"].(bool)
+	if err != nil || !ok || active || form.Values["name"] != "this row" || form.Values["image_url"] != "/original.svg" {
+		t.Fatalf("form lost original field values: %+v, %v", form, err)
+	}
+	checkRawSearchAndUpdate(t, ctx, compiled)
+}
+
+func checkRawSearchAndUpdate(t *testing.T, ctx context.Context, compiled laravelmodel.Compiled) {
+	t.Helper()
+	found, err := compiled.List(ctx, resource.Query{Filters: map[string]string{resource.Search: "this row"}})
+	if err != nil || len(found.Records) != 1 || found.Records[0].Values["name"] != "Visible title" ||
+		found.Records[0].Values["image_url"] != "/thumbnail.svg" {
+		t.Fatalf("raw text search and displayed text/image = %+v, %v", found, err)
+	}
+	label, err := compiled.List(ctx, resource.Query{Filters: map[string]string{resource.Search: "Visible title"}})
+	if err != nil || len(label.Records) != 0 {
+		t.Fatalf("search found rendered text instead of the mapped column: %+v, %v", label, err)
+	}
+	updated, err := compiled.Update(ctx, "2", resource.Mutation{Values: map[string]json.RawMessage{
+		"active": json.RawMessage("true"), "image_url": json.RawMessage(`"/updated.svg"`),
+	}})
+	active, ok := updated.Values["active"].(bool)
+	if err != nil || !ok || !active || updated.Values["image_url"] != "/updated.svg" {
+		t.Fatalf("the update did not retain raw field values: %+v, %v", updated, err)
+	}
+	persisted, err := model.Query[displayModel]().Find(ctx, 2)
+	if err != nil || !persisted.Active || persisted.ImageURL != "/updated.svg" || persisted.Name != "this row" {
+		t.Fatalf("stored fields were not updated as supplied: %+v, %v", persisted, err)
+	}
 }

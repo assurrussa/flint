@@ -109,6 +109,34 @@ policy decision (and its own permission when Access is enabled). There is no
 permanent-delete endpoint for an opted-in resource. The trash mutations use
 the request database connection, not a database selected inside `Scope`.
 
+## List search and relation filters
+
+Mark a readable mapped text field with `fields.Searchable()` to include it
+in the toolbar search. For example, on a product resource:
+
+```go
+fields.Text("name", "Product", fields.Searchable())
+fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable())
+```
+
+The list matches any marked field before counting and pagination. An exact
+`Filterable()` relation filter matches any related row, and combines with
+toolbar search and other supplied filters. Flint delegates the relationship
+predicate to Laravel Go (`WhereRelation`); no relationship SQL, join
+configuration or frontend evaluation is needed. To-many matches never
+duplicate a parent row. The model's relation scope applies to filtering as
+well as eager loading. Matching related text follows the database's native
+`LIKE` collation and wildcard behavior.
+
+Search opts in the stored value, not a formatted label. Do not opt in a
+column whose values are restricted only by a formatter or a display-only
+`WithQuery` callback: neither is a search policy. Use model relationship
+scopes when the restriction applies to the relationship itself. For
+page-specific restrictions, use `crud.Search` instead of field-based
+`Searchable()` and add the required conditions in a typed Laravel
+`WhereHas` callback. A regular `crud.Scope` can likewise define a named
+filter with additional conditions.
+
 ## Resource acceptance
 
 The [resource map](datagrid-resource-map.md) describes the public API and
@@ -178,6 +206,15 @@ flint.BelongsTo[Product]("category", "Category", "category",
     visibleCategories, categoryLabel, fields.Editable())
 ```
 
+Add `fields.SearchChoicesBy("name")` to an existing editable `flint.BelongsTo`
+field when its choices are numerous. The option declares one mapped text
+column on the related Laravel model, not another association or a new scope.
+Flint checks the same create/edit policy and choice predicates before searching.
+Search is a literal contains match (case behavior follows the database) and
+returns up to 50 matches. The current selection stays visible while filtering.
+Saving the association still uses the ordinary write-time validation.
+
+
 The strings are the public field key, the display label and Laravel's
 association name. The foreign key defaults to `category_id`; use
 `fields.Column(...)` if Laravel maps it to another column. The field is
@@ -202,7 +239,7 @@ remote search picker. Use a scoped small reference catalogue for this control.
 
 ### Format the list value of an existing field
 
-Use `fields.DisplayUsing` on a readable text field. For example, the product
+Use `fields.DisplayUsing` on a readable field. For example, the product
 model can provide an ordinary Go method that combines its name and its loaded
 category. Configure the same field that the form already uses:
 
@@ -214,8 +251,22 @@ fields.Text("name", "Name", fields.Editable(), fields.Sortable(),
 Flint calls the method with the model after Laravel has loaded the page and
 its configured relationships. It does not initiate another load. The method
 should handle a nil relation, which may be missing or outside the allowed
-scope. Only the formatted text is displayed. The form, writes, sorting and
-filtering still use the original mapped column.
+scope. The returned string replaces the displayed value in the list. For an
+image or avatar, return an image URL. The form, writes, sorting and filtering
+still use the original mapped column.
+
+For example, a boolean field can show a label in the list and still use a
+checkbox in the form:
+
+```go
+fields.Boolean("active", "Active", fields.Editable(), fields.Filterable(),
+    fields.DisplayUsing(func(product Product) string {
+        if product.Active {
+            return "Published"
+        }
+        return "Draft"
+    }))
+```
 
 ### Select and MultiSelect fields
 
@@ -240,3 +291,83 @@ storage remains readable and is preserved when the field is omitted from an
 update; to change the selection, remove retired keys before saving. Choice
 filtering, relation-backed multi-selection and inline table editing are not
 part of these field types. Use matching Flint server and client SDK versions.
+
+### File fields
+
+`fields.File` is an opt-in Flint Resource field, not a standalone
+DataGrid transport. Declare it against a mapped string or nullable string
+model column. Laravel's normal multipart parser enforces application request
+limits; each field further restricts size and the MIME type detected from
+the uploaded bytes. Files are stored under newly generated disk-relative
+keys. A record's normal write policy and revision checks still apply, and
+a JSON client cannot substitute a storage key for a file upload.
+Rebuild a custom React or Vue client with the matching Flint SDK before
+enabling file fields. Older SDKs do not have the upload control.
+
+```go
+fields.File("photo", "Product photo", resource.Upload{
+    Directory: "product-photos",
+    Preview:   resource.Image,
+    MaxBytes:  2 << 20,
+    MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
+}, fields.Column("photo_key"))
+```
+
+The disk defaults to Laravel's configured default; set `Disk` to select a
+named disk. `Preview` can also be `video` or `audio`; omit it for a download
+link. This does not transcode media: preview requires a format supported by
+the browser. Existing files are delivered through a record-authorized route
+with range support. For public sites use Laravel's own disk API with the site's
+permission rules. Old and unattached objects are not deleted automatically.
+Multipart is the default. To enable resumable upload for a field on an
+existing row, opt in to `resource.TUS` and supply a host provider. See the
+[optional GoUploads bridge](../integrations/gouploads/README.md).
+
+#### Shared upload profiles
+
+The host can name reusable upload settings in `flint.Config.UploadProfiles`.
+Laravel still owns the disks; omit `Disk` to use Laravel's default.
+
+```go
+cfg := flint.Config{
+    UploadProfiles: map[string]resource.Upload{
+        "image": {
+            Preview: resource.Image, MaxBytes: 2 << 20,
+            MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
+        },
+    },
+}
+```
+
+Select the profile in a resource, and declare the common directory once:
+
+```go
+products := flint.Resource[Product]{
+    Key: "products", Title: "Products", UploadDirectory: "product-photos",
+    Fields: []flint.Field{
+        fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
+    },
+    // Other resource settings omitted.
+}
+```
+
+`UploadDirectory` applies when a file field or its named profile does not
+choose a directory. Use `fields.ConfigureUpload` to change `u.Directory` on
+a profiled field only when it needs a different prefix. The override runs
+last and changes neither the profile nor other fields. Setting
+`u.Directory = ""` in the callback uses the disk root for multipart; TUS
+requires a non-empty final-object prefix.
+
+When adopting a profile on a field that already has files, keep the
+effective disk and directory unchanged. Reads check the current disk and
+directory, so moving to another prefix or disk requires migrating the
+existing objects and updating their saved keys if those keys change.
+
+Profiles and overrides are resolved at panel startup. Unknown names or
+invalid effective settings fail registration. `fields.File` still supports
+a completely inline declaration. To share TUS settings, give a separate
+profile `Mode: resource.TUS` and the application's `Resumable` provider;
+the effective configuration must include a final-object directory. TUS fields
+remain edit-only. If a new record needs a large upload, the host can create
+and authorize a draft row, then use its ordinary resource edit form. Flint
+does not create, publish, or clean up drafts automatically.

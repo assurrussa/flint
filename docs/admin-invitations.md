@@ -57,8 +57,10 @@ queue and workflow tables. SQLite uses separate temporary database files.
 
 ## Independent Flint panel
 
-The full starter exposes **Settings → Administrator invitations** only to
-installation owners when explicit opt-in is enabled. The recipient receives an
+The full starter exposes **Invite administrator** above the **Administrators**
+table and **Settings → Administrator invitations** only to installation owners
+when explicit opt-in is enabled. When invitations are disabled, the owners see
+an explanation above the live directory instead of a broken link. The recipient receives an
 email valid for 24 hours, sets a password and returns to the ordinary sign-in
 page. Accepting does not start a session, assign a role or skip configured MFA.
 It creates an ordinary panel member; the owner can assign roles separately.
@@ -118,11 +120,26 @@ history does not establish whether a run exists, the panel declines to
 dispatch; it does not guess or replace a run. Older, ambiguous invites do not
 block newer eligible invitations. Laravel's native deduplication
 shares an unfinished run, and delivery keeps the same durable delivery key.
-The audited request and native dispatch are separate commits. If another
-operator or the scheduler starts the same invitation and that run is made
-terminal after the final check but before native dispatch, Laravel's
-unfinished-run deduplication cannot exclude a second native run. Delivery for
-the same invitation remains idempotent.
+The audited request and native dispatch are separate commits. An overlapping
+manual and scheduled recovery can leave a second workflow run if the first
+becomes terminal before the second native start. This affects monitoring, not
+the invitation: the durable delivery guard permits only one automatic mail
+enqueue, and acceptance consumes the invitation and creates one ordinary
+account in a single transaction.
+
+### Resend the existing invitation email
+
+In **Settings → Administrator invitations**, an installation owner can choose
+**Resend invitation email** for a pending, unexpired invitation that has
+already entered the mail outbox. The page lists up to 20 such invitations. This queues a new delivery of the same private
+link with the original expiry, provided the application URL, panel base path
+and signing key stay unchanged. It does not issue an invitation, restart a
+workflow, or grant access. If the previous message is still being processed
+or was just claimed, wait and try again. If the invitation expired, issue a
+new one; if it was saved without any mail queued, use workflow recovery instead.
+
+The repeat request is audited, and only one undelivered message can be current
+for an invitation. The notice confirms queuing, not receipt by the recipient.
 
 ### Turning invitations off
 

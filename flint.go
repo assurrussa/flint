@@ -87,6 +87,9 @@ type Config struct {
 	HomeURL   string
 	Authorize func(*web.Request) error
 	Resources []Registration
+	// UploadProfiles supplies shared settings for fields.FileFromProfile.
+	// An unspecified disk still uses the host application's default Laravel disk.
+	UploadProfiles map[string]resource.Upload
 	// AuthorizePrincipal checks panel access in every transport. Configure either
 	// this policy or Authorize. Direct operations require AuthorizePrincipal.
 	AuthorizePrincipal func(context.Context, Principal) error
@@ -127,6 +130,10 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	definition.Titles = maps.Clone(definition.Titles)
 	definition.Fields = slices.Clone(definition.Fields)
 	for i, field := range definition.Fields {
+		if field.UploadProfile != nil {
+			name := *field.UploadProfile
+			definition.Fields[i].UploadProfile = &name
+		}
 		definition.Fields[i].Labels = maps.Clone(field.Labels)
 		definition.Fields[i].Options = slices.Clone(field.Options)
 		definition.Fields[i].ToggleFilter.Labels = maps.Clone(field.ToggleFilter.Labels)
@@ -134,8 +141,14 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	options.Filters = slices.Clone(options.Filters)
 	options.Relations = slices.Clone(options.Relations)
 
-	return panelweb.NewRegistration(func() (laravelmodel.Compiled, error) {
-		return laravelmodel.Compile(definition, options)
+	return panelweb.NewRegistration(func(profiles map[string]resource.Upload) (laravelmodel.Compiled, error) {
+		resolved, err := laravelmodel.ResolveUploadProfiles(definition.Fields, profiles, definition.UploadDirectory)
+		if err != nil {
+			return nil, fmt.Errorf("resource %s: %w", definition.Key, err)
+		}
+		def := definition
+		def.Fields = resolved
+		return laravelmodel.Compile(def, options)
 	})
 }
 
@@ -169,6 +182,11 @@ func NewWithModules(cfg Config, modules ...Module) *Panel {
 
 func newPanel(cfg Config, modules []Module) *Panel {
 	cfg.Resources = slices.Clone(cfg.Resources)
+	cfg.UploadProfiles = maps.Clone(cfg.UploadProfiles)
+	for name, upload := range cfg.UploadProfiles {
+		upload.MediaTypes = slices.Clone(upload.MediaTypes)
+		cfg.UploadProfiles[name] = upload
+	}
 	if cfg.Access != nil {
 		access := *cfg.Access
 		access.Permissions = slices.Clone(access.Permissions)
@@ -397,11 +415,11 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	modules := make([]Module, 0, len(p.modules))
 	operations := &panelOperations{resources: make(map[string]laravelmodel.Compiled)}
 	for _, module := range p.modules {
-		resolved, resources, err := admincrud.CompileWithResources(module, bundle.checkComponents)
+		resolved, resources, err := admincrud.CompileWithResources(module, bundle.checkComponents, p.config.UploadProfiles)
 		if err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
-		modules = append(modules, withAdministratorGrid(resolved, bundle))
+		modules = append(modules, withMonitorPage(withAdministratorGrid(resolved, bundle), bundle))
 		maps.Copy(operations.resources, resources)
 		if service, ok := panelweb.ProjectAppearanceService(resolved); ok {
 			operations.appearance = &service

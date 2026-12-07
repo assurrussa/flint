@@ -8,3 +8,5 @@ export { IndexPage } from './IndexPage.tsx'
 export { SecurityPage } from './SecurityPage.tsx'
 export { SettingsPage } from './SettingsPage.tsx'
 export { ErrorPage, RootPage, ProfilePage } from './Shell.tsx'
+
+export { MonitorPage } from './MonitorPage.tsx'

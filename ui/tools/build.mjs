@@ -10,6 +10,8 @@ const pages = {
   'Flint/Root': 'RootPage',
   'Flint/Error': 'ErrorPage',
   'Flint/Dashboard': 'DashboardPage',
+  'Flint/Monitor/Queues': 'MonitorPage',
+  'Flint/Monitor/Workflows': 'MonitorPage',
   'Flint/Resources/Form': 'FormPage',
   'Flint/Resources/Index': 'IndexPage',
   'Flint/Settings/Appearance': 'AppearancePage',

@@ -62,6 +62,15 @@ func CancelDelivery(ctx context.Context, id string) error {
 	return err
 }
 
+// DeliveryPendingOrCooling reports whether an invitation delivery still has
+// work pending or is inside the existing short cooldown from its last claim.
+func DeliveryPendingOrCooling(ctx context.Context, id string) (bool, error) {
+	return securityTableQuery(ctx, AdminOutbox).WhereEq("id", id).WhereEq("event", InvitationMailEvent).
+		WhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereNotNull(payloadField).OrWhere(mailDueField, ">", time.Now().Unix())
+		}).Exists(ctx)
+}
+
 func cancelMail(ctx context.Context, id string) error { return CancelDelivery(ctx, id) }
 
 func canReplaceFailedMail(ctx context.Context, id string, now int64) (bool, error) {

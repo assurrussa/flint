@@ -39,7 +39,7 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 	panel := flint.NewWithModules(cfg, flint.Access())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	client.Command("migrate --force").AssertSuccessful()
-	client.Command("flint:access:bootstrap staff manager").AssertSuccessful()
+	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
 
 	const path = "/admin/access"
 	client.GetJSON(path).AssertStatus(http.StatusServiceUnavailable)

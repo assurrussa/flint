@@ -86,7 +86,8 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	owner := signInForInvitation(t, client, recoveryEmail, recoveryPassword)
 	index := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, owner).AssertOK().
 		AssertInertia("Flint/Access/AdministratorGrid").AssertProp("total", 2).
-		AssertProp("rows.1.deleteUrl", path+"/2").AssertProp("rows.1.revision", "0")
+		AssertProp("rows.1.deleteUrl", path+"/2").AssertProp("rows.1.revision", "0").
+		AssertPropMissing("titleAction.url").AssertProp("titleAction.label", "Administrator invitations are disabled. Enable invitations and configure an authentication mail sender.")
 	if strings.Contains(index.Body, path+"/1") || strings.Contains(index.Body, "securityVersion") {
 		t.Fatal("owner action or raw security version appeared")
 	}
@@ -135,7 +136,7 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	managerCookie := signInForInvitation(t, client, targetEmail, recoveryPassword)
 	managerIndex := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, managerCookie).AssertOK().
 		AssertInertia("Flint/Access/AdministratorGrid").AssertPropMissing("rows.0.deleteUrl").
-		AssertPropMissing("rows.1.deleteUrl")
+		AssertPropMissing("rows.1.deleteUrl").AssertPropMissing("titleAction")
 	managerToken := managerIndex.Request.Session().Token()
 	send(managerCookie, http.MethodDelete, path+"/2", `{"revision":"0"}`, managerToken).AssertForbidden()
 	send(managerCookie, http.MethodPatch, path+"/2/restore", `{"revision":"0"}`, managerToken).AssertForbidden()
@@ -159,7 +160,7 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 		AssertProp("total", 1)
 	sendAdminCookieRequest(t, client, http.MethodGet, path+"?filter.deleted=true", nil, owner).AssertOK().
 		AssertInertia("Flint/Access/AdministratorGrid").AssertProp("total", 1).
-		AssertProp("rows.0.restoreUrl", path+"/2/restore").AssertProp("rows.0.revision", "1")
+		AssertProp("rows.0.restoreUrl", path+"/2/restore").AssertProp("rows.0.revision", "1").AssertPropMissing("titleAction")
 	assertStatus(http.MethodPatch, path+"/2/restore", `{"revision":"0"}`, token, http.StatusConflict)
 	if !slices.Equal(events, []any{wantTrash}) {
 		t.Fatalf("stale or duplicate mutations dispatched events: %+v", events)

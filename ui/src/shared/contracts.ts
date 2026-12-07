@@ -25,6 +25,7 @@ export interface Field {
   sortable?: boolean
   component?: string
   display?: GridImageDisplay
+  upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video', mediaTypes: string[], maxBytes: number }
 }
 
 export interface Filter {
@@ -159,6 +160,7 @@ export interface BulkUpdateAction {
 }
 
 export interface ListProps extends ShellProps {
+  titleAction?: { url?: string; label: string; labels?: Localized }
   resource: Resource
   rows?: ListRecord[]
   filters?: Record<string, string>
@@ -178,11 +180,20 @@ export interface FieldChoice {
   label: string
 }
 
+export interface TusClient {
+  endpoint: string
+  chunkSize: number
+  metadata?: Record<string, string>
+  statusUrl: string
+}
+
 export interface FormProps extends ShellProps {
+  tusUploads?: Record<string, TusClient>
   nativeForms?: boolean
   resource: Resource
   mode: 'create' | 'edit'
   choices?: Record<string, FieldChoice[]>
+  choiceSearchUrls?: Record<string, string>
   record?: RecordData
   submitUrl?: string
   deleteUrl?: string

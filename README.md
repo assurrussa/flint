@@ -10,8 +10,7 @@ Flint adds a model-backed admin panel to a Laravel Go application. Define a reso
 
 From the repository root, run `make minimal-react` or `make minimal-vue`.
 For the full starter, run `make starter-assets` and `make starter-init` once on a fresh
-checkout, then `make starter-react` or `make starter-vue`. Run `make help` for the
-available local commands.
+checkout. Create your first Flint account as shown in the [starter sign-in steps](examples/starter#run-the-example), then run `make starter-react` or `make starter-vue`. Run `make help` for local commands.
 
 ## Workflows
 
@@ -351,3 +350,13 @@ scenarios remain opt-in via their test environment variables.
 
 Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
 GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local development and pull request
+checks. The [resource example](examples/laravel-resource) is a good starting
+point for changes to lists, forms, or fields.
+
+## License
+
+Flint's own code is licensed under the [MIT License](LICENSE).
+Third-party code and assets retain their respective licenses.

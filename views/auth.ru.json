@@ -130,6 +130,13 @@
   "This invitation is invalid or no longer available.": "Приглашение недействительно или больше не доступно.",
   "Enter a password of at least 12 characters.": "Введите пароль длиной не менее 12 символов.",
   "Invitations expire after 24 hours. Roles can be assigned after acceptance.": "Приглашение действует 24 часа. Роли можно назначить после принятия приглашения.",
+  "Resend an invitation": "Повторная отправка приглашения",
+  "Resend invitation email": "Отправить письмо повторно",
+  "Pending invitations could not be loaded.": "Не удалось загрузить действующие приглашения.",
+  "No invitations are available to resend.": "Нет приглашений, доступных для повторной отправки.",
+  "The previous invitation email is still in progress or was sent recently.": "Предыдущее письмо ещё отправляется или было отправлено недавно.",
+  "This invitation can no longer be resent.": "Это приглашение больше нельзя отправить повторно.",
+  "Invitation email queued again without changing its expiry.": "Письмо снова поставлено в очередь. Срок приглашения не изменился.",
   "Send invitation": "Отправить приглашение",
   "Invitation code": "Код приглашения",
   "Back to settings": "Назад к настройкам"

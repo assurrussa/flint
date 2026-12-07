@@ -70,8 +70,9 @@ func MultiSelect(key, label string, choices []resource.Choice, options ...Option
 	return result
 }
 
-// DisplayUsing formats the list value of a readable text field using the
-// loaded model. Forms, sorting and filtering still use the mapped column.
+// DisplayUsing formats a readable field's list value using the loaded model.
+// Image and avatar renderers expect a URL. Forms, sorting and filtering
+// still use the original mapped column.
 func DisplayUsing[T any](format func(T) string) Option {
 	return func(field *resource.Field) { field.ListText = format }
 }
@@ -91,7 +92,20 @@ func Required() Option {
 	return func(field *resource.Field) { field.Required = true }
 }
 
-// Filterable adds the existing typed filter for this field.
+// Searchable includes a readable text field in the resource's list search.
+// For a dotted field, Laravel applies the model's native relationship scope.
+// Do not opt in if a display-only callback conceals values from the viewer.
+func Searchable() Option {
+	return func(field *resource.Field) { field.Searchable = true }
+}
+
+// SearchChoicesBy adds search to an existing editable BelongsTo input using
+// one mapped text column on the related Laravel model.
+func SearchChoicesBy(column string) Option {
+	return func(field *resource.Field) { field.ChoiceSearchColumn = column }
+}
+
+// Filterable adds an exact filter for this field, including a mapped related value.
 func Filterable() Option {
 	return func(field *resource.Field) { field.Filter = true }
 }
@@ -119,4 +133,34 @@ func Labels(labels map[string]string) Option {
 // Component selects a separately registered field renderer.
 func Component(name string) Option {
 	return func(field *resource.Field) { field.Component = name }
+}
+
+// FileFromProfile declares a file field using a named panel upload profile.
+// Pass Column when the database column differs from the public field key.
+func FileFromProfile(key, label, profile string, options ...Option) resource.Field {
+	result := field(key, label, resource.Text, options)
+	result.UploadProfile = &profile
+	return result
+}
+
+// ConfigureUpload adjusts a copy of a named profile for this field. Overrides
+// are resolved once when Flint registers the resource, not on each upload.
+func ConfigureUpload(configure func(*resource.Upload)) Option {
+	return func(field *resource.Field) { field.ConfigureUpload = configure }
+}
+
+// File declares an editable model string that stores a Laravel disk object key.
+// Pass Column when the database column differs from the public field key.
+func File(key, label string, upload resource.Upload, options ...Option) resource.Field {
+	result := field(key, label, resource.Text, options)
+	upload.MediaTypes = slices.Clone(upload.MediaTypes)
+	if upload.Mode == "" {
+		upload.Mode = resource.Multipart
+	}
+	result.Upload = &upload
+	if upload.Preview == resource.Image {
+		result.Display = resource.Image
+	}
+	result.Create, result.Update = upload.Mode != resource.TUS, true
+	return result
 }

@@ -1,0 +1,130 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/crypt"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/storage"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/examples/laravel-resource/models"
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+func TestResumableReceiptUsesRecordAndRevision(t *testing.T) {
+	for _, client := range []flint.Client{flint.React, flint.Vue} {
+		t.Run(string(client), func(t *testing.T) { checkResumableReceipt(t, client) })
+	}
+}
+
+func checkResumableReceipt(t *testing.T, ui flint.Client) {
+	t.Helper()
+	const origin = "http://127.0.0.1:8010"
+	const email, password = "editor@example.test", "local-resource-example-password"
+	provider := &testResumable{}
+	config := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), ui, datagrid.Pagination{})
+	config.Packages = []laravel.Package{flint.NewWithModules(
+		flint.Config{
+			IndependentAuth: true, Client: ui,
+			UploadProfiles: map[string]resource.Upload{
+				"resumable-image": {
+					Mode: resource.TUS, Resumable: provider, Preview: resource.Image,
+					MaxBytes: 1024, MediaTypes: []string{"image/png"},
+				},
+			},
+		}, flint.Dashboard(), flint.Sidebar(),
+		flint.CRUD(flint.Model(flint.Resource[models.Product]{
+			Key: "products", Title: "Products", UploadDirectory: "photos", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+			Fields: []flint.Field{
+				fields.Text("name", "Name", fields.Editable()),
+				fields.FileFromProfile("photo", "Photo", "resumable-image", fields.Column("photo_key")),
+			},
+		}, flint.ModelOptions[models.Product]{
+			Scope: func(_ context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] { return q },
+			Authorize: func(ctx context.Context, _ resource.Operation, _ *models.Product) error {
+				if _, ok := flint.PrincipalFrom(ctx); !ok {
+					return resource.ErrForbidden
+				}
+				return nil
+			},
+		})),
+	)}
+	app := laraveltest.New(t, config)
+	app.Command("migrate --force").AssertSuccessful()
+	app.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", password),
+		laraveltest.Answer("Repeat the administrator password", password)).AssertSuccessful()
+	for _, name := range []string{"First", "Second"} {
+		row := models.Product{Name: name, Revision: 1}
+		if err := model.Create(app.Context(), &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := storage.Put(app.Context(), "photos/test.png", []byte("test")); err != nil {
+		t.Fatal(err)
+	}
+
+	client := app.Client.WithoutRedirects().WithIP("127.0.0.1")
+	login := client.Get(origin + "/admin/login").AssertOK()
+	credentials := url.Values{"email": {email}, "password": {password}, "_token": {login.Request.Session().Token()}}
+	body := strings.NewReader(credentials.Encode())
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, origin+"/admin/login", body)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	signed := client.Do(req).AssertRedirect("/admin")
+	browser := exampleBrowser{client: client, origin: origin, cookies: (&http.Response{Header: signed.Header}).Cookies()}
+	const edit = "/admin/products/1/edit"
+	const item = "/admin/products/1"
+	const other = "/admin/products/2"
+	const status = item + "/files/photo/tus-status"
+	const receipt = `{"receipt":"receipt-1"}`
+	const mutation = `{"revision":"1","uploads":{"photo":"receipt-1"}}`
+	page := browser.get(t, t.Context(), edit).AssertOK().
+		AssertProp("tusUploads.photo.endpoint", "/uploads/tus").AssertProp("tusUploads.photo.statusUrl", status)
+	browser.token = page.Request.Session().Token()
+	browser.get(t, t.Context(), "/admin/products/create").AssertOK().AssertPropMissing("tusUploads")
+
+	browser.request(t, t.Context(), http.MethodPost, status, receipt).AssertStatus(http.StatusAccepted)
+	browser.request(t, t.Context(), http.MethodPatch, item, mutation).AssertStatus(http.StatusUnprocessableEntity)
+	provider.ready = true
+	browser.request(t, t.Context(), http.MethodPost, status, receipt).AssertOK().AssertJSONPath("ready", true)
+	browser.request(t, t.Context(), http.MethodPatch, other, mutation).AssertStatus(http.StatusUnprocessableEntity)
+	browser.request(t, t.Context(), http.MethodPatch, item, `{"revision":"999","uploads":{"photo":"receipt-1"}}`).
+		AssertStatus(http.StatusConflict)
+	browser.request(t, t.Context(), http.MethodPatch, item, mutation).AssertOK()
+	record, err := model.Query[models.Product]().Find(app.Context(), 1)
+	if err != nil || record.PhotoKey == nil || *record.PhotoKey != "photos/test.png" || record.Revision != 2 {
+		t.Fatalf("expected only finalized attachment: %#v, %v", record, err)
+	}
+}
+
+type testResumable struct{ ready bool }
+
+func (*testResumable) Prepare(context.Context, resource.UploadTarget) (resource.TusClient, error) {
+	return resource.TusClient{Endpoint: "/uploads/tus", ChunkSize: 32}, nil
+}
+
+func (p *testResumable) Resolve(
+	_ context.Context, target resource.UploadTarget, receipt string,
+) (resource.CompletedUpload, error) {
+	if target.Resource != "products" || target.Field != "photo" {
+		return resource.CompletedUpload{}, errors.New("invalid fixture target")
+	}
+	if target.RecordID != "1" || receipt != "receipt-1" {
+		return resource.CompletedUpload{}, resource.ErrNotFound
+	}
+	if !p.ready {
+		return resource.CompletedUpload{}, resource.ErrUploadPending
+	}
+
+	return resource.CompletedUpload{Key: "photos/test.png", Size: 4, MediaType: "image/png"}, nil
+}

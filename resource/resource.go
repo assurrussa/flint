@@ -39,6 +39,8 @@ const (
 	Select = "select"
 	// MultiSelect stores configured string keys in a Laravel JSON column.
 	MultiSelect = "multiselect"
+	// Search is the resource-wide text search rendered above the list.
+	Search = "search"
 	// Toggle is a boolean filter rendered as an optional checkbox.
 	Toggle = "toggle"
 	// Avatar displays a text URL as a circular image.
@@ -49,19 +51,27 @@ const (
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
-	Key       string `json:"key"`
-	Label     string `json:"label"`
-	Kind      string `json:"kind"`
-	Component string `json:"component,omitempty"`
-	Display   string `json:"display,omitempty"`
-	Read      bool   `json:"read"`
-	Create    bool   `json:"create"`
-	Update    bool   `json:"update"`
-	Filter    bool   `json:"filter"`
-	Sortable  bool   `json:"sortable,omitempty"`
-	Required  bool   `json:"required"`
-	Nullable  bool   `json:"nullable"`
-	Column    string `json:"-"`
+	Upload    *Upload `json:"upload,omitempty"`
+	Key       string  `json:"key"`
+	Label     string  `json:"label"`
+	Kind      string  `json:"kind"`
+	Component string  `json:"component,omitempty"`
+	Display   string  `json:"display,omitempty"`
+	Read      bool    `json:"read"`
+	Create    bool    `json:"create"`
+	Update    bool    `json:"update"`
+	Filter    bool    `json:"filter"`
+	Sortable  bool    `json:"sortable,omitempty"`
+	Required  bool    `json:"required"`
+	Nullable  bool    `json:"nullable"`
+	Column    string  `json:"-"`
+	// UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup.
+	UploadProfile   *string       `json:"-"`
+	ConfigureUpload func(*Upload) `json:"-"`
+	// Searchable opts a mapped text value into server-side list search.
+	Searchable bool `json:"-"`
+	// ChoiceSearchColumn opts an editable relation's existing choices into search.
+	ChoiceSearchColumn string `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
 	// Options are the static choices for Select and MultiSelect.
@@ -96,6 +106,9 @@ type Definition[T any] struct {
 	Fields      []Field
 	Concurrency Concurrency
 	Pagination  datagrid.Pagination
+	// UploadDirectory is the default disk-relative prefix for this resource’s file fields.
+	// An explicit field or profile directory takes precedence.
+	UploadDirectory string
 	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
 	SoftDelete bool
 	// BulkRestore adds atomic, versioned recovery from a paginated trash list.
@@ -188,19 +201,23 @@ type Choice struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
-	Choices    map[string][]Choice `json:"-"`
-	ID         string              `json:"id"`
-	Revision   string              `json:"revision,omitempty"`
-	Values     map[string]any      `json:"values"`
-	CanUpdate  bool                `json:"canUpdate"`
-	CanDelete  bool                `json:"canDelete"`
-	CanRestore bool                `json:"canRestore,omitempty"`
+	Choices           map[string][]Choice `json:"-"`
+	SearchableChoices []string            `json:"-"`
+	ID                string              `json:"id"`
+	Revision          string              `json:"revision,omitempty"`
+	Values            map[string]any      `json:"values"`
+	CanUpdate         bool                `json:"canUpdate"`
+	CanDelete         bool                `json:"canDelete"`
+	CanRestore        bool                `json:"canRestore,omitempty"`
 }
 
 // Mutation retains presence, null, and zero-value distinctions.
 type Mutation struct {
-	Values   map[string]json.RawMessage `json:"values"`
-	Revision string                     `json:"revision,omitempty"`
+	// StoredFiles is server-owned and never decoded from a JSON request.
+	StoredFiles map[string]string          `json:"-"`
+	Uploads     map[string]string          `json:"uploads,omitempty"`
+	Values      map[string]json.RawMessage `json:"values"`
+	Revision    string                     `json:"revision,omitempty"`
 }
 
 // UpdateCommand changes the supplied public fields. Keys with nil values

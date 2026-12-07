@@ -42,13 +42,12 @@ const (
 
 func TestIndependentAdminAndHostSessions(t *testing.T) {
 	options := bootstrap.Options(config.NewEnv(map[string]string{
-		"APP_KEY":                crypt.GenerateKey(crypt.AES256CBC),
-		"APP_ENV":                "testing",
-		"APP_URL":                "http://127.0.0.1",
-		"DATABASE_URL":           "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"),
-		"SESSION_DRIVER":         "cookie",
-		"FLINT_INDEPENDENT_AUTH": "true",
-		"FLINT_ACCESS":           "false",
+		"APP_KEY":        crypt.GenerateKey(crypt.AES256CBC),
+		"APP_ENV":        "testing",
+		"APP_URL":        "http://127.0.0.1",
+		"DATABASE_URL":   "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"),
+		"SESSION_DRIVER": "cookie",
+		"FLINT_ACCESS":   "false",
 	}))
 	hostRoutes := options.Routes.Web
 	options.Routes.Web = func(router *routing.Router, cfg *config.Config) {
@@ -392,7 +391,7 @@ func testAccessSignIn(t *testing.T, independent, admitted bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		setup.Command("flint:access:bootstrap laravel " + strconv.FormatInt(reader.ID, 10)).
+		setup.Command("flint:admin:access:bootstrap laravel " + strconv.FormatInt(reader.ID, 10)).
 			AssertFailed().AssertErrorOutputContains("verify bootstrap target")
 	}
 
@@ -419,7 +418,7 @@ func testAccessSignIn(t *testing.T, independent, admitted bool) {
 		// A role for the exact ID in another namespace never grants access.
 		namespace = "other"
 	}
-	grant := setup.Command("flint:access:bootstrap " + namespace + " " + strconv.FormatInt(account.ID, 10))
+	grant := setup.Command("flint:admin:access:bootstrap " + namespace + " " + strconv.FormatInt(account.ID, 10))
 	if admitted {
 		grant.AssertSuccessful()
 	} else {

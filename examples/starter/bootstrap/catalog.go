@@ -16,10 +16,10 @@ func demoCatalog() []flint.Registration {
 		flint.Model(flint.Resource[models.DemoProduct]{
 			Key: "demo-products", Title: "Demo products",
 			Fields: []flint.Field{
-				fields.Text("name", "Product", fields.Sortable()),
-				fields.Text("seller.name", "Seller"),
-				fields.Text("detail.sku", "SKU"),
-				fields.Text("stores.name", "Stores"),
+				fields.Text("name", "Product", fields.Sortable(), fields.Searchable()),
+				fields.Text("seller.name", "Seller", fields.Searchable(), fields.Filterable()),
+				fields.Text("detail.sku", "SKU", fields.Searchable()),
+				fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable()),
 				fields.Text("related_products.name", "Related products"),
 			},
 		}, flint.ModelOptions[models.DemoProduct]{
@@ -29,8 +29,8 @@ func demoCatalog() []flint.Registration {
 		flint.Model(flint.Resource[models.DemoSeller]{
 			Key: "demo-sellers", Title: "Demo sellers",
 			Fields: []flint.Field{
-				fields.Text("name", "Seller", fields.Sortable()),
-				fields.Text("products.name", "Products"),
+				fields.Text("name", "Seller", fields.Sortable(), fields.Searchable()),
+				fields.Text("products.name", "Products", fields.Searchable()),
 			},
 		}, flint.ModelOptions[models.DemoSeller]{
 			Scope:     demoCatalogScope[models.DemoSeller],
