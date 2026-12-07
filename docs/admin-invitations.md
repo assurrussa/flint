@@ -92,6 +92,35 @@ The scheduler attempts recovery of saved invitations missing a workflow
 without these workers. Keep these processes opt-in; the default Dokploy Compose
 does not start them.
 
+### Recover one missing workflow from the panel
+
+Use **Settings → Recover invitation workflows** if an invitation was saved but
+its workflow was never created. The section is separate from issuing new
+invitations. It requires an independent administrator with the global
+`admin-invitations:recover` permission; the built-in owner has that permission
+under the normal owner policy. An administrator granted only recovery cannot
+issue invitations.
+
+The panel lists up to 20 candidates and displays the recipient so an operator
+can choose the correct invitation. It offers only pending invitations before
+their original deadline, when the available native workflow history confirms
+no run exists, and records the requesting administrator in the security audit.
+It never creates a new invitation, extends the deadline, or exposes an
+invitation proof, delivery identifier, or workflow error. Recovery does not
+retry, resume, or cancel existing runs: if a run was saved but its first
+advance was not queued, the native `workflow:recover` scheduler handles it.
+Keep the normal queue worker and scheduler running.
+
+The scheduler and manual action both check the native journal. If the bounded
+history does not establish whether a run exists, the panel declines to
+dispatch; it does not guess or replace a run. Laravel's native deduplication
+shares an unfinished run, and delivery keeps the same durable delivery key.
+The audited request and native dispatch are separate commits. If another
+operator or the scheduler starts the same invitation and that run is made
+terminal after the final check but before native dispatch, Laravel's
+unfinished-run deduplication cannot exclude a second native run. Delivery for
+the same invitation remains idempotent.
+
 ### Turning invitations off
 
 Disabling invitations removes their routes and workflow registration. Flint's

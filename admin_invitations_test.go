@@ -1,12 +1,16 @@
 package flint_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +27,9 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/invitations"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/workflows/admininvite"
 )
 
 const (
@@ -147,8 +153,225 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	if strings.Contains(normalSettings.Body, inviteSettings) {
 		t.Fatal("ordinary invited account sees the invitation form")
 	}
+	checkManualInvitationRecovery(t, app, panel, owner, account)
+	checkInvitationEnqueueGap(t, app, options, env)
 	checkInvitationExpiryAndRecovery(t, app, mailbox)
 	checkInvitedAccountMFA(t, options, env)
+}
+
+func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintPanel *flint.Panel, owner, ordinary *http.Cookie) {
+	t.Helper()
+	const path = inviteSettings + "/recovery"
+	ctx := app.Context()
+	actor, err := db.SelectOne[int64](ctx, "SELECT id FROM http_invite_admin_accounts WHERE email = ?", recoveryEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := invitations.Service{Prefix: "http_invite_"}
+	issue := func(email string) admininvite.Invitation {
+		value, err := service.Issue(ctx, actor, email, "en", "Flint")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	const missingEmail = "manual-missing@example.test"
+	const terminalEmail = "manual-existing-cancelled@example.test"
+	const expiredEmail = "manual-expired@example.test"
+	missing, terminal, expired := issue(missingEmail), issue(terminalEmail), issue(expiredEmail)
+	// A native run was saved, but the process did not mark dispatch as completed.
+	run, err := admininvite.Start(ctx, terminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Predating the recovery feature: no opaque journal attribute exists.
+	if _, err := db.Table("workflow_attributes").WhereEq("run_id", string(run.ID)).Delete(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, err := workflow.Cancel(ctx, run.ID, "private workflow failure")
+	if err != nil || !cancelled {
+		t.Fatalf("cancel fixture run: %v", err)
+	}
+	if _, err := db.Table("http_invite_admin_invites").WhereEq("id", expired.ID).
+		Update(ctx, db.Values{"expires_at": time.Now().Unix() - 1}); err != nil {
+		t.Fatal(err)
+	}
+	client := app.Client.WithoutRedirects()
+	sendAdminCookieRequest(t, client, http.MethodGet, path, nil).AssertRedirect(inviteLogin)
+	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, ordinary).AssertStatus(http.StatusForbidden)
+	ordinaryPage := sendAdminCookieRequest(t, client, http.MethodGet, "/panel/settings/interface", nil, ordinary).AssertOK()
+	sendAdminCookieRequest(t, client, http.MethodPost, path,
+		url.Values{"id": {missing.ID}, "_token": {ordinaryPage.Request.Session().Token()}}, ordinary).AssertStatus(http.StatusForbidden)
+	page := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, owner).AssertOK()
+	if !strings.Contains(page.Body, missingEmail) || !strings.Contains(page.Body, "Recover workflow start") {
+		t.Fatal("owner did not see the persisted invitation missing a run")
+	}
+	for _, hidden := range []string{terminalEmail, expiredEmail, "private workflow failure", "name=\"proof\""} {
+		if strings.Contains(page.Body, hidden) {
+			t.Fatalf("recovery page unexpectedly exposes %q", hidden)
+		}
+	}
+	operatorID := grantInvitationRecovery(t, app, flintPanel, owner, page.Request.Session().Token())
+	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, ordinary).AssertStatus(http.StatusForbidden)
+	page = sendAdminCookieRequest(t, client, http.MethodGet, path, nil, ordinary).AssertOK()
+	if !strings.Contains(page.Body, missingEmail) {
+		t.Fatal("dedicated permission did not permit recovery")
+	}
+	form := url.Values{"id": {missing.ID}}
+	sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertStatus(419)
+	form.Set("_token", page.Request.Session().Token())
+	for _, id := range []string{terminal.ID, expired.ID, strings.Repeat("0", 32)} {
+		form.Set("id", id)
+		sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertStatus(http.StatusConflict)
+	}
+	form.Set("id", missing.ID)
+	sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertRedirect(path)
+	sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertStatus(http.StatusConflict)
+	after := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, ordinary).AssertOK()
+	if strings.Contains(after.Body, missingEmail) {
+		t.Fatal("recovered invitation is still offered")
+	}
+	count, err := db.Table("http_invite_admin_invites").WhereEq("email", missingEmail).Count(ctx)
+	if err != nil || count != 1 {
+		t.Fatalf("expected original invitation only, got %d: %v", count, err)
+	}
+	count, err = db.Table("http_invite_admin_audit").WhereEq("action", "admin.invite.recover").
+		WhereEq("account_id", operatorID).WhereEq("outcome", "requested").Count(ctx)
+	if err != nil || count != 1 {
+		t.Fatalf("expected one audited request, got %d: %v", count, err)
+	}
+	// Cancel the fixture only; the existing expiry/recovery test expects its own email.
+	runs, err := workflow.From(ctx).Store().List(ctx, workflow.Filter{Workflow: "flint.admin-invitation.v1", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, run := range runs {
+		if !strings.Contains(run.Input, missing.ID) {
+			continue
+		}
+		n++
+		if _, err := workflow.Cancel(ctx, run.ID, "cleanup fixture"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n != 1 {
+		t.Fatalf("expected exactly one native run for invitation, got %d", n)
+	}
+}
+
+func grantInvitationRecovery(
+	t *testing.T, app *laraveltest.Client, flintPanel *flint.Panel, owner *http.Cookie, token string,
+) int64 {
+	t.Helper()
+	client := app.Client.WithoutRedirects()
+	operatorID, err := db.SelectOne[int64](app.Context(),
+		"SELECT id FROM http_invite_admin_accounts WHERE email = ?", invitedAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator := flint.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(operatorID, 10)}
+	changes := []flint.AccessChange{
+		{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
+			ID: "invite-operator", Name: "Invitation operator", Permissions: []string{flint.AdminInvitationsRecover},
+		}},
+		{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{Principal: operator, RoleID: "invite-operator"}},
+	}
+	getCatalogue := httptest.NewRequestWithContext(t.Context(), http.MethodGet, recoveryOrigin+"/panel/access", nil)
+	getCatalogue.Header.Set("Accept", "application/json")
+	getCatalogue.AddCookie(owner)
+	catalogue := client.Do(getCatalogue).AssertOK()
+	var current struct {
+		Snapshot struct {
+			Generation uint64 `json:"generation,string"`
+		} `json:"snapshot"`
+	}
+	if err := json.Unmarshal([]byte(catalogue.Body), &current); err != nil {
+		t.Fatal(err)
+	}
+	for offset, change := range changes {
+		change.ExpectedGeneration = current.Snapshot.Generation + uint64(offset)
+		payload, err := json.Marshal(change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+			recoveryOrigin+"/panel/access", bytes.NewReader(payload))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Accept", "application/json")
+		request.Header.Set("X-CSRF-Token", token)
+		request.AddCookie(owner)
+		client.Do(request).AssertOK()
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for flintPanel.AccessStatus().Generation < current.Snapshot.Generation+uint64(len(changes)) {
+		if time.Now().After(deadline) {
+			t.Fatal("assigned recovery capability did not reach the panel")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return operatorID
+}
+
+func checkInvitationEnqueueGap(t *testing.T, app *laraveltest.Client, options laravel.Options, env map[string]string) {
+	t.Helper()
+	normal := app.Context()
+	actor, err := db.SelectOne[int64](normal, "SELECT id FROM http_invite_admin_accounts WHERE email = ?", recoveryEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := invitations.Service{Prefix: "http_invite_"}
+	saved, err := service.Issue(normal, actor, "enqueue-gap@example.test", "en", "Flint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := flint.NewWithModules(flint.Config{
+		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}, AdminInvitations: true,
+		AdminSecurity: flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+	}, flint.Settings(), flint.PersonalTheme(), flint.AccessWithAdministrators())
+	options.Packages = []laravel.Package{broken}
+	badEnv := make(map[string]string, len(env)+1)
+	for key, value := range env {
+		badEnv[key] = value
+	}
+	badEnv["DB_QUEUE_TABLE"] = "missing_invitation_queue"
+	failing := laraveltest.New(t, options, laraveltest.Env(badEnv))
+	if err := service.Start(failing.Context(), saved); err == nil {
+		t.Fatal("expected native enqueue to fail after persisting the workflow")
+	}
+	row, err := db.Table("http_invite_admin_invites").WhereEq("id", saved.ID).First[invitations.Record](normal)
+	if err != nil || !row.Started {
+		t.Fatalf("native run was not reflected in the domain row: %v", err)
+	}
+	// Simulate a crash after the native save but before updating the domain marker.
+	if _, err := db.Table("http_invite_admin_invites").WhereEq("id", saved.ID).
+		Update(normal, db.Values{"started": false}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RecoverOne(normal, actor, saved.ID); !errors.Is(err, invitations.ErrUnavailable) {
+		t.Fatalf("manual recovery did not recognize the existing run: %v", err)
+	}
+	app.Command("flint:invitations:recover").AssertSuccessful()
+	row, err = db.Table("http_invite_admin_invites").WhereEq("id", saved.ID).First[invitations.Record](normal)
+	if err != nil || !row.Started {
+		t.Fatalf("scheduler did not reconcile existing run: %v", err)
+	}
+	runs, err := workflow.From(normal).Store().List(normal, workflow.Filter{Workflow: "flint.admin-invitation.v1", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, run := range runs {
+		if strings.Contains(run.Input, saved.ID) {
+			count++
+			if _, err := workflow.Cancel(normal, run.ID, "cleanup fixture"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("enqueue failure must preserve a single run, found %d", count)
+	}
 }
 
 type pendingInvitationMail struct {
