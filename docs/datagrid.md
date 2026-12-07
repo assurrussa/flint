@@ -239,7 +239,7 @@ remote search picker. Use a scoped small reference catalogue for this control.
 
 ### Format the list value of an existing field
 
-Use `fields.DisplayUsing` on a readable text field. For example, the product
+Use `fields.DisplayUsing` on a readable field. For example, the product
 model can provide an ordinary Go method that combines its name and its loaded
 category. Configure the same field that the form already uses:
 
@@ -251,8 +251,22 @@ fields.Text("name", "Name", fields.Editable(), fields.Sortable(),
 Flint calls the method with the model after Laravel has loaded the page and
 its configured relationships. It does not initiate another load. The method
 should handle a nil relation, which may be missing or outside the allowed
-scope. Only the formatted text is displayed. The form, writes, sorting and
-filtering still use the original mapped column.
+scope. The returned string replaces the displayed value in the list. For an
+image or avatar, return an image URL. The form, writes, sorting and filtering
+still use the original mapped column.
+
+For example, a boolean field can show a label in the list and still use a
+checkbox in the form:
+
+```go
+fields.Boolean("active", "Active", fields.Editable(), fields.Filterable(),
+    fields.DisplayUsing(func(product Product) string {
+        if product.Active {
+            return "Published"
+        }
+        return "Draft"
+    }))
+```
 
 ### Select and MultiSelect fields
 

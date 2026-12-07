@@ -2,8 +2,6 @@ package laravelmodel
 
 import (
 	"fmt"
-
-	"github.com/assurrussa/flint/resource"
 )
 
 type listFormatter[T any] struct {
@@ -18,9 +16,8 @@ func compileListFormatters[T any](fields []binding) ([]listFormatter[T], error) 
 		if field.ListText == nil {
 			continue
 		}
-		if !field.Read || (field.Kind != resource.Text && field.Kind != resource.Textarea) ||
-			field.Display != "" || field.Component != "" {
-			return nil, fmt.Errorf("field %q: DisplayUsing requires a readable plain text field", field.Key)
+		if !field.Read {
+			return nil, fmt.Errorf("field %q: DisplayUsing requires a readable field", field.Key)
 		}
 		format, ok := field.ListText.(func(T) string)
 		if !ok || format == nil {
