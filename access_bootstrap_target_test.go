@@ -64,7 +64,7 @@ func TestAccessBootstrapGrantsOnlyHostVerifiedAdministrator(t *testing.T) {
 	}
 	assertBootstrapGeneration(t, client, 0)
 	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
-	client.Command("flint:access:bootstrap staff manager").AssertSuccessful()
+	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
 	assertBootstrapGeneration(t, client, 1)
 }
 
