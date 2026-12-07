@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 
-const [modulePath, origin, variant, parts] = process.argv.slice(2)
+const [modulePath, origin, variant, mode] = process.argv.slice(2)
 const { chromium } = await import(pathToFileURL(modulePath))
 const browser = await chromium.launch({ args: ['--no-sandbox'] })
 try {
+  const parts = mode === 's3' || mode === 'native-s3'
   const header = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64')
   const chunkSize = parts ? 5 * 1024 * 1024 : 32
   const png = parts ? Buffer.concat([header, Buffer.alloc(chunkSize * 2 + 73 - header.length, 171)]) : header
@@ -58,13 +59,20 @@ try {
   await page.waitForURL('**/admin/products')
   await page.goto(origin + '/admin/products/1/edit')
   await page.waitForFunction(() => document.querySelector('img.flint-file-preview')?.naturalWidth === 1)
-  if (parts) {
+  if (parts || mode === 'native-local') {
     const src = await page.locator('img.flint-file-preview').getAttribute('src')
-    const response = await ctx.request.get(origin + src, { headers: { Range: `bytes=${chunkSize * 2}-` } })
+    const offset = parts ? chunkSize * 2 : chunkSize
+    const response = await ctx.request.get(origin + src, { headers: { Range: `bytes=${offset}-` } })
     assert.equal(response.status(), 206)
-    assert.deepEqual(await response.body(), png.subarray(chunkSize * 2))
+    assert.deepEqual(await response.body(), png.subarray(offset))
     const object = await ctx.request.get(origin + src)
     assert.deepEqual(await object.body(), png)
+    const untrusted = await browser.newContext()
+    try {
+      assert.equal((await untrusted.request.get(origin + src)).status(), 403)
+    } finally {
+      await untrusted.close()
+    }
   }
   console.log('PASS ' + variant + ': interrupted PATCH, HEAD resume, queued finalization, save, rendered image')
 } finally {
