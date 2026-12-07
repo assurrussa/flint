@@ -109,22 +109,7 @@ func Options(env *config.Env) laravel.Options {
 		modules = append(modules, flint.Sidebar())
 	}
 
-	monitorWorkflows := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_WORKFLOW_MONITOR", true)
-	monitorQueues := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_QUEUE_MONITOR", true)
-	if monitorWorkflows {
-		modules = append(modules, flint.WorkflowMonitor(flint.WorkflowMonitorConfig{Scenarios: map[string]flint.WorkflowMonitorScenario{
-			"flint.admin-invitation.v1": {
-				Title: "Administrator invitation",
-				Steps: map[string]string{"queue delivery": "Queue invitation email", "settle invitation 1": "Confirm invitation state"},
-				SafeErrors: map[string]string{
-					"administrator invitation did not reach a terminal state": "Invitation state could not be confirmed",
-				},
-			},
-		}}))
-	}
-	if monitorQueues {
-		modules = append(modules, flint.QueueMonitor(flint.QueueMonitorTarget{Title: "Default queue"}))
-	}
+	modules, monitorWorkflows, monitorDemo := monitoringModules(env, panel, modules)
 	appPanel := flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
 		Env:      env,
@@ -156,6 +141,10 @@ func Options(env *config.Env) laravel.Options {
 
 			return nil
 		},
+	}
+	if monitorDemo {
+		options.Seeders = append(slices.Clone(options.Seeders), seeders.Monitoring)
+		options.Jobs = append(options.Jobs, seeders.MonitorJob{})
 	}
 	if panel.AdminInvitations || env.String("QUEUE_CONNECTION", "") == databaseDriver {
 		options.Migrations = append(slices.Clone(options.Migrations),
