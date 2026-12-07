@@ -1,0 +1,47 @@
+package models
+
+// DemoProduct demonstrates native Laravel Go relationships. The application
+// model has no dependency on the Flint resource that presents it.
+type DemoProduct struct {
+	ID       int64
+	Name     string
+	SellerID int64
+	Seller   *DemoSeller        `model:"belongs_to,foreign_key=seller_id"`
+	Detail   *DemoProductDetail `model:"has_one,foreign_key=product_id"`
+
+	Stores []DemoStore `model:"belongs_to_many,table=demo_product_stores,parent_column=product_id,related_column=store_id"`
+	//nolint:lll // The self-reference needs both pivot directions explicitly.
+	RelatedProducts []DemoProduct `model:"belongs_to_many,table=demo_product_relations,parent_column=product_id,related_column=related_product_id"`
+}
+
+// TableName returns the example table for products.
+func (DemoProduct) TableName() string { return "demo_products" }
+
+// DemoSeller is the owner of products in the example catalog.
+type DemoSeller struct {
+	ID       int64
+	Name     string
+	Products []DemoProduct `model:"has_many,foreign_key=seller_id"`
+}
+
+// TableName returns the example table for sellers.
+func (DemoSeller) TableName() string { return "demo_sellers" }
+
+// DemoProductDetail is the optional detail record for a catalog product.
+type DemoProductDetail struct {
+	ID        int64
+	ProductID int64
+	SKU       string
+}
+
+// TableName returns the example table for product details.
+func (DemoProductDetail) TableName() string { return "demo_product_details" }
+
+// DemoStore is a store that carries one or more catalog products.
+type DemoStore struct {
+	ID   int64
+	Name string
+}
+
+// TableName returns the example table for stores.
+func (DemoStore) TableName() string { return "demo_stores" }

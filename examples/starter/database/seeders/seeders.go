@@ -17,8 +17,11 @@ const DemoEmail = "admin@example.test"
 // DemoPassword is the development-only fixture password.
 const DemoPassword = "local-flint-demo"
 
-// All provides the development seeder registered by the example application.
-var All = []laravel.Seeder{{Name: "demo", Run: demo}}
+// All provides the development seeders registered by the example application.
+var All = []laravel.Seeder{
+	{Name: "demo", Run: demo},
+	{Name: "demo-catalog", Run: demoCatalog},
+}
 
 func demo(ctx context.Context) error {
 	password, err := hash.Make(ctx, DemoPassword)
@@ -47,5 +50,5 @@ func demo(ctx context.Context) error {
 		}
 	}
 
-	return nil
+	return demoCatalog(ctx)
 }
