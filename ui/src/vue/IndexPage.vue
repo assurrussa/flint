@@ -107,7 +107,11 @@ function actionLabel(kind: RowAction) {
   <Shell v-bind="props" :title="title" :active="resource.url">
     <header class="flint-heading">
       <h1>{{ title }}</h1>
-      <Link v-if="resource.canCreate" class="flint-button" :href="resource.url + '/create'">
+      <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url">
+        <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
+      </a>
+      <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
+      <Link v-else-if="resource.canCreate" class="flint-button" :href="resource.url + '/create'">
         <Icon name="plus" />{{ t('New record') }}
       </Link>
     </header>

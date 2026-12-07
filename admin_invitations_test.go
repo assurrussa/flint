@@ -88,6 +88,8 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	client := app.Client.WithoutRedirects()
 	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil).AssertRedirect(inviteLogin)
 	owner := signInForInvitation(t, client, recoveryEmail, recoveryPassword)
+	sendAdminCookieRequest(t, client, http.MethodGet, "/panel/access/administrators", nil, owner).AssertOK().
+		AssertInertia("Flint/Access/AdministratorGrid").AssertProp("titleAction.url", inviteSettings)
 	settings := sendAdminCookieRequest(t, client, http.MethodGet, "/panel/settings/interface", nil, owner).AssertOK()
 	if !strings.Contains(settings.Body, inviteSettings) {
 		t.Fatal("settings does not link to the invitation form")
