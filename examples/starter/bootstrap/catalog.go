@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"go.laravel.com/config"
-
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
