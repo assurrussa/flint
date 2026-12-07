@@ -17,8 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/gouploads/backends/sqluploads"
 	"github.com/assurrussa/gouploads/host"
 	pg "github.com/assurrussa/outbox/backends/pgsql"
@@ -34,6 +32,9 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 	"go.laravel.com/storage"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
 )
 
 const nativeJobs = "gouploads_jobs"
@@ -274,7 +275,9 @@ func nativeBrowserTransport(
 	return bridge, bridge.Transport(transport)
 }
 
-func browserWorkerStarter(t *testing.T, worker *outbox.Service, appContext func() context.Context) (startWorker, stopWorker func()) {
+func browserWorkerStarter(
+	t *testing.T, worker *outbox.Service, appContext func() context.Context,
+) (startWorker, stopWorker func()) {
 	t.Helper()
 	var cancel context.CancelFunc
 
