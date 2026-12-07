@@ -226,10 +226,12 @@ func readAdministrators(r *web.Request) *web.Response {
 		accounts = pagination.New(accounts.Items(), directoryMaximumPage*DirectoryPageSize, requestedPage)
 	}
 	if issuer, ok := ops.(interface {
-		AdministratorInvitationLink(*web.Request) (string, bool)
+		AdministratorInvitationLink(r *web.Request) (string, bool)
 	}); ok && !trashed {
 		if link, show := issuer.AdministratorInvitationLink(r); show {
-			action := panelweb.ListTitleAction{URL: link, Label: "Invite administrator", Labels: map[string]string{"ru": "Пригласить администратора"}}
+			action := panelweb.ListTitleAction{
+				URL: link, Label: "Invite administrator", Labels: map[string]string{"ru": "Пригласить администратора"},
+			}
 			if link == "" {
 				action.Label = "Administrator invitations are disabled. Enable invitations and configure an authentication mail sender."
 				action.Labels["ru"] = "Приглашения отключены. Включите приглашения и настройте отправку почты."
