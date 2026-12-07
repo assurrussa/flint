@@ -6,13 +6,12 @@ plus the oldest pending job's dispatch timestamp when the driver reports it.
 It reads a snapshot on page load. It does not show job payloads, errors,
 throughput or worker health, and does not retry, cancel or purge jobs.
 
-In the starter, set `FLINT_QUEUE_MONITOR=true`, `FLINT_INDEPENDENT_AUTH=true`
-and `FLINT_ACCESS=true`, then open **Queues** in the sidebar. The starter shows
-the default Laravel connection and queue. A `sync` connection executes jobs
-inline and does not provide queue counts. To monitor the database driver, use
-`QUEUE_CONNECTION=database` and install the normal Laravel jobs tables first.
-The starter registers the Laravel jobs migration when administrator
-invitations are enabled. The monitor itself creates no tables.
+In the starter, **Queues** is enabled by default with the separate Flint login
+and Access. Set `FLINT_QUEUE_MONITOR=false` to hide it. The starter monitors
+the default Laravel connection and queue, which in this mode defaults to
+`database`. Run the normal starter migration to create the Laravel jobs
+tables. Explicit `QUEUE_CONNECTION=sync` still executes jobs inline and
+provides no queue counts. The monitor itself creates no tables.
 
 For another application, declare the queues explicitly:
 

@@ -4,10 +4,10 @@
 application's native Laravel workflow store; it creates no tables, dispatches
 no jobs, and does not expose Retry or Cancel.
 
-In the starter, set `FLINT_WORKFLOW_MONITOR=true` with
-`FLINT_INDEPENDENT_AUTH=true`, `FLINT_ACCESS=true`, and
-`WORKFLOW_STORE=database`. Run the normal starter migration, then open
-**Workflows** in the sidebar. The starter exposes the administrator invitation
+In the starter, **Workflows** is enabled by default with the separate Flint
+login and Access, using Laravel's database journal unless configured otherwise.
+Run the normal starter migration, then open **Workflows** in the sidebar.
+Set `FLINT_WORKFLOW_MONITOR=false` to hide it. The starter exposes the administrator invitation
 scenario. Monitoring does not switch invitations on. You can inspect existing
 runs even with invitation issuance disabled.
 
