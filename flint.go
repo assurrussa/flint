@@ -142,7 +142,7 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	options.Relations = slices.Clone(options.Relations)
 
 	return panelweb.NewRegistration(func(profiles map[string]resource.Upload) (laravelmodel.Compiled, error) {
-		resolved, err := laravelmodel.ResolveUploadProfiles(definition.Fields, profiles)
+		resolved, err := laravelmodel.ResolveUploadProfiles(definition.Fields, profiles, definition.UploadDirectory)
 		if err != nil {
 			return nil, fmt.Errorf("resource %s: %w", definition.Key, err)
 		}

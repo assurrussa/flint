@@ -339,17 +339,29 @@ cfg := flint.Config{
 }
 ```
 
-Select the profile in a resource. Override just what differs, without
-changing the profile or other fields that use it:
+Select the profile in a resource, and declare the common directory once:
 
 ```go
-fields.FileFromProfile("photo", "Product photo", "image",
-    fields.Column("photo_key"),
-    fields.ConfigureUpload(func(u *resource.Upload) {
-        u.Directory = "product-photos"
-    }),
-)
+products := flint.Resource[Product]{
+    Key: "products", Title: "Products", UploadDirectory: "product-photos",
+    Fields: []flint.Field{
+        fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
+    },
+    // Other resource settings omitted.
+}
 ```
+
+`UploadDirectory` applies when a file field or its named profile does not
+choose a directory. Use `fields.ConfigureUpload` to change `u.Directory` on
+a profiled field only when it needs a different prefix. The override runs
+last and changes neither the profile nor other fields. Setting
+`u.Directory = ""` in the callback uses the disk root for multipart; TUS
+requires a non-empty final-object prefix.
+
+When adopting a profile on a field that already has files, keep the
+effective disk and directory unchanged. Reads check the current disk and
+directory, so moving to another prefix or disk requires migrating the
+existing objects and updating their saved keys if those keys change.
 
 Profiles and overrides are resolved at panel startup. Unknown names or
 invalid effective settings fail registration. `fields.File` still supports

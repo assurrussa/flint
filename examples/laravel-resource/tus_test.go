@@ -45,11 +45,10 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 			},
 		}, flint.Dashboard(), flint.Sidebar(),
 		flint.CRUD(flint.Model(flint.Resource[models.Product]{
-			Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+			Key: "products", Title: "Products", UploadDirectory: "photos", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{
 				fields.Text("name", "Name", fields.Editable()),
-				fields.FileFromProfile("photo", "Photo", "resumable-image", fields.Column("photo_key"),
-					fields.ConfigureUpload(func(upload *resource.Upload) { upload.Directory = "photos" })),
+				fields.FileFromProfile("photo", "Photo", "resumable-image", fields.Column("photo_key")),
 			},
 		}, flint.ModelOptions[models.Product]{
 			Scope: func(_ context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] { return q },

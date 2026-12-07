@@ -21,7 +21,7 @@ func TestUploadProfilesKeepDeclarationsAndOverridesIsolated(t *testing.T) {
 		})),
 		fields.FileFromProfile("plain", "Plain", "image"),
 	}
-	got, err := laravelmodel.ResolveUploadProfiles(source, profiles)
+	got, err := laravelmodel.ResolveUploadProfiles(source, profiles, "products")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,8 +30,8 @@ func TestUploadProfilesKeepDeclarationsAndOverridesIsolated(t *testing.T) {
 		first.Upload.Directory != "private/avatars" || first.Upload.MediaTypes[0] != "image/jpeg" {
 		t.Fatalf("effective override = %+v", first.Upload)
 	}
-	if second.Upload.Disk != "media" || second.Upload.MaxBytes != 128 || second.Upload.MediaTypes[0] != "image/png" ||
-		second.Display != resource.Image || !second.Create || !second.Update {
+	if second.Upload.Directory != "products" || second.Upload.Disk != "media" || second.Upload.MaxBytes != 128 ||
+		second.Upload.MediaTypes[0] != "image/png" || second.Display != resource.Image || !second.Create || !second.Update {
 		t.Fatalf("unexpected inherited declaration: %+v, upload %+v", second, second.Upload)
 	}
 	if source[0].Upload != nil || source[0].UploadProfile == nil || profiles["image"].MediaTypes[0] != "image/png" {
@@ -60,7 +60,7 @@ func TestUploadProfilesFailClosed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fields, err := laravelmodel.ResolveUploadProfiles([]resource.Field{
 				fields.FileFromProfile("name", "Name", tc.profile, fields.ConfigureUpload(tc.configure)),
-			}, map[string]resource.Upload{"image": valid})
+			}, map[string]resource.Upload{"image": valid}, "")
 			if err == nil {
 				def, opts := displayResource(fields[0])
 				def.Concurrency.LastWriteWins = true
@@ -70,5 +70,36 @@ func TestUploadProfilesFailClosed(t *testing.T) {
 				t.Fatalf("want %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestUploadDirectoryPrecedence(t *testing.T) {
+	profile := resource.Upload{Directory: "profile", MaxBytes: 128, MediaTypes: []string{"image/png"}}
+	withoutDirectory := profile
+	withoutDirectory.Directory = ""
+	source := []resource.Field{
+		fields.FileFromProfile("photo", "Photo", "image"),
+		fields.FileFromProfile("wide", "Wide", "image", fields.ConfigureUpload(func(u *resource.Upload) {
+			u.Directory = "wide"
+		})),
+		fields.File("manual", "Manual", profile),
+		fields.File("defaulted", "Defaulted", withoutDirectory),
+		fields.Text("plain", "Plain"),
+	}
+	profiles := map[string]resource.Upload{"image": profile}
+	got, err := laravelmodel.ResolveUploadProfiles(source, profiles, "products")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"profile", "wide", "profile", "products"} {
+		if got[i].Upload.Directory != want {
+			t.Errorf("%s directory = %q, want %q", got[i].Key, got[i].Upload.Directory, want)
+		}
+	}
+	if got[4].Upload != nil || source[3].Upload.Directory != "" {
+		t.Fatal("the default changed a non-file field or mutated an inline declaration")
+	}
+	if _, err := laravelmodel.ResolveUploadProfiles(source, profiles, "../escape"); err == nil {
+		t.Fatal("an invalid resource prefix must fail compilation")
 	}
 }

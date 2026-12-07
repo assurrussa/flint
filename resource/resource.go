@@ -106,6 +106,9 @@ type Definition[T any] struct {
 	Fields      []Field
 	Concurrency Concurrency
 	Pagination  datagrid.Pagination
+	// UploadDirectory is the default disk-relative prefix for this resource’s file fields.
+	// An explicit field or profile directory takes precedence.
+	UploadDirectory string
 	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
 	SoftDelete bool
 	// BulkRestore adds atomic, versioned recovery from a paginated trash list.
