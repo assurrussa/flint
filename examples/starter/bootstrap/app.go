@@ -37,6 +37,8 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
+const databaseDriver = "database"
+
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
@@ -47,7 +49,6 @@ func Options(env *config.Env) laravel.Options {
 	}
 	panel.HomeURL = site
 	panel.AdminInvitations = env.Bool("FLINT_ADMIN_INVITATIONS", false)
-	monitorWorkflows := env.Bool("FLINT_WORKFLOW_MONITOR", false)
 	var adminErr error
 	if panel.IndependentAuth {
 		adminErr = configureIndependentAuth(env, &panel)
@@ -98,6 +99,8 @@ func Options(env *config.Env) laravel.Options {
 		modules = append(modules, flint.Sidebar())
 	}
 
+	monitorWorkflows := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_WORKFLOW_MONITOR", true)
+	monitorQueues := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_QUEUE_MONITOR", true)
 	if monitorWorkflows {
 		modules = append(modules, flint.WorkflowMonitor(flint.WorkflowMonitorConfig{Scenarios: map[string]flint.WorkflowMonitorScenario{
 			"flint.admin-invitation.v1": {
@@ -108,6 +111,9 @@ func Options(env *config.Env) laravel.Options {
 				},
 			},
 		}}))
+	}
+	if monitorQueues {
+		modules = append(modules, flint.QueueMonitor(flint.QueueMonitorTarget{Title: "Default queue"}))
 	}
 	appPanel := flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
@@ -141,7 +147,7 @@ func Options(env *config.Env) laravel.Options {
 			return nil
 		},
 	}
-	if panel.AdminInvitations {
+	if panel.AdminInvitations || env.String("QUEUE_CONNECTION", "") == databaseDriver {
 		options.Migrations = append(slices.Clone(options.Migrations),
 			db.Migration{Name: "2026_12_06_100001_create_queue_tables", Run: queue.CreateTables},
 		)
@@ -258,9 +264,17 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 		"APP_NAME":         "Flint example",
 		"APP_ENV":          "local",
 		"DATABASE_URL":     starterDatabaseURL(env),
-		"SESSION_DRIVER":   "database",
+		"SESSION_DRIVER":   databaseDriver,
 		"LOG_LEVEL":        "warn",
 		"QUEUE_CONNECTION": "sync",
+	}
+	if env.Bool("FLINT_INDEPENDENT_AUTH", false) && env.Bool("FLINT_ACCESS", true) {
+		if env.Bool("FLINT_QUEUE_MONITOR", true) {
+			defaults["QUEUE_CONNECTION"] = databaseDriver
+		}
+		if env.Bool("FLINT_WORKFLOW_MONITOR", true) {
+			defaults["WORKFLOW_STORE"] = databaseDriver
+		}
 	}
 	for key := range defaults {
 		if _, ok := env.Lookup(key); ok {

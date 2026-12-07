@@ -63,7 +63,7 @@ type categoryLivePilot struct {
 // boot validates the settings and registers callbacks before Laravel builds
 // the routes. The app is attached by Options.Services before any requests.
 func (p *categoryLivePilot) boot(cfg *config.Config) error {
-	if cfg.Session.Driver != "database" {
+	if cfg.Session.Driver != databaseDriver {
 		return errors.New("flint starter realtime requires SESSION_DRIVER=database")
 	}
 	connection := cfg.Broadcasting.Connections[cfg.Broadcasting.Connection]

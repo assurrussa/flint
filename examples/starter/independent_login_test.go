@@ -47,6 +47,7 @@ func TestIndependentAdminAndHostSessions(t *testing.T) {
 		"DATABASE_URL":           "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"),
 		"SESSION_DRIVER":         "cookie",
 		"FLINT_INDEPENDENT_AUTH": "true",
+		"FLINT_ACCESS":           "false",
 	}))
 	hostRoutes := options.Routes.Web
 	options.Routes.Web = func(router *routing.Router, cfg *config.Config) {
