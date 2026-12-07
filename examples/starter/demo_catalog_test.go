@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -64,5 +65,47 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	if !strings.Contains(sellers.body, "Signal Lamp") {
 		t.Fatal("seller resource did not project its products")
 	}
+	checkDemoCatalogSearch(t, browser)
 	browser.get("/admin/demo-products/create").wantStatus(t, http.StatusForbidden)
+}
+
+func checkDemoCatalogSearch(t *testing.T, browser starterBrowser) {
+	t.Helper()
+	const catalog = "/admin/demo-products"
+	for _, query := range []string{"?filter.search=Riverside", "?filter.stores.name=Riverside", "?filter.search=DEMO-LAMP"} {
+		page := browser.get(catalog + query)
+		page.wantStatus(t, http.StatusOK)
+		rows := catalogResult(t, page)
+		if len(rows) != 1 || rows[0].Values["name"] != "Signal Lamp" {
+			t.Fatalf("expected only Signal Lamp for %s, got %+v", query, rows)
+		}
+	}
+
+	missing := browser.get(catalog + "?filter.search=Riverside&filter.stores.name=Missing")
+	missing.wantStatus(t, http.StatusOK)
+	if len(catalogResult(t, missing)) != 0 {
+		t.Fatal("general search bypassed the exact relation filter")
+	}
+	browser.get(catalog+"?filter.unknown.name=Riverside").wantStatus(t, http.StatusBadRequest)
+}
+
+type catalogSearchRow struct {
+	Values map[string]any `json:"values"`
+}
+
+func catalogResult(t *testing.T, response starterResponse) []catalogSearchRow {
+	t.Helper()
+	match := initialPagePattern.FindStringSubmatch(response.body)
+	if len(match) != 2 {
+		t.Fatal("response did not contain the initial Inertia page")
+	}
+	var page struct {
+		Props struct {
+			Rows []catalogSearchRow `json:"rows"`
+		} `json:"props"`
+	}
+	if err := json.Unmarshal([]byte(match[1]), &page); err != nil {
+		t.Fatal(err)
+	}
+	return page.Props.Rows
 }

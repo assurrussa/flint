@@ -14,9 +14,10 @@ import (
 )
 
 type relationProjection struct {
-	name  string
-	index []int
-	value []int
+	name   string
+	column string
+	index  []int
+	value  []int
 }
 
 func compileResourceField[T any](field resource.Field, columns map[string]binding, key, revision binding) (binding, error) {
@@ -27,10 +28,10 @@ func compileResourceField[T any](field resource.Field, columns map[string]bindin
 	if !dotted || !publicKey.MatchString(relation) || !publicKey.MatchString(column) {
 		return binding{}, errors.New("invalid public key")
 	}
-	if !field.Read || field.Kind != resource.Text || field.Create || field.Update || field.Sortable || field.Filter ||
+	if !field.Read || field.Kind != resource.Text || field.Create || field.Update || field.Sortable ||
 		field.Required || field.Column != "" || field.ToggleFilter.Key != "" || field.ToggleFilter.Kind != "" ||
 		field.ToggleFilter.Label != "" || len(field.ToggleFilter.Labels) != 0 || len(field.Options) != 0 {
-		return binding{}, errors.New("relationship projections require a read-only text field without sorting or filters")
+		return binding{}, errors.New("relationship projections require a read-only text field without sorting")
 	}
 	projection, err := bindRelationProjection[T](relation, column)
 	if err != nil {
@@ -73,7 +74,7 @@ func bindRelationProjection[T any](name, column string) (_ *relationProjection, 
 	if !exists || value.scalarType().Kind() != reflect.String {
 		return nil, fmt.Errorf("relation %q has no mapped text column %q", name, column)
 	}
-	return &relationProjection{name: name, index: related.Index, value: value.index}, nil
+	return &relationProjection{name: name, column: column, index: related.Index, value: value.index}, nil
 }
 
 func projectedRelationNames(fields []binding) []string {

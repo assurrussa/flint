@@ -67,6 +67,9 @@ The models define every association once. A list field such as
 Flint passes the association name to Laravel Go for batched eager loading.
 No relationship definition, manual preload or frontend logic is needed.
 A to-many field such as `stores.name` displays the loaded names as a list.
+In **Demo products**, search for `Riverside` or `DEMO-LAMP` to find
+**Signal Lamp**, or open **Filters** and enter `Riverside` under **Stores**
+to match the exact related name.
 
 ## Flint console commands
 

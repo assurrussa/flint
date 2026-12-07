@@ -6,6 +6,8 @@
   gap: .5rem;
   padding: .65rem .75rem;
 }
+.flint-list-search { align-items: center; display: flex; flex: 1 1 16rem; flex-wrap: wrap; gap: .35rem; min-inline-size: 0; }
+.flint-list-search input { flex: 1 1 10rem; min-inline-size: 0; }
 .flint-filter-count {
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
