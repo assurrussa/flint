@@ -254,8 +254,10 @@ func Audit(ctx context.Context, id int64, action, outcome string) error {
 }
 
 // LogSecurity emits the same safe correlation ID after a committed operation.
-func LogSecurity(ctx context.Context, action, outcome string) {
-	slog.InfoContext(ctx, "Flint admin security", "operation", operationID(ctx), "action", action, "outcome", outcome)
+func LogSecurity(ctx context.Context, action, outcome string, details ...slog.Attr) {
+	attrs := make([]slog.Attr, 0, 3+len(details))
+	attrs = append(attrs, slog.String("operation", operationID(ctx)), slog.String("action", action), slog.String("outcome", outcome))
+	slog.LogAttrs(ctx, slog.LevelInfo, "Flint admin security", append(attrs, details...)...)
 }
 
 func derivedKey(key []byte, purpose string) []byte {
