@@ -54,6 +54,7 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
+	SearchChoices(ctx context.Context, id string, op resource.Operation, key, term string) ([]resource.Choice, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
@@ -63,26 +64,28 @@ type Compiled interface {
 }
 
 type binding struct {
-	field    resource.Field
-	index    []int
-	typ      reflect.Type
-	relation bool
-	choices  map[string]string
+	projection *relationProjection
+	field      resource.Field
+	index      []int
+	typ        reflect.Type
+	relation   bool
+	choices    map[string]string
 }
 
 type store[T any] struct {
-	pagination    datagrid.Pagination
-	descriptor    resource.Descriptor
-	fields        []binding
-	relations     []relationBinding[T]
-	listText      []listFormatter[T]
-	filters       []filterBinding[T]
-	key           binding
-	revision      binding
-	options       Options[T]
-	bulkUpdates   []resource.BulkUpdate
-	lastWriteWins bool
-	deletedAt     binding
+	pagination         datagrid.Pagination
+	descriptor         resource.Descriptor
+	fields             []binding
+	relations          []relationBinding[T]
+	listText           []listFormatter[T]
+	projectedRelations []string
+	filters            []filterBinding[T]
+	key                binding
+	revision           binding
+	options            Options[T]
+	bulkUpdates        []resource.BulkUpdate
+	lastWriteWins      bool
+	deletedAt          binding
 }
 
 var (
@@ -101,6 +104,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	}
 	if (options.AccessScopes == nil) != (options.AccessScopeQuery == nil) {
 		return nil, fmt.Errorf("resource %q requires both RBAC scope adapters", def.Key)
+	}
+	if err := validateChoiceSearchFields(def.Fields); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	compiled, err := compileModel(def, options)
 	if err != nil {
@@ -124,7 +130,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	fields, err := compileFields(withRelationFields(def.Fields, options.Relations), columns, key, revision)
+	fields, err := compileFields[T](withRelationFields(def.Fields, options.Relations), columns, key, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +208,8 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	return &store[T]{
 		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
-		lastWriteWins: def.Concurrency.LastWriteWins, deletedAt: deletedAt,
+		projectedRelations: projectedRelationNames(fields),
+		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
 }
 
@@ -270,16 +277,16 @@ func validateWriteMode[T any](def resource.Definition[T], options Options[T], fi
 	return nil
 }
 
-func compileFields(fields []resource.Field, columns map[string]binding, key, revision binding) ([]binding, error) {
+func compileFields[T any](fields []resource.Field, columns map[string]binding, key, revision binding) ([]binding, error) {
 	result := make([]binding, 0, len(fields))
 	seen := make(map[string]bool, len(fields))
 	writable := make(map[string]bool, len(fields))
 	for _, declared := range fields {
-		if !publicKey.MatchString(declared.Key) || seen[declared.Key] {
+		if seen[declared.Key] {
 			return nil, fmt.Errorf("field %q must have a unique public key", declared.Key)
 		}
 		seen[declared.Key] = true
-		field, err := compileField(declared, columns, key, revision)
+		field, err := compileResourceField[T](declared, columns, key, revision)
 		if err != nil {
 			return nil, fmt.Errorf("field %q: %w", declared.Key, err)
 		}

@@ -57,6 +57,15 @@ func Scope[T any, V Value](key, label string, where func(*model.Builder[T], V) *
 	return filter
 }
 
+// Search declares a custom list search using the application’s typed scope.
+// Use it instead of field-based Searchable when authorization or matching needs
+// extra relationship predicates.
+func Search[T any](where func(*model.Builder[T], string) *model.Builder[T]) Filter[T] {
+	filter := Scope(resource.Search, "Search", where).WithLabels(map[string]string{"ru": "Поиск"})
+	filter.descriptor.Kind = resource.Search
+	return filter
+}
+
 // Toggle declares a boolean scope rendered as a checkbox. A checked box sends
 // true and clearing it omits the parameter. Explicit false still reaches where.
 func Toggle[T any](key, label string, where func(*model.Builder[T], bool) *model.Builder[T]) Filter[T] {

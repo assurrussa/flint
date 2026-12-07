@@ -22,7 +22,7 @@ func Run(env *config.Env) int {
 	switch {
 	case options.Env.Bool("FLINT_REALTIME", false):
 		err = runCategoryPilot(options)
-	case options.Env.Bool("FLINT_INDEPENDENT_AUTH", false) && servesHTTP(os.Args[1:]):
+	case independentAuth(options.Env) && servesHTTP(os.Args[1:]):
 		err = runIndependentStarter(options)
 	default:
 		laravel.Run(options)

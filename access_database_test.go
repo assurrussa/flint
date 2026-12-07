@@ -13,10 +13,13 @@ import (
 )
 
 func TestAccessManagementUsesInstallationDatabase(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{}})
+	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
+		VerifyBootstrapTarget: bootstrapStaff("owner"),
+		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("owner")},
+	}})
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	client.Command("migrate --force").AssertSuccessful()
-	client.Command("flint:access:bootstrap staff owner").AssertSuccessful()
+	client.Command("flint:admin:access:bootstrap staff owner").AssertSuccessful()
 	other, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "other.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)

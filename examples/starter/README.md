@@ -9,6 +9,7 @@ From the repository root, use Go 1.27.4 and Node 24:
 ```sh
 make starter-assets
 make starter-init     # just once, on a fresh local SQLite setup
+(cd examples/starter && go run . flint:admin:create admin@example.test)
 make starter-react
 # Or stop it and switch the panel to Vue:
 make starter-vue PORT=8001
@@ -31,14 +32,19 @@ key="$(go run . key:generate --show)" &&
   (umask 077; set -C; { sed '/^APP_KEY=/d' .env.example && printf 'APP_KEY=%s\n' "$key"; } > .env)
 go run . migrate
 go run . db:seed
+go run . flint:admin:create admin@example.test
 go run . serve
 ```
 
 Keep the generated `.env` private. For an existing installation, reuse it and skip initialization. Use `key:generate --show` in this checkout: the plain command writes to the Go module root, not the starter directory. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
 
-Open [localhost:8000](http://localhost:8000) and sign in with `admin@example.test` and `local-flint-demo`. The local seed also adds `editor@example.test` with the same password. Both accounts can edit categories and set their own color mode. The administrator can change the shared palette and button fill at `/admin/settings/appearance`. The default SQLite database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL database to use that driver. Seed a fresh database once.
+Open [the Flint sign-in](http://localhost:8000/admin/login) and use the account
+and password you just created. The local seed only creates the Laravel site
+accounts; it does not provision a Flint administrator. The default SQLite
+database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL
+database to use that driver. Seed a fresh database once.
 
-The local template uses database sessions, an in-memory cache and synchronous queues. Set a different port with `SERVER_PORT` and adjust `APP_URL` for the URL you open in the browser. Process environment variables take precedence over `.env`. The template also lists Laravel's common settings for read replicas, Redis and other services. The starter's home and sign-in are separate from Flint. The sign-in form
+The local template uses database sessions and an in-memory cache. The default Flint login uses Laravel's database queue and workflow store for the monitors; host-login mode uses synchronous queues unless configured otherwise. Set a different port with `SERVER_PORT` and adjust `APP_URL` for the URL you open in the browser. Process environment variables take precedence over `.env`. The template also lists Laravel's common settings for read replicas, Redis and other services. The starter's home and sign-in are separate from Flint. The sign-in form
 already returns HTML; the Inertia homepage uses client rendering by default.
 `INERTIA_SSR=true` enables Laravel's **host** renderer integration.
 Set `INERTIA_SSR_URL` if your renderer is not at `http://127.0.0.1:13714`.
@@ -52,9 +58,38 @@ The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first 
 
 Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
 
-## Use a separate Flint login
+## Try native model relationships
 
-Set `FLINT_INDEPENDENT_AUTH=true` in the starter's `.env`. From the starter directory, migrate and provision a Flint account using the interactive password prompts.
+After migrating and seeding the local starter, open **Demo products** or
+**Demo sellers** in Flint. Products show a seller, product details, stores
+and related products; the seller list shows its products. These are read-only
+examples in both login modes. An existing local starter can add the data with
+`go run . migrate` and `go run . db:seed demo-catalog`. This synthetic data is
+never seeded when Dokploy starts. Use `FLINT_DEMO_CATALOG=false` to hide both
+screens.
+
+The models define every association once. A list field such as
+`fields.Text("seller.name", "Seller")` displays the related mapped text column.
+Flint passes the association name to Laravel Go for batched eager loading.
+No relationship definition, manual preload or frontend logic is needed.
+A to-many field such as `stores.name` displays the loaded names as a list.
+In **Demo products**, search for `Riverside` or `DEMO-LAMP` to find
+**Signal Lamp**, or open **Filters** and enter `Riverside` under **Stores**
+to match the exact related name.
+
+## Flint console commands
+
+Run `go run . --help` (or `go run . list`) to see all built-in `flint:*`
+commands. No authentication or feature flag is needed to list them or view
+their help. If a command needs a disabled feature, it reports the missing
+configuration and exits without running the operation.
+
+## Flint accounts and the host login
+
+The full starter defaults to separate Flint accounts. No flag is needed for the
+interactive account command. An older `.env` setting of
+`FLINT_INDEPENDENT_AUTH=false` remains an explicit opt-out: remove that line or
+set it to `true`, then run the pending migrations to enable Flint accounts.
 
 ```sh
 go run . migrate
@@ -62,12 +97,19 @@ go run . flint:admin:create staff@example.test
 go run . serve
 ```
 
-Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. The starter enables **Access** at `/admin/access` by default in independent mode for owners and global access managers. Set `FLINT_ACCESS=false` to disable it. The starter enables `FLINT_ACCESS_DIRECTORY` by default in this mode to group **Administrators** and **Roles** under **Access** in the sidebar. The administrators page lists live independent Flint accounts, including those without panel access, plus their assigned roles and areas. Owners can move ordinary accounts to trash and restore them from the **Deleted** filter. Other global access managers can view the live list but cannot change account lifecycle. It does not list host Laravel users or enumerate AuthHub; linked local accounts appear as normal. The category resources use the host's team policies and are available in the default host login mode.
+Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. The starter enables **Access** at `/admin/access` by default in independent mode for owners and global access managers. Set `FLINT_ACCESS=false` to disable it. The starter enables `FLINT_ACCESS_DIRECTORY` by default in this mode to group **Administrators** and **Roles** under **Access** in the sidebar. The administrators page lists live independent Flint accounts, including those without panel access, plus their assigned roles and areas. Owners can move ordinary accounts to trash and restore them from the **Deleted** filter. Other global access managers can view the live list but cannot change account lifecycle. It does not list host Laravel users or enumerate AuthHub; linked local accounts appear as normal.
+
 Optional: [issue one-time administrator invitations](../../docs/admin-invitations.md#independent-flint-panel) with the native Laravel workflow worker and a configured auth mail sender. This is off by default.
 With `FLINT_ACCESS=false`, the independent starter displays project appearance
 in read-only mode. With Access enabled, read-only role preview is enabled by
 default. Use `FLINT_ACCESS_DIRECTORY=false` or
 `FLINT_ROLE_PREVIEW=false` to turn off each feature independently.
+
+To try the host model-backed category CRUD instead, set
+`FLINT_INDEPENDENT_AUTH=false` and sign in at `/login` with the seeded
+`admin@example.test` or `editor@example.test` account (password
+`local-flint-demo` for both). In this mode Flint uses the host's team policies
+and does not create separate Flint accounts.
 
 To replace an existing administrator's password from a console, run `go run . flint:admin:password staff@example.test`. Flint prompts for the new password with input hidden, revokes the account's sessions and preserves its factors. The HTTP worker delivers the queued security notification when auth mail is configured.
 
@@ -130,7 +172,7 @@ The container embeds the source revision and detects the branch from a symbolic 
 
 ## Watch a category live
 
-Enable the pilot with `FLINT_REALTIME=true` and set `REVERB_APP_SECRET` to a separate random server secret. The pilot uses the starter's regular host login and database sessions. Build the host assets and run `go run . migrate` with the pilot enabled before starting the application. The embedded gateway uses `gowebsocket v0.4.0` and the application's origin from `APP_URL`.
+Enable the pilot with `FLINT_REALTIME=true` and `FLINT_INDEPENDENT_AUTH=false`, and set `REVERB_APP_SECRET` to a separate random server secret. The pilot uses the starter's regular host login and database sessions. Build the host assets and run `go run . migrate` with the pilot enabled before starting the application. The embedded gateway uses `gowebsocket v0.4.0` and the application's origin from `APP_URL`.
 
 Open `/categories/1/live` for the seeded **Office** category. Open the same page in another tab and edit the category at `/admin/categories`. After a committed edit, the private channel signals the live views to read the record again. The state API checks the current session, panel access, and team on every read. Background reads leave the session's idle deadline in place. The gateway renews subscriptions against these same sources within the pilot's five-second access window. If channel authorization returns HTTP 419, use **Reload page** to get a fresh CSRF token.
 
