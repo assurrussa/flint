@@ -2,6 +2,9 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
+
+	"go.laravel.com/config"
 
 	"go.laravel.com/model"
 
@@ -11,21 +14,9 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-func demoCatalog() []flint.Registration {
+func demoCatalog(photoUploads bool) []flint.Registration {
 	return []flint.Registration{
-		flint.Model(flint.Resource[models.DemoProduct]{
-			Key: "demo-products", Title: "Demo products",
-			Fields: []flint.Field{
-				fields.Text("name", "Product", fields.Sortable(), fields.Searchable()),
-				fields.Text("seller.name", "Seller", fields.Searchable(), fields.Filterable()),
-				fields.Text("detail.sku", "SKU", fields.Searchable()),
-				fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable()),
-				fields.Text("related_products.name", "Related products"),
-			},
-		}, flint.ModelOptions[models.DemoProduct]{
-			Scope:     demoCatalogScope[models.DemoProduct],
-			Authorize: demoCatalogRead[models.DemoProduct],
-		}),
+		demoProducts(photoUploads),
 		flint.Model(flint.Resource[models.DemoSeller]{
 			Key: "demo-sellers", Title: "Demo sellers",
 			Fields: []flint.Field{
@@ -39,6 +30,67 @@ func demoCatalog() []flint.Registration {
 	}
 }
 
+func validateDemoPhotoDisk(disks config.Filesystems) error {
+	switch disk := disks.Disks[disks.Default].(type) {
+	case config.LocalDisk:
+		if !disk.Public {
+			return nil
+		}
+	case config.S3Disk, config.CloudDisk:
+		// Bucket access is controlled by the application operator.
+		return nil
+	}
+	return errors.New("demo product uploads require a private local disk or a private S3 bucket")
+}
+
+func demoUploadProfiles() map[string]resource.Upload {
+	return map[string]resource.Upload{
+		"image": {
+			Preview: resource.Image, MaxBytes: 2 << 20,
+			MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
+		},
+	}
+}
+
+func demoProducts(photoUploads bool) flint.Registration {
+	definition := flint.Resource[models.DemoProduct]{
+		Key: "demo-products", Title: "Demo products",
+		Fields: []flint.Field{
+			fields.Text("name", "Product", fields.Sortable(), fields.Searchable()),
+			fields.Text("seller.name", "Seller", fields.Searchable(), fields.Filterable()),
+			fields.Text("detail.sku", "SKU", fields.Searchable()),
+			fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable()),
+			fields.Text("related_products.name", "Related products"),
+		},
+	}
+	options := flint.ModelOptions[models.DemoProduct]{
+		Scope: demoCatalogScope[models.DemoProduct], Authorize: demoCatalogRead[models.DemoProduct],
+	}
+	if photoUploads {
+		definition.Fields[0].Create, definition.Fields[0].Update, definition.Fields[0].Required = true, true, true
+		definition.Fields = append(definition.Fields,
+			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
+		)
+		definition.UploadDirectory = "demo-product-photos"
+		definition.Concurrency.RevisionColumn = "revision"
+		options.Relations = []flint.Relation[models.DemoProduct]{
+			flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
+				availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
+				fields.Editable(), fields.Required(), fields.SearchChoicesBy("name")),
+		}
+		options.Authorize = demoProductPermission
+	}
+	return flint.Model(definition, options)
+}
+
+func demoProductPermission(ctx context.Context, operation resource.Operation, _ *models.DemoProduct) error {
+	if _, ok := flint.PrincipalFrom(ctx); ok &&
+		(operation == resource.List || operation == resource.Create || operation == resource.Update) {
+		return nil // The resource's built-in Access policy checks each permission.
+	}
+	return resource.ErrForbidden
+}
+
 func demoCatalogScope[T any](_ context.Context, query *model.Builder[T]) *model.Builder[T] {
 	return query
 }
@@ -48,4 +100,8 @@ func demoCatalogRead[T any](ctx context.Context, operation resource.Operation, _
 		return nil
 	}
 	return resource.ErrForbidden
+}
+
+func availableDemoSellers(_ context.Context, query *model.Builder[models.DemoSeller]) *model.Builder[models.DemoSeller] {
+	return query.WhereGt("id", 0)
 }

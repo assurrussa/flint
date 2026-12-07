@@ -91,8 +91,13 @@ func Options(env *config.Env) laravel.Options {
 		}
 		modules = hostModules(env, legacyPolicies, pilot, signOut)
 	}
-	if panel.IndependentAuth && env.Bool("FLINT_DEMO_CATALOG", true) {
-		modules = append(modules, flint.CRUD(demoCatalog()...))
+	demoCatalogEnabled := panel.IndependentAuth && env.Bool("FLINT_DEMO_CATALOG", true)
+	photoUploads := demoCatalogEnabled && panel.Access != nil && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", false)
+	if demoCatalogEnabled {
+		if photoUploads {
+			panel.UploadProfiles = demoUploadProfiles()
+		}
+		modules = append(modules, flint.CRUD(demoCatalog(photoUploads)...))
 	}
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
@@ -132,6 +137,11 @@ func Options(env *config.Env) laravel.Options {
 		Register: func(registrar *laravel.Registrar) error {
 			if adminErr != nil {
 				return adminErr
+			}
+			if photoUploads {
+				if err := validateDemoPhotoDisk(registrar.Config().Filesystems); err != nil {
+					return err
+				}
 			}
 			root := env.String("APP_BASE_PATH", ".")
 			registrar.Assets("starter", os.DirFS(filepath.Join(root, "web", "dist")))
@@ -220,7 +230,7 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
 	if env.Bool("FLINT_DEMO_CATALOG", true) {
-		registrations = append(registrations, demoCatalog()...)
+		registrations = append(registrations, demoCatalog(false)...)
 	}
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())

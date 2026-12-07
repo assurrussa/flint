@@ -63,7 +63,7 @@ Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the pro
 After migrating and seeding the local starter, open **Demo products** or
 **Demo sellers** in Flint. Products show a seller, product details, stores
 and related products; the seller list shows its products. These are read-only
-examples in both login modes. An existing local starter can add the data with
+by default. An existing local starter can add the data with
 `go run . migrate` and `go run . db:seed demo-catalog`. This synthetic data is
 never seeded when Dokploy starts. Use `FLINT_DEMO_CATALOG=false` to hide both
 screens.
@@ -76,6 +76,20 @@ A to-many field such as `stores.name` displays the loaded names as a list.
 In **Demo products**, search for `Riverside` or `DEMO-LAMP` to find
 **Signal Lamp**, or open **Filters** and enter `Riverside` under **Stores**
 to match the exact related name.
+
+### Try product photo uploads
+
+With independent login and Flint Access, set `FLINT_DEMO_PRODUCT_UPLOADS=true`
+and run migrations. Owners can create and edit **Demo products** after
+seeding a seller. Other administrators need the resource permissions for
+listing, creating or updating. **Demo sellers** stays read-only. The shared
+image profile accepts JPEG, PNG and WebP up to 2 MiB. Product records store a
+disk key; the resource serves previews through the permission-checked route.
+
+Use the Laravel Go `FILESYSTEM_DISK` setting: the default private local disk
+or a private S3 bucket. Do not expose the bucket through a public policy.
+For Docker, use a persistent volume for the private local disk or use S3.
+This example never deletes replaced objects automatically.
 
 ## Flint console commands
 

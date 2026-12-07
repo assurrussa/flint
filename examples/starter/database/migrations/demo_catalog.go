@@ -52,3 +52,10 @@ func createDemoProductRelations(ctx context.Context) error {
 		table.Unique("product_id", "related_product_id")
 	})
 }
+
+func addDemoProductPhoto(ctx context.Context) error {
+	return schema.Alter(ctx, "demo_products", func(table *schema.Blueprint) {
+		table.String("photo_key").Default("")
+		table.BigInteger("revision").Default(1)
+	})
+}
