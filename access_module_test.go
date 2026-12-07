@@ -23,7 +23,11 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 	t.Helper()
 	cfg := panelConfig()
 	cfg.Client, cfg.ClientFS = frontend, nil
-	cfg.Access = &flint.AccessConfig{Permissions: []string{"reports.view"}}
+	cfg.Authorize = nil
+	cfg.Access = &flint.AccessConfig{
+		Permissions: []string{"reports.view"}, VerifyBootstrapTarget: bootstrapStaff("manager"),
+		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
+	}
 	cfg.ResolvePrincipal = func(r *web.Request) (flint.Principal, bool, error) {
 		subject := r.Header.Get("X-Test-Subject")
 		if subject == "" {

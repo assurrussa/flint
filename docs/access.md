@@ -6,9 +6,22 @@ Enable role-based access control with `Config.Access`. It works with the host's 
 
 Install `flint.Access()` in `NewWithModules` to add the Access page to React and Vue. The management API is available through the registered panel with or without the page.
 
-For built-in storage, enable `Access` on the host's panel, run its migrations, then run the host command `flint:access:bootstrap NAMESPACE SUBJECT` with the exact ID of a verified account. Bootstrap grants global `access.manage` and is safe to repeat. When a broadcast bus is configured, it also sends the committed generation to running panels. Provision independent login credentials separately with `flint:admin:create EMAIL`. The namespace for those credentials is `flint-admin`, and the subject is the account's stored ID.
+For built-in storage, enable `Access` on the host's panel, run its migrations, then run the host command `flint:access:bootstrap NAMESPACE SUBJECT` with the exact ID of a verified administrator. Bootstrap grants global `access.manage`
+and is safe to repeat. It does not designate a host user as an administrator. A built-in
+independent account must exist, not be deleted, and already be a panel member. A panel
+using host identities or a custom admission policy must set `AccessConfig.VerifyBootstrapTarget`
+to a read-only check of the target’s current eligibility using its authoritative account source.
+A host that previously ran this command with only a namespace and ID must configure that
+check first; the command fails closed instead of recording an unverified grant.
+With Flint's default membership gate, an existing catalogue member is also required.
+A custom host admission policy can supply that admission independently; its bootstrap
+target check must enforce the same eligibility without relying on the prospective grant. When a broadcast bus is configured, it also sends the committed generation to running panels. Provision independent login credentials separately with `flint:admin:create EMAIL`. The namespace for those credentials is `flint-admin`, and the subject is the account's stored ID.
 
-Bind the runtime to the host's server context. After constructing the Laravel app and before serving requests, start the worker as shown below. Defer `StopAccess` after the app's close defer, so Flint joins the worker and closes its subscription before the app closes its database and Redis clients. Use a context canceled on server shutdown. CLI and migration discovery can register the panel without starting the worker. Starting access binds the installation writer for built-in management. By default the panel and independent sign-in wait for the first successful publication. The loader retries temporary failures. The Access page and catalogue operations always wait for that publication. The bootstrap CLI can initialize the catalogue during this period.
+Bind the runtime to the host's server context. After constructing the Laravel app and before serving requests, start the worker as shown below. Defer `StopAccess` after the app's close defer, so Flint joins the worker and closes its subscription before the app closes its database and Redis clients. Use a context canceled on server shutdown. CLI and migration discovery can register the panel without starting the worker. Starting access binds the installation writer for built-in management. By default the panel and independent sign-in wait for the first successful publication. The loader retries temporary failures. The Access page and catalogue operations always wait for that publication. An empty host catalogue can be initialized with the bootstrap CLI only when an
+independent host admission policy and its matching bootstrap target verifier
+already admit the first administrator. Without that independent policy, the
+bootstrap CLI can only restore rights for an existing member. An independent
+Flint panel establishes its first owner with `flint:admin:create` instead.
 
 ```go
 if err := panel.StartAccess(app.Context(ctx)); err != nil {

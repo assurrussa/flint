@@ -28,6 +28,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
+	"github.com/assurrussa/flint/examples/starter/policies"
 )
 
 const (
@@ -370,13 +371,35 @@ func testAccessSignIn(t *testing.T, independent, admitted bool) {
 		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_ENV": "testing", "APP_URL": "http://127.0.0.1",
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"), "SESSION_DRIVER": "cookie",
 	}))
-	panel := flint.NewWithModules(flint.Config{IndependentAuth: independent, Access: &flint.AccessConfig{}})
+	cfg := flint.Config{IndependentAuth: independent, Access: &flint.AccessConfig{}}
+	if !independent {
+		cfg.Access.VerifyBootstrapTarget = policies.PanelPrincipal
+		cfg.Access.Policies = &flint.AccessPolicies{
+			Admission: func(ctx context.Context, req flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
+				err := policies.PanelPrincipal(ctx, req.Principal)
+				return flint.AdmissionDecision{Allowed: err == nil}, err
+			},
+		}
+	}
+	panel := flint.NewWithModules(cfg)
 	options.Packages = []laravel.Package{panel}
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("db:seed --force").AssertSuccessful()
 
+	if !independent && admitted {
+		reader, err := db.Table("users").WhereEq("email", "reader@example.test").First[struct{ ID int64 }](setup.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		setup.Command("flint:access:bootstrap laravel " + strconv.FormatInt(reader.ID, 10)).
+			AssertFailed().AssertErrorOutputContains("verify bootstrap target")
+	}
+
 	namespace, table, email := "laravel", "users", seeders.DemoEmail
+	if !independent && !admitted {
+		email = "reader@example.test"
+	}
 	if independent {
 		namespace, table, email = "flint-admin", "flint_admin_accounts", independentEmail
 		if admitted {
@@ -392,11 +415,16 @@ func testAccessSignIn(t *testing.T, independent, admitted bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !admitted {
+	if independent && !admitted {
 		// A role for the exact ID in another namespace never grants access.
 		namespace = "other"
 	}
-	setup.Command("flint:access:bootstrap " + namespace + " " + strconv.FormatInt(account.ID, 10)).AssertSuccessful()
+	grant := setup.Command("flint:access:bootstrap " + namespace + " " + strconv.FormatInt(account.ID, 10))
+	if admitted {
+		grant.AssertSuccessful()
+	} else {
+		grant.AssertFailed()
+	}
 
 	browser := openStarterBrowser(t, options, panel)
 	if independent {
