@@ -172,11 +172,10 @@ func startBrowserApp(
 		},
 		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
 	}, flint.Dashboard(), flint.Sidebar(), flint.CRUD(flint.Model(flint.Resource[browserProduct]{
-		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Key: "products", Title: "Products", UploadDirectory: files.directory, Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Editable()),
-			fields.FileFromProfile("photo", "Photo", "resumable-image",
-				fields.ConfigureUpload(func(upload *resource.Upload) { upload.Directory = files.directory })),
+			fields.FileFromProfile("photo", "Photo", "resumable-image"),
 		},
 	}, flint.ModelOptions[browserProduct]{
 		Scope:     func(_ context.Context, q *model.Builder[browserProduct]) *model.Builder[browserProduct] { return q },
