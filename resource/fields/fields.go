@@ -98,6 +98,12 @@ func Searchable() Option {
 	return func(field *resource.Field) { field.Searchable = true }
 }
 
+// SearchChoicesBy adds search to an existing editable BelongsTo input using
+// one mapped text column on the related Laravel model.
+func SearchChoicesBy(column string) Option {
+	return func(field *resource.Field) { field.ChoiceSearchColumn = column }
+}
+
 // Filterable adds an exact filter for this field, including a mapped related value.
 func Filterable() Option {
 	return func(field *resource.Field) { field.Filter = true }

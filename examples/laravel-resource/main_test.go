@@ -91,6 +91,8 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	client.WithIP("127.0.0.1").Get(origin + "/").AssertOK().AssertSee("Product site")
 	client.WithIP("192.0.2.2").Get(origin + "/").AssertStatus(http.StatusForbidden)
 	client.WithIP("127.0.0.1").Get(origin + "/admin/products").AssertRedirect("/admin/login?return_to=%2Fadmin%2Fproducts")
+	client.WithIP("127.0.0.1").Get(origin + "/admin/products/create/choices?choice=category&q=Office").
+		AssertStatus(http.StatusFound)
 	login := client.WithIP("127.0.0.1").Get(origin + "/admin/login").AssertOK()
 	credentials := url.Values{"email": {email}, "password": {password}, "_token": {login.Request.Session().Token()}}
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
@@ -140,6 +142,7 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	checkBulkActivation(t, app.Context(), browser)
 	checkProductCategory(t, app.Context(), browser, &categoryReads)
 	checkProductSizes(t, app.Context(), browser)
+	checkCategoryChoicesSearch(t, app.Context(), browser)
 }
 
 func TestNativeScrollResponse(t *testing.T) {
@@ -387,6 +390,44 @@ func checkProductCategory(t *testing.T, ctx context.Context, browser exampleBrow
 	browser.request(t, ctx, http.MethodPatch, edit, `{"revision":"1","values":{"category":null}}`).AssertOK()
 	browser.get(t, ctx, list).AssertOK().AssertProp("rows.0.values.category", nil).
 		AssertProp("rows.0.values.name", "Linked one")
+}
+
+func checkCategoryChoicesSearch(t *testing.T, ctx context.Context, browser exampleBrowser) {
+	t.Helper()
+	const create = "/admin/products/create"
+	const endpoint = create + "/choices?choice=category"
+	for i := range 52 {
+		row := models.Category{Name: fmt.Sprintf("Choice fixture %02d", i)}
+		if err := model.Create(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	match := models.Category{Name: "Choice target %_!"}
+	hidden := models.Category{Name: "Choice target %_! hidden", DeletedAt: &now}
+	for _, row := range []*models.Category{&match, &hidden} {
+		if err := model.Create(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	browser.get(t, ctx, create).AssertOK().AssertProp("choiceSearchUrls.category", endpoint).
+		AssertPropMissing("choiceSearchUrls.size").AssertPropMissing("choices.category.50").AssertDontSee(match.Name)
+	term := "&q=" + url.QueryEscape("%_!")
+	browser.get(t, ctx, endpoint+term).AssertOK().AssertHeader("Cache-Control", "private, no-store").
+		AssertJSONPath("choices.0.label", match.Name).
+		AssertJSONPath("choices.0.value", strconv.FormatInt(match.ID, 10)).AssertDontSee(hidden.Name)
+	browser.get(t, ctx, "/admin/products/1/edit/choices?choice=category"+term).AssertOK().
+		AssertJSONPath("choices.0.label", match.Name)
+	browser.get(t, ctx, "/admin/products/999999/edit/choices?choice=category"+term).AssertStatus(http.StatusNotFound)
+	browser.get(t, ctx, create+"/choices?choice=size"+term).AssertStatus(http.StatusNotFound)
+	browser.get(t, ctx, endpoint+"&q=one&q=two").AssertStatus(http.StatusBadRequest)
+	browser.get(t, ctx, endpoint+"&q="+strings.Repeat("a", 101)).AssertStatus(http.StatusBadRequest)
+	browser.request(t, ctx, http.MethodPost, "/admin/products",
+		fmt.Sprintf(`{"values":{"name":"Selected from search","price":"5","category":%q}}`, strconv.FormatInt(match.ID, 10))).AssertOK()
+	created, err := model.Query[models.Product]().WhereEq("name", "Selected from search").First(ctx)
+	if err != nil || created.CategoryID == nil || *created.CategoryID != match.ID {
+		t.Fatalf("search selection did not persist: %+v, %v", created, err)
+	}
 }
 
 func checkProductSizes(t *testing.T, ctx context.Context, browser exampleBrowser) {

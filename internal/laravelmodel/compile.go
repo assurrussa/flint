@@ -54,6 +54,7 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
+	SearchChoices(ctx context.Context, id string, op resource.Operation, key, term string) ([]resource.Choice, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
@@ -103,6 +104,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	}
 	if (options.AccessScopes == nil) != (options.AccessScopeQuery == nil) {
 		return nil, fmt.Errorf("resource %q requires both RBAC scope adapters", def.Key)
+	}
+	if err := validateChoiceSearchFields(def.Fields); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	compiled, err := compileModel(def, options)
 	if err != nil {

@@ -206,6 +206,15 @@ flint.BelongsTo[Product]("category", "Category", "category",
     visibleCategories, categoryLabel, fields.Editable())
 ```
 
+Add `fields.SearchChoicesBy("name")` to an existing editable `flint.BelongsTo`
+field when its choices are numerous. The option declares one mapped text
+column on the related Laravel model, not another association or a new scope.
+Flint checks the same create/edit policy and choice predicates before searching.
+Search is a literal contains match (case behavior follows the database) and
+returns up to 50 matches. The current selection stays visible while filtering.
+Saving the association still uses the ordinary write-time validation.
+
+
 The strings are the public field key, the display label and Laravel's
 association name. The foreign key defaults to `category_id`; use
 `fields.Column(...)` if Laravel maps it to another column. The field is

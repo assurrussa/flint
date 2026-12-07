@@ -96,6 +96,21 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 		panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
+	var createChoices, editChoices bool
+	for _, field := range definition.Fields {
+		if field.ChoiceSearchColumn != "" {
+			createChoices = createChoices || field.Create
+			editChoices = editChoices || field.Update
+		}
+	}
+	if createChoices {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodGet, Path: path + "/create/choices", Handler: h.createChoices})
+	}
+	if editChoices {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/choices", Handler: h.editChoices})
+	}
 	if definition.BulkRestore && compiled.Pagination().Style != datagrid.LoadMore {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPost, Path: path + "/bulk-restore", Handler: h.restoreMany,
