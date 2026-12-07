@@ -55,11 +55,11 @@ func Options(env *config.Env) laravel.Options {
 		site, signIn, signOut = "/site", "/site/login", "/site/logout"
 	}
 	panel.HomeURL = site
-	panel.AdminInvitations = env.Bool("FLINT_ADMIN_INVITATIONS", false)
 	var adminErr error
 	if panel.IndependentAuth {
 		adminErr = configureIndependentAuth(env, &panel)
 	}
+	panel.AdminInvitations = starterInvitations(env, panel)
 	legacyPolicies := env.Bool("FLINT_TEST_LEGACY_POLICIES", false)
 	var pilot *categoryLivePilot
 	if env.Bool("FLINT_REALTIME", false) {

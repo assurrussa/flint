@@ -178,6 +178,22 @@ owner can edit the project brand in Settings.
 
 To test AuthHub, register a separate client with the exact callback `https://<flint-host>/admin/auth/sso/callback`. Set `FLINT_SSO_ISSUER`, `FLINT_SSO_CLIENT_ID`, `FLINT_SSO_CLIENT_SECRET` and `FLINT_SSO_STORAGE_KEY`. Generate the storage key separately with `openssl rand -base64 32`. Set `FLINT_SSO_PROJECT_ID` if the client needs an explicit project binding. The Dokploy service enables the SDK reverse-proxy mode. Sign in locally, open **Security** from the account menu, and link the AuthHub identity there. With required MFA, AuthHub must confirm its own second factor. If the attempt stops for missing MFA, configure the factor in AuthHub and explicitly restart sign-in. Leave the issuer empty to keep SSO disabled.
 
+### Administrator invitations
+
+With independent accounts, Flint Access, a configured auth mailer and
+`WORKFLOW_STORE=database`, the starter shows **Invite administrator** to the
+owner by default (`FLINT_ADMIN_INVITATIONS=auto`). Set it to `false` to hide
+invitations even when password-reset email is configured. With `true`, a
+missing prerequisite is a startup error rather than a hidden feature.
+The Dokploy Compose file forwards this setting to the container.
+
+For the database queue used by Dokploy, keep native Laravel workers running
+as separate processes using the same app configuration and database:
+`flint-starter queue:work` for delivery jobs, and
+`flint-starter schedule:work` for periodic recovery. Start them after migrations
+finish. The web process runs Flint's auth mail outbox, but does not replace the
+Laravel queue worker. A queued invitation is not confirmation of email delivery.
+
 For emergency recovery in Dokploy, generate a new secret with `openssl rand -hex 32`, set `FLINT_RECOVERY_EMAIL` to the existing account and `FLINT_RECOVERY_TOKEN` to that secret, then redeploy. Complete recovery and confirm the new authenticator in the browser. Remove both settings after recovery. The stored record prevents reuse of a consumed secret.
 
 Use `FLINT_SOURCE_REVISION` only for builds whose source context lacks ordinary Git checkout metadata. Supply the full commit SHA for that exact checkout. The build rejects a missing or malformed revision. Restore a prior image with the existing volume only while its binary supports the migrated schema. Enable mandatory MFA only after any previous process capable of password-only authentication has stopped.
