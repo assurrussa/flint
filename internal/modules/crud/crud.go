@@ -142,7 +142,7 @@ func installRelatedList(module *panelweb.Module, parent string, list laravelmode
 			h := resourceHandler{resource: list.Child, base: relatedPath(parent, recordID, list.Name)}
 			return h.renderIndex(r, func(query resource.Query) (resource.Page, error) {
 				return list.Read(r, recordID, query)
-			}, false)
+			}, func() error { return list.Authorize(r, recordID) }, false)
 		},
 	})
 }

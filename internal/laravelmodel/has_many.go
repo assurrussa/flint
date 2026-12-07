@@ -35,26 +35,20 @@ func validateHasMany[T, R any](name string) (err error) {
 func listHasMany[T, R any](
 	ctx context.Context, parent *store[T], child *store[R], name, id string, query resource.Query,
 ) (resource.Page, error) {
-	if err := parent.Authorize(ctx, resource.List); err != nil {
-		return resource.Page{}, err
-	}
-	base := parent.scoped(ctx)
-	conn, err := parent.scopeConnection(ctx, base)
+	row, conn, err := relatedParent(ctx, parent, id)
 	if err != nil {
 		return resource.Page{}, err
 	}
-	row, err := parent.findOn(ctx, parent.trashScope(base, false), id, false, true)
-	if err != nil {
-		return resource.Page{}, err
-	}
-	return child.list(conn.Context(ctx), query, func(ctx context.Context) (*model.Builder[R], error) {
-		builder := child.scoped(ctx)
+	return child.list(ctx, query, func(ctx context.Context) (*model.Builder[R], error) {
+		builder := model.Query[R]().On(conn).Scope(func(query *model.Builder[R]) *model.Builder[R] {
+			return child.options.Scope(ctx, query)
+		})
 		target, err := child.scopeConnection(ctx, builder)
 		if err != nil {
 			return nil, err
 		}
 		related := model.Related[R](&row, name)
-		relationConnection, err := child.scopeConnection(ctx, related)
+		relationConnection, err := child.scopeConnection(conn.Context(ctx), related)
 		if err != nil {
 			return nil, err
 		}
@@ -64,8 +58,25 @@ func listHasMany[T, R any](
 		// Intersect the native relation with the child resource scope. Keep
 		// association predicates grouped even when a native model scope uses OR.
 		key := child.key.field.Column
-		return builder.WhereIn(key, related.Select(key)), nil
+		// MySQL does not permit LIMIT directly in an IN subquery. Keep
+		// the native relation (including its window) inside a derived table.
+		keys := db.TableSub(related.Select(key), "flint_related").Select(key)
+		return builder.WhereIn(key, keys), nil
 	}, false)
+}
+
+func relatedParent[T any](ctx context.Context, parent *store[T], id string) (T, *db.DB, error) {
+	var zero T
+	if err := parent.Authorize(ctx, resource.List); err != nil {
+		return zero, nil, err
+	}
+	base := parent.scoped(ctx)
+	conn, err := parent.scopeConnection(ctx, base)
+	if err != nil {
+		return zero, nil, err
+	}
+	row, err := parent.findOn(ctx, parent.trashScope(base, false), id, false, true)
+	return row, conn, err
 }
 
 // ChildList points a native has_many association at an installed child resource.
@@ -77,9 +88,10 @@ type ChildList[T any] struct {
 
 // RelatedList is a scoped, read-only view over a registered resource.
 type RelatedList struct {
-	Name  string
-	Child Compiled
-	Read  func(context.Context, string, resource.Query) (resource.Page, error)
+	Name      string
+	Child     Compiled
+	Read      func(context.Context, string, resource.Query) (resource.Page, error)
+	Authorize func(context.Context, string) error
 }
 
 // HasMany declares a native has_many association with a registered child resource.
@@ -95,7 +107,13 @@ func HasMany[T, R any](name, childKey string) ChildList[T] {
 		read := func(ctx context.Context, id string, query resource.Query) (resource.Page, error) {
 			return listHasMany(ctx, parent, child, name, id, query)
 		}
-		return RelatedList{Name: name, Child: child, Read: read}, nil
+		authorize := func(ctx context.Context, id string) error {
+			if _, _, err := relatedParent(ctx, parent, id); err != nil {
+				return err
+			}
+			return child.Authorize(ctx, resource.List)
+		}
+		return RelatedList{Name: name, Child: child, Read: read, Authorize: authorize}, nil
 	}}
 }
 

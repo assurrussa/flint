@@ -410,6 +410,8 @@ func checkCategoryProducts(t *testing.T, ctx context.Context, browser exampleBro
 	browser.get(t, ctx, categories+"/"+second+"/related/products").AssertOK().
 		AssertProp("total", 1).AssertProp("rows.0.values.name", "Linked two · Accessories")
 	browser.get(t, ctx, categories+"/999999/related/products").AssertStatus(http.StatusNotFound)
+	browser.get(t, ctx, categories+"/999999/related/products?page=bad").AssertStatus(http.StatusNotFound)
+	browser.get(t, ctx, office+"?page=bad").AssertStatus(http.StatusBadRequest)
 	browser.request(t, ctx, http.MethodPost, office, `{"values":{"name":"Not a write endpoint"}}`).
 		AssertStatus(http.StatusMethodNotAllowed)
 }

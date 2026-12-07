@@ -32,18 +32,16 @@ type resourceHandler struct {
 func (h resourceHandler) index(r *web.Request) *web.Response {
 	return h.renderIndex(r, func(query resource.Query) (resource.Page, error) {
 		return h.resource.List(r, query)
-	}, true)
+	}, func() error { return h.resource.Authorize(r, resource.List) }, true)
 }
 
 func (h resourceHandler) renderIndex(
-	r *web.Request, read func(resource.Query) (resource.Page, error), writable bool,
+	r *web.Request, read func(resource.Query) (resource.Page, error), authorize func() error, writable bool,
 ) *web.Response {
 	query, err := listQuery(r)
 	if err != nil {
-		if writable {
-			if err := h.resource.Authorize(r, resource.List); err != nil {
-				return h.resourceError(r, err)
-			}
+		if err := authorize(); err != nil {
+			return h.resourceError(r, err)
 		}
 		return h.invalidListQuery(r)
 	}
