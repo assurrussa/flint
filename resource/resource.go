@@ -39,6 +39,8 @@ const (
 	Select = "select"
 	// MultiSelect stores configured string keys in a Laravel JSON column.
 	MultiSelect = "multiselect"
+	// Search is the resource-wide text search rendered above the list.
+	Search = "search"
 	// Toggle is a boolean filter rendered as an optional checkbox.
 	Toggle = "toggle"
 	// Avatar displays a text URL as a circular image.
@@ -62,6 +64,8 @@ type Field struct {
 	Required  bool   `json:"required"`
 	Nullable  bool   `json:"nullable"`
 	Column    string `json:"-"`
+	// Searchable opts a mapped text value into server-side list search.
+	Searchable bool `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
 	// Options are the static choices for Select and MultiSelect.
