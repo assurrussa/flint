@@ -57,8 +57,10 @@ queue and workflow tables. SQLite uses separate temporary database files.
 
 ## Independent Flint panel
 
-The full starter exposes **Settings → Administrator invitations** only to
-installation owners when explicit opt-in is enabled. The recipient receives an
+The full starter exposes **Invite administrator** above the **Administrators**
+table and **Settings → Administrator invitations** only to installation owners
+when explicit opt-in is enabled. When invitations are disabled, the owners see
+an explanation above the live directory instead of a broken link. The recipient receives an
 email valid for 24 hours, sets a password and returns to the ordinary sign-in
 page. Accepting does not start a session, assign a role or skip configured MFA.
 It creates an ordinary panel member; the owner can assign roles separately.
