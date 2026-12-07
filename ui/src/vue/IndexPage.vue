@@ -3,7 +3,7 @@ import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, pageURL, recordChanges, resourceFilters, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
@@ -18,10 +18,12 @@ import GridImage from '../datagrid/vue/GridImage.vue'
 
 const props = defineProps<ListProps>()
 const columns = computed(() => props.resource.fields.filter(field => field.read))
-const filterFields = computed(() => resourceFilters(props.resource))
+const filterFields = computed(() => resourceFilters(props.resource).filter(field => field.kind !== 'search'))
+const searchField = computed(() => resourceSearch(props.resource))
+const searchValue = computed(() => searchField.value ? props.filters?.[searchField.value.key] ?? '' : '')
 const { locale, t } = useLocale()
 const title = computed(() => localized(locale.value.language, props.resource.title, props.resource.titles))
-const filterCount = computed(() => Object.keys(props.filters ?? {}).length)
+const filterCount = computed(() => Object.keys(props.filters ?? {}).length - (searchValue.value ? 1 : 0))
 const filtersOpen = ref(filterCount.value > 0)
 const actions = createListActions(router)
 const state = shallowRef(actions.getState())
@@ -64,8 +66,24 @@ function filter(event: Event) {
   }
 }
 
+function search(term: string) {
+  if (!state.value.busy && searchField.value) {
+    const filters = listSearchFilters(props.filters ?? {}, searchField.value.key, term)
+    router.get(pageURL({ ...props, filters }))
+  }
+}
+
+function submitSearch(event: Event) {
+  if (event.currentTarget instanceof HTMLFormElement) {
+    search(String(new FormData(event.currentTarget).get('search') ?? ''))
+  }
+}
+
 function resetFilters() {
-  if (!state.value.busy) router.get(pageURL({ ...props, filters: {} }))
+  if (!state.value.busy) {
+    const filters = searchField.value ? listSearchFilters({}, searchField.value.key, searchValue.value) : {}
+    router.get(pageURL({ ...props, filters }))
+  }
 }
 
 function changeSort(sort: GridSort) {
@@ -95,6 +113,15 @@ function actionLabel(kind: RowAction) {
     </header>
     <section class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
       <div class="flint-list-toolbar">
+        <form v-if="searchField" class="flint-list-search" role="search"
+              :key="searchField.key + ':' + searchValue" @submit.prevent="submitSearch">
+          <input autocomplete="off" type="search" name="search" :value="searchValue"
+                 :aria-label="localized(locale.language, searchField.label, searchField.labels)"
+                 :placeholder="localized(locale.language, searchField.label, searchField.labels)">
+          <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Search') }}</button>
+          <button v-if="searchValue" class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
+                  @click="search('')">{{ t('Clear search') }}</button>
+        </form>
         <button v-if="filterFields.length" class="flint-button flint-button-secondary" type="button"
                 :aria-expanded="filtersOpen" aria-controls="flint-list-filters"
                 :aria-description="t('Active filters: {count}', { count: filterCount })" @click="filtersOpen = !filtersOpen">
@@ -116,6 +143,7 @@ function actionLabel(kind: RowAction) {
       </div>
       <form v-if="filterFields.length" id="flint-list-filters" :key="JSON.stringify(filters)" class="flint-filters"
             :hidden="!filtersOpen" @submit.prevent="filter">
+        <input v-if="searchField" type="hidden" :name="'filter.' + searchField.key" :value="searchValue">
         <div class="flint-filter-fields">
           <template v-for="field in filterFields" :key="field.key">
             <label v-if="field.kind === 'toggle'" class="flint-filter-toggle">

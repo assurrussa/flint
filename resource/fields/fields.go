@@ -91,7 +91,14 @@ func Required() Option {
 	return func(field *resource.Field) { field.Required = true }
 }
 
-// Filterable adds the existing typed filter for this field.
+// Searchable includes a readable text field in the resource's list search.
+// For a dotted field, Laravel applies the model's native relationship scope.
+// Do not opt in if a display-only callback conceals values from the viewer.
+func Searchable() Option {
+	return func(field *resource.Field) { field.Searchable = true }
+}
+
+// Filterable adds an exact filter for this field, including a mapped related value.
 func Filterable() Option {
 	return func(field *resource.Field) { field.Filter = true }
 }

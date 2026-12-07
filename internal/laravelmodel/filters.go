@@ -42,6 +42,13 @@ func compileFilters[T any](fields []binding, options []crud.Option[T]) ([]filter
 		filters = append(filters, filter)
 	}
 	filters = append(filters, toggles...)
+	search, err := compileListSearch[T](fields)
+	if err != nil {
+		return nil, err
+	}
+	if search.prepare != nil {
+		filters = append(filters, search)
+	}
 	for _, key := range excluded {
 		if !exclusions[key] {
 			return nil, fmt.Errorf("excluded filter %q is not inherited", key)
@@ -71,7 +78,7 @@ func compileFieldFilters[T any](fields []binding, exclusions map[string]bool) (
 		if excludedFilter(exclusions, field.field.Key) {
 			fields[i].field.Filter = false
 		} else {
-			legacy = append(legacy, exactFilter[T](field, true))
+			legacy = append(legacy, exactFilter[T](field, field.projection == nil))
 		}
 	}
 
@@ -105,7 +112,8 @@ func excludedFilter(exclusions map[string]bool, key string) bool {
 
 func bindFilter[T any](filter crud.Filter[T], fields map[string]binding) (filterBinding[T], error) {
 	metadata := filter.Descriptor()
-	if !publicKey.MatchString(metadata.Key) {
+	known, local := fields[metadata.Key]
+	if !publicKey.MatchString(metadata.Key) && (!local || known.projection == nil) {
 		return filterBinding[T]{}, fmt.Errorf("filter %q requires a valid public key", metadata.Key)
 	}
 	if filter.IsExact() {
@@ -139,6 +147,9 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 			}
 
 			return func(query *model.Builder[T]) *model.Builder[T] {
+				if related := field.projection; related != nil {
+					return query.WhereRelationEq(related.name, related.column, parsed)
+				}
 				return query.WhereEq(field.field.Column, parsed)
 			}, nil
 		},
