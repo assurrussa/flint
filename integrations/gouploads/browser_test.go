@@ -159,6 +159,13 @@ func startBrowserApp(
 	t *testing.T, dir string, variant flint.Client, bridge *Bridge, transport http.Handler, files browserDisk,
 ) *laravel.App {
 	t.Helper()
+	return startBrowserAppOnDB(t, dir, variant, bridge, transport, files, nil)
+}
+
+func startBrowserAppOnDB(
+	t *testing.T, dir string, variant flint.Client, bridge *Bridge, transport http.Handler, files browserDisk, conn *db.DB,
+) *laravel.App {
+	t.Helper()
 	panel := flint.NewWithModules(flint.Config{
 		Client: variant,
 		UploadProfiles: map[string]resource.Upload{
@@ -182,6 +189,7 @@ func startBrowserApp(
 		Authorize: func(context.Context, resource.Operation, *browserProduct) error { return nil },
 	})))
 	app, err := laravel.New(laravel.Options{
+		DB: conn,
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV": "testing", "APP_BASE_PATH": dir, "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
 			"DATABASE_URL": "sqlite:./browser.sqlite", "SESSION_DRIVER": "memory",
@@ -192,7 +200,7 @@ func startBrowserApp(
 		},
 		Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {
 			router.Handle("/uploads/tus", transport)
-			router.Handle("/uploads/tus/{path...}", transport).Limits(web.Limits{Body: bridge.config.ChunkSize})
+			router.Handle("/uploads/tus/{path...}", transport).Limits(web.Limits{Body: bridge.config.ChunkSize + 1})
 		}},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			m.Global.Append(web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {

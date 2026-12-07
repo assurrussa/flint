@@ -241,3 +241,14 @@ flint-starter db:seed demo-monitoring --force
 
 This manual command does not change the default Dokploy PostgreSQL deployment
 or startup behavior. Demo mode is intended for a private test service only.
+
+### Optional Products TUS example
+
+The default starter's read-only demo catalog and ordinary resource uploads are
+unchanged. To exercise resumable uploads on an **editable existing Products
+record** in an isolated Laravel app with the real Flint React and Vue clients,
+use the separate [GoUploads integration](../../integrations/gouploads/README.md)
+and run `make test-starter-uploads` from the repository root. It starts only
+loopback test services and does not need the starter's database, accounts,
+.env, or production workers. Configure the documented disposable SQL and S3
+fixtures to cover the full matrix.

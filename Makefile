@@ -26,7 +26,7 @@ BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
 	test-ui test-browser test-browser-accounts test-browser-directory test-browser-monitoring \
-	test-datagrid test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
+	test-datagrid test-starter-uploads test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
 	@printf '%s\n' \
@@ -35,7 +35,7 @@ help:
 	  'Set up checks: deps, lint-install, browser-install' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-monitoring, test-notifications, test-datagrid, test-consumer' \
-	  'Optional integration checks: test-integration-db, test-realtime, test-echo' \
+	  'Optional integration checks: test-starter-uploads, test-integration-db, test-realtime, test-echo' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures' \
 	  'Rebuild embedded assets and SDK after UI changes: ui-build' \
@@ -173,6 +173,11 @@ test-echo:
 
 test-notifications:
 	$(BROWSER_NOTIFICATIONS)
+
+# Separate module: no upload runtime or dependency is added to the default starter.
+test-starter-uploads:
+	@test -n "$${FLINT_PLAYWRIGHT_PACKAGE:-}" || { printf '%s\n' 'Set FLINT_PLAYWRIGHT_PACKAGE to Playwright index.mjs.' >&2; exit 1; }
+	cd integrations/gouploads && $(GO) test -count=1 -v -run '^TestBrowserResumesLaravelUploads$$' .
 
 test-datagrid:
 	node ui/tools/test-datagrid-browser.mjs
