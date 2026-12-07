@@ -18,6 +18,17 @@ import (
 	"github.com/assurrussa/flint/authmail"
 )
 
+// starterInvitations enables the example automatically once its native
+// prerequisites are configured. Explicit true still validates at startup.
+func starterInvitations(env *config.Env, panel flint.Config) bool {
+	const key = "FLINT_ADMIN_INVITATIONS"
+	if env.String(key, "auto") != "auto" {
+		return env.Bool(key, false)
+	}
+	return panel.IndependentAuth && panel.Access != nil && panel.AdminSecurity.Mail != nil &&
+		env.String("WORKFLOW_STORE", "") == databaseDriver
+}
+
 func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 	panel.FirstAdminSetupToken = env.String("FIRST_ADMIN_SETUP_TOKEN", "")
 	if env.Bool("FLINT_ACCESS", true) {
