@@ -13,20 +13,26 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-func independentDemoCatalog(env *config.Env, panel *flint.Config, modules []flint.Module) ([]flint.Module, bool) {
+func independentDemoCatalog(
+	env *config.Env, panel *flint.Config, modules []flint.Module, video *ProductVideo,
+) ([]flint.Module, bool) {
 	if !panel.IndependentAuth || !env.Bool("FLINT_DEMO_CATALOG", true) {
 		return modules, false
 	}
 	photoUploads := panel.Access != nil && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", false)
 	if photoUploads {
 		panel.UploadProfiles = demoUploadProfiles()
+		if video != nil {
+			panel.UploadProfiles["video"] = video.Profile
+			modules = append(modules, video.Transport)
+		}
 	}
-	return append(modules, flint.CRUD(demoCatalog(photoUploads)...)), photoUploads
+	return append(modules, flint.CRUD(demoCatalog(photoUploads, video)...)), photoUploads
 }
 
-func demoCatalog(photoUploads bool) []flint.Registration {
+func demoCatalog(photoUploads bool, video *ProductVideo) []flint.Registration {
 	return []flint.Registration{
-		demoProducts(photoUploads),
+		demoProducts(photoUploads, video),
 		flint.Model(flint.Resource[models.DemoSeller]{
 			Key: "demo-sellers", Title: "Demo sellers",
 			Fields: []flint.Field{
@@ -40,7 +46,10 @@ func demoCatalog(photoUploads bool) []flint.Registration {
 	}
 }
 
-func validateDemoPhotoDisk(enabled bool, disks config.Filesystems) error {
+func validateDemoMedia(enabled bool, video *ProductVideo, disks config.Filesystems) error {
+	if video != nil && (!enabled || video.Transport.ID == "" || video.Profile.Mode != resource.TUS || video.Profile.Resumable == nil) {
+		return errors.New("demo video requires the independent catalog, Flint Access and a host-owned TUS transport")
+	}
 	if !enabled {
 		return nil
 	}
@@ -65,7 +74,7 @@ func demoUploadProfiles() map[string]resource.Upload {
 	}
 }
 
-func demoProducts(photoUploads bool) flint.Registration {
+func demoProducts(photoUploads bool, video *ProductVideo) flint.Registration {
 	definition := flint.Resource[models.DemoProduct]{
 		Key: "demo-products", Title: "Demo products",
 		Fields: []flint.Field{
@@ -84,6 +93,11 @@ func demoProducts(photoUploads bool) flint.Registration {
 		definition.Fields = append(definition.Fields,
 			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
 		)
+		if video != nil {
+			definition.Fields = append(definition.Fields,
+				fields.FileFromProfile("video", "Product video", "video", fields.Column("video_key")),
+			)
+		}
 		definition.UploadDirectory = "demo-product-photos"
 		definition.Concurrency.RevisionColumn = "revision"
 		options.Relations = []flint.Relation[models.DemoProduct]{
