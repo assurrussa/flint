@@ -16,15 +16,17 @@ func TestStarterFlintCLIHelp(t *testing.T) {
 		t.Run(independent, func(t *testing.T) {
 			app := starterCLI(t, independent)
 			for _, listing := range []string{"--help", "list"} {
-				result := app.Command(listing).AssertSuccessful()
+				result := app.Command(listing).AssertSuccessful().AssertOutputMissing("flint:access:bootstrap")
 				for _, name := range []string{
 					"flint:prepare-ui", "flint:admin:create", "flint:admin:owner", "flint:admin:password",
-					"flint:access:bootstrap", "flint:invitations:recover",
+					"flint:admin:access:bootstrap", "flint:invitations:recover",
 				} {
 					result.AssertOutputContains(name)
 				}
 			}
 			app.Command("flint:admin:create --help").AssertSuccessful().AssertOutputContains("EMAIL")
+			app.Command("flint:admin:access:bootstrap --help").AssertSuccessful().AssertOutputContains("SUBJECT")
+			app.Command("flint:access:bootstrap staff 1").AssertFailed().AssertErrorOutputContains("unknown command")
 		})
 	}
 }
@@ -36,7 +38,7 @@ func TestStarterFlintCLIDisabledOperations(t *testing.T) {
 		app.Command(command + " editor@example.test").AssertExitCode(1).AssertErrorOutputContains("IndependentAuth").
 			AssertOutputMissing("Administrator password")
 	}
-	app.Command("flint:access:bootstrap staff 1").AssertExitCode(1).AssertErrorOutputContains("built-in Flint Access")
+	app.Command("flint:admin:access:bootstrap staff 1").AssertExitCode(1).AssertErrorOutputContains("built-in Flint Access")
 	app.Command("flint:invitations:recover").AssertExitCode(1).AssertErrorOutputContains("AdminInvitations")
 	app.Command("migrate:status").AssertSuccessful().AssertOutputMissing("create_flint_admin_accounts_table")
 	app.Command("schedule:list").AssertSuccessful().AssertOutputMissing("flint:invitations:recover")
