@@ -62,10 +62,11 @@ examples in both login modes. An existing local starter can add the data with
 never seeded when Dokploy starts. Use `FLINT_DEMO_CATALOG=false` to hide both
 screens.
 
-The models define every association once. The resource asks Laravel to
-eager-load the associations it displays through `With(...)` and uses a
-server-side formatter on the loaded values. No relation queries run in
-React or Vue.
+The models define every association once. A list field such as
+`fields.Text("seller.name", "Seller")` displays the related mapped text column.
+Flint passes the association name to Laravel Go for batched eager loading.
+No relationship definition, manual preload or frontend logic is needed.
+A to-many field such as `stores.name` displays the loaded names as a list.
 
 ## Use a separate Flint login
 
