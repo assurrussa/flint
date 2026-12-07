@@ -84,6 +84,9 @@ func Options(env *config.Env) laravel.Options {
 		}
 		modules = hostModules(env, legacyPolicies, pilot, signOut)
 	}
+	if panel.IndependentAuth && env.Bool("FLINT_DEMO_CATALOG", true) {
+		modules = append(modules, flint.CRUD(demoCatalog()...))
+	}
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
 		modules = append(modules, flint.Module{
@@ -220,6 +223,9 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 	registrations := []flint.Registration{categoryResource(
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
+	if env.Bool("FLINT_DEMO_CATALOG", true) {
+		registrations = append(registrations, demoCatalog()...)
+	}
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())
 	}

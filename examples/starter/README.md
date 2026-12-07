@@ -52,6 +52,21 @@ The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first 
 
 Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
 
+## Try native model relationships
+
+After migrating and seeding the local starter, open **Demo products** or
+**Demo sellers** in Flint. Products show a seller, product details, stores
+and related products; the seller list shows its products. These are read-only
+examples in both login modes. An existing local starter can add the data with
+`go run . migrate` and `go run . db:seed demo-catalog`. This synthetic data is
+never seeded when Dokploy starts. Use `FLINT_DEMO_CATALOG=false` to hide both
+screens.
+
+The models define every association once. The resource asks Laravel to
+eager-load the associations it displays through `With(...)` and uses a
+server-side formatter on the loaded values. No relation queries run in
+React or Vue.
+
 ## Use a separate Flint login
 
 Set `FLINT_INDEPENDENT_AUTH=true` in the starter's `.env`. From the starter directory, migrate and provision a Flint account using the interactive password prompts.
