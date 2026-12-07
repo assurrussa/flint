@@ -47,8 +47,8 @@ export default defineConfig({
       APP_URL: `http://${host}:${port}`,
       FLINT_TEST_PORT: String(port),
       FLINT_CLIENT: client,
+      FLINT_INDEPENDENT_AUTH: String(independent),
       ...(independent && {
-        FLINT_INDEPENDENT_AUTH: 'true',
         FLINT_ACCESS: 'true',
         FIRST_ADMIN_SETUP_TOKEN: process.env.FLINT_TEST_SETUP_TOKEN,
       }),

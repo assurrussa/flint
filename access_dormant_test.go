@@ -244,11 +244,15 @@ func (f dormantAccessFixture) start(t *testing.T, features bool) (*flint.Panel, 
 	cfg := flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return f.manager, true, nil },
 		Access: &flint.AccessConfig{
-			Source:      f.source,
-			Permissions: []string{dormantReportsRead, appearanceViewProbe},
-			Policies: &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{
-				appearanceViewProbe: inspectAppearanceSnapshot,
-			}},
+			Source:                f.source,
+			VerifyBootstrapTarget: bootstrapStaff("manager"),
+			Permissions:           []string{dormantReportsRead, appearanceViewProbe},
+			Policies: &flint.AccessPolicies{
+				Admission: bootstrapStaffAdmission("manager"),
+				ByPermission: map[string]flint.BusinessAccessPolicy{
+					appearanceViewProbe: inspectAppearanceSnapshot,
+				},
+			},
 		},
 	}
 	modules := []flint.Module{flint.Access()}
@@ -284,7 +288,7 @@ func inspectAppearanceSnapshot(_ context.Context, _ flint.AccessRequest, view fl
 
 func (f dormantAccessFixture) grantRole(t *testing.T, panel *flint.Panel, client *laraveltest.Client) uint64 {
 	t.Helper()
-	client.Command("flint:access:bootstrap staff manager").AssertSuccessful()
+	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
 	changes := []flint.AccessChange{
 		{Operation: flint.AccessAddMember, Principal: f.operator},
 		{Operation: flint.AccessCreateRole, Role: flint.AccessRole{

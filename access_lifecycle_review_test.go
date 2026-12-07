@@ -112,10 +112,14 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 
 func TestAccessBootstrapPublishesCommittedGeneration(t *testing.T) {
 	bus := accessPublicationBus{changes: make(chan uint64, 1)}
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{Bus: bus}})
+	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
+		Bus:                   bus,
+		VerifyBootstrapTarget: bootstrapStaff("manager"),
+		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
+	}})
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	client.Command("migrate --force").AssertSuccessful()
-	client.Command("flint:access:bootstrap staff manager").AssertSuccessful()
+	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
 
 	select {
 	case gen := <-bus.changes:

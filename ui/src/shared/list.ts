@@ -10,6 +10,18 @@ export function resourceFilters(resource: Resource) {
   return resource.filters ?? resource.fields.filter(field => field.filter)
 }
 
+export function resourceSearch(resource: Resource) {
+  return resource.filters?.find(field => field.kind === 'search')
+}
+
+export function listSearchFilters(filters: Record<string, string>, key: string, value: string) {
+  const next = { ...filters }
+  const term = value.trim()
+  if (term) next[key] = term
+  else delete next[key]
+  return next
+}
+
 export function filterValues(form: HTMLFormElement, sort?: GridSort, size?: number) {
   const filters: Record<string, string> = sort ? { sort: sortValue(sort) } : {}
   if (size !== undefined) filters.perPage = String(size)

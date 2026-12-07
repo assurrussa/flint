@@ -39,6 +39,8 @@ const (
 	Select = "select"
 	// MultiSelect stores configured string keys in a Laravel JSON column.
 	MultiSelect = "multiselect"
+	// Search is the resource-wide text search rendered above the list.
+	Search = "search"
 	// Toggle is a boolean filter rendered as an optional checkbox.
 	Toggle = "toggle"
 	// Avatar displays a text URL as a circular image.
@@ -62,6 +64,10 @@ type Field struct {
 	Required  bool   `json:"required"`
 	Nullable  bool   `json:"nullable"`
 	Column    string `json:"-"`
+	// Searchable opts a mapped text value into server-side list search.
+	Searchable bool `json:"-"`
+	// ChoiceSearchColumn opts an editable relation's existing choices into search.
+	ChoiceSearchColumn string `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
 	// Options are the static choices for Select and MultiSelect.
@@ -188,13 +194,14 @@ type Choice struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
-	Choices    map[string][]Choice `json:"-"`
-	ID         string              `json:"id"`
-	Revision   string              `json:"revision,omitempty"`
-	Values     map[string]any      `json:"values"`
-	CanUpdate  bool                `json:"canUpdate"`
-	CanDelete  bool                `json:"canDelete"`
-	CanRestore bool                `json:"canRestore,omitempty"`
+	Choices           map[string][]Choice `json:"-"`
+	SearchableChoices []string            `json:"-"`
+	ID                string              `json:"id"`
+	Revision          string              `json:"revision,omitempty"`
+	Values            map[string]any      `json:"values"`
+	CanUpdate         bool                `json:"canUpdate"`
+	CanDelete         bool                `json:"canDelete"`
+	CanRestore        bool                `json:"canRestore,omitempty"`
 }
 
 // Mutation retains presence, null, and zero-value distinctions.

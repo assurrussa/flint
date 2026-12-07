@@ -24,7 +24,6 @@ func TestStarterMonitorDefaults(t *testing.T) {
 			env := map[string]string{
 				"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
 				"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"), "SESSION_DRIVER": "cookie",
-				"FLINT_INDEPENDENT_AUTH": "true",
 			}
 			want := http.StatusOK
 			if disabled {

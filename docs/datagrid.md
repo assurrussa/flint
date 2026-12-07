@@ -109,6 +109,34 @@ policy decision (and its own permission when Access is enabled). There is no
 permanent-delete endpoint for an opted-in resource. The trash mutations use
 the request database connection, not a database selected inside `Scope`.
 
+## List search and relation filters
+
+Mark a readable mapped text field with `fields.Searchable()` to include it
+in the toolbar search. For example, on a product resource:
+
+```go
+fields.Text("name", "Product", fields.Searchable())
+fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable())
+```
+
+The list matches any marked field before counting and pagination. An exact
+`Filterable()` relation filter matches any related row, and combines with
+toolbar search and other supplied filters. Flint delegates the relationship
+predicate to Laravel Go (`WhereRelation`); no relationship SQL, join
+configuration or frontend evaluation is needed. To-many matches never
+duplicate a parent row. The model's relation scope applies to filtering as
+well as eager loading. Matching related text follows the database's native
+`LIKE` collation and wildcard behavior.
+
+Search opts in the stored value, not a formatted label. Do not opt in a
+column whose values are restricted only by a formatter or a display-only
+`WithQuery` callback: neither is a search policy. Use model relationship
+scopes when the restriction applies to the relationship itself. For
+page-specific restrictions, use `crud.Search` instead of field-based
+`Searchable()` and add the required conditions in a typed Laravel
+`WhereHas` callback. A regular `crud.Scope` can likewise define a named
+filter with additional conditions.
+
 ## Resource acceptance
 
 The [resource map](datagrid-resource-map.md) describes the public API and
@@ -177,6 +205,15 @@ once in `ModelOptions.Relations`:
 flint.BelongsTo[Product]("category", "Category", "category",
     visibleCategories, categoryLabel, fields.Editable())
 ```
+
+Add `fields.SearchChoicesBy("name")` to an existing editable `flint.BelongsTo`
+field when its choices are numerous. The option declares one mapped text
+column on the related Laravel model, not another association or a new scope.
+Flint checks the same create/edit policy and choice predicates before searching.
+Search is a literal contains match (case behavior follows the database) and
+returns up to 50 matches. The current selection stays visible while filtering.
+Saving the association still uses the ordinary write-time validation.
+
 
 The strings are the public field key, the display label and Laravel's
 association name. The foreign key defaults to `category_id`; use

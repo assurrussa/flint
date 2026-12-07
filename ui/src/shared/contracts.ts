@@ -183,6 +183,7 @@ export interface FormProps extends ShellProps {
   resource: Resource
   mode: 'create' | 'edit'
   choices?: Record<string, FieldChoice[]>
+  choiceSearchUrls?: Record<string, string>
   record?: RecordData
   submitUrl?: string
   deleteUrl?: string

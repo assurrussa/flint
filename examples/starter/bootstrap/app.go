@@ -39,10 +39,17 @@ import (
 
 const databaseDriver = "database"
 
+func independentAuth(env *config.Env) bool {
+	if _, configured := env.Lookup("FLINT_INDEPENDENT_AUTH"); !configured {
+		return true
+	}
+	return env.Bool("FLINT_INDEPENDENT_AUTH", false)
+}
+
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
 	env = applyExampleDefaults(env)
-	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: env.Bool("FLINT_INDEPENDENT_AUTH", false)}
+	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
 	site, signIn, signOut := "/", "/login", "/logout"
 	if panel.BasePath == "/" {
 		site, signIn, signOut = "/site", "/site/login", "/site/logout"
@@ -83,6 +90,9 @@ func Options(env *config.Env) laravel.Options {
 			panel.DiagnoseError = diagnoseStarterError
 		}
 		modules = hostModules(env, legacyPolicies, pilot, signOut)
+	}
+	if panel.IndependentAuth && env.Bool("FLINT_DEMO_CATALOG", true) {
+		modules = append(modules, flint.CRUD(demoCatalog()...))
 	}
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
@@ -220,6 +230,9 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 	registrations := []flint.Registration{categoryResource(
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
+	if env.Bool("FLINT_DEMO_CATALOG", true) {
+		registrations = append(registrations, demoCatalog()...)
+	}
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())
 	}
@@ -268,7 +281,7 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 		"LOG_LEVEL":        "warn",
 		"QUEUE_CONNECTION": "sync",
 	}
-	if env.Bool("FLINT_INDEPENDENT_AUTH", false) && env.Bool("FLINT_ACCESS", true) {
+	if independentAuth(env) && env.Bool("FLINT_ACCESS", true) {
 		if env.Bool("FLINT_QUEUE_MONITOR", true) {
 			defaults["QUEUE_CONNECTION"] = databaseDriver
 		}

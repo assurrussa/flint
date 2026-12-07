@@ -11,7 +11,8 @@ import (
 // Option customizes a public field declaration.
 type Option func(*resource.Field)
 
-// Text declares a single-line text field.
+// Text declares a single-line text field. For a Laravel model list, a key
+// like "category.name" displays a mapped text column from a native relation.
 func Text(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Text, options)
 }
@@ -91,7 +92,20 @@ func Required() Option {
 	return func(field *resource.Field) { field.Required = true }
 }
 
-// Filterable adds the existing typed filter for this field.
+// Searchable includes a readable text field in the resource's list search.
+// For a dotted field, Laravel applies the model's native relationship scope.
+// Do not opt in if a display-only callback conceals values from the viewer.
+func Searchable() Option {
+	return func(field *resource.Field) { field.Searchable = true }
+}
+
+// SearchChoicesBy adds search to an existing editable BelongsTo input using
+// one mapped text column on the related Laravel model.
+func SearchChoicesBy(column string) Option {
+	return func(field *resource.Field) { field.ChoiceSearchColumn = column }
+}
+
+// Filterable adds an exact filter for this field, including a mapped related value.
 func Filterable() Option {
 	return func(field *resource.Field) { field.Filter = true }
 }
