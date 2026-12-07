@@ -17,6 +17,7 @@ import (
 	accessmodule "github.com/assurrussa/flint/internal/modules/access"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
 )
@@ -63,6 +64,18 @@ func (ops accessOperations) PageLocalAdministratorAccounts(
 		})
 	}
 	return query.OrderBy("id").Paginate[accessmodule.DirectoryAccount](ctx, page)
+}
+
+// AdministratorInvitationLink projects only what the existing invitation
+// destination would allow; visiting the destination still does its own check.
+func (ops accessOperations) AdministratorInvitationLink(r *web.Request) (url string, show bool) {
+	if !ops.AdministratorTrashEnabled() || invitationOwner(r) != nil {
+		return "", false
+	}
+	if !ops.config.AdminInvitations {
+		return "", true
+	}
+	return panelweb.URL(panelweb.BasePath(r.Context()), adminInvitationSettings), true
 }
 
 func (ops accessOperations) AdministratorTrashEnabled() bool {

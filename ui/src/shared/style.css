@@ -217,7 +217,7 @@ button, input, textarea, select { font: inherit; }
   position: absolute;
   z-index: 2;
 }
-.flint-account-menu { min-inline-size: 12rem; }
+.flint-account-menu { min-inline-size: min(14rem, calc(100vw - 2 * var(--flint-page-gutter))); }
 .flint-account-menu-name { display: none; }
 .flint-header-menu :where(a, button) {
   align-items: center;
@@ -227,8 +227,10 @@ button, input, textarea, select { font: inherit; }
   color: inherit;
   cursor: pointer;
   display: flex;
+  font: inherit;
   gap: .6rem;
   padding: .4rem .6rem;
+  text-align: start;
   text-decoration: none;
   width: 100%;
 }
@@ -236,7 +238,7 @@ button, input, textarea, select { font: inherit; }
 .flint-locale-menu button { justify-content: space-between; }
 .flint-locale-menu button[aria-pressed="true"] { background: var(--flint-surface-muted); font-weight: 700; }
 .flint-account-menu form { border-top: 1px solid var(--flint-border); margin-top: .25rem; padding-top: .25rem; }
-.flint-account-menu button { color: var(--flint-danger); }
+.flint-account-menu > form > button[type="submit"] { color: var(--flint-danger); }
 .flint-breadcrumbs { color: var(--flint-page-muted); font-size: .875rem; margin-bottom: 1.1rem; }
 .flint-breadcrumbs ol { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; list-style: none; margin: 0; padding: 0; }
 .flint-breadcrumbs li { display: flex; align-items: center; gap: .45rem; }

@@ -140,7 +140,11 @@ export function IndexPage(props: ListProps) {
     <Shell {...props} title={title} active={resource.url}>
       <header className="flint-heading">
         <h1>{title}</h1>
-        {resource.canCreate && (
+        {props.titleAction?.url ? (
+          <a className="flint-button" href={props.titleAction.url}><Icon name="plus" />{localized(language, props.titleAction.label, props.titleAction.labels)}</a>
+        ) : props.titleAction ? (
+          <p className="flint-list-title-hint">{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
+        ) : resource.canCreate && (
           <Link className="flint-button" href={resource.url + '/create'}><Icon name="plus" />{t('New record')}</Link>
         )}
       </header>

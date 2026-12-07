@@ -29,9 +29,29 @@ test('shows native relationships from the local demo catalog', async ({ page }) 
 
 test('searches related values and combines exact relation filters', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
   await signIn(page);
   await page.goto('/admin/demo-products');
   const search = page.getByRole('searchbox', { name: 'Search' });
+  await expect(search).toBeVisible();
+  const colors = await search.evaluate(input => {
+    const sample = document.createElement('span');
+    sample.style.backgroundColor = 'var(--flint-input-background)';
+    sample.style.borderColor = 'var(--flint-input-border)';
+    input.after(sample);
+    const expected = getComputedStyle(sample);
+    const actual = getComputedStyle(input);
+    const result = {
+      background: actual.backgroundColor,
+      border: actual.borderTopColor,
+      themedBackground: expected.backgroundColor,
+      themedBorder: expected.borderTopColor,
+    };
+    sample.remove();
+    return result;
+  });
+  expect(colors.background).toBe(colors.themedBackground);
+  expect(colors.border).toBe(colors.themedBorder);
   const productCell = (name) => page.getByRole('cell', { name, exact: true }).first();
 
   await search.fill('Riverside');
