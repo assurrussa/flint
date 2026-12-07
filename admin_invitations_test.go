@@ -156,7 +156,8 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, account).AssertStatus(http.StatusForbidden)
 	page = sendAdminCookieRequest(t, client, http.MethodGet, "/panel", nil, account).AssertOK()
 	resendForm := url.Values{"id": {"unavailable"}, "_token": {page.Request.Session().Token()}}
-	sendAdminCookieRequest(t, client, http.MethodPost, inviteSettings+"/resend", resendForm, account).AssertStatus(http.StatusForbidden)
+	sendAdminCookieRequest(t, client, http.MethodPost, inviteSettings+"/resend", resendForm, account).
+		AssertStatus(http.StatusForbidden)
 	normalSettings := sendAdminCookieRequest(t, client, http.MethodGet, "/panel/settings/interface", nil, account).AssertOK()
 	if strings.Contains(normalSettings.Body, inviteSettings) {
 		t.Fatal("ordinary invited account sees the invitation form")
@@ -265,6 +266,11 @@ func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintP
 		strings.Contains(logBody, missingEmail) {
 		t.Fatal("manual recovery audit did not safely correlate the target")
 	}
+	cancelManualRecoveryFixture(t, ctx, missing.ID)
+}
+
+func cancelManualRecoveryFixture(t *testing.T, ctx context.Context, id string) {
+	t.Helper()
 	// Cancel the fixture only; the existing expiry/recovery test expects its own email.
 	runs, err := workflow.From(ctx).Store().List(ctx, workflow.Filter{Workflow: "flint.admin-invitation.v1", Limit: 10})
 	if err != nil {
@@ -272,7 +278,7 @@ func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintP
 	}
 	n := 0
 	for _, run := range runs {
-		if !strings.Contains(run.Input, missing.ID) {
+		if !strings.Contains(run.Input, id) {
 			continue
 		}
 		n++
