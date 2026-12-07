@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -17,7 +18,10 @@ import (
 	"go.laravel.com/workflow"
 )
 
-const workflowName = "flint.admin-invitation.v1"
+const (
+	workflowName        = "flint.admin-invitation.v1"
+	invitationAttribute = "flint_invitation"
+)
 
 var (
 	invitationID = regexp.MustCompile(`^[A-Za-z0-9_-]{16,96}$`)
@@ -93,7 +97,39 @@ func Start(ctx context.Context, invitation Invitation) (workflow.Started, error)
 		return workflow.Started{}, ErrInvalidInvitation
 	}
 	return workflow.ClaimToken(resumeToken(invitation.ID)).
+		Attribute(invitationAttribute, workflowKey(invitation.ID)).
 		StartOnce(ctx, workflowKey(invitation.ID), invitationRun{Invitation: invitation})
+}
+
+// HasInvitationRun looks up a run carrying the current opaque identity label,
+// including terminal runs. Legacy runs require RecentInvitations as a fallback.
+func HasInvitationRun(ctx context.Context, id string) (bool, error) {
+	runs, err := workflow.From(ctx).Store().List(ctx, workflow.Filter{
+		Workflow: workflowName, Attributes: map[string]string{invitationAttribute: workflowKey(id)}, Limit: 1,
+	})
+	return len(runs) != 0, err
+}
+
+// RecentInvitations returns identities from the newest native invitation runs.
+// Its caller must fail closed when this bounded history does not cover a candidate.
+func RecentInvitations(ctx context.Context, limit int) (map[string]bool, time.Time, error) {
+	runs, err := workflow.From(ctx).Store().List(ctx, workflow.Filter{Workflow: workflowName, Limit: limit})
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	ids := make(map[string]bool, len(runs))
+	for _, run := range runs {
+		var input invitationRun
+		if err := json.Unmarshal([]byte(run.Input), &input); err != nil || !invitationID.MatchString(input.ID) {
+			return nil, time.Time{}, errors.New("administrator invitation workflow history is unavailable")
+		}
+		ids[input.ID] = true
+	}
+	var cutoff time.Time
+	if len(runs) == limit {
+		cutoff = runs[len(runs)-1].CreatedAt
+	}
+	return ids, cutoff, nil
 }
 
 // NotifyDecided wakes a workflow after the application commits verified

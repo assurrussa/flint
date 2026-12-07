@@ -94,6 +94,53 @@ The scheduler attempts recovery of saved invitations missing a workflow
 without these workers. Keep these processes opt-in; the default Dokploy Compose
 does not start them.
 
+### Recover one missing workflow from the panel
+
+Use **Settings → Recover invitation workflows** if an invitation was saved but
+its workflow was never created. The section is separate from issuing new
+invitations. It requires an independent administrator with the global
+`admin-invitations:recover` permission; the built-in owner has that permission
+under the normal owner policy. An administrator granted only recovery cannot
+issue invitations.
+
+The panel lists up to 20 candidates and displays the recipient so an operator
+can choose the correct invitation. It offers only pending invitations before
+their original deadline, when the available native workflow history confirms
+no run exists, and records the requesting administrator in the security audit. The structured
+security log correlates the audit operation ID with the opaque invitation ID,
+not with the recipient's address.
+It never creates a new invitation, extends the deadline, or exposes an
+invitation proof, delivery identifier, or workflow error. Recovery does not
+retry, resume, or cancel existing runs: if a run was saved but its first
+advance was not queued, the native `workflow:recover` scheduler handles it.
+Keep the normal queue worker and scheduler running.
+
+The scheduler and manual action both check the native journal. If the bounded
+history does not establish whether a run exists, the panel declines to
+dispatch; it does not guess or replace a run. Older, ambiguous invites do not
+block newer eligible invitations. Laravel's native deduplication
+shares an unfinished run, and delivery keeps the same durable delivery key.
+The audited request and native dispatch are separate commits. An overlapping
+manual and scheduled recovery can leave a second workflow run if the first
+becomes terminal before the second native start. This affects monitoring, not
+the invitation: the durable delivery guard permits only one automatic mail
+enqueue, and acceptance consumes the invitation and creates one ordinary
+account in a single transaction.
+
+### Resend the existing invitation email
+
+In **Settings → Administrator invitations**, an installation owner can choose
+**Resend invitation email** for a pending, unexpired invitation that has
+already entered the mail outbox. The page lists up to 20 such invitations. This queues a new delivery of the same private
+link with the original expiry, provided the application URL, panel base path
+and signing key stay unchanged. It does not issue an invitation, restart a
+workflow, or grant access. If the previous message is still being processed
+or was just claimed, wait and try again. If the invitation expired, issue a
+new one; if it was saved without any mail queued, use workflow recovery instead.
+
+The repeat request is audited, and only one undelivered message can be current
+for an invitation. The notice confirms queuing, not receipt by the recipient.
+
 ### Turning invitations off
 
 Disabling invitations removes their routes and workflow registration. Flint's
