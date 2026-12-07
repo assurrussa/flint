@@ -88,6 +88,12 @@ type AccessPolicy func(ctx context.Context, principal Principal) ([]ScopeRef, er
 
 // AccessConfig opts a panel into RBAC.
 type AccessConfig struct {
+	// VerifyBootstrapTarget verifies that an operator-supplied identity names a
+	// current account the host already admits to the panel, independently of this grant.
+	// A custom admission policy must be reflected in this check. Return an
+	// error to deny the grant. Required for host identities and custom admission;
+	// default independent Flint accounts are checked by the access store.
+	VerifyBootstrapTarget func(context.Context, Principal) error
 	// Source defaults to Flint's database store.
 	Source AccessSource
 	// Permissions declares additional permission keys for host operations.
