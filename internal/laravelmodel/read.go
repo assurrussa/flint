@@ -62,6 +62,9 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if column != s.key.field.Column {
 		builder = builder.OrderBy(s.key.field.Column)
 	}
+	if len(s.projectedRelations) > 0 {
+		builder = builder.With(s.projectedRelations...)
+	}
 	builder, err = s.withRelations(ctx, builder)
 	if err != nil {
 		return resource.Page{}, err
@@ -113,6 +116,9 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 			record.Values[related.field.field.Key] = related.label(row)
 		}
 		for _, field := range s.fields {
+			if field.projection != nil {
+				record.Values[field.field.Key] = field.projection.text(reflect.ValueOf(row))
+			}
 			if field.choices != nil && field.field.Read {
 				record.Values[field.field.Key] = field.choiceDisplay(record.Values[field.field.Key])
 			}
@@ -255,7 +261,7 @@ func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) 
 func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
 	values := make(map[string]any, len(s.fields))
 	for _, field := range s.fields {
-		if field.field.Read && !field.relation {
+		if field.field.Read && !field.relation && field.projection == nil {
 			value, err := row.FieldByIndexErr(field.index)
 			if err == nil {
 				values[field.field.Key] = field.publicValue(value)
