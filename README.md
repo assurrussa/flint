@@ -18,6 +18,7 @@ available local commands.
 Each optional workflow lives in its own Go package under [`workflows/`](workflows).
 - [Administrator invitations](docs/admin-invitations.md): queues the invitation,
   waits for a decision and handles expiry. Off by default. Source: [`workflows/admininvite`](workflows/admininvite).
+- [Queue monitor](docs/queue-monitor.md): optional read-only depths from native Laravel queue drivers.
 - [Workflow monitor](docs/workflow-monitor.md): optional read-only panel view over the Laravel journal.
 
 ## Add Flint to a Laravel application
