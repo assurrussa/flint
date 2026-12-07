@@ -29,7 +29,9 @@ func compileListSearch[T any](fields []binding) (filterBinding[T], error) {
 		return filterBinding[T]{}, nil
 	}
 	return filterBinding[T]{
-		descriptor: resource.Filter{Key: resource.Search, Label: "Search", Kind: resource.Search, Labels: map[string]string{"ru": "Поиск"}},
+		descriptor: resource.Filter{
+			Key: resource.Search, Label: "Search", Kind: resource.Search, Labels: map[string]string{"ru": "Поиск"},
+		},
 		prepare: func(raw string) (crud.Predicate[T], error) {
 			term := strings.TrimSpace(raw)
 			if !utf8.ValidString(term) || strings.ContainsRune(term, 0) {

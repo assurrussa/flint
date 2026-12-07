@@ -54,7 +54,9 @@ func TestNativeRelatedSearchPreservesScopesBeforePagination(t *testing.T) {
 	if err != nil || page.Total != 1 || len(page.Records) != 1 || page.Records[0].Values["category.name"] != "Visible match" {
 		t.Fatalf("want one scoped result for record %d: %+v, %v", visible, page, err)
 	}
-	for _, query := range []map[string]string{{"search": "Hidden"}, {"category.name": "Hidden match"}, {"category.name": "Blocked match"}} {
+	for _, query := range []map[string]string{
+		{"search": "Hidden"}, {"category.name": "Hidden match"}, {"category.name": "Blocked match"},
+	} {
 		page, err = compiled.List(ctx, resource.Query{Filters: query})
 		if err != nil || page.Total != 0 || len(page.Records) != 0 {
 			t.Fatalf("query %v escaped its scope: %+v, %v", query, page, err)
