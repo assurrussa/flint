@@ -47,7 +47,8 @@ func demoCatalog(photoUploads bool, video *ProductVideo) []flint.Registration {
 }
 
 func validateDemoMedia(enabled bool, video *ProductVideo, disks config.Filesystems) error {
-	if video != nil && (!enabled || video.Transport.ID == "" || video.Profile.Mode != resource.TUS || video.Profile.Resumable == nil) {
+	if video != nil && (!enabled || video.Transport.ID == "" ||
+		video.Profile.Mode != resource.TUS || video.Profile.Resumable == nil) {
 		return errors.New("demo video requires the independent catalog, Flint Access and a host-owned TUS transport")
 	}
 	if !enabled {

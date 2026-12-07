@@ -36,7 +36,9 @@ Use Laravel's `FILESYSTEM_DISK` for the final private disk. The example starts
 one GoUploads finalization worker when serving and initializes only its
 namespaced upload tables on the Laravel writer. It does not replace Laravel's
 queue worker. For PostgreSQL, put worker-relevant session settings in the writer
-DSN, not in Laravel connection initialization statements. There is no transcoding,
+DSN, not in Laravel connection initialization statements. For MySQL, this
+optional executable sets READ COMMITTED on its Laravel connection as required
+for GoUploads finalization. It does not change the server default. There is no transcoding,
 draft product creation, automatic deletion of replaced videos, or Dokploy
 rollout in this example.
 

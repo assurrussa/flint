@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,14 +18,46 @@ import (
 	pgruntime "github.com/assurrussa/outbox/backends/pgsql/runtime"
 	"github.com/assurrussa/outbox/outbox"
 	outboxlogger "github.com/assurrussa/outbox/outbox/logger"
+	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/storage"
 
+	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	bridge "github.com/assurrussa/flint/integrations/gouploads"
 )
 
 const videoJobs = "gouploads_jobs"
+
+func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
+	options := bootstrap.OptionsWithProductVideo(env, v.options())
+	configure := options.Configure
+	options.Configure = func(cfg *config.Config, env *config.Env) {
+		if configure != nil {
+			configure(cfg, env)
+		}
+		// GoUploads and its transactional outbox require READ COMMITTED on
+		// MySQL. Scope the setting to this example's Laravel connection,
+		// rather than asking the operator to change the server default.
+		if cfg.Database.Default == "" {
+			cfg.Database.Connection = configureVideoConnection(cfg.Database.Connection)
+			return
+		}
+		if conn, ok := cfg.Database.Connections[cfg.Database.Default]; ok {
+			cfg.Database.Connections[cfg.Database.Default] = configureVideoConnection(conn)
+		}
+	}
+	return options
+}
+
+func configureVideoConnection(conn config.Connection) config.Connection {
+	const isolation = "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED"
+	if strings.HasPrefix(strings.ToLower(cmp.Or(conn.WriteURL, conn.URL)), "mysql:") &&
+		(len(conn.Init) == 0 || conn.Init[len(conn.Init)-1] != isolation) {
+		conn.Init = append(slices.Clone(conn.Init), isolation)
+	}
+	return conn
+}
 
 func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error, error) {
 	writer := db.From(ctx).Writer()
@@ -114,7 +147,8 @@ func openPostgres(
 		return nil, nil, nil, err
 	}
 	worker, err := pgruntime.Open(ctx, pgruntime.Config{
-		DSN: cmp.Or(conn.WriteURL, conn.URL), Tables: jobs, Workers: 1, IdleTime: 250 * time.Millisecond, MaxConnectionsCount: 2, Logger: outboxlogger.Discard(),
+		DSN: cmp.Or(conn.WriteURL, conn.URL), Tables: jobs, Workers: 1, IdleTime: 250 * time.Millisecond,
+		MinConnectionsCount: 1, MaxConnectionsCount: 2, Logger: outboxlogger.Discard(),
 	})
 	if err != nil {
 		return nil, nil, nil, err

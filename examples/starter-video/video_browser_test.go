@@ -23,7 +23,6 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
 const browserPassword = "local fixture video password"
@@ -61,7 +60,7 @@ func checkProductVideoAfterSignIn(t *testing.T, client, playwright string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts = bootstrap.OptionsWithProductVideo(env, video.options())
+	opts = video.starterOptions(env)
 	video.panel = videoPanel(t, opts)
 	app, err = laravel.New(opts)
 	if err != nil {
@@ -113,7 +112,7 @@ func browserVideoOptions(t *testing.T, env *config.Env) laravel.Options {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := bootstrap.OptionsWithProductVideo(env, v.options())
+	opts := v.starterOptions(env)
 	v.panel = videoPanel(t, opts)
 	return opts
 }

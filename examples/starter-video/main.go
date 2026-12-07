@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
 func main() {
@@ -28,7 +28,7 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	options := bootstrap.OptionsWithProductVideo(env, video.options())
+	options := video.starterOptions(env)
 	panel, ok := options.Packages[0].(*flint.Panel)
 	if !ok {
 		return errors.New("the starter panel is not registered")
@@ -37,6 +37,10 @@ func run() (err error) {
 	// This opt-in example supports Laravel commands and the plain serve command.
 	// Other commands must not start a second server or upload worker.
 	if len(os.Args) > 1 && os.Args[1] != "serve" {
+		first := os.Args[1]
+		if strings.HasPrefix(first, "-") && first != "-h" && first != "--help" && first != "-help" {
+			return errors.New("put the Laravel command first, for example: starter-video serve")
+		}
 		laravel.Run(options)
 		return nil
 	}
@@ -57,6 +61,9 @@ func run() (err error) {
 		done := make(chan error, 1)
 		go func() {
 			runErr := worker.Run(workerCtx)
+			if runErr == nil && workerCtx.Err() == nil {
+				runErr = errors.New("worker stopped unexpectedly")
+			}
 			done <- runErr
 			cancel()
 		}()
