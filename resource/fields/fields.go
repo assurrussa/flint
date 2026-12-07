@@ -11,7 +11,8 @@ import (
 // Option customizes a public field declaration.
 type Option func(*resource.Field)
 
-// Text declares a single-line text field.
+// Text declares a single-line text field. For a Laravel model list, a key
+// like "category.name" displays a mapped text column from a native relation.
 func Text(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Text, options)
 }
