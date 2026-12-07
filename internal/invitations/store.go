@@ -136,10 +136,17 @@ func (s *Service) Issue(ctx context.Context, owner int64, rawEmail, language, br
 // Start keeps the durable application row recoverable if workflow dispatch fails.
 func (s *Service) Start(ctx context.Context, invite admininvite.Invitation) error {
 	ctx = panelstore.WithPrefix(ctx, s.Prefix)
-	if _, err := admininvite.Start(ctx, invite); err != nil {
+	started, err := admininvite.Start(ctx, invite)
+	if started.ID == "" {
 		return err
 	}
-	_, err := rows(ctx).WhereEq("id", invite.ID).WhereEq("started", false).Update(ctx, db.Values{"started": true})
+	// A queue error after Create still leaves a real native run. Never start
+	// another one to repair a missing advance.
+	return errors.Join(err, s.markStarted(ctx, invite.ID))
+}
+
+func (s *Service) markStarted(ctx context.Context, id string) error {
+	_, err := rows(ctx).WhereEq("id", id).WhereEq("started", false).Update(ctx, db.Values{"started": true})
 	return err
 }
 
@@ -155,9 +162,18 @@ func (s *Service) Recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if len(batch) == 0 {
+		return nil
+	}
+	history, err := loadRecoveryHistory(ctx)
+	if err != nil {
+		return err
+	}
 	var failed error
 	for _, row := range batch {
-		failed = errors.Join(failed, s.Start(ctx, admininvite.Invitation{ID: row.ID, ExpiresAt: time.Unix(row.ExpiresAt, 0)}))
+		if err := s.dispatchMissing(ctx, row.ID, history, true); !errors.Is(err, ErrUnavailable) {
+			failed = errors.Join(failed, err)
+		}
 	}
 	return failed
 }

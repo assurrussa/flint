@@ -30,9 +30,15 @@ import (
 
 const (
 	adminInvitationSettings = "/settings/admin-invitations"
+	adminInvitationRecovery = adminInvitationSettings + "/recovery"
+	// AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
+	AdminInvitationsRecover = "admin-invitations:recover"
 	adminInvitationAccept   = "/auth/invitation"
 	invitationAcceptRoute   = adminInvitationAccept + "/{invitation}"
 	invitationsRecovery     = "flint:invitations:recover"
+	invitationActionKey     = "action"
+	invitationBackKey       = "back"
+	invitationFeedbackKey   = "feedback"
 )
 
 type invitationPanel struct {
@@ -78,15 +84,81 @@ func (i *invitationPanel) module() Module {
 		Routes: []Route{
 			{Method: http.MethodGet, Path: adminInvitationSettings, Authorize: invitationOwner, Handler: i.showIssue},
 			{Method: http.MethodPost, Path: adminInvitationSettings, Authorize: invitationOwner, Handler: i.issue},
+			{
+				Method: http.MethodGet, Path: adminInvitationRecovery, Permission: AdminInvitationsRecover,
+				Authorize: invitationAdmin, Handler: i.showRecovery,
+			},
+			{
+				Method: http.MethodPost, Path: adminInvitationRecovery, Permission: AdminInvitationsRecover,
+				Authorize: invitationAdmin, Handler: i.recoverOne,
+			},
 		},
 		Settings: []Setting{{
 			ID: "flint.settings.admin-invitations", Group: SettingSecurity, Title: "Administrator invitations",
 			Titles: map[string]string{"ru": "Приглашения администраторов"}, Order: 80,
 			URL: panelweb.URL(base, adminInvitationSettings), Authorize: invitationOwner,
+		}, {
+			ID: "flint.settings.admin-invitations-recovery", Group: SettingSecurity, Title: "Recover invitation workflows",
+			Titles: map[string]string{"ru": "Восстановление запусков приглашений"}, Order: 81,
+			URL: panelweb.URL(base, adminInvitationRecovery), Authorize: canRecoverInvitations,
 		}},
 	}
 	panelweb.DeclareNativePage(&module, adminInvitationSettings)
+	panelweb.DeclareNativePage(&module, adminInvitationRecovery)
 	return module
+}
+
+func invitationAdmin(r *web.Request) error {
+	ctx := r.Context()
+	decision, ok := accesscheck.From(ctx).(accessDecision)
+	if !ok || !accesscheck.AllowsMutation(ctx) || decision.principal.Namespace != panel.AdminNamespace {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+func canRecoverInvitations(r *web.Request) error {
+	if err := invitationAdmin(r); err != nil {
+		return err
+	}
+	return accesscheck.From(r.Context()).Check(r.Context(), AdminInvitationsRecover)
+}
+
+func (i *invitationPanel) showRecovery(r *web.Request) *web.Response {
+	rows, err := i.service.RecoveryCandidates(r.Context())
+	if err != nil {
+		slog.WarnContext(r.Context(), "Flint invitation workflow recovery lookup failed")
+		return web.Abort(http.StatusServiceUnavailable)
+	}
+	notice, _ := r.Session().Pull[string]("flint.invitation.recovery.notice")
+	return web.View("flint::admin_invitation", map[string]any{
+		"recovery": true, "candidates": rows, invitationFeedbackKey: notice,
+		invitationActionKey: panelweb.URL(i.panel.config.BasePath, adminInvitationRecovery),
+		invitationBackKey:   panelweb.URL(i.panel.config.BasePath, panelweb.SettingsPath),
+	}).WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
+}
+
+func (i *invitationPanel) recoverOne(r *web.Request) *web.Response {
+	p, _ := PrincipalFrom(r)
+	actor, _ := strconv.ParseInt(p.Subject, 10, 64)
+	var form struct {
+		ID string `json:"id"`
+	}
+	if err := r.BindInto(&form); err != nil {
+		return web.Abort(http.StatusUnprocessableEntity)
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+	err := i.service.RecoverOne(ctx, actor, form.ID)
+	switch {
+	case errors.Is(err, invitations.ErrUnavailable):
+		return web.Abort(http.StatusConflict)
+	case err != nil:
+		slog.WarnContext(ctx, "Flint invitation workflow recovery failed")
+		return web.Abort(http.StatusServiceUnavailable)
+	}
+	r.Session().Flash("flint.invitation.recovery.notice", "Invitation workflow recovery requested.")
+	return web.Redirect(panelweb.URL(i.panel.config.BasePath, adminInvitationRecovery)).WithStatus(http.StatusSeeOther)
 }
 
 func invitationOwner(r *web.Request) error {
@@ -108,8 +180,8 @@ func invitationOwner(r *web.Request) error {
 func (i *invitationPanel) issuePage(message string, status int) *web.Response {
 	// This is a native document; the panel already checked admission and access.
 	return web.View("flint::admin_invitation", map[string]any{
-		"action": panelweb.URL(i.panel.config.BasePath, adminInvitationSettings), "issue": true,
-		"back": panelweb.URL(i.panel.config.BasePath, panelweb.SettingsPath), "feedback": message,
+		invitationActionKey: panelweb.URL(i.panel.config.BasePath, adminInvitationSettings), "issue": true,
+		invitationBackKey: panelweb.URL(i.panel.config.BasePath, panelweb.SettingsPath), invitationFeedbackKey: message,
 	}).WithStatus(status).WithHeader("Referrer-Policy", "no-referrer")
 }
 
@@ -159,7 +231,7 @@ func (i *invitationPanel) registerGuest(routes *routing.Router) {
 
 func (i *invitationPanel) acceptPage(r *web.Request, proof, message string, status int) *web.Response {
 	return web.View("flint::admin_invitation", map[string]any{
-		"action": r.URL.Path, "proof": proof, "back": i.panel.config.LoginURL, "feedback": message,
+		invitationActionKey: r.URL.Path, "proof": proof, invitationBackKey: i.panel.config.LoginURL, invitationFeedbackKey: message,
 	}).WithStatus(status)
 }
 

@@ -1,4 +1,8 @@
 {
+  "Recover invitation workflows": "Восстановление запусков приглашений",
+  "Recover workflow start": "Восстановить запуск",
+  "No invitation workflows are available for recovery.": "Нет запусков приглашений, доступных для восстановления.",
+  "Invitation workflow recovery requested.": "Запрошено восстановление запуска приглашения.",
   "Account security": "Безопасность аккаунта",
   "Administrator email": "Почта администратора",
   "Administrator setup is temporarily unavailable.": "Создание администратора временно недоступно.",

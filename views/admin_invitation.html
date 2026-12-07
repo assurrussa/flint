@@ -1,6 +1,7 @@
 {{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
 {{$title := "Accept administrator invitation"}}
 {{if .issue}}{{$title = "Invite an administrator"}}{{end}}
+{{if .recovery}}{{$title = "Recover invitation workflows"}}{{end}}
 <!doctype html>
 <html lang="{{$appearance.Locale}}" data-theme-mode="{{$appearance.Mode}}" data-palette="{{$appearance.Palette}}">
 <head>
@@ -19,6 +20,18 @@
     <div class="auth-card">
       {{template "flint-auth-notice" .}}
       {{with .feedback}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}
+      {{if .recovery}}
+      {{range .candidates}}
+      <form class="auth-form" method="post" action="{{$.action}}">
+        {{csrfField}}
+        <input type="hidden" name="id" value="{{.ID}}">
+        <p>{{.Email}}</p>
+        <button class="auth-button" type="submit">{{call $t "Recover workflow start"}}</button>
+      </form>
+      {{else}}
+      <p>{{call $t "No invitation workflows are available for recovery."}}</p>
+      {{end}}
+      {{else}}
       <form class="auth-form" method="post" action="{{.action}}">
         {{csrfField}}
         {{if .issue}}
@@ -34,10 +47,11 @@
           <button class="auth-button" type="submit">{{call $t "Set password"}}</button>
         {{end}}
       </form>
-      <div class="auth-links"><a href="{{.back}}">{{if .issue}}{{call $t "Back to settings"}}{{else}}{{call $t "Return to sign in"}}{{end}}</a></div>
+      {{end}}
+      <div class="auth-links"><a href="{{.back}}">{{if or .issue .recovery}}{{call $t "Back to settings"}}{{else}}{{call $t "Return to sign in"}}{{end}}</a></div>
     </div>
   </main>
-  {{if not .issue}}
+  {{if not (or .issue .recovery)}}
   <script>
     (() => {
       const proof = new URLSearchParams(location.hash.slice(1)).get('proof');
