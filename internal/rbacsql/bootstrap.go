@@ -144,7 +144,10 @@ func BootstrapCommand(
 	prefix string, independent, requireMember bool, verify func(context.Context, panel.Principal) error,
 	publish func(context.Context, uint64) error,
 ) laravel.Command {
-	return &bootstrapCommand{prefix: prefix, independent: independent, requireMember: requireMember, verify: verify, publish: publish}
+	return &bootstrapCommand{
+		prefix: prefix, independent: independent, requireMember: requireMember,
+		verify: verify, publish: publish,
+	}
 }
 
 func (*bootstrapCommand) Name() string { return "flint:access:bootstrap" }
