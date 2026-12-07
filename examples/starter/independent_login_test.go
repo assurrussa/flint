@@ -42,13 +42,12 @@ const (
 
 func TestIndependentAdminAndHostSessions(t *testing.T) {
 	options := bootstrap.Options(config.NewEnv(map[string]string{
-		"APP_KEY":                crypt.GenerateKey(crypt.AES256CBC),
-		"APP_ENV":                "testing",
-		"APP_URL":                "http://127.0.0.1",
-		"DATABASE_URL":           "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"),
-		"SESSION_DRIVER":         "cookie",
-		"FLINT_INDEPENDENT_AUTH": "true",
-		"FLINT_ACCESS":           "false",
+		"APP_KEY":        crypt.GenerateKey(crypt.AES256CBC),
+		"APP_ENV":        "testing",
+		"APP_URL":        "http://127.0.0.1",
+		"DATABASE_URL":   "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"),
+		"SESSION_DRIVER": "cookie",
+		"FLINT_ACCESS":   "false",
 	}))
 	hostRoutes := options.Routes.Web
 	options.Routes.Web = func(router *routing.Router, cfg *config.Config) {

@@ -58,7 +58,7 @@ starter-init:
 	    printf '%s\n' 'Existing starter .env or SQLite database; not overwriting or seeding it.' >&2; exit 1; \
 	  fi; \
 	  export APP_BASE_PATH="$$PWD" APP_ENV=local DATABASE_URL=sqlite:./starter.sqlite DB_WRITE_URL= DB_READ_HOSTS=; \
-	  export FLINT_INDEPENDENT_AUTH=false FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync; \
+	  export FLINT_INDEPENDENT_AUTH=true FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync; \
 	  key=$$($(GO) run . key:generate --show); \
 	  (umask 077; set -C; { sed '/^APP_KEY=/d' .env.example && printf 'APP_KEY=%s\n' "$$key"; } > .env); \
 	  export APP_KEY="$$key"; \
