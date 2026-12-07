@@ -638,3 +638,14 @@ button, input, textarea, select { font: inherit; }
 .flint-role-list { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; }
 .flint-role-list li { border-radius: .45rem; border: 1px solid var(--flint-border); background: var(--flint-surface-muted); padding: .12rem .55rem; }
 .flint-role-list small { margin-inline-start: .45rem; color: var(--flint-muted); }
+
+.flint-monitor-heading { flex-wrap: wrap; }
+.flint-monitor-links, .flint-monitor-highlights { display: flex; flex-wrap: wrap; gap: .5rem; }
+.flint-monitor-highlights { list-style: none; margin: 0 0 1rem; padding: 0; }
+.flint-monitor-highlights > li { background: var(--flint-surface); border: 1px solid var(--flint-border); border-radius: .5rem; padding: .45rem .65rem; overflow-wrap: anywhere; }
+.flint-monitor .flint-table { min-width: 30rem; }
+.flint-monitor time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.flint-monitor-note { display: block; color: var(--flint-muted); }
+.flint-monitor-status { display: inline-block; border-radius: 1rem; padding: .1rem .55rem; background: var(--flint-surface-muted); white-space: nowrap; }
+.flint-monitor-status[data-tone="active"] { color: var(--flint-link); }
+.flint-monitor-status[data-tone="danger"] { color: var(--flint-danger); background: var(--flint-danger-surface); }

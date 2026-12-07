@@ -193,3 +193,51 @@ set `FLINT_BASE_PATH=/panel`. A root mount (`FLINT_BASE_PATH=/`) reserves `/`
 for Flint and moves the example website and its own sign-in to `/site` and
 `/site/login`. If you use AuthHub, register the new callback before switching,
 for example `https://your-host.example/panel/auth/sso/callback`.
+
+### Local monitoring demo
+
+In an isolated local starter with SQLite and a Flint administrator, run:
+
+```sh
+export FLINT_MONITOR_DEMO=true QUEUE_CONNECTION=database WORKFLOW_STORE=database
+go run . migrate
+go run . db:seed demo-monitoring
+go run . serve
+```
+
+The **Queues** page shows a separate **Demo jobs** queue with three ready
+and two delayed no-op jobs, and **Workflows** shows completed, failed and
+cancelled **Demo order** runs. No invitations are created and no mail is
+sent. The fixtures are not seeded at startup. The flag is honored only in
+`APP_ENV=local` on SQLite with both monitors enabled and without a separate
+writer, read replicas or named database connections.
+Use a disposable local database, not a copy of production data.
+
+The current React and Vue clients open both monitors inside the panel layout.
+Custom clients built before the monitor pages were added keep the standalone
+view until rebuilt. Run `make test-browser-monitoring` from the repository root
+to check both clients against disposable SQLite databases.
+
+For a separate private demo service in Dokploy, set these values in
+`admin.environment` of that service's Compose definition or override, not
+just in the Dokploy project variables. The stock `compose.dokploy.yaml`
+uses production mode and PostgreSQL.
+
+```yaml
+APP_ENV: local
+FLINT_MONITOR_DEMO: "true"
+QUEUE_CONNECTION: database
+WORKFLOW_STORE: database
+DATABASE_URL: sqlite:/app/storage/monitor-demo.sqlite
+```
+
+Mount a separate writable volume at `/app/storage`. Do not reuse the
+production application's database or its connection overrides. Once the
+demo service is healthy, open its `admin` container terminal and run:
+
+```sh
+flint-starter db:seed demo-monitoring --force
+```
+
+This manual command does not change the default Dokploy PostgreSQL deployment
+or startup behavior. Demo mode is intended for a private test service only.

@@ -22,9 +22,13 @@ const queueSnapshotPath = "/panel/queues"
 func TestQueueMonitorHTTP(t *testing.T) {
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
-			checkQueueMonitor(t, queueMonitorApp(t, client, nil, ""))
+			checkQueueMonitor(t, queueMonitorApp(t, client, nil, "", false), false)
 		})
 	}
+}
+
+func TestQueueMonitorLegacyHTTP(t *testing.T) {
+	checkQueueMonitor(t, queueMonitorApp(t, flint.React, nil, "", true), true)
 }
 
 func TestQueueMonitorDatabases(t *testing.T) {
@@ -40,29 +44,45 @@ func TestQueueMonitorDatabases(t *testing.T) {
 			if dsn == "" {
 				t.Skip("requires a disposable database")
 			}
-			checkQueueMonitor(t, queueMonitorApp(t, flint.React, fixture.driver, dsn))
+			checkQueueMonitor(t, queueMonitorApp(t, flint.React, fixture.driver, dsn, false), false)
 		})
 	}
 }
 
-func checkQueueMonitor(t *testing.T, app *laraveltest.Client) {
+func checkQueueMonitor(t *testing.T, app *laraveltest.Client, legacy bool) {
 	t.Helper()
 	seedQueueMonitorJobs(t, app)
 	reader := app.WithHeader("X-Test-Subject", "reader")
 	reader.Get("/panel").AssertOK().AssertSee(queueSnapshotPath)
-	reader.Get(queueSnapshotPath+"?queue=hidden").AssertOK().AssertHeader("Cache-Control", "private, no-store").
-		AssertSee("Visible jobs").AssertSee("<td>2</td><td>1</td><td>1</td>").
-		AssertSee("2026-01-02T03:04:05Z").AssertSee("This driver does not report queue sizes").
-		AssertSee("Queue status is currently unavailable").AssertDontSee("private-test-backend").AssertDontSee("private-driver-error").
-		AssertDontSee("private-payload").AssertDontSee("hidden")
-	reader.WithHeader("X-Inertia", "true").Get(queueSnapshotPath).AssertStatus(http.StatusConflict).
-		AssertHeaderContains("X-Inertia-Location", queueSnapshotPath)
+	if legacy {
+		reader.Get(queueSnapshotPath+"?queue=hidden").AssertOK().AssertHeader("Cache-Control", "private, no-store").
+			AssertSee("Visible jobs").AssertSee("<td>2</td><td>1</td><td>1</td>").
+			AssertSee("2026-01-02T03:04:05Z").AssertSee("This driver does not report queue sizes").
+			AssertSee("Queue status is currently unavailable").AssertDontSee("private-test-backend").AssertDontSee("private-driver-error").
+			AssertDontSee("private-payload").AssertDontSee("hidden")
+		reader.WithHeader("X-Inertia", "true").Get(queueSnapshotPath).AssertStatus(http.StatusConflict).
+			AssertHeaderContains("X-Inertia-Location", queueSnapshotPath)
+	} else {
+		visit := reader.WithHeader("X-Inertia", "true")
+		version := visit.Get("/panel").AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")
+		visit.WithHeader("X-Inertia-Version", version).Get(queueSnapshotPath).
+			AssertOK().AssertHeader("Cache-Control", "private, no-store").
+			AssertJSONPath("component", "Flint/Monitor/Queues").
+			AssertJSONPath("props.monitor.rows.0.0.text", "Visible jobs").
+			AssertJSONPath("props.monitor.rows.0.1.text", "2").
+			AssertJSONPath("props.monitor.rows.0.2.text", "1").
+			AssertJSONPath("props.monitor.rows.0.3.text", "1").
+			AssertJSONPath("props.monitor.rows.0.4.time", "2026-01-02T03:04:05Z").
+			AssertSee("Driver does not report queue sizes").AssertSee("Queue status unavailable").
+			AssertDontSee("private-test-backend").AssertDontSee("private-driver-error").
+			AssertDontSee("private-payload").AssertDontSee("hidden")
+	}
 	member := app.WithHeader("X-Test-Subject", "member")
 	member.Get("/panel").AssertOK().AssertDontSee(queueSnapshotPath)
 	member.Get(queueSnapshotPath).AssertStatus(http.StatusForbidden)
 }
 
-func queueMonitorApp(t *testing.T, client flint.Client, driver db.Driver, dsn string) *laraveltest.Client {
+func queueMonitorApp(t *testing.T, client flint.Client, driver db.Driver, dsn string, legacy bool) *laraveltest.Client {
 	t.Helper()
 	member, reader := flint.Principal{Namespace: "staff", Subject: "member"}, flint.Principal{Namespace: "staff", Subject: "reader"}
 	access := &flint.AccessConfig{Source: readOnlyAccessSource{flint.AccessSnapshot{
@@ -70,13 +90,17 @@ func queueMonitorApp(t *testing.T, client flint.Client, driver db.Driver, dsn st
 		Roles:       []flint.AccessRole{{ID: "viewer", Name: "Viewer", Permissions: []string{flint.QueuesView}}},
 		Assignments: []flint.AccessAssignment{{Principal: reader, RoleID: "viewer"}},
 	}}}
-	panel := flint.NewWithModules(flint.Config{
+	cfg := flint.Config{
 		BasePath: "/panel", Client: client, Access: access,
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			subject := r.Header.Get("X-Test-Subject")
 			return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
 		},
-	}, flint.Sidebar(), flint.QueueMonitor(
+	}
+	if legacy {
+		cfg.ClientFS = testClient(4)
+	}
+	panel := flint.NewWithModules(cfg, flint.Sidebar(), flint.QueueMonitor(
 		flint.QueueMonitorTarget{Title: "Visible jobs"},
 		flint.QueueMonitorTarget{Title: "Inline jobs", Connection: "sync"},
 		flint.QueueMonitorTarget{Title: "Unconfigured driver", Connection: "private-test-backend"},
