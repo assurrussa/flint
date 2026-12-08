@@ -102,6 +102,7 @@ async function authorize({ socketId, channelName }, complete) {
   let token;
   let failure;
   let code;
+  let csrfRejected = false;
   try {
     const response = await fetch('/broadcasting/auth', {
       method: 'POST',
@@ -110,6 +111,7 @@ async function authorize({ socketId, channelName }, complete) {
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(requestTimeout)]),
     });
     code = response.status;
+    csrfRejected = code === 403 && response.headers.get('X-CSRF-Error') === 'token-mismatch';
     if (!response.ok) throw new Error('Channel authorization failed');
     token = await response.json();
   } catch (error) {
@@ -119,7 +121,7 @@ async function authorize({ socketId, channelName }, complete) {
   authorization = undefined;
   if (!failure) {
     grant = transport;
-  } else if (code === 419) {
+  } else if (csrfRejected) {
     denyAccess(true);
   } else if (code === 401 || code === 403) {
     denyAccess();

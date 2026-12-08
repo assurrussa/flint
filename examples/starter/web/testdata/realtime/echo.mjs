@@ -137,7 +137,8 @@ try {
     await anna1.waitForFunction(() =>
         window.echo.connector.pusher.channel('private-user.anna').subscribed, null, timeout);
     const csrfRejected = await anna1.request.post(revokeHost + '/logout');
-    assert.equal(csrfRejected.status(), 419);
+    assert.equal(csrfRejected.status(), 403);
+    assert.equal(csrfRejected.headers()['x-csrf-error'], 'token-mismatch');
     const loggedOutSocket = await anna1.evaluate(() => window.echo.socketId());
     const logoutStarted = performance.now();
     const logout = await anna1.request.post(revokeHost + '/logout', {

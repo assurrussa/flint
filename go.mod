@@ -10,7 +10,7 @@ require (
 	github.com/assurrussa/locker v0.1.0
 	github.com/boombuler/barcode v1.1.0
 	github.com/redis/go-redis/v9 v9.23.0
-	go.laravel.com v0.2.0
+	go.laravel.com v0.3.0
 	golang.org/x/image v0.46.0
 	golang.org/x/mod v0.42.0
 )
