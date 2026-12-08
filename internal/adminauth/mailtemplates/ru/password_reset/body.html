@@ -1,4 +1,10 @@
-<p><a href="{{.Link}}">Сбросить пароль {{.Brand}}</a></p>
+{{template "mail::layout" .}}
+{{define "content"}}
+<div lang="ru">
+<h1>Сброс пароля</h1>
+{{template "mail::button" (.PrimaryAction "Сбросить пароль")}}
 <p>Ссылка и код действуют {{.ValidMinutes}} мин. Пароль можно сбросить один раз любым из двух способов.</p>
 <p>Чтобы ввести код вручную, <a href="{{.ManualLink}}">откройте форму сброса пароля</a>.</p>
 <p>Код для ручного ввода: <strong>{{.Code}}</strong></p>
+</div>
+{{end}}

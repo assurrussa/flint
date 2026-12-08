@@ -1,3 +1,10 @@
-<p>You have been invited to administer {{.Brand}}.</p>
-<p><a href="{{.Link}}">Set your password</a></p>
-<p>The invitation expires 24 hours after it was created. If you did not expect an invitation, ignore this message.</p>
+{{template "mail::layout" .}}
+{{define "content"}}
+<h1>Invitation to {{.Brand}}</h1>
+<p>You have been invited to administer {{.Brand}}. Set your password to accept the invitation.</p>
+{{template "mail::button" (.PrimaryAction "Set your password")}}
+<p>The invitation expires 24 hours after it was created.</p>
+{{end}}
+{{define "subcopy"}}
+<p>If you did not expect this invitation, you can ignore this message.</p>
+{{end}}

@@ -383,3 +383,110 @@ func TestLegacyMailLocalDefinitionsOverrideOnlyTheirOwnPartials(t *testing.T) {
 		t.Fatalf("local override clobbered the layout or did not replace its partial: %q, %v", got.HTML, err)
 	}
 }
+
+func TestInvitationMailUsesLaravelLayoutByDefault(t *testing.T) {
+	s, err := (Settings{Mail: &securityTestMailer{}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := laraveltest.New(t, laravel.Options{
+		Register: func(r *laravel.Registrar) error { s.RegisterMailViews(r); return nil },
+	})
+	const link = "https://example.test/admin/auth/invitation/demo#proof=example"
+	for language, label := range map[string]string{"en": "Set your password", "ru": "Задать пароль"} {
+		t.Run(language, func(t *testing.T) {
+			got, err := renderMail(app.Context(), panelMailViews, language, InvitationMailEvent, MailData{
+				Brand: "A < B", Link: link,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, token := range []string{
+				"<html", `class="button button-primary"`, label, "A &lt; B",
+				`href="` + link + `"`,
+			} {
+				if !strings.Contains(got.HTML, token) {
+					t.Errorf("invitation HTML is missing %q", token)
+				}
+			}
+			if strings.Count(got.HTML, link) != 1 || !strings.Contains(got.Text, link) ||
+				!strings.Contains(got.Text, "A < B") || strings.Contains(got.Text, "<html") {
+				t.Fatal("invitation link or plain text fallback changed")
+			}
+		})
+	}
+}
+
+func TestInvitationMailKeepsLegacyLayout(t *testing.T) {
+	s, err := (Settings{Templates: fstest.MapFS{
+		"en/layout.html.tmpl": {Data: []byte(`<main>{{.Content}}</main>`)},
+	}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := laraveltest.New(t, laravel.Options{
+		Register: func(r *laravel.Registrar) error { s.RegisterMailViews(r); return nil },
+	})
+	const link = "https://example.test/admin/auth/invitation/demo#proof=example"
+	got, err := renderMail(app.Context(), panelMailViews, "en", InvitationMailEvent, MailData{Brand: "Flint", Link: link})
+	if err != nil || !strings.HasPrefix(got.HTML, "<main><p>You have been invited") ||
+		strings.Contains(got.HTML, "<html") || !strings.Contains(got.HTML, link) {
+		t.Fatalf("legacy invitation wrapper changed: %q, %v", got.HTML, err)
+	}
+}
+
+func TestInvitationMailHonorsExplicitPlainHTMLOverride(t *testing.T) {
+	fragment, err := embeddedMail.ReadFile("mailtemplates/en/admin_invite/legacy.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := (Settings{Templates: fstest.MapFS{
+		"en/admin_invite/html.tmpl": {Data: fragment},
+	}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := laraveltest.New(t, laravel.Options{
+		Register: func(r *laravel.Registrar) error { s.RegisterMailViews(r); return nil },
+	})
+	got, err := renderMail(app.Context(), panelMailViews, "en", InvitationMailEvent, MailData{
+		Brand: "Flint", Link: "https://example.test/admin/auth/invitation/demo#proof=example",
+	})
+	if err != nil || !strings.HasPrefix(got.HTML, "<p>You have been invited") || strings.Contains(got.HTML, "<html") {
+		t.Fatalf("explicit HTML override was replaced by the native layout: %q; %v", got.HTML, err)
+	}
+}
+
+func TestBuiltInAuthHTMLUsesSharedLaravelLayout(t *testing.T) {
+	s, err := (Settings{Mail: &securityTestMailer{}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := laraveltest.New(t, laravel.Options{
+		Register: func(r *laravel.Registrar) error { s.RegisterMailViews(r); return nil },
+	})
+	for _, language := range []string{"en", "ru"} {
+		for kind, sample := range mailSamples(23) {
+			t.Run(language+"/"+kind, func(t *testing.T) {
+				sample.Brand = "Team < A"
+				got, err := renderMail(app.Context(), panelMailViews, language, kind, sample)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Count(got.HTML, "<html") != 1 || !strings.Contains(got.HTML, "<h1>") ||
+					got.Text == "" || strings.Contains(got.Text, "<html") {
+					t.Fatal("expected one shared Laravel HTML layout and a plain-text alternative")
+				}
+				if kind == InvitationMailEvent || kind == "password_reset" {
+					if !strings.Contains(got.HTML, `class="button button-primary"`) ||
+						!strings.Contains(got.HTML, `href="`+sample.Link+`"`) || !strings.Contains(got.Text, sample.Link) {
+						t.Fatal("HTML action and plain text must preserve the same link")
+					}
+				}
+				if kind == "code" && (!strings.Contains(got.HTML, sample.Code) || !strings.Contains(got.Text, sample.Code)) {
+					t.Fatal("confirmation code is missing")
+				}
+			})
+		}
+	}
+}

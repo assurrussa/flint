@@ -95,8 +95,9 @@ func (c *mailCatalog) preparePart(host fs.FS, lang, kind string, part mailPart, 
 		return err
 	}
 	source := string(raw)
+	nativeHTML := part.name == "body.html"
 	if host != nil {
-		source, err = c.legacySource(host, lang, kind, part, source)
+		source, err = c.effectiveMailBody(host, lang, kind, part, source, nativeHTML)
 		if err != nil {
 			return err
 		}
@@ -104,14 +105,36 @@ func (c *mailCatalog) preparePart(host fs.FS, lang, kind string, part mailPart, 
 			c.views.overrides[name] = source
 		}
 	}
+	if nativeHTML && source == string(raw) {
+		// Laravel registers component templates after package registration. Preflight our
+		// blocks with the component inputs; actual mail uses the host's full components.
+		const componentInputs = `{{define "mail::layout"}}{{template "content" .}}{{block "subcopy" .}}{{end}}{{end}}
+{{define "mail::button"}}<a href="{{.URL}}">{{.Label}}</a>{{end}}`
+		source += componentInputs
+	}
 	return validateMailSource(name, source, sample)
+}
+
+func (c *mailCatalog) effectiveMailBody(host fs.FS, lang, kind string, part mailPart, source string,
+	nativeHTML bool,
+) (string, error) {
+	if !nativeHTML {
+		return c.legacySource(host, lang, kind, part, source, source)
+	}
+	// Existing layout overrides expect the original fragment, not a complete email.
+	fragment, err := fs.ReadFile(c.views.FS, path.Join(lang, kind, "legacy.html"))
+	if err != nil {
+		return "", err
+	}
+	return c.legacySource(host, lang, kind, part, source, string(fragment))
 }
 
 // Keep legacy per-message paths, named partials and locale layouts. Layouts
 // receive exactly the body Laravel has already escaped (.Content) and .Data.
-func (c *mailCatalog) legacySource(host fs.FS, lang, kind string, part mailPart, source string) (string, error) {
+func (c *mailCatalog) legacySource(host fs.FS, lang, kind string, part mailPart, source, fallback string) (string, error) {
 	override, err := fs.ReadFile(host, path.Join(lang, kind, part.legacy+".tmpl"))
-	if err == nil {
+	bodyOverride := err == nil
+	if bodyOverride {
 		source = string(override)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
@@ -129,6 +152,12 @@ func (c *mailCatalog) legacySource(host fs.FS, lang, kind string, part mailPart,
 		if err == nil && len(layout) == 0 {
 			return "", errors.New("mail layout is empty")
 		}
+	}
+	if !bodyOverride && len(partials) == 0 && layout == nil {
+		return source, nil
+	}
+	if !bodyOverride {
+		source = fallback
 	}
 	return legacyViewSource(partials, source, layout, part.legacy)
 }

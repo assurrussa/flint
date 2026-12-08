@@ -149,6 +149,9 @@ application's registered views (normally `resources/views`), for example:
 - `vendor/flint-auth-mail/ru/code/body.html` (escaped HTML)
 - `vendor/flint-auth-mail/ru/code/body.txt` (plain text)
 
+Flint’s built-in authentication emails use the native Laravel mail layout in
+both locales. Invitation and password reset emails use Laravel’s action
+button. Their plain-text alternatives are unchanged.
 Use the same structure for `en` and for the message kinds below. Laravel's
 package-view override wins over the fallback files; changes apply to new
 deliveries only. Queued items and retries keep their original rendered content,

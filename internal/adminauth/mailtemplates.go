@@ -31,6 +31,16 @@ type MailData struct {
 	ValidMinutes                                         int
 }
 
+type mailAction struct {
+	Label, URL, Align string
+	Secondary         bool
+}
+
+// PrimaryAction supplies the native Laravel button with the private action URL.
+func (d MailData) PrimaryAction(label string) mailAction {
+	return mailAction{Label: label, URL: d.Link}
+}
+
 // WithRenderedBody supplies a legacy layout with the already-rendered body
 // and the original message. HTML remains html/template's safe, escaped value.
 func (d MailData) WithRenderedBody(content any) map[string]any {
