@@ -351,6 +351,9 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	}
 	column.choices = choices
 	declared.Options = slices.Clone(declared.Options)
+	if err := validateRichTextField(declared); err != nil {
+		return binding{}, err
+	}
 	if err := validateFieldDisplay(declared); err != nil {
 		return binding{}, err
 	}
@@ -433,7 +436,7 @@ func validateFieldDisplay(field resource.Field) error {
 
 func compatibleKind(kind string, goKind reflect.Kind) error {
 	switch kind {
-	case resource.Text, resource.Textarea, resource.Select:
+	case resource.Text, resource.Textarea, resource.Select, resource.RichText:
 		if goKind == reflect.String {
 			return nil
 		}

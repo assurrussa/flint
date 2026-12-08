@@ -37,7 +37,10 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-const databaseDriver = "database"
+const (
+	databaseDriver        = "database"
+	starterRevisionColumn = "revision"
+)
 
 func independentAuth(env *config.Env) bool {
 	if _, configured := env.Lookup("FLINT_INDEPENDENT_AUTH"); !configured {
@@ -101,7 +104,8 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 		}
 		modules = hostModules(env, legacyPolicies, pilot, signOut)
 	}
-	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video)
+	demoMessages := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_DEMO_MESSAGES", false)
+	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, demoMessages)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
 		modules = append(modules, flint.Module{
@@ -152,6 +156,9 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 
 			return nil
 		},
+	}
+	if demoMessages {
+		options.Migrations = append(slices.Clone(options.Migrations), migrations.DemoMessage())
 	}
 	if monitorDemo {
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.Monitoring)
@@ -346,7 +353,7 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Labels(map[string]string{"ru": "Активна"}),
 				fields.ToggleFilter("active", "Only active", map[string]string{"ru": "Только активные"})),
 		},
-		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Concurrency: flint.Concurrency{RevisionColumn: starterRevisionColumn},
 	}, flint.ModelOptions[models.Category]{
 		Scope:      policies.CategoryScope,
 		Authorize:  policies.Category,

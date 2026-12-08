@@ -48,7 +48,8 @@ try {
         './datagrid': { types: gridEntry, import: gridEntry },
         './build': { types: './build.d.mts', import: './build.mjs' },
       },
-      dependencies: { 'tus-js-client': config.dependencies['tus-js-client'] },
+      dependencies: Object.fromEntries(Object.entries(config.dependencies).filter(([name]) =>
+        name === 'tus-js-client' || name.startsWith('@tiptap/'))),
       peerDependencies: { ...peers, [plugin]: config.devDependencies[plugin], vite: config.devDependencies.vite },
     }
 
@@ -66,6 +67,7 @@ try {
     const dependency = lock.packages['node_modules/' + packageJSON.name]
     const integrity = createHash('sha512').update(await readFile(archive)).digest('base64')
     dependency.version = packageJSON.version
+    dependency.dependencies = packageJSON.dependencies
     dependency.integrity = 'sha512-' + integrity
     await writeFile(lockPath, JSON.stringify(lock, null, 2) + '\n')
   }

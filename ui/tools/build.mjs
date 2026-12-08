@@ -106,6 +106,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
     build: {
       outDir,
       emptyOutDir: true,
+      license: { fileName: "third-party-notices.md" },
       cssCodeSplit: false,
       rolldownOptions: {
         input: entry,
