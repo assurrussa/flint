@@ -92,7 +92,8 @@ func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 			Title: "Test invitation", Steps: map[string]string{"queue delivery": "Queue invitation"},
 			SafeErrors: map[string]string{"known-timeout": "Response deadline exceeded"},
 		}},
-		AllowRun: func(_ context.Context, _ string, id workflow.RunID) bool { return id != privateRunID },
+		AllowRun:              func(_ context.Context, _ string, id workflow.RunID) bool { return id != privateRunID },
+		DefaultJournalSummary: true,
 	})
 	panel := flint.NewWithModules(cfg, flint.Sidebar(), flint.ProjectAppearance(nil), flint.PersonalTheme(), monitor)
 	prefix := "monitor_" + string(variant) + "_"
@@ -128,7 +129,9 @@ func assertWorkflowMonitorInertia(t *testing.T, client *laraveltest.Client) {
 	reader.Get(monitorPath).AssertOK().AssertHeader("Cache-Control", "private, no-store").
 		AssertJSONPath("component", "Flint/Monitor/Workflows").
 		AssertSee("Test invitation").AssertSee(path).AssertDontSee(string(hiddenRunID)).
-		AssertDontSee(string(privateRunID)).AssertDontSee(sensitive)
+		AssertDontSee(string(privateRunID)).AssertDontSee(sensitive).AssertDontSee("Workflow summary")
+	reader.Get(monitorSummaryPath).AssertStatus(http.StatusNotFound)
+	reader.Get(monitorPath + "?scenario=" + monitorScenario).AssertStatus(http.StatusNotFound)
 	reader.Get(path).AssertOK().AssertJSONPath("props.monitor.rows.0.2.text", "2").
 		AssertSee("Response deadline exceeded").AssertSee("Error occurred").AssertDontSee(sensitive).
 		AssertDontSee("step_failed").AssertDontSee("/diagnostics")

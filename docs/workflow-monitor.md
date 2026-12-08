@@ -35,6 +35,22 @@ is an application-wide monitor for the configured scenarios; do not delegate
 it to tenant users without appropriate scoping. As the source is Laravel's
 journal, an invitation step finishing does not mean the recipient got the email.
 
+The starter's **Workflow summary** includes each visible scenario, even one
+with zero runs. Switch between 24 hours and 7 days. The counts reflect the
+**current** status of runs created in that rolling UTC window, not status
+transitions during it. They are calculated from retained rows in Laravel's
+journal; pruning can reduce the numbers. This view does not change retention.
+A scenario link opens its latest retained runs (up to 50, across all dates).
+
+A host can opt in with `WorkflowMonitorConfig.DefaultJournalSummary: true` only
+when it uses Laravel's built-in, unprefixed database workflow store (no
+`Options.WorkflowStore` override). The aggregate runs on Laravel's writer for
+`DB_WORKFLOW_CONNECTION` or the default DB, just like the journal. There is no
+summary for memory, custom journals, or a policy with `AllowRun`: Flint
+cannot safely turn an opaque per-run callback into an SQL predicate in those
+cases. The normal run list and detail remain available under their existing
+access rules.
+
 The same server-rendered views are accessible from React and Vue without a new
 SDK release. The module does not require queues, invitations, or a mail provider
 to be enabled to read the store.
@@ -43,5 +59,9 @@ For the HTTP acceptance with SQLite, run `go test -count=1 -run TestWorkflowMoni
 Set `FLINT_TEST_WORKFLOW_MONITOR_POSTGRES_URL` and
 `FLINT_TEST_WORKFLOW_MONITOR_MYSQL_URL` to two dedicated empty test databases to
 exercise the same native journal and permission checks on those engines.
+Run `go test -count=1 -run '^TestWorkflowMonitorSummary$' .` for the summary;
+`FLINT_TEST_WORKFLOW_SUMMARY_POSTGRES_URL` and
+`FLINT_TEST_WORKFLOW_SUMMARY_MYSQL_URL` supply separate disposable journal
+databases for that test.
 
 Custom clients must include `Flint/Monitor/Workflows`. Rebuild with the current Flint SDK when enabling the monitor.
