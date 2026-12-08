@@ -33,7 +33,7 @@ func monitoringModules(
 				SafeErrors: map[string]string{seeders.MonitorError: "Demo warehouse unavailable"},
 			}
 		}
-		policy = &flint.WorkflowMonitorConfig{Scenarios: scenarios}
+		policy = &flint.WorkflowMonitorConfig{Scenarios: scenarios, DefaultJournalSummary: true}
 		modules = append(modules, flint.WorkflowMonitor(*policy))
 	}
 	if monitorQueues {

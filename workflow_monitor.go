@@ -6,7 +6,10 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"time"
 
+	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
@@ -87,14 +90,78 @@ func workflowPermission(ctx context.Context, permission string) error {
 }
 
 func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
-	runs, err := cfg.List(r.Context(), workflow.From(r.Context()).Store())
+	ctx := r.Context()
+	store := workflow.From(ctx).Store()
+	query := r.URL.Query()
+	summary := workflowSummaryEnabled(ctx, cfg, store)
+	if query.Get("view") == "summary" {
+		return workflowSummaryPage(r, cfg, summary)
+	}
+	scenario := query.Get("scenario")
+	if _, exists := cfg.Scenarios[scenario]; scenario != "" && (!summary || !exists) {
+		return web.Abort(http.StatusNotFound)
+	}
+	runs, err := cfg.List(ctx, store, scenario)
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
 	for i := range runs {
 		runs[i].Path = PanelURL(r, workflowMonitorPath+"/"+url.PathEscape(runs[i].ID))
 	}
-	return renderMonitor(workflowMonitorPageName, workflowScreen(runs))
+	screen := workflowScreen(runs)
+	if scenario != "" {
+		screen.Title = monitorCell{Text: cfg.Scenarios[scenario].Title}
+		screen.Links = append(screen.Links, monitorCell{Key: monitorAllWorkflowsKey, URL: PanelURL(r, workflowMonitorPath)})
+	}
+	if summary {
+		screen.Links = append(screen.Links, monitorCell{Key: "Workflow summary", URL: workflowSummaryURL(r, "24h")})
+	}
+	return renderMonitor(workflowMonitorPageName, screen)
+}
+
+func workflowSummaryEnabled(ctx context.Context, cfg WorkflowMonitorConfig, store workflow.Store) bool {
+	if !cfg.DefaultJournalSummary || cfg.AllowRun != nil {
+		return false
+	}
+	_, native := store.(*workflow.DatabaseStore)
+	selected := config.From(ctx).Workflow.Store
+	return native && (selected == "" || selected == queueDatabaseDriver)
+}
+
+func workflowSummaryURL(r *web.Request, window string) string {
+	return PanelURL(r, workflowMonitorPath) + "?view=summary&window=" + url.QueryEscape(window)
+}
+
+func workflowSummaryPage(r *web.Request, cfg WorkflowMonitorConfig, enabled bool) *web.Response {
+	if !enabled {
+		return web.Abort(http.StatusNotFound)
+	}
+	window := r.URL.Query().Get("window")
+	now := time.Now().UTC()
+	var cutoff time.Time
+	switch window {
+	case "", "24h":
+		window = "24h"
+		cutoff = now.Add(-24 * time.Hour)
+	case "7d":
+		cutoff = now.Add(-7 * 24 * time.Hour)
+	default:
+		return web.Abort(http.StatusBadRequest)
+	}
+	ctx := r.Context()
+	settings := config.From(ctx)
+	connection := settings.Workflow.Connection
+	if connection == "" {
+		connection = settings.Database.Default
+	}
+	if connection != "" {
+		ctx = db.Connection(ctx, connection)
+	}
+	rows, err := cfg.Summary(ctx, db.From(ctx), cutoff, now)
+	if err != nil {
+		return web.Abort(http.StatusServiceUnavailable)
+	}
+	return renderMonitor(workflowMonitorPageName, workflowSummaryScreen(r, rows, window))
 }
 
 func workflowDetailPage(r *web.Request, cfg WorkflowMonitorConfig, diagnostics bool) *web.Response {
