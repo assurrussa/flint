@@ -14,7 +14,11 @@
 <body class="auth-page"><main class="auth-frame auth-frame--wide">
   <nav class="auth-links auth-links--canvas"><a href="{{.Home}}">{{if $ru}}Главная{{else}}Home{{end}}</a></nav>
   <header class="auth-heading"><h1>{{if $ru}}Очереди{{else}}Queues{{end}}</h1></header>
-  <section class="auth-card security-account">
+  {{with .Jobs}}<section class="auth-card security-account"><h2>{{.Title.Text}}</h2>
+    <div class="flint-table-wrap"><table class="flint-table"><thead><tr>{{range .Columns}}<th scope="col">{{.}}</th>{{end}}</tr></thead><tbody>
+    {{range .Rows}}<tr>{{range .}}<td>{{if .Remove}}<form method="post" action="{{.Remove.URL}}">{{csrfField}}<label><input type="checkbox" name="confirmation" value="{{.Remove.Confirmation}}" required>{{if $ru}}Подтверждаю удаление этой задачи{{else}}Confirm removal of this task{{end}}</label> <button type="submit">{{if $ru}}Удалить{{else}}Remove{{end}}</button></form>
+    {{else if .URL}}<a href="{{.URL}}">{{or .Text .Key}}</a>{{else if .Time}}<time datetime="{{.Time}}">{{.Time}}</time>{{else}}{{or .Text .Key "–"}}{{end}}{{with .Note}}<small>{{or .Text .Key}}</small>{{end}}</td>{{end}}</tr>{{else}}<tr><td colspan="7">{{if $ru}}Задач нет{{else}}No queued tasks{{end}}</td></tr>{{end}}
+    </tbody></table></div>{{range .Links}}<a href="{{.URL}}">{{.Key}}</a> {{end}}</section>{{else}}<section class="auth-card security-account">
     <p>{{if $ru}}Состояние настроенных очередей на момент открытия страницы.{{else}}Snapshot of the configured queues at page load.{{end}}</p>
     <div class="flint-table-wrap"><table class="flint-table">
       <thead><tr>
@@ -25,7 +29,7 @@
         <th scope="col">{{if $ru}}Отправлена старейшая готовая задача{{else}}Oldest pending dispatched{{end}}</th>
       </tr></thead>
       <tbody>{{range .Rows}}<tr>
-        <th scope="row">{{.Title}}</th>
+        <th scope="row">{{if .JobsURL}}<a href="{{.JobsURL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</th>
         {{if eq .Status "available"}}
           <td>{{.Pending}}</td><td>{{.Delayed}}</td><td>{{.Reserved}}</td>
           <td>{{if .Oldest}}<time datetime="{{.Oldest}}">{{.Oldest}}</time>{{else}}&ndash;{{end}}</td>
@@ -35,5 +39,5 @@
         {{end}}
       </tr>{{end}}</tbody>
     </table></div>
-  </section>
+  </section>{{end}}
 </main></body></html>

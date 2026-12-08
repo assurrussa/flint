@@ -33,6 +33,7 @@ export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite"
 "$app" db:seed --force
 if [ "${FLINT_MONITOR_DEMO:-false}" = true ]; then
     "$app" db:seed demo-monitoring --force
+    (cd "$starter" && FLINT_TEST_QUEUE_BROWSER_DIR="$sandbox" go test -count=1 -run '^TestSeedQueueJobBrowserFixture$' .)
 fi
 if [ "${FLINT_TEST_ADMIN_DIRECTORY:-0}" = 1 ]; then
     (cd "$starter" && FLINT_TEST_DIRECTORY_FIXTURE="$sandbox" go test -count=1 -run '^TestSeedAdministratorDirectoryBrowserFixture$' .)

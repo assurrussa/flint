@@ -1,10 +1,12 @@
 package flint_test
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"os"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"go.laravel.com/db"
@@ -82,7 +84,9 @@ func checkQueueMonitor(t *testing.T, app *laraveltest.Client, legacy bool) {
 	member.Get(queueSnapshotPath).AssertStatus(http.StatusForbidden)
 }
 
-func queueMonitorApp(t *testing.T, client flint.Client, driver db.Driver, dsn string, legacy bool) *laraveltest.Client {
+func queueMonitorApp(
+	t *testing.T, client flint.Client, driver db.Driver, dsn string, legacy bool, oldQueues ...bool,
+) *laraveltest.Client {
 	t.Helper()
 	member, reader := flint.Principal{Namespace: "staff", Subject: "member"}, flint.Principal{Namespace: "staff", Subject: "reader"}
 	access := &flint.AccessConfig{Source: readOnlyAccessSource{flint.AccessSnapshot{
@@ -99,9 +103,17 @@ func queueMonitorApp(t *testing.T, client flint.Client, driver db.Driver, dsn st
 	}
 	if legacy {
 		cfg.ClientFS = testClient(4)
+		if len(oldQueues) > 0 && oldQueues[0] {
+			files, ok := cfg.ClientFS.(fstest.MapFS)
+			if !ok {
+				t.Fatal("legacy test fixture must supply an in-memory client manifest")
+			}
+			m := files["flint-manifest.json"]
+			m.Data = bytes.Replace(m.Data, []byte(`"Host/Report"`), []byte(`"Host/Report","Flint/Monitor/Queues"`), 1)
+		}
 	}
 	panel := flint.NewWithModules(cfg, flint.Sidebar(), flint.QueueMonitor(
-		flint.QueueMonitorTarget{Title: "Visible jobs"},
+		flint.QueueMonitorTarget{Title: "Visible jobs", DatabaseJobs: true},
 		flint.QueueMonitorTarget{Title: "Inline jobs", Connection: "sync"},
 		flint.QueueMonitorTarget{Title: "Unconfigured driver", Connection: "private-test-backend"},
 	))
@@ -148,4 +160,14 @@ func seedQueueMonitorJobs(t *testing.T, app *laraveltest.Client) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestOldQueueMonitorClientUsesNativeJobDetails(t *testing.T) {
+	app := queueMonitorApp(t, flint.React, nil, "", true, true)
+	reader := app.WithHeader("X-Test-Subject", "reader")
+	list := reader.Get(queueSnapshotPath).AssertOK()
+	list.AssertSee("Flint/Monitor/Queues").AssertSee(queueSnapshotPath + "/0/jobs")
+	reader.Get(queueSnapshotPath + "/0/jobs").AssertOK().AssertSee("No queued tasks").AssertDontSee("data-page=")
+	reader.WithHeader("X-Inertia", "true").Get(queueSnapshotPath+"/0/jobs").AssertStatus(http.StatusConflict).
+		AssertHeaderContains("X-Inertia-Location", queueSnapshotPath+"/0/jobs")
 }

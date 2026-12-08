@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,23 +33,48 @@ type QueueMonitorTarget struct {
 	Title      string
 	Connection string
 	Queue      string
+	// DatabaseJobs opts this configured target into inspection of Laravel's built-in
+	// database queue. Do not enable it on custom or overridden queue connections.
+	DatabaseJobs bool
+	// Workflows is the same visibility policy used by this panel's WorkflowMonitor.
+	// Nil disables workflow links and cleanup; ordinary queue metadata remains visible.
+	Workflows *WorkflowMonitorConfig
 }
 
 // QueueMonitor exposes read-only depths from Laravel's configured queue drivers.
 // It requires Flint Access and never registers queues, jobs, or migrations.
 func QueueMonitor(targets ...QueueMonitorTarget) Module {
 	targets = slices.Clone(targets)
+	for i, t := range targets {
+		if t.Workflows != nil {
+			policy := cloneWorkflowVisibility(*t.Workflows)
+			targets[i].Workflows = &policy
+		}
+	}
 	module := Module{
 		ID:       queueMonitorID,
 		Validate: func() error { return validateQueueTargets(targets) },
 		Navigation: []Navigation{{
-			ID: queueMonitorID, Path: queueMonitorPath, Title: "Queues", Order: 86,
+			ID: queueMonitorID, Path: queueMonitorPath, Title: queuesKey, Order: 86,
 			Titles: map[string]string{"ru": "Очереди"}, Authorize: canViewQueues,
 		}},
 		Routes: []Route{{
 			Method: http.MethodGet, Path: queueMonitorPath, Destination: queueMonitorID, Permission: QueuesView,
 			Handler: func(r *web.Request) *web.Response { return queueMonitorPage(r, targets) },
 		}},
+	}
+	if slices.ContainsFunc(targets, func(t QueueMonitorTarget) bool { return t.DatabaseJobs }) {
+		module.Routes = append(module.Routes,
+			Route{
+				Method: http.MethodGet, Path: queueJobsPath, Destination: queueMonitorID, Permission: QueuesView,
+				Handler: func(r *web.Request) *web.Response { return queueJobsPage(r, targets) },
+			},
+			Route{
+				Method: http.MethodPost, Path: queueJobsPath + "/{id}/remove", Permission: QueuesView,
+				Authorize: invitationOwner, Handler: func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
+			},
+		)
+		panelweb.DeclareNativePage(&module, queueJobsPath)
 	}
 	panelweb.DeclareNativePage(&module, queueMonitorPath)
 	return module
@@ -82,8 +108,8 @@ func canViewQueues(r *web.Request) error {
 }
 
 type queueMonitorRow struct {
-	Title, Oldest, Status      string
-	Pending, Delayed, Reserved int64
+	Title, Oldest, Status, JobsURL string
+	Pending, Delayed, Reserved     int64
 }
 
 func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
@@ -94,15 +120,17 @@ func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget) *web.Respons
 	defer cancel()
 	native := queue.From(ctx)
 	rows := make([]queueMonitorRow, 0, len(targets))
-	for _, target := range targets {
-		rows = append(rows, queueMonitorDepth(ctx, native, target))
+	for i, target := range targets {
+		row := queueMonitorDepth(ctx, native, target)
+		if _, ok := queueJobsSource(ctx, target); ok {
+			row.JobsURL = PanelURL(r, queueMonitorPath+"/"+strconv.Itoa(i)+"/jobs")
+		}
+		rows = append(rows, row)
 	}
 	if hasMonitorShell(r) {
 		return renderMonitor(queueMonitorPageName, queueScreen(rows))
 	}
-	return web.View("flint::queue-monitor", map[string]any{
-		"Home": PanelURL(r, "/"), "Lang": panelweb.NoticeLocale(r), "Rows": rows,
-	}).WithHeader("Cache-Control", "private, no-store")
+	return web.View("flint::queue-monitor", queueViewData(r, "Rows", rows)).WithHeader("Cache-Control", "private, no-store")
 }
 
 func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMonitorTarget) queueMonitorRow {
@@ -131,4 +159,8 @@ func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMon
 		}
 	}
 	return row
+}
+
+func queueViewData(r *web.Request, key string, value any) map[string]any {
+	return map[string]any{"Home": PanelURL(r, "/"), "Lang": panelweb.NoticeLocale(r), key: value}
 }
