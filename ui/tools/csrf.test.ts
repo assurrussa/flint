@@ -4,7 +4,8 @@ import type { Router } from '@inertiajs/core'
 
 import { csrfSignInURL } from '../src/shared/csrf.ts'
 import { createEditor } from '../src/shared/editor.ts'
-import { requestJSON } from '../src/shared/request.ts'
+import { currentLocale } from '../src/shared/locale.ts'
+import { rejectionNotice, requestJSON } from '../src/shared/request.ts'
 
 const pageURL = 'http://127.0.0.1:18086/admin/articles?filter.owner=mine#section'
 const originalBinding = 'a'.repeat(64)
@@ -18,6 +19,7 @@ function browser(t: TestContext) {
   const token = { content: 'stale-token' }
   const binding = { content: originalBinding }
   const document = {
+    documentElement: { lang: 'en' },
     querySelector(selector: string) {
       return selector.includes('flint-session-binding') ? binding : token
     },
@@ -181,4 +183,30 @@ test('sign-in recovery stays inside the configured panel', t => {
   assert.equal(recovery('/articles').pathname, '/login')
   assert.equal(recovery('/articles').searchParams.get('return_to'), '/articles')
   assert.equal(recovery('/api/status').search, '')
+})
+
+test('a marked Laravel 403 is a form rejection, not an authorization denial', async t => {
+  browser(t)
+  const expired = 'This page expired. Reload it before retrying.'
+  const notice = { type: 'error', title: 'Error', message: expired } as const
+  currentLocale.receive({ locale: 'en', localeRevision: '1', feedbackMessages: {
+    [expired]: notice,
+    'Access denied.': { type: 'error', title: 'Error', message: 'Access denied.' },
+  } })
+  let sends = 0
+  t.mock.method(globalThis, 'fetch', () => {
+    sends++
+    return Promise.resolve(new Response('', {
+      status: 403, headers: sends === 1 ? { 'X-CSRF-Error': 'token-mismatch' } : {},
+    }))
+  })
+  const stale = await requestJSON('/admin/articles/1', 'PATCH', {})
+  assert.equal(stale.response.status, 403)
+  assert.deepEqual(stale.data.notification, notice)
+  assert.deepEqual(rejectionNotice(403, stale.response.headers), notice)
+  assert.notDeepEqual(stale.data.notification, rejectionNotice(403))
+  const forbidden = await requestJSON('/admin/articles/1', 'PATCH', {})
+  assert.equal(forbidden.response.status, 403)
+  assert.equal(forbidden.data.notification, undefined)
+  assert.equal(sends, 2, 'host requests must not be replayed automatically')
 })
