@@ -17,6 +17,7 @@ interface SettingsLink {
   titles?: Localized
   url: string
   section?: SettingsSection
+  inertia?: boolean
 }
 
 export function settingsNavigation(items: SettingItem[], profile?: Profile) {
@@ -29,8 +30,8 @@ export function settingsNavigation(items: SettingItem[], profile?: Profile) {
   }
   if (profile?.accountUrl) personal.push({ id: 'account', title: 'Account', url: profile.accountUrl })
   if (profile?.securityUrl) personal.push({ id: 'security', title: 'Security', url: profile.securityUrl })
-  for (const { id, group, title, titles, url } of items) {
-    if (group === 'security' && url && !personal.some(link => link.url === url)) personal.push({ id: 'link:' + id, title, titles, url })
+  for (const { id, group, title, titles, url, inertia } of items) {
+    if (group === 'security' && url && !personal.some(link => link.url === url)) personal.push({ id: 'link:' + id, title, titles, url, inertia })
   }
   const appearanceItem = items.find(item => item.group === 'appearance')
   if (appearanceItem) {

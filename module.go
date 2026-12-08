@@ -226,7 +226,7 @@ func (reg *registry) addRoutes(module Module) error {
 		}
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
 		reg.registerRoute(registeredRoute{
-			Route: route, name: name, document: route.Method == http.MethodGet && panelweb.IsNativePage(module, route.Path),
+			Route: route, name: name,
 		})
 	}
 

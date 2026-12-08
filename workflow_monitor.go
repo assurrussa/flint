@@ -7,13 +7,11 @@ import (
 	"net/http"
 	"net/url"
 
-	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
-	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -36,7 +34,8 @@ type WorkflowMonitorConfig = workflowmonitor.Config
 func WorkflowMonitor(cfg WorkflowMonitorConfig) Module {
 	cfg = cloneWorkflowVisibility(cfg)
 	module := Module{
-		ID: workflowMonitorID,
+		ID:    workflowMonitorID,
+		Pages: []string{workflowMonitorPageName},
 		Validate: func() error {
 			if len(cfg.Scenarios) == 0 {
 				return errors.New("workflow monitoring requires at least one explicitly visible scenario")
@@ -54,22 +53,19 @@ func WorkflowMonitor(cfg WorkflowMonitorConfig) Module {
 		}},
 		Routes: []Route{
 			{
-				Method: http.MethodGet, Path: workflowMonitorPath, Destination: workflowMonitorID,
+				Method: http.MethodGet, Path: workflowMonitorPath, Destination: workflowMonitorID, Page: workflowMonitorPageName,
 				Permission: WorkflowsView, Handler: func(r *web.Request) *web.Response { return workflowListPage(r, cfg) },
 			},
 			{
-				Method: http.MethodGet, Path: workflowRunPath, Destination: workflowMonitorID,
+				Method: http.MethodGet, Path: workflowRunPath, Destination: workflowMonitorID, Page: workflowMonitorPageName,
 				Permission: WorkflowsView, Handler: func(r *web.Request) *web.Response { return workflowDetailPage(r, cfg, false) },
 			},
 			{
-				Method: http.MethodGet, Path: workflowRunPath + "/diagnostics", Destination: workflowMonitorID,
+				Method: http.MethodGet, Path: workflowRunPath + "/diagnostics", Destination: workflowMonitorID, Page: workflowMonitorPageName,
 				Permission: WorkflowsErrorsView, Authorize: canViewWorkflows,
 				Handler: func(r *web.Request) *web.Response { return workflowDetailPage(r, cfg, true) },
 			},
 		},
-	}
-	for _, route := range module.Routes {
-		panelweb.DeclareNativePage(&module, route.Path)
 	}
 	return module
 }
@@ -91,9 +87,6 @@ func workflowPermission(ctx context.Context, permission string) error {
 }
 
 func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
-	if !hasMonitorShell(r) && r.Header.Get("X-Inertia") != "" {
-		return inertia.Location(PanelURL(r, workflowMonitorPath))
-	}
 	runs, err := cfg.List(r.Context(), workflow.From(r.Context()).Store())
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
@@ -101,19 +94,13 @@ func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
 	for i := range runs {
 		runs[i].Path = PanelURL(r, workflowMonitorPath+"/"+url.PathEscape(runs[i].ID))
 	}
-	if hasMonitorShell(r) {
-		return renderMonitor(workflowMonitorPageName, workflowScreen(runs))
-	}
-	return workflowMonitorView(r, map[string]any{"Runs": runs})
+	return renderMonitor(workflowMonitorPageName, workflowScreen(runs))
 }
 
 func workflowDetailPage(r *web.Request, cfg WorkflowMonitorConfig, diagnostics bool) *web.Response {
 	id := r.PathValue("id")
 	if id == "" || len(id) > 64 {
 		return web.Abort(http.StatusNotFound)
-	}
-	if !hasMonitorShell(r) && r.Header.Get("X-Inertia") != "" {
-		return inertia.Location(r.URL.EscapedPath())
 	}
 	run, found, err := cfg.Detail(r.Context(), workflow.From(r.Context()).Store(), workflow.RunID(id), diagnostics)
 	if err != nil {
@@ -126,17 +113,7 @@ func workflowDetailPage(r *web.Request, cfg WorkflowMonitorConfig, diagnostics b
 	if !diagnostics && workflowPermission(r.Context(), WorkflowsErrorsView) == nil {
 		run.DiagnosticPath = run.Path + "/diagnostics"
 	}
-	if hasMonitorShell(r) {
-		return renderMonitor(workflowMonitorPageName, workflowRunScreen(r, run, diagnostics))
-	}
-	return workflowMonitorView(r, map[string]any{"Run": run, "Diagnostics": diagnostics})
-}
-
-func workflowMonitorView(r *web.Request, data map[string]any) *web.Response {
-	data["Home"] = PanelURL(r, "/")
-	data["List"] = PanelURL(r, workflowMonitorPath)
-	data["Lang"] = panelweb.NoticeLocale(r)
-	return web.View("flint::workflow-monitor", data).WithHeader("Cache-Control", "private, no-store")
+	return renderMonitor(workflowMonitorPageName, workflowRunScreen(r, run, diagnostics))
 }
 
 func cloneWorkflowVisibility(cfg WorkflowMonitorConfig) WorkflowMonitorConfig {

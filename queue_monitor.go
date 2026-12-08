@@ -9,12 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"go.laravel.com/inertia"
 	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -53,6 +51,7 @@ func QueueMonitor(targets ...QueueMonitorTarget) Module {
 	}
 	module := Module{
 		ID:       queueMonitorID,
+		Pages:    []string{queueMonitorPageName},
 		Validate: func() error { return validateQueueTargets(targets) },
 		Navigation: []Navigation{{
 			ID: queueMonitorID, Path: queueMonitorPath, Title: queuesKey, Order: 86,
@@ -60,6 +59,7 @@ func QueueMonitor(targets ...QueueMonitorTarget) Module {
 		}},
 		Routes: []Route{{
 			Method: http.MethodGet, Path: queueMonitorPath, Destination: queueMonitorID, Permission: QueuesView,
+			Page:    queueMonitorPageName,
 			Handler: func(r *web.Request) *web.Response { return queueMonitorPage(r, targets) },
 		}},
 	}
@@ -67,6 +67,7 @@ func QueueMonitor(targets ...QueueMonitorTarget) Module {
 		module.Routes = append(module.Routes,
 			Route{
 				Method: http.MethodGet, Path: queueJobsPath, Destination: queueMonitorID, Permission: QueuesView,
+				Page:    queueJobsPageName,
 				Handler: func(r *web.Request) *web.Response { return queueJobsPage(r, targets) },
 			},
 			Route{
@@ -74,9 +75,8 @@ func QueueMonitor(targets ...QueueMonitorTarget) Module {
 				Authorize: invitationOwner, Handler: func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
 			},
 		)
-		panelweb.DeclareNativePage(&module, queueJobsPath)
+		module.Pages = append(module.Pages, queueJobsPageName)
 	}
-	panelweb.DeclareNativePage(&module, queueMonitorPath)
 	return module
 }
 
@@ -113,9 +113,6 @@ type queueMonitorRow struct {
 }
 
 func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
-	if !hasMonitorShell(r) && r.Header.Get("X-Inertia") != "" {
-		return inertia.Location(PanelURL(r, queueMonitorPath))
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
 	defer cancel()
 	native := queue.From(ctx)
@@ -127,10 +124,7 @@ func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget) *web.Respons
 		}
 		rows = append(rows, row)
 	}
-	if hasMonitorShell(r) {
-		return renderMonitor(queueMonitorPageName, queueScreen(rows))
-	}
-	return web.View("flint::queue-monitor", queueViewData(r, "Rows", rows)).WithHeader("Cache-Control", "private, no-store")
+	return renderMonitor(queueMonitorPageName, queueScreen(rows))
 }
 
 func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMonitorTarget) queueMonitorRow {
@@ -159,12 +153,4 @@ func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMon
 		}
 	}
 	return row
-}
-
-func queueViewData(r *web.Request, key string, value any) map[string]any {
-	lang := panelweb.NoticeLocale(r)
-	return map[string]any{
-		"Home": PanelURL(r, "/"), "Lang": lang, key: value,
-		"Translate": func(text string) string { return authText(lang, text) },
-	}
 }

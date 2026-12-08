@@ -11,13 +11,13 @@
 </head>
 <body class="auth-page">
 {{if or .Forgot .Recover .SSO}}{{template "flint-auth-utilities" .}}{{end}}
-<main class="auth-frame{{if or .Codes .Account}} auth-frame--wide{{end}}" aria-labelledby="auth-title">
+<main class="auth-frame{{if .Codes}} auth-frame--wide{{end}}" aria-labelledby="auth-title">
   <header class="auth-heading">{{template "flint-auth-brand" .}}
     <h1 id="auth-title">{{call $t .Title}}</h1>
   </header>
   <div class="auth-card">
   {{template "flint-auth-notice" .}}
-  {{if not .Account}}{{with .Message}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}{{end}}
+  {{with .Message}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}
   {{if .SSODenied}}
     <p>{{call $t "AuthHub needs to verify a second factor before you can sign in to Flint."}}</p>
     <div class="auth-links">
@@ -111,7 +111,6 @@
       <button class="auth-button">{{call $t "Set up a replacement factor"}}</button>
     </form>
   {{end}}
-  {{if .Account}}{{template "flint::security-account" .}}{{end}}
   {{if .Continue}}<div class="auth-links"><a class="auth-button" href="{{.Continue}}">{{call $t "Continue"}}</a></div>{{end}}
   {{if .Login}}
     <div class="auth-links"><a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/login">{{call $t "Back to sign in"}}</a></div>

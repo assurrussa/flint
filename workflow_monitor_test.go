@@ -49,7 +49,7 @@ func TestWorkflowMonitorHTTP(t *testing.T) {
 				variants = variants[:1]
 			}
 			for _, variant := range variants {
-				t.Run(string(variant), func(t *testing.T) { workflowMonitorHTTP(t, variant, fixture.driver, dsn, false) })
+				t.Run(string(variant), func(t *testing.T) { workflowMonitorHTTP(t, variant, fixture.driver, dsn) })
 			}
 		})
 	}
@@ -71,11 +71,14 @@ func workflowMonitorAccess() *flint.AccessConfig {
 	return &flint.AccessConfig{Source: readOnlyAccessSource{snapshot}}
 }
 
-func TestWorkflowMonitorLegacyHTTP(t *testing.T) {
-	workflowMonitorHTTP(t, flint.React, nil, "", true)
+func TestWorkflowMonitorRequiresItsInertiaPage(t *testing.T) {
+	monitor := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
+		Scenarios: map[string]flint.WorkflowMonitorScenario{monitorScenario: {Title: "Test invitation"}},
+	})
+	assertStartupError(t, flint.NewWithModules(panelConfig(), monitor), `requires page "Flint/Monitor/Workflows"`)
 }
 
-func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, dsn string, legacy bool) {
+func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, dsn string) {
 	t.Helper()
 	cfg := flint.Config{
 		BasePath: "/panel", Client: variant, Access: workflowMonitorAccess(),
@@ -83,9 +86,6 @@ func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 			subject := r.Header.Get("X-Test-Subject")
 			return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
 		},
-	}
-	if legacy {
-		cfg.ClientFS = testClient(4)
 	}
 	monitor := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
 		Scenarios: map[string]flint.WorkflowMonitorScenario{monitorScenario: {
@@ -112,13 +112,9 @@ func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 	waitForAccess(t, panel)
 
 	seedMonitorStore(t, client)
-	if legacy {
-		assertWorkflowMonitorHTTP(t, client)
-		t.Run("journal states", func(t *testing.T) { assertWorkflowMonitorStates(t, client) })
-		t.Run("appearance", func(t *testing.T) { assertWorkflowMonitorAppearance(t, client, prefix) })
-		return
-	}
 	assertWorkflowMonitorInertia(t, client)
+	t.Run("journal states", func(t *testing.T) { assertWorkflowMonitorStates(t, client) })
+	t.Run("appearance", func(t *testing.T) { assertWorkflowMonitorAppearance(t, client, prefix) })
 }
 
 func assertWorkflowMonitorInertia(t *testing.T, client *laraveltest.Client) {
@@ -138,36 +134,12 @@ func assertWorkflowMonitorInertia(t *testing.T, client *laraveltest.Client) {
 		AssertDontSee("step_failed").AssertDontSee("/diagnostics")
 	reader.Get(path + "/diagnostics").AssertStatus(http.StatusForbidden)
 	reader.Get(monitorPath + "/" + string(privateRunID)).AssertStatus(http.StatusNotFound)
+	reader.Get(monitorPath + "/" + string(hiddenRunID)).AssertStatus(http.StatusNotFound)
+	reader.Get(monitorPath + "/" + strings.ToUpper(string(privateRunID))).AssertStatus(http.StatusNotFound)
+	request.WithHeader("X-Test-Subject", "member").Get(path).AssertStatus(http.StatusForbidden)
 	request.WithHeader("X-Test-Subject", "member").Get(monitorPath).AssertStatus(http.StatusForbidden)
 	request.WithHeader("X-Test-Subject", "diagnostics-only").Get(path + "/diagnostics").AssertStatus(http.StatusForbidden)
 	operator := request.WithHeader("X-Test-Subject", "operator")
-	operator.Get(path).AssertOK().AssertSee(path + "/diagnostics").AssertDontSee("step_failed")
-	operator.Get(path + "/diagnostics").AssertOK().AssertSee("step_failed").AssertSee("workflow_failed").
-		AssertDontSee(sensitive)
-}
-
-func assertWorkflowMonitorHTTP(t *testing.T, client *laraveltest.Client) {
-	t.Helper()
-	path := monitorPath + "/" + string(monitorRunID)
-	client.WithHeader("X-Test-Subject", "member").Get(monitorPath).AssertStatus(http.StatusForbidden)
-	client.WithHeader("X-Test-Subject", "member").Get(path).AssertStatus(http.StatusForbidden)
-	client.WithHeader("X-Test-Subject", "diagnostics-only").Get(path + "/diagnostics").AssertStatus(http.StatusForbidden)
-
-	reader := client.WithHeader("X-Test-Subject", "reader")
-	reader.Get("/panel").AssertOK().AssertSee(monitorPath)
-	reader.Get(monitorPath).AssertOK().AssertSee("Test invitation").AssertSee(path).
-		AssertDontSee(string(hiddenRunID)).AssertDontSee(string(privateRunID)).AssertDontSee(sensitive)
-	reader.WithHeader("X-Inertia", "true").Get(monitorPath).AssertStatus(http.StatusConflict).
-		AssertHeaderContains("X-Inertia-Location", monitorPath)
-	reader.Get(path).AssertOK().AssertHeader("Cache-Control", "private, no-store").
-		AssertSee("Queue invitation").AssertSee("Attempts: 2").
-		AssertSee("Response deadline exceeded").AssertSee("Error occurred").
-		AssertDontSee(sensitive).AssertDontSee("step_failed").AssertDontSee("/diagnostics")
-	reader.Get(path + "/diagnostics").AssertStatus(http.StatusForbidden)
-	reader.Get(monitorPath + "/" + string(hiddenRunID)).AssertStatus(http.StatusNotFound)
-	reader.Get(monitorPath + "/" + string(privateRunID)).AssertStatus(http.StatusNotFound)
-	reader.Get(monitorPath + "/" + strings.ToUpper(string(privateRunID))).AssertStatus(http.StatusNotFound)
-	operator := client.WithHeader("X-Test-Subject", "operator")
 	operator.Get(path).AssertOK().AssertSee(path + "/diagnostics").AssertDontSee("step_failed")
 	operator.Get(path + "/diagnostics").AssertOK().AssertSee("step_failed").AssertSee("workflow_failed").
 		AssertDontSee(sensitive)
@@ -235,7 +207,7 @@ func assertWorkflowMonitorStates(t *testing.T, client *laraveltest.Client) {
 	}
 
 	// The previous wake timestamp is still stored but no longer describes the schedule.
-	reader.Get(path).AssertOK().AssertSee("running").AssertDontSee("Next wake").AssertDontSee(due.Format(time.RFC3339))
+	reader.Get(path).AssertOK().AssertSee("Running").AssertDontSee("Next wake").AssertDontSee(due.Format(time.RFC3339))
 	reader.Get(monitorPath).AssertOK().AssertDontSee(due.Format(time.RFC3339))
 	if err := store.Record(ctx, id, claim.Lease, workflow.Entry{
 		Kind: workflow.KindStep, Name: "queue delivery", Status: workflow.Pending, Tries: 1,
@@ -261,7 +233,7 @@ func assertWorkflowMonitorStates(t *testing.T, client *laraveltest.Client) {
 		actor *laraveltest.Client
 		url   string
 	}{{reader, path}, {operator, path + "/diagnostics"}} {
-		page.actor.Get(page.url).AssertOK().AssertSee("cancelled").
+		page.actor.Get(page.url).AssertOK().AssertSee("Cancelled").
 			AssertDontSee("Response deadline exceeded").AssertDontSee("known-timeout").
 			AssertDontSee("workflow_failed").AssertDontSee("Next wake").AssertDontSee(sensitive)
 	}
@@ -299,7 +271,8 @@ func assertWorkflowMonitorAppearance(t *testing.T, client *laraveltest.Client, p
 	operator.PostJSON("/panel/settings/appearance/mode", map[string]string{"mode": "dark"}).AssertOK()
 	path := monitorPath + "/" + string(monitorRunID)
 	for _, url := range []string{monitorPath, path, path + "/diagnostics"} {
-		operator.Get(url).AssertOK().AssertSee(`data-theme-mode="dark"`).AssertSee(`data-palette="emerald"`).
-			AssertSee("--flint-custom-accent-dark:#345A8F").AssertSee("Workflows · Ops Console")
+		operator.Get(url).AssertOK().AssertInertia("Flint/Monitor/Workflows").
+			AssertProp("appearance.mode", "dark").AssertProp("appearance.project.palette", "emerald").
+			AssertProp("appearance.project.dark.accent", "#345A8F").AssertProp("brand.name", "Ops Console")
 	}
 }

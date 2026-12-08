@@ -34,7 +34,8 @@ function discardDraft() {
 }
 
 function inSettings(path: string) {
-  return path === panelURL('/settings') || path === panelURL('/settings/interface') || path === panelURL('/settings/appearance')
+  return ['/settings', '/settings/interface', '/settings/appearance', '/settings/notifications']
+    .some(section => path === panelURL(section))
 }
 
 export async function reloadSettingsDraft() {
