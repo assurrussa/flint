@@ -15,6 +15,7 @@ func monitoringModules(
 	monitorWorkflows := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_WORKFLOW_MONITOR", true)
 	monitorQueues := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_QUEUE_MONITOR", true)
 	monitorDemo := monitorWorkflows && monitorQueues && monitoringDemoEnabled(env)
+	var policy *flint.WorkflowMonitorConfig
 	if monitorWorkflows {
 		scenarios := map[string]flint.WorkflowMonitorScenario{
 			"flint.admin-invitation.v1": {
@@ -32,13 +33,14 @@ func monitoringModules(
 				SafeErrors: map[string]string{seeders.MonitorError: "Demo warehouse unavailable"},
 			}
 		}
-		modules = append(modules, flint.WorkflowMonitor(flint.WorkflowMonitorConfig{Scenarios: scenarios}))
+		policy = &flint.WorkflowMonitorConfig{Scenarios: scenarios}
+		modules = append(modules, flint.WorkflowMonitor(*policy))
 	}
 	if monitorQueues {
-		targets := []flint.QueueMonitorTarget{{Title: "Default queue"}}
+		targets := []flint.QueueMonitorTarget{{Title: "Default queue", DatabaseJobs: true, Workflows: policy}}
 		if monitorDemo {
 			targets = append(targets, flint.QueueMonitorTarget{
-				Title: "Demo jobs", Connection: databaseDriver, Queue: seeders.MonitorQueue,
+				Title: "Demo jobs", DatabaseJobs: true, Workflows: policy, Connection: databaseDriver, Queue: seeders.MonitorQueue,
 			})
 		}
 		modules = append(modules, flint.QueueMonitor(targets...))
