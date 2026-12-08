@@ -1,10 +1,10 @@
 # Queue monitor
 
-`flint.QueueMonitor(...)` is an optional read-only panel module. It reports
+`flint.QueueMonitor(...)` is an optional panel module. It reports
 counts of pending, delayed and reserved jobs for explicitly configured queues,
 plus the oldest pending job's dispatch timestamp when the driver reports it.
 It reads a snapshot on page load. It does not show job payloads, errors,
-throughput or worker health, and does not retry, cancel or purge jobs.
+throughput or worker health, and does not purge queues or cancel workflows.
 
 In the starter, **Queues** is enabled by default with the separate Flint login
 and Access. Set `FLINT_QUEUE_MONITOR=false` to hide it. The starter monitors
@@ -26,9 +26,42 @@ target must have a title. The `queues:view` permission grants visibility into
 all configured targets: use this for operators, not tenant-specific access to
 a shared queue. When a driver does not implement native queue sizing, or sizing
 fails, the UI shows that status instead of reporting zero. Configuration and
-backend errors are not sent to the browser. The same view works with React and Vue.
+backend errors are not sent to the browser. The same view works with React and Vue. Older client bundles without the
+`Flint/Monitor/QueueJobs` page fall back to the native server-rendered task list.
 
 Run `go test -count=1 -run TestQueueMonitorHTTP .` for the SQLite acceptance.
 Set `FLINT_TEST_QUEUE_MONITOR_POSTGRES_URL` and
 `FLINT_TEST_QUEUE_MONITOR_MYSQL_URL` to dedicated disposable databases and run
 `go test -count=1 -run TestQueueMonitorDatabases .` to cover both SQL drivers.
+
+
+## Inspect a database queue
+
+In the starter, click a queue name to see its jobs (50 per page): database row
+ID, safe task category, status, eligibility time and attempt count. No raw job
+arguments, trace context, mail addresses or errors are exposed. A depth
+snapshot is not a worker heartbeat. Redis, sync and custom drivers keep their
+existing depth-only behavior.
+
+A host opts in with `DatabaseJobs: true` **only** for a target backed by the
+unmodified Laravel database queue driver. Laravel doesn't expose a general job
+enumeration API; Flint inspects that driver's configured jobs table on its
+writer, not a parallel queue. For workflow links pass the **same**
+`*WorkflowMonitorConfig` used by the installed workflow monitor in the target's
+`Workflows` field. Without it, no run IDs, links or cleanup actions appear.
+Both `workflows:view` and the configured scenario/run policy are enforced.
+
+A delayed `laravel.workflow.advance` can remain after the workflow has
+completed: it was scheduled earlier, and the worker will have nothing left to
+advance. The owner may explicitly confirm removal of **one standalone wake-up
+for a completed, visible native database workflow**. Removing the wake-up
+does not delete or cancel the run. The handler checks the owner, queue scope,
+current row and immutable completed state again. Inside the writer transaction it locks
+the authoritative ownership record before the queue row, then deletes the unreserved
+row and records an audit entry in one writer transaction. A repeat or a
+concurrent worker reservation returns a conflict. Active, failed, missing,
+cancelled, reserved, batched and unknown tasks cannot be removed; named queue
+databases are read-only to avoid non-atomic cross-database audit writes.
+
+Run `go test -count=1 -run TestQueueJobControl .` with the same two dedicated
+database URLs above for the SQLite/PostgreSQL/MySQL HTTP and audit scenarios.

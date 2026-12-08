@@ -13,6 +13,10 @@ import (
 )
 
 const (
+	queuesKey               = "Queues"
+	monitorStatusKey        = "Status"
+	queuePendingKey         = "Pending"
+	queueJobsPageName       = "Flint/Monitor/QueueJobs"
 	queueMonitorPageName    = "Flint/Monitor/Queues"
 	workflowMonitorPageName = "Flint/Monitor/Workflows"
 )
@@ -24,13 +28,23 @@ func withMonitorPage(module Module, bundle clientBundle) Module {
 	if page == "" || !slices.Contains(bundle.pages, page) {
 		return module
 	}
-	module.Pages = append(slices.Clone(module.Pages), page)
+	module.Pages = slices.Clone(module.Pages)
 	module.Routes = slices.Clone(module.Routes)
 	for i, route := range module.Routes {
 		if route.Method != http.MethodGet || route.Destination != module.ID || route.Handler == nil {
 			continue
 		}
-		module.Routes[i].Page = page
+		selected := page
+		if module.ID == queueMonitorID && route.Path == queueJobsPath {
+			selected = queueJobsPageName
+		}
+		if !slices.Contains(bundle.pages, selected) {
+			continue
+		}
+		if !slices.Contains(module.Pages, selected) {
+			module.Pages = append(module.Pages, selected)
+		}
+		module.Routes[i].Page = selected
 		module.Routes[i].Handler = func(r *web.Request) *web.Response {
 			return route.Handler(r.WithContext(context.WithValue(r.Context(), monitorShellKey{}, struct{}{})))
 		}
@@ -41,12 +55,13 @@ func withMonitorPage(module Module, bundle clientBundle) Module {
 func hasMonitorShell(r *web.Request) bool { return r.Context().Value(monitorShellKey{}) != nil }
 
 type monitorCell struct {
-	Text string       `json:"text,omitempty"`
-	Key  string       `json:"key,omitempty"`
-	URL  string       `json:"url,omitempty"`
-	Time string       `json:"time,omitempty"`
-	Tone string       `json:"tone,omitempty"`
-	Note *monitorCell `json:"note,omitempty"`
+	Text   string          `json:"text,omitempty"`
+	Key    string          `json:"key,omitempty"`
+	URL    string          `json:"url,omitempty"`
+	Time   string          `json:"time,omitempty"`
+	Tone   string          `json:"tone,omitempty"`
+	Remove *queueJobAction `json:"remove,omitempty"`
+	Note   *monitorCell    `json:"note,omitempty"`
 }
 
 type monitorScreen struct {
@@ -65,13 +80,13 @@ func renderMonitor(page string, screen monitorScreen) *web.Response {
 
 func queueScreen(rows []queueMonitorRow) monitorScreen {
 	s := monitorScreen{
-		Title:       monitorCell{Key: "Queues"},
+		Title:       monitorCell{Key: queuesKey},
 		Description: "Queue depths at page load.",
-		Columns:     []string{"Queue", "Pending", "Delayed", "Reserved", "Oldest pending"},
+		Columns:     []string{"Queue", queuePendingKey, "Delayed", "Reserved", "Oldest pending"},
 		Rows:        make([][]monitorCell, 0, len(rows)),
 	}
 	for _, row := range rows {
-		title := monitorCell{Text: row.Title}
+		title := monitorCell{Text: row.Title, URL: row.JobsURL}
 		switch row.Status {
 		case "available":
 			s.Rows = append(s.Rows, []monitorCell{
@@ -94,7 +109,7 @@ func workflowScreen(runs []workflowmonitor.Run) monitorScreen {
 	s := monitorScreen{
 		Title:       monitorCell{Key: "Workflows"},
 		Description: "Latest 50 runs",
-		Columns:     []string{"Workflow", "Status", "Started", "Next wake"},
+		Columns:     []string{"Workflow", monitorStatusKey, "Started", "Next wake"},
 		Rows:        make([][]monitorCell, 0, len(runs)), Empty: "No runs yet",
 	}
 	for _, run := range runs {
@@ -111,7 +126,7 @@ func workflowScreen(runs []workflowmonitor.Run) monitorScreen {
 func workflowRunScreen(r *web.Request, run workflowmonitor.Run, diagnostics bool) monitorScreen {
 	s := monitorScreen{
 		Title: monitorCell{Text: run.Title}, Description: "Steps",
-		Columns: []string{"Step", "Status", "Attempts", "Details"},
+		Columns: []string{"Step", monitorStatusKey, "Attempts", "Details"},
 		Rows:    make([][]monitorCell, 0, len(run.Steps)), Empty: "No steps yet",
 		Links:      []monitorCell{{Key: "All workflows", URL: PanelURL(r, workflowMonitorPath)}},
 		Highlights: []monitorCell{monitorStatus(run.Status)},
@@ -154,7 +169,7 @@ func monitorError(message string) monitorCell {
 func monitorStatus(status string) monitorCell {
 	const neutral = "neutral"
 	labels := map[string]monitorCell{
-		"pending":   {Key: "Pending", Tone: neutral},
+		"pending":   {Key: queuePendingKey, Tone: neutral},
 		"waiting":   {Key: "Waiting", Tone: neutral},
 		"running":   {Key: "Running", Tone: "active"},
 		"completed": {Key: "Completed", Tone: "active"},
