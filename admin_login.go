@@ -55,10 +55,10 @@ func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int
 			props["ssoAction"] = h.authPath("sso")
 			props["ssoCSRF"] = csrf
 			props["ssoFlow"] = ssoSignInFlow
-			return w.preparedPage(web.View("flint::login", props).WithStatus(status))
+			return w.preparedPage(guestAuthPage(r, "flint::login", props, "Sign in to your account", status, false))
 		}
 	}
-	return web.View("flint::login", props).WithStatus(status)
+	return guestAuthPage(r, "flint::login", props, "Sign in to your account", status, false)
 }
 
 func (h *panelHandler) signInAdmin(r *web.Request) *web.Response {

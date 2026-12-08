@@ -436,8 +436,10 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	}
 
 	if p.config.IndependentAuth {
-		if !slices.Contains(bundle.pages, accountSecurityPage) {
-			return nil, fmt.Errorf("independent authentication requires page %q in the selected client", accountSecurityPage)
+		for _, page := range []string{accountSecurityPage, guestPage} {
+			if !slices.Contains(bundle.pages, page) {
+				return nil, fmt.Errorf("independent authentication requires page %q in the selected client", page)
+			}
 		}
 		for _, route := range registry.routes {
 			if isAdminAuthRoute(route.Path) || (invitation != nil && route.Path == invitationAcceptRoute) {

@@ -158,11 +158,16 @@ func TestIndependentSSOMFARequiredPreservesCallbackHeaders(t *testing.T) {
 			page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
 			guest := flintWireCookie(t, page)
 			sendTestSSOBegin(t, client, guest, false)
-			denied := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest)
+			const callbackMarker = "synthetic-oauth-callback-secret"
+			denied := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback+"?code="+callbackMarker, nil, guest)
 			denied.AssertStatus(http.StatusUnauthorized).
 				AssertHeader("Content-Security-Policy", stubCallbackCSP).
 				AssertHeader("X-Content-Type-Options", "nosniff").
-				AssertHeaderMissing("Location")
+				AssertHeaderMissing("Location").
+				AssertInertia("Flint/Guest")
+			if strings.Contains(guestInertiaPayload(t, denied.Body), callbackMarker) {
+				t.Fatal("OAuth callback code entered the guest page URL or payload")
+			}
 			if !strings.Contains(denied.Body, stub.FactorSettingsURL()) || len(stub.discarded) != tc.wantDiscarded {
 				t.Fatal("MFA-required response lost factor settings or did not clean up exactly the completed proof")
 			}

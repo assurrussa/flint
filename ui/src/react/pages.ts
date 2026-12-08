@@ -12,3 +12,4 @@ export { SettingsPage } from './SettingsPage.tsx'
 export { ErrorPage, RootPage, ProfilePage } from './Shell.tsx'
 
 export { MonitorPage } from './MonitorPage.tsx'
+export { GuestPage } from './GuestPage.tsx'

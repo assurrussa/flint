@@ -25,10 +25,12 @@ export function mountFlint(options: FlintMountOptions = {}) {
       return pages[name]!
     },
     setup({ el, App, props }) {
-      currentLocale.initialize(router, props.initialPage.props as ShellProps)
-      installFeedback(router, message => translate(currentLocale.getState().language, message), options.feedback)
-      notifyServer(props.initialPage.flash?.notification)
-      installSettingsNavigation(router)
+      if (props.initialPage.component !== 'Flint/Guest') {
+        currentLocale.initialize(router, props.initialPage.props as ShellProps)
+        installFeedback(router, message => translate(currentLocale.getState().language, message), options.feedback)
+        notifyServer(props.initialPage.flash?.notification)
+        installSettingsNavigation(router)
+      }
       createRoot(el).render(<App {...props} />)
     },
   })

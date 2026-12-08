@@ -34,6 +34,17 @@ var (
 	testRecoveryCode = regexp.MustCompile(`<code>([0-9a-f]{32})</code>`)
 )
 
+func guestInertiaPayload(t *testing.T, html string) string {
+	t.Helper()
+	const marker = `<script data-page="app" type="application/json">`
+	_, suffix, found := strings.Cut(html, marker)
+	payload, _, closed := strings.Cut(suffix, "</script>")
+	if !found || !closed {
+		t.Fatal("guest document has no Inertia page payload")
+	}
+	return payload
+}
+
 func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	const factorPath = "/admin/auth/factor"
 	p := flint.NewWithModules(flint.Config{
@@ -69,9 +80,14 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodPost, factorPath, selectFactor, pending).AssertRedirect(factorPath)
 	page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK().
 		AssertHeader("Cache-Control", "private, no-store")
+	page.AssertInertia("Flint/Guest")
 	secret := testTOTPSecret.FindStringSubmatch(page.Body)
 	if len(secret) != 2 {
 		t.Fatal("TOTP enrollment did not render the test factor seed")
+	}
+	payload := guestInertiaPayload(t, page.Body)
+	if strings.Contains(payload, secret[1]) || strings.Contains(payload, testTOTPQRSource) {
+		t.Fatal("TOTP enrollment secrets must not enter the Inertia payload/history")
 	}
 	qr := testTOTPQR.FindAllStringSubmatch(page.Body, 2)
 	if len(qr) != 1 || !strings.Contains(qr[0][0], `alt="QR code for your authenticator app"`) {
