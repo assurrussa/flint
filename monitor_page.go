@@ -1,6 +1,7 @@
 package flint
 
 import (
+	"net/url"
 	"strconv"
 
 	"go.laravel.com/inertia"
@@ -12,6 +13,8 @@ import (
 const (
 	queuesKey               = "Queues"
 	monitorStatusKey        = "Status"
+	monitorWorkflowKey      = "Workflow"
+	monitorAllWorkflowsKey  = "All workflows"
 	queuePendingKey         = "Pending"
 	queueJobsPageName       = "Flint/Monitor/QueueJobs"
 	queueMonitorPageName    = "Flint/Monitor/Queues"
@@ -74,7 +77,7 @@ func workflowScreen(runs []workflowmonitor.Run) monitorScreen {
 	s := monitorScreen{
 		Title:       monitorCell{Key: "Workflows"},
 		Description: "Latest 50 runs",
-		Columns:     []string{"Workflow", monitorStatusKey, "Started", "Next wake"},
+		Columns:     []string{monitorWorkflowKey, monitorStatusKey, "Started", "Next wake"},
 		Rows:        make([][]monitorCell, 0, len(runs)), Empty: "No runs yet",
 	}
 	for _, run := range runs {
@@ -88,12 +91,39 @@ func workflowScreen(runs []workflowmonitor.Run) monitorScreen {
 	return s
 }
 
+func workflowSummaryScreen(r *web.Request, rows []workflowmonitor.ScenarioSummary, window string) monitorScreen {
+	path := PanelURL(r, workflowMonitorPath)
+	s := monitorScreen{
+		Title: monitorCell{Key: "Workflow summary"}, Description: "Current status of runs started in the last 24 hours",
+		Columns: []string{monitorWorkflowKey, "Total"}, Rows: make([][]monitorCell, 0, len(rows)),
+		Links: []monitorCell{{Key: monitorAllWorkflowsKey, URL: path}},
+	}
+	if window == "7d" {
+		s.Description = "Current status of runs started in the last 7 days"
+		s.Links = append(s.Links, monitorCell{Key: "Last 24 hours", URL: workflowSummaryURL(r, "24h")})
+	} else {
+		s.Links = append(s.Links, monitorCell{Key: "Last 7 days", URL: workflowSummaryURL(r, "7d")})
+	}
+	for _, status := range workflowmonitor.SummaryStatuses {
+		s.Columns = append(s.Columns, monitorStatus(string(status)).Key)
+	}
+	s.Columns = append(s.Columns, "Unknown status")
+	for _, row := range rows {
+		cells := []monitorCell{{Text: row.Title, URL: path + "?scenario=" + url.QueryEscape(row.Name)}, monitorNumber(row.Total)}
+		for _, count := range row.Counts {
+			cells = append(cells, monitorNumber(count))
+		}
+		s.Rows = append(s.Rows, append(cells, monitorNumber(row.Other)))
+	}
+	return s
+}
+
 func workflowRunScreen(r *web.Request, run workflowmonitor.Run, diagnostics bool) monitorScreen {
 	s := monitorScreen{
 		Title: monitorCell{Text: run.Title}, Description: "Steps",
 		Columns: []string{"Step", monitorStatusKey, "Attempts", "Details"},
 		Rows:    make([][]monitorCell, 0, len(run.Steps)), Empty: "No steps yet",
-		Links:      []monitorCell{{Key: "All workflows", URL: PanelURL(r, workflowMonitorPath)}},
+		Links:      []monitorCell{{Key: monitorAllWorkflowsKey, URL: PanelURL(r, workflowMonitorPath)}},
 		Highlights: []monitorCell{monitorStatus(run.Status)},
 	}
 	if diagnostics {

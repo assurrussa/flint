@@ -25,6 +25,10 @@ type Config struct {
 	// AllowRun can narrow list and detail access by workflow and opaque run ID.
 	// Without it, configured scenarios are visible across this app's store.
 	AllowRun func(ctx context.Context, workflowName string, id workflow.RunID) bool
+	// DefaultJournalSummary enables SQL aggregation for Laravel's built-in,
+	// unprefixed database workflow store. Enable it only when the host uses
+	// that store with no Options.WorkflowStore override. AllowRun disables it.
+	DefaultJournalSummary bool
 }
 
 type Store interface {
@@ -48,9 +52,12 @@ func (c Config) allowed(ctx context.Context, name string, id workflow.RunID) boo
 	return c.AllowRun == nil || c.AllowRun(ctx, name, id)
 }
 
-func (c Config) List(ctx context.Context, store Store) ([]Run, error) {
+func (c Config) List(ctx context.Context, store Store, scenario string) ([]Run, error) {
 	var rows []workflow.RunRecord
 	for name := range c.Scenarios {
+		if scenario != "" && name != scenario {
+			continue
+		}
 		runs, err := store.List(ctx, workflow.Filter{Workflow: name, Limit: perWorkflow})
 		if err != nil {
 			return nil, err

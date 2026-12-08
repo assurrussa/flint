@@ -53,6 +53,19 @@ test('queues and workflow details stay in the admin shell', async ({ page }) => 
 
   await nav.getByRole('link', { name: 'Workflows', exact: true }).click();
   await expect(page.locator('main h1')).toHaveText('Workflows');
+  await page.getByRole('link', { name: 'Workflow summary', exact: true }).click();
+  await expect(page.locator('main h1')).toHaveText('Workflow summary');
+  const emptyScenario = page.getByRole('row').filter({ hasText: 'Administrator invitation' });
+  await expect(emptyScenario.getByRole('cell').nth(1)).toHaveText('0');
+  const scenario = page.getByRole('row').filter({ hasText: 'Demo order' });
+  await expect(scenario.getByRole('cell').nth(1)).toHaveText('4');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('link', { name: 'Last 7 days', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Current status of runs started in the last 7 days' })).toBeVisible();
+  await scenario.getByRole('link', { name: 'Demo order' }).click();
+  await expect(page.locator('main h1')).toHaveText('Demo order');
+  await page.setViewportSize({ width: 1280, height: 800 });
   const runs = page.getByRole('row').filter({ hasText: 'Demo order' });
   await expect(runs).toHaveCount(4);
   await runs.filter({ hasText: 'Failed' }).getByRole('link').click();
