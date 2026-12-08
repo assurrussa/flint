@@ -1,1 +1,6 @@
-<p>{{.Change}} Contact the installation owner if you did not authorize it.</p>
+{{template "mail::layout" .}}
+{{define "content"}}
+<h1>Account security settings changed</h1>
+<p>{{.Change}}</p>
+<p>Contact the installation owner if you did not authorize it.</p>
+{{end}}
