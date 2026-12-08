@@ -23,8 +23,10 @@ go run . flint:admin:create editor@example.test
 go run . serve
 ```
 
-Open **Demo products**, edit a saved product, and select an MP4 up to 100 MiB.
-Save once the upload has finalized. If you are signed out during the upload,
+Open **Demo products**. Upload a photo when creating or editing a product
+through the regular Laravel form. To upload an MP4 up to 100 MiB, open a
+saved product and select the video. Save once the upload has finalized; a
+finished transfer alone does not attach a file. If you are signed out during the upload,
 sign in to the same account, open the same product, and reselect the unchanged
 file. The browser obtains the existing offset rather than uploading from zero.
 The session can rotate; the server continues to bind the upload to the same
@@ -44,13 +46,16 @@ rollout in this example.
 
 ## Verify
 
+From the Flint repository root, with Playwright and Chromium installed:
+
 ```sh
-FLINT_PLAYWRIGHT_PACKAGE=/absolute/path/to/playwright/index.mjs go test -race -v .
+FLINT_PLAYWRIGHT_PACKAGE=/absolute/path/to/playwright/index.mjs make test-starter-video
 ```
 
 The default browser test uses disposable SQLite and local disk. Set
 `FLINT_TEST_STARTER_VIDEO_DATABASE_URL` to an isolated, initially empty
-PostgreSQL or MySQL schema and run one client per database with
-`-run 'TestProductVideoAfterSignIn/react$'` (or `vue`). Set
+PostgreSQL or MySQL database. Give each client a separate empty database
+and run the test directly from this directory with
+`go test -race -v -run 'TestProductVideoAfterSignIn/react$' .` (or `vue`). Set
 `FLINT_TEST_STARTER_VIDEO_FILESYSTEM_DISK=s3` and the matching
 `FLINT_TEST_STARTER_VIDEO_AWS_*` settings for a private disposable test bucket.

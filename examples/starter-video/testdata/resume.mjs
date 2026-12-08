@@ -7,6 +7,11 @@ const { chromium } = await import(pathToFileURL(module).href)
 const products = '/admin/demo-products'
 const owner = 'video-owner@example.test'
 const password = process.env.FLINT_VIDEO_TEST_PASSWORD
+const photo = {
+  name: 'product.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4mKwMAAOQAWh0JLU4AAAAAElFTkSuQmCC', 'base64'),
+}
 
 async function login(page, email = owner) {
   await page.goto(origin + '/admin/login?lang=en')
@@ -95,9 +100,19 @@ try {
   await page.getByLabel('Product video', { exact: true }).setInputFiles(fixture)
   assert.equal((await resume).headers()['upload-offset'], committedOffset)
   assert.equal(creates, 1, 'The browser started a duplicate upload.')
+  await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.waitForURL(origin + products)
   const link = edit.replace(/\/edit$/, '') + '/files/video'
+  const photoLink = edit.replace(/\/edit$/, '') + '/files/photo'
+  await page.goto(origin + edit)
+  const preview = page.getByRole('img', { name: 'Product photo', exact: true })
+  await preview.waitFor()
+  await preview.evaluate(img => img.decode())
+  const photoResponse = await page.request.get(origin + photoLink)
+  assert.equal(photoResponse.status(), 200)
+  assert.equal(photoResponse.headers()['cache-control'], 'private, no-store')
+  assert.deepEqual(await photoResponse.body(), photo.buffer)
   const response = await page.request.get(origin + link)
   assert.equal(response.status(), 200)
   const bytes = readFileSync(fixture)
@@ -108,7 +123,8 @@ try {
   assert.deepEqual(await range.body(), bytes.subarray(0, 16))
   const guest = await browser.newPage()
   assert.equal((await guest.request.get(origin + link, { maxRedirects: 0 })).status(), 302)
-  console.log('PASS MP4 from the real starter: sign-in, exact resumed offset, cross-owner rejection, single upload, private bytes.')
+  assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
+  console.log('PASS photo and MP4 from the real starter: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes.')
 } finally {
   await browser.close()
 }
