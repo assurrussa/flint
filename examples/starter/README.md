@@ -151,9 +151,9 @@ In a development build the panel footer shows the short Git revision when availa
 
 ## Deploy the starter on Dokploy
 
-1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and AutoDeploy. Use the standard Dokploy network for the public `admin` service. PostgreSQL stays on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
+1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and AutoDeploy. Use the standard Dokploy network for the public `admin` service. PostgreSQL and the queue worker stay on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
 2. Set `APP_URL` to the public HTTPS origin with no path. Set a dedicated `POSTGRES_PASSWORD`. Generate `APP_KEY` as `base64:` followed by the output of `openssl rand -base64 32`. Generate `FIRST_ADMIN_SETUP_TOKEN` separately with `openssl rand -hex 32`. Keep the application key, database credentials and named PostgreSQL volume through redeployments.
-3. Point the domain at service `admin`, port `8080`, and enable HTTPS. Keep the backend port reachable only through the trusted ingress. The image builds React and Vue from the checkout. React is the default. Set `FLINT_CLIENT=vue` to use the embedded Vue bundle. Each container prints its source revision, completes the normal Laravel `migrate --force`, and then serves HTTP. Set `FLINT_AUTO_MIGRATE=false` only if a release job or operator has already migrated that database before the app is started; the default is `true`. The startup command never seeds demo data. `GET /healthz` returns `204` when the writer and enabled Flint runtimes are ready. The stack uses one `admin` replica. PostgreSQL migration locking requires at least two pooled connections.
+3. Point the domain at service `admin`, port `8080`, and enable HTTPS. Keep the backend port reachable only through the trusted ingress. The image builds React and Vue from the checkout. React is the default. Set `FLINT_CLIENT=vue` to use the embedded Vue bundle. The web container prints its source revision, completes the normal Laravel `migrate --force`, and then serves HTTP. Set `FLINT_AUTO_MIGRATE=false` only if a release job or operator has already migrated that database before the app is started; the default is `true`. The startup command never seeds demo data. `GET /healthz` returns `204` when the writer and enabled Flint runtimes are ready. The stack runs one `admin` and one `worker` replica. PostgreSQL migration locking requires at least two pooled connections.
 4. Open `/admin/login` and follow the registration link on a new database, or open `/admin/auth/register`. Complete registration with the setup token and configure MFA. Remove the setup token from Dokploy after the first successful registration. Existing accounts persist on redeploy. The starter applies schema migrations without loading demo data.
 
 With the standard Dokploy network, Compose resolves `dokploy-traefik` at
@@ -187,12 +187,21 @@ invitations even when password-reset email is configured. With `true`, a
 missing prerequisite is a startup error rather than a hidden feature.
 The Dokploy Compose file forwards this setting to the container.
 
-For the database queue used by Dokploy, keep native Laravel workers running
-as separate processes using the same app configuration and database:
-`flint-starter queue:work` for delivery jobs, and
-`flint-starter schedule:work` for periodic recovery. Start them after migrations
-finish. The web process runs Flint's auth mail outbox, but does not replace the
-Laravel queue worker. A queued invitation is not confirmation of email delivery.
+Dokploy starts the native Laravel `queue:work` command as the private `worker`
+service. It uses the same database, queue connection and workflow store as
+`admin`. The worker waits for the `admin` health check after migrations; it
+does not run migrations or serve HTTP. Do not assign it a domain or port.
+The worker has one minute to finish active work on shutdown. Increase
+`stop_grace_period` if you add jobs that need longer to finish and acknowledge.
+After deploying, check the `worker` logs and verify that a test invitation
+appears in the expected inbox. If you already run an external worker for this
+starter, remove the duplicate process from your deployment.
+The web process still runs Flint's auth mail outbox. A queued invitation is not
+confirmation of email delivery.
+
+For periodic recovery, run the separate native `flint-starter schedule:work`
+process if needed, using the same starter configuration. This Compose file
+does not start the scheduler.
 
 For emergency recovery in Dokploy, generate a new secret with `openssl rand -hex 32`, set `FLINT_RECOVERY_EMAIL` to the existing account and `FLINT_RECOVERY_TOKEN` to that secret, then redeploy. Complete recovery and confirm the new authenticator in the browser. Remove both settings after recovery. The stored record prevents reuse of a consumed secret.
 
