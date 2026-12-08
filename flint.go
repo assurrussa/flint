@@ -426,7 +426,9 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		}
 	}
 	if invitation != nil {
-		modules = append(modules, invitation.module())
+		configured := *invitation
+		configured.shell = slices.Contains(bundle.pages, invitationSettingsPage)
+		modules = append(modules, configured.module())
 	}
 	registry, err := compileRegistry(modules, bundle, p.config.BasePath)
 	if err != nil {

@@ -162,5 +162,9 @@ func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMon
 }
 
 func queueViewData(r *web.Request, key string, value any) map[string]any {
-	return map[string]any{"Home": PanelURL(r, "/"), "Lang": panelweb.NoticeLocale(r), key: value}
+	lang := panelweb.NoticeLocale(r)
+	return map[string]any{
+		"Home": PanelURL(r, "/"), "Lang": lang, key: value,
+		"Translate": func(text string) string { return authText(lang, text) },
+	}
 }

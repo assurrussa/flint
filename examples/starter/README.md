@@ -91,6 +91,10 @@ or a private S3 bucket. Do not expose the bucket through a public policy.
 For Docker, use a persistent volume for the private local disk or use S3.
 This example never deletes replaced objects automatically.
 
+To try a resumable MP4 upload alongside the ordinary photo field in the
+same admin panel, run the [video starter](../starter-video/README.md).
+You do not need a GoUploads worker for ordinary multipart file fields.
+
 ## Flint console commands
 
 Run `go run . --help` (or `go run . list`) to see all built-in `flint:*`
