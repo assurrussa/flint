@@ -145,8 +145,8 @@ test('starter delivers private category updates, revokes access and reconnects t
     expect(editorWire.connections.length).toBeGreaterThan(1);
     expect(editorWire.subscriptions()).toBe(1);
     await setEditorAccess(database, true);
-    await editor.route('**/broadcasting/auth', route => route.fulfill({ status: 419 }), { times: 1 });
-    await retrySubscription(editor, 419);
+    await editor.route('**/broadcasting/auth', route => route.fulfill({ status: 403, headers: { 'X-CSRF-Error': 'token-mismatch' } }), { times: 1 });
+    await retrySubscription(editor, 403);
     await expect(editor.getByRole('status')).toHaveText('Session expired. Reload the page.');
     const editorReloaded = authorizationResponse(editor);
     await editor.getByRole('button', { name: 'Reload page' }).click();

@@ -1,6 +1,6 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
 import type { EditorValue, FailureDetails, FormProps, RecordData, Values } from './contracts.ts'
-import { csrfOperation } from './csrf.ts'
+import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { beginProgress, confirmAction, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
@@ -176,13 +176,14 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
         if (response.status >= 400) {
           // A redirect's destination can fail after the mutation has committed.
           exception = { status: response.status, headers: response.headers }
-          const csrfRejected = (response.status === 419 && response.headers['x-flint-csrf-mismatch'] === '1') ||
+          const hostCSRFRejected = laravelCSRFRejected(response.status, name => response.headers[name.toLowerCase()])
+          const csrfRejected = hostCSRFRejected || (response.status === 419 && response.headers['x-flint-csrf-mismatch'] === '1') ||
             ([401, 419].includes(response.status) && response.headers['x-flint-csrf-recovery'] === 'session-changed')
           const rejected = csrfRejected || (response.status < 500 && response.headers['x-flint-form-rejected'] === '1')
           reply = { status: rejected ? response.status : 0, data: {
             requestId: page?.props?.error?.requestId ?? response.headers['x-request-id'],
             diagnostic: page?.flash?.flintDiagnostic as FailureDetails['diagnostic'],
-            notification: page?.flash?.notification,
+            notification: hostCSRFRejected ? rejectionNotice(response.status, new Headers(response.headers)) : page?.flash?.notification,
           } }
         }
         return false
