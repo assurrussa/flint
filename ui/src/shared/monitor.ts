@@ -6,6 +6,7 @@ export type MonitorCell = {
   key?: string
   url?: string
   time?: string
+  localTime?: boolean
   tone?: string
   remove?: { url: string; confirmation: string }
   note?: MonitorCell
@@ -23,6 +24,16 @@ export type MonitorScreen = {
 
 export function cellLabel(cell: MonitorCell, t: (key: string) => string) {
   return [cell.key && t(cell.key), cell.text].filter(Boolean).join(': ')
+}
+
+export function monitorTime(time: string, local: boolean | undefined, language: string) {
+  const utc = time.replace('T', ' ').replace('Z', ' UTC')
+  const instant = new Date(time)
+  if (!local || Number.isNaN(instant.getTime())) return utc
+  return new Intl.DateTimeFormat(language, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    second: '2-digit', timeZoneName: 'shortOffset',
+  }).format(instant)
 }
 
 export async function removeWake(cell: MonitorCell, t: (key: string) => string, reload: () => void) {

@@ -18,6 +18,7 @@ const pages = {
   'Flint/Settings/Appearance': 'AppearancePage',
   'Flint/Settings/Index': 'SettingsPage',
   'Flint/Settings/AdminInvitations': 'InvitationSettingsPage',
+  'Flint/Settings/Notifications': 'NotificationPreferencesPage',
   'Flint/Settings/Profile': 'ProfilePage',
   'Flint/Settings/Security': 'SecurityPage',
 }

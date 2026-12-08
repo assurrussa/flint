@@ -18,8 +18,10 @@ const groups = computed(() => settingsNavigation(props.settingsItems ?? [], prop
       <p>{{ t(group.title) }}</p>
       <ul>
         <li v-for="link in group.links" :key="link.id">
-          <Link v-if="link.section" :href="link.url" preserve-state preserve-scroll
-                :aria-current="link.section === settingsSection ? 'page' : undefined">{{ t(link.title) }}</Link>
+          <Link v-if="link.section || link.inertia" :href="link.url" :preserve-state="!!link.section" :preserve-scroll="!!link.section"
+                :aria-current="(link.section ? link.section === settingsSection : link.id === accountSection) ? 'page' : undefined">
+            {{ localized(locale.language, t(link.title), link.titles) }}
+          </Link>
           <a v-else :href="link.url" :aria-current="link.id === accountSection ? 'page' : undefined">
             {{ localized(locale.language, t(link.title), link.titles) }}
           </a>

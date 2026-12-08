@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+test.use({ timezoneId: 'Asia/Yekaterinburg' });
+
 test('queues and workflow details stay in the admin shell', async ({ page }) => {
   await page.goto('/admin/login?lang=en&theme=dark');
   await page.getByRole('link', { name: 'Set up the first administrator' }).click();
@@ -37,6 +39,10 @@ test('queues and workflow details stay in the admin shell', async ({ page }) => 
   await page.getByRole('link', { name: 'Default queue', exact: true }).click();
   const wake = page.getByRole('row').filter({ hasText: 'Workflow wake-up' });
   await expect(wake).toContainText('The workflow has finished; this wake-up does no work.');
+  await expect(page.getByRole('columnheader', { name: 'Eligible from' })).toBeVisible();
+  await expect(wake.locator('time')).toHaveAttribute('datetime', /Z$/);
+  await expect(wake.locator('time')).toContainText('GMT+5');
+  await expect(wake.getByText(/^In (?:\d+ h )?\d+ min$/)).toBeVisible();
   await expect(wake.getByRole('link', {name: 'Demo order'})).toBeVisible();
   await wake.getByRole('button', {name: 'Remove queued wake-up'}).click();
   await page.getByRole('button', {name: 'Cancel', exact: true}).click();

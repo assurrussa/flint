@@ -8,20 +8,37 @@ test('my profile routes each event without disclosing or redirecting destination
   await signIn(page);
   await page.goto('/admin/settings/profile');
   await page.getByRole('main').getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.evaluate(() => { window.notificationDocumentMarker = true; });
+  const visit = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/admin/settings/notifications' && response.headers()['x-inertia'] === 'true');
   await page.getByRole('link', { name: 'Notifications', exact: true }).click();
-  await expect(page).toHaveTitle('Notifications · Flint');
+  await expect(page).toHaveTitle('Notifications');
+  expect(await page.evaluate(() => !!window.notificationDocumentMarker)).toBe(true);
+  await expect(page.getByRole('link', { name: 'Back to settings', exact: true })).toBeVisible();
   await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.ico');
   const report = page.getByRole('combobox', { name: 'Channel for Weekly report' });
   await expect(report).toHaveValue('default');
   await expect(page.locator('body')).not.toContainText('@example.test');
+  const encoded = await (await visit).text();
+  expect(JSON.parse(encoded).component).toBe('Flint/Settings/Notifications');
+  expect(encoded).not.toContain('@example.test');
+  expect(encoded).not.toContain('synthetic:');
   await expect(page.getByRole('combobox', { name: 'Channel for Billing receipt' }).getByRole('option', { name: 'Off' })).toHaveCount(0);
   const save = report.locator('xpath=ancestor::form').getByRole('button', { name: 'Save' });
   for (const channel of ['telegram', 'off', 'default']) {
     await report.selectOption(channel);
+    await page.evaluate(() => { window.notificationDocumentMarker = true; });
+    const saveRequest = page.waitForRequest(request => request.method() === 'POST' &&
+      new URL(request.url()).pathname === '/admin/settings/notifications');
     await save.click();
+    const request = await saveRequest;
+    expect(request.headers()['content-type']).toMatch(/^application\/x-www-form-urlencoded/i);
+    expect(new URLSearchParams(request.postData()).get('channel')).toBe(channel);
     await expect(page.getByRole('status')).toHaveText('Preference saved.');
+    expect(await page.evaluate(() => !!window.notificationDocumentMarker)).toBe(true);
     await page.reload();
     await expect(report).toHaveValue(channel);
+    await expect(page.getByText('Preference saved.')).toHaveCount(0);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.getByRole('button', { name: 'Send Telegram test' }).click();
@@ -29,10 +46,11 @@ test('my profile routes each event without disclosing or redirecting destination
   const second = page.waitForResponse(r => r.url().endsWith('/settings/notifications/test'));
   await page.getByRole('button', { name: 'Send Telegram test' }).click();
   expect((await second).status()).toBe(429);
+  await expect(page.getByRole('alert')).toContainText('Try again in a minute.');
 });
 
 
-test('native notification navigation uses the canvas link color in each mode', async ({ page }) => {
+test('notification settings use the host brand and both project appearance modes', async ({ page }) => {
   test.skip(!process.env.FLINT_TEST_PREFERENCES, 'requires the in-process synthetic preferences fixture');
   await signIn(page);
   await page.goto('/admin/settings/appearance');
@@ -60,23 +78,12 @@ test('native notification navigation uses the canvas link color in each mode', a
   await expect(page.getByRole('link', { name: 'Flint Example Studio', exact: true })).toBeVisible();
 
   await page.goto('/admin/settings/notifications');
-  await expect(page).toHaveTitle('Notifications · Flint Example Studio');
+  await expect(page).toHaveTitle('Notifications');
+  await expect(page.getByRole('link', { name: 'Flint Example Studio', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to settings' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme-mode', 'system');
   for (const { mode, canvas } of themes) {
     await page.emulateMedia({ colorScheme: mode });
-    await expect(page.locator('body')).toHaveCSS('background-color', canvas);
-    for (const name of ['Profile', 'Home']) {
-      const link = page.getByRole('navigation').getByRole('link', { name, exact: true });
-      const contrast = await link.evaluate(element => {
-        const luminance = color => color.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(Number)
-          .map(value => value / 255)
-          .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
-          .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
-        const ink = luminance(getComputedStyle(element).color);
-        const canvas = luminance(getComputedStyle(document.body).backgroundColor);
-        return (Math.max(ink, canvas) + .05) / (Math.min(ink, canvas) + .05);
-      });
-      expect(contrast, `${name} link in ${mode} mode`).toBeGreaterThanOrEqual(4.5);
-    }
+    await expect(page.locator('html')).toHaveCSS('background-color', canvas);
   }
 });

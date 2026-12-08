@@ -11,7 +11,6 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
 	"go.laravel.com/routing"
-	"go.laravel.com/view"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
@@ -22,13 +21,12 @@ import (
 )
 
 type panelHandler struct {
-	panel                  *Panel
-	config                 Config
-	version                string
-	registry               *registry
-	operations             *panelOperations
-	accountSecurityInShell bool
-	invitation             *invitationPanel
+	panel      *Panel
+	config     Config
+	version    string
+	registry   *registry
+	operations *panelOperations
+	invitation *invitationPanel
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
@@ -353,9 +351,6 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if state.HasModule(panelweb.SettingsID) {
 		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
 	}
-	if route := h.registry.routesByName[r.Route().Name]; route.document && route.Page == "" && r.Header.Get("X-Inertia") == "" {
-		r = shareNativePageAppearance(r, state)
-	}
 	r = panelweb.WithNoticeLocale(r, state.Locale)
 	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.IndependentAuth &&
 		r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
@@ -363,15 +358,6 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 		r.Session().Forget(guestAuthNoticeKey)
 	}
 	return next(r)
-}
-
-// Native documents use the same resolved presentation as the Inertia shell.
-func shareNativePageAppearance(r *web.Request, state *PanelState) *web.Request {
-	theme := panelweb.StateData(state).Appearance
-	return view.Share(r, "flintNativeAppearance", map[string]any{
-		"Mode": theme.Mode, "Palette": theme.Project.Palette, "Style": appearance.AuthStyle(theme.Project),
-		"Profile": state.HasModule(panelweb.ProfileID), "BrandName": state.ViewData["brandName"],
-	})
 }
 
 func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, error) {
