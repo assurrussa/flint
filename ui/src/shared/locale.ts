@@ -106,6 +106,7 @@ const russian: Record<string, string> = {
   'Assigned roles': 'Назначения ролей',
   'A role with this ID already exists.': 'Роль с таким ID уже существует.',
   'At least one global access manager must remain.': 'Должен остаться хотя бы один участник с глобальным правом управления доступом.',
+  'This page expired. Reload it before retrying.': 'Страница устарела. Обновите её перед повторной попыткой.',
   'Could not confirm the save. Reload access before retrying.': 'Не удалось подтвердить сохранение. Обновите список перед повторной попыткой.',
   'Could not refresh the access list.': 'Не удалось обновить список доступа.',
   'Create role': 'Создать роль',

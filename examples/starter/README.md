@@ -217,9 +217,18 @@ The container embeds the source revision and detects the branch from a symbolic 
 
 Enable the pilot with `FLINT_REALTIME=true` and `FLINT_INDEPENDENT_AUTH=false`, and set `REVERB_APP_SECRET` to a separate random server secret. The pilot uses the starter's regular host login and database sessions. Build the host assets and run `go run . migrate` with the pilot enabled before starting the application. The embedded gateway uses `gowebsocket v0.4.0` and the application's origin from `APP_URL`.
 
-Open `/categories/1/live` for the seeded **Office** category. Open the same page in another tab and edit the category at `/admin/categories`. After a committed edit, the private channel signals the live views to read the record again. The state API checks the current session, panel access, and team on every read. Background reads leave the session's idle deadline in place. The gateway renews subscriptions against these same sources within the pilot's five-second access window. If channel authorization returns HTTP 419, use **Reload page** to get a fresh CSRF token.
+Open `/categories/1/live` for the seeded **Office** category. Open the same page in another tab and edit the category at `/admin/categories`. After a committed edit, the private channel signals the live views to read the record again. The state API checks the current session, panel access, and team on every read. Background reads leave the session's idle deadline in place. The gateway renews subscriptions against these same sources within the pilot's five-second access window. If Laravel reports a CSRF token mismatch during channel authorization, use **Reload page** to get a fresh CSRF token.
 
 For HTTPS, set `APP_URL` to the browser-facing HTTPS origin. If a reverse proxy terminates TLS, list its IP or CIDR in `TRUSTED_PROXIES`, send `X-Forwarded-Proto: https` and forward the WebSocket upgrade on `/app/`. Echo uses WSS on the same origin. The local acceptance test runs the starter with a temporary SQLite database and an Nginx TLS proxy. With Chromium, `nginx`, `openssl` and `sqlite3` available, run `sh web/test-realtime-pilot.sh` from the starter directory.
+
+## Local Inertia DevTools
+
+DevTools is off by default. Set `INERTIA_DEVTOOLS_ENABLED=true` in the starter's
+`.env`, keep `APP_ENV=local`, and restart. Open the app via `localhost` or
+`127.0.0.1` and use the Inertia tab in the browser's
+[Inertia DevTools extension](https://inertiajs.com/docs/devtools) to inspect
+routes and page props. Laravel refuses non-loopback requests and does not
+enable the recorder in production. Do not forward the flag into a deployment.
 
 ## Edit a formatted message
 

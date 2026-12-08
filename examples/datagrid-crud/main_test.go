@@ -81,7 +81,7 @@ func TestStandaloneCatalog(t *testing.T) {
 	if strings.Index(sorted, ">Retired planner<") >= strings.Index(sorted, ">Pencil<") {
 		t.Fatal("sort was not applied")
 	}
-	request(http.MethodPost, "/products/1/trash", nil, 419)
+	request(http.MethodPost, "/products/1/trash", nil, http.StatusForbidden)
 	post("/products/2/trash", nil, http.StatusForbidden)
 	post("/products/1/purge", url.Values{"confirm": {"yes"}}, http.StatusForbidden)
 	post("/products", url.Values{"name": {"Pen case"}, "status": {"active"}, "price": {"500"}}, http.StatusSeeOther)

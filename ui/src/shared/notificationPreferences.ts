@@ -1,5 +1,5 @@
 import type { RequestPayload, Router } from '@inertiajs/core'
-import { csrfToken } from './csrf.ts'
+import { csrfToken, laravelCSRFRejected } from './csrf.ts'
 
 export interface NotificationRow {
   id: string
@@ -42,6 +42,10 @@ export function postNotificationPreference(
     },
     preserveScroll: true,
     onHttpException(response) {
+      if (laravelCSRFRejected(response.status, name => response.headers[name.toLowerCase()])) {
+        failure('This page expired. Reload it before retrying.')
+        return false
+      }
       if (response.status === 422) {
         failure('This option is no longer available. Reload the page and choose again.')
         return false

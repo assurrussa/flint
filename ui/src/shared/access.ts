@@ -1,3 +1,4 @@
+import { laravelCSRFRejected } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
 import { confirmAction, type ConfirmationRequest } from './feedback.ts'
 import { requestJSON } from './request.ts'
@@ -107,7 +108,8 @@ const refreshMessage = 'Could not refresh the access list.'
 const confirmedMessage = 'Access saved. Reload to see the latest state.'
 const unconfirmedMessage = 'Could not confirm the save. Reload access before retrying.'
 
-function writeMessage(status: number, code?: string) {
+function writeMessage(status: number, code?: string, hostCSRFRejected?: boolean) {
+  if (hostCSRFRejected) return 'This page expired. Reload it before retrying.'
   switch (code) {
     case 'access_conflict': return conflictMessage
     case 'access_role_exists': return 'A role with this ID already exists.'
@@ -170,7 +172,11 @@ export function createAccessEditor(initial: AccessData) {
       })
       if (response.status >= 500) throw new Error('Access write outcome unavailable')
       if (!response.ok) {
-        set({ stale: data.code === 'access_conflict', message: { kind: 'error', text: writeMessage(response.status, data.code) } })
+        const hostCSRFRejected = laravelCSRFRejected(response.status, name => response.headers.get(name))
+        set({
+          stale: data.code === 'access_conflict',
+          message: { kind: 'error', text: writeMessage(response.status, data.code, hostCSRFRejected) },
+        })
         return
       }
       committed = true
