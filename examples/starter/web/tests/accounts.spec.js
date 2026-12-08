@@ -24,6 +24,27 @@ test('owner opens the configured invitation form from the directory', async ({ p
   await expect(invite).toHaveAttribute('href', '/admin/settings/admin-invitations');
   await invite.click();
   await expect(page.getByRole('heading', { name: 'Invite an administrator' })).toBeVisible();
+  await expect(page.locator('#flint-sidebar')).toBeVisible();
+  const invitationEmail = 'candidate@example.test';
+  await page.getByLabel('Email', { exact: true }).fill(invitationEmail);
+  const send = page.getByRole('button', { name: 'Send invitation', exact: true });
+  await send.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Invitation saved for email delivery.' })).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill(invitationEmail);
+  await send.click();
+  await expect(page.getByRole('status').filter({ hasText: 'This address already has an account or pending invitation.' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('status').filter({ hasText: 'This address already has an account or pending invitation.' })).toHaveCount(0);
+  await page.goto('/admin/settings/admin-invitations/recovery');
+  await expect(page.getByRole('heading', { name: 'Recover invitation workflows', exact: true })).toBeVisible();
+  await expect(page.locator('#flint-sidebar')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to settings' })).toHaveAttribute('href', '/admin/settings');
+  await page.locator('.flint-account summary').click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/login/);
+  await page.goBack({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Sign in to your account', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recover invitation workflows', exact: true })).toHaveCount(0);
 });
 
 test('independent login, account settings and the public project brand', async ({ page, context, browser, baseURL }) => {

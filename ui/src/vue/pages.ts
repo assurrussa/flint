@@ -12,3 +12,4 @@ export { default as SecurityPage } from './SecurityPage.vue'
 export { default as SettingsPage } from './SettingsPage.vue'
 
 export { default as MonitorPage } from './MonitorPage.vue'
+export { default as InvitationSettingsPage } from './InvitationSettingsPage.vue'

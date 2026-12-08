@@ -325,6 +325,9 @@ button, input, textarea, select { font: inherit; }
 .flint-count { color: var(--flint-muted); margin-inline-end: auto; }
 .flint-empty { color: var(--flint-muted); margin: 0; padding: 1.35rem 1rem; }
 .flint-edit { max-width: 48rem; }
+.flint-invitation-settings { display: grid; gap: 1rem; max-width: 48rem; }
+.flint-invitation-settings > * { min-width: 0; margin: 0; }
+.flint-invitation-settings td { overflow-wrap: anywhere; }
 .flint-form { display: grid; gap: var(--flint-form-gap); padding: clamp(.9rem, 2.5vw, 1.45rem); }
 .flint-field select, .flint-mode select { font-weight: 550; }
 .flint-field input[type="checkbox"] { accent-color: var(--flint-accent); block-size: 1.2rem; inline-size: 1.2rem; margin: .15rem 0; }
