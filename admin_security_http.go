@@ -17,14 +17,13 @@ import (
 )
 
 const (
-	pendingKey           = "flint.admin.pending"
-	resetTokenKey        = "flint.admin.reset_token"
-	factorEnrollMode     = "enroll"
-	factorLoginMode      = "login"
-	viewContinue         = "Continue"
-	viewManualCodeURL    = "ManualCodeURL"
-	accountSecurityPage  = "Flint/Settings/Security"
-	accountSecurityTitle = "Account security"
+	pendingKey          = "flint.admin.pending"
+	resetTokenKey       = "flint.admin.reset_token"
+	factorEnrollMode    = "enroll"
+	factorLoginMode     = "login"
+	viewContinue        = "Continue"
+	viewManualCodeURL   = "ManualCodeURL"
+	accountSecurityPage = "Flint/Settings/Security"
 )
 
 type pendingFactor struct {
@@ -238,13 +237,10 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 	}
 	section, action := h.accountPresentation(r)
 	props := map[string]any{
-		"Account": true, "Email": a.Email, viewAction: action, "Section": section, "FactorControls": factor,
+		"Email": a.Email, viewAction: action, "Section": section, "FactorControls": factor,
 		"Mail": s.Mail != nil, "LocalLoginURL": h.config.LoginURL, viewContinue: h.url("/"),
 		"PendingEmail": target, viewMessage: message,
 		"HasSSO": h.config.AdminSSO != nil, "SSOLinked": linked,
-	}
-	if !h.accountSecurityInShell {
-		return authPage(accountSecurityTitle, props, status)
 	}
 	page := web.Handler(func(pageRequest *web.Request) *web.Response {
 		language := panelweb.NoticeLocale(pageRequest)

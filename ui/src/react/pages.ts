@@ -1,5 +1,6 @@
 export { IndexPage as AdministratorGridPage } from './IndexPage.tsx'
 export { InvitationSettingsPage } from './InvitationSettingsPage.tsx'
+export { NotificationPreferencesPage } from './NotificationPreferencesPage.tsx'
 export { AdministratorsPage } from './AdministratorsPage.tsx'
 export { AccessPage } from './AccessPage.tsx'
 export { AppearancePage } from './AppearancePage.tsx'

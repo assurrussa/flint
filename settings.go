@@ -151,14 +151,26 @@ func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {
 			continue
 		}
 		if setting.Authorize == nil || setting.Authorize(r) == nil {
+			href := settingLink(r, setting)
 			items = append(items, panelweb.SettingItem{
 				ID: setting.ID, Group: setting.Group, Title: setting.Title, Titles: setting.Titles,
-				Component: setting.Component, URL: settingLink(r, setting),
+				Component: setting.Component, URL: href, Inertia: reg.inertiaSettingsLink(setting.Group, href),
 			})
 		}
 	}
 
 	return items
+}
+
+// Only an exact registered panel page uses an Inertia visit. Host URLs and
+// native fallback documents remain ordinary links.
+func (reg *registry) inertiaSettingsLink(group SettingGroup, href string) bool {
+	if group != panelweb.SettingSecurity {
+		return false
+	}
+	relative := strings.TrimPrefix(href, strings.TrimSuffix(reg.basePath, "/"))
+	route := reg.navRoutes[relative]
+	return route.Page != "" && panelweb.URL(reg.basePath, route.Path) == href
 }
 
 func hasSettingID(items []panelweb.SettingItem, id string) bool {

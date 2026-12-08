@@ -1,9 +1,6 @@
 package flint
 
 import (
-	"context"
-	"net/http"
-	"slices"
 	"strconv"
 
 	"go.laravel.com/inertia"
@@ -21,47 +18,15 @@ const (
 	workflowMonitorPageName = "Flint/Monitor/Workflows"
 )
 
-type monitorShellKey struct{}
-
-func withMonitorPage(module Module, bundle clientBundle) Module {
-	page := map[string]string{queueMonitorID: queueMonitorPageName, workflowMonitorID: workflowMonitorPageName}[module.ID]
-	if page == "" || !slices.Contains(bundle.pages, page) {
-		return module
-	}
-	module.Pages = slices.Clone(module.Pages)
-	module.Routes = slices.Clone(module.Routes)
-	for i, route := range module.Routes {
-		if route.Method != http.MethodGet || route.Destination != module.ID || route.Handler == nil {
-			continue
-		}
-		selected := page
-		if module.ID == queueMonitorID && route.Path == queueJobsPath {
-			selected = queueJobsPageName
-		}
-		if !slices.Contains(bundle.pages, selected) {
-			continue
-		}
-		if !slices.Contains(module.Pages, selected) {
-			module.Pages = append(module.Pages, selected)
-		}
-		module.Routes[i].Page = selected
-		module.Routes[i].Handler = func(r *web.Request) *web.Response {
-			return route.Handler(r.WithContext(context.WithValue(r.Context(), monitorShellKey{}, struct{}{})))
-		}
-	}
-	return module
-}
-
-func hasMonitorShell(r *web.Request) bool { return r.Context().Value(monitorShellKey{}) != nil }
-
 type monitorCell struct {
-	Text   string          `json:"text,omitempty"`
-	Key    string          `json:"key,omitempty"`
-	URL    string          `json:"url,omitempty"`
-	Time   string          `json:"time,omitempty"`
-	Tone   string          `json:"tone,omitempty"`
-	Remove *queueJobAction `json:"remove,omitempty"`
-	Note   *monitorCell    `json:"note,omitempty"`
+	Text      string          `json:"text,omitempty"`
+	Key       string          `json:"key,omitempty"`
+	URL       string          `json:"url,omitempty"`
+	Time      string          `json:"time,omitempty"`
+	LocalTime bool            `json:"localTime,omitzero"`
+	Tone      string          `json:"tone,omitempty"`
+	Remove    *queueJobAction `json:"remove,omitempty"`
+	Note      *monitorCell    `json:"note,omitempty"`
 }
 
 type monitorScreen struct {

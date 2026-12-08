@@ -43,3 +43,5 @@ For the HTTP acceptance with SQLite, run `go test -count=1 -run TestWorkflowMoni
 Set `FLINT_TEST_WORKFLOW_MONITOR_POSTGRES_URL` and
 `FLINT_TEST_WORKFLOW_MONITOR_MYSQL_URL` to two dedicated empty test databases to
 exercise the same native journal and permission checks on those engines.
+
+Custom clients must include `Flint/Monitor/Workflows`. Rebuild with the current Flint SDK when enabling the monitor.

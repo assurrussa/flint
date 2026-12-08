@@ -1,15 +1,15 @@
 import { Link, router } from '@inertiajs/react'
 
 import type { ShellProps } from '../shared/contracts.ts'
-import { cellLabel, removeWake, type MonitorCell, type MonitorScreen } from '../shared/monitor.ts'
+import { cellLabel, monitorTime, removeWake, type MonitorCell, type MonitorScreen } from '../shared/monitor.ts'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
 
 function Value({ cell }: { cell: MonitorCell }) {
-  const { t } = useLocale()
+  const { t, language } = useLocale()
   const label = cellLabel(cell, t)
   return <>
-    {cell.remove ? <button type="button" className="flint-button flint-button-secondary" onClick={() => void removeWake(cell, t, () => router.reload())}>{label}</button> : cell.url ? <Link href={cell.url}>{label}</Link> : cell.time ? <>{label && label + ': '}<time dateTime={cell.time}>{cell.time.replace('T', ' ').replace('Z', ' UTC')}</time></> :
+    {cell.remove ? <button type="button" className="flint-button flint-button-secondary" onClick={() => void removeWake(cell, t, () => router.reload())}>{label}</button> : cell.url ? <Link href={cell.url}>{label}</Link> : cell.time ? <>{label && label + ': '}<time dateTime={cell.time} title={cell.time}>{monitorTime(cell.time, cell.localTime, language)}</time></> :
       <span className={cell.tone ? 'flint-monitor-status' : undefined} data-tone={cell.tone}>{label || '–'}</span>}
     {cell.note && <small className="flint-monitor-note">{cellLabel(cell.note, t)}</small>}
   </>

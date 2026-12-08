@@ -14,8 +14,11 @@ export function SettingsNavigation({ settingsItems, profile, settingsSection, ac
       {groups.map(group => <div key={group.title} className="flint-settings-group">
         <p>{t(group.title)}</p>
         <ul>{group.links.map(link => <li key={link.id}>
-          {link.section
-            ? <Link href={link.url} preserveState preserveScroll aria-current={link.section === settingsSection ? 'page' : undefined}>{t(link.title)}</Link>
+          {link.section || link.inertia
+            ? <Link href={link.url} preserveState={!!link.section} preserveScroll={!!link.section}
+                aria-current={(link.section ? link.section === settingsSection : link.id === accountSection) ? 'page' : undefined}>
+                {localized(language, t(link.title), link.titles)}
+              </Link>
             : <a href={link.url} aria-current={link.id === accountSection ? 'page' : undefined}>{localized(language, t(link.title), link.titles)}</a>}
         </li>)}</ul>
       </div>)}

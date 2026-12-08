@@ -1,7 +1,5 @@
 {{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
 {{$title := "Accept administrator invitation"}}
-{{if .issue}}{{$title = "Invite an administrator"}}{{end}}
-{{if .recovery}}{{$title = "Recover invitation workflows"}}{{end}}
 <!doctype html>
 <html lang="{{$appearance.Locale}}" data-theme-mode="{{$appearance.Mode}}" data-palette="{{$appearance.Palette}}">
 <head>
@@ -20,57 +18,18 @@
     <div class="auth-card">
       {{template "flint-auth-notice" .}}
       {{with .feedback}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}
-      {{if .recovery}}
-      {{range .candidates}}
-      <form class="auth-form" method="post" action="{{$.action}}">
-        {{csrfField}}
-        <input type="hidden" name="id" value="{{.ID}}">
-        <p>{{.Email}}</p>
-        <button class="auth-button" type="submit">{{call $t "Recover workflow start"}}</button>
-      </form>
-      {{else}}
-      <p>{{call $t "No invitation workflows are available for recovery."}}</p>
-      {{end}}
-      {{else}}
       <form class="auth-form" method="post" action="{{.action}}">
         {{csrfField}}
-        {{if .issue}}
-          <p>{{call $t "Invitations expire after 24 hours. Roles can be assigned after acceptance."}}</p>
-          <label>{{call $t "Email"}} <input required name="email" type="email" maxlength="254" autocomplete="off"></label>
-          <button class="auth-button" type="submit">{{call $t "Send invitation"}}</button>
-        {{else}}
-          <label id="invitation-proof-label" {{if .proof}}hidden{{end}}>
-            {{call $t "Invitation code"}} <input id="invitation-proof" name="proof" required value="{{.proof}}" maxlength="64" autocomplete="off" spellcheck="false">
-          </label>
-          <label>{{call $t "Password"}} <input required name="password" type="password" autocomplete="new-password" minlength="12"></label>
-          <label>{{call $t "Repeat password"}} <input required name="confirmation" type="password" autocomplete="new-password" minlength="12"></label>
-          <button class="auth-button" type="submit">{{call $t "Set password"}}</button>
-        {{end}}
+        <label id="invitation-proof-label" {{if .proof}}hidden{{end}}>
+          {{call $t "Invitation code"}} <input id="invitation-proof" name="proof" required value="{{.proof}}" maxlength="64" autocomplete="off" spellcheck="false">
+        </label>
+        <label>{{call $t "Password"}} <input required name="password" type="password" autocomplete="new-password" minlength="12"></label>
+        <label>{{call $t "Repeat password"}} <input required name="confirmation" type="password" autocomplete="new-password" minlength="12"></label>
+        <button class="auth-button" type="submit">{{call $t "Set password"}}</button>
       </form>
-      {{end}}
-      {{if .issue}}
-      <section aria-labelledby="invitation-resend-title">
-        <h2 id="invitation-resend-title">{{call $t "Resend an invitation"}}</h2>
-        {{if .resendUnavailable}}
-        <p role="status">{{call $t "Pending invitations could not be loaded."}}</p>
-        {{else}}
-        {{range .resendCandidates}}
-        <form class="auth-form" method="post" action="{{$.resendAction}}">
-          {{csrfField}}
-          <input type="hidden" name="id" value="{{.ID}}">
-          <p>{{.Email}}</p>
-          <button class="auth-button" type="submit">{{call $t "Resend invitation email"}}</button>
-        </form>
-        {{else}}
-        <p>{{call $t "No invitations are available to resend."}}</p>
-        {{end}}
-        {{end}}
-      </section>
-      {{end}}
-      <div class="auth-links"><a href="{{.back}}">{{if or .issue .recovery}}{{call $t "Back to settings"}}{{else}}{{call $t "Return to sign in"}}{{end}}</a></div>
+      <div class="auth-links"><a href="{{.back}}">{{call $t "Return to sign in"}}</a></div>
     </div>
   </main>
-  {{if not (or .issue .recovery)}}
   <script>
     (() => {
       const proof = new URLSearchParams(location.hash.slice(1)).get('proof');
@@ -81,6 +40,5 @@
       document.getElementById('invitation-proof-label').hidden = true;
     })();
   </script>
-  {{end}}
 </body>
 </html>

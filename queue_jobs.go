@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -12,12 +13,12 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/inertia"
 	"go.laravel.com/queue"
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
 )
@@ -26,6 +27,7 @@ const (
 	queueDatabaseDriver = "database"
 	queueJobsPath       = queueMonitorPath + "/{target}/jobs"
 	queueJobLimit       = 50
+	queueDelayedKey     = "Delayed"
 	nativeWakeJob       = "laravel.workflow.advance"
 )
 
@@ -121,7 +123,7 @@ func (row queueJobRecord) status(now time.Time) string {
 	case row.ReservedAt != nil && row.ReservedAt.After(now.Add(-queue.Lease)):
 		return "Reserved"
 	case row.ReservedAt == nil && row.AvailableAt.After(now):
-		return "Delayed"
+		return queueDelayedKey
 	default:
 		return queuePendingKey
 	}
@@ -174,9 +176,6 @@ func queueJobsPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
 	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
-	if !hasMonitorShell(r) && r.Header.Get("X-Inertia") != "" {
-		return inertia.Location(r.URL.RequestURI())
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
 	defer cancel()
 	q := s.projection().OrderBy("id").Limit(queueJobLimit + 1)
@@ -205,19 +204,34 @@ func queueJobsPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
 	}
 	owner := invitationOwner(r) == nil
 	now := date.Now(ctx)
+	lang := panelweb.NoticeLocale(r)
 	for _, row := range rows {
 		typ, linked, action := s.jobCells(r.WithContext(ctx), t, row, path, owner)
+		status := row.status(now)
+		available := monitorCell{Time: row.AvailableAt.UTC().Format(time.RFC3339), LocalTime: true}
+		if status == queueDelayedKey {
+			available.Note = &monitorCell{Text: queueEligibilityDelay(lang, row.AvailableAt.Sub(now))}
+		}
 		screen.Rows = append(screen.Rows, []monitorCell{
 			monitorNumber(row.ID), typ,
-			{Key: row.status(now)},
-			{Time: row.AvailableAt.UTC().Format(time.RFC3339)},
+			{Key: status},
+			available,
 			monitorNumber(int64(row.Attempts)), linked, action,
 		})
 	}
-	if hasMonitorShell(r) {
-		return renderMonitor(queueJobsPageName, screen)
+	return renderMonitor(queueJobsPageName, screen)
+}
+
+func queueEligibilityDelay(lang string, delay time.Duration) string {
+	minutes := int64(delay / time.Minute)
+	switch {
+	case minutes == 0:
+		return authText(lang, "In less than a minute")
+	case minutes < 60:
+		return fmt.Sprintf(authText(lang, "In %d min"), minutes)
+	default:
+		return fmt.Sprintf(authText(lang, "In %d h %02d min"), minutes/60, minutes%60)
 	}
-	return web.View("flint::queue-monitor", queueViewData(r, "Jobs", screen)).WithHeader("Cache-Control", "private, no-store")
 }
 
 func (s queueJobSource) jobCells(

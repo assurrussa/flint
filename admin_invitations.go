@@ -45,7 +45,6 @@ const (
 type invitationPanel struct {
 	panel   *Panel
 	service *invitations.Service
-	shell   bool
 }
 
 func (p *Panel) newInvitationPanel(cfg *config.Config, prefix string) (*invitationPanel, error) {
@@ -108,16 +107,11 @@ func (i *invitationPanel) module() Module {
 			URL: panelweb.URL(base, adminInvitationRecovery), Authorize: canRecoverInvitations,
 		}},
 	}
-	panelweb.DeclareNativePage(&module, adminInvitationSettings)
-	panelweb.DeclareNativePage(&module, adminInvitationRecovery)
-	panelweb.DeclareNativePage(&module, adminInvitationResend)
-	if i.shell {
-		module.Pages = []string{invitationSettingsPage}
-		for n := range module.Routes {
-			route := &module.Routes[n]
-			if route.Method == http.MethodGet && route.Path != adminInvitationResend {
-				route.Page = invitationSettingsPage
-			}
+	module.Pages = []string{invitationSettingsPage}
+	for n := range module.Routes {
+		route := &module.Routes[n]
+		if route.Method == http.MethodGet && route.Path != adminInvitationResend {
+			route.Page = invitationSettingsPage
 		}
 	}
 	return module
@@ -146,14 +140,7 @@ func (i *invitationPanel) showRecovery(r *web.Request) *web.Response {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
 	notice, _ := r.Session().Pull[string]("flint.invitation.recovery.notice")
-	if i.shell {
-		return i.settingsPage(r, adminInvitationRecovery, notice, rows, false)
-	}
-	return web.View("flint::admin_invitation", map[string]any{
-		"recovery": true, "candidates": rows, invitationFeedbackKey: notice,
-		invitationActionKey: panelweb.URL(i.panel.config.BasePath, adminInvitationRecovery),
-		invitationBackKey:   panelweb.URL(i.panel.config.BasePath, panelweb.SettingsPath),
-	}).WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
+	return i.settingsPage(r, adminInvitationRecovery, notice, rows, false)
 }
 
 func (i *invitationPanel) recoverOne(r *web.Request) *web.Response {
@@ -195,17 +182,6 @@ func invitationOwner(r *web.Request) error {
 	return nil
 }
 
-func (i *invitationPanel) issuePage(r *web.Request, message string, status int) *web.Response {
-	// This native page is available only to a verified installation owner.
-	candidates, err := i.resendCandidates(r)
-	return web.View("flint::admin_invitation", map[string]any{
-		invitationActionKey: panelweb.URL(i.panel.config.BasePath, adminInvitationSettings), "issue": true,
-		invitationBackKey: panelweb.URL(i.panel.config.BasePath, panelweb.SettingsPath), invitationFeedbackKey: message,
-		"resendAction":     panelweb.URL(i.panel.config.BasePath, adminInvitationResend),
-		"resendCandidates": candidates, "resendUnavailable": err != nil,
-	}).WithStatus(status).WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
-}
-
 func (i *invitationPanel) redirectResend(_ *web.Request) *web.Response {
 	return web.Redirect(panelweb.URL(i.panel.config.BasePath, adminInvitationSettings)).WithStatus(http.StatusSeeOther).
 		WithHeader("Cache-Control", "private, no-store")
@@ -218,7 +194,7 @@ func (i *invitationPanel) resend(r *web.Request) *web.Response {
 		ID string `json:"id"`
 	}
 	if err := r.BindInto(&form); err != nil {
-		if i.shellForm(r) {
+		if isInvitationInertia(r) {
 			return i.settingsFeedback(r, adminInvitationSettings, "This invitation can no longer be resent.")
 		}
 		return web.Abort(http.StatusUnprocessableEntity)
@@ -241,11 +217,8 @@ func (i *invitationPanel) resend(r *web.Request) *web.Response {
 
 func (i *invitationPanel) showIssue(r *web.Request) *web.Response {
 	message, _ := r.Session().Pull[string]("flint.invitation.notice")
-	if i.shell {
-		candidates, err := i.resendCandidates(r)
-		return i.settingsPage(r, adminInvitationSettings, message, candidates, err != nil)
-	}
-	return i.issuePage(r, message, http.StatusOK)
+	candidates, err := i.resendCandidates(r)
+	return i.settingsPage(r, adminInvitationSettings, message, candidates, err != nil)
 }
 
 func (i *invitationPanel) issue(r *web.Request) *web.Response {

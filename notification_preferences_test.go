@@ -177,6 +177,15 @@ func TestNotificationPreferencePolicy(t *testing.T) {
 	if _, err := f.panel.ResolveNotification(ctx, "report"); !errors.Is(err, flint.ErrNotificationNoRoute) {
 		t.Fatalf("revoked contact: %v", err)
 	}
+	visit := client.WithHeader("X-Inertia", "true")
+	version := visit.Get(prefsURL).AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")
+	visit.WithHeader("X-Inertia-Version", version).Get(prefsURL).AssertOK().
+		AssertHeader("Cache-Control", "private, no-store").
+		AssertJSONPath("component", "Flint/Settings/Notifications").
+		AssertJSONPath("props.notificationPreferences.rows.0.options.3.unavailable", true).
+		AssertJSONPath("props.notificationPreferences.rows.0.options.3.selected", true).
+		AssertJSONPath("props.notificationPreferences.canTest", false).
+		AssertDontSee("verified-private").AssertDontSee("one@example.test")
 	f.post("one", "report", "telegram", 422)
 	f.post("one", "report", "sms", 422)
 	f.post("one", "other-event", "mail", 422)
@@ -184,6 +193,10 @@ func TestNotificationPreferencePolicy(t *testing.T) {
 	f.post("one", "receipt", "telegram", 422)
 	f.client.WithHeader("X-Fixture-Account", "one").WithoutRedirects().
 		Post(prefsURL, url.Values{"event": {"report"}, "channel": {"off"}, "subject": {"two"}}).AssertStatus(422)
+	client.WithHeader("X-Inertia", "true").WithoutRedirects().
+		Post(prefsURL, url.Values{"event": {"report"}, "channel": {"off", "mail"}}).AssertStatus(422)
+	client.WithHeader("X-Inertia", "true").WithoutRedirects().
+		Post(prefsURL+"?channel=off", url.Values{"event": {"report"}, "channel": {"off"}}).AssertStatus(422)
 	f.post("one", "report", "off", 303)
 	if !routes("one").Disabled {
 		t.Fatal("off not honored")
@@ -256,6 +269,17 @@ func TestNotificationPreferenceStorage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNotificationPreferencesRequiresItsInertiaPage(t *testing.T) {
+	cfg := panelConfig()
+	cfg.Notifications = &flint.NotificationPreferencesConfig{
+		Kinds: []flint.NotificationKind{{ID: "report", Title: "Report", Channels: []string{"mail"}, Default: "mail"}},
+		VerifiedContacts: func(_ context.Context, _ flint.Principal) (map[string]flint.NotificationContact, error) {
+			return map[string]flint.NotificationContact{}, nil
+		},
+	}
+	assertStartupError(t, flint.NewWithModules(cfg, flint.Settings()), `requires page "Flint/Settings/Notifications"`)
 }
 
 func TestNotificationPreferencesDisabled(t *testing.T) {
