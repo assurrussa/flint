@@ -45,6 +45,7 @@ const (
 type invitationPanel struct {
 	panel   *Panel
 	service *invitations.Service
+	shell   bool
 }
 
 func (p *Panel) newInvitationPanel(cfg *config.Config, prefix string) (*invitationPanel, error) {
@@ -61,7 +62,7 @@ func (p *Panel) newInvitationPanel(cfg *config.Config, prefix string) (*invitati
 		return nil, errors.New("flint: administrator invitations require an absolute APP_URL origin")
 	}
 	origin.Path = panelweb.URL(p.config.BasePath, adminInvitationAccept)
-	return &invitationPanel{p, &invitations.Service{
+	return &invitationPanel{panel: p, service: &invitations.Service{
 		Prefix: prefix, AcceptURL: *origin,
 	}}, nil
 }
@@ -110,6 +111,15 @@ func (i *invitationPanel) module() Module {
 	panelweb.DeclareNativePage(&module, adminInvitationSettings)
 	panelweb.DeclareNativePage(&module, adminInvitationRecovery)
 	panelweb.DeclareNativePage(&module, adminInvitationResend)
+	if i.shell {
+		module.Pages = []string{invitationSettingsPage}
+		for n := range module.Routes {
+			route := &module.Routes[n]
+			if route.Method == http.MethodGet && route.Path != adminInvitationResend {
+				route.Page = invitationSettingsPage
+			}
+		}
+	}
 	return module
 }
 
@@ -136,6 +146,9 @@ func (i *invitationPanel) showRecovery(r *web.Request) *web.Response {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
 	notice, _ := r.Session().Pull[string]("flint.invitation.recovery.notice")
+	if i.shell {
+		return i.settingsPage(r, adminInvitationRecovery, notice, rows, false)
+	}
 	return web.View("flint::admin_invitation", map[string]any{
 		"recovery": true, "candidates": rows, invitationFeedbackKey: notice,
 		invitationActionKey: panelweb.URL(i.panel.config.BasePath, adminInvitationRecovery),
@@ -150,14 +163,14 @@ func (i *invitationPanel) recoverOne(r *web.Request) *web.Response {
 		ID string `json:"id"`
 	}
 	if err := r.BindInto(&form); err != nil {
-		return web.Abort(http.StatusUnprocessableEntity)
+		return i.recoveryRejection(r, http.StatusUnprocessableEntity)
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
 	err := i.service.RecoverOne(ctx, actor, form.ID)
 	switch {
 	case errors.Is(err, invitations.ErrUnavailable):
-		return web.Abort(http.StatusConflict)
+		return i.recoveryRejection(r, http.StatusConflict)
 	case err != nil:
 		slog.WarnContext(ctx, "Flint invitation workflow recovery failed")
 		return web.Abort(http.StatusServiceUnavailable)
@@ -184,10 +197,7 @@ func invitationOwner(r *web.Request) error {
 
 func (i *invitationPanel) issuePage(r *web.Request, message string, status int) *web.Response {
 	// This native page is available only to a verified installation owner.
-	candidates, err := i.service.ResendCandidates(r.Context())
-	if err != nil {
-		slog.WarnContext(r.Context(), "Flint invitation resend list unavailable")
-	}
+	candidates, err := i.resendCandidates(r)
 	return web.View("flint::admin_invitation", map[string]any{
 		invitationActionKey: panelweb.URL(i.panel.config.BasePath, adminInvitationSettings), "issue": true,
 		invitationBackKey: panelweb.URL(i.panel.config.BasePath, panelweb.SettingsPath), invitationFeedbackKey: message,
@@ -208,14 +218,17 @@ func (i *invitationPanel) resend(r *web.Request) *web.Response {
 		ID string `json:"id"`
 	}
 	if err := r.BindInto(&form); err != nil {
+		if i.shellForm(r) {
+			return i.settingsFeedback(r, adminInvitationSettings, "This invitation can no longer be resent.")
+		}
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
 	err := i.service.Resend(r.Context(), actor, form.ID)
 	switch {
 	case errors.Is(err, invitations.ErrResendPending):
-		return i.issuePage(r, "The previous invitation email is still in progress or was sent recently.", http.StatusConflict)
+		return i.issueRejection(r, "The previous invitation email is still in progress or was sent recently.", http.StatusConflict)
 	case errors.Is(err, invitations.ErrUnavailable):
-		return i.issuePage(r, "This invitation can no longer be resent.", http.StatusConflict)
+		return i.issueRejection(r, "This invitation can no longer be resent.", http.StatusConflict)
 	case errors.Is(err, rbac.ErrDenied):
 		return web.Abort(http.StatusForbidden)
 	case err != nil:
@@ -228,6 +241,10 @@ func (i *invitationPanel) resend(r *web.Request) *web.Response {
 
 func (i *invitationPanel) showIssue(r *web.Request) *web.Response {
 	message, _ := r.Session().Pull[string]("flint.invitation.notice")
+	if i.shell {
+		candidates, err := i.resendCandidates(r)
+		return i.settingsPage(r, adminInvitationSettings, message, candidates, err != nil)
+	}
 	return i.issuePage(r, message, http.StatusOK)
 }
 
@@ -238,7 +255,7 @@ func (i *invitationPanel) issue(r *web.Request) *web.Response {
 		Email string `json:"email"`
 	}
 	if err := r.BindInto(&form); err != nil {
-		return i.issuePage(r, "Enter a valid email address.", http.StatusUnprocessableEntity)
+		return i.issueRejection(r, "Enter a valid email address.", http.StatusUnprocessableEntity)
 	}
 	brand := "Flint"
 	if saved, err := appearance.ReadBrand(r.Context()); err == nil {
@@ -247,9 +264,9 @@ func (i *invitationPanel) issue(r *web.Request) *web.Response {
 	invite, err := i.service.Issue(r.Context(), ownerID, form.Email, guestLanguage(r), brand)
 	switch {
 	case errors.Is(err, invitations.ErrEmail):
-		return i.issuePage(r, "Enter a valid email address.", http.StatusUnprocessableEntity)
+		return i.issueRejection(r, "Enter a valid email address.", http.StatusUnprocessableEntity)
 	case errors.Is(err, invitations.ErrDuplicate):
-		return i.issuePage(r, "This address already has an account or pending invitation.", http.StatusConflict)
+		return i.issueRejection(r, "This address already has an account or pending invitation.", http.StatusConflict)
 	case errors.Is(err, rbac.ErrDenied):
 		return web.Abort(http.StatusForbidden)
 	case err != nil:
