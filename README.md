@@ -115,6 +115,8 @@ Flint rejects requests that carry multiple cookies named `flint_admin_session`. 
 
 An independent account can sign into the panel. Use `flint.PrincipalFrom(ctx)` and the `flint-admin` namespace in any additional panel policy, model scope or business policy. The subject is the stable Flint account ID. Choose a deliberate mapping before exposing host records through CRUD. If you supply a profile module, read identity from the Flint principal. Flint otherwise adds a profile with the independent account's email and sign-out control. Configure a shared Laravel cache when login attempts need to be counted across application instances.
 
+Independent login, setup, MFA, recovery and invitation acceptance use the same Inertia application document as the panel, but a separate guest layout built into both client bundles. The forms are ordinary requests to Flint's existing authentication routes and remain usable without JavaScript using manual code entry. Form values and one-time codes are never shared as Inertia props. Custom panel clients that use independent authentication must keep the `Flint/Guest` page or provide their own guest layout, and rebuild with the current SDK. This does not change the host application's login pages or sessions.
+
 ### Configure Flint table names
 
 Flint uses the first nonempty value from `Config.TablePrefix` and `FLINT_TABLE_PREFIX` in the Laravel environment, with `flint_` as the default. Choose the prefix before the first Flint migration in a database. Changing the prefix later requires moving the tables explicitly because Laravel records which migrations have run.

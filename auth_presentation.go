@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"go.laravel.com/config"
+	"go.laravel.com/inertia"
 	"go.laravel.com/view"
 	"go.laravel.com/web"
 
@@ -114,11 +115,27 @@ func (h *panelHandler) presentAdminAuth(r *web.Request, next web.Next) *web.Resp
 	if r.Method == http.MethodPost && r.URL.Path == PanelURL(r, "/settings/brand") {
 		limitBrandUploads(r)
 	}
+	// These entry points only support document visits. Force the boundary
+	// before issuing a guest cookie or preparing SSO state. The callback and
+	// authenticated account settings are not guest form links.
+	if r.Method == http.MethodGet && r.Header.Get("X-Inertia") != "" && h.isGuestForm(r) {
+		return inertia.Location(r.URL.RequestURI()).WithHeader("Vary", "X-Inertia")
+	}
 	if r.URL.Path != h.config.LoginURL && !strings.HasPrefix(r.URL.Path, PanelURL(r, "/auth/")) &&
 		!h.invitationAuthPage(r.URL.Path) {
 		return next(r)
 	}
 	return rememberGuestPreferences(r, next(guestPresentation(r, h.registry.modules[panelweb.AppearanceID])))
+}
+
+func (h *panelHandler) isGuestForm(r *web.Request) bool {
+	switch r.URL.Path {
+	case h.config.LoginURL, h.url(adminSetupPath), h.authPath("factor"), h.authPath("forgot"),
+		h.authPath("recover"), h.authPath("reset"), h.authPath("sso"):
+		return true
+	default:
+		return h.invitation != nil && r.Route().Name == "flint.admin.invitation"
+	}
 }
 
 func (h *panelHandler) invitationAuthPage(path string) bool {

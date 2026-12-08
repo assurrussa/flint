@@ -1,15 +1,5 @@
-{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
-<!doctype html>
-<html lang="{{$appearance.Locale}}" data-theme-mode="{{$appearance.Mode}}" data-palette="{{$appearance.Palette}}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="referrer" content="strict-origin">
-  <title>{{call $t "Set up the first administrator"}} · {{$appearance.Name}}</title>
-  {{template "flint::auth-layout" .}}
-</head>
-<body class="auth-page">
+{{template "flint::auth-parts"}}
+{{$t := shared "flintTranslate"}}
   {{template "flint-auth-utilities" .}}
   <main class="auth-frame" aria-labelledby="auth-title">
     <header class="auth-heading">{{template "flint-auth-brand" .}}
@@ -29,5 +19,3 @@
     <div class="auth-links"><a href="{{.loginURL}}">{{call $t "Return to sign in"}}</a></div>
     </div>
   </main>
-</body>
-</html>

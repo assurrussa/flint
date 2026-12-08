@@ -59,12 +59,12 @@ func authFailure(r *web.Request, err error) *web.Response {
 		r.Report(errors.New("flint admin security operation failed"))
 		status, message = http.StatusServiceUnavailable, "The security service is temporarily unavailable."
 	}
-	return authPage("Request could not be completed", map[string]any{viewMessage: message}, status)
+	return authPage(r, "Request could not be completed", map[string]any{viewMessage: message}, status)
 }
 
-func authPage(title string, props map[string]any, status int) *web.Response {
+func authPage(r *web.Request, title string, props map[string]any, status int) *web.Response {
 	props["Title"] = title
-	return web.View("flint::security", props).WithStatus(status)
+	return guestAuthPage(r, "flint::security", props, title, status, false)
 }
 
 func (h *panelHandler) registerAdminSecurity(group *routing.Router) {
@@ -106,10 +106,10 @@ func (h *panelHandler) factorPage(r *web.Request) *web.Response {
 	if !ok {
 		return authRedirect(h.config.LoginURL)
 	}
-	return h.renderFactor(p, "", http.StatusOK)
+	return h.renderFactor(r, p, "", http.StatusOK)
 }
 
-func (h *panelHandler) renderFactor(p pendingFactor, message string, status int) *web.Response {
+func (h *panelHandler) renderFactor(r *web.Request, p pendingFactor, message string, status int) *web.Response {
 	emailEnabled := h.config.AdminSecurity.EmailFactor
 	props := map[string]any{
 		"Factor": true, "Kind": p.Kind, "ShowEmail": emailEnabled && p.RecoveryDigest == "",
@@ -120,13 +120,13 @@ func (h *panelHandler) renderFactor(p pendingFactor, message string, status int)
 	if p.Mode == factorEnrollMode && p.Kind == adminauth.FactorTOTP && p.Secret != "" {
 		props["SetupQR"] = totpSetupQR(p.Account.Email, p.Secret)
 	}
-	return authPage("Two-step verification", props, status)
+	return authPage(r, "Two-step verification", props, status)
 }
 
 func (h *panelHandler) factorFailure(r *web.Request, p pendingFactor, err error) *web.Response {
 	if errors.Is(err, adminauth.ErrExpired) {
 		r.Session().Invalidate()
-		return authPage("Verification expired", map[string]any{
+		return authPage(r, "Verification expired", map[string]any{
 			viewMessage: "Start again to request a new verification.", viewLogin: true,
 		}, http.StatusUnprocessableEntity)
 	}
@@ -134,7 +134,7 @@ func (h *panelHandler) factorFailure(r *web.Request, p pendingFactor, err error)
 		return authFailure(r, err)
 	}
 	p.Secret = ""
-	return h.renderFactor(p, "Check the verification code and try again.", http.StatusUnprocessableEntity)
+	return h.renderFactor(r, p, "Check the verification code and try again.", http.StatusUnprocessableEntity)
 }
 
 func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
@@ -181,7 +181,7 @@ func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
 	} else {
 		r.Session().Invalidate()
 	}
-	return authPage("Save your recovery codes", map[string]any{
+	return authPage(r, "Save your recovery codes", map[string]any{
 		"Codes": codes, viewContinue: target,
 	}, http.StatusOK)
 }
@@ -379,8 +379,8 @@ func (h *panelHandler) accountFailure(r *web.Request, a adminauth.Account, err e
 	return authFailure(r, err)
 }
 
-func (h *panelHandler) forgotPage(_ *web.Request) *web.Response {
-	return authPage("Reset your password", map[string]any{
+func (h *panelHandler) forgotPage(r *web.Request) *web.Response {
+	return authPage(r, "Reset your password", map[string]any{
 		"Forgot": true, viewAction: h.authPath("forgot"), viewLogin: true,
 		viewManualCodeURL: h.authPath("reset") + "?manual=1",
 	}, http.StatusOK)
@@ -397,7 +397,7 @@ func (h *panelHandler) forgotSubmit(r *web.Request) *web.Response {
 			r.Report(errors.New("flint password reset request was unavailable"))
 		}
 	}
-	return authPage("Check your email", map[string]any{
+	return authPage(r, "Check your email", map[string]any{
 		viewMessage:       "If the account is eligible, an email with a reset link and code will be sent.",
 		viewLogin:         true,
 		viewManualCodeURL: h.authPath("reset") + "?manual=1",
@@ -413,17 +413,17 @@ func (h *panelHandler) passwordResetFormPath(r *web.Request) string {
 
 func (h *panelHandler) resetPage(r *web.Request) *web.Response {
 	action := h.passwordResetFormPath(r)
-	return h.renderReset(action, action == h.authPath("reset") && r.Session().Exists(resetTokenKey), "", http.StatusOK)
+	return h.renderReset(r, action, action == h.authPath("reset") && r.Session().Exists(resetTokenKey), "", http.StatusOK)
 }
 
-func (h *panelHandler) renderReset(action string, hasToken bool, message string, status int) *web.Response {
+func (h *panelHandler) renderReset(r *web.Request, action string, hasToken bool, message string, status int) *web.Response {
 	props := map[string]any{
 		"Reset": true, viewAction: action, "HasResetToken": hasToken, viewLogin: true, viewMessage: message,
 	}
 	if action == h.authPath("reset") {
 		props[viewManualCodeURL] = h.authPath("reset") + "?manual=1"
 	}
-	return authPage("Choose a new password", props, status)
+	return authPage(r, "Choose a new password", props, status)
 }
 
 func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
@@ -437,7 +437,7 @@ func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 		token, _ = r.Session().Value[string](resetTokenKey)
 	}
 	if len(token) != 52 {
-		return h.renderReset(action, false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
+		return h.renderReset(r, action, false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
 	}
 	if form.Password != form.Confirm || !adminauth.ValidPassword(form.Password) {
 		r.Session().Put(resetTokenKey, token)
@@ -445,12 +445,12 @@ func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 		if form.Password != form.Confirm {
 			message = "Passwords do not match."
 		}
-		return h.renderReset(h.authPath("reset"), true, message, http.StatusUnprocessableEntity)
+		return h.renderReset(r, h.authPath("reset"), true, message, http.StatusUnprocessableEntity)
 	}
 	err := adminauth.CompleteReset(r.Context(), h.config.AdminSecurity, token, form.Password)
 	if adminauth.IsDenied(err) {
 		r.Session().Forget(resetTokenKey)
-		return h.renderReset(action, false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)
+		return h.renderReset(r, action, false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)
 	}
 	if err != nil {
 		return authFailure(r, err)
@@ -472,7 +472,7 @@ func (h *panelHandler) recoveryPage(r *web.Request) *web.Response {
 	if !h.recoveryAvailable(r) {
 		return web.Abort(http.StatusNotFound)
 	}
-	return authPage("Recover administrator access", map[string]any{
+	return authPage(r, "Recover administrator access", map[string]any{
 		"Recover": true, viewAction: h.authPath("recover"), viewLogin: true,
 	}, http.StatusOK)
 }

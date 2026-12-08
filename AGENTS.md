@@ -50,3 +50,5 @@ Flint is a composable Laravel Go admin panel, not a replacement application fram
 - [upgrading-laravel-go](.agents/skills/upgrading-laravel-go/SKILL.md) covers updates to `go.laravel.com`. Follow the upgrade guide bundled with the target module version.
 
 Administrator invitation acceptance: only an independent panel owner can issue an invitation. The URL proof never travels in an HTTP URL or in workflow data; acceptance atomically creates one ordinary member, never an owner or an authenticated session. Verify duplicate, expired and forged invitations, post-commit worker recovery, and that the normal login and MFA policy still apply.
+
+Independent Flint guest sign-in, setup, MFA, recovery and invitation forms use the shared Inertia application document with a guest-only layout. Keep them native submissions under their existing security routes. Returning a rendered form, recovery code, QR secret, CSRF token or invitation proof in the Inertia payload or serialized history is prohibited; render sensitive form material only in the private document body. Do not replace host-owned login or session handling.
