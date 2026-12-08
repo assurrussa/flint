@@ -61,7 +61,7 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 		"Content-Type": {"application/json"}, "Accept": {"application/json"}, "X-CSRF-TOKEN": {csrfMeta(t, create.body)},
 	}
 	const valid = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello World",
-		"marks":[{"type":"bold"}]}]}]}`
+		"marks":[{"type":"bold"},{"type":"italic"}]}]}]}`
 	const unsafe = `{"type":"doc","content":[{"type":"paragraph","attrs":{"onclick":"alert(1)"}}]}`
 	const empty = `{"type":"doc","content":[{"type":"paragraph"}]}`
 	createMessage := func(raw string, status int) {
@@ -74,9 +74,12 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	}
 	createMessage(unsafe, http.StatusUnprocessableEntity)
 	createMessage(empty, http.StatusUnprocessableEntity)
+	duplicate := strings.Replace(valid, `{"type":"italic"}`, `{"type":"bold"}`, 1)
+	createMessage(duplicate, http.StatusUnprocessableEntity)
 	createMessage(valid, http.StatusOK)
 	message, err := model.Query[models.DemoMessage]().First(app.Context())
-	if err != nil || !strings.Contains(message.Body, `"type":"bold"`) || message.Revision != 1 {
+	if err != nil || message.Revision != 1 ||
+		!strings.Contains(message.Body, `"type":"bold"`) || !strings.Contains(message.Body, `"type":"italic"`) {
 		t.Fatalf("formatted message was not persisted: %+v, %v", message, err)
 	}
 	list := browser.get(messages)
@@ -90,11 +93,15 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	if !strings.Contains(edit.body, "bold") {
 		t.Fatal("edit document lost its bold mark")
 	}
-	payload, err := json.Marshal(map[string]any{"revision": "1", "values": map[string]string{"body": unsafe}})
+	payload, err := json.Marshal(map[string]any{"revision": "1", "values": map[string]string{"body": duplicate}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	browser.send(http.MethodPatch, path, string(payload), headers).wantStatus(t, http.StatusUnprocessableEntity)
+	failed := browser.send(http.MethodPatch, path, string(payload), headers)
+	failed.wantStatus(t, http.StatusUnprocessableEntity)
+	if !strings.Contains(failed.body, "invalid_richtext") {
+		t.Fatal("invalid update did not return the rich text field error code")
+	}
 	unchanged, err := model.Find[models.DemoMessage](app.Context(), message.ID)
 	if err != nil || unchanged.Body != message.Body || unchanged.Revision != message.Revision {
 		t.Fatalf("invalid update changed the message: %+v, %v", unchanged, err)

@@ -60,3 +60,34 @@ func TestRichTextRequiredTreatsInvisibleContentAsEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestRichTextMarksMatchEditorSchema(t *testing.T) {
+	for _, node := range []string{`"type":"text","text":"word"`, `"type":"hardBreak"`} {
+		for _, tc := range []struct {
+			name  string
+			marks string
+			valid bool
+		}{
+			{"bold", `{"type":"bold"}`, true},
+			{"italic", `{"type":"italic"}`, true},
+			{"combined", `{"type":"bold"},{"type":"italic"}`, true},
+			{"reverse order", `{"type":"italic"},{"type":"bold"}`, true},
+			{"repeated bold", `{"type":"bold"},{"type":"bold"}`, false},
+			{"repeated italic", `{"type":"italic"},{"type":"italic"}`, false},
+			{"nonadjacent repeat", `{"type":"bold"},{"type":"italic"},{"type":"bold"}`, false},
+		} {
+			t.Run(node+"/"+tc.name, func(t *testing.T) {
+				doc := `{"type":"doc","content":[{"type":"paragraph","content":[{` +
+					node + `,"marks":[` + tc.marks + `]}]}]}`
+				canonical, _, err := canonicalRichText(doc)
+				if tc.valid {
+					if err != nil || !strings.Contains(canonical, `"marks":[`+tc.marks+`]`) {
+						t.Fatalf("valid marks not preserved: %q, %v", canonical, err)
+					}
+				} else if err == nil {
+					t.Fatalf("invalid marks accepted: %s", canonical)
+				}
+			})
+		}
+	}
+}
