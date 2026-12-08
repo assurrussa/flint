@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Router } from '@inertiajs/core'
 
-import { currentLocale, feedbackMessage, localizedError } from '../src/shared/locale.ts'
+import { currentLocale, feedbackMessage, localizedError, translate } from '../src/shared/locale.ts'
 
 const key = 'Could not confirm the language change.'
 const originalNotice = { type: 'error', title: 'Error', message: key } as const
@@ -94,4 +94,9 @@ test('coded validation errors change language without replacing host messages', 
   assert.equal(localizedError('en', 'Name is required.', 'field_required'), 'Name is required.')
   assert.equal(localizedError('ru', 'Name is required.', 'field_required'), 'Это поле обязательно.')
   assert.equal(localizedError('ru', 'This account is managed by the host.'), 'This account is managed by the host.')
+})
+
+test('queue action and pagination labels are translated in Russian', () => {
+  assert.equal(translate('ru', 'Remove'), 'Удалить')
+  assert.equal(translate('ru', 'Next page'), 'Следующая страница')
 })

@@ -101,6 +101,7 @@ export interface SettingItem {
   titles?: Localized
   component?: string
   url?: string
+  inertia?: boolean
 }
 
 export interface ShellProps {

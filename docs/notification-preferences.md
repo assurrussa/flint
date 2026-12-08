@@ -71,6 +71,8 @@ Submitting calls the existing native `notification.Send` with fixed text and an 
 - Set `FLINT_TEST_PREFS_POSTGRES_URL` / `FLINT_TEST_PREFS_MYSQL_URL` to **disposable** databases before running `go test -count=1 -v -run TestNotificationPreferenceStorage .`. Absent external databases are explicitly skipped.
 - With the starter's npm dependencies and Playwright Chromium installed, run `cd examples/starter && ./web/test-notification-preferences.sh` for the React and Vue profile flows. Neither starts a Telegram bot or a mail transport.
 
+Notifications opens inside the Flint Inertia panel and submits the existing validated URL-encoded forms. Custom clients must include `Flint/Settings/Notifications`; rebuild with the current SDK. Headless usage requires no notification page.
+
 ### Test native delivery without a provider
 
 For a database-backed Laravel queue, register a migration with

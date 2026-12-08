@@ -27,23 +27,36 @@ const queueSnapshotPath = "/panel/queues"
 func TestQueueMonitorHTTP(t *testing.T) {
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
-			checkQueueMonitor(t, queueMonitorApp(t, client, nil, "", false), false)
+			checkQueueMonitor(t, queueMonitorApp(t, client, nil, ""))
 		})
 	}
 }
 
-func TestQueueMonitorLegacyHTTP(t *testing.T) {
-	checkQueueMonitor(t, queueMonitorApp(t, flint.React, nil, "", true), true)
+func TestQueueMonitorRequiresBothPagesForDatabaseJobs(t *testing.T) {
+	cfg := panelConfig()
+	monitor := flint.QueueMonitor(flint.QueueMonitorTarget{Title: "Jobs", DatabaseJobs: true})
+	assertStartupError(t, flint.NewWithModules(cfg, monitor), `requires page "Flint/Monitor/QueueJobs"`)
+	files, ok := cfg.ClientFS.(fstest.MapFS)
+	if !ok {
+		t.Fatal("test fixture must supply an in-memory client manifest")
+	}
+	m := files["flint-manifest.json"]
+	m.Data = bytes.Replace(m.Data, []byte(`"Host/Report"`), []byte(`"Host/Report","Flint/Monitor/QueueJobs"`), 1)
+	assertStartupError(t, flint.NewWithModules(cfg, monitor), `requires page "Flint/Monitor/Queues"`)
 }
 
 func TestQueueJobsUseLaravelDefaultRegardlessOfRequestDatabase(t *testing.T) {
-	app := queueMonitorApp(t, flint.React, nil, "", false)
+	app := queueMonitorApp(t, flint.React, nil, "")
 	seedQueueMonitorJobs(t, app)
 	reader := app.WithHeader("X-Test-Subject", "reader").WithHeader("X-Test-Reporting-DB", "1")
 	reader.Get(queueSnapshotPath).AssertOK().AssertInertia("Flint/Monitor/Queues").
 		AssertProp("monitor.rows.0.1.text", "2")
 	reader.Get(queueSnapshotPath+"/0/jobs").AssertOK().AssertInertia("Flint/Monitor/QueueJobs").
-		AssertProp("monitor.rows.0.1.key", "Application task")
+		AssertProp("monitor.rows.0.1.key", "Application task").
+		AssertProp("monitor.rows.0.3.localTime", true).
+		AssertPropMissing("monitor.rows.0.3.note").
+		AssertProp("monitor.rows.2.2.key", "Delayed").
+		AssertSee("In ")
 }
 
 func TestQueueMonitorDatabases(t *testing.T) {
@@ -59,46 +72,36 @@ func TestQueueMonitorDatabases(t *testing.T) {
 			if dsn == "" {
 				t.Skip("requires a disposable database")
 			}
-			checkQueueMonitor(t, queueMonitorApp(t, flint.React, fixture.driver, dsn, false), false)
+			checkQueueMonitor(t, queueMonitorApp(t, flint.React, fixture.driver, dsn))
 		})
 	}
 }
 
-func checkQueueMonitor(t *testing.T, app *laraveltest.Client, legacy bool) {
+func checkQueueMonitor(t *testing.T, app *laraveltest.Client) {
 	t.Helper()
 	seedQueueMonitorJobs(t, app)
 	reader := app.WithHeader("X-Test-Subject", "reader")
 	reader.Get("/panel").AssertOK().AssertSee(queueSnapshotPath)
-	if legacy {
-		reader.Get(queueSnapshotPath+"?queue=hidden").AssertOK().AssertHeader("Cache-Control", "private, no-store").
-			AssertSee("Visible jobs").AssertSee("<td>2</td><td>1</td><td>1</td>").
-			AssertSee("2026-01-02T03:04:05Z").AssertSee("This driver does not report queue sizes").
-			AssertSee("Queue status is currently unavailable").AssertDontSee("private-test-backend").AssertDontSee("private-driver-error").
-			AssertDontSee("private-payload").AssertDontSee("hidden")
-		reader.WithHeader("X-Inertia", "true").Get(queueSnapshotPath).AssertStatus(http.StatusConflict).
-			AssertHeaderContains("X-Inertia-Location", queueSnapshotPath)
-	} else {
-		visit := reader.WithHeader("X-Inertia", "true")
-		version := visit.Get("/panel").AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")
-		visit.WithHeader("X-Inertia-Version", version).Get(queueSnapshotPath).
-			AssertOK().AssertHeader("Cache-Control", "private, no-store").
-			AssertJSONPath("component", "Flint/Monitor/Queues").
-			AssertJSONPath("props.monitor.rows.0.0.text", "Visible jobs").
-			AssertJSONPath("props.monitor.rows.0.1.text", "2").
-			AssertJSONPath("props.monitor.rows.0.2.text", "1").
-			AssertJSONPath("props.monitor.rows.0.3.text", "1").
-			AssertJSONPath("props.monitor.rows.0.4.time", "2026-01-02T03:04:05Z").
-			AssertSee("Driver does not report queue sizes").AssertSee("Queue status unavailable").
-			AssertDontSee("private-test-backend").AssertDontSee("private-driver-error").
-			AssertDontSee("private-payload").AssertDontSee("hidden")
-	}
+	visit := reader.WithHeader("X-Inertia", "true")
+	version := visit.Get("/panel").AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")
+	visit.WithHeader("X-Inertia-Version", version).Get(queueSnapshotPath).
+		AssertOK().AssertHeader("Cache-Control", "private, no-store").
+		AssertJSONPath("component", "Flint/Monitor/Queues").
+		AssertJSONPath("props.monitor.rows.0.0.text", "Visible jobs").
+		AssertJSONPath("props.monitor.rows.0.1.text", "2").
+		AssertJSONPath("props.monitor.rows.0.2.text", "1").
+		AssertJSONPath("props.monitor.rows.0.3.text", "1").
+		AssertJSONPath("props.monitor.rows.0.4.time", "2026-01-02T03:04:05Z").
+		AssertSee("Driver does not report queue sizes").AssertSee("Queue status unavailable").
+		AssertDontSee("private-test-backend").AssertDontSee("private-driver-error").
+		AssertDontSee("private-payload").AssertDontSee("hidden")
 	member := app.WithHeader("X-Test-Subject", "member")
 	member.Get("/panel").AssertOK().AssertDontSee(queueSnapshotPath)
 	member.Get(queueSnapshotPath).AssertStatus(http.StatusForbidden)
 }
 
 func queueMonitorApp(
-	t *testing.T, client flint.Client, driver db.Driver, dsn string, legacy bool, oldQueues ...bool,
+	t *testing.T, client flint.Client, driver db.Driver, dsn string,
 ) *laraveltest.Client {
 	t.Helper()
 	member, reader := flint.Principal{Namespace: "staff", Subject: "member"}, flint.Principal{Namespace: "staff", Subject: "reader"}
@@ -113,17 +116,6 @@ func queueMonitorApp(
 			subject := r.Header.Get("X-Test-Subject")
 			return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
 		},
-	}
-	if legacy {
-		cfg.ClientFS = testClient(4)
-		if len(oldQueues) > 0 && oldQueues[0] {
-			files, ok := cfg.ClientFS.(fstest.MapFS)
-			if !ok {
-				t.Fatal("legacy test fixture must supply an in-memory client manifest")
-			}
-			m := files["flint-manifest.json"]
-			m.Data = bytes.Replace(m.Data, []byte(`"Host/Report"`), []byte(`"Host/Report","Flint/Monitor/Queues"`), 1)
-		}
 	}
 	locale := flint.Module{
 		ID: "test.queue.locale",
@@ -196,17 +188,4 @@ func seedQueueMonitorJobs(t *testing.T, app *laraveltest.Client) {
 			t.Fatal(err)
 		}
 	}
-}
-
-func TestOldQueueMonitorClientUsesNativeJobDetails(t *testing.T) {
-	app := queueMonitorApp(t, flint.React, nil, "", true, true)
-	reader := app.WithHeader("X-Test-Subject", "reader")
-	list := reader.Get(queueSnapshotPath).AssertOK()
-	list.AssertSee("Flint/Monitor/Queues").AssertSee(queueSnapshotPath + "/0/jobs")
-	reader.Get(queueSnapshotPath + "/0/jobs").AssertOK().AssertSee("No queued tasks").AssertDontSee("data-page=")
-	seedQueueMonitorJobs(t, app)
-	reader.WithHeader("X-Test-Russian", "1").Get(queueSnapshotPath + "/0/jobs").AssertOK().
-		AssertSee("ID задачи").AssertSee("Задача приложения").AssertDontSee("Application task")
-	reader.WithHeader("X-Inertia", "true").Get(queueSnapshotPath+"/0/jobs").AssertStatus(http.StatusConflict).
-		AssertHeaderContains("X-Inertia-Location", queueSnapshotPath+"/0/jobs")
 }

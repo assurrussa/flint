@@ -68,3 +68,5 @@ databases are read-only to avoid non-atomic cross-database audit writes.
 
 Run `go test -count=1 -run TestQueueJobControl .` with the same two dedicated
 database URLs above for the SQLite/PostgreSQL/MySQL HTTP and audit scenarios.
+
+On the jobs page, **Eligible from** is the earliest time a listening worker can take the task, not a guaranteed start time. Delayed tasks show the estimated time remaining when the page loads. The clients display the instant in the browser's time zone and retain UTC on the time element. Custom client bundles must include the declared queue pages; rebuild with the current SDK.

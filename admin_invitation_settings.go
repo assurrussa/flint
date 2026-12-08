@@ -58,9 +58,7 @@ func (i *invitationPanel) settingsPage(
 		WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
 }
 
-func (i *invitationPanel) shellForm(r *web.Request) bool {
-	return i.shell && r.Header.Get("X-Inertia") == "true"
-}
+func isInvitationInertia(r *web.Request) bool { return r.Header.Get("X-Inertia") == "true" }
 
 func (i *invitationPanel) settingsFeedback(r *web.Request, path, message string) *web.Response {
 	inertia.Flash(r, "invitationFeedback", message)
@@ -68,14 +66,14 @@ func (i *invitationPanel) settingsFeedback(r *web.Request, path, message string)
 }
 
 func (i *invitationPanel) issueRejection(r *web.Request, message string, status int) *web.Response {
-	if i.shellForm(r) {
+	if isInvitationInertia(r) {
 		return i.settingsFeedback(r, adminInvitationSettings, message)
 	}
-	return i.issuePage(r, message, status)
+	return web.Abort(status)
 }
 
 func (i *invitationPanel) recoveryRejection(r *web.Request, status int) *web.Response {
-	if i.shellForm(r) {
+	if isInvitationInertia(r) {
 		return i.settingsFeedback(r, adminInvitationRecovery, "This invitation is no longer available for recovery.")
 	}
 	return web.Abort(status)

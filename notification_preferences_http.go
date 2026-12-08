@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	notificationPath = "/settings/notifications"
-	preferencesFlash = "flint.notifications.feedback"
+	notificationPath            = "/settings/notifications"
+	preferencesFlash            = "flint.notifications.feedback"
+	notificationPreferencesPage = "Flint/Settings/Notifications"
 )
 
 func (c *NotificationPreferencesConfig) module(base string) Module {
@@ -39,7 +40,7 @@ func (c *NotificationPreferencesConfig) module(base string) Module {
 		return nil
 	}
 	routes := []Route{
-		{Method: http.MethodGet, Path: notificationPath, Authorize: identity, Handler: c.page},
+		{Method: http.MethodGet, Path: notificationPath, Authorize: identity, Handler: c.page, Page: notificationPreferencesPage},
 		{Method: http.MethodPost, Path: notificationPath, Authorize: identity, Handler: c.save},
 	}
 	if c.TelegramTest != nil {
@@ -49,7 +50,7 @@ func (c *NotificationPreferencesConfig) module(base string) Module {
 	}
 	module.Requires = []string{panelweb.SettingsID}
 	module.Routes = routes
-	panelweb.DeclareNativePage(&module, notificationPath)
+	module.Pages = []string{notificationPreferencesPage}
 	module.Settings = []Setting{{
 		ID: "flint.settings.notifications", Group: SettingSecurity,
 		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
@@ -59,17 +60,17 @@ func (c *NotificationPreferencesConfig) module(base string) Module {
 }
 
 type notificationOption struct {
-	Value       string
-	Label       string
-	Selected    bool
-	Unavailable bool
+	Value       string `json:"value"`
+	Label       string `json:"label"`
+	Selected    bool   `json:"selected"`
+	Unavailable bool   `json:"unavailable"`
 }
 
 type notificationRow struct {
-	ID       string
-	Title    string
-	Required bool
-	Options  []notificationOption
+	ID       string               `json:"id"`
+	Title    string               `json:"title"`
+	Required bool                 `json:"required"`
+	Options  []notificationOption `json:"options"`
 }
 
 func notificationLabel(id string, ru bool) string {
@@ -119,9 +120,6 @@ func (kind NotificationKind) formRow(choice, lang string, contacts map[string]No
 }
 
 func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
-	if r.Header.Get("X-Inertia") != "" {
-		return inertia.Location(PanelURL(r, notificationPath))
-	}
 	principal, _ := PrincipalFrom(r)
 	contacts, err := c.VerifiedContacts(r, principal)
 	if err != nil {
@@ -138,13 +136,19 @@ func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
 	}
 	_, telegram := c.probeContact(r, contacts)
 	feedback, _ := r.Session().Value[string](preferencesFlash)
-	return web.View("flint::notification-preferences", map[string]any{
-		"Rows": rows, "Lang": lang, "Russian": lang == "ru", "Action": PanelURL(r, notificationPath),
-		"TelegramTest": telegram, "Feedback": feedback,
-	})
+	if feedback != "" {
+		inertia.Flash(r, "notificationFeedback", feedback)
+	}
+	return inertia.Render(notificationPreferencesPage, inertia.Props{
+		"notificationPreferences": map[string]any{
+			"rows": rows, "action": PanelURL(r, notificationPath),
+			"testAction": PanelURL(r, notificationPath+"/test"), "canTest": telegram,
+			"back": PanelURL(r, panelweb.SettingsPath),
+		},
+	}).WithHeader("Cache-Control", "private, no-store")
 }
 
-// Only accept the native form's whitelisted POST body fields. In particular,
+// Only accept URL-encoded form bodies with whitelisted fields. In particular,
 // browser input never controls the recipient, channel payload or principal.
 func preferenceForm(r *web.Request, fields ...string) bool {
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))

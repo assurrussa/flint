@@ -218,7 +218,6 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	owned := make([]Module, 0, len(modules)+2)
 	if cfg.Notifications != nil {
 		cfg.Notifications = cfg.Notifications.clone()
-		owned = append(owned, cfg.Notifications.module(cfg.BasePath))
 	}
 	hasProfile := false
 	for _, module := range modules {
@@ -412,23 +411,24 @@ func (p *Panel) validate() error {
 }
 
 func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*panelHandler, error) {
-	modules := make([]Module, 0, len(p.modules))
+	modules := make([]Module, 0, len(p.modules)+1)
+	if preferences := p.config.Notifications; preferences != nil {
+		modules = append(modules, preferences.module(p.config.BasePath))
+	}
 	operations := &panelOperations{resources: make(map[string]laravelmodel.Compiled)}
 	for _, module := range p.modules {
 		resolved, resources, err := admincrud.CompileWithResources(module, bundle.checkComponents, p.config.UploadProfiles)
 		if err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
-		modules = append(modules, withMonitorPage(withAdministratorGrid(resolved, bundle), bundle))
+		modules = append(modules, withAdministratorGrid(resolved, bundle))
 		maps.Copy(operations.resources, resources)
 		if service, ok := panelweb.ProjectAppearanceService(resolved); ok {
 			operations.appearance = &service
 		}
 	}
 	if invitation != nil {
-		configured := *invitation
-		configured.shell = slices.Contains(bundle.pages, invitationSettingsPage)
-		modules = append(modules, configured.module())
+		modules = append(modules, invitation.module())
 	}
 	registry, err := compileRegistry(modules, bundle, p.config.BasePath)
 	if err != nil {
@@ -436,6 +436,9 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	}
 
 	if p.config.IndependentAuth {
+		if !slices.Contains(bundle.pages, accountSecurityPage) {
+			return nil, fmt.Errorf("independent authentication requires page %q in the selected client", accountSecurityPage)
+		}
 		for _, route := range registry.routes {
 			if isAdminAuthRoute(route.Path) || (invitation != nil && route.Path == invitationAcceptRoute) {
 				return nil, fmt.Errorf("flint: independent authentication reserves %s%s", p.config.BasePath, route.Path)
@@ -448,6 +451,6 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	}
 	return &panelHandler{
 		panel: p, config: p.config, version: bundle.version, registry: registry, operations: operations,
-		accountSecurityInShell: slices.Contains(bundle.pages, accountSecurityPage), invitation: invitation,
+		invitation: invitation,
 	}, nil
 }
