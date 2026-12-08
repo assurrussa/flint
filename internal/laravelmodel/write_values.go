@@ -133,6 +133,10 @@ func (b binding) omitted(operation resource.Operation) fieldProblem {
 }
 
 func (b binding) decoded(value reflect.Value) (any, fieldProblem) {
+	if b.field.Kind == resource.RichText {
+		problem := normalizeRichTextValue(value, b.field.Required)
+		return value.Interface(), problem
+	}
 	if b.field.Required && blankString(value) {
 		return nil, requiredFieldProblem()
 	}
