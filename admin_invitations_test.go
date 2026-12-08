@@ -144,7 +144,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	link := capturedInvitationLink(t, message)
 	checkInvitationResend(t, app, owner, mailbox, message)
 	accept := sendAdminCookieRequest(t, client, http.MethodGet, link.Path, nil).AssertOK()
-	accept.AssertHeader("Cache-Control", "private, no-store")
+	accept.AssertHeader("Cache-Control", "private, no-store").AssertInertia("Flint/Guest")
 	guest := flintWireCookie(t, accept)
 	confirm := url.Values{
 		"_token": {accept.Request.Session().Token()}, "password": {invitedPassword}, "confirmation": {invitedPassword},
@@ -154,7 +154,15 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	confirm.Del("_token")
 	sendAdminCookieRequest(t, client, http.MethodPost, link.Path, confirm, guest).AssertStatus(419)
 	confirm.Set("_token", accept.Request.Session().Token())
-	confirm.Set("proof", strings.TrimPrefix(link.Fragment, "proof="))
+	proof := strings.TrimPrefix(link.Fragment, "proof=")
+	confirm.Set("proof", proof)
+	confirm.Set("confirmation", "mistyped")
+	retry := sendAdminCookieRequest(t, client, http.MethodPost, link.Path, confirm, guest).
+		AssertStatus(http.StatusUnprocessableEntity).AssertInertia("Flint/Guest")
+	if !strings.Contains(retry.Body, proof) || strings.Contains(guestInertiaPayload(t, retry.Body), proof) {
+		t.Fatal("invitation retry must keep the proof in the native form only")
+	}
+	confirm.Set("confirmation", invitedPassword)
 	generation := panel.AccessStatus().Generation
 	sendAdminCookieRequest(t, client, http.MethodPost, link.Path, confirm, guest).AssertRedirect(inviteLogin)
 	// Acceptance itself has not authenticated the browser.

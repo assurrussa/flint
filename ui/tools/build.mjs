@@ -9,6 +9,7 @@ const pages = {
   'Flint/Access/AdministratorGrid': 'AdministratorGridPage',
   'Flint/Root': 'RootPage',
   'Flint/Error': 'ErrorPage',
+  'Flint/Guest': 'GuestPage',
   'Flint/Dashboard': 'DashboardPage',
   'Flint/Monitor/QueueJobs': 'MonitorPage',
   'Flint/Monitor/Queues': 'MonitorPage',

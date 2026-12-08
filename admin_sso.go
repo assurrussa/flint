@@ -155,7 +155,7 @@ func (h *panelHandler) ssoPage(r *web.Request) *web.Response {
 		return w.response(nil)
 	}
 	attempt := h.loadAttempt(r, query.Get("attempt"))
-	return w.preparedPage(authPage("Sign in with AuthHub", map[string]any{
+	return w.preparedPage(authPage(r, "Sign in with AuthHub", map[string]any{
 		"SSO": true, "SSOAttempt": attempt.ID, viewAction: h.authPath("sso"), "SSOCSRF": csrf, "SSOFresh": query.Get("fresh") == "1",
 		"SSOSettings": h.config.AdminSSO.FactorSettingsURL(), "SSOLinkIntent": intent.ID, viewLogin: true,
 	}, http.StatusOK))
@@ -242,7 +242,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 			if intent.StateHash != "" && intent.StateHash == loginStateHash(r.URL.Query().Get("state")) {
 				linkIntent = activeSSOLink(r, intent.ID).ID
 			}
-			return w.response(h.ssoMFARequired(h.ssoAttemptForState(r).ID, linkIntent))
+			return w.response(h.ssoMFARequired(r, h.ssoAttemptForState(r).ID, linkIntent))
 		}
 		return w.response(nil)
 	}
@@ -254,34 +254,26 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		if linking {
 			linkIntent = activeSSOLink(r, intent.ID).ID
 		}
-		return w.response(h.ssoMFARequired(h.ssoAttemptForProof(r, proof).ID, linkIntent))
+		return w.response(h.ssoMFARequired(r, h.ssoAttemptForProof(r, proof).ID, linkIntent))
 	}
 	// Only a verified callback for this linking attempt can change its intent.
 	// The provider consumes OIDC state, including on a rejected callback.
 	if linking {
 		r.Session().Forget(ssoIntentKey)
 	}
-	deny := func(status int, outcome string) *web.Response {
-		h.discardCallback(ctx, r, 0, proof)
-		h.auditSSO(ctx, r, 0, outcome)
-		return w.response(authPage("AuthHub access denied", map[string]any{
-			viewMessage: "Return to Flint to link an account or start a fresh sign-in.",
-			viewLogin:   true,
-		}, status))
-	}
 	var attempt loginAttempt
 	if strings.HasPrefix(proof.ReturnPath, "/?"+ssoLoginQuery+"=") {
 		attempt = h.ssoAttemptForProof(r, proof)
 		if attempt.ID == "" {
-			return deny(http.StatusForbidden, "stale_login_attempt")
+			return h.denySSOCallback(r, w, proof, http.StatusForbidden, "stale_login_attempt")
 		}
 	} else if proof.ReturnPath != "/" {
 		id, err := h.completeSSOLink(r, intent, proof)
 		switch {
 		case errors.Is(err, adminauth.ErrInvalid):
-			return deny(http.StatusForbidden, "link_denied")
+			return h.denySSOCallback(r, w, proof, http.StatusForbidden, "link_denied")
 		case err != nil:
-			return deny(http.StatusServiceUnavailable, "unavailable")
+			return h.denySSOCallback(r, w, proof, http.StatusServiceUnavailable, "unavailable")
 		default:
 			h.discardCallback(ctx, r, id, proof)
 			h.auditSSO(ctx, r, id, "linked")
@@ -290,36 +282,46 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 	}
 
 	if err := provider.Check(ctx, proof); err != nil {
-		return deny(http.StatusForbidden, "stale_proof")
+		return h.denySSOCallback(r, w, proof, http.StatusForbidden, "stale_proof")
 	}
 	link, err := adminauth.FindSSOLink(ctx, proof.Issuer, proof.Subject)
 	if db.IsNotFound(err) {
-		return deny(http.StatusForbidden, "unlinked")
+		return h.denySSOCallback(r, w, proof, http.StatusForbidden, "unlinked")
 	}
 	if err != nil {
-		return deny(http.StatusServiceUnavailable, "unavailable")
+		return h.denySSOCallback(r, w, proof, http.StatusServiceUnavailable, "unavailable")
 	}
 	account, err := adminauth.Find(ctx, link.AccountID)
 	if db.IsNotFound(err) {
-		return deny(http.StatusForbidden, "invalid_account")
+		return h.denySSOCallback(r, w, proof, http.StatusForbidden, "invalid_account")
 	}
 	if err != nil {
-		return deny(http.StatusServiceUnavailable, "unavailable")
+		return h.denySSOCallback(r, w, proof, http.StatusServiceUnavailable, "unavailable")
 	}
 	if err := h.independentAdmission(r, account.ID); err != nil {
 		if adminAdmissionStatus(err) == http.StatusForbidden {
-			return deny(http.StatusForbidden, "access_denied")
+			return h.denySSOCallback(r, w, proof, http.StatusForbidden, "access_denied")
 		}
-		return deny(http.StatusServiceUnavailable, "unavailable")
+		return h.denySSOCallback(r, w, proof, http.StatusServiceUnavailable, "unavailable")
 	}
 	if err := adminauth.Audit(ctx, account.ID, "sso_login", "accepted"); err != nil {
-		return deny(http.StatusServiceUnavailable, "unavailable")
+		return h.denySSOCallback(r, w, proof, http.StatusServiceUnavailable, "unavailable")
 	}
 	adminauth.LogSecurity(ctx, "sso_login", "accepted")
 	target := h.finishLogin(r, account, proof.MFA, false, attempt)
 	proof.Transient = nil
 	r.Session().Put(ssoSessionKey, proof)
 	return w.response(authRedirect(target))
+}
+
+func (h *panelHandler) denySSOCallback(r *web.Request, w *ssoResponse, proof SSOProof, status int, outcome string) *web.Response {
+	ctx := r.Context()
+	h.discardCallback(ctx, r, 0, proof)
+	h.auditSSO(ctx, r, 0, outcome)
+	return w.response(authPage(r, "AuthHub access denied", map[string]any{
+		viewMessage: "Return to Flint to link an account or start a fresh sign-in.",
+		viewLogin:   true,
+	}, status))
 }
 
 func (h *panelHandler) discardCallback(ctx context.Context, r *web.Request, id int64, proof SSOProof) {
@@ -384,8 +386,8 @@ func (h *panelHandler) ssoAttemptForProof(r *web.Request, proof SSOProof) loginA
 	return loginAttempt{}
 }
 
-func (h *panelHandler) ssoMFARequired(attempt, linkIntent string) *web.Response {
-	return authPage("AuthHub MFA required", map[string]any{
+func (h *panelHandler) ssoMFARequired(r *web.Request, attempt, linkIntent string) *web.Response {
+	return authPage(r, "AuthHub MFA required", map[string]any{
 		"SSODenied": true, "SSOSettings": h.config.AdminSSO.FactorSettingsURL(),
 		"SSORetryURL": h.ssoFormURL(attempt, linkIntent, true), viewLogin: true,
 	}, http.StatusUnauthorized)
