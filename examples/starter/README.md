@@ -153,6 +153,58 @@ See the [queue monitor](../../docs/queue-monitor.md) and
 
 In a development build the panel footer shows the short Git revision when available. For a local `go run`, pass the branch with `FLINT_SOURCE_BRANCH="$(git branch --show-current)" go run . serve`.
 
+## Extend a host administrator
+
+The starter can show a separate **Admin profiles** resource. Use it to try
+app-owned job titles and store assignments without adding fields to Flint's
+account, session or role data. This example intentionally uses **host login**
+and is off by default. Follow [Run the example](#run-the-example) for the host
+assets and private `.env`, then run from the starter directory using a fresh
+local database (no separate Flint account creation is needed):
+
+```sh
+export FLINT_INDEPENDENT_AUTH=false FLINT_DEMO_ADMIN_PROFILES=true
+go run . migrate
+go run . db:seed demo
+go run . db:seed demo-admin-profile
+go run . serve
+```
+
+Sign in through the site's `/login` as `admin@example.test` with the local demo
+password `local-flint-demo`. Open **Admin profiles** in the panel and change the
+editor's assigned store from Riverside to Hilltop. Save and reopen the record.
+The host owner can edit business fields; the editor can enter Flint but cannot
+open this resource or submit a store change, and a non-admin cannot enter the
+panel. Profiles cannot be created or deleted from this resource and an
+assignment does not change panel membership or roles. After the initial
+`demo` seed, re-running only `demo-admin-profile` preserves existing edits. To run the
+React and Vue browser acceptance, use
+`FLINT_TEST_ADMIN_PROFILES=1 npx playwright test` from `examples/starter/web`.
+
+The [host model](models/admin_profile.go) owns its Laravel relationships;
+the [resource](bootstrap/admin_profile.go) picks the fields to display and
+edit, and the [host policy](policies/admin_profile.go) controls read and update.
+The store selector accepts only existing in-scope stores. The Resource uses
+the stock Inertia list and form with either client, not a custom frontend.
+
+Choose the extension surface based on what you need:
+
+- For business fields and normal edit forms, register your own Resource over
+  a host-owned Laravel model, as above. With **independent Flint accounts**,
+  keep extra data in a host table keyed by the verified panel identity
+  (`flint.PrincipalFrom(ctx)`, with both `Namespace` and `Subject` in the
+  key). Use separate actor and target checks for administrator-managed
+  changes; do not key by email or accept the actor identity from a form.
+  Keep access and account lifecycle in Flint. This sample does not register
+  the resource in independent mode or modify the stock administrator card.
+- For a bespoke page, declare it in `flint.Module.Pages` and register a
+  panel-relative `flint.Route` with that `Page`. A handler can return
+  `inertia.Render(page, props)`. Use a server policy on each read and write
+  route and, if you add a sidebar item, use the same read policy on its
+  `flint.Navigation` entry. Register its client component under that ID in
+  the [custom client build](../../README.md#build-a-panel-with-custom-components).
+  Keep the page in Flint's existing Inertia shell.
+
 ## Deploy the starter on Dokploy
 
 1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and AutoDeploy. Use the standard Dokploy network for the public `admin` service. PostgreSQL and the queue worker stay on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
@@ -217,9 +269,18 @@ The container embeds the source revision and detects the branch from a symbolic 
 
 Enable the pilot with `FLINT_REALTIME=true` and `FLINT_INDEPENDENT_AUTH=false`, and set `REVERB_APP_SECRET` to a separate random server secret. The pilot uses the starter's regular host login and database sessions. Build the host assets and run `go run . migrate` with the pilot enabled before starting the application. The embedded gateway uses `gowebsocket v0.4.0` and the application's origin from `APP_URL`.
 
-Open `/categories/1/live` for the seeded **Office** category. Open the same page in another tab and edit the category at `/admin/categories`. After a committed edit, the private channel signals the live views to read the record again. The state API checks the current session, panel access, and team on every read. Background reads leave the session's idle deadline in place. The gateway renews subscriptions against these same sources within the pilot's five-second access window. If channel authorization returns HTTP 419, use **Reload page** to get a fresh CSRF token.
+Open `/categories/1/live` for the seeded **Office** category. Open the same page in another tab and edit the category at `/admin/categories`. After a committed edit, the private channel signals the live views to read the record again. The state API checks the current session, panel access, and team on every read. Background reads leave the session's idle deadline in place. The gateway renews subscriptions against these same sources within the pilot's five-second access window. If Laravel reports a CSRF token mismatch during channel authorization, use **Reload page** to get a fresh CSRF token.
 
 For HTTPS, set `APP_URL` to the browser-facing HTTPS origin. If a reverse proxy terminates TLS, list its IP or CIDR in `TRUSTED_PROXIES`, send `X-Forwarded-Proto: https` and forward the WebSocket upgrade on `/app/`. Echo uses WSS on the same origin. The local acceptance test runs the starter with a temporary SQLite database and an Nginx TLS proxy. With Chromium, `nginx`, `openssl` and `sqlite3` available, run `sh web/test-realtime-pilot.sh` from the starter directory.
+
+## Local Inertia DevTools
+
+DevTools is off by default. Set `INERTIA_DEVTOOLS_ENABLED=true` in the starter's
+`.env`, keep `APP_ENV=local`, and restart. Open the app via `localhost` or
+`127.0.0.1` and use the Inertia tab in the browser's
+[Inertia DevTools extension](https://inertiajs.com/docs/devtools) to inspect
+routes and page props. Laravel refuses non-loopback requests and does not
+enable the recorder in production. Do not forward the flag into a deployment.
 
 ## Edit a formatted message
 

@@ -5,6 +5,7 @@ const host = '127.0.0.1';
 const directory = process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
+const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
 const independent = messages || monitoring || directory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
 if (independent && !process.env.FLINT_TEST_SETUP_TOKEN) {
   process.env.FLINT_TEST_SETUP_TOKEN = randomBytes(32).toString('hex');
@@ -29,7 +30,10 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 export default defineConfig({
   testDir: './tests',
   ...(messages ? {testMatch: '**/richtext.spec.js'} : monitoring ? {testMatch: '**/monitoring.spec.js'} : directory ? {testMatch: '**/administrator-directory.spec.js'} : independent
-    ? {testMatch: '**/accounts.spec.js'} : {testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js', '**/monitoring.spec.js', '**/richtext.spec.js']}),
+    ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
+      testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js', '**/monitoring.spec.js',
+        '**/richtext.spec.js', '**/admin-profile.spec.js'],
+    }),
   fullyParallel: false,
   timeout: 30_000,
   workers: 1,
@@ -53,6 +57,7 @@ export default defineConfig({
       FLINT_CLIENT: client,
       FLINT_INDEPENDENT_AUTH: String(independent),
       FLINT_DEMO_MESSAGES: messages ? 'true' : 'false',
+      FLINT_DEMO_ADMIN_PROFILES: String(profiles && !independent),
       ...(independent && {
         FLINT_ACCESS: 'true',
         FIRST_ADMIN_SETUP_TOKEN: process.env.FLINT_TEST_SETUP_TOKEN,

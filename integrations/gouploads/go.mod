@@ -11,7 +11,7 @@ require (
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/pressly/goose/v3 v3.27.1
-	go.laravel.com v0.2.0
+	go.laravel.com v0.3.0
 )
 
 require (

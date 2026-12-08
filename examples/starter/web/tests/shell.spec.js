@@ -102,7 +102,8 @@ test('desktop shell, account navigation, permissions and logout', async ({ page 
   await expect(page.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
   await account.click();
   const rejected = await page.request.post('/logout', { form: { _token: 'wrong' }, maxRedirects: 0 });
-  expect(rejected.status()).toBe(419);
+  expect(rejected.status()).toBe(403);
+  expect(rejected.headers()['x-csrf-error']).toBe('token-mismatch');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto(profileURL);
