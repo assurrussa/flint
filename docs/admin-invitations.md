@@ -94,6 +94,12 @@ The scheduler attempts recovery of saved invitations missing a workflow
 without these workers. Keep these processes opt-in; the default Dokploy Compose
 does not start them.
 
+With the bundled React or Vue client, invitation settings and workflow
+recovery use the regular Flint panel. Custom bundles without
+`Flint/Settings/AdminInvitations` still use the previous native settings
+pages. Rebuild a custom bundle with the current Flint SDK to opt in.
+Guest acceptance from the emailed link remains separate from the panel.
+
 ### Recover one missing workflow from the panel
 
 Use **Settings → Recover invitation workflows** if an invitation was saved but

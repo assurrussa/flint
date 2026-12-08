@@ -37,6 +37,7 @@ import (
 const (
 	inviteLogin     = "/panel/login"
 	inviteSettings  = "/panel/settings/admin-invitations"
+	invitePage      = "Flint/Settings/AdminInvitations"
 	invitedAddress  = "invited@example.test"
 	invitedPassword = "a wholly different test password"
 )
@@ -94,7 +95,8 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 		t.Fatal(err)
 	}
 	client := app.Client.WithoutRedirects()
-	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil).AssertRedirect(inviteLogin)
+	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil).
+		AssertRedirect(inviteLogin + "?return_to=" + url.QueryEscape(inviteSettings))
 	owner := signInForInvitation(t, client, recoveryEmail, recoveryPassword)
 	sendAdminCookieRequest(t, client, http.MethodGet, "/panel/access/administrators", nil, owner).AssertOK().
 		AssertInertia("Flint/Access/AdministratorGrid").AssertProp("titleAction.url", inviteSettings)
@@ -103,10 +105,27 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 		t.Fatal("settings does not link to the invitation form")
 	}
 	page := sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK()
+	page.AssertInertia(invitePage).AssertProp("invitationSettings.action", inviteSettings).
+		AssertProp("invitationSettings.recovery", false).
+		AssertProp("invitationSettings.back", "/panel/settings")
+	inertiaClient := client.WithHeader("X-Inertia", "true")
+	invalid := url.Values{"email": {"invalid"}, "_token": {page.Request.Session().Token()}}
+	sendAdminCookieRequest(t, inertiaClient, http.MethodPost, inviteSettings, invalid, owner).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(inviteSettings)
+	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK().
+		AssertFlash("invitationFeedback", "Enter a valid email address.")
 	form := url.Values{"email": {"Invited@Example.Test"}, "_token": {page.Request.Session().Token()}}
-	sendAdminCookieRequest(t, client, http.MethodPost, inviteSettings, form, owner).AssertRedirect(inviteSettings)
+	sendAdminCookieRequest(t, inertiaClient, http.MethodPost, inviteSettings, form, owner).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(inviteSettings)
+	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK().
+		AssertFlash("invitationFeedback", "Invitation saved for email delivery.")
 	sendAdminCookieRequest(t, client, http.MethodPost, inviteSettings, form, owner).AssertStatus(http.StatusConflict)
-	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK()
+	sendAdminCookieRequest(t, inertiaClient, http.MethodPost, inviteSettings, form, owner).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(inviteSettings)
+	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK().
+		AssertFlash("invitationFeedback", "This address already has an account or pending invitation.")
+	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK().
+		AssertFlashMissing("invitationFeedback")
 	app.Command("queue:work --stop-when-empty --max-time=5").AssertSuccessful()
 	queued := checkDisabledInvitationMail(t, options, env, app)
 
@@ -222,13 +241,16 @@ func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintP
 		t.Fatal(err)
 	}
 	client := app.Client.WithoutRedirects()
-	sendAdminCookieRequest(t, client, http.MethodGet, path, nil).AssertRedirect(inviteLogin)
+	sendAdminCookieRequest(t, client, http.MethodGet, path, nil).
+		AssertRedirect(inviteLogin + "?return_to=" + url.QueryEscape(path))
 	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, ordinary).AssertStatus(http.StatusForbidden)
 	ordinaryPage := sendAdminCookieRequest(t, client, http.MethodGet, "/panel/settings/interface", nil, ordinary).AssertOK()
 	sendAdminCookieRequest(t, client, http.MethodPost, path,
 		url.Values{"id": {missing.ID}, "_token": {ordinaryPage.Request.Session().Token()}}, ordinary).AssertStatus(http.StatusForbidden)
 	page := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, owner).AssertOK()
-	if !strings.Contains(page.Body, missingEmail) || !strings.Contains(page.Body, "Recover workflow start") {
+	page.AssertInertia(invitePage).AssertProp("invitationSettings.recovery", true).
+		AssertProp("invitationSettings.rowAction", path)
+	if !strings.Contains(page.Body, missingEmail) {
 		t.Fatal("owner did not see the persisted invitation missing a run")
 	}
 	for _, hidden := range []string{terminalEmail, expiredEmail, "private workflow failure", "name=\"proof\""} {
@@ -250,11 +272,18 @@ func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintP
 		sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertStatus(http.StatusConflict)
 	}
 	form.Set("id", missing.ID)
+	inertiaClient := client.WithHeader("X-Inertia", "true")
 	logPath := captureInvitationRecoveryLog(t, func() {
-		sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertRedirect(path)
+		sendAdminCookieRequest(t, inertiaClient, http.MethodPost, path, form, ordinary).
+			AssertStatus(http.StatusSeeOther).AssertRedirect(path)
 	})
-	sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertStatus(http.StatusConflict)
 	after := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, ordinary).AssertOK()
+	after.AssertFlash("invitationFeedback", "Invitation workflow recovery requested.")
+	sendAdminCookieRequest(t, client, http.MethodPost, path, form, ordinary).AssertStatus(http.StatusConflict)
+	sendAdminCookieRequest(t, inertiaClient, http.MethodPost, path, form, ordinary).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(path)
+	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, ordinary).AssertOK().
+		AssertFlash("invitationFeedback", "This invitation is no longer available for recovery.")
 	if strings.Contains(after.Body, missingEmail) {
 		t.Fatal("recovered invitation is still offered")
 	}

@@ -31,8 +31,8 @@ func TestQueueJobControl(t *testing.T) {
 		name, env string
 		driver    db.Driver
 	}{
-		{"PostgreSQL", "FLINT_TEST_QUEUE_MONITOR_POSTGRES_URL", postgres.Driver},
-		{"MySQL", "FLINT_TEST_QUEUE_MONITOR_MYSQL_URL", mysql.Driver},
+		{"PostgreSQL", "FLINT_TEST_QUEUE_CONTROL_POSTGRES_URL", postgres.Driver},
+		{"MySQL", "FLINT_TEST_QUEUE_CONTROL_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(f.name, func(t *testing.T) {
 			dsn := os.Getenv(f.env)

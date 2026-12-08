@@ -62,6 +62,12 @@ func queueJobsSource(ctx context.Context, t QueueMonitorTarget) (queueJobSource,
 func (s queueJobSource) writer(ctx context.Context) context.Context {
 	if s.database != "" {
 		ctx = db.Connection(ctx, s.database)
+	} else {
+		// In Laravel Go v0.2.0, db.From falls back to the application's
+		// default DB when no non-nil query connection is bound. Clear the
+		// request's selection to match how Laravel constructs the queue.
+		var applicationDefault *db.DB
+		ctx = applicationDefault.Context(ctx)
 	}
 	return db.From(ctx).Writer().Context(ctx)
 }

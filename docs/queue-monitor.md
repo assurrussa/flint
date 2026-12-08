@@ -33,7 +33,10 @@ Run `go test -count=1 -run TestQueueMonitorHTTP .` for the SQLite acceptance.
 Set `FLINT_TEST_QUEUE_MONITOR_POSTGRES_URL` and
 `FLINT_TEST_QUEUE_MONITOR_MYSQL_URL` to dedicated disposable databases and run
 `go test -count=1 -run TestQueueMonitorDatabases .` to cover both SQL drivers.
-
+For `TestQueueJobControl`, set `FLINT_TEST_QUEUE_CONTROL_POSTGRES_URL` and
+`FLINT_TEST_QUEUE_CONTROL_MYSQL_URL` to a second pair of initially empty test
+databases. The suites install different Laravel queue migrations; do not point
+them at the same database.
 
 ## Inspect a database queue
 
