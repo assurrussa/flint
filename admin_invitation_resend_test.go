@@ -26,7 +26,8 @@ func checkInvitationResend(
 	id := path.Base(original.Path)
 	formPage := sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK()
 	formPage.AssertHeader("Cache-Control", "private, no-store")
-	for _, value := range []string{route, "Resend invitation email", id, first.To} {
+	formPage.AssertInertia(invitePage).AssertProp("invitationSettings.rowAction", route)
+	for _, value := range []string{id, first.To} {
 		if !strings.Contains(formPage.Body, value) {
 			t.Fatalf("owner resend form is missing %q", value)
 		}
@@ -57,6 +58,10 @@ func checkInvitationResend(
 		time.Sleep(10 * time.Millisecond)
 	}
 	sendAdminCookieRequest(t, client, http.MethodPost, route, form, owner).AssertStatus(http.StatusConflict)
+	sendAdminCookieRequest(t, client.WithHeader("X-Inertia", "true"), http.MethodPost, route, form, owner).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(inviteSettings)
+	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK().
+		AssertFlash("invitationFeedback", "The previous invitation email is still in progress or was sent recently.")
 	if _, err := outbox.Update(ctx, db.Values{"due_at": time.Now().Unix() - 1}); err != nil {
 		t.Fatal(err)
 	}
