@@ -1,4 +1,8 @@
-<p><a href="{{.Link}}">Reset your {{.Brand}} password</a></p>
+{{template "mail::layout" .}}
+{{define "content"}}
+<h1>Reset your password</h1>
+{{template "mail::button" (.PrimaryAction "Reset your password")}}
 <p>The link and code are valid for {{.ValidMinutes}} minute{{if ne .ValidMinutes 1}}s{{end}}. You can reset your password once with either.</p>
 <p>To enter the code yourself, <a href="{{.ManualLink}}">open the reset form</a>.</p>
 <p>Reset code: <strong>{{.Code}}</strong></p>
+{{end}}

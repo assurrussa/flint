@@ -1,1 +1,7 @@
-<p>Ваш код подтверждения {{.Brand}}: <strong>{{.Code}}</strong>.</p>
+{{template "mail::layout" .}}
+{{define "content"}}
+<div lang="ru">
+<h1>Код подтверждения</h1>
+<p>Ваш код подтверждения {{.Brand}}: <span style="font-size: 22px; letter-spacing: 0.06em;"><strong>{{.Code}}</strong></span>.</p>
+</div>
+{{end}}
