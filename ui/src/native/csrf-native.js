@@ -3,6 +3,9 @@ const scope = new URL("./", document.currentScript.src);
 const panelPath = (suffix) => new URL(suffix, scope).pathname;
 const workerURL = new URL('csrf-worker.js', scope);
 const anchor = /^#[a-zA-Z0-9_.~-]{1,128}$/;
+// Capture the original return target before the guest Inertia view drops
+// non-presentation query parameters from serialized page/history state.
+const loginReturnTargets = new URLSearchParams(location.search).getAll('return_to');
 
 // A host that already manages this scope keeps control of its own navigation.
 async function startWorker() {
@@ -14,8 +17,7 @@ async function startWorker() {
 
 function returnTo() {
   if (location.pathname === panelPath('login')) {
-    const targets = new URLSearchParams(location.search).getAll('return_to');
-    return targets.length === 1 ? targets[0] : '';
+    return loginReturnTargets.length === 1 ? loginReturnTargets[0] : '';
   }
   if (location.pathname === panelPath('auth/account') || !location.pathname.startsWith(panelPath('auth/'))) {
     return location.pathname + location.search + (anchor.test(location.hash) ? location.hash : '');

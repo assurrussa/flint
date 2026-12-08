@@ -39,7 +39,7 @@ func (h *panelHandler) guestAuthCSRF(r *web.Request, next web.Next) *web.Respons
 	} else {
 		props[viewContinue] = retry
 	}
-	return authPage("This form has expired", props, response.Status).WithHeader(adminauth.CSRFMismatchHeader, "1")
+	return authPage(r, "This form has expired", props, response.Status).WithHeader(adminauth.CSRFMismatchHeader, "1")
 }
 
 func (h *panelHandler) freshAuthFormURL(r *web.Request, retry string) string {

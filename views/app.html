@@ -1,8 +1,16 @@
 <!doctype html>
-<html lang="{{.Data.locale}}" data-palette="{{.Data.palette}}" data-theme-mode="{{.Data.mode}}">
+{{$guest := .Data.guest}}{{$appearance := shared "flintAppearance"}}
+<html lang="{{if $guest}}{{$appearance.Locale}}{{else}}{{.Data.locale}}{{end}}" data-palette="{{if $guest}}{{$appearance.Palette}}{{else}}{{.Data.palette}}{{end}}" data-theme-mode="{{if $guest}}{{$appearance.Mode}}{{else}}{{.Data.mode}}{{end}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  {{if $guest}}
+  <meta name="csrf-token" content="{{.Data.guestCSRF}}">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="{{.Data.guestReferrer}}">
+  <title>{{.Data.guestTitle}} · {{$appearance.Name}}</title>
+  {{.Data.guestHead}}
+  {{else}}
   <meta name="csrf-token" content="{{csrfToken}}">
   <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
   {{with shared "flintSessionBinding"}}
@@ -12,8 +20,9 @@
   <title>{{or .Data.brandName "Flint"}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
+  {{end}}
   <script type="module" src="{{vendorAsset "flint" "app.js"}}"></script>
   {{.Head}}
 </head>
-<body>{{.Body}}</body>
+<body{{if $guest}} class="auth-page flint-guest-document"{{end}}>{{.Body}}{{if $guest}}<div id="flint-guest-content">{{.Data.guestContent}}</div>{{end}}</body>
 </html>

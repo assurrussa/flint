@@ -3,6 +3,46 @@ import { checkAccessRoles } from './access-roles.js';
 
 const invitationsEnabled = process.env.FLINT_ADMIN_INVITATIONS === 'true';
 
+test('guest Inertia shell keeps sign-in forms native and does not need JavaScript', async ({ page, browser, baseURL }) => {
+  const response = await page.goto('/admin/login?lang=en&theme=dark&unexpected=guest-query');
+  expect(response.headers()['cache-control']).toBe('private, no-store');
+  const guest = await page.locator('script[data-page="app"]').textContent();
+  const envelope = JSON.parse(guest);
+  expect(envelope.component).toBe('Flint/Guest');
+  expect(envelope.encryptHistory).not.toBe(true);
+  expect(guest).not.toMatch(/guest-query|name="password"|navigation|flint-guest-content/);
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+  await expect(page.locator('#flint-sidebar')).toHaveCount(0);
+
+  const partial = await page.request.get('/admin/login', { headers: { 'X-Inertia': 'true' } });
+  expect(partial.status()).toBe(409);
+  expect(partial.headers()['x-inertia-location']).toBe('/admin/login');
+
+  await page.evaluate(() => {
+    sessionStorage.setItem('historyKey', 'old-staff-key');
+    sessionStorage.setItem('historyIv', 'old-staff-iv');
+    sessionStorage.setItem('flint:history-session:/admin/', 'old-staff-session');
+  });
+  await page.reload();
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+  expect(await page.evaluate(() => [sessionStorage.getItem('historyKey'), sessionStorage.getItem('historyIv')])).toEqual([null, null]);
+
+  const native = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  try {
+    const document = await native.newPage();
+    await document.goto('/admin/login?lang=en');
+    await expect(document.locator('#flint-guest-content .auth-form')).toBeVisible();
+    await document.getByLabel('Email', { exact: true }).fill('unknown@example.test');
+    await document.getByLabel('Password', { exact: true }).fill('invalid password');
+    const response = document.waitForNavigation();
+    await document.getByRole('button', { name: 'Sign in to your account', exact: true }).click();
+    expect((await response).status()).toBe(422);
+    await expect(document.getByRole('alert')).toBeVisible();
+  } finally {
+    await native.close();
+  }
+});
+
 test('owner opens the configured invitation form from the directory', async ({ page }) => {
   test.skip(!invitationsEnabled, 'configured mail and invitation runtime required');
   const email = 'owner@example.test';
