@@ -157,6 +157,10 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 			return nil
 		},
 	}
+	if !panel.IndependentAuth && env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
+		options.Migrations = append(slices.Clone(options.Migrations), migrations.AdminProfile())
+		options.Seeders = append(slices.Clone(options.Seeders), seeders.AdminProfile)
+	}
 	if demoMessages {
 		options.Migrations = append(slices.Clone(options.Migrations), migrations.DemoMessage())
 	}
@@ -239,6 +243,9 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 	)}
 	if env.Bool("FLINT_DEMO_CATALOG", true) {
 		registrations = append(registrations, demoCatalog(false, nil)...)
+	}
+	if env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
+		registrations = append(registrations, adminProfileResource())
 	}
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())
