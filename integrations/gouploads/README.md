@@ -110,6 +110,11 @@ Authentication, CSRF and object-level policies remain the host's
 responsibility. The browser fixture has a synthetic loopback credential and
 is not production authentication guidance.
 
+For the real panel login and form, use the [product video starter](../../examples/starter-video/README.md).
+It uses the same Resource profiles and private Laravel disk for an ordinary
+photo and a resumable MP4. The photo does not need GoUploads; only the MP4
+uses the bridge, a persistent spool and the finalization worker.
+
 From the Flint root, set `FLINT_PLAYWRIGHT_PACKAGE` to the installed Playwright
 `index.mjs` and run `make test-starter-uploads`. SQLite/local works by default;
 set `FLINT_TUS_NATIVE_POSTGRES` and `FLINT_TUS_NATIVE_MYSQL` to disposable
