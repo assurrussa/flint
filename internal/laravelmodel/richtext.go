@@ -20,6 +20,7 @@ const (
 	richTextParagraph    = "paragraph"
 	richTextText         = "text"
 	richTextHardBreak    = "hardBreak"
+	richTextMarks        = "marks"
 )
 
 var errRichText = errors.New("invalid rich text document")
@@ -76,12 +77,15 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 		nodes *[]richTextNode
 	}{
 		{key: "content", nodes: &node.Content},
-		{key: "marks", nodes: &node.Marks},
+		{key: richTextMarks, nodes: &node.Marks},
 	} {
 		if value, exists := props[spec.key]; exists {
 			children, err := readRichTextChildren(value, node.Type, remaining, words)
 			if err != nil {
 				return node, err
+			}
+			if spec.key == richTextMarks && repeatedRichTextMark(children) {
+				return node, errRichText
 			}
 			*spec.nodes = children
 		}
@@ -98,7 +102,7 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 type richTextNodeShape struct{ text, content, marks bool }
 
 func (shape richTextNodeShape) allows(key string) bool {
-	return key == richTextText && shape.text || key == "content" && shape.content || key == "marks" && shape.marks
+	return key == richTextText && shape.text || key == "content" && shape.content || key == richTextMarks && shape.marks
 }
 
 func richTextShape(parent, node string) (richTextNodeShape, bool) {
@@ -133,6 +137,18 @@ func readRichTextChildren(
 		children = append(children, node)
 	}
 	return children, nil
+}
+
+// The editor schema treats marks on an inline node as a set.
+func repeatedRichTextMark(marks []richTextNode) bool {
+	seen := make(map[string]struct{}, len(marks))
+	for _, mark := range marks {
+		if _, duplicate := seen[mark.Type]; duplicate {
+			return true
+		}
+		seen[mark.Type] = struct{}{}
+	}
+	return false
 }
 
 func validateRichTextField(field resource.Field) error {
