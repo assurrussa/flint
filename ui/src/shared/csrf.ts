@@ -2,6 +2,11 @@ import { panelURL } from './panelPath.ts'
 type RequestHeaders = Record<string, string>
 type ReadHeader = (name: string) => string | null | undefined
 
+// Laravel host sessions use a marked 403, distinct from a policy refusal.
+export function laravelCSRFRejected(status: number, header: ReadHeader) {
+  return status === 403 && header('X-CSRF-Error') === 'token-mismatch'
+}
+
 function meta(name: string) {
   return typeof document === 'undefined'
     ? null

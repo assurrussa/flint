@@ -10,7 +10,7 @@ require (
 	github.com/assurrussa/outbox v0.17.0
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2
 	github.com/google/uuid v1.6.0
-	go.laravel.com v0.2.0
+	go.laravel.com v0.3.0
 )
 
 require (

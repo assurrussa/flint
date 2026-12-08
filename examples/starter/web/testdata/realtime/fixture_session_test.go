@@ -41,7 +41,15 @@ type fixtureUser struct {
 	RememberToken *string
 }
 
-func (fixtureUser) TableName() string { return "fixture_users" }
+func (fixtureUser) TableName() string        { return "fixture_users" }
+func (u fixtureUser) AuthIdentifier() string { return u.ID }
+func (u fixtureUser) AuthPassword() string   { return u.Password }
+func (u fixtureUser) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+	return *u.RememberToken
+}
 
 func newFixtureSessions(t *testing.T) fixtureSessions {
 	t.Helper()

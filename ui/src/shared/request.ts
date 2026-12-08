@@ -1,11 +1,14 @@
 import type { FailureDetails } from './contracts.ts'
-import { csrfOperation } from './csrf.ts'
+import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { beginProgress } from './feedback.ts'
 import { currentLocale, feedbackMessage } from './locale.ts'
 
 export { csrfToken } from './csrf.ts'
 
-export function rejectionNotice(status: number) {
+export function rejectionNotice(status: number, headers?: Headers) {
+  if (headers && laravelCSRFRejected(status, name => headers.get(name))) {
+    return feedbackMessage('This page expired. Reload it before retrying.')
+  }
   switch (status) {
     case 401: return feedbackMessage('Sign in to continue.')
     case 403: return feedbackMessage('Access denied.')
@@ -47,6 +50,9 @@ export async function requestJSON<T>(url: string, method: string, body: unknown,
       ? await response.json().catch(() => undefined)
       : undefined
     const data = (dataPayload && typeof dataPayload === 'object' && !Array.isArray(dataPayload) ? dataPayload : {}) as Partial<T> & FailureDetails & { notification?: unknown }
+    if (laravelCSRFRejected(response.status, name => response.headers.get(name))) {
+      data.notification = rejectionNotice(response.status, response.headers)
+    }
     if (response.status >= 500) data.requestId ??= response.headers.get('X-Request-Id') ?? undefined
     return { response, data }
   } finally {

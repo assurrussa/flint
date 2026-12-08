@@ -118,6 +118,7 @@ func FeedbackMessages(language string) map[string]*Notification {
 		unknownMutation, RefreshFailed, unknownAppearance, unknownLanguage, unknownMode,
 		"The operation could not be completed.", "Sign in to continue.", "Your session expired. Sign in again before retrying.",
 		"Access denied.", "The record is no longer available.",
+		"This page expired. Reload it before retrying.",
 	} {
 		messages[message] = localizedNotice(language, "error", message)
 	}
@@ -164,6 +165,7 @@ var russianNotices = map[string]string{
 	"Invalid panel request.":                                "Некорректный запрос панели.",
 	"The panel request is too large.":                       "Запрос панели слишком большой.",
 	"The operation could not be completed.":                 "Не удалось выполнить действие.",
+	"This page expired. Reload it before retrying.":         "Страница устарела. Обновите её перед повторной попыткой.",
 	"The form expired. Try again with the new form.":        "Форма устарела. Повторите действие в новой форме.",
 	"Access denied.":                                        "Доступ запрещён.",
 	"Sign in to continue.":                                  "Войдите, чтобы продолжить.",
