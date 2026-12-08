@@ -34,13 +34,7 @@ type WorkflowMonitorConfig = workflowmonitor.Config
 // WorkflowMonitor adds optional read-only views of the native Laravel journal.
 // It requires AccessConfig and does not register workflows or queue jobs.
 func WorkflowMonitor(cfg WorkflowMonitorConfig) Module {
-	scenarios := maps.Clone(cfg.Scenarios)
-	for key, scenario := range scenarios {
-		scenario.Steps = maps.Clone(scenario.Steps)
-		scenario.SafeErrors = maps.Clone(scenario.SafeErrors)
-		scenarios[key] = scenario
-	}
-	cfg.Scenarios = scenarios
+	cfg = cloneWorkflowVisibility(cfg)
 	module := Module{
 		ID: workflowMonitorID,
 		Validate: func() error {
@@ -143,4 +137,15 @@ func workflowMonitorView(r *web.Request, data map[string]any) *web.Response {
 	data["List"] = PanelURL(r, workflowMonitorPath)
 	data["Lang"] = panelweb.NoticeLocale(r)
 	return web.View("flint::workflow-monitor", data).WithHeader("Cache-Control", "private, no-store")
+}
+
+func cloneWorkflowVisibility(cfg WorkflowMonitorConfig) WorkflowMonitorConfig {
+	scenarios := maps.Clone(cfg.Scenarios)
+	for key, scenario := range scenarios {
+		scenario.Steps = maps.Clone(scenario.Steps)
+		scenario.SafeErrors = maps.Clone(scenario.SafeErrors)
+		scenarios[key] = scenario
+	}
+	cfg.Scenarios = scenarios
+	return cfg
 }

@@ -26,10 +26,29 @@ test('queues and workflow details stay in the admin shell', async ({ page }) => 
   await expect(queue.getByRole('cell').nth(2)).toHaveText('2');
   await expect(page.locator('html')).toHaveAttribute('data-theme-mode', 'dark');
 
+  await queue.getByRole('link', { name: 'Demo jobs' }).click();
+  await expect(page.locator('main h1')).toHaveText('Demo jobs');
+  await expect(page.getByRole('heading', { name: 'Queued tasks' })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Application task' })).toHaveCount(5);
+  await expect(page.getByRole('button', { name: 'Remove queued wake-up' })).toHaveCount(0);
+  await expect(page.locator('#flint-sidebar')).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Queues', exact: true }).click();
+  await page.getByRole('link', { name: 'Default queue', exact: true }).click();
+  const wake = page.getByRole('row').filter({ hasText: 'Workflow wake-up' });
+  await expect(wake).toContainText('The workflow has finished; this wake-up does no work.');
+  await expect(wake.getByRole('link', {name: 'Demo order'})).toBeVisible();
+  await wake.getByRole('button', {name: 'Remove queued wake-up'}).click();
+  await page.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await expect(wake).toBeVisible();
+  await wake.getByRole('button', {name: 'Remove queued wake-up'}).click();
+  await page.getByRole('button', {name: 'Remove', exact: true}).click();
+  await expect(wake).toHaveCount(0);
+
   await nav.getByRole('link', { name: 'Workflows', exact: true }).click();
   await expect(page.locator('main h1')).toHaveText('Workflows');
   const runs = page.getByRole('row').filter({ hasText: 'Demo order' });
-  await expect(runs).toHaveCount(3);
+  await expect(runs).toHaveCount(4);
   await runs.filter({ hasText: 'Failed' }).getByRole('link').click();
   await expect(page.locator('main h1')).toHaveText('Demo order');
   await expect(page.getByRole('row').filter({ hasText: 'Demo warehouse unavailable' })).toBeVisible();
