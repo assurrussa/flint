@@ -326,8 +326,19 @@ test('formats, saves and reopens a message, with private images and only a text 
     expect(await (await page.request.get(await preview.getAttribute('href'))).body()).toEqual(png);
     const backToPost = page.getByRole('link', { name: 'Back to post' });
     await expect(backToPost).toHaveAttribute('href', /\/demo-messages\/\d+\/edit$/);
-    await backToPost.press('Enter');
-    await expect(message).toContainText('safe text');
+    const unversionedEntries = [];
+    const observeEntry = request => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/vendor/flint/app.js') && !url.search) unversionedEntries.push(url.pathname);
+    };
+    page.on('request', observeEntry);
+    try {
+      await backToPost.press('Enter');
+      await expect(message).toContainText('safe text');
+      expect(unversionedEntries).toEqual([]);
+    } finally {
+      page.off('request', observeEntry);
+    }
     await expect(subject).toHaveValue('Browser note');
     // This is a normal new post; its picker must use its own attachment, not seed files.
     await message.locator('p').first().click();
