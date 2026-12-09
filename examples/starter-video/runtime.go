@@ -30,15 +30,7 @@ import (
 const videoJobs = "gouploads_jobs"
 
 func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
-	var video bootstrap.DemoVideo
-	for _, slot := range v.slots {
-		if slot.target.messages() {
-			video.Messages = slot.options()
-		} else {
-			video.Products = slot.options()
-		}
-	}
-	options := bootstrap.OptionsWithDemoVideo(env, video)
+	options := bootstrap.OptionsWithDemoVideo(env, v.options())
 	configure := options.Configure
 	options.Configure = func(cfg *config.Config, env *config.Env) {
 		if configure != nil {
@@ -68,6 +60,9 @@ func configureVideoConnection(conn config.Connection) config.Connection {
 }
 
 func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error, error) {
+	if err := v.loadFields(); err != nil {
+		return nil, nil, err
+	}
 	writer := db.From(ctx).Writer()
 	stageRoot := filepath.Join(config.From(ctx).App.BasePath, "storage", "app", "video-spool")
 	cfg := host.StorageConfig{
@@ -78,20 +73,21 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	if err != nil {
 		return nil, nil, err
 	}
+	persistence.Storage, err = v.finalStorage(ctx, persistence.Storage)
+	if err != nil {
+		return nil, nil, err
+	}
 	runtime, worker, closeRuntime, err := openBackend(ctx, writer, cfg, persistence)
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, slot := range v.slots {
-		slot.panel = v.panel
-		if err := slot.start(runtime); err != nil {
-			return nil, nil, errors.Join(err, closeRuntime())
-		}
+	if err := v.startTransport(runtime); err != nil {
+		return nil, nil, errors.Join(err, closeRuntime())
 	}
 	return worker, closeRuntime, nil
 }
 
-func (v *videoSlot) start(runtime *host.PersistentOriginalRuntime) error {
+func (v *videoRuntime) startTransport(runtime *host.PersistentOriginalRuntime) error {
 	guard := host.NewUploadHandlerWithPolicy(runtime.Uploader, runtime.Files, runtime.TusStore, host.NewSlogLogger(slog.Default()),
 		v.uploadActor, func(key string) string { return key }, host.UploadHandlerPolicy{
 			Authorize: v.authorizeVideo,

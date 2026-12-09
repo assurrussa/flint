@@ -32,44 +32,44 @@ func independentDemoCatalog(
 	if photoUploads {
 		panel.UploadProfiles = demoUploadProfiles()
 	}
-	productVideo := editable && video.Products != nil
-	postVideo := surfaces.messages && video.Messages != nil
-	if productVideo || postVideo {
+	hasVideo := video.Profile.Resumable != nil
+	if hasVideo {
 		if panel.UploadProfiles == nil {
 			panel.UploadProfiles = make(map[string]resource.Upload)
 		}
-		if productVideo {
-			panel.UploadProfiles[productVideoProfile] = video.Products.Profile
-			modules = append(modules, video.Products.Transport)
-		}
-		if postVideo {
-			panel.UploadProfiles[messageVideoProfile] = video.Messages.Profile
-			modules = append(modules, video.Messages.Transport)
-		}
+		panel.UploadProfiles[demoVideoProfile] = video.Profile
+		modules = append(modules, video.Transport)
 	}
 	var registrations []flint.Registration
 	if surfaces.catalog {
-		registrations = demoCatalog(editable, photoUploads, productVideo)
+		registrations = demoCatalog(editable, photoUploads, editable && hasVideo)
 	}
 	if surfaces.messages {
 		attachments := demoAttachmentAccess{panel: currentPanel}
-		registrations = append(registrations, demoMessageResource(postVideo, attachments.messageImages), attachments.registration())
+		registrations = append(registrations, demoMessageResource(hasVideo, attachments.messageImages), attachments.registration())
 		modules = append(modules, attachments.links())
 	}
 	return append(modules, flint.CRUD(registrations...)), photoUploads
 }
 
 func demoCatalog(editable, photoUploads, video bool) []flint.Registration {
-	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable)}
+	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable, video)}
 }
 
-func demoSellers(editable bool) flint.Registration {
+func demoSellers(editable, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoSeller]{
 		Key: "demo-sellers", Title: "Demo sellers",
 		Fields: []flint.Field{
 			fields.Text("name", "Seller", fields.Sortable(), fields.Searchable()),
 			fields.Text("products.name", "Products", fields.Searchable()),
 		},
+	}
+	if editable && video {
+		definition.Fields = append(definition.Fields, fields.FileFromProfile("clip", "Seller clip", demoVideoProfile,
+			fields.Column("clip_key"), fields.ConfigureUpload(func(upload *resource.Upload) {
+				upload.MaxBytes = 2 << 20
+				upload.Directory += "/seller-clips"
+			})))
 	}
 	options := flint.ModelOptions[models.DemoSeller]{
 		Scope: demoCatalogScope[models.DemoSeller], Authorize: demoCatalogRead[models.DemoSeller],
@@ -88,20 +88,16 @@ func demoSellers(editable bool) flint.Registration {
 	return flint.Model(definition, options)
 }
 
-func validateDemoMedia(editableProducts, photoUploads, messages bool, video DemoVideo, disks config.Filesystems) error {
-	valid := func(slot *VideoSlot, enabled bool) bool {
-		return slot == nil || enabled && slot.Transport.ID != "" &&
-			slot.Profile.Mode == resource.TUS && slot.Profile.Resumable != nil
-	}
-	if !valid(video.Products, editableProducts) || !valid(video.Messages, messages) {
-		return errors.New("demo video requires its independent Resource, Flint Access and a host-owned TUS transport")
+func validateDemoMedia(photoUploads, messages bool, video DemoVideo, disks config.Filesystems) error {
+	if video.Profile.Resumable != nil && (video.Transport.ID == "" || video.Profile.Mode != resource.TUS) {
+		return errors.New("demo video requires a host-owned TUS transport")
 	}
 	if messages {
 		if disk, ok := disks.Disks[seeders.DemoMessageMediaDisk].(config.LocalDisk); !ok || disk.Public {
 			return errors.New("demo message media requires the private local disk")
 		}
 	}
-	if !photoUploads && video.Products == nil && video.Messages == nil {
+	if !photoUploads && video.Profile.Resumable == nil {
 		return nil
 	}
 	switch disk := disks.Disks[disks.Default].(type) {
@@ -164,7 +160,7 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	}
 	if video {
 		definition.Fields = append(definition.Fields,
-			fields.FileFromProfile("video", "Product video", productVideoProfile, fields.Column("video_key")),
+			fields.FileFromProfile("video", "Product video", demoVideoProfile, fields.Column("video_key")),
 		)
 	}
 	return flint.Model(definition, options)

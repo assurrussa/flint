@@ -47,8 +47,7 @@ draft product creation, or automatic deletion of replaced videos.
 
 **Demo messages** has a separate **Message video** field on the same
 starter. The video is a field on the saved record, not an inline node in its
-formatted body. To test posts only, set `FLINT_STARTER_VIDEO_TARGET=messages`
-for each command.
+formatted body. No per-resource flag or route is required.
 
 Open **Demo messages → A morning by the coast → Edit**. Select an MP4, wait
 for processing, save and reopen the same record to play it. The named seeder
@@ -57,9 +56,13 @@ use the ordinary starter, stop it and point this process at the same database,
 application path and app key before running the commands. Otherwise follow
 the setup above to create a local administrator on the video example's database.
 
-Both targets share the existing private video disk, spool and finalization
-worker. Each target exposes its own TUS routes with separate
-product/message bindings. Finish pending transfers before switching targets.
+Products, posts and sellers share one authenticated TUS endpoint and one
+finalizer. **Demo sellers → Northwind Works → Edit** uses the same video
+profile under a different field name (`clip`), with a 2 MiB limit and the
+`seller-clips` subdirectory. Adding a video field to another Resource does
+not require editing the upload transport. The host's Resource policy still
+controls access to the individual row. The underlying GoUploads original
+runtime requires an existing record with a positive numeric ID.
 
 ## Enable MP4 in the Dokploy starter
 
@@ -74,18 +77,17 @@ starts the GoUploads finalizer, and it does not start when video is disabled.
 The standalone video example also enables MP4 by default for local development; the
 lightweight `examples/starter` remains independent of GoUploads.
 
-- Both products and demo posts support MP4 by default (`FLINT_STARTER_VIDEO_TARGET=all`).
-  Use `products` or `messages` to enable only one. Disabled demo resources are
-  skipped; disabling product photos does not disable product video. Finish
-  pending uploads before changing the target, base path, or disk. Run the relevant demo seeder in the admin
-  console if its sample record does not exist.
+- Saved products, posts and sellers demonstrate resumable video by default.
+  Disabling product photos does not disable video. Run the relevant starter
+  seeder if its sample record does not exist. Finish pending uploads before
+  changing a field's disk or directory, or changing the base path.
 - Keep exactly **one admin replica**, with the old process stopped before the
   new one starts. Do not move it to a node without its named volumes. Keep
   `video_spool` even when the final disk is S3: it holds unfinished upload
   bytes. PostgreSQL holds upload metadata and finalization jobs; keep its
   volume, the application key, and the persistent disk through replacements.
 - For private local storage, keep `FILESYSTEM_DISK=local` and the
-  `demo_product_videos` volume, which stores final video for either target.
+  `demo_product_videos` volume, which stores the default final video directory.
   For private S3, set `FILESYSTEM_DISK=s3`, `AWS_BUCKET`, the region and
   credentials; use `AWS_ENDPOINT` and `AWS_USE_PATH_STYLE_ENDPOINT=true` for
   a compatible provider if required. Do not enable public bucket access.

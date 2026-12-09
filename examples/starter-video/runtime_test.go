@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"go.laravel.com/config"
+
+	"github.com/assurrussa/flint/resource"
 )
 
 func TestVideoConnectionOnlyAdjustsMySQL(t *testing.T) {
@@ -36,30 +38,17 @@ func TestVideoConnectionOnlyAdjustsMySQL(t *testing.T) {
 	}
 }
 
-func TestVideoTarget(t *testing.T) {
-	product, err := newVideo(config.NewEnv(nil))
-	if err != nil {
-		t.Fatal(err)
+func TestVideoTransport(t *testing.T) {
+	for _, base := range []string{"/admin", "/staff"} {
+		transport, err := newVideo(config.NewEnv(map[string]string{"FLINT_BASE_PATH": base}))
+		if err != nil || transport.endpoint != base+"/media/tus" {
+			t.Fatalf("common endpoint under %s: %v, %v", base, transport, err)
+		}
 	}
-	if len(product.slots) != 2 || product.slots[0].endpoint != "/admin/product-media/tus" ||
-		product.slots[1].endpoint != "/admin/message-media/tus" {
-		t.Fatal("the default must target products and messages")
-	}
-
-	message, err := newVideo(config.NewEnv(map[string]string{
-		"FLINT_STARTER_VIDEO_TARGET": "messages", "FLINT_BASE_PATH": "/staff",
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(message.slots) != 1 || message.slots[0].endpoint != "/staff/message-media/tus" || !message.slots[0].target.messages() {
-		t.Fatal("the alternative target does not mount under the panel base path")
-	}
-	if message.slots[0].target.entity == product.slots[0].target.entity ||
-		message.slots[0].target.actorNamespace == product.slots[0].target.actorNamespace {
-		t.Fatal("message uploads must not reuse product bindings")
-	}
-	if _, err := newVideo(config.NewEnv(map[string]string{"FLINT_STARTER_VIDEO_TARGET": "other"})); err == nil {
-		t.Fatal("accepted an unknown target")
+	product := slotType(resource.UploadTarget{Resource: "demo-products", RecordID: "1", Field: "video"})
+	seller := slotType(resource.UploadTarget{Resource: "demo-sellers", RecordID: "1", Field: "clip"})
+	otherField := slotType(resource.UploadTarget{Resource: "demo-products", RecordID: "1", Field: "clip"})
+	if product == seller || product == otherField || seller == otherField || product.Validate() != nil {
+		t.Fatal("storage binding must distinguish resources and fields even when row IDs match")
 	}
 }

@@ -149,7 +149,7 @@ func starterOptions(env *config.Env, video DemoVideo) laravel.Options {
 				return adminErr
 			}
 			disks := registrar.Config().Filesystems
-			if err := validateDemoMedia(surfaces.editableProducts, photoUploads, demoMessages, video, disks); err != nil {
+			if err := validateDemoMedia(photoUploads, demoMessages, video, disks); err != nil {
 				return err
 			}
 			root := env.String("APP_BASE_PATH", ".")

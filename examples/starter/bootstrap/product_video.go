@@ -7,26 +7,12 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-const (
-	productVideoProfile = "product-video"
-	messageVideoProfile = "message-video"
-)
+const demoVideoProfile = "video"
 
-// DemoVideo supplies the optional host-owned TUS fields and panel routes.
+// DemoVideo is the application-wide resumable video profile and transport.
 type DemoVideo struct {
-	Products, Messages *VideoSlot
-}
-
-type VideoSlot struct {
 	Profile   resource.Upload
 	Transport flint.Module
-}
-
-// DemoVideoSurfaces reports which demo resources can accept video.
-// This is the same predicate used to register the actual Resource forms.
-func DemoVideoSurfaces(env *config.Env) (products, messages bool) {
-	demo := demoResources(env, independentAuth(env), env.Bool("FLINT_ACCESS", true))
-	return demo.editableProducts, demo.messages
 }
 
 type demoResourceAvailability struct {

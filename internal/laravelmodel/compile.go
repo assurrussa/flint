@@ -57,6 +57,7 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
+	AuthorizeUploadRow(ctx context.Context, id string) error
 	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
 	FileKey(ctx context.Context, id, key string) (string, error)
 	RichTextImage(ctx context.Context, id, field, image string) (resource.RichTextImage, error)

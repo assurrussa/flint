@@ -77,3 +77,9 @@ func addDemoSellerRevision(ctx context.Context) error {
 		table.BigInteger("revision").Default(1)
 	})
 }
+
+func addDemoSellerClip(ctx context.Context) error {
+	return schema.Alter(ctx, "demo_sellers", func(table *schema.Blueprint) {
+		table.String("clip_key").Nullable()
+	})
+}

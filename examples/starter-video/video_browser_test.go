@@ -51,7 +51,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target string) {
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
 	root := t.TempDir()
-	env := videoBrowserEnv(root, origin, client).With(map[string]string{"FLINT_STARTER_VIDEO_TARGET": target})
+	env := videoBrowserEnv(root, origin, client)
 	seedVideoBrowser(t, env, target)
 	video, err := newVideo(env)
 	if err != nil {
@@ -174,7 +174,7 @@ func writeVideoFixture(t *testing.T, root string) string {
 		t.Fatal(err)
 	}
 	// A valid MP4 free box supplies deterministic bytes beyond the first chunk.
-	size := 2*videoChunk + 32
+	size := videoChunk + videoChunk/2
 	var fixture bytes.Buffer
 	fixture.Write(video)
 	if err := binary.Write(&fixture, binary.BigEndian, uint32(size)); err != nil {
