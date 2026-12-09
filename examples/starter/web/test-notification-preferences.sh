@@ -10,3 +10,4 @@ if [ "${FLINT_TEST_BROWSER_ASSETS_READY:-0}" != 1 ]; then
   npm run build
 fi
 ./node_modules/.bin/playwright test tests/notification-preferences.spec.js "$@"
+FLINT_TEST_INDEPENDENT_AUTH=1 ./node_modules/.bin/playwright test tests/notification-preferences.spec.js "$@"

@@ -84,7 +84,7 @@
       (() => {
         const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
         if (!token) return;
-        window.history.replaceState(null, '', window.location.pathname);
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
         const input = document.getElementById('reset-token');
         if (token.length !== input.maxLength) return;
         input.value = token;

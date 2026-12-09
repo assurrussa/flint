@@ -24,6 +24,8 @@ const (
 	workflowMonitorID   = "flint.workflows"
 	workflowMonitorPath = "/workflows"
 	workflowRunPath     = workflowMonitorPath + "/{id}"
+	workflowWindowDay   = "24h"
+	workflowWindowWeek  = "7d"
 )
 
 // WorkflowMonitorScenario describes an explicitly visible workflow type.
@@ -114,7 +116,7 @@ func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
 		screen.Links = append(screen.Links, monitorCell{Key: monitorAllWorkflowsKey, URL: PanelURL(r, workflowMonitorPath)})
 	}
 	if summary {
-		screen.Links = append(screen.Links, monitorCell{Key: "Workflow summary", URL: workflowSummaryURL(r, "24h")})
+		screen.Links = append(screen.Links, monitorCell{Key: "Workflow summary", URL: workflowSummaryURL(r, workflowWindowDay)})
 	}
 	return renderMonitor(workflowMonitorPageName, screen)
 }
@@ -140,22 +142,22 @@ func workflowSummaryPage(r *web.Request, cfg WorkflowMonitorConfig, enabled bool
 	now := time.Now().UTC()
 	var cutoff time.Time
 	switch window {
-	case "", "24h":
-		window = "24h"
+	case "", workflowWindowDay:
+		window = workflowWindowDay
 		cutoff = now.Add(-24 * time.Hour)
-	case "7d":
+	case workflowWindowWeek:
 		cutoff = now.Add(-7 * 24 * time.Hour)
 	default:
 		return web.Abort(http.StatusBadRequest)
 	}
 	ctx := r.Context()
-	settings := config.From(ctx)
-	connection := settings.Workflow.Connection
-	if connection == "" {
-		connection = settings.Database.Default
-	}
-	if connection != "" {
+	if connection := config.From(ctx).Workflow.Connection; connection != "" {
 		ctx = db.Connection(ctx, connection)
+	} else {
+		// Native workflows use the application's default DB, not a connection
+		// selected by host middleware for this request.
+		var applicationDefault *db.DB
+		ctx = applicationDefault.Context(ctx)
 	}
 	rows, err := cfg.Summary(ctx, db.From(ctx), cutoff, now)
 	if err != nil {

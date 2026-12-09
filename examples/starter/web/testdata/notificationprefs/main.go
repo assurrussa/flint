@@ -48,6 +48,11 @@ func main() {
 	cfg := flint.Config{
 		Client: flint.Client(env.String("FLINT_CLIENT", "")), Notifications: &settings, AuthorizePrincipal: policies.PanelPrincipal,
 	}
+	if env.Bool("FLINT_INDEPENDENT_AUTH", false) {
+		cfg.IndependentAuth = true
+		cfg.FirstAdminSetupToken = env.String("FIRST_ADMIN_SETUP_TOKEN", "")
+		cfg.AuthorizePrincipal = nil
+	}
 	opts.Packages = []laravel.Package{flint.NewWithModules(cfg,
 		flint.Dashboard(), flint.PersonalTheme(), flint.Settings(), flint.Sidebar(),
 		flint.ProjectAppearanceWithPolicy(policies.AppearancePrincipal),

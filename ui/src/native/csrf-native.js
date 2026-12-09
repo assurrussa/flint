@@ -26,14 +26,30 @@ function returnTo() {
 }
 
 // An HTTP redirect from a protected document can leave its anchor on login.
-// Pass a normal document anchor to Flint for validation and server-side storage.
-if (location.pathname === panelPath('login') && anchor.test(location.hash)) {
+// Let Flint validate that anchor with the original target before replacing the
+// login URL with its session-bound attempt.
+function recoverLoginAnchor() {
+  if (location.pathname !== panelPath('login') || !anchor.test(location.hash)) return false;
   const target = returnTo();
-  if (target && !target.includes('#')) {
-    const login = new URL(location.href);
-    login.hash = '';
-    login.searchParams.set('return_to', target + location.hash);
-    location.replace(login.href);
+  if (!target || target.includes('#')) return false;
+  const login = new URL(location.href);
+  login.hash = '';
+  login.searchParams.set('return_to', target + location.hash);
+  location.replace(login.href);
+  return true;
+}
+
+if (!recoverLoginAnchor()) {
+  const guestURL = document.querySelector('meta[name="flint-guest-url"]')?.content;
+  if (guestURL) {
+    const canonical = new URL(guestURL, location.href);
+    if (canonical.origin === location.origin && canonical.pathname === location.pathname
+      && canonical.search !== location.search) {
+      // Match the server page URL before Inertia initializes, without adding
+      // an entry. Native reset and invitation forms handle their own fragments.
+      canonical.hash = location.hash;
+      history.replaceState(history.state, '', canonical.href);
+    }
   }
 }
 

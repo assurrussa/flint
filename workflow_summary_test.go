@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
@@ -114,6 +115,69 @@ func workflowSummaryHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 	reader.Get(monitorPath + "?scenario=test.hidden").AssertStatus(http.StatusNotFound)
 	reader.Get(monitorPath + "?scenario=test.invitation").AssertOK().AssertSee("Test invitation").
 		AssertDontSee("No executions").AssertDontSee(sensitive)
+}
+
+func TestWorkflowMonitorSummaryUsesApplicationDefault(t *testing.T) {
+	monitor := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
+		Scenarios: map[string]flint.WorkflowMonitorScenario{
+			monitorScenario: {Title: "Test invitation"},
+		},
+		DefaultJournalSummary: true,
+	})
+	panel := flint.NewWithModules(flint.Config{
+		BasePath: "/panel", Client: flint.React, Access: workflowMonitorAccess(),
+		ResolvePrincipal: func(_ *web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "staff", Subject: "reader"}, true, nil
+		},
+	}, flint.Sidebar(), monitor)
+	opts := appearanceAppOptions(t, panel, "summary_default_")
+	reporting := "sqlite:" + filepath.Join(t.TempDir(), "reporting.sqlite")
+	opts.Configure = func(settings *config.Config, _ *config.Env) {
+		settings.Database.Connections = map[string]config.Connection{"reporting": {URL: reporting}}
+	}
+	opts.Middleware = func(m *laravel.Middleware, _ *config.Config) {
+		m.Web.Prepend(web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+			return next(r.WithContext(db.Connection(r, "reporting")))
+		}))
+	}
+	client := laraveltest.New(t, opts, laraveltest.Env(map[string]string{
+		"WORKFLOW_STORE": "database", "DB_WORKFLOW_CONNECTION": "", "DB_CONNECTION": "",
+	}))
+	ctx := client.Context()
+	reportingCtx := db.Connection(ctx, "reporting")
+	for _, storage := range []context.Context{ctx, reportingCtx} {
+		if err := workflow.CreateTables(storage); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := workflow.From(ctx).Store()
+	reportingStore := workflow.NewDatabaseStore(db.From(reportingCtx))
+	now := time.Now().UTC()
+	seed := func(store workflow.Store, ctx context.Context, id workflow.RunID) {
+		t.Helper()
+		if _, err := store.Create(ctx, workflow.NewRun{
+			ID: id, Workflow: monitorScenario, CreatedAt: now, WakeAt: now, Input: "{}",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const mainRun = "12345678-1234-1234-1234-000000000001"
+	const reportingRun = "12345678-1234-1234-1234-000000000002"
+	seed(store, ctx, mainRun)
+	seed(reportingStore, reportingCtx, reportingRun)
+	seed(reportingStore, reportingCtx, "12345678-1234-1234-1234-000000000003")
+
+	if err := panel.StartAccess(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
+
+	request := client.WithHeader("X-Inertia", "true")
+	firstVisit := request.Get("/panel").AssertStatus(http.StatusConflict)
+	request = request.WithHeader("X-Inertia-Version", firstVisit.Header.Get("X-Inertia-Version"))
+	request.Get(monitorPath).AssertOK().AssertSee(mainRun).AssertDontSee(reportingRun)
+	request.Get(monitorSummaryPath).AssertOK().AssertJSONPath("props.monitor.rows.0.1.text", "1")
 }
 
 func seedWorkflowSummary(t *testing.T, client *laraveltest.Client) {

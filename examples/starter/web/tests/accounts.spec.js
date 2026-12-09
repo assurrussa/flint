@@ -49,12 +49,17 @@ test('owner opens the configured invitation form from the directory', async ({ p
   const password = 'starter-accounts-example';
   await page.goto('/admin/login?lang=en');
   await page.getByRole('link', { name: 'Set up the first administrator' }).click();
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Repeat password', { exact: true }).fill(password);
   await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
-  await page.getByRole('button', { name: 'Create administrator' }).click();
+  await Promise.all([
+    page.waitForURL('**/admin/login'),
+    page.getByRole('button', { name: 'Create administrator' }).click(),
+  ]);
   await page.goto('/admin/login?lang=en');
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -99,11 +104,15 @@ test('independent login, account settings and the public project brand', async (
   await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.ico');
   await page.getByRole('link', { name: 'Создать первого администратора' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   await page.getByLabel('Электронная почта').fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByLabel('Повторите пароль').fill(password);
   await page.getByLabel('Токен установки').fill(process.env.FLINT_TEST_SETUP_TOKEN);
-  await page.getByRole('button', { name: 'Создать администратора' }).click();
+  await Promise.all([
+    page.waitForURL('**/admin/login'),
+    page.getByRole('button', { name: 'Создать администратора' }).click(),
+  ]);
 
   await page.goto('/admin/login?lang=en');
   await page.evaluate(() => {
@@ -111,6 +120,7 @@ test('independent login, account settings and the public project brand', async (
     sessionStorage.setItem('historyIv', 'legacy-marker');
     sessionStorage.setItem('unrelated-test-state', 'preserved');
   });
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Remember me').check();
@@ -343,6 +353,7 @@ test('independent login, account settings and the public project brand', async (
     await expect(page).toHaveURL(/\/admin\/login/);
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
 
+    await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
     await page.getByLabel('Email', { exact: true }).fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in' }).click();
@@ -366,6 +377,7 @@ test('independent login, account settings and the public project brand', async (
       await second.goto('/admin');
       await second.locator('.flint-account summary').click();
       await second.getByRole('button', { name: 'Sign out' }).click();
+      await expect(second.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
       await second.getByLabel('Email', { exact: true }).fill(email);
       await second.getByLabel('Password', { exact: true }).fill(password);
       await second.getByRole('button', { name: 'Sign in' }).click();
