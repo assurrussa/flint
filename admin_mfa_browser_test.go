@@ -14,12 +14,14 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -122,9 +124,16 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, authenticated).AssertOK()
 	account := sendAdminCookieRequest(t, client, http.MethodGet, "/admin/auth/account?section=security", nil, authenticated).
 		AssertOK()
-	security := account.Prop[string]("accountHTML")
-	if strings.Count(security, `name="code" required`) != 2 || strings.Contains(security, `value="disable_factor"`) {
-		t.Fatal("required MFA must require a code for password and factor changes and cannot be disabled")
+	sections := accountSecuritySections(t, account)
+	codeForms, disable := 0, false
+	for _, section := range sections {
+		if section.requiresCode() {
+			codeForms++
+		}
+		disable = disable || section.hasAction("disable_factor")
+	}
+	if codeForms != 2 || disable {
+		t.Fatalf("required MFA must require a code for password and factor changes and cannot be disabled: %+v", sections)
 	}
 
 	for attempt := range 2 {
@@ -218,10 +227,22 @@ func TestAccountSettingsWithoutEnrolledMFA(t *testing.T) {
 			cookie := loginForCookie(t, client)
 			const securityPath = "/admin/auth/account?section=security"
 			settings := sendAdminCookieRequest(t, client, http.MethodGet, securityPath, nil, cookie).AssertOK()
-			forms := settings.Prop[string]("accountHTML")
-			if strings.Contains(forms, `name="code"`) || strings.Contains(forms, `value="disable_factor"`) ||
-				!strings.Contains(forms, tt.message) || strings.Contains(forms, `value="setup_factor"`) != tt.setup {
-				t.Fatal("security settings must reflect the effective local factor state")
+			sections := accountSecuritySections(t, settings)
+			setup, status := false, false
+			for _, section := range sections {
+				status = status || slices.Contains(section.Text, tt.message)
+				if section.requiresCode() {
+					t.Fatal("security settings unexpectedly require a verification code")
+				}
+				for _, button := range section.Buttons {
+					if button.Action == "disable_factor" {
+						t.Fatal("security settings unexpectedly allow disabling the factor")
+					}
+					setup = setup || button.Action == "setup_factor"
+				}
+			}
+			if !status || setup != tt.setup {
+				t.Fatalf("security settings must reflect the effective local factor state: %+v", sections)
 			}
 			form := url.Values{
 				"action": {"password"}, "current": {recoveryPassword}, "password": {"replacement-test-password"},
@@ -246,4 +267,31 @@ func browserTOTP(t *testing.T, base32Secret string) string {
 	start := int(sum[19] & 15)
 	code := (binary.BigEndian.Uint32(sum[start:start+4]) & 0x7fffffff) % 1000000
 	return fmt.Sprintf("%06d", code)
+}
+
+type securityCheckInput struct {
+	Name string `json:"name"`
+}
+type securityCheckButton struct {
+	Action string `json:"action"`
+}
+type securityCheckSection struct {
+	Text    []string              `json:"text"`
+	Inputs  []securityCheckInput  `json:"inputs"`
+	Buttons []securityCheckButton `json:"buttons"`
+}
+
+func accountSecuritySections(t *testing.T, page *webtest.Response) []securityCheckSection {
+	t.Helper()
+	page.AssertPropMissing("accountHTML")
+	page.AssertPropMissing("accountSecurity._token")
+	return page.Prop[[]securityCheckSection]("accountSecurity.sections")
+}
+
+func (s securityCheckSection) requiresCode() bool {
+	return len(s.Buttons) != 0 && slices.ContainsFunc(s.Inputs, func(input securityCheckInput) bool { return input.Name == "code" })
+}
+
+func (s securityCheckSection) hasAction(action string) bool {
+	return slices.ContainsFunc(s.Buttons, func(button securityCheckButton) bool { return button.Action == action })
 }

@@ -1,41 +1,39 @@
 package flint
 
 import (
-	"html/template"
 	"net/url"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/view"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/adminauth"
 )
 
-const guestPage = "Flint/Guest"
+const (
+	guestPage       = "Flint/Guest"
+	guestLogin      = "login"
+	guestSetup      = "setup"
+	guestInvitation = "invitation"
+	guestSecurity   = "security"
+)
 
 // The guest response lives at a document boundary. Native forms keep their
 // ordinary HTTP statuses, CSRF handlers and redirects. The sensitive form
 // fragment belongs to root view data, never to Inertia page props or history.
 func guestAuthPage(
-	r *web.Request, name string, data map[string]any, title string, status int, privateReferrer bool,
+	r *web.Request, screen string, data map[string]any, title string, status int, privateReferrer bool,
 ) *web.Response {
 	request := r.Clone(r.Context())
 	request.Header.Del("X-Inertia")
 	// Only explicitly permitted view and navigation options can enter the page URL.
-	canonicalURL := guestHistoryURL(r.URL, data, name == "flint::login")
+	canonicalURL := guestHistoryURL(r.URL, data, screen == guestLogin)
 	request.RequestURI = canonicalURL
 	guest := r.WithHTTP(request)
 
-	fragment, err := view.Render(guest, name, data)
-	if err != nil {
-		return web.Fail(err)
-	}
-	head, err := view.Render(guest, "flint::auth-layout", data)
-	if err != nil {
-		return web.Fail(err)
-	}
-	// Render forms and session binding before detaching the session for the
-	// synchronous Inertia adapter. The guest envelope must not consume or
-	// serialize admin page flash/errors. Outer security middleware still
-	// receives and persists the original session.
+	// The Inertia envelope must not consume the admin session's flash/errors.
+	// The root view receives the guest form and its token separately from props.
+	binding := adminauth.DocumentSessionBinding(guest)
 	var csrf string
 	if guest.HasSession() {
 		session := guest.Session()
@@ -43,6 +41,7 @@ func guestAuthPage(
 		guest.SetSession(nil)
 		defer guest.SetSession(session)
 	}
+	guest = view.Share(guest, "flintGuestCSRF", csrf)
 	referrer := "strict-origin"
 	if privateReferrer {
 		referrer = "no-referrer"
@@ -54,9 +53,10 @@ func guestAuthPage(
 		inertia.WithoutSSR(r)
 		inertia.ViewData(r, "guest", true)
 		inertia.ViewData(r, "guestURL", canonicalURL)
-		inertia.ViewData(r, "guestContent", template.HTML(fragment)) // #nosec G203 -- Rendered by Laravel's auto-escaping view engine.
-		inertia.ViewData(r, "guestHead", template.HTML(head))        // #nosec G203 -- Rendered by Laravel's auto-escaping view engine.
+		inertia.ViewData(r, "guestScreen", screen)
+		inertia.ViewData(r, "guestForm", data)
 		inertia.ViewData(r, "guestCSRF", csrf)
+		inertia.ViewData(r, "guestSessionBinding", binding)
 		inertia.ViewData(r, "guestTitle", authText(guestLanguage(r), title))
 		inertia.ViewData(r, "guestReferrer", referrer)
 		return web.Handler(func(*web.Request) *web.Response {

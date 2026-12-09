@@ -14,7 +14,7 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-//go:embed views/*.html
+//go:embed views/app.html
 var embeddedViews embed.FS
 
 var panelViews = mustSub(embeddedViews, "views")
@@ -22,7 +22,7 @@ var panelViews = mustSub(embeddedViews, "views")
 //go:embed ui/dist ui/scaffold/*/*.json ui/scaffold/*/*.ts ui/sdk/*.tgz
 var browserFiles embed.FS
 
-const clientContract = 4
+const clientContract = 5
 
 type clientManifest struct {
 	Client     Client   `json:"client"`

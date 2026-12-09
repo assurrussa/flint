@@ -1,0 +1,141 @@
+package flint
+
+const (
+	accountPasswordField = "password"
+	accountEmailField    = "email"
+)
+
+type securityInput struct {
+	Name         string `json:"name"`
+	Label        string `json:"label"`
+	Type         string `json:"type,omitempty"`
+	Autocomplete string `json:"autocomplete,omitempty"`
+	InputMode    string `json:"inputMode,omitempty"`
+	Min          int    `json:"min,omitzero"`
+	Max          int    `json:"max,omitzero"`
+}
+
+type securityButton struct {
+	Action    string `json:"action"`
+	Label     string `json:"label"`
+	Secondary bool   `json:"secondary,omitempty"`
+}
+
+type securitySection struct {
+	ID      string           `json:"id"`
+	Title   string           `json:"title"`
+	Text    []string         `json:"text,omitempty"`
+	Inputs  []securityInput  `json:"inputs,omitempty"`
+	Buttons []securityButton `json:"buttons,omitempty"`
+}
+
+type accountSecurityView struct {
+	Action        string            `json:"action"`
+	Message       string            `json:"message,omitempty"`
+	LockedMessage string            `json:"lockedMessage,omitempty"`
+	LoginURL      string            `json:"loginUrl,omitempty"`
+	LoginLabel    string            `json:"loginLabel,omitempty"`
+	Sections      []securitySection `json:"sections"`
+}
+
+type accountSecurityState struct {
+	Section, Action, Email, PendingEmail, Message, LoginURL string
+	Factor                                                  accountFactorView
+	Mail, SSO, Linked                                       bool
+}
+
+func securityAccountView(state accountSecurityState, locale string) accountSecurityView {
+	t := func(text string) string { return authText(locale, text) }
+	factor := state.Factor
+	v := accountSecurityView{Action: state.Action, Message: t(state.Message), Sections: []securitySection{}}
+	current := securityInput{
+		Name: "current", Label: t("Current password"), Type: accountPasswordField, Autocomplete: "current-password",
+	}
+	reauth := []securityInput{current}
+	if factor.CodeLabel != "" {
+		reauth = append(reauth, securityInput{Name: "code", Label: t(factor.CodeLabel), Autocomplete: "one-time-code", Max: 32})
+	}
+	add := func(id, title string, paragraphs []string, inputs []securityInput, buttons ...securityButton) {
+		v.Sections = append(v.Sections, securitySection{ID: id, Title: t(title), Text: paragraphs, Inputs: inputs, Buttons: buttons})
+	}
+	button := func(action, label string, secondary bool) securityButton {
+		return securityButton{Action: action, Label: t(label), Secondary: secondary}
+	}
+	if factor.Locked {
+		v.LockedMessage, v.LoginURL, v.LoginLabel = t(factor.Status), state.LoginURL, t("Sign in with password")
+	}
+	if state.Section != securitySectionName {
+		text := []string{state.Email}
+		if !state.Mail {
+			text = append(text, t("Email delivery must be configured to change your sign-in email."))
+		}
+		add("security-email-heading", "Sign-in email", text, nil)
+	}
+	if factor.SendCode {
+		add("security-verification-heading", "Verify with your current email", nil, []securityInput{current},
+			button("send_reauth", "Send a verification code to the current address", true))
+	}
+	if state.SSO && state.Section != securitySectionName {
+		status := "Link an AuthHub account to sign in with SSO."
+		control := button("link_sso", "Link AuthHub", false)
+		if state.Linked {
+			status, control = "Your AuthHub account is linked.", button("unlink_sso", "Unlink AuthHub", true)
+		}
+		var controls []securityButton
+		if !factor.Locked {
+			controls = append(controls, control)
+		}
+		add("security-authhub-heading", "AuthHub SSO", []string{t(status)}, reauth, controls...)
+	}
+	if state.Section != accountSectionName && !factor.Locked {
+		add("security-password-heading", "Change password", nil, extendSecurityInputs(reauth,
+			securityInput{
+				Name: accountPasswordField, Label: t("New password"), Type: accountPasswordField, Autocomplete: "new-password", Min: 12,
+			},
+			securityInput{
+				Name: "confirm", Label: t("Confirm password"), Type: accountPasswordField, Autocomplete: "new-password", Min: 12,
+			}),
+			button(accountPasswordField, "Change password", false))
+	}
+	if state.Mail && state.Section != securitySectionName {
+		if state.PendingEmail != "" {
+			add("confirm-email", "Confirm your new email", []string{t("Enter the code sent to") + " " + state.PendingEmail + "."},
+				[]securityInput{{
+					Name: "code", Label: t("Code from the new email address"), Autocomplete: "one-time-code", InputMode: "numeric", Max: 8,
+				}},
+				button("confirm_email", "Confirm email", false))
+		}
+		if !factor.Locked {
+			add("security-change-email-heading", "Change email", nil, extendSecurityInputs(reauth,
+				securityInput{
+					Name: accountEmailField, Label: t("New email"), Type: accountEmailField, Autocomplete: accountEmailField, Max: 254,
+				}),
+				button(accountEmailField, "Send code to the new address", false))
+		}
+	}
+	if state.Section != accountSectionName && !factor.Locked {
+		add("security-factor-heading", "Two-step verification", []string{t(factor.Status)}, reauth, factor.buttons(t)...)
+	}
+	return v
+}
+
+func (factor accountFactorView) buttons(t func(string) string) []securityButton {
+	if !factor.CanConfigure {
+		return nil
+	}
+	label := "Set up two-step verification"
+	if factor.Replace {
+		label = "Replace verification method"
+	}
+	controls := []securityButton{{Action: "setup_factor", Label: t(label)}}
+	if factor.CanDisable {
+		controls = append(controls, securityButton{
+			Action: "disable_factor", Label: t("Disable two-step verification"), Secondary: true,
+		})
+	}
+	return controls
+}
+
+func extendSecurityInputs(base []securityInput, inputs ...securityInput) []securityInput {
+	return append(base[:len(base):len(base)], inputs...)
+}
