@@ -28,3 +28,10 @@ func PanelURL(r *web.Request, path string) string {
 func PanelMutationURL(r *web.Request, path string) string {
 	return panelweb.MutationURL(r.Context(), PanelURL(r, path))
 }
+
+// PanelBack returns the nearest accessible ancestor with a link, or the zero
+// item when the current request has no ancestor. It is resolved once per
+// authorized page from the same hierarchy used for breadcrumbs.
+func PanelBack(r *web.Request) NavigationItem {
+	return panelweb.NavigationBack(r)
+}

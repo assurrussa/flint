@@ -66,6 +66,7 @@ type registry struct {
 	navigation   []Navigation
 	navByID      map[string]Navigation
 	navRoutes    map[string]registeredRoute
+	pageOnly     map[string]Route
 	slots        map[string][]Slot
 	slotOwners   map[string]string
 	settings     []Setting
@@ -86,7 +87,7 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 		basePath: basePath, root: rootPage, modules: make(map[string]bool), ordered: ordered,
 		pages:        map[string]string{rootPage: "core", errorPage: "core"},
 		routesByName: make(map[string]registeredRoute), navByID: make(map[string]Navigation),
-		navRoutes: make(map[string]registeredRoute), slots: make(map[string][]Slot),
+		navRoutes: make(map[string]registeredRoute), pageOnly: make(map[string]Route), slots: make(map[string][]Slot),
 		slotOwners: make(map[string]string), migrationIDs: make(map[string]bool),
 	}
 	if err := reg.addNavigation([]Navigation{{
@@ -214,6 +215,11 @@ func (reg *registry) addRoutes(module Module) error {
 		if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
 			return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
 		}
+		if item := panelweb.RouteNavigation(route); item != nil {
+			if err := reg.addPageNavigation(module.ID, &route, *item); err != nil {
+				return err
+			}
+		}
 		if route.Page != "" && reg.pages[route.Page] != module.ID {
 			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)
 		}
@@ -230,6 +236,32 @@ func (reg *registry) addRoutes(module Module) error {
 		})
 	}
 
+	return nil
+}
+
+func (reg *registry) addPageNavigation(owner string, route *Route, item Navigation) error {
+	if !strings.EqualFold(route.Method, http.MethodGet) || route.Destination != "" ||
+		item.Path != "" || item.Group || item.Authorize != nil {
+		return fmt.Errorf("route %q: inline navigation requires a GET with no separate destination, path, group or policy", route.Path)
+	}
+	if item.Parent == "" {
+		item.Parent = HomeDestination
+	}
+	if strings.ContainsAny(route.Path, "{}") {
+		if !item.Hidden {
+			return fmt.Errorf("route %q: inline navigation for a parameterized page must be hidden", route.Path)
+		}
+		reg.pageOnly[item.ID] = *route
+	} else {
+		item.Path = route.Path
+	}
+	if err := reg.addNavigation([]Navigation{item}); err != nil {
+		return err
+	}
+	route.Destination = item.ID
+	if route.Page != "" && reg.pages[route.Page] == "" {
+		reg.pages[route.Page] = owner
+	}
 	return nil
 }
 

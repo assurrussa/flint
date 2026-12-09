@@ -45,9 +45,8 @@ const (
 )
 
 type invitationPanel struct {
-	panel       *Panel
-	service     *invitations.Service
-	issueParent string
+	panel   *Panel
+	service *invitations.Service
 }
 
 func (p *Panel) newInvitationPanel(cfg *config.Config, prefix string) (*invitationPanel, error) {
@@ -81,11 +80,11 @@ func (i *invitationPanel) register(app *laravel.Registrar) error {
 }
 
 func (i *invitationPanel) module(installed []Module) Module {
-	i.issueParent = panelweb.SettingsID
+	issueParent := panelweb.SettingsID
 	for _, module := range installed {
 		for _, destination := range module.Navigation {
 			if destination.ID == accessAdministratorsID && destination.Path == accessAdministratorsPath {
-				i.issueParent = accessAdministratorsID
+				issueParent = accessAdministratorsID
 			}
 		}
 	}
@@ -93,22 +92,14 @@ func (i *invitationPanel) module(installed []Module) Module {
 	module := Module{
 		ID: "flint.admin-invitations", Requires: []string{panelweb.SettingsID},
 		Migrations: []db.Migration{invitations.Migration()},
-		Navigation: []Navigation{
-			{
-				ID: invitationIssueDestination, Path: adminInvitationSettings, Parent: i.issueParent, Hidden: true,
-				Title: "Invite an administrator", Titles: map[string]string{"ru": "Пригласить администратора"},
-			},
-			{
-				ID: invitationRecoveryDestination, Path: adminInvitationRecovery, Parent: panelweb.SettingsID, Hidden: true,
-				Title:  "Recover invitation workflows",
-				Titles: map[string]string{"ru": "Восстановление запусков приглашений"},
-			},
-		},
 		Routes: []Route{
-			{
-				Method: http.MethodGet, Path: adminInvitationSettings, Destination: invitationIssueDestination,
+			(Route{
+				Method: http.MethodGet, Path: adminInvitationSettings, Page: invitationSettingsPage,
 				Authorize: invitationOwner, Handler: i.showIssue,
-			},
+			}).WithNavigation(Navigation{
+				ID: invitationIssueDestination, Parent: issueParent, Hidden: true,
+				Title: "Invite an administrator", Titles: map[string]string{"ru": "Пригласить администратора"},
+			}),
 			{
 				Method: http.MethodPost, Path: adminInvitationSettings, Destination: invitationIssueDestination,
 				Authorize: invitationOwner, Handler: i.issue,
@@ -122,11 +113,14 @@ func (i *invitationPanel) module(installed []Module) Module {
 				Method: http.MethodPost, Path: adminInvitationResend, Destination: invitationIssueDestination,
 				Authorize: invitationOwner, Handler: i.resend,
 			},
-			{
-				Method: http.MethodGet, Path: adminInvitationRecovery, Destination: invitationRecoveryDestination,
+			(Route{
+				Method: http.MethodGet, Path: adminInvitationRecovery, Page: invitationSettingsPage,
 				Permission: AdminInvitationsRecover,
 				Authorize:  invitationAdmin, Handler: i.showRecovery,
-			},
+			}).WithNavigation(Navigation{
+				ID: invitationRecoveryDestination, Parent: panelweb.SettingsID, Hidden: true,
+				Title: "Recover invitation workflows", Titles: map[string]string{"ru": "Восстановление запусков приглашений"},
+			}),
 			{
 				Method: http.MethodPost, Path: adminInvitationRecovery, Destination: invitationRecoveryDestination,
 				Permission: AdminInvitationsRecover,
@@ -142,13 +136,6 @@ func (i *invitationPanel) module(installed []Module) Module {
 			Titles: map[string]string{"ru": "Восстановление запусков приглашений"}, Order: 81,
 			URL: panelweb.URL(base, adminInvitationRecovery), Authorize: canRecoverInvitations,
 		}},
-	}
-	module.Pages = []string{invitationSettingsPage}
-	for n := range module.Routes {
-		route := &module.Routes[n]
-		if route.Method == http.MethodGet && route.Path != adminInvitationResend {
-			route.Page = invitationSettingsPage
-		}
 	}
 	return module
 }

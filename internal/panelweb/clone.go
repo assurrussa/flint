@@ -9,6 +9,13 @@ func CloneModule(module Module) Module {
 	module.Requires = slices.Clone(module.Requires)
 	module.Pages = slices.Clone(module.Pages)
 	module.Routes = slices.Clone(module.Routes)
+	for i, route := range module.Routes {
+		if item := route.navigation; item != nil {
+			cloned := *item
+			cloned.Titles = maps.Clone(item.Titles)
+			module.Routes[i].navigation = &cloned
+		}
+	}
 	module.Navigation = slices.Clone(module.Navigation)
 	for i, navigation := range module.Navigation {
 		module.Navigation[i].Titles = maps.Clone(navigation.Titles)
