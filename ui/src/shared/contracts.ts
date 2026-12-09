@@ -194,11 +194,24 @@ export interface RichTextImageOption {
   id: string
   label: string
   url: string
+  kind?: 'video'
+}
+
+export interface RichTextUpload {
+  createUrl: string
+  choicesUrl: string
+  fileField: string
+  filenameField?: string
+  values: Record<string, string>
+  idPrefix: string
+  imageTypes?: string[]
+  videoTypes?: string[]
 }
 
 export interface FormProps extends ShellProps {
   formLinks?: Array<NavigationLink & { newTab?: boolean }>
   richTextImages?: Record<string, RichTextImageOption[]>
+  richTextUploads?: Record<string, RichTextUpload>
   tusUploads?: Record<string, TusClient>
   nativeForms?: boolean
   resource: Resource

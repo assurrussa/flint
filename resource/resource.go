@@ -64,6 +64,7 @@ const (
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
 	RichTextImages RichTextImageSource `json:"-"`
+	RichTextMedia  RichTextMediaLookup `json:"-"`
 	RichTextPreset RichTextPreset      `json:"richTextPreset,omitempty"`
 	Upload         *Upload             `json:"upload,omitempty"`
 	Key            string              `json:"key"`

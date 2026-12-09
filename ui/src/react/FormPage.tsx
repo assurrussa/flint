@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
-import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps, RichTextImageOption } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formFields } from '../shared/editor.ts'
 import type { EditorState, FileRemoval } from '../shared/editor.ts'
 import type { UploadStatus } from '../shared/tusUpload.ts'
@@ -17,11 +17,12 @@ import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, choices, searchUrl, images, value, error, disabled, onChange, onFile, selectedFile, upload, onRetry, removal, toggleRemoval }: {
+function EditorField({ field, choices, searchUrl, images, mediaUpload, value, error, disabled, onChange, onFile, selectedFile, upload, onRetry, removal, toggleRemoval }: {
   field: Field
   choices?: FieldChoice[]
   searchUrl?: string
   images?: RichTextImageOption[]
+  mediaUpload?: RichTextUpload
   value?: EditorValue
   error?: string
   disabled: boolean
@@ -58,7 +59,7 @@ function EditorField({ field, choices, searchUrl, images, value, error, disabled
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : field.kind === 'richtext'
           ? <RichTextField id={id} value={typeof value === 'string' ? value : null} disabled={disabled}
-              required={field.required} errorId={errorID} images={images} preset={field.richTextPreset} change={onChange} />
+              required={field.required} errorId={errorID} images={images} mediaUpload={mediaUpload} preset={field.richTextPreset} change={onChange} />
         : searchUrl ? <ChoicePicker id={id} url={searchUrl} choices={choices ?? []} value={value}
               required={!!field.required} nullable={!!field.nullable} disabled={disabled} errorID={errorID} change={onChange} />
         : options
@@ -171,7 +172,7 @@ function Editor(props: FormProps) {
         }}>
           {message && <p className="flint-alert" tabIndex={-1} data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
           {formFields(props).map(field => (
-            <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
+            <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} mediaUpload={props.richTextUploads?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
               error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl || (field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
               removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
               selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} onFile={file => editor.setFile(field.key, file)} />

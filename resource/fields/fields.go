@@ -48,8 +48,14 @@ func WithRichTextPreset(preset resource.RichTextPreset) Option {
 }
 
 // WithRichTextImages enables private media selection on a saved record.
+// The source may also return MP4 or WebM attachments with Kind resource.RichTextVideo.
 func WithRichTextImages(source resource.RichTextImageSource) Option {
 	return func(field *resource.Field) { field.RichTextImages = source }
+}
+
+// WithRichTextMediaLookup decouples private media access from the finite picker.
+func WithRichTextMediaLookup(lookup resource.RichTextMediaLookup) Option {
+	return func(field *resource.Field) { field.RichTextMedia = lookup }
 }
 
 // Boolean declares a boolean field.

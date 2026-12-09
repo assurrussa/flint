@@ -3,6 +3,8 @@ package laravelmodel //nolint:testpackage // Internal transport contract.
 import (
 	"strings"
 	"testing"
+
+	"github.com/assurrussa/flint/resource"
 )
 
 func TestRichTextDocumentAndSummary(t *testing.T) {
@@ -141,6 +143,37 @@ func TestRichTextImageIsOnlyAnIDWithPlainAlt(t *testing.T) {
 	}
 }
 
+func TestRichTextVideoRequiresStableTypedAttachment(t *testing.T) {
+	const document = `{"type":"doc","content":[{"type":"flintVideo","attrs":{"id":"attachment-13","alt":"A clip"}}]}`
+	canonical, present, err := canonicalRichText(document)
+	if err != nil || !present || richTextSummary(canonical) != "" {
+		t.Fatalf("video-only document should be valid and absent from the summary: %q (%v)", canonical, err)
+	}
+	doc, _, err := decodeRichText(canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := richTextMediaRefs(doc)
+	image := resource.RichTextImage{ID: "attachment-13", Label: "A photo", Disk: "local", Key: "image.png"}
+	if !validRichTextImage(image) || allowedRichTextMedia(refs, []resource.RichTextImage{image}) {
+		t.Fatal("a video node accepted an image reference")
+	}
+	video := resource.RichTextImage{
+		ID: image.ID, Label: "A clip", Disk: "local", Key: "videos/clip.mp4", Kind: resource.RichTextVideo,
+	}
+	if !validRichTextImage(video) || !allowedRichTextMedia(refs, []resource.RichTextImage{video}) {
+		t.Fatal("a valid video reference was denied")
+	}
+	video.ID = "other-record-video"
+	if allowedRichTextMedia(refs, []resource.RichTextImage{video}) {
+		t.Fatal("a video outside the permitted choices was accepted")
+	}
+	injected := strings.Replace(document, `"alt":"A clip"`, `"src":"https://elsewhere.example/video.mp4"`, 1)
+	if _, _, err := canonicalRichText(injected); err == nil {
+		t.Fatal("video accepted an arbitrary source URL")
+	}
+}
+
 func TestRichTextArticleDocumentCanonicalizesHeadingsAndQuotes(t *testing.T) {
 	const document = `{"type":"doc","content":[
 	  {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Section"}]},
@@ -153,7 +186,7 @@ func TestRichTextArticleDocumentCanonicalizesHeadingsAndQuotes(t *testing.T) {
 		t.Fatalf("article document was not preserved: %q (%v)", canonical, err)
 	}
 	doc, _, err := decodeRichText(canonical)
-	if err != nil || len(richTextImageIDs(doc)) != 0 {
+	if err != nil || len(richTextMediaRefs(doc)) != 0 {
 		t.Fatalf("a heading must not be treated as an image: %v", err)
 	}
 }

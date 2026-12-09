@@ -20,7 +20,7 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-func demoMessageResource(video bool, images resource.RichTextImageSource) flint.Registration {
+func demoMessageResource(video bool, attachments demoAttachmentAccess) flint.Registration {
 	definition := flint.Resource[models.DemoMessage]{
 		Key: demoMessageKey, Title: "Demo messages", SoftDelete: true, BulkTrash: true,
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
@@ -28,7 +28,8 @@ func demoMessageResource(video bool, images resource.RichTextImageSource) flint.
 			fields.Integer("id", "ID", fields.Sortable()),
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
 			fields.RichText("body", "Message", fields.Editable(), fields.Required(),
-				fields.WithRichTextPreset(resource.RichTextArticle), fields.WithRichTextImages(images)),
+				fields.WithRichTextPreset(resource.RichTextArticle), fields.WithRichTextImages(attachments.messageImages),
+				fields.WithRichTextMediaLookup(attachments.messageMediaLookup)),
 		},
 	}
 	if video {
@@ -86,23 +87,60 @@ func attachedMessageImages(ctx context.Context, postID int64, maxItems int) ([]r
 	query := demoAttachmentScope(ctx, model.Query[models.DemoMessageAttachment]()).WhereEq("post_id", postID).
 		WhereGroup(func(q *model.Builder[models.DemoMessageAttachment]) *model.Builder[models.DemoMessageAttachment] {
 			return q.WhereLike("file_key", "%.png", true).OrWhereLike("file_key", "%.jpg", true).
-				OrWhereLike("file_key", "%.jpeg", true).OrWhereLike("file_key", "%.webp", true)
-		}).OrderBy("id").Limit(maxItems)
+				OrWhereLike("file_key", "%.jpeg", true).OrWhereLike("file_key", "%.webp", true).
+				OrWhereLike("file_key", "%.mp4", true).OrWhereLike("file_key", "%.webm", true)
+		}).OrderByDesc("id").Limit(maxItems)
 	rows, err := query.Get(db.Writer(ctx))
 	if err != nil {
 		return nil, err
 	}
 	images := make([]resource.RichTextImage, 0, len(rows))
 	for _, row := range rows {
-		if attachmentImageMIME(row.FileKey) == "" {
-			continue
+		if media, ok := messageAttachmentMedia(row); ok {
+			images = append(images, media)
 		}
-		images = append(images, resource.RichTextImage{
-			ID: demoAttachmentImageID(row.ID), Label: demoAttachmentImageLabel(row.Label),
-			Disk: seeders.DemoMessageMediaDisk, Key: row.FileKey,
-		})
 	}
 	return images, nil
+}
+
+func (a demoAttachmentAccess) messageMediaLookup(
+	ctx context.Context, target resource.UploadTarget, key string,
+) (resource.RichTextImage, error) {
+	var zero resource.RichTextImage
+	id, attached := strings.CutPrefix(key, "attachment-")
+	if !attached || positiveAttachmentPost(id) == "" || positiveAttachmentPost(target.RecordID) == "" {
+		return zero, resource.ErrNotFound
+	}
+	if err := a.checkDemoResource(ctx, demoAttachmentKey, resource.List); err != nil {
+		return zero, err
+	}
+	row, err := demoAttachmentScope(ctx, model.Query[models.DemoMessageAttachment]()).
+		WhereEq("post_id", target.RecordID).Find(db.Writer(ctx), id)
+	if db.IsNotFound(err) {
+		return zero, resource.ErrNotFound
+	}
+	if err != nil {
+		return zero, err
+	}
+	if media, ok := messageAttachmentMedia(row); ok {
+		return media, nil
+	}
+	return zero, resource.ErrNotFound
+}
+
+func messageAttachmentMedia(row models.DemoMessageAttachment) (resource.RichTextImage, bool) {
+	mediaType := attachmentInlineMIME(row.FileKey)
+	if mediaType == "" {
+		return resource.RichTextImage{}, false
+	}
+	var kind resource.RichTextMediaKind
+	if strings.HasPrefix(mediaType, "video/") {
+		kind = resource.RichTextVideo
+	}
+	return resource.RichTextImage{
+		ID: demoAttachmentImageID(row.ID), Label: demoAttachmentImageLabel(row.Label),
+		Disk: seeders.DemoMessageMediaDisk, Key: row.FileKey, Kind: kind,
+	}, true
 }
 
 func demoAttachmentImageID(id int64) string { return "attachment-" + strconv.FormatInt(id, 10) }

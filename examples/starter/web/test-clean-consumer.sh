@@ -164,14 +164,14 @@ from pathlib import Path
 
 path = Path(sys.argv[1])
 manifest = json.loads(path.read_text())
-manifest["contract"] = 6
+manifest["contract"] = 7
 path.write_text(json.dumps(manifest))
 PYTHON
-    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v6-$client" "$temporary/starter" route:list >"$temporary/v6.log" 2>&1; then
+    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v6-$client" "$temporary/starter" route:list >"$temporary/v7.log" 2>&1; then
         printf '%s\n' 'Flint accepted an incompatible v6 bundle.' >&2
         exit 1
     fi
-    grep -F "expected $client client contract 7, got \"$client\" contract 6" "$temporary/v6.log"
+    grep -F "expected $client client contract 8, got \"$client\" contract 7" "$temporary/v7.log"
 
     FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"

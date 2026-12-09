@@ -9,13 +9,13 @@ import { history, redo, redoDepth, undo, undoDepth } from '@tiptap/pm/history'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { isInTable } from '@tiptap/pm/tables'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
-import type { Field, RichTextImageOption } from './contracts.ts'
+import type { Field, RichTextImageOption, RichTextUpload } from './contracts.ts'
 import { richTextCount } from './richTextCount.ts'
 import { richTextGroup, richTextIcon, richTextLabel } from './richTextToolbar.ts'
 import { Blockquote, BulletList, CodeBlock, Heading, ListItem, OrderedList } from './richTextFormatting.ts'
 import { richTextTableNodes, richTextTablePicker, withoutTableDefaults } from './richTextTable.ts'
 import type { richTextFormattingLabels } from './richTextFormattingLabels.ts'
-import { imageExtension, richTextImage, richTextImagePicker, type RichTextImageLabels } from './richTextImages.ts'
+import { imageExtension, richTextImage, richTextVideo, richTextImagePicker, type RichTextImageLabels } from './richTextImages.ts'
 
 export interface RichTextOptions {
   id: string
@@ -24,6 +24,8 @@ export interface RichTextOptions {
   required: boolean
   errorId?: string
   images?: RichTextImageOption[]
+  mediaUpload?: RichTextUpload
+  translate: (key: string) => string
   preset?: Field['richTextPreset']
   labels: ReturnType<typeof richTextFormattingLabels> & { format: string, bold: string, italic: string, unavailable: string, images: RichTextImageLabels }
   change: (value: string) => void
@@ -69,13 +71,22 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   let countedDoc: ProseMirrorNode | undefined
   let totals = { words: 0, characters: 0 }
   const views = new Set<() => void>()
-  const imageControls = () => ({ items: options.images, labels: options.labels.images, disabled: invalid || options.disabled })
-  const picker = richTextImagePicker(imageControls, image => {
+  let refreshedImages: RichTextImageOption[] | undefined
+  const imageControls = () => ({
+    items: refreshedImages ?? options.images, labels: options.labels.images, upload: options.mediaUpload,
+    translate: options.translate, disabled: invalid || options.disabled || editor.isActive('codeBlock'),
+  })
+  const pick = (image: RichTextImageOption, refreshed?: RichTextImageOption[]) => {
+    if (refreshed) {
+      const items = new Map((refreshedImages ?? options.images ?? []).map(item => [item.id, item]))
+      for (const item of refreshed) items.set(item.id, item)
+      refreshedImages = Array.from(items.values())
+    }
     if (!editor.isEditable) return
     const chain = editor.chain().focus()
-    const content = { type: richTextImage, attrs: { id: image.id, alt: [...image.label].slice(0, 160).join('') } }
+    const content = { type: image.kind === 'video' ? richTextVideo : richTextImage, attrs: { id: image.id, alt: [...image.label].slice(0, 160).join('') } }
     const selection = editor.state.selection
-    if (selection instanceof NodeSelection && selection.node.type.name === richTextImage) {
+    if (selection instanceof NodeSelection && [richTextImage, richTextVideo].includes(selection.node.type.name)) {
       chain.insertContentAt(selection.to, content)
     } else if (selection.$from.depth > 1) {
       // Images are top-level blocks; keep a list and its items intact.
@@ -86,24 +97,27 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     chain.command(({ tr, state }) => {
       // Keep a place to type or insert again after an image at the document end.
       const paragraph = state.schema.nodes.paragraph
-      if (paragraph && tr.doc.lastChild?.type.name === richTextImage) {
+      if (paragraph && [richTextImage, richTextVideo].includes(tr.doc.lastChild?.type.name ?? '')) {
         const end = tr.doc.content.size
         tr.insert(end, paragraph.create())
         tr.setSelection(TextSelection.create(tr.doc, end + 1))
       }
       return true
     }).run()
-  })
+    for (const refresh of views) refresh()
+  }
+  const picker = richTextImagePicker(imageControls, pick)
+  const videoPicker = richTextImagePicker(imageControls, pick, 'video')
   toolbar.append(
     richTextGroup(bold, italic, heading, smallHeading), richTextGroup(bullets, numbered, quote),
-    richTextGroup(picker.trigger, table.trigger, code, previous, following),
+    richTextGroup(picker.trigger, videoPicker.trigger, table.trigger, code, previous, following),
   )
   const surface = document.createElement('div')
   surface.className = 'flint-richtext-surface'
   surface.append(toolbar, field, count)
-  root.replaceChildren(surface, issue, picker.dialog, table.dialog)
+  root.replaceChildren(surface, issue, picker.dialog, videoPicker.dialog, table.dialog)
 
-  const editor = new Editor({
+  const editor: Editor = new Editor({
     element: field,
     content: emptyDoc,
     editable: !options.disabled,
@@ -112,7 +126,7 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     injectCSS: false,
     extensions: [
       Document, Paragraph, Text, Bold, Italic, HardBreak, Heading, Blockquote, BulletList, OrderedList, ListItem,
-      CodeBlock, ...richTextTableNodes, EditHistory, imageExtension(imageControls, views),
+      CodeBlock, ...richTextTableNodes, EditHistory, imageExtension(imageControls, views), imageExtension(imageControls, views, 'video'),
     ],
     editorProps: {
       attributes: { id: options.id, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': options.id + '-label' },
@@ -171,7 +185,8 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
         !editor.can().toggleNode('codeBlock', 'paragraph')
       bold.disabled = italic.disabled = !editor.isEditable || inCode
       table.update(options.preset !== 'article', !editor.isEditable)
-      picker.trigger.disabled = !editor.isEditable || !options.images || inCode
+      picker.update()
+      videoPicker.update()
       heading.disabled = smallHeading.disabled = !editor.isEditable || restricted
       bullets.disabled = numbered.disabled = !editor.isEditable || editor.isActive('blockquote') || inTable || inCode
       quote.disabled = !editor.isEditable || inTable || inCode || !editor.can().toggleWrap('blockquote')
@@ -216,6 +231,7 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   }
 
   function update(next: RichTextOptions) {
+    if (options.images !== next.images) refreshedImages = undefined
     options = next
     if (!loaded || value !== next.value) {
       loaded = true
@@ -256,10 +272,11 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     issue.textContent = next.labels.unavailable
     issue.hidden = !invalid
     picker.update()
+    videoPicker.update()
     for (const refresh of views) refresh()
     updateButtons()
   }
   update(initial)
 
-  return { update, destroy() { editor.destroy(); root.replaceChildren() } }
+  return { update, destroy() { picker.destroy(); videoPicker.destroy(); editor.destroy(); root.replaceChildren() } }
 }

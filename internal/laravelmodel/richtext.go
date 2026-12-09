@@ -27,6 +27,7 @@ const (
 	richTextHardBreak    = "hardBreak"
 	richTextMarks        = "marks"
 	richTextImage        = "flintImage"
+	richTextVideo        = "flintVideo"
 )
 
 var errRichText = errors.New("invalid rich text document")
@@ -198,7 +199,7 @@ func richTextShape(parent, node string) (richTextNodeShape, bool) {
 		return richTextNodeShape{content: true, heading: true}, true
 	case (parent == richTextDoc || parent == richTextListItem || parent == richTextBlockquote) && node == richTextParagraph:
 		return richTextNodeShape{content: true}, true
-	case parent == richTextDoc && node == richTextImage:
+	case parent == richTextDoc && (node == richTextImage || node == richTextVideo):
 		return richTextNodeShape{image: true}, true
 	case (parent == richTextParagraph || parent == richTextHeading) && node == richTextText:
 		return richTextNodeShape{text: true, marks: true}, true
@@ -242,6 +243,9 @@ func repeatedRichTextMark(marks []richTextNode) bool {
 }
 
 func validateRichTextField(field resource.Field) error {
+	if field.RichTextMedia != nil && field.RichTextImages == nil {
+		return errors.New("rich text media lookup requires a picker source")
+	}
 	if field.RichTextImages != nil && (field.Kind != resource.RichText || !field.Read || !field.Update) {
 		return errors.New("rich text images require an editable rich text field")
 	}
@@ -265,7 +269,7 @@ func normalizeRichTextValue(value reflect.Value, required, imagesAllowed bool) f
 		return fieldProblem{}
 	}
 	doc, summary, err := decodeRichText(target.String())
-	if err == nil && !imagesAllowed && len(richTextImageIDs(doc)) != 0 {
+	if err == nil && !imagesAllowed && len(richTextMediaRefs(doc)) != 0 {
 		err = errRichText
 	}
 	canonical, nonblank, err := encodeRichText(doc, summary, err)
@@ -295,7 +299,7 @@ func encodeRichText(doc richTextNode, summary string, err error) (string, bool, 
 	nonblank := strings.ContainsFunc(summary, func(r rune) bool {
 		return !unicode.IsSpace(r) && !unicode.IsControl(r) && !unicode.In(r, unicode.Cf)
 	})
-	return string(canonical), nonblank || len(richTextImageIDs(doc)) != 0, nil
+	return string(canonical), nonblank || len(richTextMediaRefs(doc)) != 0, nil
 }
 
 func richTextSummary(raw string) string {
