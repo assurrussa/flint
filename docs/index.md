@@ -1,0 +1,29 @@
+# Flint documentation
+
+Flint adds an admin panel to an existing Laravel Go application. Your app
+keeps its own models, authentication, and policies. Start with the embedded
+client, then install only the panel features you need.
+
+## Getting started
+
+- [Installation](installation.md): try Flint locally or add it to a Laravel Go application.
+- [Add an admin page](custom-pages.md): build a Reports list and detail page with breadcrumbs and a Back link.
+- [Modules](modules.md): learn how routes, menu items, permissions, and optional services fit together.
+
+## Resources and forms
+
+- [DataGrid and Resources](datagrid.md): display records, filter and sort them, and build forms.
+- [Resource examples](datagrid-resource-map.md): map common tasks to runnable examples and checked behavior.
+- [File uploads](../integrations/gouploads/README.md): use Laravel disks for final files and add resumable uploads when needed.
+
+## Access and authentication
+
+- [Roles and permissions](access.md): grant access and scope actions in the panel.
+- [Administrator authentication](admin-auth.md): choose host login or separate Flint accounts, and configure MFA or SSO.
+- [Administrator invitations](admin-invitations.md) and [one-time codes](otp.md).
+
+## Operations
+
+- [Queue monitor](queue-monitor.md) and [workflow monitor](workflow-monitor.md).
+- [Notification preferences](notification-preferences.md): control which Laravel notifications reach an administrator.
+- [Architecture](architecture.md): see what the host owns and what Flint adds.
