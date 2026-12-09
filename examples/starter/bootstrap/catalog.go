@@ -23,22 +23,26 @@ func independentDemoCatalog(
 	photoUploads := catalog && panel.Access != nil && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", false)
 	if photoUploads {
 		panel.UploadProfiles = demoUploadProfiles()
-		if video != nil {
-			panel.UploadProfiles["video"] = video.Profile
-			modules = append(modules, video.Transport)
+	}
+	postVideo := video != nil && video.DemoMessages
+	if video.enabled(photoUploads, messages) {
+		if panel.UploadProfiles == nil {
+			panel.UploadProfiles = make(map[string]resource.Upload)
 		}
+		panel.UploadProfiles["video"] = video.Profile
+		modules = append(modules, video.Transport)
 	}
 	var registrations []flint.Registration
 	if catalog {
-		registrations = demoCatalog(photoUploads, video)
+		registrations = demoCatalog(photoUploads, video != nil && !postVideo)
 	}
 	if messages {
-		registrations = append(registrations, demoMessageResource())
+		registrations = append(registrations, demoMessageResource(postVideo))
 	}
 	return append(modules, flint.CRUD(registrations...)), photoUploads
 }
 
-func demoCatalog(photoUploads bool, video *ProductVideo) []flint.Registration {
+func demoCatalog(photoUploads, video bool) []flint.Registration {
 	return []flint.Registration{
 		demoProducts(photoUploads, video),
 		flint.Model(flint.Resource[models.DemoSeller]{
@@ -54,12 +58,12 @@ func demoCatalog(photoUploads bool, video *ProductVideo) []flint.Registration {
 	}
 }
 
-func validateDemoMedia(enabled bool, video *ProductVideo, disks config.Filesystems) error {
-	if video != nil && (!enabled || video.Transport.ID == "" ||
+func validateDemoMedia(photoUploads, messages bool, video *ProductVideo, disks config.Filesystems) error {
+	if video != nil && (!video.enabled(photoUploads, messages) || video.Transport.ID == "" ||
 		video.Profile.Mode != resource.TUS || video.Profile.Resumable == nil) {
-		return errors.New("demo video requires the independent catalog, Flint Access and a host-owned TUS transport")
+		return errors.New("demo video requires its independent Resource, Flint Access and a host-owned TUS transport")
 	}
-	if !enabled {
+	if !photoUploads && video == nil {
 		return nil
 	}
 	switch disk := disks.Disks[disks.Default].(type) {
@@ -71,7 +75,7 @@ func validateDemoMedia(enabled bool, video *ProductVideo, disks config.Filesyste
 		// Bucket access is controlled by the application operator.
 		return nil
 	}
-	return errors.New("demo product uploads require a private local disk or a private S3 bucket")
+	return errors.New("demo uploads require a private local disk or a private S3 bucket")
 }
 
 func demoUploadProfiles() map[string]resource.Upload {
@@ -83,7 +87,7 @@ func demoUploadProfiles() map[string]resource.Upload {
 	}
 }
 
-func demoProducts(photoUploads bool, video *ProductVideo) flint.Registration {
+func demoProducts(photoUploads, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoProduct]{
 		Key: "demo-products", Title: "Demo products",
 		Fields: []flint.Field{
@@ -102,7 +106,7 @@ func demoProducts(photoUploads bool, video *ProductVideo) flint.Registration {
 		definition.Fields = append(definition.Fields,
 			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
 		)
-		if video != nil {
+		if video {
 			definition.Fields = append(definition.Fields,
 				fields.FileFromProfile("video", "Product video", "video", fields.Column("video_key")),
 			)

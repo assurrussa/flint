@@ -27,17 +27,22 @@ import (
 
 const browserPassword = "local fixture video password"
 
-func TestProductVideoAfterSignIn(t *testing.T) {
+func TestProductVideoAfterSignIn(t *testing.T) { testVideoAfterSignIn(t, "products") }
+
+func TestMessageVideoAfterSignIn(t *testing.T) { testVideoAfterSignIn(t, "messages") }
+
+func testVideoAfterSignIn(t *testing.T, target string) {
+	t.Helper()
 	playwright := os.Getenv("FLINT_PLAYWRIGHT_PACKAGE")
 	if playwright == "" {
 		t.Skip("set FLINT_PLAYWRIGHT_PACKAGE to the test Playwright module")
 	}
 	for _, client := range []string{"react", "vue"} {
-		t.Run(client, func(t *testing.T) { checkProductVideoAfterSignIn(t, client, playwright) })
+		t.Run(client, func(t *testing.T) { checkVideoAfterSignIn(t, client, playwright, target) })
 	}
 }
 
-func checkProductVideoAfterSignIn(t *testing.T, client, playwright string) {
+func checkVideoAfterSignIn(t *testing.T, client, playwright, target string) {
 	t.Helper()
 	var app *laravel.App
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -46,11 +51,15 @@ func checkProductVideoAfterSignIn(t *testing.T, client, playwright string) {
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
 	root := t.TempDir()
-	env := videoBrowserEnv(root, origin, client)
+	env := videoBrowserEnv(root, origin, client).With(map[string]string{"FLINT_STARTER_VIDEO_TARGET": target})
 	opts := browserVideoOptions(t, env)
 	setup := laraveltest.New(t, opts)
 	setup.Command("migrate --force").AssertSuccessful()
-	setup.Command("db:seed demo-catalog").AssertSuccessful()
+	seeder := "demo-catalog"
+	if target == "messages" {
+		seeder = "demo-message"
+	}
+	setup.Command("db:seed " + seeder).AssertSuccessful()
 	for _, email := range []string{"video-owner@example.test", "other-video-owner@example.test"} {
 		setup.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", browserPassword),
 			laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()
@@ -97,7 +106,7 @@ func checkProductVideoAfterSignIn(t *testing.T, client, playwright string) {
 	server.Start()
 	t.Cleanup(server.Close)
 	fixture := writeVideoFixture(t, root)
-	command := exec.CommandContext(t.Context(), "node", "testdata/resume.mjs", playwright, origin, fixture)
+	command := exec.CommandContext(t.Context(), "node", "testdata/resume.mjs", playwright, origin, fixture, target)
 	command.Env = append(os.Environ(), "FLINT_VIDEO_TEST_PASSWORD="+browserPassword)
 	data, err := command.CombinedOutput()
 	if err != nil {

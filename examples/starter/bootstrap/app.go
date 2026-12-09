@@ -54,10 +54,15 @@ func Options(env *config.Env) laravel.Options {
 	return starterOptions(env, nil)
 }
 
-// OptionsWithProductVideo installs a host-owned TUS bridge in the real starter.
+// OptionsWithProductVideo installs the example's host-owned TUS bridge.
+// The bridge targets products by default or demo messages when requested.
 // The default executable does not import or start an upload worker.
 func OptionsWithProductVideo(env *config.Env, video ProductVideo) laravel.Options {
-	return starterOptions(env.With(map[string]string{"FLINT_DEMO_PRODUCT_UPLOADS": "true"}), &video)
+	enable := "FLINT_DEMO_PRODUCT_UPLOADS"
+	if video.DemoMessages {
+		enable = "FLINT_DEMO_MESSAGES"
+	}
+	return starterOptions(env.With(map[string]string{enable: "true"}), &video)
 }
 
 func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
@@ -145,7 +150,7 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 			if adminErr != nil {
 				return adminErr
 			}
-			if err := validateDemoMedia(photoUploads, video, registrar.Config().Filesystems); err != nil {
+			if err := validateDemoMedia(photoUploads, demoMessages, video, registrar.Config().Filesystems); err != nil {
 				return err
 			}
 			root := env.String("APP_BASE_PATH", ".")
@@ -162,7 +167,9 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.AdminProfile)
 	}
 	if demoMessages {
-		options.Migrations = append(slices.Clone(options.Migrations), migrations.DemoMessage(), migrations.DemoMessageSeedKey())
+		options.Migrations = append(slices.Clone(options.Migrations),
+			migrations.DemoMessage(), migrations.DemoMessageSeedKey(), migrations.DemoMessageVideo(),
+		)
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.DemoMessage)
 	}
 	if monitorDemo {
@@ -243,7 +250,7 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
 	if env.Bool("FLINT_DEMO_CATALOG", true) {
-		registrations = append(registrations, demoCatalog(false, nil)...)
+		registrations = append(registrations, demoCatalog(false, false)...)
 	}
 	if env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		registrations = append(registrations, adminProfileResource())

@@ -23,19 +23,41 @@ import (
 )
 
 const (
+	// Keep the existing private storage prefix for the shared finalization worker.
 	videoPrefix   = "demo-product-videos"
-	videoResource = "demo-products"
 	videoField    = "video"
 	videoMIME     = "video/mp4"
 	videoStrategy = "starter-video"
-	videoPath     = "/product-media/tus"
 	videoChunk    = 1 << 20 // Below Laravel’s ordinary 2 MiB request limit.
 	videoLimit    = 100 << 20
 )
 
-const videoEntity = host.ObjectType("starter_product_video")
+type videoTarget struct {
+	resource, route, actorNamespace string
+	entity                          host.ObjectType
+}
+
+func selectVideoTarget(env *config.Env) (videoTarget, error) {
+	switch env.String("FLINT_STARTER_VIDEO_TARGET", "") {
+	case "", "products":
+		return videoTarget{
+			resource: "demo-products", route: "/product-media/tus",
+			actorNamespace: "product-video", entity: host.ObjectType("starter_product_video"),
+		}, nil
+	case "messages":
+		return videoTarget{
+			resource: "demo-messages", route: "/message-media/tus",
+			actorNamespace: "message-video", entity: host.ObjectType("starter_message_video"),
+		}, nil
+	default:
+		return videoTarget{}, errors.New("FLINT_STARTER_VIDEO_TARGET must be products or messages")
+	}
+}
+
+func (t videoTarget) messages() bool { return t.resource == "demo-messages" }
 
 type videoRuntime struct {
+	target   videoTarget
 	panel    *flint.Panel
 	endpoint string
 	bridge   *bridge.Bridge
@@ -51,12 +73,15 @@ func newVideo(env *config.Env) (*videoRuntime, error) {
 	if !strings.HasPrefix(base, "/") || strings.HasPrefix(base, "//") || path.Clean(base) != base {
 		return nil, errors.New("starter video requires a canonical Flint base path")
 	}
-	v := &videoRuntime{endpoint: strings.TrimRight(base, "/") + videoPath}
-	var err error
+	target, err := selectVideoTarget(env)
+	if err != nil {
+		return nil, err
+	}
+	v := &videoRuntime{target: target, endpoint: strings.TrimRight(base, "/") + target.route}
 	v.bridge, err = bridge.New(bridge.Config{
 		Endpoint: v.endpoint, ChunkSize: videoChunk, Strategy: videoStrategy, FileType: host.FileTypeVideo,
 		ResolveSlot: func(ctx context.Context, t resource.UploadTarget) (bridge.Binding, error) {
-			if t.Resource != videoResource || t.Field != videoField {
+			if t.Resource != v.target.resource || t.Field != videoField {
 				return bridge.Binding{}, resource.ErrNotFound
 			}
 			actor, err := v.allowSlot(ctx, t.RecordID)
@@ -64,7 +89,7 @@ func newVideo(env *config.Env) (*videoRuntime, error) {
 				return bridge.Binding{}, err
 			}
 			id, _ := strconv.ParseInt(t.RecordID, 10, 64)
-			return bridge.Binding{ObjectType: videoEntity, ObjectID: id, UserID: actor}, nil
+			return bridge.Binding{ObjectType: v.target.entity, ObjectID: id, UserID: actor}, nil
 		},
 		LookupFile: func(ctx context.Context, id int64) (host.File, error) {
 			if v.files == nil {
@@ -80,7 +105,7 @@ func newVideo(env *config.Env) (*videoRuntime, error) {
 }
 
 func (v *videoRuntime) options() bootstrap.ProductVideo {
-	permission := flint.ResourcePermission(videoResource, resource.Update)
+	permission := flint.ResourcePermission(v.target.resource, resource.Update)
 	serve := web.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if v.handler == nil {
 			http.Error(w, "Upload backend unavailable.", http.StatusServiceUnavailable)
@@ -89,16 +114,17 @@ func (v *videoRuntime) options() bootstrap.ProductVideo {
 		v.handler.ServeHTTP(w, r)
 	}))
 	return bootstrap.ProductVideo{
+		DemoMessages: v.target.messages(),
 		Profile: resource.Upload{
 			Directory: videoPrefix, Preview: "video", Mode: resource.TUS, MediaTypes: []string{videoMIME},
 			MaxBytes: videoLimit, Resumable: v.bridge,
 		},
-		Transport: flint.Module{ID: "starter.product-video", Routes: []flint.Route{
-			{Method: http.MethodOptions, Path: videoPath, Permission: permission, Handler: serve},
-			{Method: http.MethodPost, Path: videoPath, Permission: permission, Handler: serve},
-			{Method: http.MethodHead, Path: videoPath + "/{upload}", Permission: permission, Handler: serve},
-			{Method: http.MethodPatch, Path: videoPath + "/{upload}", Permission: permission, Handler: serve},
-			{Method: http.MethodPost, Path: videoPath + "/{upload}/complete", Permission: permission, Handler: serve},
+		Transport: flint.Module{ID: "starter." + v.target.actorNamespace, Routes: []flint.Route{
+			{Method: http.MethodOptions, Path: v.target.route, Permission: permission, Handler: serve},
+			{Method: http.MethodPost, Path: v.target.route, Permission: permission, Handler: serve},
+			{Method: http.MethodHead, Path: v.target.route + "/{upload}", Permission: permission, Handler: serve},
+			{Method: http.MethodPatch, Path: v.target.route + "/{upload}", Permission: permission, Handler: serve},
+			{Method: http.MethodPost, Path: v.target.route + "/{upload}/complete", Permission: permission, Handler: serve},
 		}},
 	}
 }
@@ -114,14 +140,19 @@ func (v *videoRuntime) allowSlot(ctx context.Context, raw string) (int64, error)
 		return 0, resource.ErrForbidden
 	}
 	for _, op := range []resource.Operation{resource.List, resource.Update} {
-		if err := v.panel.CheckAccess(ctx, flint.ResourcePermission(videoResource, op)); err != nil {
+		if err := v.panel.CheckAccess(ctx, flint.ResourcePermission(v.target.resource, op)); err != nil {
 			return 0, err
 		}
 	}
 	// Each protected route supplies the same resource Update permission as the
-	// edit form/receipt. The sample has one shared product catalog.
+	// edit form/receipt. Resolve the saved record on the writer.
 	writer := db.From(ctx).Writer()
-	if _, err := model.Query[models.DemoProduct]().On(writer).Find(ctx, id); err != nil {
+	if v.target.messages() {
+		_, err = model.Query[models.DemoMessage]().On(writer).Find(ctx, id)
+	} else {
+		_, err = model.Query[models.DemoProduct]().On(writer).Find(ctx, id)
+	}
+	if err != nil {
 		if db.IsNotFound(err) {
 			return 0, resource.ErrNotFound
 		}
@@ -130,7 +161,7 @@ func (v *videoRuntime) allowSlot(ctx context.Context, raw string) (int64, error)
 	return actor, nil
 }
 
-func uploadActor(ctx context.Context, metadata map[string]string) (host.UploadContext, error) {
+func (v *videoRuntime) uploadActor(ctx context.Context, metadata map[string]string) (host.UploadContext, error) {
 	p, present := flint.PrincipalFrom(ctx)
 	if !present || p.Namespace != "flint-admin" {
 		return host.UploadContext{}, resource.ErrForbidden
@@ -140,12 +171,12 @@ func uploadActor(ctx context.Context, metadata map[string]string) (host.UploadCo
 		return host.UploadContext{}, resource.ErrForbidden
 	}
 	// The slot remains bound to the same actor across session rotation.
-	user := host.UserID(uuid.NewSHA1(uuid.NameSpaceURL, []byte("flint-starter/product-video/admin/"+p.Subject)))
+	user := host.UserID(uuid.NewSHA1(uuid.NameSpaceURL, []byte("flint-starter/"+v.target.actorNamespace+"/admin/"+p.Subject)))
 	return host.UploadContext{UserID: actor, UserUUID: user, Metadata: metadata}, nil
 }
 
 func (v *videoRuntime) authorizeVideo(ctx context.Context, actor host.UploadContext, _ string, file host.File) error {
-	if file.ObjectType != videoEntity {
+	if file.ObjectType != v.target.entity {
 		return resource.ErrForbidden
 	}
 	current, err := v.allowSlot(ctx, strconv.FormatInt(file.ObjectID.Int64(), 10))
@@ -161,7 +192,7 @@ func (v *videoRuntime) authorizeVideo(ctx context.Context, actor host.UploadCont
 type mp4Strategy struct{ runtime *videoRuntime }
 
 func (s mp4Strategy) CanUpload(ctx context.Context, actor host.UploadContext) error {
-	if actor.Metadata["entity_type"] != videoEntity.String() {
+	if actor.Metadata["entity_type"] != s.runtime.target.entity.String() {
 		return resource.ErrForbidden
 	}
 	id, err := s.runtime.allowSlot(ctx, actor.Metadata["entity_id"])
