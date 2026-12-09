@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	notificationDestination     = "flint.settings.notifications"
 	notificationPath            = "/settings/notifications"
 	preferencesFlash            = "flint.notifications.feedback"
 	notificationPreferencesPage = "Flint/Settings/Notifications"
@@ -40,19 +41,27 @@ func (c *NotificationPreferencesConfig) module(base string) Module {
 		return nil
 	}
 	routes := []Route{
-		{Method: http.MethodGet, Path: notificationPath, Authorize: identity, Handler: c.page, Page: notificationPreferencesPage},
-		{Method: http.MethodPost, Path: notificationPath, Authorize: identity, Handler: c.save},
+		{
+			Method: http.MethodGet, Path: notificationPath, Destination: notificationDestination,
+			Authorize: identity, Handler: c.page, Page: notificationPreferencesPage,
+		},
+		{Method: http.MethodPost, Path: notificationPath, Destination: notificationDestination, Authorize: identity, Handler: c.save},
 	}
 	if c.TelegramTest != nil {
 		routes = append(routes, Route{
-			Method: http.MethodPost, Path: notificationPath + "/test", Authorize: identity, Handler: c.testTelegram,
+			Method: http.MethodPost, Path: notificationPath + "/test", Destination: notificationDestination,
+			Authorize: identity, Handler: c.testTelegram,
 		})
 	}
 	module.Requires = []string{panelweb.SettingsID}
 	module.Routes = routes
 	module.Pages = []string{notificationPreferencesPage}
+	module.Navigation = []Navigation{{
+		ID: notificationDestination, Path: notificationPath, Parent: panelweb.SettingsID, Hidden: true,
+		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
+	}}
 	module.Settings = []Setting{{
-		ID: "flint.settings.notifications", Group: SettingSecurity,
+		ID: notificationDestination, Group: SettingSecurity,
 		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
 		Order: 60, URL: panelweb.URL(base, notificationPath), Authorize: identity,
 	}}
@@ -139,11 +148,14 @@ func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
 	if feedback != "" {
 		inertia.Flash(r, "notificationFeedback", feedback)
 	}
+	items, _ := panelweb.RequestSettings(r)
+	back, backLabel := settingsReturn(r, notificationPath)
 	return inertia.Render(notificationPreferencesPage, inertia.Props{
+		settingsItemsProp: items,
 		"notificationPreferences": map[string]any{
 			"rows": rows, "action": PanelURL(r, notificationPath),
 			"testAction": PanelURL(r, notificationPath+"/test"), "canTest": telegram,
-			"back": PanelURL(r, panelweb.SettingsPath),
+			"back": back, "backLabel": backLabel,
 		},
 	}).WithHeader("Cache-Control", "private, no-store")
 }

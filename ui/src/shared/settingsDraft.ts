@@ -34,8 +34,10 @@ function discardDraft() {
 }
 
 function inSettings(path: string) {
-  return ['/settings', '/settings/interface', '/settings/appearance', '/settings/notifications']
-    .some(section => path === panelURL(section))
+  return [
+    '/settings', '/settings/interface', '/settings/appearance', '/settings/notifications',
+    '/auth/account', '/settings/admin-invitations', '/settings/admin-invitations/recovery',
+  ].some(section => path === panelURL(section))
 }
 
 export async function reloadSettingsDraft() {
@@ -74,10 +76,11 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
     const visit = event.detail.visit
     const { url, method, prefetch, replace } = visit
     const destinationIsSettings = url.origin === window.location.origin && inSettings(url.pathname)
-    const notificationTest = method === 'post' && url.origin === window.location.origin &&
-      window.location.pathname === panelURL('/settings/notifications') &&
-      url.pathname === panelURL('/settings/notifications/test')
-    if (notificationTest || destinationIsSettings === inSettings(window.location.pathname)) return
+    const sameSettingsForm = method === 'post' && url.origin === window.location.origin && (
+      (window.location.pathname === panelURL('/settings/notifications') && url.pathname === panelURL('/settings/notifications/test')) ||
+      (window.location.pathname === panelURL('/settings/admin-invitations') && url.pathname === panelURL('/settings/admin-invitations/resend'))
+    )
+    if (sameSettingsForm || destinationIsSettings === inSettings(window.location.pathname)) return
     if (prefetch) return false
     if (method === 'get') {
       void confirmExit(() => {

@@ -5,7 +5,7 @@ import { settingsNavigation } from '../shared/settings.ts'
 import '../shared/settings.css'
 import { useLocale } from './locale.ts'
 
-export function SettingsNavigation({ settingsItems, profile, settingsSection, accountSection }: ShellProps & { accountSection?: string }) {
+export function SettingsNavigation({ settingsItems, profile, settingsSection, accountSection, activeSettingsUrl }: ShellProps & { accountSection?: string, activeSettingsUrl?: string }) {
   const { language, t } = useLocale()
   const groups = settingsNavigation(settingsItems ?? [], profile)
   if (!groups.length) return null
@@ -16,10 +16,10 @@ export function SettingsNavigation({ settingsItems, profile, settingsSection, ac
         <ul>{group.links.map(link => <li key={link.id}>
           {link.section || link.inertia
             ? <Link href={link.url} preserveState={!!link.section} preserveScroll={!!link.section}
-                aria-current={(link.section ? link.section === settingsSection : link.id === accountSection) ? 'page' : undefined}>
+                aria-current={(link.section ? link.section === settingsSection : (link.id === accountSection || link.url === activeSettingsUrl)) ? 'page' : undefined}>
                 {localized(language, t(link.title), link.titles)}
               </Link>
-            : <a href={link.url} aria-current={link.id === accountSection ? 'page' : undefined}>{localized(language, t(link.title), link.titles)}</a>}
+            : <a href={link.url} aria-current={(link.id === accountSection || link.url === activeSettingsUrl) ? 'page' : undefined}>{localized(language, t(link.title), link.titles)}</a>}
         </li>)}</ul>
       </div>)}
     </nav>

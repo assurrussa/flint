@@ -29,9 +29,11 @@ import (
 )
 
 const (
-	adminInvitationSettings = "/settings/admin-invitations"
-	adminInvitationRecovery = adminInvitationSettings + "/recovery"
-	adminInvitationResend   = adminInvitationSettings + "/resend"
+	invitationIssueDestination    = "flint.settings.admin-invitations"
+	invitationRecoveryDestination = "flint.settings.admin-invitations-recovery"
+	adminInvitationSettings       = "/settings/admin-invitations"
+	adminInvitationRecovery       = adminInvitationSettings + "/recovery"
+	adminInvitationResend         = adminInvitationSettings + "/resend"
 	// AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
 	AdminInvitationsRecover = "admin-invitations:recover"
 	adminInvitationAccept   = "/auth/invitation"
@@ -43,8 +45,9 @@ const (
 )
 
 type invitationPanel struct {
-	panel   *Panel
-	service *invitations.Service
+	panel       *Panel
+	service     *invitations.Service
+	issueParent string
 }
 
 func (p *Panel) newInvitationPanel(cfg *config.Config, prefix string) (*invitationPanel, error) {
@@ -77,32 +80,65 @@ func (i *invitationPanel) register(app *laravel.Registrar) error {
 	return nil
 }
 
-func (i *invitationPanel) module() Module {
+func (i *invitationPanel) module(installed []Module) Module {
+	i.issueParent = panelweb.SettingsID
+	for _, module := range installed {
+		for _, destination := range module.Navigation {
+			if destination.ID == accessAdministratorsID && destination.Path == accessAdministratorsPath {
+				i.issueParent = accessAdministratorsID
+			}
+		}
+	}
 	base := i.panel.config.BasePath
 	module := Module{
 		ID: "flint.admin-invitations", Requires: []string{panelweb.SettingsID},
 		Migrations: []db.Migration{invitations.Migration()},
-		Routes: []Route{
-			{Method: http.MethodGet, Path: adminInvitationSettings, Authorize: invitationOwner, Handler: i.showIssue},
-			{Method: http.MethodPost, Path: adminInvitationSettings, Authorize: invitationOwner, Handler: i.issue},
-			// Native history restores a POST document with a safe GET.
-			{Method: http.MethodGet, Path: adminInvitationResend, Authorize: invitationOwner, Handler: i.redirectResend},
-			{Method: http.MethodPost, Path: adminInvitationResend, Authorize: invitationOwner, Handler: i.resend},
+		Navigation: []Navigation{
 			{
-				Method: http.MethodGet, Path: adminInvitationRecovery, Permission: AdminInvitationsRecover,
-				Authorize: invitationAdmin, Handler: i.showRecovery,
+				ID: invitationIssueDestination, Path: adminInvitationSettings, Parent: i.issueParent, Hidden: true,
+				Title: "Invite an administrator", Titles: map[string]string{"ru": "Пригласить администратора"},
 			},
 			{
-				Method: http.MethodPost, Path: adminInvitationRecovery, Permission: AdminInvitationsRecover,
-				Authorize: invitationAdmin, Handler: i.recoverOne,
+				ID: invitationRecoveryDestination, Path: adminInvitationRecovery, Parent: panelweb.SettingsID, Hidden: true,
+				Title:  "Recover invitation workflows",
+				Titles: map[string]string{"ru": "Восстановление запусков приглашений"},
+			},
+		},
+		Routes: []Route{
+			{
+				Method: http.MethodGet, Path: adminInvitationSettings, Destination: invitationIssueDestination,
+				Authorize: invitationOwner, Handler: i.showIssue,
+			},
+			{
+				Method: http.MethodPost, Path: adminInvitationSettings, Destination: invitationIssueDestination,
+				Authorize: invitationOwner, Handler: i.issue,
+			},
+			// Native history restores a POST document with a safe GET.
+			{
+				Method: http.MethodGet, Path: adminInvitationResend, Destination: invitationIssueDestination,
+				Authorize: invitationOwner, Handler: i.redirectResend,
+			},
+			{
+				Method: http.MethodPost, Path: adminInvitationResend, Destination: invitationIssueDestination,
+				Authorize: invitationOwner, Handler: i.resend,
+			},
+			{
+				Method: http.MethodGet, Path: adminInvitationRecovery, Destination: invitationRecoveryDestination,
+				Permission: AdminInvitationsRecover,
+				Authorize:  invitationAdmin, Handler: i.showRecovery,
+			},
+			{
+				Method: http.MethodPost, Path: adminInvitationRecovery, Destination: invitationRecoveryDestination,
+				Permission: AdminInvitationsRecover,
+				Authorize:  invitationAdmin, Handler: i.recoverOne,
 			},
 		},
 		Settings: []Setting{{
-			ID: "flint.settings.admin-invitations", Group: SettingSecurity, Title: "Administrator invitations",
+			ID: invitationIssueDestination, Group: SettingSecurity, Title: "Administrator invitations",
 			Titles: map[string]string{"ru": "Приглашения администраторов"}, Order: 80,
 			URL: panelweb.URL(base, adminInvitationSettings), Authorize: invitationOwner,
 		}, {
-			ID: "flint.settings.admin-invitations-recovery", Group: SettingSecurity, Title: "Recover invitation workflows",
+			ID: invitationRecoveryDestination, Group: SettingSecurity, Title: "Recover invitation workflows",
 			Titles: map[string]string{"ru": "Восстановление запусков приглашений"}, Order: 81,
 			URL: panelweb.URL(base, adminInvitationRecovery), Authorize: canRecoverInvitations,
 		}},

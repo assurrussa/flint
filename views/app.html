@@ -3,6 +3,8 @@
 <html lang="{{if $guest}}{{$appearance.Locale}}{{else}}{{.Data.locale}}{{end}}" data-palette="{{if $guest}}{{$appearance.Palette}}{{else}}{{.Data.palette}}{{end}}" data-theme-mode="{{if $guest}}{{$appearance.Mode}}{{else}}{{.Data.mode}}{{end}}">
 <head>
   <meta charset="utf-8">
+  {{$mode := .Data.mode}}{{if $guest}}{{$mode = $appearance.Mode}}{{end}}
+  <meta name="color-scheme" content="{{if eq $mode "dark"}}dark{{else if eq $mode "light"}}light{{else}}light dark{{end}}">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   {{if $guest}}
   <meta name="csrf-token" content="{{.Data.guestCSRF}}">

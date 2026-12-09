@@ -12,6 +12,7 @@ export interface NotificationPreferencesScreen {
   rows: NotificationRow[]
   action: string
   back: string
+  backLabel?: string
   testAction: string
   canTest: boolean
 }

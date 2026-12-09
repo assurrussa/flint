@@ -7,7 +7,7 @@ import { settingsNavigation } from '../shared/settings.ts'
 import '../shared/settings.css'
 import { useLocale } from './locale.ts'
 
-const props = defineProps<ShellProps & { accountSection?: string }>()
+const props = defineProps<ShellProps & { accountSection?: string, activeSettingsUrl?: string }>()
 const { locale, t } = useLocale()
 const groups = computed(() => settingsNavigation(props.settingsItems ?? [], props.profile))
 </script>
@@ -19,10 +19,10 @@ const groups = computed(() => settingsNavigation(props.settingsItems ?? [], prop
       <ul>
         <li v-for="link in group.links" :key="link.id">
           <Link v-if="link.section || link.inertia" :href="link.url" :preserve-state="!!link.section" :preserve-scroll="!!link.section"
-                :aria-current="(link.section ? link.section === settingsSection : link.id === accountSection) ? 'page' : undefined">
+                :aria-current="(link.section ? link.section === settingsSection : (link.id === accountSection || link.url === activeSettingsUrl)) ? 'page' : undefined">
             {{ localized(locale.language, t(link.title), link.titles) }}
           </Link>
-          <a v-else :href="link.url" :aria-current="link.id === accountSection ? 'page' : undefined">
+          <a v-else :href="link.url" :aria-current="(link.id === accountSection || link.url === activeSettingsUrl) ? 'page' : undefined">
             {{ localized(locale.language, t(link.title), link.titles) }}
           </a>
         </li>

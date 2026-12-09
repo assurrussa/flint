@@ -239,7 +239,7 @@ func matchesReturnPath(pattern string, parts []string) bool {
 
 func (h *panelHandler) safeReturnParam(route, key, value string) bool {
 	if route == h.authPath("account") {
-		return key == "section" && (value == "account" || value == "security")
+		return key == "section" && (value == accountSectionName || value == securitySectionName)
 	}
 	if route == h.url(workflowMonitorPath) && h.registry.pages[workflowMonitorPageName] == workflowMonitorID {
 		switch key {

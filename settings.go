@@ -27,6 +27,19 @@ const (
 // Setting contributes a component or local host link to Settings.
 type Setting = panelweb.Setting
 
+const settingsItemsProp = "settingsItems"
+
+// settingsReturn avoids a self-link when the settings hub only redirects to
+// the currently selected security entry.
+func settingsReturn(r *web.Request, path string) (href, label string) {
+	items, _ := panelweb.RequestSettings(r)
+	if len(items) == 0 || (!panelweb.HasSettingGroup(items, SettingInterface) &&
+		!panelweb.HasSettingGroup(items, SettingAppearance) && items[0].URL == PanelURL(r, path)) {
+		return PanelURL(r, "/"), "Back to dashboard"
+	}
+	return PanelURL(r, panelweb.SettingsPath), "Back to settings"
+}
+
 func (reg *registry) compileSettings(modules []Module) error {
 	if !reg.modules[panelweb.SettingsID] {
 		return nil
@@ -77,6 +90,10 @@ func (reg *registry) configureAppearanceSettings() error {
 				if item.ID == panelweb.AppearanceID {
 					item.Parent = hub.ID
 					item.Hidden = true
+					if item.Title == "Appearance" {
+						item.Title = "Project appearance"
+						item.Titles = map[string]string{"ru": "Оформление проекта"}
+					}
 					reg.navByID[item.ID] = item
 					reg.navigation[i] = item
 					break

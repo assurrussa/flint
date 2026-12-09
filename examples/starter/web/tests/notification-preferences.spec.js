@@ -18,6 +18,10 @@ test('my profile routes each event without disclosing or redirecting destination
   await expect(page).toHaveTitle('Notifications');
   expect(await page.evaluate(() => !!window.notificationDocumentMarker)).toBe(true);
   await expect(page.getByRole('link', { name: 'Back to settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).getByText('Notifications', { exact: true }))
+    .toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Settings', exact: true }).getByRole('link', { name: 'Notifications', exact: true }))
+    .toHaveAttribute('aria-current', 'page');
   await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.ico');
   const report = page.getByRole('combobox', { name: 'Channel for Weekly report' });
   await expect(report).toHaveValue('default');

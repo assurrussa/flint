@@ -1,10 +1,10 @@
-import { Link, router, usePage } from '@inertiajs/react'
+import { router, usePage } from '@inertiajs/react'
 import { useState, type FormEvent } from 'react'
 
 import type { ShellProps } from '../shared/contracts.ts'
 import { invitationLabels, postInvitation, type InvitationSettingsScreen } from '../shared/invitationSettings.ts'
 import { useLocale } from './locale.ts'
-import { Shell } from './Shell.tsx'
+import { SettingsFrame } from './SettingsFrame.tsx'
 
 export function InvitationSettingsPage({ invitationSettings: screen, ...shell }: ShellProps & {
   invitationSettings: InvitationSettingsScreen
@@ -21,11 +21,8 @@ export function InvitationSettingsPage({ invitationSettings: screen, ...shell }:
     postInvitation(router, event.currentTarget, key, () => setBusy(false))
   }
 
-  return <Shell {...shell} title={t(labels.title)}>
-    <header className="flint-heading flint-monitor-heading">
-      <h1>{t(labels.title)}</h1>
-      <Link href={screen.back} className="flint-button flint-button-secondary">{t('Back to settings')}</Link>
-    </header>
+  return <SettingsFrame {...shell} title={labels.title} activeSettingsUrl={screen.action}
+    back={screen.back} backLabel={screen.backLabel || 'Back to settings'}>
     <div className="flint-invitation-settings">
       {typeof feedback === 'string' && <p className="flint-panel flint-section" role="status">{t(feedback)}</p>}
       {!screen.recovery && <form className="flint-panel flint-form" method="post" action={screen.action} onSubmit={e => submit(e, 'email')}>
@@ -50,5 +47,5 @@ export function InvitationSettingsPage({ invitationSettings: screen, ...shell }:
           </table></div> : <p>{t(labels.empty)}</p>}
       </section>
     </div>
-  </Shell>
+  </SettingsFrame>
 }

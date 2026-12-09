@@ -28,8 +28,8 @@ export function settingsNavigation(items: SettingItem[], profile?: Profile) {
   if (interfaceItem) {
     personal.push({ id: 'section:interface', ...sections.interface, url: interfaceItem.url || sections.interface.url, section: 'interface' })
   }
-  if (profile?.accountUrl) personal.push({ id: 'account', title: 'Account', url: profile.accountUrl })
-  if (profile?.securityUrl) personal.push({ id: 'security', title: 'Security', url: profile.securityUrl })
+  if (profile?.accountUrl) personal.push({ id: 'account', title: 'Account', url: profile.accountUrl, inertia: true })
+  if (profile?.securityUrl) personal.push({ id: 'security', title: 'Security', url: profile.securityUrl, inertia: true })
   for (const { id, group, title, titles, url, inertia } of items) {
     if (group === 'security' && url && !personal.some(link => link.url === url)) personal.push({ id: 'link:' + id, title, titles, url, inertia })
   }

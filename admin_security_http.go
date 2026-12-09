@@ -24,6 +24,8 @@ const (
 	viewContinue        = "Continue"
 	viewManualCodeURL   = "ManualCodeURL"
 	accountSecurityPage = "Flint/Settings/Security"
+	accountSectionName  = "account"
+	securitySectionName = "security"
 )
 
 type pendingFactor struct {
@@ -251,7 +253,7 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 		}
 		items, _ := panelweb.RequestSettings(pageRequest)
 		return inertia.Render(accountSecurityPage, inertia.Props{
-			"accountHTML": string(accountHTML), "accountSection": section, "settingsItems": items,
+			"accountHTML": string(accountHTML), "accountSection": section, settingsItemsProp: items,
 		}).WithStatus(status)
 	})
 	return h.render(r, page.Respond, true)
@@ -291,7 +293,7 @@ func accountFactorControls(r *web.Request, settings adminauth.Settings, id int64
 func (h *panelHandler) accountPresentation(r *web.Request) (section, action string) {
 	base := h.authPath("account")
 	section = r.URL.Query().Get("section")
-	if section != "account" && section != "security" {
+	if section != accountSectionName && section != securitySectionName {
 		return "", base
 	}
 	return section, base + "?section=" + section

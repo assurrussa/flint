@@ -99,7 +99,7 @@ func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string, hea
 		cfg.Notifications.Headless = true
 		f.panel = flint.NewWithModules(cfg)
 	} else {
-		f.panel = flint.NewWithModules(cfg, flint.Settings())
+		f.panel = flint.NewWithModules(cfg, flint.Settings(), flint.Breadcrumbs())
 	}
 	prefix := "np_" + strings.ToLower(rand.Text()[:8]) + "_"
 	f.table = prefix + "notify_prefs"
@@ -160,7 +160,9 @@ func TestNotificationPreferencePolicy(t *testing.T) {
 	}
 	fake.AssertSentTo[reportReady](wantEmail, func(s notificationtest.Sent[reportReady]) bool { return !s.Queued && s.Mail != nil })
 	f.post("one", "report", "telegram", http.StatusSeeOther)
-	f.client.WithHeader("X-Fixture-Account", "one").Get(prefsURL).AssertOK().AssertSee("telegram").AssertDontSee("verified-private")
+	f.client.WithHeader("X-Fixture-Account", "one").Get(prefsURL).AssertOK().AssertSee("telegram").AssertDontSee("verified-private").
+		AssertInertia("Flint/Settings/Notifications").
+		AssertProp("breadcrumbs.1.url", "/admin/settings").AssertProp("breadcrumbs.2.title", "Notifications")
 	target := routes("one")
 	if err := notification.Queue(ctx, reportReady{target.Channel}, target.Routes); err != nil {
 		t.Fatal(err)
