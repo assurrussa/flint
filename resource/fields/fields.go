@@ -42,6 +42,11 @@ func RichText(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.RichText, options)
 }
 
+// WithRichTextImages enables private media selection on a saved record.
+func WithRichTextImages(source resource.RichTextImageSource) Option {
+	return func(field *resource.Field) { field.RichTextImages = source }
+}
+
 // Boolean declares a boolean field.
 func Boolean(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Boolean, options)

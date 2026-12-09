@@ -262,6 +262,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		putAction(props, "deleteUrl", action)
 	}
 	putChoices(props, record, h.recordURL(r, record.ID)+"/edit")
+	h.putRichTextImages(r, props, record)
 	if props["submitUrl"] != nil {
 		if err := h.putTusProps(r, props, record.ID); err != nil {
 			return h.resourceError(r, err)

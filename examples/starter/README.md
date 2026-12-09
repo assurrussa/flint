@@ -284,12 +284,31 @@ enable the recorder in production. Do not forward the flag into a deployment.
 
 ## Edit a formatted message
 
-Set `FLINT_DEMO_MESSAGES=true` before migrating and serving the starter.
-Use independent Flint accounts with built-in Access. The opt-in migration
-creates `demo_messages`; nothing is seeded or sent. Sign in as an owner and
-open **Demo messages**, then create or edit a subject and formatted message.
-The same field works in React and Vue; only a plain-text excerpt appears in
-the grid. See [Formatted text](../../docs/datagrid.md#formatted-text).
+With the starter's independent Flint accounts and built-in Access enabled,
+run from `examples/starter`:
+
+```sh
+export FLINT_DEMO_MESSAGES=true
+go run . migrate
+go run . db:seed demo-message
+go run . serve
+```
+
+Sign in as an owner and open **Demo messages → A morning by the coast → Edit**.
+Change the subject or formatted body, save, then open the record again. The same
+field works in React and Vue; only a plain-text excerpt appears in the grid.
+The seeder adds a saved example and two images on Laravel's private `local`
+disk. Use **Insert image** to place both samples in the body, use the arrows
+to move an image, then save and reopen the same record. **Remove image from text**
+removes the placement without deleting the disk object. Running the seeder again
+leaves edits and existing files intact. Nothing is sent.
+See [Formatted text](../../docs/datagrid.md#formatted-text).
+
+On the Dokploy starter, set `FLINT_DEMO_MESSAGES=true` before the rollout and
+let the normal migration step run. In the **admin** container console run
+`flint-starter db:seed demo-message --force` once. Startup does not seed the
+demo automatically. The Compose volume retains the sample images on container
+replacement.
 
 Run `make test-browser-messages` from the repository root to verify the editor
 in both clients. The starter HTTP test runs with SQLite by default; to run it

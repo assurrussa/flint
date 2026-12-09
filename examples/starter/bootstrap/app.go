@@ -162,7 +162,8 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.AdminProfile)
 	}
 	if demoMessages {
-		options.Migrations = append(slices.Clone(options.Migrations), migrations.DemoMessage())
+		options.Migrations = append(slices.Clone(options.Migrations), migrations.DemoMessage(), migrations.DemoMessageSeedKey())
+		options.Seeders = append(slices.Clone(options.Seeders), seeders.DemoMessage)
 	}
 	if monitorDemo {
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.Monitoring)
