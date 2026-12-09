@@ -308,6 +308,8 @@ Sign in as an owner and open **Demo messages → A morning by the coast → Edit
 Change the subject or formatted body, save, then open the record again. Use
 headings, bullet or numbered lists, bold and italic, or the undo/redo controls.
 The editor works in React and Vue; only a plain-text excerpt appears in the grid.
+The grid shows the record ID. Select messages on the current page to move
+them to trash together; if any selected version has changed, none are moved.
 The seeder adds a saved example and two images on Laravel's private `local`
 disk. Use **Insert image** to place both samples in the body, use the arrows
 to move an image, then save and reopen the same record. **Remove image from text**
@@ -332,7 +334,8 @@ Open a saved post and choose **Attachments** to see its separate attachment list
 **Move to trash** hides the post and its attachments without deleting the files.
 Use the **Deleted** filter and choose **Restore** to bring the post and attachments back.
 **Attach a file** starts the normal Resource create form with that post selected.
-Provide a display name and a PDF, plain-text file, JPEG, PNG or WebP up to 8 MiB.
+Choose a PDF, plain-text file, JPEG, PNG or WebP up to 8 MiB. The attachment
+uses the original filename as its display name unless you supply another name.
 To insert your own image into the text, save the post, attach a PNG/JPEG/WebP to
 that post, then choose **Back to post → Insert image**. The picker uses private
 images attached to this post; no seed data is needed for a new post.

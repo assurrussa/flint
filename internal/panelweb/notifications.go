@@ -13,18 +13,19 @@ import (
 )
 
 const (
-	panelLocaleHeader  = "X-Flint-Locale"
-	NoticeFlash        = "notification"
-	DisplayNameUpdated = "Display name updated."
-	CheckFieldsCode    = "check_fields"
-	CheckFieldsMessage = "Check the submitted fields."
-	unknownMutation    = "The result could not be confirmed. Check the record before retrying."
-	RefreshFailed      = "Could not refresh the list."
-	deletedStaleList   = "Record deleted. Could not refresh the list."
-	unknownAppearance  = "Could not confirm the save. Check the current project appearance before retrying."
-	unknownLanguage    = "Could not confirm the language change."
-	LanguageSyncFailed = "Language saved. Could not update the panel."
-	unknownMode        = "Could not confirm the color mode change."
+	panelLocaleHeader    = "X-Flint-Locale"
+	NoticeFlash          = "notification"
+	DisplayNameUpdated   = "Display name updated."
+	CheckFieldsCode      = "check_fields"
+	CheckFieldsMessage   = "Check the submitted fields."
+	unknownMutation      = "The result could not be confirmed. Check the record before retrying."
+	RefreshFailed        = "Could not refresh the list."
+	deletedStaleList     = "Record deleted. Could not refresh the list."
+	bulkTrashedStaleList = "Selected records moved to trash. Could not refresh the list."
+	unknownAppearance    = "Could not confirm the save. Check the current project appearance before retrying."
+	unknownLanguage      = "Could not confirm the language change."
+	LanguageSyncFailed   = "Language saved. Could not update the panel."
+	unknownMode          = "Could not confirm the color mode change."
 )
 
 type Notification struct {
@@ -122,7 +123,9 @@ func FeedbackMessages(language string) map[string]*Notification {
 	} {
 		messages[message] = localizedNotice(language, "error", message)
 	}
-	messages[deletedStaleList] = localizedNotice(language, "warning", deletedStaleList)
+	for _, message := range []string{deletedStaleList, bulkTrashedStaleList} {
+		messages[message] = localizedNotice(language, "warning", message)
+	}
 	return messages
 }
 
@@ -189,4 +192,8 @@ var russianNotices = map[string]string{
 	unknownAppearance: "Сохранение не подтверждено. Проверьте оформление проекта перед повторной попыткой.",
 	unknownLanguage:   "Сохранение языка не подтверждено. Обновите страницу перед повторной попыткой.",
 	unknownMode:       "Сохранение цветового режима не подтверждено. Обновите страницу перед повторной попыткой.",
+
+	"Moved to trash: {count}.":                               "Перемещено в корзину: {count}.",
+	"The selection changed. No records were moved to trash.": "Выбор устарел. Ни одна запись не перемещена в корзину.",
+	bulkTrashedStaleList:                                     "Выбранные записи в корзине. Не удалось обновить список.",
 }

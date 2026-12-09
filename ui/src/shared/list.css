@@ -163,3 +163,19 @@
 .flint-inline-actions {
   display: contents;
 }
+
+.flint-record-detail {
+  inline-size: min(36rem, calc(100% - 1.5rem));
+  max-block-size: calc(100dvh - 1.5rem);
+  box-shadow: 0 .85rem 3rem rgb(4 14 28 / 27%);
+}
+.flint-record-detail-context {
+  color: var(--flint-muted);
+  font-size: .875rem;
+  margin: 0 0 .2rem;
+  overflow-wrap: anywhere;
+}
+.flint-record-detail > header { margin-block-end: .75rem; }
+.flint-record-detail dl { margin: 0; }
+.flint-record-detail dl > div { padding-block: .7rem; }
+.flint-record-detail dl > div:last-child { padding-block-end: 0; }

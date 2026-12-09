@@ -77,7 +77,7 @@ Images load lazily; an empty or failed image displays a placeholder. Click
 either image in the list or record details to open a larger, uncropped view.
 **Actual size** switches from fitting the window to the original image size.
 
-### Row actions and bulk restore
+### Row actions and bulk trash or restore
 
 Products shows the database ID as a read-only column. Set
 `OverflowActions: []resource.RowAction{resource.RowDelete}` to put only Delete
@@ -89,13 +89,15 @@ An explicit empty slice keeps all actions inline; nil keeps the legacy
 soft-delete resource. It is disabled in Load more mode, where several pages
 share one table. Select one or more rows, or use the header checkbox to
 select all eligible rows on this page, then click **Restore selected**.
-Changing the page, sort, or filters clears the selection.
+Changing the page, sort, or filters clears the selection. A soft-delete
+resource can also opt into `BulkTrash` for the same page-scoped selection
+and a confirmation before moving live rows to trash.
 
-The server rechecks scope, the Restore permission and the version of each
+The server rechecks scope, the relevant action permission and the version of each
 explicitly selected record. If one record is stale, unavailable or denied,
 the whole batch rolls back. It uses the same versioned model update and
-Laravel lifecycle as the single-row action; there is no mass delete or
-restore-all-filtered operation.
+Laravel lifecycle as the single-row action. There is no physical bulk delete
+or operation on all filtered pages.
 
 ### Bulk activation
 
