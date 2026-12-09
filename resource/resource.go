@@ -51,9 +51,20 @@ const (
 	Image = "image"
 )
 
+// RichTextPreset controls the toolbar only; it does not restrict stored documents.
+type RichTextPreset string
+
+const (
+	// RichTextCompact preserves the standard formatting controls.
+	RichTextCompact RichTextPreset = "compact"
+	// RichTextArticle adds a smaller heading, block quotes, tables and code blocks.
+	RichTextArticle RichTextPreset = "article"
+)
+
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
 	RichTextImages RichTextImageSource `json:"-"`
+	RichTextPreset RichTextPreset      `json:"richTextPreset,omitempty"`
 	Upload         *Upload             `json:"upload,omitempty"`
 	Key            string              `json:"key"`
 	Label          string              `json:"label"`

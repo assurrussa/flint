@@ -1,6 +1,7 @@
 import { Node as TiptapNode } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/core'
+import { richTextIcon, richTextLabel } from './richTextToolbar.ts'
 import type { RichTextImageOption } from './contracts.ts'
 
 export interface RichTextImageLabels {
@@ -66,9 +67,10 @@ export function richTextImagePicker(controls: () => ImageControls, choose: (opti
     dialog.replaceChildren(close, choices)
     dialog.showModal()
   })
+  richTextIcon(trigger, 'image')
   return { trigger, dialog, update() {
     const { items, labels, disabled } = controls()
-    trigger.textContent = labels.insert
+    richTextLabel(trigger, labels.insert)
     trigger.hidden = !items
     trigger.disabled = disabled || !items
     if (dialog.open && trigger.disabled) dialog.close()

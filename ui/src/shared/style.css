@@ -332,24 +332,104 @@ button, input, textarea, select { font: inherit; }
 .flint-form { display: grid; gap: var(--flint-form-gap); padding: clamp(.9rem, 2.5vw, 1.45rem); }
 .flint-field select, .flint-mode select { font-weight: 550; }
 .flint-field input[type="checkbox"] { accent-color: var(--flint-accent); block-size: 1.2rem; inline-size: 1.2rem; margin: .15rem 0; }
-.flint-richtext-toolbar { display: flex; flex-wrap: wrap; gap: .35rem; margin-block-end: .45rem; }
-.flint-richtext-toolbar [hidden] { display: none; }
-.flint-richtext-toolbar [aria-pressed="true"] { border-color: var(--flint-accent); }
-.flint-richtext .tiptap {
+/* Wide tables and unwrapped examples scroll inside the editor, not the form. */
+.flint-richtext { contain: inline-size; min-inline-size: 0; }
+.flint-richtext-surface {
   background: var(--flint-input-background);
   border: 1px solid var(--flint-input-border);
-  border-radius: var(--flint-control-radius);
+  border-radius: max(var(--flint-control-radius), .75rem);
+  color: var(--flint-ink);
+  min-inline-size: 0;
+}
+.flint-richtext-surface:focus-within {
+  border-color: var(--flint-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--flint-accent) 18%, transparent);
+}
+.flint-richtext-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .35rem;
+  align-items: center;
+  padding: .4rem .45rem;
+  border-block-end: 1px solid var(--flint-border);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background: var(--flint-surface);
+}
+.flint-richtext-toolgroup {
+  display: flex;
+  gap: .05rem;
+  padding: .125rem;
+  border-radius: .55rem;
+  background: var(--flint-surface-muted);
+}
+.flint-richtext-tool {
+  display: grid;
+  place-items: center;
+  inline-size: 1.7rem;
+  block-size: 2rem;
+  border: 0;
+  border-radius: .425rem;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.flint-richtext-tool[hidden] { display: none; }
+.flint-richtext-tool:disabled { opacity: .42; cursor: default; }
+.flint-richtext-tool:not(:disabled):hover { background: var(--flint-hover); }
+.flint-richtext-tool:not(:disabled)[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--flint-accent) 20%, var(--flint-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--flint-accent) 45%, transparent);
+}
+.flint-richtext-tool:focus-visible { outline: 2px solid var(--flint-accent); outline-offset: 1px; }
+.flint-richtext-tool svg {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.flint-richtext-count {
+  margin: 0;
+  padding: .3rem .85rem .45rem;
+  text-align: end;
+  font-size: .75rem;
+  color: var(--flint-muted);
+  font-variant-numeric: tabular-nums;
+}
+.flint-richtext .tiptap {
   min-height: 7rem;
-  padding: .5rem .65rem;
+  padding: .8rem .85rem;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .flint-richtext-hint { color: var(--flint-muted); margin: 0 0 .45rem; font-size: .875rem; }
-.flint-richtext .tiptap h2 { margin: .45rem 0; font-size: 1.2rem; }
-.flint-richtext .tiptap :is(ul, ol) { margin: .45rem 0; padding-inline-start: 1.5rem; }
-.flint-richtext .tiptap p { margin: 0 0 .45rem; }
-.flint-richtext .tiptap p:last-child { margin-bottom: 0; }
-.flint-richtext .tiptap:focus-visible { outline: 2px solid var(--flint-accent); outline-offset: 1px; }
+.flint-richtext .tiptap :is(h2, h4) { margin: .7rem 0 .35rem; line-height: 1.25; }
+.flint-richtext .tiptap h2 { font-size: 1.25rem; }
+.flint-richtext .tiptap h4 { font-size: 1rem; }
+.flint-richtext .tiptap blockquote {
+  margin: .65rem 0;
+  border-inline-start: 3px solid var(--flint-accent);
+  border-start-end-radius: .45rem;
+  border-end-end-radius: .45rem;
+  padding: .45rem .65rem;
+  background: color-mix(in srgb, var(--flint-accent) 8%, transparent);
+}
+.flint-richtext .tiptap :is(ul, ol) { margin: .5rem 0; padding-inline-start: 1.5rem; }
+.flint-richtext .tiptap p { margin: 0 0 .5rem; }
+.flint-richtext .tiptap > :first-child { margin-block-start: 0; }
+.flint-richtext .tiptap > :last-child, .flint-richtext .tiptap p:last-child { margin-block-end: 0; }
+.flint-richtext .tiptap:focus-visible { outline: 2px solid transparent; }
+@media (min-width: 600px) {
+  .flint-richtext-toolbar { padding-inline: .65rem; }
+  .flint-richtext-tool { inline-size: 2rem; }
+  .flint-richtext .tiptap { padding-inline: 1rem; }
+  .flint-richtext-count { padding-inline: 1rem; }
+}
 .flint-richtext-image { margin: .65rem 0; }
 .flint-richtext-image img { display: block; max-width: 100%; max-height: 20rem; margin-block-end: .4rem; border-radius: var(--flint-control-radius); }
 .flint-richtext-picker { background: var(--flint-surface); color: var(--flint-ink); border: 1px solid var(--flint-border); border-radius: var(--flint-control-radius); max-width: min(94vw, 36rem); }
@@ -680,3 +760,44 @@ button, input, textarea, select { font: inherit; }
 .flint-monitor-status { display: inline-block; border-radius: 1rem; padding: .1rem .55rem; background: var(--flint-surface-muted); white-space: nowrap; }
 .flint-monitor-status[data-tone="active"] { color: var(--flint-link); }
 .flint-monitor-status[data-tone="danger"] { color: var(--flint-danger); background: var(--flint-danger-surface); }
+
+.flint-richtext-table-wrap {
+  max-inline-size: 100%;
+  margin-block: .65rem;
+  overflow-x: auto;
+}
+.flint-richtext-table-wrap table { width: 100%; border-collapse: collapse; }
+.flint-richtext-table-wrap :is(th, td) {
+  position: relative;
+  min-inline-size: 4.25rem;
+  border: 1px solid var(--flint-input-border);
+  padding: .35rem .5rem;
+  text-align: start;
+  vertical-align: top;
+}
+.flint-richtext-table-wrap th { background: var(--flint-surface-muted); }
+.flint-richtext-table-wrap .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--flint-accent) 15%, transparent);
+  content: '';
+  pointer-events: none;
+}
+.flint-richtext .tiptap pre {
+  max-inline-size: 100%;
+  margin-block: .65rem;
+  padding: .65rem .75rem;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface-muted);
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 2;
+}
+.flint-richtext .tiptap pre code { font-family: ui-monospace, monospace; font-size: .9em; }
+.flint-richtext-table-dialog h2 { margin: 0 0 .75rem; font-size: 1.05rem; }
+.flint-richtext-table-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+@media (max-width: 430px) {
+  .flint-richtext-tool { inline-size: 1.5rem; }
+}

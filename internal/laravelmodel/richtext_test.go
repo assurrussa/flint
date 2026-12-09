@@ -51,6 +51,14 @@ func TestRichTextRejectsUnknownOrOversizedDocuments(t *testing.T) {
 		"remote node":          `{"type":"doc","content":[{"type":"image","attrs":{"src":"https://example.test/"}}]}`,
 		"remote mark": `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hello",
 		  "marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}`,
+		"empty quote": `{"type":"doc","content":[{"type":"blockquote"}]}`,
+		"quote attrs": `{"type":"doc","content":[{"type":"blockquote",
+		  "attrs":{"class":"custom"},"content":[{"type":"paragraph"}]}]}`,
+		"nested quote": `{"type":"doc","content":[{"type":"blockquote",
+		  "content":[{"type":"blockquote","content":[{"type":"paragraph"}]}]}]}`,
+		"image in quote": `{"type":"doc","content":[{"type":"blockquote",
+		  "content":[{"type":"flintImage","attrs":{"id":"private"}}]}]}`,
+		"heading extra attrs":   `{"type":"doc","content":[{"type":"heading","attrs":{"level":4,"class":"custom"}}]}`,
 		"heading attrs":         `{"type":"doc","content":[{"type":"heading","attrs":{"level":1}}]}`,
 		"list missing items":    `{"type":"doc","content":[{"type":"orderedList","content":[]}]}`,
 		"list direct paragraph": `{"type":"doc","content":[{"type":"bulletList","content":[{"type":"paragraph"}]}]}`,
@@ -130,5 +138,22 @@ func TestRichTextImageIsOnlyAnIDWithPlainAlt(t *testing.T) {
 				t.Fatal("invalid image accepted")
 			}
 		})
+	}
+}
+
+func TestRichTextArticleDocumentCanonicalizesHeadingsAndQuotes(t *testing.T) {
+	const document = `{"type":"doc","content":[
+	  {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Section"}]},
+	  {"type":"heading","attrs":{"level":4},"content":[{"type":"text","text":"Detail"}]},
+	  {"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"Quoted"}]}]}
+	]}`
+	canonical, present, err := canonicalRichText(document)
+	if err != nil || !present || strings.Contains(canonical, `"level":2`) || !strings.Contains(canonical, `"level":4`) ||
+		richTextSummary(canonical) != "Section Detail Quoted" {
+		t.Fatalf("article document was not preserved: %q (%v)", canonical, err)
+	}
+	doc, _, err := decodeRichText(canonical)
+	if err != nil || len(richTextImageIDs(doc)) != 0 {
+		t.Fatalf("a heading must not be treated as an image: %v", err)
 	}
 }

@@ -299,9 +299,18 @@ part of these field types. Use matching Flint server and client SDK versions.
 `fields.RichText("body", "Message", fields.Editable(), fields.Required())`
 binds the form editor to a Laravel model's `string` (or nullable `*string`)
 column. Use a text column. The field stores a Tiptap JSON document, not HTML.
-The editor supports paragraphs, hard line breaks, headings, flat bullet and
-numbered lists, bold and italic. Paste inserts plain text. By default links, media and arbitrary
-attributes are not accepted. The server validates the structure and limits it to 32 KiB and
+The compact toolbar is the default: bold, italic, H2, flat bullet/numbered
+lists and undo/redo. Use `fields.WithRichTextPreset(resource.RichTextArticle)`
+for H4, block quotes, tables and code blocks, as in the starter's Demo
+messages. Insert a table with three or four columns, then use the table button
+from a cell to add or remove rows and columns. Tables have up to 12 columns,
+with no merged cells. Code blocks preserve plain text, including indentation
+and line breaks; scripts are never executed. Use Ctrl+Enter (Cmd+Enter on Mac)
+to continue below a code block or table. Both presets
+show live word and character counts, using visible text rather than JSON or
+image labels. The preset only changes the toolbar; the shared editor preserves
+supported saved content if the preset changes. Paste inserts plain text. Links,
+arbitrary attributes and media URLs are not accepted. The server validates the structure and limits it to 32 KiB and
 1,000 nodes, including marks. An empty document does not satisfy `Required`.
 
 The grid and its quick-view dialog show an escaped plain-text excerpt
