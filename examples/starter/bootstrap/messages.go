@@ -26,7 +26,8 @@ func demoMessageResource(video bool, images resource.RichTextImageSource) flint.
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
-			fields.RichText("body", "Message", fields.Editable(), fields.Required(), fields.WithRichTextImages(images)),
+			fields.RichText("body", "Message", fields.Editable(), fields.Required(),
+				fields.WithRichTextPreset(resource.RichTextArticle), fields.WithRichTextImages(images)),
 		},
 	}
 	if video {

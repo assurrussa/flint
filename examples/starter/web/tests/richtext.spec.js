@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 test('formats, saves and reopens a message, with private images and only a text summary in the grid', async ({ page }, info) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: info.project.name === 'vue' ? 'dark' : 'light' });
   const email = 'messages-owner@example.test';
   const password = 'starter-formatted-messages';
   await page.goto('/admin/login?lang=en');
@@ -78,7 +79,19 @@ test('formats, saves and reopens a message, with private images and only a text 
   await save.click();
   await expect(message).toHaveAccessibleDescription('This field is required.');
 
+  const toolbar = page.getByRole('group', { name: 'Text formatting' });
+  const counts = page.locator('.flint-richtext-count');
+  await expect(counts).toHaveText('Words: 0 · Characters: 0');
+  await expect(toolbar.getByRole('button', { name: 'Bold' })).toHaveAttribute('title', 'Bold');
+  await expect(toolbar.getByRole('button', { name: 'Bold' }).locator('svg')).toBeVisible();
+  const layout = await toolbar.evaluate(element => ({
+    height: element.getBoundingClientRect().height,
+    pageFits: document.documentElement.scrollWidth === window.innerWidth,
+  }));
+  expect(layout.height).toBeLessThan(55);
+  expect(layout.pageFits).toBe(true);
   await message.fill('Hello world');
+  await expect(counts).toHaveText('Words: 2 · Characters: 11');
   await message.press('Control+a');
   await page.getByRole('button', { name: 'Bold', exact: true }).click();
   await expect(message.locator('strong')).toHaveText('Hello world');
@@ -132,6 +145,23 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(message.locator('ul > li')).toHaveText(['Water', 'Map']);
     await page.getByRole('button', { name: 'Numbered list', exact: true }).click();
     await expect(message.locator('ol > li')).toHaveText(['Water', 'Map']);
+    await message.press('End');
+    await message.press('Enter');
+    await message.press('Enter');
+    await page.keyboard.insertText('Travel details');
+    const smallHeading = toolbar.getByRole('button', { name: 'Heading 4' });
+    await smallHeading.focus();
+    await smallHeading.press('Enter');
+    await expect(smallHeading).toHaveAttribute('aria-pressed', 'true');
+    await expect(message.locator('h4')).toHaveText('Travel details');
+    await message.press('End');
+    await message.press('Enter');
+    await page.keyboard.insertText('Bring a map.');
+    const quote = toolbar.getByRole('button', { name: 'Block quote' });
+    await quote.click();
+    await expect(quote).toHaveAttribute('aria-pressed', 'true');
+    await expect(message.locator('blockquote > p')).toHaveText('Bring a map.');
+    await expect(counts).toHaveText('Words: 13 · Characters: 68');
     await save.click();
     await expect(row).toContainText('Packing notes Water Map');
     await expect(row.locator('h2, ol, li')).toHaveCount(0);
@@ -140,10 +170,114 @@ test('formats, saves and reopens a message, with private images and only a text 
     await page.reload();
     await expect(message.locator('h2')).toHaveText('Packing notes');
     await expect(message.locator('ol > li')).toHaveText(['Water', 'Map']);
+    await expect(message.locator('h4')).toHaveText('Travel details');
+    await expect(message.locator('blockquote > p')).toHaveText('Bring a map.');
+    await expect(counts).toHaveText('Words: 13 · Characters: 68');
+    const screenshot = info.outputPath('article-toolbar.png');
+    await toolbar.locator('..').screenshot({ path: screenshot });
+    await info.attach('article-toolbar', { path: screenshot, contentType: 'image/png' });
+    await test.step('fits the desktop editor without a second toolbar row', async () => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      expect(await toolbar.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(55);
+      const desktop = info.outputPath('article-toolbar-desktop.png');
+      await toolbar.locator('..').screenshot({ path: desktop });
+      await info.attach('article-toolbar-desktop', { path: desktop, contentType: 'image/png' });
+      await page.setViewportSize({ width: 390, height: 844 });
+    });
     await insertImage.click();
     const empty = page.getByRole('dialog', { name: 'Insert image' });
     await expect(empty).toContainText('If this record has Attachments, add an image there');
     await empty.getByRole('button', { name: 'Close' }).click();
+  });
+
+  await test.step('edits a four-column table and preserves literal multiline code', async () => {
+    await message.press('Control+End');
+    await toolbar.getByRole('button', { name: 'Insert table', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Insert table' }).getByRole('button', { name: '4 columns' }).click();
+    const table = message.getByRole('table').first();
+    const headers = table.getByRole('columnheader');
+    await expect(headers).toHaveCount(4);
+    await page.keyboard.insertText('Item');
+    await page.keyboard.press('Tab');
+    await page.keyboard.insertText('Quantity');
+    await expect(headers.nth(0)).toHaveText('Item');
+    await expect(headers.nth(1)).toHaveText('Quantity');
+    const edit = toolbar.getByRole('button', { name: 'Edit table', exact: true });
+    const actions = page.getByRole('dialog', { name: 'Edit table' });
+    await edit.click();
+    await actions.getByRole('button', { name: 'Add column' }).click();
+    await expect(headers).toHaveCount(5);
+    await edit.click();
+    await actions.getByRole('button', { name: 'Delete column' }).click();
+    await expect(headers).toHaveCount(4);
+    await table.getByRole('cell').first().click();
+    await page.keyboard.insertText('Notebook');
+    await edit.click();
+    await actions.getByRole('button', { name: 'Add row' }).click();
+    await expect(table.getByRole('row')).toHaveCount(4);
+    await edit.click();
+    await actions.getByRole('button', { name: 'Delete row' }).click();
+    await expect(table.getByRole('row')).toHaveCount(3);
+    await table.getByRole('cell').first().click();
+    await page.keyboard.insertText('Notebook');
+    await page.keyboard.press('Control+Enter');
+    expect(await message.evaluate(node => window.getSelection().anchorNode?.parentElement?.closest('table') === null &&
+      node.contains(window.getSelection().anchorNode))).toBe(true);
+
+    await toolbar.getByRole('button', { name: 'Code block', exact: true }).click();
+    const literal = 'label := "<em>note</em>"\n  print(label)\n' + 'x'.repeat(160) + '\n';
+    await message.evaluate((node, source) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', source);
+      node.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, literal);
+    const code = message.locator('pre code');
+    await expect.poll(() => code.textContent()).toBe(literal);
+    await expect(code.locator('em')).toHaveCount(0);
+    await page.keyboard.press('Control+Enter');
+    await page.keyboard.insertText('Back to normal text.');
+    await expect(message.locator(':scope > p').last()).toHaveText('Back to normal text.');
+    await toolbar.getByRole('button', { name: 'Insert table', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Insert table' }).getByRole('button', { name: '3 columns' }).click();
+    const wide = message.getByRole('table').nth(1);
+    const wideHeaders = wide.getByRole('columnheader');
+    for (let i = 0; i < 2; i++) {
+      await wide.getByRole('cell').first().click();
+      await edit.click();
+      await actions.getByRole('button', { name: 'Delete row' }).click();
+    }
+    for (let columns = 3; columns < 12; columns++) {
+      await wideHeaders.last().click();
+      await edit.click();
+      await actions.getByRole('button', { name: 'Add column' }).click();
+      await expect(wideHeaders).toHaveCount(columns + 1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await wideHeaders.last().click();
+    await edit.click();
+    await expect(actions.getByRole('button', { name: 'Add column' })).toBeDisabled();
+    await actions.getByRole('button', { name: 'Close' }).click();
+    await save.click();
+    await row.getByRole('link', { name: 'Edit', exact: true }).click();
+    await expect(page).toHaveURL(/\/edit$/);
+    await page.reload();
+    await expect(table.getByRole('row')).toHaveCount(3);
+    await expect(headers).toHaveCount(4);
+    await expect(table.getByRole('cell').first()).toHaveText('Notebook');
+    await expect(wideHeaders).toHaveCount(12);
+    await expect.poll(() => code.textContent()).toBe(literal);
+    await expect(code.locator('em')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    const screenshot = info.outputPath('editor-table-code.png');
+    await toolbar.locator('..').screenshot({ path: screenshot });
+    await info.attach('editor-table-code', { path: screenshot, contentType: 'image/png' });
+    await wideHeaders.last().click();
+    await edit.click();
+    await actions.getByRole('button', { name: 'Delete table' }).click();
+    await expect(message.getByRole('table')).toHaveCount(1);
+    await save.click();
+    await row.getByRole('link', { name: 'Edit', exact: true }).click();
+    await expect(message.getByRole('table')).toHaveCount(1);
   });
 
   await test.step('attach, preview, download and detach a separate file from a saved post', async () => {

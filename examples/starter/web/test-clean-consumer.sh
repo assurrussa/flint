@@ -154,22 +154,22 @@ GRID
     npm --prefix "$output" ci --no-audit --no-fund
     npm --prefix "$output" run build
 
-    cp -R "$output/dist" "$temporary/v5-$client"
-    python3 - "$temporary/v5-$client/flint-manifest.json" <<'PYTHON'
+    cp -R "$output/dist" "$temporary/v6-$client"
+    python3 - "$temporary/v6-$client/flint-manifest.json" <<'PYTHON'
 import json
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
 manifest = json.loads(path.read_text())
-manifest["contract"] = 5
+manifest["contract"] = 6
 path.write_text(json.dumps(manifest))
 PYTHON
-    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v5-$client" "$temporary/starter" route:list >"$temporary/v5.log" 2>&1; then
-        printf '%s\n' 'Flint accepted an incompatible v5 bundle.' >&2
+    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v6-$client" "$temporary/starter" route:list >"$temporary/v6.log" 2>&1; then
+        printf '%s\n' 'Flint accepted an incompatible v6 bundle.' >&2
         exit 1
     fi
-    grep -F "expected $client client contract 6, got \"$client\" contract 5" "$temporary/v5.log"
+    grep -F "expected $client client contract 7, got \"$client\" contract 6" "$temporary/v6.log"
 
     FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"

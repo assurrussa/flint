@@ -24,6 +24,7 @@ export interface Field {
   filter: boolean
   sortable?: boolean
   component?: string
+  richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
   upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video', mediaTypes: string[], maxBytes: number }
 }
