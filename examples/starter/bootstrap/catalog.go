@@ -56,11 +56,20 @@ func demoCatalog(editable, photoUploads, video bool) []flint.Registration {
 	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable, video)}
 }
 
+func demoCatalogName(label string, editable bool) flint.Field {
+	field := fields.Text("name", label, fields.Sortable(), fields.Searchable())
+	if editable {
+		field.Create, field.Update, field.Required = true, true, true
+	}
+	return field
+}
+
 func demoSellers(editable, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoSeller]{
 		Key: "demo-sellers", Title: "Demo sellers",
 		Fields: []flint.Field{
-			fields.Text("name", "Seller", fields.Sortable(), fields.Searchable()),
+			fields.Integer("id", "ID", fields.Sortable()),
+			demoCatalogName("Seller", editable),
 			fields.Text("products.name", "Products", fields.Searchable()),
 		},
 	}
@@ -75,7 +84,6 @@ func demoSellers(editable, video bool) flint.Registration {
 		Scope: demoCatalogScope[models.DemoSeller], Authorize: demoCatalogRead[models.DemoSeller],
 	}
 	if editable {
-		definition.Fields[0].Create, definition.Fields[0].Update, definition.Fields[0].Required = true, true, true
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		options.Authorize = func(ctx context.Context, operation resource.Operation, _ *models.DemoSeller) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok &&
@@ -125,7 +133,8 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoProduct]{
 		Key: "demo-products", Title: "Demo products",
 		Fields: []flint.Field{
-			fields.Text("name", "Product", fields.Sortable(), fields.Searchable()),
+			fields.Integer("id", "ID", fields.Sortable()),
+			demoCatalogName("Product", editable),
 			fields.Text("seller.name", "Seller", fields.Searchable(), fields.Filterable()),
 			fields.Text("detail.sku", "SKU", fields.Searchable()),
 			fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable()),
@@ -142,7 +151,6 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 		Authorize: demoCatalogRead[models.DemoProduct],
 	}
 	if editable {
-		definition.Fields[0].Create, definition.Fields[0].Update, definition.Fields[0].Required = true, true, true
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
 		options.Relations = []flint.Relation[models.DemoProduct]{

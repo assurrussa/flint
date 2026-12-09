@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('crops and inserts photos and playable videos in the same saved message', async ({ page }, info) => {
-  test.setTimeout(40_000);
+  test.setTimeout(55_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: info.project.name === 'vue' ? 'dark' : 'light' });
   const email = 'messages-owner@example.test';
@@ -51,6 +51,7 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await expect(page).toHaveURL(/\/demo-messages$/);
   const row = page.getByRole('row').filter({ hasText: title });
   const editHref = await row.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href');
+  await checkCropFormats(page, editHref);
   await page.goto(editHref);
   await expect(editor).toBeEditable();
   const postURL = page.url();
@@ -119,3 +120,54 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page).toHaveURL(/\/demo-messages$/);
 });
+
+async function checkCropFormats(page, editHref) {
+  const gif = Buffer.from('R0lGODlhAgABAIABAAAAAP///yH5BAEKAAEALAAAAAACAAEAAAICRAoAOw==', 'base64');
+  const edit = new URL(editHref, page.url());
+  for (const canCrop of [false, true]) {
+    // Model a host's image type declaration without modifying starter defaults.
+    await page.route(edit.href, async route => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const body = html.replace(/(<script[^>]* data-page="app"[^>]*>)([\s\S]*?)(<\/script>)/, (_, start, json, end) => {
+        const inertia = JSON.parse(json);
+        inertia.props.richTextUploads.body.imageTypes = canCrop ? ['image/gif', 'image/png'] : ['image/gif'];
+        return start + JSON.stringify(inertia).replaceAll('<', '\\u003c') + end;
+      });
+      expect(body).not.toBe(html);
+      await route.fulfill({ response, body });
+    }, { times: 1 });
+    await page.goto(edit.href);
+    await page.getByRole('button', { name: 'Insert image', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Insert image' });
+    await expect(picker.locator('input[type=file]')).toHaveAttribute('accept', canCrop ? 'image/gif,image/png' : 'image/gif');
+    await picker.locator('input[type=file]').setInputFiles({ name: 'allowed.gif', mimeType: 'image/gif', buffer: gif });
+    const crop = page.getByRole('dialog', { name: 'Prepare image' });
+    const size = crop.getByLabel('Image size');
+    if (canCrop) {
+      await expect(crop.getByRole('status')).toHaveText('2 × 1');
+      await size.selectOption('0');
+      await expect(crop.getByRole('status')).toHaveText('1 × 1');
+    } else {
+      await expect(size).toBeDisabled();
+      await expect(crop.getByRole('status')).toHaveText('Cropping is unavailable for the allowed image formats. You can upload the original.');
+    }
+    // Capture the real multipart request without adding these probe files.
+    const upload = '**/admin/demo-message-attachments';
+    await page.route(upload, route => route.fulfill({ status: 422, json: {} }), { times: 1 });
+    const [request] = await Promise.all([
+      page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/demo-message-attachments')),
+      crop.getByRole('button', { name: 'Upload and insert' }).click(),
+    ]);
+    const body = request.postDataBuffer();
+    expect(body).toBeTruthy();
+    if (canCrop) {
+      expect(body.toString('latin1')).toContain('filename="allowed.png"\r\nContent-Type: image/png');
+      expect(body.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
+    } else {
+      expect(body.toString('latin1')).toContain('filename="allowed.gif"\r\nContent-Type: image/gif');
+      expect(body.includes(gif)).toBe(true);
+    }
+    await expect(picker.getByRole('status')).toHaveText('The attachment could not be uploaded.');
+  }
+}
