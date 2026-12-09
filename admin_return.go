@@ -241,6 +241,17 @@ func (h *panelHandler) safeReturnParam(route, key, value string) bool {
 	if route == h.authPath("account") {
 		return key == "section" && (value == "account" || value == "security")
 	}
+	if route == h.url(workflowMonitorPath) && h.registry.pages[workflowMonitorPageName] == workflowMonitorID {
+		switch key {
+		case "view":
+			return value == "summary"
+		case "window":
+			return value == workflowWindowDay || value == workflowWindowWeek
+		case "scenario":
+			// The monitor still checks the configured scenario and permission.
+			return len(value) <= 128 && returnSegment.MatchString(value)
+		}
+	}
 	if key == "page" {
 		n, err := strconv.Atoi(value)
 		return err == nil && n > 0 && strconv.Itoa(n) == value
