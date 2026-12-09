@@ -30,6 +30,9 @@ const (
 	demoAttachmentKey     = "demo-message-attachments"
 	attachmentPostKey     = "post-id"
 	attachmentPostField   = "post"
+	attachmentLabelField  = "label"
+	demoVideoMP4          = "video/mp4"
+	demoVideoWebM         = "video/webm"
 	attachmentDirectory   = "demo-message-media/attachments"
 	attachmentPreviewPath = "/" + demoAttachmentKey + "/{id}/preview"
 )
@@ -40,8 +43,8 @@ type demoAttachmentAccess struct {
 
 func (a demoAttachmentAccess) registration() flint.Registration {
 	file := fields.File("file", "Attachment file", resource.Upload{
-		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20, FilenameField: "label",
-		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP, "video/mp4", "video/webm"},
+		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20, FilenameField: attachmentLabelField,
+		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP, demoVideoMP4, demoVideoWebM},
 	}, fields.Column("file_key"), fields.Required(), fields.Labels(map[string]string{"ru": "Файл вложения"}))
 	file.Update = false // An attachment is replaced by detaching it and adding another.
 	definition := flint.Resource[models.DemoMessageAttachment]{
@@ -49,7 +52,7 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		Titles:      map[string]string{"ru": "Вложения публикаций"},
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
-			fields.Text("label", "Attachment name", fields.Editable(),
+			fields.Text(attachmentLabelField, "Attachment name", fields.Editable(),
 				fields.Labels(map[string]string{"ru": "Название вложения"})),
 			file,
 		},
@@ -196,10 +199,10 @@ func (a demoAttachmentAccess) shareAttachmentLinks(r *web.Request, state *flint.
 						"choicesUrl":    flint.PanelURL(r, "/"+demoMessageKey+"/"+id+"/richtext-images/body"),
 						"values":        map[string]string{attachmentPostField: id},
 						"fileField":     "file",
-						"filenameField": "label",
+						"filenameField": attachmentLabelField,
 						"idPrefix":      "attachment-",
 						"imageTypes":    []string{demoImageJPEG, demoImagePNG, demoImageWebP},
-						"videoTypes":    []string{"video/mp4", "video/webm"},
+						"videoTypes":    []string{demoVideoMP4, demoVideoWebM},
 					}}
 				}
 			}
@@ -333,9 +336,9 @@ func attachmentInlineMIME(key string) string {
 	}
 	switch path.Ext(key) {
 	case ".mp4":
-		return "video/mp4"
+		return demoVideoMP4
 	case ".webm":
-		return "video/webm"
+		return demoVideoWebM
 	default:
 		return ""
 	}

@@ -41,7 +41,11 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await page.goto('/admin/demo-messages/create');
   const editor = page.getByRole('textbox', { name: 'Message', exact: true });
   const title = 'Browser inline media';
-  await page.getByRole('textbox', { name: 'Subject', exact: true }).fill(title);
+  await expect(editor).toBeEditable();
+  await expect(page.getByRole('group', { name: 'Text formatting' })).toBeVisible();
+  const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
+  await subject.fill(title);
+  await expect(subject).toHaveValue(title);
   await editor.fill('Temporary text');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page).toHaveURL(/\/demo-messages$/);

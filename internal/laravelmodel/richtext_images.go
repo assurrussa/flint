@@ -195,7 +195,9 @@ func (s *store[T]) validateRichTextImages(ctx context.Context, row *T, changes m
 			}
 		}
 		if !allowedRichTextMedia(refs, items) {
-			return &resource.ValidationError{Fields: map[string]string{b.field.Key: "A media attachment is not available for this record."}}
+			return &resource.ValidationError{Fields: map[string]string{
+				b.field.Key: "A media attachment is not available for this record.",
+			}}
 		}
 	}
 	return nil

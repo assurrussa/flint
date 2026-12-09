@@ -27,8 +27,9 @@ test('formats, saves and reopens a message, with private images and only a text 
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto('/admin/demo-messages');
-  await page.getByRole('row').filter({ hasText: 'A morning by the coast' })
-    .getByRole('link', { name: 'Edit', exact: true }).click();
+  const seedEdit = page.getByRole('row').filter({ hasText: 'A morning by the coast' })
+    .getByRole('link', { name: 'Edit', exact: true });
+  await page.goto(await seedEdit.getAttribute('href'));
   const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
   const seedBody = page.getByRole('textbox', { name: 'Message', exact: true });
   await expect(subject).toHaveValue('A morning by the coast');
