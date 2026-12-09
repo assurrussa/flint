@@ -141,3 +141,8 @@ Run these commands from `examples/starter-video`; the same optional database
 and S3 fixture variables apply. With PostgreSQL or MySQL, run one subtest at a
 time against a distinct empty database, for example
 `-run '^TestVideoAcrossProcessRestart/products/react$'`.
+
+With video, independent Flint login and queue monitoring enabled, **Queues**
+shows **Outbox / Upload finalization** alongside Laravel Queue. It reads the
+existing worker’s Outbox statistics, without starting another worker or adding
+controls to the Outbox rows. Turning off video leaves the native queue monitor.

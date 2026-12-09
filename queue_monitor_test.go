@@ -2,6 +2,7 @@ package flint_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -27,7 +28,7 @@ const queueSnapshotPath = "/panel/queues"
 func TestQueueMonitorHTTP(t *testing.T) {
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
-			checkQueueMonitor(t, queueMonitorApp(t, client, nil, ""))
+			checkQueueMonitor(t, queueMonitorApp(t, client, nil, "", true))
 		})
 	}
 }
@@ -46,11 +47,11 @@ func TestQueueMonitorRequiresBothPagesForDatabaseJobs(t *testing.T) {
 }
 
 func TestQueueJobsUseLaravelDefaultRegardlessOfRequestDatabase(t *testing.T) {
-	app := queueMonitorApp(t, flint.React, nil, "")
+	app := queueMonitorApp(t, flint.React, nil, "", false)
 	seedQueueMonitorJobs(t, app)
 	reader := app.WithHeader("X-Test-Subject", "reader").WithHeader("X-Test-Reporting-DB", "1")
 	reader.Get(queueSnapshotPath).AssertOK().AssertInertia("Flint/Monitor/Queues").
-		AssertProp("monitor.rows.0.1.text", "2")
+		AssertProp("monitor.rows.0.1.text", "2").AssertPropMissing("monitor.snapshots")
 	reader.Get(queueSnapshotPath+"/0/jobs").AssertOK().AssertInertia("Flint/Monitor/QueueJobs").
 		AssertProp("monitor.rows.0.1.key", "Application task").
 		AssertProp("monitor.rows.0.3.localTime", true).
@@ -72,7 +73,7 @@ func TestQueueMonitorDatabases(t *testing.T) {
 			if dsn == "" {
 				t.Skip("requires a disposable database")
 			}
-			checkQueueMonitor(t, queueMonitorApp(t, flint.React, fixture.driver, dsn))
+			checkQueueMonitor(t, queueMonitorApp(t, flint.React, fixture.driver, dsn, true))
 		})
 	}
 }
@@ -92,6 +93,21 @@ func checkQueueMonitor(t *testing.T, app *laraveltest.Client) {
 		AssertJSONPath("props.monitor.rows.0.2.text", "1").
 		AssertJSONPath("props.monitor.rows.0.3.text", "1").
 		AssertJSONPath("props.monitor.rows.0.4.time", "2026-01-02T03:04:05Z").
+		AssertJSONPath("props.monitor.snapshots.rows.0.0.text", "Laravel Queue").
+		AssertJSONPath("props.monitor.snapshots.rows.0.2.text", "2").
+		AssertJSONPath("props.monitor.snapshots.rows.0.3.text", "1").
+		AssertJSONPath("props.monitor.snapshots.rows.0.4.key", "Dispatched at").
+		AssertJSONPath("props.monitor.snapshots.rows.0.4.time", "2026-01-02T03:04:05Z").
+		AssertJSONPath("props.monitor.snapshots.rows.1.2.key", "Unavailable").
+		AssertJSONPath("props.monitor.snapshots.rows.3.0.text", "Outbox").
+		AssertJSONPath("props.monitor.snapshots.rows.3.2.text", "4").
+		AssertJSONPath("props.monitor.snapshots.rows.3.3.text", "0").
+		AssertJSONPath("props.monitor.snapshots.rows.3.4.key", "Eligible since").
+		AssertJSONPath("props.monitor.snapshots.rows.3.4.time", "2026-01-03T04:05:06Z").
+		AssertJSONPath("props.monitor.snapshots.rows.4.2.key", "Unavailable").
+		AssertJSONPath("props.monitor.snapshots.rows.5.2.key", "Unavailable").
+		AssertJSONPath("props.monitor.snapshots.rows.5.3.text", "1").
+		AssertDontSee("private-snapshot-error").AssertDontSee("999").
 		AssertSee("Driver does not report queue sizes").AssertSee("Queue status unavailable").
 		AssertDontSee("private-test-backend").AssertDontSee("private-driver-error").
 		AssertDontSee("private-payload").AssertDontSee("hidden")
@@ -101,7 +117,7 @@ func checkQueueMonitor(t *testing.T, app *laraveltest.Client) {
 }
 
 func queueMonitorApp(
-	t *testing.T, client flint.Client, driver db.Driver, dsn string,
+	t *testing.T, client flint.Client, driver db.Driver, dsn string, snapshots bool,
 ) *laraveltest.Client {
 	t.Helper()
 	member, reader := flint.Principal{Namespace: "staff", Subject: "member"}, flint.Principal{Namespace: "staff", Subject: "reader"}
@@ -126,11 +142,30 @@ func queueMonitorApp(
 			return nil
 		},
 	}
-	panel := flint.NewWithModules(cfg, flint.Sidebar(), locale, flint.QueueMonitor(
-		flint.QueueMonitorTarget{Title: "Visible jobs", DatabaseJobs: true},
-		flint.QueueMonitorTarget{Title: "Inline jobs", Connection: "sync"},
-		flint.QueueMonitorTarget{Title: "Unconfigured driver", Connection: "private-test-backend"},
-	))
+	sources := []flint.QueueSnapshotSource{
+		{Backend: "Outbox", Title: "Email delivery", Read: func(context.Context) (flint.QueueSnapshot, error) {
+			ready, active := int64(4), int64(0)
+			return flint.QueueSnapshot{Ready: &ready, Active: &active, OldestEligibleAt: time.Date(2026, 1, 3, 4, 5, 6, 0, time.UTC)}, nil
+		}},
+		{Backend: "Outbox", Title: "Unavailable fixture", Read: func(context.Context) (flint.QueueSnapshot, error) {
+			partial := int64(999)
+			return flint.QueueSnapshot{Ready: &partial}, errors.New("private-snapshot-error")
+		}},
+		{Backend: "Other", Title: "Only active known", Read: func(context.Context) (flint.QueueSnapshot, error) {
+			active := int64(1)
+			return flint.QueueSnapshot{Active: &active}, nil
+		}},
+	}
+	targets := []flint.QueueMonitorTarget{
+		{Title: "Visible jobs", DatabaseJobs: true},
+		{Title: "Inline jobs", Connection: "sync"},
+		{Title: "Unconfigured driver", Connection: "private-test-backend"},
+	}
+	monitor := flint.QueueMonitor(targets...)
+	if snapshots {
+		monitor = flint.QueueMonitorWithSnapshots(sources, targets...)
+	}
+	panel := flint.NewWithModules(cfg, flint.Sidebar(), locale, monitor)
 	opts := appearanceAppOptions(t, panel, "queue_"+string(client)+"_")
 	if dsn == "" {
 		reporting := "sqlite:" + filepath.Join(t.TempDir(), "reporting.sqlite")
@@ -169,6 +204,7 @@ func seedQueueMonitorJobs(t *testing.T, app *laraveltest.Client) {
 	t.Helper()
 	now := time.Now().UTC()
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	// An earlier-dispatched but still-delayed job must not determine the displayed ready timestamp.
 	for _, job := range []struct {
 		queue     string
 		available time.Time
@@ -180,8 +216,12 @@ func seedQueueMonitorJobs(t *testing.T, app *laraveltest.Client) {
 		{"visible", now.Add(-time.Hour), &now},
 		{"hidden", now.Add(-time.Hour), nil},
 	} {
+		dispatched := created
+		if job.available.After(now) {
+			dispatched = created.Add(-24 * time.Hour)
+		}
 		err := db.Table("native_test_jobs").Insert(app.Context(), db.Values{
-			"queue": job.queue, "payload": "private-payload", "created_at": created,
+			"queue": job.queue, "payload": "private-payload", "created_at": dispatched,
 			"available_at": job.available, "reserved_at": job.reserved,
 		})
 		if err != nil {

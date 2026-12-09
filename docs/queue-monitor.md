@@ -70,3 +70,64 @@ Run `go test -count=1 -run TestQueueJobControl .` with the same two dedicated
 database URLs above for the SQLite/PostgreSQL/MySQL HTTP and audit scenarios.
 
 On the jobs page, **Eligible from** is the earliest time a listening worker can take the task, not a guaranteed start time. Delayed tasks show the estimated time remaining when the page loads. The clients display the instant in the browser's time zone and retain UTC on the time element. Custom client bundles must include the declared queue pages; rebuild with the current SDK.
+
+## Add an existing Outbox
+
+Call `flint.QueueMonitorWithSnapshots(sources, nativeTargets...)` to add a read-only
+comparison on the same **Queues** page. This does not register Outbox, start a
+worker, inspect jobs, or change the native queues or their actions. It uses the
+existing `queues:view` permission. Pass only sources that all queue viewers are
+allowed to see. The full Dokploy starter shows the running upload finalizer’s
+real Outbox counts while video is enabled. The plain starter stays
+Laravel-only, except that its opt-in loopback SQLite monitoring demo can
+show a row labeled as a synthetic Outbox fixture.
+
+A host that already has an Outbox v0.17 service can project its `QueueStats`
+through a callback, without adding an Outbox dependency to Flint:
+
+```go
+import (
+    "context"
+    "time"
+
+    "github.com/assurrussa/flint"
+    "github.com/assurrussa/outbox/outbox"
+)
+
+func queueModule(stats outbox.Stats) flint.Module {
+    return flint.QueueMonitorWithSnapshots([]flint.QueueSnapshotSource{{
+        Backend: "Outbox",
+        Title: "Email delivery",
+        Read: func(ctx context.Context) (flint.QueueSnapshot, error) {
+            s, err := stats.QueueStats(ctx)
+            if err != nil {
+                return flint.QueueSnapshot{}, err
+            }
+            var oldest time.Time
+            for _, group := range s.ByCapability {
+                if group.Available > 0 && group.OldestAvailableAt.IsZero() {
+                    oldest = time.Time{} // at least one ready group has unknown age
+                    break
+                }
+                if !group.OldestAvailableAt.IsZero() &&
+                    (oldest.IsZero() || group.OldestAvailableAt.Before(oldest)) {
+                    oldest = group.OldestAvailableAt
+                }
+            }
+            return flint.QueueSnapshot{
+                Ready: &s.Available, Active: &s.Processing, OldestEligibleAt: oldest,
+            }, nil
+        },
+    }}, flint.QueueMonitorTarget{Title: "Default queue"})
+}
+```
+
+On Laravel Go v0.3.0 Flint reads the native driver's `Sizes`: ready maps to
+pending, active to reserved, oldest ready to the pending job's dispatch
+timestamp when available. On Outbox, ready maps to available, active to
+processing, and oldest ready to the availability timestamp. These timestamps
+are labeled separately as **Dispatched at** and **Eligible since**. A job may
+be dispatched long before it becomes eligible, so the table does not treat
+these timestamps as a comparable waiting age or a worker heartbeat. Unknown
+counts and backend failures show **Unavailable**, while a reported zero stays
+zero. The source callback should honor the remaining two-second shared deadline.
