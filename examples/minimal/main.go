@@ -34,7 +34,7 @@ func options(password string) laravel.Options {
 	extra := os.Getenv("FLINT_MINIMAL_EXTRA") != "0"
 	var modules []flint.Module
 	if extra {
-		modules = append(modules, flint.Sidebar(), aboutModule())
+		modules = append(modules, flint.Sidebar(), flint.Breadcrumbs(), aboutModule())
 	}
 
 	// This is the only Flint wiring. A real application supplies its own
@@ -79,10 +79,9 @@ func options(password string) laravel.Options {
 func aboutModule() flint.Module {
 	const id, path = "preview.about", "/about"
 	return flint.Module{
-		ID:         id,
-		Navigation: []flint.Navigation{{ID: id, Path: path, Title: "About"}},
-		Routes: []flint.Route{{
-			Method: http.MethodGet, Path: path, Destination: id,
+		ID: id,
+		Routes: []flint.Route{(flint.Route{
+			Method: http.MethodGet, Path: path,
 			Handler: func(r *web.Request) *web.Response {
 				if r.Header.Get("X-Inertia") != "" {
 					return inertia.Location(flint.PanelURL(r, path))
@@ -93,9 +92,9 @@ func aboutModule() flint.Module {
 <title>About Flint preview</title><main>
 <h1>About this panel</h1>
 <p>This page is provided by an optional Go module in the host application.</p>
-<p><a href="` + html.EscapeString(flint.PanelURL(r, "/")) + `">Back to Flint</a></p>
+<p><a href="` + html.EscapeString(flint.PanelBack(r).URL) + `">Back to Flint</a></p>
 </main>`)
 			},
-		}},
+		}).WithNavigation(flint.Navigation{ID: id, Title: "About"})},
 	}
 }

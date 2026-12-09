@@ -40,7 +40,7 @@ func (i *invitationPanel) settingsPage(
 	r *web.Request, path, message string, rows []invitations.RecoveryCandidate, unavailable bool,
 ) *web.Response {
 	base := i.panel.config.BasePath
-	back, backLabel := i.settingsBack(r, path)
+	back, backLabel := settingsReturn(r)
 	screen := invitationSettingsScreen{
 		Recovery: path == adminInvitationRecovery, Action: panelweb.URL(base, path),
 		Back: back, BackLabel: backLabel, Unavailable: unavailable,
@@ -59,15 +59,6 @@ func (i *invitationPanel) settingsPage(
 	items, _ := panelweb.RequestSettings(r)
 	return inertia.Render(invitationSettingsPage, inertia.Props{"invitationSettings": screen, settingsItemsProp: items}).
 		WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
-}
-
-// settingsBack uses a panel destination, never the Referer or a query parameter.
-func (i *invitationPanel) settingsBack(r *web.Request, path string) (href, label string) {
-	if path == adminInvitationSettings && i.issueParent == accessAdministratorsID &&
-		i.panel.CanManageAccess(r.Context()) == nil {
-		return PanelURL(r, accessAdministratorsPath), "Back to administrators"
-	}
-	return settingsReturn(r, path)
 }
 
 func isInvitationInertia(r *web.Request) bool { return r.Header.Get("X-Inertia") == "true" }
