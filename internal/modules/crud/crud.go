@@ -126,6 +126,8 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 	if readRichTextImages {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}/{image}", Handler: h.richTextImage,
+		}, panelweb.Route{
+			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}", Handler: h.richTextImageOptions,
 		})
 	}
 	if createChoices {

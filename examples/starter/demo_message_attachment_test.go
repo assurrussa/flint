@@ -75,6 +75,60 @@ func checkDemoPostAttachments(t *testing.T, dsn string) {
 	checkDemoAttachmentIsolation(t, app, owner, post, image, note)
 	checkTrashedDemoPostAttachments(t, app, owner, post, csrf, image)
 	checkDemoAttachmentAccess(t, owner, image, csrf, otherAddress, app)
+	checkInlineMediaOutsidePicker(t, app, owner, post.ID, csrf, image)
+}
+
+func checkInlineMediaOutsidePicker(
+	t *testing.T, app *laraveltest.Client, owner starterBrowser, postID int64, csrf, image string,
+) {
+	t.Helper()
+	mutation := fmt.Sprintf(`{"values":{"label":"Older inline photo","post":"%d"}}`, postID)
+	demoAttachmentUpload(t, owner, csrf, mutation, image).wantStatus(t, http.StatusOK)
+	ctx := app.Context()
+	older, err := model.Query[models.DemoMessageAttachment]().WhereEq("label", "Older inline photo").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A library can outgrow the chooser. Old protected references must still
+	// load and save; no need to write 51 duplicate fixture objects.
+	for range 51 {
+		newer := models.DemoMessageAttachment{PostID: postID, Label: "Newer photo", FileKey: older.FileKey, Revision: 1}
+		if err := model.Create(ctx, &newer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	parent := fmt.Sprintf("/admin/demo-messages/%d", postID)
+	list := parent + "/richtext-images/body"
+	mediaID := fmt.Sprintf("attachment-%d", older.ID)
+	options := owner.get(list)
+	options.wantStatus(t, http.StatusOK)
+	if strings.Contains(options.body, mediaID+`"`) {
+		t.Fatal("expected old reference to be outside the finite picker")
+	}
+	single := owner.get(list + "?id=" + mediaID)
+	single.wantStatus(t, http.StatusOK)
+	if !strings.Contains(single.body, mediaID+`"`) {
+		t.Fatal("direct lookup did not return the authorized old reference")
+	}
+	response := owner.get(list + "/" + mediaID)
+	response.wantStatus(t, http.StatusOK)
+	if response.body != image {
+		t.Fatal("the old media preview did not return its original bytes")
+	}
+	post, err := model.Find[models.DemoMessage](ctx, postID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	document := fmt.Sprintf(`{"type":"doc","content":[{"type":"flintImage","attrs":{"id":%q}}]}`, mediaID)
+	body := fmt.Sprintf(`{"revision":"%d","values":{"body":%q}}`, post.Revision, document)
+	owner.send(http.MethodPatch, parent, body, http.Header{
+		"Content-Type": {"application/json"}, "Accept": {"application/json"}, "X-CSRF-TOKEN": {csrf},
+	}).wantStatus(t, http.StatusOK)
+	edit := owner.get(parent + "/edit")
+	edit.wantStatus(t, http.StatusOK)
+	if !strings.Contains(edit.body, list+"/"+mediaID) {
+		t.Fatal("edit page did not expose the existing reference beyond the finite picker")
+	}
 }
 
 func attachDemoFiles(t *testing.T, owner starterBrowser, postID int64) (csrf, image, note string) {

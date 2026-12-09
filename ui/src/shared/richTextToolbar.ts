@@ -11,6 +11,7 @@ const paths = {
   table: 'M3 4h18v16H3zM3 10h18M3 15h18M9 10v10m6-10v10',
   code: 'm8 6-6 6 6 6m8-12 6 6-6 6m-2-14-4 16',
   image: 'M3 4h18v16H3zM3 17l5-5 4 4 4-5 5 6M15 8h.01',
+  video: 'M3 5h18v14H3zM10 9l5 3-5 3z',
 } as const
 
 export function richTextIcon(button: HTMLButtonElement, key: keyof typeof paths) {
