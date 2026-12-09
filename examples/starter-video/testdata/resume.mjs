@@ -5,12 +5,19 @@ import { pathToFileURL } from 'node:url'
 const [module, origin, fixture, target] = process.argv.slice(2)
 const { chromium } = await import(pathToFileURL(module).href)
 const message = target === 'messages'
-const collection = message ? '/admin/demo-messages' : '/admin/demo-products'
-const uploadPath = message ? '/admin/message-media/tus' : '/admin/product-media/tus'
-const videoLabel = message ? 'Message video' : 'Product video'
-const recordLabel = message ? 'A morning by the coast' : 'Signal Lamp'
+const seller = target === 'sellers'
+const collection = seller ? '/admin/demo-sellers' : message ? '/admin/demo-messages' : '/admin/demo-products'
+const uploadPath = '/admin/media/tus'
+const fieldKey = seller ? 'clip' : 'video'
+const photoEnabled = !seller && !message && process.env.FLINT_TEST_STARTER_VIDEO_NO_PHOTOS !== 'true'
+const videoLabel = seller ? 'Seller clip' : message ? 'Message video' : 'Product video'
 const owner = 'video-owner@example.test'
 const password = process.env.FLINT_VIDEO_TEST_PASSWORD
+const crossTarget = process.env.FLINT_VIDEO_TEST_CROSS_TARGET === 'true'
+// Desk Mat and the seeded post are both the first record in their own table.
+const recordLabel = seller ? 'Northwind Works' : message ? 'A morning by the coast' : (crossTarget ? 'Desk Mat' : 'Signal Lamp')
+const restartToken = process.env.FLINT_VIDEO_TEST_RESTART_TOKEN
+const browserContext = { ignoreHTTPSErrors: !!restartToken }
 const photo = {
   name: 'product.png',
   mimeType: 'image/png',
@@ -27,14 +34,24 @@ async function login(page, email = owner) {
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] })
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const page = await browser.newPage({ ...browserContext, viewport: { width: 390, height: 844 } })
   await login(page)
   await page.goto(origin + collection)
-  const row = page.getByRole('row').filter({ hasText: recordLabel })
+  const row = page.getByRole('row').filter({ has: page.getByText(recordLabel, { exact: true }) })
   const edit = await row.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href')
   assert.ok(edit)
   await page.goto(origin + edit)
   const token = await page.locator('meta[name="csrf-token"]').getAttribute('content')
+  if (seller) {
+    const { props } = JSON.parse(await page.locator('script[data-page="app"]').textContent())
+    const metadata = { ...props.tusUploads.clip.metadata, filename: 'too-big.mp4' }
+    const encoded = Object.entries(metadata).map(([key, value]) => key + ' ' + Buffer.from(value).toString('base64')).join(',')
+    const oversized = await page.request.post(origin + uploadPath, {
+      headers: { 'X-CSRF-TOKEN': token, 'Tus-Resumable': '1.0.0', 'Upload-Length': String((2 << 20) + 1), 'Upload-Metadata': encoded },
+    })
+    assert.equal(oversized.status(), 413, 'Server did not enforce the seller field limit before creating a session.')
+    assert.equal(oversized.headers().location, undefined)
+  }
   let committedOffset, uploadURL, routeFailure
   let creates = 0
   let resolveCut
@@ -53,6 +70,15 @@ try {
       assert.equal(saved.status(), 204)
       committedOffset = saved.headers()['upload-offset']
       assert.ok(Number(committedOffset) > 0)
+      if (restartToken) {
+        const restart = await page.request.post(origin + '/__flint-video-fixture/restart', {
+          headers: { 'X-Fixture-Restart': restartToken }, timeout: 25000,
+        })
+        assert.equal(restart.status(), 204, await restart.text())
+        const head = await page.request.head(uploadURL, { headers: { 'Tus-Resumable': '1.0.0' } })
+        assert.equal(head.status(), 200)
+        assert.equal(head.headers()['upload-offset'], committedOffset, 'Restart lost the committed offset.')
+      }
       const result = await page.request.post(origin + '/admin/logout', {
         form: { _token: token }, maxRedirects: 0,
       })
@@ -67,7 +93,7 @@ try {
   }
   await page.route(`**${uploadPath}/**`, interrupt)
   await page.getByLabel(videoLabel, { exact: true }).setInputFiles(fixture)
-  await Promise.race([cut, page.waitForTimeout(12000).then(() => { throw Error('The first PATCH was not committed.') })])
+  await Promise.race([cut, page.waitForTimeout(restartToken ? 30000 : 12000).then(() => { throw Error('The first PATCH was not committed.') })])
   if (routeFailure) throw routeFailure
   const denied = await page.request.head(uploadURL, {
     headers: { 'Tus-Resumable': '1.0.0' }, maxRedirects: 0,
@@ -75,7 +101,7 @@ try {
   assert.ok([302, 303, 401, 403].includes(denied.status()), 'Logged-out session could read the offset.')
   await page.unroute(`**${uploadPath}/**`, interrupt)
 
-  const other = await browser.newPage()
+  const other = await browser.newPage(browserContext)
   await login(other, 'other-video-owner@example.test')
   await other.goto(origin + edit)
   await other.getByLabel(videoLabel, { exact: true }).waitFor()
@@ -100,14 +126,36 @@ try {
 
   await login(page)
   await page.goto(origin + edit)
+  if (!seller && !message && !photoEnabled) assert.equal(await page.getByLabel('Product photo', { exact: true }).count(), 0)
+  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content')
+  const otherCollection = message ? '/admin/demo-products' : '/admin/demo-messages'
+  const otherVideoLabel = message ? 'Product video' : 'Message video'
+  if (crossTarget) {
+    const matching = await browser.newPage(browserContext)
+    await login(matching)
+    await matching.goto(origin + edit.replace(collection, otherCollection))
+    await matching.getByLabel(otherVideoLabel, { exact: true }).waitFor()
+    await matching.close()
+  }
+  const completed = crossTarget
+    ? page.waitForResponse(r => r.url() === uploadURL + '/complete' && r.status() === 202)
+    : undefined
   const resume = page.waitForResponse(r => r.url() === uploadURL && r.request().method() === 'HEAD' && r.status() === 200)
   await page.getByLabel(videoLabel, { exact: true }).setInputFiles(fixture)
   assert.equal((await resume).headers()['upload-offset'], committedOffset)
   assert.equal(creates, 1, 'The browser started a duplicate upload.')
-  if (!message) await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo)
+  if (completed) {
+    const receipt = String((await (await completed).json()).file.id)
+    const statusURL = edit.replace(collection, otherCollection).replace(/\/edit$/, '') + '/files/video/tus-status'
+    const rejected = await page.request.post(origin + statusURL, {
+      headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' }, data: { receipt },
+    })
+    assert.equal(rejected.status(), 404, 'The receipt crossed into a different Resource with the same record ID.')
+  }
+  if (photoEnabled) await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.waitForURL(origin + collection)
-  const link = edit.replace(/\/edit$/, '') + '/files/video'
+  const link = edit.replace(/\/edit$/, '') + '/files/' + fieldKey
   const photoLink = edit.replace(/\/edit$/, '') + '/files/photo'
   await page.goto(origin + edit)
   const player = page.locator('video[controls]')
@@ -118,7 +166,7 @@ try {
     return element.play()
   })
   await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0)
-  if (!message) {
+  if (photoEnabled) {
     const preview = page.getByRole('img', { name: 'Product photo', exact: true })
     await preview.waitFor()
     await preview.evaluate(img => img.decode())
@@ -135,24 +183,26 @@ try {
   const range = await page.request.get(origin + link, { headers: { Range: 'bytes=0-15' } })
   assert.equal(range.status(), 206)
   assert.deepEqual(await range.body(), bytes.subarray(0, 16))
-  const guest = await browser.newPage()
+  const guest = await browser.newPage(browserContext)
   assert.equal((await guest.request.get(origin + link, { maxRedirects: 0 })).status(), 302)
-  if (!message) assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
+  if (photoEnabled) assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
   assert.equal(creates, 1, 'The completed form used a duplicate upload.')
-  await page.goto(origin + collection)
-  await row.getByRole('button', { name: 'Move to trash', exact: true }).click()
-  await page.getByRole('dialog')
-    .getByRole('button', { name: 'Move to trash', exact: true }).click()
-  await row.waitFor({ state: 'hidden' })
-  assert.equal((await page.request.get(origin + link)).status(), 404, 'Trashed record exposed its stored video.')
-  await page.goto(origin + collection + '?filter.deleted=true')
-  await row.getByRole('button', { name: 'Restore', exact: true }).click()
-  await row.waitFor({ state: 'hidden' })
-  await page.goto(origin + edit)
-  await page.locator('video[controls]').waitFor()
-  const restored = await page.request.get(origin + link)
-  assert.equal(restored.status(), 200)
-  assert.deepEqual(await restored.body(), bytes)
+  if (!seller) {
+    await page.goto(origin + collection)
+    await row.getByRole('button', { name: 'Move to trash', exact: true }).click()
+    await page.getByRole('dialog')
+      .getByRole('button', { name: 'Move to trash', exact: true }).click()
+    await row.waitFor({ state: 'hidden' })
+    assert.equal((await page.request.get(origin + link)).status(), 404, 'Trashed record exposed its stored video.')
+    await page.goto(origin + collection + '?filter.deleted=true')
+    await row.getByRole('button', { name: 'Restore', exact: true }).click()
+    await row.waitFor({ state: 'hidden' })
+    await page.goto(origin + edit)
+    await page.locator('video[controls]').waitFor()
+    const restored = await page.request.get(origin + link)
+    assert.equal(restored.status(), 200)
+    assert.deepEqual(await restored.body(), bytes)
+  }
   // Existing objects are detached on save, never by reusing the in-flight
   // TUS discard action. The photo and video can be cleared atomically.
   const field = label => page.locator('.flint-field').filter({ has: page.getByLabel(label, { exact: true }) })
@@ -164,18 +214,18 @@ try {
   await videoField.getByRole('button', { name: 'Undo removal', exact: true }).click()
   await player.waitFor()
   await videoField.getByRole('button', { name: 'Remove file', exact: true }).click()
-  if (!message) await photoField.getByRole('button', { name: 'Remove file', exact: true }).click()
+  if (photoEnabled) await photoField.getByRole('button', { name: 'Remove file', exact: true }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.waitForURL(origin + collection)
   await page.goto(origin + edit)
   await videoField.getByLabel(videoLabel, { exact: true }).waitFor()
   assert.equal(await player.count(), 0)
   assert.equal((await page.request.get(origin + link)).status(), 404)
-  if (!message) {
+  if (photoEnabled) {
     assert.equal(await photoField.getByRole('img').count(), 0)
     assert.equal((await page.request.get(origin + photoLink)).status(), 404)
   }
-  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback and saved-file removal.`)
+  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback and saved-file removal${restartToken ? ' after process replacement' : ''}.`)
 } finally {
   await browser.close()
 }

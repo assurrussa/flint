@@ -31,7 +31,7 @@ func demoMessageResource(video bool, images resource.RichTextImageSource) flint.
 	}
 	if video {
 		definition.Fields = append(definition.Fields,
-			fields.FileFromProfile("video", "Message video", "video", fields.Column("video_key")),
+			fields.FileFromProfile("video", "Message video", demoVideoProfile, fields.Column("video_key")),
 		)
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessage]{

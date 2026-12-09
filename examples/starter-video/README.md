@@ -1,10 +1,9 @@
 # Flint Starter: resumable video
 
-This optional executable runs the same Flint Starter and its real independent
-administrator sessions. It adds an MP4 field to the existing **Demo products**
-resource, after a product is saved. It does not change the normal Starter
-executable, the public Flint dependency graph, or the standalone GoUploads
-adapter module.
+This command builds the full Flint Starter used by Dokploy. It keeps the
+same Laravel application and independent administrator sessions, with MP4 fields
+on saved demo products and posts. The reusable Flint library and lightweight
+local starter do not import GoUploads.
 
 Run from this directory. Fill in a **private** Laravel disk and a persistent
 application directory for both the final local disk (if used) and the temporary
@@ -19,6 +18,7 @@ export APP_KEY="base64:$(openssl rand -base64 32)"
 
 go run . migrate
 go run . db:seed demo-catalog
+go run . db:seed demo-message
 go run . flint:admin:create editor@example.test
 go run . serve
 ```
@@ -39,24 +39,15 @@ one GoUploads finalization worker when serving and initializes only its
 namespaced upload tables on the Laravel writer. It does not replace Laravel's
 queue worker. For PostgreSQL, put worker-relevant session settings in the writer
 DSN, not in Laravel connection initialization statements. For MySQL, this
-optional executable sets READ COMMITTED on its Laravel connection as required
+full starter sets READ COMMITTED on its Laravel connection as required
 for GoUploads finalization. It does not change the server default. There is no transcoding,
-draft product creation, automatic deletion of replaced videos, or Dokploy
-rollout in this example.
+draft product creation, or automatic deletion of replaced videos.
 
-## Try video on the saved demo post instead
+## Try video on a saved demo post
 
-Run the same executable with `FLINT_STARTER_VIDEO_TARGET=messages` on each
-command. This enables **Demo messages** and adds a separate **Message video**
-field to the existing editor. The video is an attachment on the record, not
-an inline node in its formatted body. The default `products` mode is unchanged.
-
-```sh
-export FLINT_STARTER_VIDEO_TARGET=messages
-go run . migrate
-go run . db:seed demo-message
-go run . serve
-```
+**Demo messages** has a separate **Message video** field on the same
+starter. The video is a field on the saved record, not an inline node in its
+formatted body. No per-resource flag or route is required.
 
 Open **Demo messages → A morning by the coast → Edit**. Select an MP4, wait
 for processing, save and reopen the same record to play it. The named seeder
@@ -65,9 +56,54 @@ use the ordinary starter, stop it and point this process at the same database,
 application path and app key before running the commands. Otherwise follow
 the setup above to create a local administrator on the video example's database.
 
-Both targets share the existing private video disk, spool and finalization
-worker. The active target exposes only its own TUS routes, with separate
-product/message bindings. Finish pending transfers before switching targets.
+Products, posts and sellers share one authenticated TUS endpoint and one
+finalizer. **Demo sellers → Northwind Works → Edit** uses the same video
+profile under a different field name (`clip`), with a 2 MiB limit and the
+`seller-clips` subdirectory. Adding a video field to another Resource does
+not require editing the upload transport. The host's Resource policy still
+controls access to the individual row. The underlying GoUploads original
+runtime requires an existing record with a positive numeric ID.
+
+## Enable MP4 in the Dokploy starter
+
+Keep the existing [Dokploy Compose starter](../starter/README.md#deploy-the-starter-on-dokploy).
+Video is enabled by default in the full Dokploy starter. To disable it, set
+`FLINT_STARTER_VIDEO=false` and recreate the services with the updated
+environment. No video-specific image build is needed. The opt-out removes TUS
+routes and the video field and stops the GoUploads finalizer; it does not delete
+files or upload metadata. The same `flint-starter` executable runs migrations, web and
+Laravel `queue:work` with the same module configuration. Only the web process
+starts the GoUploads finalizer, and it does not start when video is disabled.
+The standalone video example also enables MP4 by default for local development; the
+lightweight `examples/starter` remains independent of GoUploads.
+
+- Saved products, posts and sellers demonstrate resumable video by default.
+  Disabling product photos does not disable video. Run the relevant starter
+  seeder if its sample record does not exist. Finish pending uploads before
+  changing a field's disk or directory, or changing the base path.
+- Keep exactly **one admin replica**, with the old process stopped before the
+  new one starts. Do not move it to a node without its named volumes. Keep
+  `video_spool` even when the final disk is S3: it holds unfinished upload
+  bytes. PostgreSQL holds upload metadata and finalization jobs; keep its
+  volume, the application key, and the persistent disk through replacements.
+- For private local storage, keep `FILESYSTEM_DISK=local` and the
+  `demo_product_videos` volume, which stores the default final video directory.
+  For private S3, set `FILESYSTEM_DISK=s3`, `AWS_BUCKET`, the region and
+  credentials; use `AWS_ENDPOINT` and `AWS_USE_PATH_STYLE_ENDPOINT=true` for
+  a compatible provider if required. Do not enable public bucket access.
+  The panel reads files through the authorized Laravel route. Changing the
+  disk does not move existing objects; migrate them separately before a cutover.
+- Keep HTTPS in front of the admin, and forward TUS `OPTIONS`, `POST`,
+  `HEAD` and `PATCH` to it without caching. An MP4 can be up to 100 MiB,
+  transferred in 1 MiB chunks.
+
+To confirm a deployment, upload an MP4 into a saved record and interrupt a
+transfer. Stop and replace the admin container without deleting volumes. Open
+the same record as the same administrator and select the unchanged file. The
+upload should continue from the saved offset. After processing, save the form
+and reopen it to play the video. Remove the field's file and save again; the
+record URL stops serving it while the original object stays on the private
+disk. Repeat on S3 separately if that is the deployed final disk.
 
 ## Verify
 
@@ -85,3 +121,23 @@ and run one test directly from this directory with
 Use `TestProductVideoAfterSignIn` for the product example or `vue` for the other client. Set
 `FLINT_TEST_STARTER_VIDEO_FILESYSTEM_DISK=s3` and the matching
 `FLINT_TEST_STARTER_VIDEO_AWS_*` settings for a private disposable test bucket.
+
+
+To verify a production-mode process replacement locally without Docker, first
+build the shared starter executable. The browser fixture starts it behind a
+loopback TLS proxy, replaces the process on the same app directory and
+database after a committed PATCH, and finishes the same upload. It uses
+synthetic owners with MFA off in the fixture only. This does not verify the
+container image, volume mounts or public ingress.
+
+```sh
+CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -o /tmp/flint-starter .
+FLINT_STARTER_VIDEO_BINARY=/tmp/flint-starter \
+  FLINT_PLAYWRIGHT_PACKAGE=/absolute/path/to/playwright/index.mjs \
+  go test -race -v -count=1 -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$' .
+```
+
+Run these commands from `examples/starter-video`; the same optional database
+and S3 fixture variables apply. With PostgreSQL or MySQL, run one subtest at a
+time against a distinct empty database, for example
+`-run '^TestVideoAcrossProcessRestart/products/react$'`.

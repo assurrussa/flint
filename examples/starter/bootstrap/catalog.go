@@ -21,49 +21,55 @@ const (
 )
 
 func independentDemoCatalog(
-	env *config.Env, panel *flint.Config, modules []flint.Module, video *ProductVideo, messages bool,
+	env *config.Env, panel *flint.Config, modules []flint.Module, video DemoVideo, surfaces demoResourceAvailability,
 	currentPanel func() *flint.Panel,
 ) ([]flint.Module, bool) {
-	catalog := panel.IndependentAuth && env.Bool("FLINT_DEMO_CATALOG", true)
-	if !catalog && !messages {
+	if !surfaces.catalog && !surfaces.messages {
 		return modules, false
 	}
-	editable := catalog && panel.Access != nil
+	editable := surfaces.editableProducts
 	photoUploads := editable && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", true)
 	if photoUploads {
 		panel.UploadProfiles = demoUploadProfiles()
 	}
-	postVideo := video != nil && video.DemoMessages
-	if video.enabled(photoUploads, messages) {
+	hasVideo := video.Profile.Resumable != nil
+	if hasVideo {
 		if panel.UploadProfiles == nil {
 			panel.UploadProfiles = make(map[string]resource.Upload)
 		}
-		panel.UploadProfiles["video"] = video.Profile
+		panel.UploadProfiles[demoVideoProfile] = video.Profile
 		modules = append(modules, video.Transport)
 	}
 	var registrations []flint.Registration
-	if catalog {
-		registrations = demoCatalog(editable, photoUploads, video != nil && !postVideo)
+	if surfaces.catalog {
+		registrations = demoCatalog(editable, photoUploads, editable && hasVideo)
 	}
-	if messages {
+	if surfaces.messages {
 		attachments := demoAttachmentAccess{panel: currentPanel}
-		registrations = append(registrations, demoMessageResource(postVideo, attachments.messageImages), attachments.registration())
+		registrations = append(registrations, demoMessageResource(hasVideo, attachments.messageImages), attachments.registration())
 		modules = append(modules, attachments.links())
 	}
 	return append(modules, flint.CRUD(registrations...)), photoUploads
 }
 
 func demoCatalog(editable, photoUploads, video bool) []flint.Registration {
-	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable)}
+	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable, video)}
 }
 
-func demoSellers(editable bool) flint.Registration {
+func demoSellers(editable, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoSeller]{
 		Key: "demo-sellers", Title: "Demo sellers",
 		Fields: []flint.Field{
 			fields.Text("name", "Seller", fields.Sortable(), fields.Searchable()),
 			fields.Text("products.name", "Products", fields.Searchable()),
 		},
+	}
+	if editable && video {
+		definition.Fields = append(definition.Fields, fields.FileFromProfile("clip", "Seller clip", demoVideoProfile,
+			fields.Column("clip_key"), fields.ConfigureUpload(func(upload *resource.Upload) {
+				upload.MaxBytes = 2 << 20
+				upload.Directory += "/seller-clips"
+			})))
 	}
 	options := flint.ModelOptions[models.DemoSeller]{
 		Scope: demoCatalogScope[models.DemoSeller], Authorize: demoCatalogRead[models.DemoSeller],
@@ -82,17 +88,16 @@ func demoSellers(editable bool) flint.Registration {
 	return flint.Model(definition, options)
 }
 
-func validateDemoMedia(photoUploads, messages bool, video *ProductVideo, disks config.Filesystems) error {
-	if video != nil && (!video.enabled(photoUploads, messages) || video.Transport.ID == "" ||
-		video.Profile.Mode != resource.TUS || video.Profile.Resumable == nil) {
-		return errors.New("demo video requires its independent Resource, Flint Access and a host-owned TUS transport")
+func validateDemoMedia(photoUploads, messages bool, video DemoVideo, disks config.Filesystems) error {
+	if video.Profile.Resumable != nil && (video.Transport.ID == "" || video.Profile.Mode != resource.TUS) {
+		return errors.New("demo video requires a host-owned TUS transport")
 	}
 	if messages {
 		if disk, ok := disks.Disks[seeders.DemoMessageMediaDisk].(config.LocalDisk); !ok || disk.Public {
 			return errors.New("demo message media requires the private local disk")
 		}
 	}
-	if !photoUploads && video == nil {
+	if !photoUploads && video.Profile.Resumable == nil {
 		return nil
 	}
 	switch disk := disks.Disks[disks.Default].(type) {
@@ -151,12 +156,12 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 		definition.Fields = append(definition.Fields,
 			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
 		)
-		if video {
-			definition.Fields = append(definition.Fields,
-				fields.FileFromProfile("video", "Product video", "video", fields.Column("video_key")),
-			)
-		}
 		definition.UploadDirectory = "demo-product-photos"
+	}
+	if video {
+		definition.Fields = append(definition.Fields,
+			fields.FileFromProfile("video", "Product video", demoVideoProfile, fields.Column("video_key")),
+		)
 	}
 	return flint.Model(definition, options)
 }

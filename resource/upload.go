@@ -36,6 +36,14 @@ type UploadTarget struct {
 	Field    string
 }
 
+// ResumableUploadField describes an installed TUS field without binding it to
+// a particular record. The settings are only for server-side integrations.
+type ResumableUploadField struct {
+	Resource string
+	Field    string
+	Settings Upload
+}
+
 // TusClient is the browser configuration emitted by the host, not user input.
 type TusClient struct {
 	Endpoint  string            `json:"endpoint"`
