@@ -5,6 +5,7 @@ x-starter-build: &starter-build
   args:
     FLINT_SOURCE_REVISION: ${FLINT_SOURCE_REVISION:-}
     FLINT_SOURCE_BRANCH: ${FLINT_SOURCE_BRANCH:-}
+    FLINT_STARTER_VIDEO: ${FLINT_STARTER_VIDEO:-false}
 
 x-starter-env: &starter-env
   APP_ENV: production
@@ -44,6 +45,10 @@ x-starter-env: &starter-env
   NOTIFYHUB_PROJECT_KEY: ${NOTIFYHUB_PROJECT_KEY:-}
   MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
   RESEND_API_KEY: ${RESEND_API_KEY:-}
+  FILESYSTEM_DISK: ${FILESYSTEM_DISK:-local}
+  AWS_BUCKET: ${AWS_BUCKET:-}
+  AWS_ENDPOINT: ${AWS_ENDPOINT:-}
+  AWS_USE_PATH_STYLE_ENDPOINT: ${AWS_USE_PATH_STYLE_ENDPOINT:-false}
   AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
   AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
   AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
@@ -82,6 +87,8 @@ services:
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: "8080"
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-dokploy-traefik}
+      FLINT_STARTER_VIDEO: ${FLINT_STARTER_VIDEO:-false}
+      FLINT_STARTER_VIDEO_TARGET: ${FLINT_STARTER_VIDEO_TARGET:-products}
       FLINT_AUTO_MIGRATE: ${FLINT_AUTO_MIGRATE:-true}
       FIRST_ADMIN_SETUP_TOKEN: ${FIRST_ADMIN_SETUP_TOKEN:-}
       FLINT_RECOVERY_EMAIL: ${FLINT_RECOVERY_EMAIL:-}
@@ -89,6 +96,8 @@ services:
     volumes:
       - demo_message_media:/app/storage/app/private/demo-message-media
       - demo_product_photos:/app/storage/app/private/demo-product-photos
+      - demo_product_videos:/app/storage/app/private/demo-product-videos
+      - video_spool:/app/storage/app/video-spool
     expose:
       - "8080"
     healthcheck:
@@ -124,6 +133,8 @@ volumes:
   postgres_data:
   demo_message_media:
   demo_product_photos:
+  demo_product_videos:
+  video_spool:
 
 networks:
   dokploy-network:

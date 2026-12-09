@@ -11,6 +11,8 @@ const videoLabel = message ? 'Message video' : 'Product video'
 const recordLabel = message ? 'A morning by the coast' : 'Signal Lamp'
 const owner = 'video-owner@example.test'
 const password = process.env.FLINT_VIDEO_TEST_PASSWORD
+const restartToken = process.env.FLINT_VIDEO_TEST_RESTART_TOKEN
+const browserContext = { ignoreHTTPSErrors: !!restartToken }
 const photo = {
   name: 'product.png',
   mimeType: 'image/png',
@@ -27,7 +29,7 @@ async function login(page, email = owner) {
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] })
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const page = await browser.newPage({ ...browserContext, viewport: { width: 390, height: 844 } })
   await login(page)
   await page.goto(origin + collection)
   const row = page.getByRole('row').filter({ hasText: recordLabel })
@@ -53,6 +55,15 @@ try {
       assert.equal(saved.status(), 204)
       committedOffset = saved.headers()['upload-offset']
       assert.ok(Number(committedOffset) > 0)
+      if (restartToken) {
+        const restart = await page.request.post(origin + '/__flint-video-fixture/restart', {
+          headers: { 'X-Fixture-Restart': restartToken }, timeout: 25000,
+        })
+        assert.equal(restart.status(), 204, await restart.text())
+        const head = await page.request.head(uploadURL, { headers: { 'Tus-Resumable': '1.0.0' } })
+        assert.equal(head.status(), 200)
+        assert.equal(head.headers()['upload-offset'], committedOffset, 'Restart lost the committed offset.')
+      }
       const result = await page.request.post(origin + '/admin/logout', {
         form: { _token: token }, maxRedirects: 0,
       })
@@ -67,7 +78,7 @@ try {
   }
   await page.route(`**${uploadPath}/**`, interrupt)
   await page.getByLabel(videoLabel, { exact: true }).setInputFiles(fixture)
-  await Promise.race([cut, page.waitForTimeout(12000).then(() => { throw Error('The first PATCH was not committed.') })])
+  await Promise.race([cut, page.waitForTimeout(restartToken ? 30000 : 12000).then(() => { throw Error('The first PATCH was not committed.') })])
   if (routeFailure) throw routeFailure
   const denied = await page.request.head(uploadURL, {
     headers: { 'Tus-Resumable': '1.0.0' }, maxRedirects: 0,
@@ -75,7 +86,7 @@ try {
   assert.ok([302, 303, 401, 403].includes(denied.status()), 'Logged-out session could read the offset.')
   await page.unroute(`**${uploadPath}/**`, interrupt)
 
-  const other = await browser.newPage()
+  const other = await browser.newPage(browserContext)
   await login(other, 'other-video-owner@example.test')
   await other.goto(origin + edit)
   await other.getByLabel(videoLabel, { exact: true }).waitFor()
@@ -135,7 +146,7 @@ try {
   const range = await page.request.get(origin + link, { headers: { Range: 'bytes=0-15' } })
   assert.equal(range.status(), 206)
   assert.deepEqual(await range.body(), bytes.subarray(0, 16))
-  const guest = await browser.newPage()
+  const guest = await browser.newPage(browserContext)
   assert.equal((await guest.request.get(origin + link, { maxRedirects: 0 })).status(), 302)
   if (!message) assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
   assert.equal(creates, 1, 'The completed form used a duplicate upload.')
@@ -175,7 +186,7 @@ try {
     assert.equal(await photoField.getByRole('img').count(), 0)
     assert.equal((await page.request.get(origin + photoLink)).status(), 404)
   }
-  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback and saved-file removal.`)
+  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback and saved-file removal${restartToken ? ' after process replacement' : ''}.`)
 } finally {
   await browser.close()
 }

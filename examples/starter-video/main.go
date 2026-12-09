@@ -7,12 +7,11 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
-
-	laravel "go.laravel.com"
-	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
 )
 
 func main() {
@@ -34,13 +33,8 @@ func run() (err error) {
 		return errors.New("the starter panel is not registered")
 	}
 	video.panel = panel
-	// This opt-in example supports Laravel commands and the plain serve command.
-	// Other commands must not start a second server or upload worker.
-	if len(os.Args) > 1 && os.Args[1] != "serve" {
-		first := os.Args[1]
-		if strings.HasPrefix(first, "-") && first != "-h" && first != "--help" && first != "-help" {
-			return errors.New("put the Laravel command first, for example: starter-video serve")
-		}
+	// Only a serving process owns the upload finalizer.
+	if !bootstrap.ServesHTTP(os.Args[1:]) {
 		laravel.Run(options)
 		return nil
 	}
