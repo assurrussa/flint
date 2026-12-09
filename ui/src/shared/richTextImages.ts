@@ -63,9 +63,7 @@ function preview(option: RichTextImageOption, alt: string) {
 
 async function uploadMedia(config: RichTextUpload, file: File) {
   const form = new FormData()
-  const values = { ...config.values }
-  if (config.filenameField) values[config.filenameField] = file.name
-  form.set('mutation', JSON.stringify({ values }))
+  form.set('mutation', JSON.stringify({ values: config.values }))
   form.set('files[' + config.fileField + ']', file)
   const { response, data } = await requestJSON<{recordId: string}>(sameOrigin(config.createUrl), 'POST', form)
   if (response.status >= 500) throw new Error('Unknown upload outcome')

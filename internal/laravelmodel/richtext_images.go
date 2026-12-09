@@ -3,11 +3,12 @@ package laravelmodel
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"go.laravel.com/config"
 
@@ -43,11 +44,13 @@ func richTextImages(
 		return nil, errors.New("rich text image source returned too many images")
 	}
 	seen := make(map[string]bool, len(items))
-	for _, image := range items {
+	items = slices.Clone(items)
+	for i, image := range items {
 		if !validRichTextImage(image) || seen[image.ID] || !privateRichTextDisk(config.From(ctx).Filesystems.Disks[image.Disk]) {
 			return nil, errors.New("rich text image source returned an invalid image")
 		}
 		seen[image.ID] = true
+		items[i].Label = richTextMediaLabel(image)
 	}
 	return items, nil
 }
@@ -62,6 +65,7 @@ func richTextMediaLookup(
 	if item.ID != id || !validRichTextImage(item) || !privateRichTextDisk(config.From(ctx).Filesystems.Disks[item.Disk]) {
 		return resource.RichTextImage{}, errors.New("rich text media lookup returned invalid media")
 	}
+	item.Label = richTextMediaLabel(item)
 	return item, nil
 }
 
@@ -70,23 +74,29 @@ func (s *store[T]) richTextMediaTarget(field resource.Field, id string) resource
 }
 
 func validRichTextImage(image resource.RichTextImage) bool {
-	if !resource.ValidRichTextImageID(image.ID) || strings.TrimSpace(image.Label) == "" || len(image.Label) > 256 ||
-		strings.ContainsFunc(image.Label, unicode.IsControl) || image.Disk == "" ||
-		!fs.ValidPath(image.Key) || strings.Contains(image.Key, "\\") {
+	if !resource.ValidRichTextImageID(image.ID) || image.Disk == "" {
 		return false
 	}
-	ext := strings.ToLower(path.Ext(image.Key))
-	if image.Kind == resource.RichTextVideo {
-		return ext == ".mp4" || ext == ".webm"
+	mime := resource.RichTextMediaMIME(image.Key)
+	return image.Kind == resource.RichTextVideo && strings.HasPrefix(mime, "video/") ||
+		image.Kind == "" && strings.HasPrefix(mime, "image/")
+}
+
+func richTextMediaLabel(image resource.RichTextImage) string {
+	label := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, image.Label))
+	if label == "" {
+		label = path.Base(image.Key)
 	}
-	if image.Kind != "" {
-		return false
+	for len(label) > 256 {
+		_, size := utf8.DecodeLastRuneInString(label)
+		label = label[:len(label)-size]
 	}
-	switch ext {
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
-		return true
-	}
-	return false
+	return label
 }
 
 func privateRichTextDisk(disk config.Disk) bool {
@@ -254,6 +264,13 @@ func (s *store[T]) RichTextImage(ctx context.Context, recordID, key, imageID str
 	if err != nil {
 		return resource.RichTextImage{}, err
 	}
+	if field.RichTextMedia != nil {
+		media, err := richTextMediaLookup(ctx, field, s.richTextMediaTarget(field, recordID), imageID)
+		if !errors.Is(err, resource.ErrNotFound) {
+			return media, err
+		}
+		// Legacy or manually supplied items can still live only in the picker.
+	}
 	items, err := richTextImages(ctx, field, s.descriptor.Key, recordID)
 	if err != nil {
 		return resource.RichTextImage{}, err
@@ -262,9 +279,6 @@ func (s *store[T]) RichTextImage(ctx context.Context, recordID, key, imageID str
 		if media.ID == imageID {
 			return media, nil
 		}
-	}
-	if field.RichTextMedia != nil {
-		return richTextMediaLookup(ctx, field, s.richTextMediaTarget(field, recordID), imageID)
 	}
 	return resource.RichTextImage{}, resource.ErrNotFound
 }

@@ -2,7 +2,10 @@ package resource
 
 import (
 	"context"
+	"io/fs"
+	"path"
 	"regexp"
+	"strings"
 )
 
 const MaxRichTextImages = 50
@@ -34,3 +37,33 @@ type RichTextMediaLookup func(context.Context, UploadTarget, string) (RichTextIm
 
 // ValidRichTextImageID checks the stable ID syntax used in documents and routes.
 func ValidRichTextImageID(id string) bool { return richTextImageID.MatchString(id) }
+
+// RichTextAttachmentUpload points the editor at an existing attachment resource.
+// Its file field remains the sole source of disk, format and size rules.
+type RichTextAttachmentUpload struct {
+	Resource, ParentField, FileField, IDPrefix string
+}
+
+var richTextMediaTypes = map[string]string{
+	".gif": "image/gif", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+	".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm",
+}
+
+// RichTextMediaMIME reports the supported player MIME for a trusted storage key.
+// This classifies a stored object name; Laravel verifies upload content on admission.
+func RichTextMediaMIME(key string) string {
+	if !fs.ValidPath(key) || strings.Contains(key, "\\") {
+		return ""
+	}
+	return richTextMediaTypes[strings.ToLower(path.Ext(key))]
+}
+
+// SupportsRichTextMedia reports whether a configured upload format has an editor preview.
+func SupportsRichTextMedia(mime string) bool {
+	for _, supported := range richTextMediaTypes {
+		if supported == mime {
+			return true
+		}
+	}
+	return false
+}

@@ -26,6 +26,7 @@ const (
 
 type resourceHandler struct {
 	resource   laravelmodel.Compiled
+	resources  map[string]laravelmodel.Compiled
 	base       string
 	fileFields []resource.Field
 	hasTUS     bool
@@ -269,6 +270,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	putChoices(props, record, h.recordURL(r, record.ID)+"/edit")
 	h.putRichTextImages(r, props, record)
 	if props["submitUrl"] != nil {
+		h.putRichTextUploads(r, props, record)
 		if err := h.putTusProps(r, props, record.ID); err != nil {
 			return h.resourceError(r, err)
 		}

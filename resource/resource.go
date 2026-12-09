@@ -80,6 +80,9 @@ type Field struct {
 	Required       bool                `json:"required"`
 	Nullable       bool                `json:"nullable"`
 	Column         string              `json:"-"`
+
+	// RichTextUpload reuses an attachment resource; only the authorized form receives its actions.
+	RichTextUpload *RichTextAttachmentUpload `json:"-"`
 	// UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup.
 	UploadProfile   *string       `json:"-"`
 	ConfigureUpload func(*Upload) `json:"-"`

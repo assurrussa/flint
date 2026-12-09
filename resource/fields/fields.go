@@ -53,9 +53,14 @@ func WithRichTextImages(source resource.RichTextImageSource) Option {
 	return func(field *resource.Field) { field.RichTextImages = source }
 }
 
-// WithRichTextMediaLookup decouples private media access from the finite picker.
-func WithRichTextMediaLookup(lookup resource.RichTextMediaLookup) Option {
-	return func(field *resource.Field) { field.RichTextMedia = lookup }
+// WithRichTextAttachments connects one editor to a host-owned attachment resource.
+// The registered file field owns admission rules and the Laravel disk.
+func WithRichTextAttachments(
+	upload resource.RichTextAttachmentUpload, source resource.RichTextImageSource, lookup resource.RichTextMediaLookup,
+) Option {
+	return func(field *resource.Field) {
+		field.RichTextUpload, field.RichTextImages, field.RichTextMedia = &upload, source, lookup
+	}
 }
 
 // Boolean declares a boolean field.

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -66,7 +65,7 @@ func (h resourceHandler) readFormMutation(r *web.Request, operation resource.Ope
 	}
 	for key, uploads := range form.Files {
 		field := settings[key]
-		path, err := resourcefiles.Store(r, fileDisk(r, field), field.Directory, uploads[0], field.MaxBytes, field.MediaTypes)
+		path, err := uploads[0].Store(r, fileDisk(r, field), field.Directory)
 		if err != nil {
 			return zero, h.resourceError(r, err)
 		}
@@ -96,10 +95,8 @@ func (h resourceHandler) checkUploads(
 		}
 		if _, duplicate := mutation.Values[key]; duplicate || len(uploads) != 1 || uploads[0] == nil {
 			problems[key] = "Choose one file to upload."
-		} else if upload := uploads[0]; upload.Size <= 0 || upload.Size > field.MaxBytes {
-			problems[key] = resourcefiles.ErrSize.Error()
-		} else if !slices.Contains(field.MediaTypes, upload.ContentType()) {
-			problems[key] = resourcefiles.ErrType.Error()
+		} else if err := resourcefiles.Validate(uploads[0], field.MaxBytes, field.MediaTypes); err != nil {
+			problems[key] = err.Error()
 		}
 	}
 	if len(problems) != 0 {

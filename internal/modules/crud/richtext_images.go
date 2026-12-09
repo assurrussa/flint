@@ -3,8 +3,6 @@ package crud
 import (
 	"net/http"
 	"net/url"
-	"path"
-	"strings"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/storage"
@@ -79,11 +77,7 @@ func (h resourceHandler) richTextImage(r *web.Request) *web.Response {
 		WithHeader("X-Content-Type-Options", "nosniff").
 		WithHeader("Cache-Control", "private, no-store")
 	if image.Kind == resource.RichTextVideo {
-		mediaType := "video/mp4"
-		if strings.EqualFold(path.Ext(image.Key), ".webm") {
-			mediaType = "video/webm"
-		}
-		response = response.WithHeader("Content-Type", mediaType)
+		response = response.WithHeader("Content-Type", resource.RichTextMediaMIME(image.Key))
 	}
 	return response
 }

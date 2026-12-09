@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"math"
 	"net/http"
 	"net/url"
@@ -191,21 +190,6 @@ func (a demoAttachmentAccess) shareAttachmentLinks(r *web.Request, state *flint.
 	switch r.URL.Path {
 	case flint.PanelURL(r, "/"+demoMessageKey+"/"+id+"/edit"):
 		if id != "" && a.canViewMessageAttachment(r) {
-			if a.canCreateMessageAttachment(r) {
-				createURL := flint.PanelMutationURL(r, "/"+demoAttachmentKey)
-				if createURL != "" {
-					state.Props["richTextUploads"] = map[string]any{"body": map[string]any{
-						"createUrl":     createURL,
-						"choicesUrl":    flint.PanelURL(r, "/"+demoMessageKey+"/"+id+"/richtext-images/body"),
-						"values":        map[string]string{attachmentPostField: id},
-						"fileField":     "file",
-						"filenameField": attachmentLabelField,
-						"idPrefix":      "attachment-",
-						"imageTypes":    []string{demoImageJPEG, demoImagePNG, demoImageWebP},
-						"videoTypes":    []string{demoVideoMP4, demoVideoWebM},
-					}}
-				}
-			}
 			state.Props["formLinks"] = []flint.NavigationItem{{
 				Title: "Attachments", Titles: map[string]string{"ru": "Вложения"},
 				URL: flint.PanelURL(r, "/"+demoAttachmentKey) + "?" + url.Values{"filter." + attachmentPostKey: {id}}.Encode(),
@@ -312,36 +296,17 @@ func readDemoAttachment(r *web.Request) (models.DemoMessageAttachment, bool, err
 }
 
 func attachmentImageMIME(key string) string {
-	if !fs.ValidPath(key) || strings.Contains(key, "\\") || path.Dir(key) != attachmentDirectory {
-		return ""
+	if mime := attachmentInlineMIME(key); strings.HasPrefix(mime, "image/") {
+		return mime
 	}
-	switch path.Ext(key) {
-	case ".png":
-		return demoImagePNG
-	case ".jpg", ".jpeg":
-		return demoImageJPEG
-	case ".webp":
-		return demoImageWebP
-	default:
-		return ""
-	}
+	return ""
 }
 
 func attachmentInlineMIME(key string) string {
-	if image := attachmentImageMIME(key); image != "" {
-		return image
-	}
-	if !fs.ValidPath(key) || strings.Contains(key, "\\") || path.Dir(key) != attachmentDirectory {
+	if path.Dir(key) != attachmentDirectory {
 		return ""
 	}
-	switch path.Ext(key) {
-	case ".mp4":
-		return demoVideoMP4
-	case ".webm":
-		return demoVideoWebM
-	default:
-		return ""
-	}
+	return resource.RichTextMediaMIME(key)
 }
 
 func (a demoAttachmentAccess) previewMessageAttachment(r *web.Request) *web.Response {
