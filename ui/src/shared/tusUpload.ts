@@ -6,7 +6,7 @@ export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
 export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string }
 
 const waits = [0, 500, 1_000, 2_000, 3_000, 4_000]
-const pollLimit = 30
+const statusDelays = [1_000, 1_000, 1_000, 1_000, 2_000, 4_000, 8_000, 10_000]
 
 export function tusPath(base: URL, value: string, collection: string, allowCollection = false) {
   const endpoint = new URL(collection, base)
@@ -27,6 +27,24 @@ function wait(signal: AbortSignal, ms: number) {
     function abort() { clearTimeout(timer); reject(signal.reason) }
     signal.addEventListener('abort', abort, { once: true })
   })
+}
+
+export async function waitForTusReceipt(
+  status: () => Promise<Response>, signal: AbortSignal, pause = wait,
+) {
+  let delayIndex = 0
+  for (;;) {
+    signal.throwIfAborted()
+    const response = await status()
+    signal.throwIfAborted()
+    if (response.status === 200 && (await response.json() as { ready?: boolean }).ready === true) {
+      signal.throwIfAborted()
+      return
+    }
+    if (response.status !== 202) throw new Error('The upload is not available.')
+    await pause(signal, statusDelays[delayIndex]!)
+    delayIndex = Math.min(delayIndex + 1, statusDelays.length - 1)
+  }
 }
 
 async function post(url: string, signal: AbortSignal, body?: unknown) {
@@ -104,13 +122,6 @@ export async function uploadTus(
   if (!result.ok) throw new Error('The upload could not be finalized.')
   const data = await result.json() as { file?: { id?: unknown } }
   const receipt = receiptID(data.file?.id)
-  for (let index = 0; index < pollLimit; index++) {
-    const response = await post(statusURL.href, signal, { receipt })
-    if (response.status === 200 && (await response.json() as { ready?: boolean }).ready === true) {
-      return receipt
-    }
-    if (response.status !== 202) throw new Error('The upload is not available.')
-    await wait(signal, 1_000)
-  }
-  throw new Error('The upload is still finalizing.')
+  await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal)
+  return receipt
 }
