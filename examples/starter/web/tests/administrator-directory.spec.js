@@ -197,3 +197,62 @@ test('groups local administrators and roles without making the catalogue public'
     await client.close();
   }
 });
+
+test('edits and restores a demo product using the full starter', async ({page}) => {
+  await signIn(page, ownerEmail);
+  const products = base + '/demo-products';
+  const name = 'Browser fixture product';
+  const renamed = 'Browser fixture product renamed';
+  const photos = process.env.FLINT_DEMO_PRODUCT_UPLOADS !== 'false';
+  const sellers = base + '/demo-sellers';
+  await page.goto(sellers);
+  await page.getByRole('link', {name: 'New record', exact: true}).click();
+  await page.getByLabel('Seller', {exact: true}).fill('Browser seller');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page).toHaveURL(new RegExp(sellers + '$'));
+  const sellerRow = page.getByRole('row').filter({has: page.getByRole('cell', {name: 'Browser seller', exact: true})});
+  await sellerRow.getByRole('link', {name: 'Edit', exact: true}).click();
+  await page.getByLabel('Seller', {exact: true}).fill('Renamed browser seller');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page.getByRole('cell', {name: 'Renamed browser seller', exact: true})).toBeVisible();
+  await page.goto(products);
+  await page.getByRole('link', {name: 'New record', exact: true}).click();
+  await page.getByLabel('Product', {exact: true}).fill(name);
+  const seller = page.getByRole('combobox', {name: 'Seller account'});
+  await seller.selectOption({label: 'Renamed browser seller'});
+  if (photos) {
+    const photo = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQ0AAAAASUVORK5CYII=', 'base64'
+    );
+    await page.getByLabel('Product photo', {exact: true}).setInputFiles({name: 'product.png', mimeType: 'image/png', buffer: photo});
+  } else {
+    await expect(page.getByLabel('Product photo', {exact: true})).toHaveCount(0);
+  }
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page).toHaveURL(new RegExp(products + '$'));
+  const row = page.getByRole('row').filter({has: page.getByRole('cell', {name, exact: true})});
+  await row.getByRole('link', {name: 'Edit', exact: true}).click();
+  await expect(page.getByLabel('Product', {exact: true})).toHaveValue(name);
+  if (photos) {
+    const preview = page.getByRole('img', {name: 'Product photo', exact: true});
+    await expect(preview).toBeVisible();
+    expect((await page.request.get(await preview.getAttribute('src'))).status()).toBe(200);
+  }
+  await page.getByLabel('Product', {exact: true}).fill(renamed);
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  const updated = page.getByRole('row').filter({has: page.getByRole('cell', {name: renamed, exact: true})});
+  await updated.getByRole('button', {name: 'Move to trash', exact: true}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Move to trash', exact: true}).click();
+  await expect(updated).toHaveCount(0);
+  await page.goto(base + '/demo-sellers');
+  await expect(page.getByText(renamed, {exact: false})).toHaveCount(0);
+
+  await page.goto(products);
+  await page.getByRole('button', {name: 'Filters', exact: true}).click();
+  await page.getByRole('checkbox', {name: 'Deleted only', exact: true}).check();
+  await page.getByRole('button', {name: 'Apply filters', exact: true}).click();
+  await updated.getByRole('button', {name: 'Restore', exact: true}).click();
+  await expect(updated).toHaveCount(0);
+  await page.goto(products);
+  await expect(updated).toBeVisible();
+});

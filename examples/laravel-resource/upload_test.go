@@ -109,4 +109,20 @@ func checkProductUpload(t *testing.T, ctx context.Context, b exampleBrowser) {
 	b.get(t, ctx, link).AssertStatus(http.StatusNotFound)
 	b.request(t, ctx, http.MethodPatch, record+"/restore", `{"revision":"3"}`).AssertOK()
 	b.get(t, ctx, products+"?filter.name=Upload+fixture").AssertOK().AssertProp("rows.0.values.photo", link)
+
+	const detach = `{"revision":"4","values":{"photo":null}}`
+	b.request(t, ctx, http.MethodPatch, record, `{"revision":"2","values":{"photo":null}}`).
+		AssertStatus(http.StatusConflict)
+	b.get(t, ctx, link).AssertOK()
+	change(ctx, http.MethodPatch, record, detach, "photo", png).AssertStatus(http.StatusUnprocessableEntity)
+	b.request(t, ctx, http.MethodPatch, record, detach).AssertOK()
+	b.get(t, ctx, link).AssertStatus(http.StatusNotFound)
+	cleared, err := model.Query[models.Product]().Find(ctx, row.ID)
+	if err != nil || cleared.PhotoKey != nil || cleared.Revision != 5 {
+		t.Fatalf("detach did not clear only the reference: %#v, %v", cleared, err)
+	}
+	content, err := storage.Get(ctx, *after.PhotoKey)
+	if err != nil || !bytes.Equal(content, png) {
+		t.Fatalf("detach lost stored bytes: %x, %v", content, err)
+	}
 }

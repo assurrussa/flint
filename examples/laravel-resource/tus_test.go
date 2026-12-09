@@ -100,10 +100,22 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 	browser.request(t, t.Context(), http.MethodPatch, other, mutation).AssertStatus(http.StatusUnprocessableEntity)
 	browser.request(t, t.Context(), http.MethodPatch, item, `{"revision":"999","uploads":{"photo":"receipt-1"}}`).
 		AssertStatus(http.StatusConflict)
+	browser.request(t, t.Context(), http.MethodPatch, item,
+		`{"revision":"1","values":{"photo":null},"uploads":{"photo":"receipt-1"}}`).
+		AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errors.photo", "Send one value for this field.")
 	browser.request(t, t.Context(), http.MethodPatch, item, mutation).AssertOK()
 	record, err := model.Query[models.Product]().Find(app.Context(), 1)
 	if err != nil || record.PhotoKey == nil || *record.PhotoKey != "photos/test.png" || record.Revision != 2 {
 		t.Fatalf("expected only finalized attachment: %#v, %v", record, err)
+	}
+	browser.request(t, t.Context(), http.MethodPatch, item, `{"revision":"2","values":{"photo":null}}`).AssertOK()
+	record, err = model.Query[models.Product]().Find(app.Context(), 1)
+	if err != nil || record.PhotoKey != nil || record.Revision != 3 {
+		t.Fatalf("detach did not clear only the reference: %#v, %v", record, err)
+	}
+	content, err := storage.Get(app.Context(), "photos/test.png")
+	if err != nil || string(content) != "test" {
+		t.Fatalf("detach lost finalized bytes: %q, %v", content, err)
 	}
 }
 

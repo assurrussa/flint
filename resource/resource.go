@@ -216,6 +216,8 @@ type Record struct {
 }
 
 // Mutation retains presence, null, and zero-value distinctions.
+// An explicit null detaches an optional file on a versioned model update,
+// without deleting the stored bytes. Only StoredFiles may supply a disk key.
 type Mutation struct {
 	// StoredFiles is server-owned and never decoded from a JSON request.
 	StoredFiles map[string]string          `json:"-"`

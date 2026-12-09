@@ -65,3 +65,15 @@ func addDemoProductVideo(ctx context.Context) error {
 		table.String("video_key").Default("")
 	})
 }
+
+func addDemoProductTrash(ctx context.Context) error {
+	return schema.Alter(ctx, "demo_products", func(table *schema.Blueprint) {
+		table.SoftDeletes()
+	})
+}
+
+func addDemoSellerRevision(ctx context.Context) error {
+	return schema.Alter(ctx, "demo_sellers", func(table *schema.Blueprint) {
+		table.BigInteger("revision").Default(1)
+	})
+}

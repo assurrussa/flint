@@ -28,7 +28,8 @@ func independentDemoCatalog(
 	if !catalog && !messages {
 		return modules, false
 	}
-	photoUploads := catalog && panel.Access != nil && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", false)
+	editable := catalog && panel.Access != nil
+	photoUploads := editable && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", true)
 	if photoUploads {
 		panel.UploadProfiles = demoUploadProfiles()
 	}
@@ -42,7 +43,7 @@ func independentDemoCatalog(
 	}
 	var registrations []flint.Registration
 	if catalog {
-		registrations = demoCatalog(photoUploads, video != nil && !postVideo)
+		registrations = demoCatalog(editable, photoUploads, video != nil && !postVideo)
 	}
 	if messages {
 		attachments := demoAttachmentAccess{panel: currentPanel}
@@ -52,20 +53,33 @@ func independentDemoCatalog(
 	return append(modules, flint.CRUD(registrations...)), photoUploads
 }
 
-func demoCatalog(photoUploads, video bool) []flint.Registration {
-	return []flint.Registration{
-		demoProducts(photoUploads, video),
-		flint.Model(flint.Resource[models.DemoSeller]{
-			Key: "demo-sellers", Title: "Demo sellers",
-			Fields: []flint.Field{
-				fields.Text("name", "Seller", fields.Sortable(), fields.Searchable()),
-				fields.Text("products.name", "Products", fields.Searchable()),
-			},
-		}, flint.ModelOptions[models.DemoSeller]{
-			Scope:     demoCatalogScope[models.DemoSeller],
-			Authorize: demoCatalogRead[models.DemoSeller],
-		}),
+func demoCatalog(editable, photoUploads, video bool) []flint.Registration {
+	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable)}
+}
+
+func demoSellers(editable bool) flint.Registration {
+	definition := flint.Resource[models.DemoSeller]{
+		Key: "demo-sellers", Title: "Demo sellers",
+		Fields: []flint.Field{
+			fields.Text("name", "Seller", fields.Sortable(), fields.Searchable()),
+			fields.Text("products.name", "Products", fields.Searchable()),
+		},
 	}
+	options := flint.ModelOptions[models.DemoSeller]{
+		Scope: demoCatalogScope[models.DemoSeller], Authorize: demoCatalogRead[models.DemoSeller],
+	}
+	if editable {
+		definition.Fields[0].Create, definition.Fields[0].Update, definition.Fields[0].Required = true, true, true
+		definition.Concurrency.RevisionColumn = starterRevisionColumn
+		options.Authorize = func(ctx context.Context, operation resource.Operation, _ *models.DemoSeller) error {
+			if _, ok := flint.PrincipalFrom(ctx); ok &&
+				(operation == resource.List || operation == resource.Create || operation == resource.Update) {
+				return nil
+			}
+			return resource.ErrForbidden
+		}
+	}
+	return flint.Model(definition, options)
 }
 
 func validateDemoMedia(photoUploads, messages bool, video *ProductVideo, disks config.Filesystems) error {
@@ -102,7 +116,7 @@ func demoUploadProfiles() map[string]resource.Upload {
 	}
 }
 
-func demoProducts(photoUploads, video bool) flint.Registration {
+func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoProduct]{
 		Key: "demo-products", Title: "Demo products",
 		Fields: []flint.Field{
@@ -114,10 +128,26 @@ func demoProducts(photoUploads, video bool) flint.Registration {
 		},
 	}
 	options := flint.ModelOptions[models.DemoProduct]{
-		Scope: demoCatalogScope[models.DemoProduct], Authorize: demoCatalogRead[models.DemoProduct],
+		Scope: func(_ context.Context, query *model.Builder[models.DemoProduct]) *model.Builder[models.DemoProduct] {
+			if !editable {
+				return (models.DemoProduct{}).Active(query)
+			}
+			return query // Resource trash applies its own active/deleted filter.
+		},
+		Authorize: demoCatalogRead[models.DemoProduct],
+	}
+	if editable {
+		definition.Fields[0].Create, definition.Fields[0].Update, definition.Fields[0].Required = true, true, true
+		definition.Concurrency.RevisionColumn = starterRevisionColumn
+		definition.SoftDelete = true
+		options.Relations = []flint.Relation[models.DemoProduct]{
+			flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
+				availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
+				fields.Editable(), fields.Required(), fields.SearchChoicesBy("name")),
+		}
+		options.Authorize = demoProductPermission
 	}
 	if photoUploads {
-		definition.Fields[0].Create, definition.Fields[0].Update, definition.Fields[0].Required = true, true, true
 		definition.Fields = append(definition.Fields,
 			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
 		)
@@ -127,27 +157,20 @@ func demoProducts(photoUploads, video bool) flint.Registration {
 			)
 		}
 		definition.UploadDirectory = "demo-product-photos"
-		definition.Concurrency.RevisionColumn = starterRevisionColumn
-		options.Relations = []flint.Relation[models.DemoProduct]{
-			flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
-				availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
-				fields.Editable(), fields.Required(), fields.SearchChoicesBy("name")),
-		}
-		options.Authorize = demoProductPermission
 	}
 	return flint.Model(definition, options)
 }
 
 func demoProductPermission(ctx context.Context, operation resource.Operation, _ *models.DemoProduct) error {
-	if _, ok := flint.PrincipalFrom(ctx); ok &&
-		(operation == resource.List || operation == resource.Create || operation == resource.Update) {
-		return nil // The resource's built-in Access policy checks each permission.
+	if _, ok := flint.PrincipalFrom(ctx); !ok {
+		return resource.ErrForbidden
 	}
-	return resource.ErrForbidden
-}
-
-func demoCatalogScope[T any](_ context.Context, query *model.Builder[T]) *model.Builder[T] {
-	return query
+	switch operation {
+	case resource.List, resource.Create, resource.Update, resource.Delete, resource.Restore:
+		return nil // The resource's built-in Access policy checks each permission.
+	default:
+		return resource.ErrForbidden
+	}
 }
 
 func demoCatalogRead[T any](ctx context.Context, operation resource.Operation, _ *T) error {
@@ -159,4 +182,8 @@ func demoCatalogRead[T any](ctx context.Context, operation resource.Operation, _
 
 func availableDemoSellers(_ context.Context, query *model.Builder[models.DemoSeller]) *model.Builder[models.DemoSeller] {
 	return query.WhereGt("id", 0)
+}
+
+func demoCatalogScope[T any](_ context.Context, query *model.Builder[T]) *model.Builder[T] {
+	return query
 }

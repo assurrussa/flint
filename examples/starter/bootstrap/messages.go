@@ -16,7 +16,7 @@ import (
 
 func demoMessageResource(video bool) flint.Registration {
 	definition := flint.Resource[models.DemoMessage]{
-		Key: demoMessageKey, Title: "Demo messages",
+		Key: demoMessageKey, Title: "Demo messages", SoftDelete: true,
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
@@ -36,7 +36,8 @@ func demoMessageResource(video bool) flint.Registration {
 
 func demoMessagePermission(ctx context.Context, operation resource.Operation, _ *models.DemoMessage) error {
 	if _, ok := flint.PrincipalFrom(ctx); ok &&
-		(operation == resource.List || operation == resource.Create || operation == resource.Update) {
+		(operation == resource.List || operation == resource.Create || operation == resource.Update ||
+			operation == resource.Delete || operation == resource.Restore) {
 		return nil // Built-in Flint Access also checks each resource permission.
 	}
 	return resource.ErrForbidden

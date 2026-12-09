@@ -357,6 +357,13 @@ documents, and configure TUS on specific fields that need resumption.
 With the TUS example, "File ready to save" means the worker has
 finalized the object; the form still needs to be saved to attach it.
 
+On an existing revision-checked record, choose **Remove file** on an optional
+file field and save. You can undo the change before saving. This detaches the
+reference and stops serving that file through the record URL; it does not
+delete the stored bytes. A Resource form mutation expresses removal with
+`null` in `values` for that field, never combined with a new upload for the same
+field. A stale revision must be resolved through the usual edit flow.
+
 #### Shared upload profiles
 
 The host can name reusable upload settings in `flint.Config.UploadProfiles`.

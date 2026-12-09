@@ -6,7 +6,7 @@ import registeredFields from 'virtual:flint-fields'
 import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps, RichTextImageOption } from '../shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formFields } from '../shared/editor.ts'
 import { choiceResults, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
-import type { EditorState } from '../shared/editor.ts'
+import type { EditorState, FileRemoval } from '../shared/editor.ts'
 import type { UploadStatus } from '../shared/tusUpload.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
@@ -16,7 +16,7 @@ import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, choices, searchUrl, images, value, error, disabled, onChange, onFile, upload, onRetry }: {
+function EditorField({ field, choices, searchUrl, images, value, error, disabled, onChange, onFile, upload, onRetry, removal, toggleRemoval }: {
   field: Field
   choices?: FieldChoice[]
   searchUrl?: string
@@ -28,6 +28,8 @@ function EditorField({ field, choices, searchUrl, images, value, error, disabled
   onFile: (value?: File) => void
   upload?: UploadStatus
   onRetry: () => void
+  removal?: FileRemoval
+  toggleRemoval: () => void
 }) {
   const { language, t } = useLocale()
   const [term, setTerm] = useState('')
@@ -109,6 +111,12 @@ function EditorField({ field, choices, searchUrl, images, value, error, disabled
         : field.upload.preview === 'audio' ? <audio controls preload="metadata" className="flint-file-preview" src={value} />
         : <a href={value}>{t('Download')}</a>
       )}
+      {removal && <div>
+        {removal === 'staged' && <span role="status">{t('File will be removed when you save.')}</span>}
+        <button className="flint-clear" type="button" disabled={disabled} onClick={toggleRemoval}>
+          {t(removal === 'staged' ? 'Undo removal' : 'Remove file')}
+        </button>
+      </div>}
       {!field.upload && !choices && field.nullable && !field.required && value != null && (
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>
           {t('Clear value')}
@@ -199,6 +207,7 @@ function Editor(props: FormProps) {
           {formFields(props).map(field => (
             <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
               error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl || (field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
+              removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
               upload={state.tus[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} onFile={file => editor.setFile(field.key, file)} />
           ))}
           <ConflictNotice fields={resource.fields} state={state} apply={trigger => {

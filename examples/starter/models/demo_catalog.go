@@ -1,30 +1,43 @@
 package models
 
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
+
 // DemoProduct demonstrates native Laravel Go relationships. The application
 // model has no dependency on the Flint resource that presents it.
 type DemoProduct struct {
-	ID       int64
-	Name     string
-	SellerID int64
-	PhotoKey string
-	VideoKey string
-	Revision int64
-	Seller   *DemoSeller        `model:"belongs_to,foreign_key=seller_id"`
-	Detail   *DemoProductDetail `model:"has_one,foreign_key=product_id"`
+	ID        int64
+	Name      string
+	SellerID  int64
+	PhotoKey  string
+	VideoKey  string
+	Revision  int64
+	DeletedAt *time.Time
+	Seller    *DemoSeller        `model:"belongs_to,foreign_key=seller_id"`
+	Detail    *DemoProductDetail `model:"has_one,foreign_key=product_id"`
 
 	Stores []DemoStore `model:"belongs_to_many,table=demo_product_stores,parent_column=product_id,related_column=store_id"`
 	//nolint:lll // The self-reference needs both pivot directions explicitly.
-	RelatedProducts []DemoProduct `model:"belongs_to_many,table=demo_product_relations,parent_column=product_id,related_column=related_product_id"`
+	RelatedProducts []DemoProduct `model:"belongs_to_many,table=demo_product_relations,parent_column=product_id,related_column=related_product_id,scope=Active"`
 }
 
 // TableName returns the example table for products.
 func (DemoProduct) TableName() string { return "demo_products" }
 
+// Active keeps soft-deleted products out of ordinary model relationships.
+func (DemoProduct) Active(q *model.Builder[DemoProduct]) *model.Builder[DemoProduct] {
+	return q.WhereNull("demo_products.deleted_at")
+}
+
 // DemoSeller is the owner of products in the example catalog.
 type DemoSeller struct {
+	Revision int64
 	ID       int64
 	Name     string
-	Products []DemoProduct `model:"has_many,foreign_key=seller_id"`
+	Products []DemoProduct `model:"has_many,foreign_key=seller_id,scope=Active"`
 }
 
 // TableName returns the example table for sellers.

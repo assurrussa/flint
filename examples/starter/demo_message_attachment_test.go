@@ -70,6 +70,7 @@ func checkDemoPostAttachments(t *testing.T, dsn string) {
 	}
 	csrf, image, note := attachDemoFiles(t, owner, post.ID)
 	checkDemoAttachmentIsolation(t, app, owner, post, image, note)
+	checkTrashedDemoPostAttachments(t, app, owner, post, csrf, image)
 	checkDemoAttachmentAccess(t, owner, image, csrf, otherAddress, app)
 }
 
@@ -140,6 +141,52 @@ func checkDemoAttachmentIsolation(
 	unchanged, err := model.Find[models.DemoMessage](app.Context(), post.ID)
 	if err != nil || unchanged.Body != post.Body || unchanged.Revision != post.Revision {
 		t.Fatal("attachment operations changed the message")
+	}
+}
+
+func checkTrashedDemoPostAttachments(
+	t *testing.T, app *laraveltest.Client, owner starterBrowser, post models.DemoMessage, csrf, image string,
+) {
+	t.Helper()
+	ctx := app.Context()
+	record, err := model.Query[models.DemoMessageAttachment]().WhereEq("label", "Coastal picture").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := fmt.Sprintf("/admin/demo-messages/%d", post.ID)
+	base := fmt.Sprintf("%s/%d", demoAttachmentPath, record.ID)
+	list := fmt.Sprintf("%s?filter.post-id=%d", demoAttachmentPath, post.ID)
+	h := http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json"}, "X-CSRF-TOKEN": {csrf}}
+	revision := func(n int64) string { return fmt.Sprintf(`{"revision":"%d"}`, n) }
+
+	owner.send(http.MethodDelete, parent, revision(post.Revision+1), h).wantStatus(t, http.StatusConflict)
+	owner.send(http.MethodDelete, parent, revision(post.Revision), h).wantStatus(t, http.StatusOK)
+	owner.get(parent+"/edit").wantStatus(t, http.StatusNotFound)
+	owner.get(base+"/edit").wantStatus(t, http.StatusNotFound)
+	owner.get(base+"/files/file").wantStatus(t, http.StatusNotFound)
+	owner.get(base+"/preview").wantStatus(t, http.StatusNotFound)
+	hidden := owner.get(list)
+	hidden.wantStatus(t, http.StatusOK)
+	if strings.Contains(hidden.body, record.Label) || strings.Contains(hidden.body, "Attach a file") {
+		t.Fatal("attachments for a trashed post remain accessible")
+	}
+	demoAttachmentUpload(t, owner, csrf, fmt.Sprintf(`{"values":{"label":"Stale post","post":"%d"}}`, post.ID), image).
+		wantStatus(t, http.StatusUnprocessableEntity)
+	saved, err := storage.From(ctx).Disk(seeders.DemoMessageMediaDisk).Get(ctx, record.FileKey)
+	if err != nil || string(saved) != image {
+		t.Fatalf("trashing a post removed its underlying attachment: %v", err)
+	}
+	deleted, err := model.Find[models.DemoMessage](ctx, post.ID)
+	if err != nil || deleted.DeletedAt == nil || deleted.Revision != post.Revision+1 {
+		t.Fatalf("post was not reversibly trashed: %+v, %v", deleted, err)
+	}
+	owner.send(http.MethodPatch, parent+"/restore", revision(deleted.Revision), h).wantStatus(t, http.StatusOK)
+	owner.get(parent+"/edit").wantStatus(t, http.StatusOK)
+	owner.get(base+"/preview").wantStatus(t, http.StatusOK)
+	download := owner.get(base + "/files/file")
+	download.wantStatus(t, http.StatusOK)
+	if download.body != image {
+		t.Fatal("restore did not re-expose unchanged attachment bytes")
 	}
 }
 
