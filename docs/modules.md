@@ -38,9 +38,12 @@ chosen Inertia client. Without a handler Flint renders the declared component.
 For a page using `Sidebar()` and `Breadcrumbs()`, Flint uses the declared parent
 to build the trail and active link. It defaults to the panel home, regardless
 of the URL prefix. A hidden page participates in the trail without appearing in
-the menu; parameterized routes must be hidden. To render a Back button in a
-custom page, pass `flint.PanelBack(r)` from the handler and use its URL when
-nonempty. Flint uses the nearest accessible ancestor, not browser history.
+the menu; parameterized routes must be hidden. A parameterized ancestor appears
+as a label when the current route supplies its parameters and its policy allows
+access. Flint does not infer a URL for that ancestor. To render a Back button in
+a custom page, pass `flint.PanelBack(r)` from the handler and use its URL when
+nonempty. Flint uses the nearest accessible ancestor with a link, not browser
+history.
 
 The route's existing `Permission` or `Authorize` protects both direct access
 and its link. A parent is navigation, not inherited access control: protect an

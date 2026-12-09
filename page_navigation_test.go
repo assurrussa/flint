@@ -91,3 +91,54 @@ func TestPageNavigationRejectsAmbiguity(t *testing.T) {
 		})
 	}
 }
+
+func TestDynamicSettingsLandingIsNotItsOwnBackLink(t *testing.T) {
+	cfg := panelConfig()
+	cfg.BasePath = "/panel"
+	const target = "/panel/preferences/theme"
+	mod := flint.Module{ID: "host.preferences", Routes: []flint.Route{
+		(flint.Route{Method: http.MethodGet, Path: "/preferences/{section}", Handler: func(r *web.Request) *web.Response {
+			return inertia.Render("Host/Preferences", inertia.Props{"back": flint.PanelBack(r)})
+		}}).WithNavigation(flint.Navigation{
+			ID: "host.preferences.theme", Title: "Preferences", Parent: "flint.settings", Hidden: true,
+		}),
+	}, Settings: []flint.Setting{
+		{ID: "host.preferences.link", Group: flint.SettingSecurity, Title: "Preferences", URL: target},
+	}}
+	panel := flint.NewWithModules(cfg, flint.Settings(), flint.Breadcrumbs(), mod)
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}}).Client.WithoutRedirects()
+	client.Get("/panel/settings").AssertRedirect(target)
+	client.Get(target+"?tab=theme").AssertOK().AssertInertia("Host/Preferences").AssertProp("back.url", "/panel")
+}
+
+func TestInlineNavigationPreservesAuthorizedDynamicParent(t *testing.T) {
+	cfg := panelConfig()
+	cfg.BasePath = "/panel"
+	handler := func(r *web.Request) *web.Response {
+		return inertia.Render("Host/Reports", inertia.Props{"back": flint.PanelBack(r)})
+	}
+	mod := flint.Module{ID: "host.reports", Routes: []flint.Route{
+		(flint.Route{Method: http.MethodGet, Path: "/reports", Handler: handler}).
+			WithNavigation(flint.Navigation{ID: "host.reports", Title: "Reports"}),
+		(flint.Route{Method: http.MethodGet, Path: "/reports/{report}", Handler: handler, Authorize: func(r *web.Request) error {
+			if r.PathValue("report") == "47" {
+				return nil
+			}
+			return resource.ErrForbidden
+		}}).WithNavigation(flint.Navigation{ID: "host.reports.detail", Title: "Report details", Parent: "host.reports", Hidden: true}),
+		(flint.Route{Method: http.MethodGet, Path: "/reports/{report}/edit", Handler: handler}).
+			WithNavigation(flint.Navigation{ID: "host.reports.edit", Title: "Edit report", Parent: "host.reports.detail", Hidden: true}),
+		(flint.Route{Method: http.MethodGet, Path: "/references/{reference}", Handler: handler}).
+			WithNavigation(flint.Navigation{
+				ID: "host.reports.reference", Title: "Reference", Parent: "host.reports.detail", Hidden: true,
+			}),
+	}}
+	panel := flint.NewWithModules(cfg, flint.Breadcrumbs(), mod)
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	client.Get("/panel/reports/47/edit").AssertOK().AssertInertia("Host/Reports").
+		AssertProp("breadcrumbs.2.title", "Report details").AssertPropMissing("breadcrumbs.2.url").
+		AssertProp("breadcrumbs.3.title", "Edit report").AssertProp("back.url", "/panel/reports")
+	client.Get("/panel/reports/48/edit").AssertOK().AssertInertia("Host/Reports").AssertProp("breadcrumbs.2.title", "Edit report")
+	client.Get("/panel/references/47").AssertOK().AssertInertia("Host/Reports").AssertProp("breadcrumbs.2.title", "Reference")
+	client.Get("/panel/reports/48").AssertStatus(http.StatusForbidden)
+}
