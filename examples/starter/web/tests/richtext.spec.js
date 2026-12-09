@@ -223,7 +223,11 @@ test('formats, saves and reopens a message, with private images and only a text 
     await page.getByLabel('Attachment name').fill('Field notes');
     const payload = Buffer.from('Notes from the coast.\n');
     const upload = page.getByLabel('Attachment file');
+    const fileCard = page.locator('.flint-file-field').filter({ has: upload });
+    await expect(fileCard).toContainText('PDF, TXT, JPEG, PNG, WebP · Up to 8 MiB');
     await upload.setInputFiles({ name: 'field-notes.txt', mimeType: 'text/plain', buffer: payload });
+    await expect(fileCard).toContainText('field-notes.txt');
+    await expect(fileCard).toContainText('Replace file');
     await save.click();
     const notes = page.getByRole('row').filter({ hasText: 'Field notes' });
     await expect(notes).toContainText('Browser note');

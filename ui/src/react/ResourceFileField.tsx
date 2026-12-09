@@ -1,0 +1,77 @@
+import { useRef } from 'react'
+import type { FileRemoval } from '../shared/editor.ts'
+import { fileFieldHint, fileUploadStatusLabel } from '../shared/fileField.ts'
+import type { FileFieldConfig } from '../shared/fileField.ts'
+import type { UploadStatus } from '../shared/tusUpload.ts'
+import { Icon } from './Icon.tsx'
+import { useLocale } from './locale.ts'
+
+export function ResourceFileField({ id, label, config, required, errorId, disabled, current, selected, upload, removal, select, retry, toggleRemoval }: {
+  id: string
+  label: string
+  config: FileFieldConfig
+  required?: boolean
+  errorId?: string
+  disabled: boolean
+  current?: string
+  selected?: string
+  upload?: UploadStatus
+  removal?: FileRemoval
+  select: (value?: File) => void
+  retry: () => void
+  toggleRemoval: () => void
+}) {
+  const { language, t } = useLocale()
+  const input = useRef<HTMLInputElement>(null)
+  const name = upload?.name || selected
+  const hasSelection = !!(name || current)
+  const { formats, limit } = fileFieldHint(config, language)
+  const hint = [formats, limit && t('Up to') + ' ' + limit].filter(Boolean).join(' · ')
+  const hintID = hint ? id + '-file-hint' : undefined
+  return <div className="flint-file-field">
+    <div className="flint-file-picker">
+      <span className="flint-file-picker-icon"><Icon name="upload" /></span>
+      <div className="flint-file-details">
+        <span className="flint-file-name">{name || t(current ? 'Saved file' : 'No file selected')}</span>
+        {hint && <span className="flint-file-hint" id={hintID}>{hint}</span>}
+      </div>
+      <span className="flint-file-choice" data-disabled={disabled ? '' : undefined}>
+        <span aria-hidden="true">{t(hasSelection ? 'Replace file' : 'Choose file')}</span>
+        <input id={id} ref={input} type="file" accept={config.mediaTypes.join(',')} disabled={disabled}
+          aria-invalid={!!errorId} aria-required={required} aria-describedby={[hintID, errorId].filter(Boolean).join(' ') || undefined}
+          onChange={event => select(event.currentTarget.files?.[0])} />
+      </span>
+    </div>
+    {upload && <div className="flint-file-section">
+      <div role="status" className="flint-file-progress" data-failed={upload.step === 'failed' ? '' : undefined}>
+        <span>{t(fileUploadStatusLabel[upload.step])}</span>
+        {upload.step === 'uploading' && <>
+          <span aria-hidden="true">{Math.round(upload.percent)}%</span>
+          <progress max={100} value={upload.percent} aria-label={t('Uploading file')} />
+        </>}
+      </div>
+      <div className="flint-file-actions">
+        {upload.step === 'failed' && <button type="button" className="flint-clear" onClick={retry} disabled={disabled}>{t('Retry upload')}</button>}
+        <button type="button" className="flint-clear" disabled={disabled} onClick={() => {
+          if (input.current) input.current.value = ''
+          select()
+          input.current?.focus()
+        }}>{t('Discard upload')}</button>
+      </div>
+    </div>}
+    {(current || removal) && <div className="flint-file-section">
+      {current && name && <span className="flint-file-hint">{t('Saved file')}</span>}
+      {current && (
+        config.preview === 'image' ? <img src={current} className="flint-file-preview" alt={label} />
+        : config.preview === 'video' ? <video controls preload="metadata" className="flint-file-preview" src={current} />
+        : config.preview === 'audio' ? <audio controls preload="metadata" className="flint-file-preview" src={current} />
+        : <a className="flint-file-download" href={current}>{t('Download')}</a>
+      )}
+      {removal && <div className="flint-file-actions">
+        {removal === 'staged' && <span role="status">{t('File will be removed when you save.')}</span>}
+        <button className="flint-clear" data-remove={removal === 'available' ? '' : undefined} type="button"
+          disabled={disabled} onClick={toggleRemoval}>{t(removal === 'staged' ? 'Undo removal' : 'Remove file')}</button>
+      </div>}
+    </div>}
+  </div>
+}
