@@ -162,6 +162,7 @@ export interface BulkUpdateAction {
 }
 
 export interface ListProps extends ShellProps {
+  detailAttachments?: boolean
   titleAction?: { url?: string; label: string; labels?: Localized }
   resource: Resource
   rows?: ListRecord[]
