@@ -492,8 +492,28 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 
 		return
 	}
+	// Native account routes remain outside the module router and its middleware.
+	if name == "flint.admin.auth.account" || name == "flint.admin.auth.account.submit" {
+		state.Breadcrumbs, state.ActiveURL = reg.accountAncestry(r, byID)
+		return
+	}
 	state.Destination = reg.routesByName[name].Destination
 	state.Breadcrumbs, state.ActiveURL = reg.ancestry(state.Destination, byID)
+}
+
+func (reg *registry) accountAncestry(r *web.Request, byID map[string]NavigationItem) ([]NavigationItem, string) {
+	trail, active := reg.ancestry(panelweb.SettingsID, byID)
+	if len(trail) > 0 {
+		last := &trail[len(trail)-1]
+		if destination, ok := byID[last.ID]; ok {
+			last.URL = destination.URL
+		}
+	}
+	section := NavigationItem{ID: "flint.settings.security", Title: "Security", Titles: map[string]string{"ru": "Безопасность"}}
+	if r.URL.Query().Get("section") == accountSectionName {
+		section = NavigationItem{ID: "flint.settings.account", Title: "Account", Titles: map[string]string{"ru": "Учётная запись"}}
+	}
+	return append(trail, section), active
 }
 
 func (reg *registry) navigationGroups(byID map[string]NavigationItem) map[string]bool {

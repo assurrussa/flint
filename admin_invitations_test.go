@@ -68,7 +68,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	panel := flint.NewWithModules(flint.Config{
 		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}, AdminInvitations: true,
 		AdminSecurity: flint.AdminSecurityConfig{Mail: mailbox},
-	}, flint.Settings(), flint.PersonalTheme(), flint.AccessWithAdministrators())
+	}, flint.Settings(), flint.PersonalTheme(), flint.AccessWithAdministrators(), flint.Breadcrumbs())
 	options := appearanceAppOptions(t, panel, "http_invite_")
 	env := map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4", "QUEUE_CONNECTION": "database", "WORKFLOW_STORE": "database",
@@ -107,7 +107,11 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	page := sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil, owner).AssertOK()
 	page.AssertInertia(invitePage).AssertProp("invitationSettings.action", inviteSettings).
 		AssertProp("invitationSettings.recovery", false).
-		AssertProp("invitationSettings.back", "/panel/settings")
+		AssertProp("invitationSettings.back", "/panel/access/administrators").
+		AssertProp("invitationSettings.backLabel", "Back to administrators").
+		AssertProp("breadcrumbs.2.url", "/panel/access/administrators").
+		AssertProp("breadcrumbs.3.title", "Invite an administrator").
+		AssertProp("activeUrl", "/panel/access/administrators")
 	inertiaClient := client.WithHeader("X-Inertia", "true")
 	invalid := url.Values{"email": {"invalid"}, "_token": {page.Request.Session().Token()}}
 	sendAdminCookieRequest(t, inertiaClient, http.MethodPost, inviteSettings, invalid, owner).
@@ -257,7 +261,10 @@ func checkManualInvitationRecovery(t *testing.T, app *laraveltest.Client, flintP
 		url.Values{"id": {missing.ID}, "_token": {ordinaryPage.Request.Session().Token()}}, ordinary).AssertStatus(http.StatusForbidden)
 	page := sendAdminCookieRequest(t, client, http.MethodGet, path, nil, owner).AssertOK()
 	page.AssertInertia(invitePage).AssertProp("invitationSettings.recovery", true).
-		AssertProp("invitationSettings.rowAction", path)
+		AssertProp("invitationSettings.rowAction", path).
+		AssertProp("breadcrumbs.1.url", "/panel/settings").
+		AssertProp("breadcrumbs.2.title", "Recover invitation workflows").
+		AssertProp("invitationSettings.back", "/panel/settings")
 	if !strings.Contains(page.Body, missingEmail) {
 		t.Fatal("owner did not see the persisted invitation missing a run")
 	}

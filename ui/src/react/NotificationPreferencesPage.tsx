@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react'
+import { router, usePage } from '@inertiajs/react'
 import { useState, type FormEvent } from 'react'
 
 import type { ShellProps } from '../shared/contracts.ts'
@@ -6,7 +6,7 @@ import {
   notificationFeedback, postNotificationPreference, selectedNotificationChannel, type NotificationPreferencesScreen,
 } from '../shared/notificationPreferences.ts'
 import { useLocale } from './locale.ts'
-import { Shell } from './Shell.tsx'
+import { SettingsFrame } from './SettingsFrame.tsx'
 
 export function NotificationPreferencesPage({ notificationPreferences: screen, ...shell }: ShellProps & {
   notificationPreferences: NotificationPreferencesScreen
@@ -23,11 +23,8 @@ export function NotificationPreferencesPage({ notificationPreferences: screen, .
     postNotificationPreference(router, event.currentTarget, setError, () => setBusy(true), () => setBusy(false))
   }
 
-  return <Shell {...shell} title={t('Notifications')}>
-    <header className="flint-heading flint-monitor-heading">
-      <h1>{t('Notifications')}</h1>
-      <Link href={screen.back} className="flint-button flint-button-secondary">{t('Back to settings')}</Link>
-    </header>
+  return <SettingsFrame {...shell} title={'Notifications'} activeSettingsUrl={screen.action}
+    back={screen.back} backLabel={screen.backLabel || 'Back to settings'}>
     <div className="flint-settings-stack">
       <p className="flint-field-hint">{t('Choose a channel for each notification. Only verified contacts are available.')}</p>
       {error ? <p className="flint-panel flint-section" role="alert">{t(error)}</p> :
@@ -53,5 +50,5 @@ export function NotificationPreferencesPage({ notificationPreferences: screen, .
         <div><button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Send Telegram test')}</button></div>
       </form>}
     </div>
-  </Shell>
+  </SettingsFrame>
 }

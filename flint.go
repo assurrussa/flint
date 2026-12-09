@@ -428,7 +428,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		}
 	}
 	if invitation != nil {
-		modules = append(modules, invitation.module())
+		modules = append(modules, invitation.module(modules))
 	}
 	registry, err := compileRegistry(modules, bundle, p.config.BasePath)
 	if err != nil {
