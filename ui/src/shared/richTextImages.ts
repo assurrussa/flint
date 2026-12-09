@@ -122,7 +122,7 @@ export function richTextImagePicker(
         close.disabled = uploadButton.disabled = true
         for (const pick of pickerActions) pick.disabled = true
         try {
-          const prepared = kind === 'image' ? await prepareRichTextPhoto(file, t, lifetime.signal) : file
+          const prepared = kind === 'image' ? await prepareRichTextPhoto(file, types, t, lifetime.signal) : file
           if (!prepared || destroyed || !dialog.open || controls().disabled) return
           status.textContent = t('Uploading attachment…')
           const result = await controls().sendMedia(upload, prepared)
