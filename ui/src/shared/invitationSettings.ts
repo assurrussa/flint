@@ -6,6 +6,7 @@ export interface InvitationSettingsScreen {
   action: string
   rowAction: string
   back: string
+  backLabel?: string
   rows: Array<{ id: string; email: string }>
   unavailable: boolean
 }

@@ -1,4 +1,3 @@
-.flint-security-header { flex-wrap: wrap; }
 .flint-security-content .security-account {
   align-items: start;
   display: grid;
@@ -28,7 +27,7 @@
 .flint-security-content .security-section h2 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 .85rem; }
 .flint-security-content .security-section p { color: var(--flint-muted); margin: 0 0 .85rem; overflow-wrap: anywhere; }
 .flint-security-content #confirm-email { scroll-margin-block-start: calc(var(--flint-header-height) + 1rem); }
-.flint-security-content .security-form { display: grid; gap: var(--flint-form-gap); }
+.flint-security-content .security-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--flint-form-gap); }
 .flint-security-content .security-form label { display: grid; font-weight: 650; gap: .3rem; }
 .flint-security-content .security-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .flint-security-content .security-action { justify-self: start; }

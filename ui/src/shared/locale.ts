@@ -27,6 +27,8 @@ const russian: Record<string, string> = {
   "Invitation email queued again without changing its expiry.": "Письмо снова поставлено в очередь. Срок приглашения не изменился.",
   "Send invitation": "Отправить приглашение",
   "Back to settings": "Назад к настройкам",
+  "Back to administrators": "Назад к администраторам",
+  "Back to dashboard": "На главную",
   "This invitation is no longer available for recovery.": "Это приглашение больше нельзя восстановить.",
   'Queues': 'Очереди',
   'Queue': 'Очередь',

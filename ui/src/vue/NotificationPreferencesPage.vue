@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, router, usePage } from '@inertiajs/vue3'
+import { router, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 
 import type { ShellProps } from '../shared/contracts.ts'
@@ -7,7 +7,7 @@ import {
   notificationFeedback, postNotificationPreference, selectedNotificationChannel, type NotificationPreferencesScreen,
 } from '../shared/notificationPreferences.ts'
 import { useLocale } from './locale.ts'
-import Shell from './Shell.vue'
+import SettingsFrame from './SettingsFrame.vue'
 
 const props = defineProps<ShellProps & { notificationPreferences: NotificationPreferencesScreen }>()
 const { t } = useLocale()
@@ -24,11 +24,8 @@ function submit(event: SubmitEvent) {
 </script>
 
 <template>
-  <Shell v-bind="props" :title="t('Notifications')">
-    <header class="flint-heading flint-monitor-heading">
-      <h1>{{ t('Notifications') }}</h1>
-      <Link :href="notificationPreferences.back" class="flint-button flint-button-secondary">{{ t('Back to settings') }}</Link>
-    </header>
+  <SettingsFrame v-bind="props" :title="'Notifications'" :active-settings-url="notificationPreferences.action"
+                 :back="notificationPreferences.back" :back-label="notificationPreferences.backLabel || 'Back to settings'">
     <div class="flint-settings-stack">
       <p class="flint-field-hint">{{ t('Choose a channel for each notification. Only verified contacts are available.') }}</p>
       <p v-if="error" class="flint-panel flint-section" role="alert">{{ t(error) }}</p>
@@ -54,5 +51,5 @@ function submit(event: SubmitEvent) {
         <div><button class="flint-button flint-button-secondary" type="submit" :disabled="busy">{{ t('Send Telegram test') }}</button></div>
       </form>
     </div>
-  </Shell>
+  </SettingsFrame>
 </template>
