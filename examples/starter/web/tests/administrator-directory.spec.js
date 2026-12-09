@@ -219,7 +219,23 @@ test('edits and restores a demo product using the full starter', async ({page}) 
   await page.getByRole('link', {name: 'New record', exact: true}).click();
   await page.getByLabel('Product', {exact: true}).fill(name);
   const seller = page.getByRole('combobox', {name: 'Seller account'});
-  await seller.selectOption({label: 'Renamed browser seller'});
+  await seller.fill('nothing to match');
+  await expect(page.getByRole('status').filter({hasText: 'No matching options.'})).toBeVisible();
+  await seller.press('Enter');
+  await expect(page).toHaveURL(new RegExp(products + '/create$'));
+  const lookup = page.waitForResponse(response => new URL(response.url()).searchParams.get('q') === 'renamed browser');
+  await seller.fill('renamed browser');
+  expect((await lookup).status()).toBe(200);
+  await expect(page.getByRole('option', {name: 'Renamed browser seller', exact: true})).toBeVisible();
+  await seller.press('ArrowDown');
+  await expect(seller).toHaveAttribute('aria-activedescendant', /-choices-0$/);
+  await seller.press('Enter');
+  await expect(seller).toHaveValue('Renamed browser seller');
+  await expect(seller).toHaveAttribute('aria-expanded', 'false');
+  await seller.fill('unfinished query');
+  await seller.press('Escape');
+  await expect(seller).toHaveValue('Renamed browser seller');
+
   if (photos) {
     const photo = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQ0AAAAASUVORK5CYII=', 'base64'
@@ -233,14 +249,20 @@ test('edits and restores a demo product using the full starter', async ({page}) 
   const row = page.getByRole('row').filter({has: page.getByRole('cell', {name, exact: true})});
   await row.getByRole('link', {name: 'Edit', exact: true}).click();
   await expect(page.getByLabel('Product', {exact: true})).toHaveValue(name);
+  await expect(page.getByRole('combobox', {name: 'Seller account'})).toHaveValue('Renamed browser seller');
   if (photos) {
     const preview = page.getByRole('img', {name: 'Product photo', exact: true});
     await expect(preview).toBeVisible();
     expect((await page.request.get(await preview.getAttribute('src'))).status()).toBe(200);
   }
+  const editSeller = page.getByRole('combobox', {name: 'Seller account'});
+  await editSeller.fill('north');
+  await page.getByRole('option', {name: 'Northwind Works', exact: true}).click();
+  await expect(editSeller).toHaveValue('Northwind Works');
   await page.getByLabel('Product', {exact: true}).fill(renamed);
   await page.getByRole('button', {name: 'Save', exact: true}).click();
   const updated = page.getByRole('row').filter({has: page.getByRole('cell', {name: renamed, exact: true})});
+  await expect(updated.getByRole('cell', {name: 'Northwind Works', exact: true}).first()).toBeVisible();
   await updated.getByRole('button', {name: 'Move to trash', exact: true}).click();
   await page.getByRole('dialog').getByRole('button', {name: 'Move to trash', exact: true}).click();
   await expect(updated).toHaveCount(0);
