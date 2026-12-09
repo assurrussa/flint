@@ -109,6 +109,23 @@ test('crops and inserts photos and playable videos in the same saved message', a
 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page).toHaveURL(/\/demo-messages$/);
+  await row.getByRole('button', { name: 'View', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'View record' });
+  const gallery = preview.getByRole('region', { name: 'Attachments' });
+  const galleryPhoto = gallery.getByRole('img', { name: 'inline-photo.png' });
+  await expect(galleryPhoto).toBeVisible();
+  await expect.poll(() => galleryPhoto.evaluate(img => img.naturalWidth)).toBe(180);
+  const galleryVideo = gallery.locator('video[aria-label="inline-video.mp4"]');
+  await expect(galleryVideo).toBeVisible();
+  const galleryRange = await page.request.get(await galleryVideo.getAttribute('src'), { headers: { Range: 'bytes=10-19' } });
+  expect(galleryRange.status()).toBe(206);
+  expect(await galleryRange.body()).toEqual(video.subarray(10, 20));
+  await galleryVideo.evaluate(player => { player.muted = true; return player.play(); });
+  await expect.poll(() => galleryVideo.evaluate(player => player.currentTime)).toBeGreaterThan(0);
+  await galleryVideo.evaluate(player => player.pause());
+  await preview.screenshot({ path: info.outputPath('media-preview.png') });
+  await preview.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(preview).not.toBeVisible();
   await row.getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(player).toHaveCount(1);
   await expect(editor.getByRole('img', { name: 'inline-photo.png' })).toBeVisible();

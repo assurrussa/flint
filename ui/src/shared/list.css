@@ -179,3 +179,20 @@
 .flint-record-detail dl { margin: 0; }
 .flint-record-detail dl > div { padding-block: .7rem; }
 .flint-record-detail dl > div:last-child { padding-block-end: 0; }
+
+.flint-record-media { display: grid; justify-items: start; gap: .4rem; }
+.flint-record-media :is(video, img, audio) { max-inline-size: 100%; }
+.flint-record-media :is(video, img) {
+  display: block;
+  max-block-size: min(22rem, 48dvh);
+  object-fit: contain;
+  border-radius: .45rem;
+}
+
+.flint-record-attachments { border-block-start: 1px solid var(--flint-border); margin-block-start: .9rem; padding-block-start: .75rem; }
+.flint-record-attachments h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.flint-record-attachments p { color: var(--flint-muted); margin: 0; }
+.flint-record-attachments ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; list-style: none; margin: 0; padding: 0; }
+.flint-record-attachments li { min-inline-size: 0; overflow-wrap: anywhere; }
+.flint-record-attachments :is(img, video) { display: block; max-inline-size: 100%; max-block-size: 12rem; border-radius: .4rem; }
+.flint-record-attachments li > span { display: block; color: var(--flint-muted); margin-block-start: .3rem; font-size: .85rem; }

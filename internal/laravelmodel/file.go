@@ -27,22 +27,26 @@ func (s *store[T]) FileKey(ctx context.Context, id, fieldKey string) (string, er
 		if err != nil {
 			return "", err
 		}
-		value, err := reflect.ValueOf(row).FieldByIndexErr(field.index)
-		if err != nil || value.Kind() == reflect.Pointer && value.IsNil() {
-			return "", resource.ErrNotFound
-		}
-		key := reflect.Indirect(value).String()
-		directory := field.field.Upload.Directory
-		validFolder := directory == "" || path.Dir(key) == directory
-		if field.field.Upload.Mode == resource.TUS {
-			validFolder = strings.HasPrefix(key, directory+"/")
-		}
-		if !fs.ValidPath(key) || key == "." || strings.Contains(key, "\\") || !validFolder {
-			return "", resource.ErrNotFound
-		}
-		return key, nil
+		return fileObjectKey(row, field)
 	}
 	return "", resource.ErrNotFound
+}
+
+func fileObjectKey[T any](row T, field binding) (string, error) {
+	value, err := reflect.ValueOf(row).FieldByIndexErr(field.index)
+	if err != nil || value.Kind() == reflect.Pointer && value.IsNil() {
+		return "", resource.ErrNotFound
+	}
+	key := reflect.Indirect(value).String()
+	directory := field.field.Upload.Directory
+	validFolder := directory == "" || path.Dir(key) == directory
+	if field.field.Upload.Mode == resource.TUS {
+		validFolder = strings.HasPrefix(key, directory+"/")
+	}
+	if !fs.ValidPath(key) || key == "." || strings.Contains(key, "\\") || !validFolder {
+		return "", resource.ErrNotFound
+	}
+	return key, nil
 }
 
 // AuthorizeUploadRow checks the saved live row without projecting form data,
