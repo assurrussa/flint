@@ -19,8 +19,7 @@ const message = computed(() => notificationFeedback(page.flash?.notificationFeed
 function submit(event: SubmitEvent) {
   if (busy.value || !(event.currentTarget instanceof HTMLFormElement)) return
   error.value = ''
-  busy.value = true
-  postNotificationPreference(router, event.currentTarget, value => { error.value = value }, () => { busy.value = false })
+  postNotificationPreference(router, event.currentTarget, value => { error.value = value }, () => { busy.value = true }, () => { busy.value = false })
 }
 </script>
 

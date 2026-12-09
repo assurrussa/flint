@@ -6,12 +6,17 @@ test('formats, saves and reopens a message, with only a text summary in the grid
   const password = 'starter-formatted-messages';
   await page.goto('/admin/login?lang=en');
   await page.getByRole('link', { name: 'Set up the first administrator' }).click();
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Repeat password', { exact: true }).fill(password);
   await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
-  await page.getByRole('button', { name: 'Create administrator' }).click();
+  await Promise.all([
+    page.waitForURL('**/admin/login'),
+    page.getByRole('button', { name: 'Create administrator' }).click(),
+  ]);
   await page.goto('/admin/login?lang=en');
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();

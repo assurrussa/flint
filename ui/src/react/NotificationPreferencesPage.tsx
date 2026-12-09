@@ -20,8 +20,7 @@ export function NotificationPreferencesPage({ notificationPreferences: screen, .
     event.preventDefault()
     if (busy) return
     setError('')
-    setBusy(true)
-    postNotificationPreference(router, event.currentTarget, setError, () => setBusy(false))
+    postNotificationPreference(router, event.currentTarget, setError, () => setBusy(true), () => setBusy(false))
   }
 
   return <Shell {...shell} title={t('Notifications')}>
