@@ -94,7 +94,7 @@ func workflowScreen(runs []workflowmonitor.Run) monitorScreen {
 func workflowSummaryScreen(r *web.Request, rows []workflowmonitor.ScenarioSummary, window string) monitorScreen {
 	path := PanelURL(r, workflowMonitorPath)
 	s := monitorScreen{
-		Title: monitorCell{Key: "Workflow summary"}, Description: "Current status of runs started in the last 24 hours",
+		Title: monitorCell{Key: workflowSummaryKey}, Description: "Current status of runs started in the last 24 hours",
 		Columns: []string{monitorWorkflowKey, "Total"}, Rows: make([][]monitorCell, 0, len(rows)),
 		Links: []monitorCell{{Key: monitorAllWorkflowsKey, URL: path}},
 	}
