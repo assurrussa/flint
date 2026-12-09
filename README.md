@@ -336,8 +336,11 @@ formatting rules that `make fmt-check` verifies.
 
 `make check` runs the Go suite (including the minimal example and SQLite),
 format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
-clean consumer that installs the packaged module and both SDKs. It compares
-the generated bundles, SDK archives and scaffold lockfiles with a fresh build.
+clean consumer that installs the packaged module and both SDKs. The consumer
+checks the independent guest sign-in with and without JavaScript, and verifies
+that a custom bundle without `Flint/Guest` is rejected only when independent
+authentication is enabled. The gate also compares the generated bundles, SDK
+archives and scaffold lockfiles with a fresh build.
 Run `make ui-build` to refresh those files after UI changes. See `make help`
 for individual commands and [the starter checks](examples/starter#run-the-checks)
 for prerequisites.
