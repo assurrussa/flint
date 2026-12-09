@@ -10,6 +10,8 @@ test('shows native relationships from the local demo catalog', async ({ page }) 
   const lamp = page.getByRole('row').filter({
     has: page.getByRole('cell', { name: 'Signal Lamp', exact: true }),
   });
+  await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible();
+  await expect(lamp.getByRole('cell').first()).toHaveText(/^\d+$/);
   await expect(lamp.getByRole('cell', { name: 'Northwind Works', exact: true })).toBeVisible();
   await expect(lamp.getByRole('cell', { name: 'DEMO-LAMP', exact: true })).toBeVisible();
   await expect(lamp.getByRole('cell', { name: /Riverside.*Hilltop|Hilltop.*Riverside/ })).toBeVisible();
@@ -22,6 +24,8 @@ test('shows native relationships from the local demo catalog', async ({ page }) 
   const seller = page.getByRole('row').filter({
     has: page.getByRole('cell', { name: 'Northwind Works', exact: true }),
   });
+  await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible();
+  await expect(seller.getByRole('cell').first()).toHaveText(/^\d+$/);
   for (const product of ['Signal Lamp', 'Desk Mat', 'Cable Clip']) {
     await expect(seller.getByRole('cell', { name: new RegExp(product) })).toBeVisible();
   }

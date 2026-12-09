@@ -89,6 +89,7 @@ func exerciseAdministratorDirectory(t *testing.T, dsn string) {
 				Refresh  string `json:"refresh"`
 			} `json:"gridPager"`
 			Rows []struct {
+				ID     string            `json:"id"`
 				Values map[string]string `json:"values"`
 			} `json:"rows"`
 		} `json:"props"`
@@ -133,7 +134,9 @@ func exerciseAdministratorDirectory(t *testing.T, dsn string) {
 			t.Fatalf("literal search %q expanded to unrelated accounts", term)
 		}
 	}
-	if values := filtered.Props.Rows[0].Values; values["password_hash"] != "" || len(values) != 5 {
+	row := filtered.Props.Rows[0]
+	if values := row.Values; len(values) != 6 || row.ID == "" || values["id"] != row.ID ||
+		values["identity"] != "flint-admin/"+row.ID || values["password_hash"] != "" {
 		t.Fatalf("directory projected unexpected fields: %v", values)
 	}
 }

@@ -167,6 +167,7 @@ func readAdministrators(r *web.Request) *web.Response {
 		return accessResponseError(r, rbac.ErrDenied)
 	}
 	fields := []resource.Field{
+		directoryField("id", "ID", "ID"),
 		directoryField("identity", "Identity", "Идентификатор"),
 		directoryField("email", "Email", "Почта"),
 		directoryField("displayName", "Display name", "Имя"),
@@ -316,7 +317,7 @@ func directoryTableRows(projected []DirectoryRow, russian bool) []panelweb.Resou
 		}
 		id := strconv.FormatInt(account.ID, 10)
 		out = append(out, panelweb.ResourceListRow{ID: id, Values: map[string]any{
-			"identity": panel.AdminNamespace + "/" + id, "email": account.Email,
+			"id": id, "identity": panel.AdminNamespace + "/" + id, "email": account.Email,
 			"displayName": account.DisplayName, "membership": membership, "roles": roleText,
 		}})
 	}
