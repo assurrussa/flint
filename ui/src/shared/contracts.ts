@@ -201,7 +201,6 @@ export interface RichTextUpload {
   createUrl: string
   choicesUrl: string
   fileField: string
-  filenameField?: string
   values: Record<string, string>
   idPrefix: string
   imageTypes?: string[]

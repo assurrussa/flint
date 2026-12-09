@@ -75,11 +75,12 @@ test('formats, saves and reopens a message, with private images and only a text 
   expect((await page.request.get(remaining)).ok()).toBe(true);
 
   await page.goto('/admin/demo-messages');
-  await page.getByRole('link', { name: 'New record' }).click();
-  await page.getByRole('textbox', { name: 'Subject', exact: true }).fill('Browser note');
+  const create = page.getByRole('link', { name: 'New record' });
+  await page.goto(await create.getAttribute('href'));
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const save = page.getByRole('button', { name: 'Save', exact: true });
   await expect(message).toBeEditable();
+  await page.getByRole('textbox', { name: 'Subject', exact: true }).fill('Browser note');
   await save.click();
   await expect(message).toHaveAccessibleDescription('This field is required.');
 
@@ -190,7 +191,8 @@ test('formats, saves and reopens a message, with private images and only a text 
     });
     await insertImage.click();
     const empty = page.getByRole('dialog', { name: 'Insert image' });
-    await expect(empty).toContainText('If this record has Attachments, add an image there');
+    await expect(empty).toContainText('No files to insert yet.');
+    await expect(empty.getByRole('button', { name: 'Choose an image' })).toBeVisible();
     await empty.getByRole('button', { name: 'Close' }).click();
   });
 

@@ -249,6 +249,9 @@ func validateRichTextField(field resource.Field) error {
 	if field.RichTextImages != nil && (field.Kind != resource.RichText || !field.Read || !field.Update) {
 		return errors.New("rich text images require an editable rich text field")
 	}
+	if field.RichTextUpload != nil && (field.RichTextImages == nil || field.RichTextMedia == nil) {
+		return errors.New("rich text upload requires a picker and an attachment lookup")
+	}
 	if field.RichTextPreset != "" && (field.Kind != resource.RichText ||
 		(field.RichTextPreset != resource.RichTextCompact && field.RichTextPreset != resource.RichTextArticle)) {
 		return errors.New("unknown rich text toolbar preset or field kind")

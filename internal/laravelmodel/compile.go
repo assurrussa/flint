@@ -57,6 +57,7 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
+	HasCreateRelation(key string) bool
 	AuthorizeUploadRow(ctx context.Context, id string) error
 	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
 	FileKey(ctx context.Context, id, key string) (string, error)
@@ -464,6 +465,10 @@ func (s *store[T]) Definition() resource.Descriptor {
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i := range descriptor.Fields {
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
+		if settings := descriptor.Fields[i].RichTextUpload; settings != nil {
+			copy := *settings
+			descriptor.Fields[i].RichTextUpload = &copy
+		}
 		if settings := descriptor.Fields[i].Upload; settings != nil {
 			upload := *settings
 			upload.MediaTypes = slices.Clone(settings.MediaTypes)

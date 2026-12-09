@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -28,8 +26,10 @@ func demoMessageResource(video bool, attachments demoAttachmentAccess) flint.Reg
 			fields.Integer("id", "ID", fields.Sortable()),
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
 			fields.RichText("body", "Message", fields.Editable(), fields.Required(),
-				fields.WithRichTextPreset(resource.RichTextArticle), fields.WithRichTextImages(attachments.messageImages),
-				fields.WithRichTextMediaLookup(attachments.messageMediaLookup)),
+				fields.WithRichTextPreset(resource.RichTextArticle),
+				fields.WithRichTextAttachments(resource.RichTextAttachmentUpload{
+					Resource: demoAttachmentKey, ParentField: attachmentPostField, FileField: "file", IDPrefix: "attachment-",
+				}, attachments.messageImages, attachments.messageMediaLookup)),
 		},
 	}
 	if video {
@@ -138,26 +138,9 @@ func messageAttachmentMedia(row models.DemoMessageAttachment) (resource.RichText
 		kind = resource.RichTextVideo
 	}
 	return resource.RichTextImage{
-		ID: demoAttachmentImageID(row.ID), Label: demoAttachmentImageLabel(row.Label),
+		ID: demoAttachmentImageID(row.ID), Label: row.Label,
 		Disk: seeders.DemoMessageMediaDisk, Key: row.FileKey, Kind: kind,
 	}, true
 }
 
 func demoAttachmentImageID(id int64) string { return "attachment-" + strconv.FormatInt(id, 10) }
-
-func demoAttachmentImageLabel(label string) string {
-	label = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, label))
-	if label == "" {
-		return "Image attachment"
-	}
-	for len(label) > 256 {
-		_, size := utf8.DecodeLastRuneInString(label)
-		label = label[:len(label)-size]
-	}
-	return label
-}

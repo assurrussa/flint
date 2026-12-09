@@ -417,3 +417,12 @@ func (s *store[T]) validateRelations(ctx context.Context, changes map[string]any
 	}
 	return nil
 }
+
+func (s *store[T]) HasCreateRelation(key string) bool {
+	for _, relation := range s.relations {
+		if relation.field.field.Key == key && relation.field.writable(resource.Create) {
+			return true
+		}
+	}
+	return false
+}

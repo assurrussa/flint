@@ -61,8 +61,10 @@ func TestStoreOnLaravelDisk(t *testing.T) {
 				if err := r.BindInto(&form); err != nil {
 					return web.Fail(err)
 				}
-				var err error
-				key, err = resourcefiles.Store(r, tc.disk, "products", form.Photo, tc.limit, []string{"image/png"})
+				err := resourcefiles.Validate(form.Photo, tc.limit, []string{"image/png"})
+				if err == nil {
+					key, err = form.Photo.Store(r, tc.disk, "products")
+				}
 				if tc.reject != nil && errors.Is(err, tc.reject) {
 					return web.Text("rejected").WithStatus(http.StatusUnprocessableEntity)
 				}

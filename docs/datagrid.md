@@ -318,20 +318,31 @@ The grid and its quick-view dialog show an escaped plain-text excerpt
 (up to 120 characters), never the editor document. For filtering or searching a
 message, declare a separate text field such as its subject.
 
-On an editable rich-text field, `fields.WithRichTextImages(source)` opts into
-private image selection on existing records. The source receives the current
-request context and the exact resource, record ID and field. Return only images
-the current principal may embed on that record, up to 50. Use stable IDs (1–64
-ASCII letters/digits, with dashes or underscores after the first character), a
-display label and a key on a named private Laravel disk. The supported formats
-are PNG, JPEG, GIF and WebP; the host configures private bucket access for S3.
-Do not recycle IDs when replacing files.
+For a saved record, connect an editable RichText field to your existing
+attachment resource:
 
-The document stores only the image ID and optional plain alternative text.
-Flint uses the normal scoped update policy to validate writes and to serve each
-preview; object keys and disk names never reach the browser. A missing or
-unavailable image displays a placeholder. Removing a placement does not delete
-the object. New records do not accept image placements until first saved.
+```go
+fields.RichText("body", "Message", fields.Editable(),
+    fields.WithRichTextAttachments(resource.RichTextAttachmentUpload{
+        Resource: "post-attachments", ParentField: "post",
+        FileField: "file", IDPrefix: "attachment-",
+    }, listPostMedia, findPostMedia))
+```
+
+The attachment resource declares its Laravel belongs-to field and its usual
+multipart file field. Define disk, MIME types and size on that field once.
+Flint derives editor actions from the resource and uses its normal create
+policy and Laravel upload handling. The list and lookup functions are
+host-owned: they return authorized attachment IDs, labels and storage
+locations for this record. Use a bounded list for the picker and keep stable
+IDs resolvable even after they disappear from the recent list. For a picker
+without upload, existing `fields.WithRichTextImages(source)` still works.
+
+Flint checks document structure and verifies each submitted image/video ID and
+its kind against the record. The browser gets private panel URLs, not disk
+names or object keys. Removing a placement does not detach the file. A newly
+uploaded attachment belongs to the saved record; save the document to persist
+its placement.
 
 ### File fields
 
