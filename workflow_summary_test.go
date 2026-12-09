@@ -71,7 +71,7 @@ func workflowSummaryHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 			return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
 		},
 	}
-	panel := flint.NewWithModules(cfg, flint.Sidebar(), monitor)
+	panel := flint.NewWithModules(cfg, flint.Sidebar(), flint.Breadcrumbs(), monitor)
 	options := appearanceAppOptions(t, panel, "summary_"+string(variant)+"_")
 	if driver != nil {
 		options.Drivers = append(options.Drivers, driver)
@@ -101,6 +101,9 @@ func workflowSummaryHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 	reader.Get(monitorPath).AssertOK().AssertSee("Workflow summary")
 	reader.Get(monitorSummaryPath).AssertOK().AssertHeader("Cache-Control", "private, no-store").
 		AssertJSONPath("component", "Flint/Monitor/Workflows").
+		AssertJSONPath("props.breadcrumbs.0.url", "/panel").
+		AssertJSONPath("props.breadcrumbs.1.url", "/panel/workflows").
+		AssertJSONPath("props.breadcrumbs.2.title", "Workflow summary").
 		AssertJSONPath("props.monitor.rows.0.0.text", "No executions").
 		AssertJSONPath("props.monitor.rows.0.1.text", "0").
 		AssertJSONPath("props.monitor.rows.1.1.text", "51").
