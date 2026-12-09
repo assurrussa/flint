@@ -53,7 +53,10 @@ test('owner opens the configured invitation form from the directory', async ({ p
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Repeat password', { exact: true }).fill(password);
   await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
-  await page.getByRole('button', { name: 'Create administrator' }).click();
+  await Promise.all([
+    page.waitForURL('**/admin/login'),
+    page.getByRole('button', { name: 'Create administrator' }).click(),
+  ]);
   await page.goto('/admin/login?lang=en');
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -103,7 +106,10 @@ test('independent login, account settings and the public project brand', async (
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByLabel('Повторите пароль').fill(password);
   await page.getByLabel('Токен установки').fill(process.env.FLINT_TEST_SETUP_TOKEN);
-  await page.getByRole('button', { name: 'Создать администратора' }).click();
+  await Promise.all([
+    page.waitForURL('**/admin/login'),
+    page.getByRole('button', { name: 'Создать администратора' }).click(),
+  ]);
 
   await page.goto('/admin/login?lang=en');
   await page.evaluate(() => {
