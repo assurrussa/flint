@@ -50,6 +50,46 @@ test('guest login preserves its destination across reload and uses one history e
   await expect(page).toHaveURL(new URL(target, canonical).href);
 });
 
+test('settings and administrators share one document through sidebar clicks', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ownerEmail);
+  const nav = page.getByRole('navigation', { name: 'Administration' });
+  const settings = nav.getByRole('link', { name: 'Settings', exact: true });
+  const administrators = nav.getByRole('link', { name: 'Administrators', exact: true });
+  const documentRequests = [];
+  page.on('request', req => {
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+      documentRequests.push(new URL(req.url()).pathname);
+    }
+  });
+  const settingsURL = new RegExp(base + '/settings/interface$');
+  await settings.click();
+  await expect(page).toHaveURL(settingsURL);
+  await administrators.click();
+  await expect(page.getByRole('heading', { name: 'Administrators', exact: true })).toBeVisible();
+  await settings.click();
+  await expect(page).toHaveURL(settingsURL);
+  expect(documentRequests).toEqual([]);
+
+  const sections = page.getByRole('navigation', { name: 'Settings' });
+  await sections.getByRole('link', { name: 'Project appearance', exact: true }).click();
+  const emerald = page.getByRole('radio', { name: 'Emerald', exact: true });
+  await emerald.check();
+  const confirm = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
+  await administrators.click();
+  await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(emerald).toBeChecked();
+  await administrators.click();
+  await confirm.getByRole('button', { name: 'Leave page', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Administrators', exact: true })).toBeVisible();
+  await settings.click();
+  await expect(page).toHaveURL(settingsURL);
+  await sections.getByRole('link', { name: 'Project appearance', exact: true }).click();
+  await expect(emerald).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  expect(documentRequests).toEqual([]);
+});
+
 test('groups local administrators and roles without making the catalogue public', async ({page, browser}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto(directory);

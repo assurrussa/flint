@@ -125,7 +125,7 @@ for client in react vue; do
         react) extension=tsx ;;
         vue) extension=vue ;;
     esac
-    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "$output/"
+    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "$output/"
     cat >"$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
 import { flintBuild } from '@assurrussa/flint-$client/build'
@@ -135,6 +135,7 @@ export default defineConfig(() => flintBuild('$client', {
   slots: {
     'starter.sidebar': './Sidebar.$extension',
     'flint.settings.appearance': './AppearanceSetting.$extension',
+    'flint.guest.layout': './GuestLayout.$extension',
   },
 }))
 VITE
@@ -145,6 +146,7 @@ VITE
     cmp "$temporary/expected-sdk.tgz" "$output/flint-sdk.tgz"
     cmp "$temporary/expected-vite.config.ts" "$output/vite.config.ts"
     cmp "web/custom/DescriptionField.$extension" "$output/DescriptionField.$extension"
+    cmp "web/custom/GuestLayout.$extension" "$output/GuestLayout.$extension"
     cat >>"$output/app.ts" <<GRID
 import { DataGrid } from '@assurrussa/flint-$client/datagrid'
 if (!DataGrid) throw new Error('Grid SDK subpath failed to load')
@@ -173,10 +175,14 @@ PYTHON
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"
 
     # Independent authentication needs the guest page in the actual consumer bundle.
-    # Reuse the same offline browser contract exercised by the embedded clients.
+    # The custom wrapper must render the stock guest forms, including MFA.
     FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 \
+        FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
         npm --prefix web run test:browser -- --grep 'guest Inertia shell' --project="custom-$client"
+
+    FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+        FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
+        FLINT_TEST_GUEST_MFA=1 FLINT_MFA_MODE=required npm --prefix web run test:browser -- --grep 'guest MFA' --project="custom-$client"
 
     cp -R "$output/dist" "$temporary/no-guest-$client"
     python3 - "$temporary/no-guest-$client/flint-manifest.json" <<'PYTHON'

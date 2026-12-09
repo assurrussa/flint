@@ -1,3 +1,6 @@
+import type { ComponentType, ReactNode } from 'react'
+import registry from 'virtual:flint-slots'
+
 import { guestIcons, guestView } from '../shared/guest.ts'
 
 function Icon({ name }: { name: string }) {
@@ -7,12 +10,14 @@ function Icon({ name }: { name: string }) {
   </svg>
 }
 
+const Layout = registry['flint.guest.layout'] as ComponentType<{ children: ReactNode }> | undefined
+
 export function GuestPage() {
   const { screen, doc, t, csrf, manual, buttonClass } = guestView()
   const light = doc.logoLight || doc.logoDark
   const dark = doc.logoDark || doc.logoLight
 
-  return <div className="auth-page flint-guest-outlet">
+  const content = <>
     {screen.utilities && <nav className="auth-utilities" aria-label={t('Interface')}>
       <details className="flint-header-control flint-locale">
         <summary title={t('Language')}><Icon name="language" /> <span className="flint-sr-only">{t('Language')} </span>{doc.language.toUpperCase()}</summary>
@@ -67,5 +72,9 @@ export function GuestPage() {
         </div>}
       </div>
     </main>
+  </>
+
+  return <div className="flint-guest-outlet">
+    {Layout ? <Layout>{content}</Layout> : <div className="auth-page">{content}</div>}
   </div>
 }
