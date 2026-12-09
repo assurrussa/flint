@@ -49,6 +49,9 @@ type ChannelAccess struct {
 	Permission string
 	Scopes     []flint.ScopeRef
 	CheckEvent bool
+	// MatchPrincipal is an optional hard boundary for this channel, including
+	// panel owners. It receives the principal restored from the durable session.
+	MatchPrincipal func(flint.Principal) bool
 }
 
 // Binding is a server-to-server association created before the browser gets
@@ -278,7 +281,8 @@ func (m *Module) evaluate(ctx context.Context, req AccessRequest, sessions map[s
 	}
 	principal := result.session.Principal
 	if !principal.Valid() || PrincipalKey(principal) != req.Principal ||
-		(!result.session.ExpiresAt.IsZero() && !time.Now().Before(result.session.ExpiresAt)) {
+		(!result.session.ExpiresAt.IsZero() && !time.Now().Before(result.session.ExpiresAt)) ||
+		(channel.MatchPrincipal != nil && !channel.MatchPrincipal(principal)) {
 		return Decision{Generation: req.MinGeneration}
 	}
 	if result.session.ObservedAt.IsZero() || result.session.ObservedAt.After(time.Now()) {

@@ -64,6 +64,25 @@ not require editing the upload transport. The host's Resource policy still
 controls access to the individual row. The underlying GoUploads original
 runtime requires an existing record with a positive numeric ID.
 
+## Receive upload status over WebSocket
+
+The full starter can use its embedded GoWebSocket gateway to notify an open
+form after GoUploads commits a finished file. Set `FLINT_UPLOAD_REALTIME=true`
+and configure a separate random `REVERB_APP_SECRET`. The public
+`REVERB_APP_ID` and `REVERB_APP_KEY` default to `starter` and `starter-live`.
+Use the normal browser-facing `APP_URL` and serve WebSocket upgrades on
+`/app/` at the same origin (including WSS behind HTTPS). No second Reverb
+service or upload worker is needed. This mode uses independent Flint auth;
+the separate category example uses host authentication.
+
+Build the normal starter web assets before running locally. The flag defaults
+to false in local and Dokploy configuration and is passed only to the web
+process. An authenticated, per-user channel carries a hint, not a file or
+a ready state. The authenticated receipt answers whether the file is ready to
+attach. If the socket is disabled, interrupted or loses a hint, the form
+continues checking the receipt. This does not start video transcoding or
+introduce a notification history.
+
 ## Enable MP4 in the Dokploy starter
 
 Keep the existing [Dokploy Compose starter](../starter/README.md#deploy-the-starter-on-dokploy).
@@ -113,7 +132,8 @@ From the Flint repository root, with Playwright and Chromium installed:
 FLINT_PLAYWRIGHT_PACKAGE=/absolute/path/to/playwright/index.mjs make test-starter-video
 ```
 
-The default browser test uses disposable SQLite and local disk. Set
+The Make target builds the starter web assets used by the realtime browser
+fixture. The default browser test uses disposable SQLite and local disk. Set
 `FLINT_TEST_STARTER_VIDEO_DATABASE_URL` to an isolated, initially empty
 PostgreSQL or MySQL database. Give each client a separate empty database
 and run one test directly from this directory with

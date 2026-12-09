@@ -7,6 +7,7 @@ require (
 	github.com/assurrussa/flint/integrations/gouploads v0.0.0
 	github.com/assurrussa/gouploads v0.16.0
 	github.com/assurrussa/gouploads/backends v0.1.0
+	github.com/assurrussa/gowebsocket v0.4.0
 	github.com/assurrussa/laravel-go-uploads v0.1.0
 	github.com/assurrussa/outbox v0.17.0
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2
@@ -22,7 +23,6 @@ require (
 	github.com/assurrussa/gologger v0.1.0 // indirect
 	github.com/assurrussa/gonotify v0.7.1 // indirect
 	github.com/assurrussa/gossoclient v0.7.0 // indirect
-	github.com/assurrussa/gowebsocket v0.4.0 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/sqlite v0.17.2 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.41.11 // indirect
