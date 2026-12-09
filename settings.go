@@ -85,22 +85,7 @@ func (reg *registry) configureAppearanceSettings() error {
 	}
 	hub := reg.navByID[panelweb.SettingsID]
 	if route := reg.navRoutes[panelweb.AppearancePath]; route.Path != "" {
-		if hub.ID != "" && route.Destination == panelweb.AppearanceID {
-			for i, item := range reg.navigation {
-				if item.ID == panelweb.AppearanceID {
-					item.Parent = hub.ID
-					item.Hidden = true
-					if item.Title == "Appearance" {
-						item.Title = "Project appearance"
-						item.Titles = map[string]string{"ru": "Оформление проекта"}
-					}
-					reg.navByID[item.ID] = item
-					reg.navigation[i] = item
-					break
-				}
-			}
-		}
-
+		reg.setAppearanceSettingsDestination(hub, route)
 		return nil
 	}
 
@@ -150,6 +135,26 @@ func localSettingsURL(value, basePath string) bool {
 		!strings.HasPrefix(parsed.Path, "//") && !strings.Contains(parsed.Path, "\\") &&
 		strings.IndexFunc(parsed.Path, unicode.IsControl) == -1 &&
 		path.Clean(parsed.Path) != panelweb.URL(basePath, panelweb.SettingsPath)
+}
+
+func (reg *registry) setAppearanceSettingsDestination(hub Navigation, route registeredRoute) {
+	if hub.ID == "" || route.Destination != panelweb.AppearanceID {
+		return
+	}
+	for i, item := range reg.navigation {
+		if item.ID != panelweb.AppearanceID {
+			continue
+		}
+		item.Parent = hub.ID
+		item.Hidden = true
+		if item.Title == "Appearance" {
+			item.Title = "Project appearance"
+			item.Titles = map[string]string{"ru": "Оформление проекта"}
+		}
+		reg.navByID[item.ID] = item
+		reg.navigation[i] = item
+		break
+	}
 }
 
 func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {
