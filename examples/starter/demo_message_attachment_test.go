@@ -71,11 +71,29 @@ func checkDemoPostAttachments(t *testing.T, dsn string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkInlineMediaRegistration(t, owner, post.ID)
 	csrf, image, note := attachDemoFiles(t, owner, post.ID)
 	checkDemoAttachmentIsolation(t, app, owner, post, image, note)
 	checkTrashedDemoPostAttachments(t, app, owner, post, csrf, image)
 	checkDemoAttachmentAccess(t, owner, image, csrf, otherAddress, app)
 	checkInlineMediaOutsidePicker(t, app, owner, post.ID, csrf, image)
+}
+
+func checkInlineMediaRegistration(t *testing.T, owner starterBrowser, id int64) {
+	t.Helper()
+	page := owner.get(fmt.Sprintf("/admin/demo-messages/%d/edit", id))
+	page.wantStatus(t, http.StatusOK)
+	for _, value := range []string{
+		"richTextUploads", demoAttachmentPath, fmt.Sprintf(`"post":"%d"`, id),
+		"image/png", "video/mp4",
+	} {
+		if !strings.Contains(page.body, value) {
+			t.Fatalf("editor did not project registered attachment settings: %q", value)
+		}
+	}
+	if strings.Contains(page.body, `"filenameField"`) {
+		t.Fatal("editor must leave filename defaults to the attachment resource")
+	}
 }
 
 func checkInlineMediaOutsidePicker(
