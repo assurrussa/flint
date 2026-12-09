@@ -195,4 +195,10 @@
 .flint-record-attachments ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; list-style: none; margin: 0; padding: 0; }
 .flint-record-attachments li { min-inline-size: 0; overflow-wrap: anywhere; }
 .flint-record-attachments :is(img, video) { display: block; max-inline-size: 100%; max-block-size: 12rem; border-radius: .4rem; }
+.flint-record-media video, .flint-record-attachments video {
+  inline-size: min(100%, 24rem);
+  aspect-ratio: 16 / 9;
+  background: #000;
+  object-fit: contain;
+}
 .flint-record-attachments li > span { display: block; color: var(--flint-muted); margin-block-start: .3rem; font-size: .85rem; }

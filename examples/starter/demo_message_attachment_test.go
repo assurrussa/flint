@@ -308,7 +308,7 @@ func checkDemoAttachmentAccess(
 	other.get(inline).wantStatus(t, http.StatusForbidden)
 	other.get(gallery).wantStatus(t, http.StatusForbidden)
 	other.get(galleryImage).wantStatus(t, http.StatusForbidden)
-	checkDetailGalleryReader(t, app, owner, other, otherAddress, gallery, galleryImage, inline, image)
+	checkDetailGalleryReader(t, app, owner, other, otherAddress, detailGalleryURLs{gallery, galleryImage, inline}, image)
 	h := http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json"}}
 	h.Set("X-CSRF-TOKEN", csrfMeta(t, other.get("/admin").body))
 	other.send(http.MethodDelete, base, `{"revision":"1"}`, h).wantStatus(t, http.StatusForbidden)
