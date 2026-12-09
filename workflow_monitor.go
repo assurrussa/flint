@@ -149,13 +149,13 @@ func workflowSummaryPage(r *web.Request, cfg WorkflowMonitorConfig, enabled bool
 		return web.Abort(http.StatusBadRequest)
 	}
 	ctx := r.Context()
-	settings := config.From(ctx)
-	connection := settings.Workflow.Connection
-	if connection == "" {
-		connection = settings.Database.Default
-	}
-	if connection != "" {
+	if connection := config.From(ctx).Workflow.Connection; connection != "" {
 		ctx = db.Connection(ctx, connection)
+	} else {
+		// Native workflows use the application's default DB, not a connection
+		// selected by host middleware for this request.
+		var applicationDefault *db.DB
+		ctx = applicationDefault.Context(ctx)
 	}
 	rows, err := cfg.Summary(ctx, db.From(ctx), cutoff, now)
 	if err != nil {

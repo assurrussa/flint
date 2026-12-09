@@ -74,7 +74,10 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
     const visit = event.detail.visit
     const { url, method, prefetch, replace } = visit
     const destinationIsSettings = url.origin === window.location.origin && inSettings(url.pathname)
-    if (destinationIsSettings === inSettings(window.location.pathname)) return
+    const notificationTest = method === 'post' && url.origin === window.location.origin &&
+      window.location.pathname === panelURL('/settings/notifications') &&
+      url.pathname === panelURL('/settings/notifications/test')
+    if (notificationTest || destinationIsSettings === inSettings(window.location.pathname)) return
     if (prefetch) return false
     if (method === 'get') {
       void confirmExit(() => {
