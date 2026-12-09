@@ -1,6 +1,7 @@
 package flint
 
 import (
+	"context"
 	"html/template"
 	"net/http"
 	"strings"
@@ -18,8 +19,12 @@ import (
 
 const (
 	authLanguageCookie = "flint_guest_language"
+	themeModeLight     = "light"
+	themeModeDark      = "dark"
 	authThemeCookie    = "flint_guest_theme"
 )
+
+type authAppearanceKey struct{}
 
 type authAppearance struct {
 	appearance.PublicBrand
@@ -56,7 +61,7 @@ func guestLanguage(r *web.Request) string {
 }
 
 func validGuestMode(value string) bool {
-	return value == "system" || value == "light" || value == "dark"
+	return value == "system" || value == themeModeLight || value == themeModeDark
 }
 
 func guestMode(r *web.Request) string {
@@ -85,7 +90,8 @@ func guestPresentation(r *web.Request, projectAppearance bool) *web.Request {
 		PublicBrand: brand, FaviconURL: "/favicon.ico", Locale: language, Mode: mode,
 		Palette: theme.Palette, Style: appearance.AuthStyle(theme),
 	}
-	r = r.WithContext(adminauth.WithMailPresentation(r.Context(), language, brand.Name))
+	ctx := adminauth.WithMailPresentation(r.Context(), language, brand.Name)
+	r = r.WithContext(context.WithValue(ctx, authAppearanceKey{}, value))
 	r = view.Share(r, "flintAppearance", value)
 	return view.Share(r, "flintTranslate", func(text string) string { return authText(language, text) })
 }

@@ -16,6 +16,8 @@ import (
 )
 
 const (
+	factorSetupAction   = "setup"
+	factorConfirmAction = "confirm"
 	pendingKey          = "flint.admin.pending"
 	resetTokenKey       = "flint.admin.reset_token"
 	factorEnrollMode    = "enroll"
@@ -149,7 +151,7 @@ func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
 	}
 	s := h.config.AdminSecurity
 	ctx := r.Context()
-	if form.Action == "setup" && p.Kind == "" {
+	if form.Action == factorSetupAction && p.Kind == "" {
 		if err := selectAdminFactor(s, &p, form.Kind); err != nil {
 			return authFailure(r, err)
 		}
@@ -162,7 +164,7 @@ func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
 		}
 		return authRedirect(h.authPath("factor"))
 	}
-	if form.Action != "confirm" || p.Kind == "" {
+	if form.Action != factorConfirmAction || p.Kind == "" {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
 	if p.Mode == factorLoginMode {
