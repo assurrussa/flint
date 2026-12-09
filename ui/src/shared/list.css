@@ -189,16 +189,53 @@
   border-radius: .45rem;
 }
 
-.flint-record-attachments { border-block-start: 1px solid var(--flint-border); margin-block-start: .9rem; padding-block-start: .75rem; }
-.flint-record-attachments h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.flint-record-attachments {
+  margin-block-start: 1rem;
+  padding: .75rem;
+  border: 1px solid var(--flint-border);
+  border-radius: .75rem;
+  background: var(--flint-surface-muted);
+}
+.flint-record-attachments h3 { margin: 0 0 .65rem; font-size: .92rem; }
 .flint-record-attachments p { color: var(--flint-muted); margin: 0; }
-.flint-record-attachments ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; list-style: none; margin: 0; padding: 0; }
-.flint-record-attachments li { min-inline-size: 0; overflow-wrap: anywhere; }
-.flint-record-attachments :is(img, video) { display: block; max-inline-size: 100%; max-block-size: 12rem; border-radius: .4rem; }
+.flint-record-attachments ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  align-items: start;
+  gap: .6rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flint-record-attachments li {
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--flint-border);
+  border-radius: .6rem;
+  background: var(--flint-surface);
+}
+.flint-record-attachments li:has(> video) { grid-column: 1 / -1; }
+.flint-record-attachments li > a { display: block; }
+.flint-record-attachments li > a:not([download]):focus-visible { outline-offset: -.18rem; }
+.flint-record-attachments img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
 .flint-record-media video, .flint-record-attachments video {
+  display: block;
   inline-size: min(100%, 24rem);
   aspect-ratio: 16 / 9;
-  background: #000;
+  background: #090c12;
   object-fit: contain;
 }
-.flint-record-attachments li > span { display: block; color: var(--flint-muted); margin-block-start: .3rem; font-size: .85rem; }
+.flint-record-attachments video { inline-size: 100%; max-block-size: min(18rem, 42dvh); }
+.flint-record-attachments li > span, .flint-record-attachments li > a[download] {
+  display: block;
+  padding: .4rem .55rem;
+  overflow-wrap: anywhere;
+  font-size: .8rem;
+  line-height: 1.35;
+}
+.flint-record-attachments li > span { color: var(--flint-muted); }
