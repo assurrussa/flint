@@ -332,6 +332,7 @@ const russian: Record<string, string> = {
   'Crop position': 'Положение обрезки',
   'Upload and insert': 'Загрузить и вставить',
   'Preview unavailable. You can upload the original.': 'Предпросмотр недоступен. Можно загрузить оригинал.',
+  'Cropping is unavailable for the allowed image formats. You can upload the original.': 'Разрешённые форматы не поддерживают обрезку в браузере. Можно загрузить оригинал.',
   'Could not crop image. Try again or choose the original.': 'Не удалось обрезать изображение. Повторите или выберите оригинал.',
   'Close image preview': 'Закрыть просмотр изображения',
   'Image could not be loaded.': 'Не удалось загрузить изображение.',
