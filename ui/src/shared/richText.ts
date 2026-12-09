@@ -5,9 +5,11 @@ import HardBreak from '@tiptap/extension-hard-break'
 import Italic from '@tiptap/extension-italic'
 import Paragraph from '@tiptap/extension-paragraph'
 import Text from '@tiptap/extension-text'
-import { history, redo, undo } from '@tiptap/pm/history'
+import { history, redo, redoDepth, undo, undoDepth } from '@tiptap/pm/history'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { RichTextImageOption } from './contracts.ts'
+import { BulletList, Heading, ListItem, OrderedList } from './richTextFormatting.ts'
+import type { richTextFormattingLabels } from './richTextFormattingLabels.ts'
 import { imageExtension, richTextImage, richTextImagePicker, type RichTextImageLabels } from './richTextImages.ts'
 
 export interface RichTextOptions {
@@ -17,7 +19,7 @@ export interface RichTextOptions {
   required: boolean
   errorId?: string
   images?: RichTextImageOption[]
-  labels: { format: string, bold: string, italic: string, unavailable: string, images: RichTextImageLabels }
+  labels: ReturnType<typeof richTextFormattingLabels> & { format: string, bold: string, italic: string, unavailable: string, images: RichTextImageLabels }
   change: (value: string) => void
 }
 
@@ -38,6 +40,11 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   toolbar.setAttribute('role', 'group')
   const bold = document.createElement('button')
   const italic = document.createElement('button')
+  const heading = document.createElement('button')
+  const bullets = document.createElement('button')
+  const numbered = document.createElement('button')
+  const previous = document.createElement('button')
+  const following = document.createElement('button')
   const field = document.createElement('div')
   const issue = document.createElement('p')
   issue.className = 'flint-field-error'
@@ -56,6 +63,9 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     const selection = editor.state.selection
     if (selection instanceof NodeSelection && selection.node.type.name === richTextImage) {
       chain.insertContentAt(selection.to, content)
+    } else if (selection.$from.depth > 1) {
+      // Images are top-level blocks; keep a list and its items intact.
+      chain.insertContentAt(selection.$from.after(1), content)
     } else {
       chain.insertContent(content)
     }
@@ -70,7 +80,7 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
       return true
     }).run()
   })
-  toolbar.append(bold, italic, picker.trigger)
+  toolbar.append(bold, italic, heading, bullets, numbered, previous, following, picker.trigger)
   root.replaceChildren(toolbar, field, issue, picker.dialog)
 
   const editor = new Editor({
@@ -80,7 +90,10 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     enableInputRules: false,
     enablePasteRules: false,
     injectCSS: false,
-    extensions: [Document, Paragraph, Text, Bold, Italic, HardBreak, EditHistory, imageExtension(imageControls, views)],
+    extensions: [
+      Document, Paragraph, Text, Bold, Italic, HardBreak, Heading, BulletList, OrderedList, ListItem,
+      EditHistory, imageExtension(imageControls, views),
+    ],
     editorProps: {
       attributes: { id: options.id, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': options.id + '-label' },
       // Parse clipboard text, never pasted HTML; the supported marks are supplied by the editor.
@@ -119,11 +132,22 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
       if (editor.isDestroyed) return
       bold.setAttribute('aria-pressed', String(editor.isActive('bold')))
       italic.setAttribute('aria-pressed', String(editor.isActive('italic')))
+      heading.setAttribute('aria-pressed', String(editor.isActive('heading')))
+      bullets.setAttribute('aria-pressed', String(editor.isActive('bulletList')))
+      numbered.setAttribute('aria-pressed', String(editor.isActive('orderedList')))
+      heading.disabled = !editor.isEditable || editor.isActive('listItem')
+      previous.disabled = !editor.isEditable || undoDepth(editor.state) === 0
+      following.disabled = !editor.isEditable || redoDepth(editor.state) === 0
     })
   }
   for (const [button, toggle] of [
     [bold, () => editor.chain().focus().toggleBold().run()],
     [italic, () => editor.chain().focus().toggleItalic().run()],
+    [heading, () => editor.chain().focus().toggleNode('heading', 'paragraph').run()],
+    [bullets, () => editor.chain().focus().toggleList('bulletList', 'listItem').run()],
+    [numbered, () => editor.chain().focus().toggleList('orderedList', 'listItem').run()],
+    [previous, () => { if (undo(editor.state, editor.view.dispatch)) editor.commands.focus() }],
+    [following, () => { if (redo(editor.state, editor.view.dispatch)) editor.commands.focus() }],
   ] as const) {
     button.type = 'button'
     button.className = 'flint-button flint-button-secondary'
@@ -155,10 +179,15 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     const described = [next.errorId, invalid ? issue.id : undefined].filter(Boolean).join(' ')
     if (described) control.setAttribute('aria-describedby', described)
     else control.removeAttribute('aria-describedby')
-    bold.disabled = italic.disabled = blocked
+    bold.disabled = italic.disabled = bullets.disabled = numbered.disabled = blocked
     toolbar.setAttribute('aria-label', next.labels.format)
     bold.textContent = next.labels.bold
     italic.textContent = next.labels.italic
+    heading.textContent = next.labels.heading
+    bullets.textContent = next.labels.bullets
+    numbered.textContent = next.labels.numbered
+    previous.textContent = next.labels.undo
+    following.textContent = next.labels.redo
     issue.textContent = next.labels.unavailable
     issue.hidden = !invalid
     picker.update()

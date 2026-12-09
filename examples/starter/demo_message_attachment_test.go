@@ -197,6 +197,13 @@ func checkDemoAttachmentAccess(t *testing.T, owner starterBrowser, image, csrf, 
 		t.Fatal(err)
 	}
 	base := fmt.Sprintf("%s/%d", demoAttachmentPath, record.ID)
+	post := fmt.Sprintf("/admin/demo-messages/%d", record.PostID)
+	inline := fmt.Sprintf("%s/richtext-images/body/attachment-%d", post, record.ID)
+	inlineImage := owner.get(inline)
+	inlineImage.wantStatus(t, http.StatusOK)
+	if inlineImage.body != image {
+		t.Fatal("inline attachment did not serve the original private image")
+	}
 	other := owner
 	copyClient := *owner.client
 	copyClient.Jar, err = cookiejar.New(nil)
@@ -206,12 +213,14 @@ func checkDemoAttachmentAccess(t *testing.T, owner starterBrowser, image, csrf, 
 	other.client = &copyClient
 	other.get(base+"/files/file").wantRedirect(t, adminLoginPath)
 	other.get(base+"/preview").wantRedirect(t, adminLoginPath)
+	other.get(inline).wantRedirect(t, adminLoginPath)
 	login := other.get(adminLoginPath)
 	other.postForm(adminLoginPath, url.Values{
 		"email": {otherAddress}, "password": {independentSecret}, "_token": {formToken(t, login.body)},
 	}).wantRedirect(t, "/admin")
 	other.get(base+"/files/file").wantStatus(t, http.StatusForbidden)
 	other.get(base+"/preview").wantStatus(t, http.StatusForbidden)
+	other.get(inline).wantStatus(t, http.StatusForbidden)
 	h := http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json"}}
 	h.Set("X-CSRF-TOKEN", csrfMeta(t, other.get("/admin").body))
 	other.send(http.MethodDelete, base, `{"revision":"1"}`, h).wantStatus(t, http.StatusForbidden)
@@ -219,7 +228,14 @@ func checkDemoAttachmentAccess(t *testing.T, owner starterBrowser, image, csrf, 
 	owner.send(http.MethodPatch, base, `{"revision":"1","values":{"post":"999999"}}`, h).
 		wantStatus(t, http.StatusUnprocessableEntity)
 	owner.send(http.MethodDelete, base, `{"revision":"7"}`, h).wantStatus(t, http.StatusConflict)
+	parent, err := model.Find[models.DemoMessage](app.Context(), record.PostID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	owner.send(http.MethodDelete, base, `{"revision":"1"}`, h).wantStatus(t, http.StatusOK)
+	stale := fmt.Sprintf(`{"revision":"%d","values":{"subject":"Stale editor"}}`, parent.Revision)
+	owner.send(http.MethodPatch, post, stale, h).wantStatus(t, http.StatusConflict)
+	owner.get(inline).wantStatus(t, http.StatusNotFound)
 	owner.get(base+"/files/file").wantStatus(t, http.StatusNotFound)
 	owner.get(base+"/preview").wantStatus(t, http.StatusNotFound)
 	saved, err := storage.From(app.Context()).Disk(seeders.DemoMessageMediaDisk).Get(app.Context(), record.FileKey)
