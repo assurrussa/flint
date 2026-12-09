@@ -71,6 +71,33 @@ A host that already uses an ACL can return permitted scopes for selected keys th
 
 `ReadAccess` reads from the authoritative source and verifies global `access.manage`. `ChangeAccess` requires the generation from that read. Built-in mutations use a separate writer transaction and reject a surrounding Laravel transaction. A conflicting generation returns `ErrAccessConflict` and HTTP 409. The built-in store prevents a change that would leave the catalogue without a global manager.
 
+For the common Go operations, use `CreateRole` and `AssignRole` rather than
+building an `AccessChange` manually. Both take an expected generation;
+use the committed generation returned by a successful write for the next one.
+Here `ctx` carries the verified manager, `operator` is an existing member, and
+`reports.view` is a registered permission:
+
+```go
+catalogue, err := panel.ReadAccess(ctx)
+if err != nil {
+    return err
+}
+generation, err := panel.CreateRole(ctx, catalogue.Generation, flint.AccessRole{
+    ID: "report-reader", Name: "Report reader", Permissions: []string{"reports.view"},
+})
+if err != nil {
+    return err
+}
+_, err = panel.AssignRole(ctx, generation, flint.AccessAssignment{
+    Principal: operator, RoleID: "report-reader",
+    Scope: flint.ScopeRef{Kind: "store", ID: "42"},
+})
+return err
+```
+
+The same authorization, scope, conflict, and publication rules apply. For other
+catalogue operations, use `ChangeAccess` directly. No HTTP endpoint is added.
+
 The **Create role** form sends `AccessCreateRole` (`create_role`). If the ID is already in use at the submitted generation, the store returns `ErrAccessRoleExists` (HTTP 409, `access_role_exists`); the existing role, its assignments and the generation remain unchanged. Edit the existing role explicitly or choose a different ID. The **Edit role** form uses the existing `AccessPutRole` (`put_role`) upsert.
 
 If a module is disabled or a permission is no longer registered, its previously saved grants remain on their roles but do not grant access, including through `SnapshotView`. These grants resume if the same key is registered again. An ordinary edit preserves them. To permanently revoke one while it is inactive, select it under **Inactive permissions** and save. From Go use `AccessChange.RemoveDormantPermissions` (JSON `removeDormantPermissions`) on `AccessPutRole`. Each listed key must already be inactive on that role and must not also appear in the submitted permission list. A put may carry a previously stored inactive key for that same role, but neither creation nor editing can add an unregistered key. Omitting a registered permission still removes it as before.
