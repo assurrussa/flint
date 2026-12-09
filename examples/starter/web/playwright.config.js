@@ -31,10 +31,10 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 export default defineConfig({
   testDir: './tests',
   ...(preferences ? {testMatch: '**/notification-preferences.spec.js'} :
-    messages ? {testMatch: '**/richtext.spec.js'} : monitoring ? {testMatch: '**/monitoring.spec.js'} : directory ? {testMatch: '**/administrator-directory.spec.js'} : independent
+    messages ? {testMatch: ['**/richtext.spec.js', '**/richtext_media.spec.js']} : monitoring ? {testMatch: '**/monitoring.spec.js'} : directory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js', '**/monitoring.spec.js',
-        '**/richtext.spec.js', '**/admin-profile.spec.js'],
+        '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
   fullyParallel: false,
   timeout: 30_000,

@@ -46,7 +46,7 @@ function apply(event: MouseEvent) {
       </header>
       <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save')">
         <p v-if="message" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
-        <EditorField v-for="field in formFields(props)" :key="field.key" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
+        <EditorField v-for="field in formFields(props)" :key="field.key" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
                      :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || !submitUrl || (field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
                      :removal="editor.fileRemovalState(field)"
                      @toggle-removal="editor.toggleFileRemoval(field)"

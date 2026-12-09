@@ -7,16 +7,19 @@ test('formats, saves and reopens a message, with private images and only a text 
   const email = 'messages-owner@example.test';
   const password = 'starter-formatted-messages';
   await page.goto('/admin/login?lang=en');
-  await page.getByRole('link', { name: 'Set up the first administrator' }).click();
-  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Repeat password', { exact: true }).fill(password);
-  await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
-  await Promise.all([
-    page.waitForURL('**/admin/login'),
-    page.getByRole('button', { name: 'Create administrator' }).click(),
-  ]);
+  const setup = page.getByRole('link', { name: 'Set up the first administrator' });
+  if (await setup.isVisible()) {
+    await setup.click();
+    await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByLabel('Repeat password', { exact: true }).fill(password);
+    await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
+    await Promise.all([
+      page.waitForURL('**/admin/login'),
+      page.getByRole('button', { name: 'Create administrator' }).click(),
+    ]);
+  }
   await page.goto('/admin/login?lang=en');
   await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   await page.getByLabel('Email', { exact: true }).fill(email);
@@ -24,8 +27,9 @@ test('formats, saves and reopens a message, with private images and only a text 
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto('/admin/demo-messages');
-  await page.getByRole('row').filter({ hasText: 'A morning by the coast' })
-    .getByRole('link', { name: 'Edit', exact: true }).click();
+  const seedEdit = page.getByRole('row').filter({ hasText: 'A morning by the coast' })
+    .getByRole('link', { name: 'Edit', exact: true });
+  await page.goto(await seedEdit.getAttribute('href'));
   const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
   const seedBody = page.getByRole('textbox', { name: 'Message', exact: true });
   await expect(subject).toHaveValue('A morning by the coast');
@@ -71,11 +75,12 @@ test('formats, saves and reopens a message, with private images and only a text 
   expect((await page.request.get(remaining)).ok()).toBe(true);
 
   await page.goto('/admin/demo-messages');
-  await page.getByRole('link', { name: 'New record' }).click();
-  await page.getByRole('textbox', { name: 'Subject', exact: true }).fill('Browser note');
+  const create = page.getByRole('link', { name: 'New record' });
+  await page.goto(await create.getAttribute('href'));
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const save = page.getByRole('button', { name: 'Save', exact: true });
   await expect(message).toBeEditable();
+  await page.getByRole('textbox', { name: 'Subject', exact: true }).fill('Browser note');
   await save.click();
   await expect(message).toHaveAccessibleDescription('This field is required.');
 
@@ -186,7 +191,8 @@ test('formats, saves and reopens a message, with private images and only a text 
     });
     await insertImage.click();
     const empty = page.getByRole('dialog', { name: 'Insert image' });
-    await expect(empty).toContainText('If this record has Attachments, add an image there');
+    await expect(empty).toContainText('No files to insert yet.');
+    await expect(empty.getByRole('button', { name: 'Choose an image' })).toBeVisible();
     await empty.getByRole('button', { name: 'Close' }).click();
   });
 
@@ -318,8 +324,21 @@ test('formats, saves and reopens a message, with private images and only a text 
     await attachment.getByRole('link', { name: 'Edit', exact: true }).click();
     await expect(page.getByLabel('Attachment name')).toHaveValue('Annotated coast sketch');
     expect(await (await page.request.get(await preview.getAttribute('href'))).body()).toEqual(png);
-    await page.getByRole('link', { name: 'Back to post' }).click();
-    await expect(message).toContainText('safe text');
+    const backToPost = page.getByRole('link', { name: 'Back to post' });
+    await expect(backToPost).toHaveAttribute('href', /\/demo-messages\/\d+\/edit$/);
+    const unversionedEntries = [];
+    const observeEntry = request => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/vendor/flint/app.js') && !url.search) unversionedEntries.push(url.pathname);
+    };
+    page.on('request', observeEntry);
+    try {
+      await backToPost.press('Enter');
+      await expect(message).toContainText('safe text');
+      expect(unversionedEntries).toEqual([]);
+    } finally {
+      page.off('request', observeEntry);
+    }
     await expect(subject).toHaveValue('Browser note');
     // This is a normal new post; its picker must use its own attachment, not seed files.
     await message.locator('p').first().click();
@@ -363,7 +382,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     const payload = Buffer.from('Notes from the coast.\n');
     const upload = page.getByLabel('Attachment file');
     const fileCard = page.locator('.flint-file-field').filter({ has: upload });
-    await expect(fileCard).toContainText('PDF, TXT, JPEG, PNG, WebP · Up to 8 MiB');
+    await expect(fileCard).toContainText('PDF, TXT, JPEG, PNG, WebP, MP4, WebM · Up to 8 MiB');
     await upload.setInputFiles({ name: 'field-notes.txt', mimeType: 'text/plain', buffer: payload });
     await expect(fileCard).toContainText('field-notes.txt');
     await expect(fileCard).toContainText('Replace file');

@@ -334,17 +334,23 @@ Open a saved post and choose **Attachments** to see its separate attachment list
 **Move to trash** hides the post and its attachments without deleting the files.
 Use the **Deleted** filter and choose **Restore** to bring the post and attachments back.
 **Attach a file** starts the normal Resource create form with that post selected.
-Choose a PDF, plain-text file, JPEG, PNG or WebP up to 8 MiB. The attachment
-uses the original filename as its display name unless you supply another name.
-To insert your own image into the text, save the post, attach a PNG/JPEG/WebP to
-that post, then choose **Back to post → Insert image**. The picker uses private
-images attached to this post; no seed data is needed for a new post.
+Choose a PDF, plain-text file, JPEG, PNG, WebP, MP4 or WebM. This starter's
+attachment field uses multipart with an 8 MiB limit. The attachment uses the
+original filename unless you supply another name.
+
+In the body of a saved post, choose **Insert image** or **Insert video** to
+pick an existing post attachment or upload one without leaving the editor.
+For images, keep the untouched original or preview and align a crop before
+uploading. Videos are inserted and played as uploaded, without transcoding.
+Uploading creates the attachment immediately; save the post to persist its
+position in the text. If you leave without saving, the upload is still in that
+post's **Attachments**, not in the published body. The optional standalone
+resumable video field remains separate and is not shown in the inline picker.
+
 Download from the table; edit an image attachment to find **Preview image**.
-**Delete** removes the attachment relationship, not the object on the private
-Laravel disk. First remove inline placements from the post and save before
-detaching an image that is still used. File retention and cleanup belong to the
-host. This does not change the optional resumable video field. Uploads use the
-same persistent `demo-message-media` directory as the example images.
+**Delete** removes the relationship, not the original object. Remove inline
+placements from the post and save before detaching a file that is still used.
+The host owns the disk, retention and cleanup.
 
 ## Run the checks
 

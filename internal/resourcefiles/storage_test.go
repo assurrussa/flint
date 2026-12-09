@@ -62,7 +62,7 @@ func TestStoreOnLaravelDisk(t *testing.T) {
 					return web.Fail(err)
 				}
 				var err error
-				key, err = resourcefiles.Store(r, tc.disk, "products", form.Photo, tc.limit, []string{"image/png"})
+				key, err = storeTestPhoto(r, tc.disk, form.Photo, tc.limit)
 				if tc.reject != nil && errors.Is(err, tc.reject) {
 					return web.Text("rejected").WithStatus(http.StatusUnprocessableEntity)
 				}
@@ -91,6 +91,13 @@ func TestStoreOnLaravelDisk(t *testing.T) {
 			assertS3(t, tc.disk, key, png, writes, ranged)
 		})
 	}
+}
+
+func storeTestPhoto(r *web.Request, disk *storage.Disk, photo *web.Upload, limit int64) (string, error) {
+	if err := resourcefiles.Validate(photo, limit, []string{"image/png"}); err != nil {
+		return "", err
+	}
+	return photo.Store(r, disk, "products")
 }
 
 func startS3(t *testing.T, png []byte) (server *httptest.Server, written, read <-chan string) {

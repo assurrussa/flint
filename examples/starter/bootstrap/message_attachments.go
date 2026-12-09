@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"math"
 	"net/http"
 	"net/url"
@@ -30,6 +29,9 @@ const (
 	demoAttachmentKey     = "demo-message-attachments"
 	attachmentPostKey     = "post-id"
 	attachmentPostField   = "post"
+	attachmentLabelField  = "label"
+	demoVideoMP4          = "video/mp4"
+	demoVideoWebM         = "video/webm"
 	attachmentDirectory   = "demo-message-media/attachments"
 	attachmentPreviewPath = "/" + demoAttachmentKey + "/{id}/preview"
 )
@@ -40,8 +42,8 @@ type demoAttachmentAccess struct {
 
 func (a demoAttachmentAccess) registration() flint.Registration {
 	file := fields.File("file", "Attachment file", resource.Upload{
-		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20, FilenameField: "label",
-		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP},
+		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20, FilenameField: attachmentLabelField,
+		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP, demoVideoMP4, demoVideoWebM},
 	}, fields.Column("file_key"), fields.Required(), fields.Labels(map[string]string{"ru": "Файл вложения"}))
 	file.Update = false // An attachment is replaced by detaching it and adding another.
 	definition := flint.Resource[models.DemoMessageAttachment]{
@@ -49,7 +51,7 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		Titles:      map[string]string{"ru": "Вложения публикаций"},
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
-			fields.Text("label", "Attachment name", fields.Editable(),
+			fields.Text(attachmentLabelField, "Attachment name", fields.Editable(),
 				fields.Labels(map[string]string{"ru": "Название вложения"})),
 			file,
 		},
@@ -79,7 +81,7 @@ func createDemoMessageAttachment(ctx context.Context, attachment *models.DemoMes
 }
 
 func detachDemoMessageAttachment(ctx context.Context, attachment *models.DemoMessageAttachment) error {
-	if attachmentImageMIME(attachment.FileKey) == "" {
+	if attachmentInlineMIME(attachment.FileKey) == "" {
 		return model.Delete(ctx, attachment)
 	}
 	// The Resource delete already holds the attachment lock. Only detach locks
@@ -103,10 +105,12 @@ func detachDemoMessageAttachment(ctx context.Context, attachment *models.DemoMes
 		return err
 	}
 	for _, block := range body.Content {
-		if block.Type == "flintImage" && block.Attrs.ID == demoAttachmentImageID(attachment.ID) {
-			return &resource.ValidationError{Fields: map[string]string{
-				"file": "Remove this image from the post text before detaching it.",
-			}}
+		if (block.Type == "flintImage" || block.Type == "flintVideo") && block.Attrs.ID == demoAttachmentImageID(attachment.ID) {
+			message := "Remove this image from the post text before detaching it."
+			if block.Type == "flintVideo" {
+				message = "Remove this video from the post text before detaching it."
+			}
+			return &resource.ValidationError{Fields: map[string]string{"file": message}}
 		}
 	}
 	if post.Revision == math.MaxInt64 {
@@ -292,19 +296,17 @@ func readDemoAttachment(r *web.Request) (models.DemoMessageAttachment, bool, err
 }
 
 func attachmentImageMIME(key string) string {
-	if !fs.ValidPath(key) || strings.Contains(key, "\\") || path.Dir(key) != attachmentDirectory {
+	if mime := attachmentInlineMIME(key); strings.HasPrefix(mime, "image/") {
+		return mime
+	}
+	return ""
+}
+
+func attachmentInlineMIME(key string) string {
+	if path.Dir(key) != attachmentDirectory {
 		return ""
 	}
-	switch path.Ext(key) {
-	case ".png":
-		return demoImagePNG
-	case ".jpg", ".jpeg":
-		return demoImageJPEG
-	case ".webp":
-		return demoImageWebP
-	default:
-		return ""
-	}
+	return resource.RichTextMediaMIME(key)
 }
 
 func (a demoAttachmentAccess) previewMessageAttachment(r *web.Request) *web.Response {

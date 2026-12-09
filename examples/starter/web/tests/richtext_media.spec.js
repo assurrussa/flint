@@ -1,0 +1,174 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+test('crops and inserts photos and playable videos in the same saved message', async ({ page }, info) => {
+  test.setTimeout(55_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: info.project.name === 'vue' ? 'dark' : 'light' });
+  const email = 'messages-owner@example.test';
+  const password = 'starter-formatted-messages';
+  // The full messages suite shares its isolated server with richtext.spec.js.
+  await page.goto('/admin/login?lang=en');
+  const setup = page.getByRole('link', { name: 'Set up the first administrator' });
+  if (await setup.isVisible()) {
+    await setup.click();
+    await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByLabel('Repeat password', { exact: true }).fill(password);
+    await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
+    await Promise.all([
+      page.waitForURL('**/admin/login'),
+      page.getByRole('button', { name: 'Create administrator' }).click(),
+    ]);
+  }
+  await page.goto('/admin/login?lang=en');
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto('/admin/demo-messages');
+  const photo = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#336699';
+    context.fillRect(0, 0, 320, 180);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }), 'base64');
+  await page.goto('/admin/demo-messages/create');
+  const editor = page.getByRole('textbox', { name: 'Message', exact: true });
+  const title = 'Browser inline media';
+  await expect(editor).toBeEditable();
+  await expect(page.getByRole('group', { name: 'Text formatting' })).toBeVisible();
+  const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
+  await subject.fill(title);
+  await expect(subject).toHaveValue(title);
+  await editor.fill('Temporary text');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/demo-messages$/);
+  const row = page.getByRole('row').filter({ hasText: title });
+  const editHref = await row.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href');
+  await checkCropFormats(page, editHref);
+  await page.goto(editHref);
+  await expect(editor).toBeEditable();
+  const postURL = page.url();
+  await editor.fill('Before media', { timeout: 5_000 });
+  await editor.press('End');
+  await editor.press('Enter');
+  await editor.pressSequentially('After media');
+  await editor.press('Home');
+
+  await page.getByRole('button', { name: 'Insert image', exact: true }).click();
+  const photoDialog = page.getByRole('dialog', { name: 'Insert image' });
+  await photoDialog.locator('input[type=file]').setInputFiles({
+    name: 'not-a-photo.png', mimeType: 'image/png', buffer: Buffer.from([0x00, 0x89, 0x00, 0x80]),
+  });
+  const crop = page.getByRole('dialog', { name: 'Prepare image' });
+  await expect(crop.getByRole('status')).toHaveText('Preview unavailable. You can upload the original.');
+  await crop.getByRole('button', { name: 'Upload and insert' }).click();
+  await expect(photoDialog.getByRole('status')).toHaveText('The attachment could not be uploaded.');
+  await expect(editor.locator('figure')).toHaveCount(0);
+  const photoChooser = page.waitForEvent('filechooser');
+  await photoDialog.getByRole('button', { name: 'Choose an image' }).click();
+  await (await photoChooser).setFiles({ name: 'inline-photo.png', mimeType: 'image/png', buffer: photo });
+  await expect(crop.getByRole('status')).toHaveText('320 × 180');
+  await crop.getByLabel('Image size').selectOption('0');
+  await expect(crop.getByRole('status')).toHaveText('180 × 180');
+  await crop.getByLabel('Crop position').fill('100');
+  await crop.getByRole('button', { name: 'Upload and insert' }).click();
+  const inlinePhoto = editor.getByRole('img', { name: 'inline-photo.png' });
+  await expect(inlinePhoto).toBeVisible();
+  await expect.poll(() => inlinePhoto.evaluate(img => [img.naturalWidth, img.naturalHeight])).toEqual([180, 180]);
+  await expect(page).toHaveURL(postURL);
+
+  const video = Buffer.from((await readFile(new URL('../../../starter-video/testdata/clip.mp4.b64', import.meta.url), 'utf8')).trim(), 'base64');
+  await editor.press('Control+End');
+  await editor.press('Enter');
+  await editor.pressSequentially('After the video');
+  await editor.press('Home');
+  await page.getByRole('button', { name: 'Insert video', exact: true }).click();
+  const videoDialog = page.getByRole('dialog', { name: 'Insert video' });
+  await videoDialog.locator('input[type=file]').setInputFiles({
+    name: 'inline-video.mp4', mimeType: 'video/mp4', buffer: video,
+  });
+  const player = editor.locator('video');
+  await expect(player).toBeVisible();
+  await expect(page).toHaveURL(postURL);
+  expect(await editor.locator('figure:has(video) + p').textContent()).toBe('After the video');
+  await expect.poll(() => player.evaluate(video => video.readyState)).toBeGreaterThan(0);
+  const videoURL = await player.getAttribute('src');
+  const originalVideo = await page.request.get(videoURL);
+  expect(originalVideo.status()).toBe(200);
+  expect(originalVideo.headers()['content-type']).toBe('video/mp4');
+  expect(await originalVideo.body()).toEqual(video);
+  const range = await page.request.get(videoURL, { headers: { Range: 'bytes=10-19' } });
+  expect(range.status()).toBe(206);
+  expect(await range.body()).toEqual(video.subarray(10, 20));
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/demo-messages$/);
+  await row.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(player).toHaveCount(1);
+  await expect(editor.getByRole('img', { name: 'inline-photo.png' })).toBeVisible();
+  expect(await player.getAttribute('src')).toBe(videoURL);
+  await page.getByRole('button', { name: 'Remove video from text' }).click();
+  await expect(player).toHaveCount(0);
+  expect((await page.request.get(videoURL)).ok()).toBe(true);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/demo-messages$/);
+});
+
+async function checkCropFormats(page, editHref) {
+  const gif = Buffer.from('R0lGODlhAgABAIABAAAAAP///yH5BAEKAAEALAAAAAACAAEAAAICRAoAOw==', 'base64');
+  const edit = new URL(editHref, page.url());
+  for (const canCrop of [false, true]) {
+    edit.searchParams.set('test_photo_format', canCrop ? 'gif-png' : 'gif-only');
+    // Model a host's image type declaration without modifying starter defaults.
+    await page.route(edit.href, async route => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const body = html.replace(/(<script[^>]* data-page="app"[^>]*>)([\s\S]*?)(<\/script>)/, (_, start, json, end) => {
+        const inertia = JSON.parse(json);
+        inertia.props.richTextUploads.body.imageTypes = canCrop ? ['image/gif', 'image/png'] : ['image/gif'];
+        return start + JSON.stringify(inertia).replaceAll('<', '\\u003c') + end;
+      });
+      expect(body).not.toBe(html);
+      await route.fulfill({ response, body });
+    }, { times: 1 });
+    await page.goto(edit.href);
+    await page.getByRole('button', { name: 'Insert image', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Insert image' });
+    await expect(picker.locator('input[type=file]')).toHaveAttribute('accept', canCrop ? 'image/gif,image/png' : 'image/gif');
+    await picker.locator('input[type=file]').setInputFiles({ name: 'allowed.gif', mimeType: 'image/gif', buffer: gif });
+    const crop = page.getByRole('dialog', { name: 'Prepare image' });
+    const size = crop.getByLabel('Image size');
+    if (canCrop) {
+      await expect(crop.getByRole('status')).toHaveText('2 × 1');
+      await size.selectOption('0');
+      await expect(crop.getByRole('status')).toHaveText('1 × 1');
+    } else {
+      await expect(size).toBeDisabled();
+      await expect(crop.getByRole('status')).toHaveText('Cropping is unavailable for the allowed image formats. You can upload the original.');
+    }
+    // Capture the real multipart request without adding these probe files.
+    const upload = '**/admin/demo-message-attachments';
+    await page.route(upload, route => route.fulfill({ status: 422, json: {} }), { times: 1 });
+    const [request] = await Promise.all([
+      page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/demo-message-attachments')),
+      crop.getByRole('button', { name: 'Upload and insert' }).click(),
+    ]);
+    const body = request.postDataBuffer();
+    expect(body).toBeTruthy();
+    if (canCrop) {
+      expect(body.toString('latin1')).toContain('filename="allowed.png"\r\nContent-Type: image/png');
+      expect(body.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
+    } else {
+      expect(body.toString('latin1')).toContain('filename="allowed.gif"\r\nContent-Type: image/gif');
+      expect(body.includes(gif)).toBe(true);
+    }
+    await expect(picker.getByRole('status')).toHaveText('The attachment could not be uploaded.');
+  }
+}
