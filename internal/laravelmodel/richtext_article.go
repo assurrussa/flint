@@ -1,12 +1,11 @@
 package laravelmodel
 
 const (
-	richTextTable        = "table"
-	richTextTableRow     = "tableRow"
-	richTextTableHeader  = "tableHeader"
-	richTextTableCell    = "tableCell"
-	richTextCodeBlock    = "codeBlock"
-	richTextMaxTableCols = 12
+	richTextTable       = "table"
+	richTextTableRow    = "tableRow"
+	richTextTableHeader = "tableHeader"
+	richTextTableCell   = "tableCell"
+	richTextCodeBlock   = "codeBlock"
 )
 
 func richTextArticleShape(parent, node string) (richTextNodeShape, bool) {
@@ -29,9 +28,6 @@ func richTextArticleShape(parent, node string) (richTextNodeShape, bool) {
 // and no mixing header and data cells within a row.
 func validRichTextTable(rows []richTextNode) bool {
 	cols := len(rows[0].Content) // Shape validation already requires rows and cells.
-	if cols > richTextMaxTableCols {
-		return false
-	}
 	for i, row := range rows {
 		if len(row.Content) != cols {
 			return false

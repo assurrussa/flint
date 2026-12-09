@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadStatusLabel } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
 import type { UploadStatus } from '../shared/tusUpload.ts'
 import Icon from './Icon.vue'
@@ -58,6 +58,7 @@ function discard() {
     <div v-if="upload" class="flint-file-section">
       <div role="status" class="flint-file-progress" :data-failed="upload.step === 'failed' ? '' : undefined">
         <span>{{ t(fileUploadStatusLabel[upload.step]) }}</span>
+        <span v-if="upload.step === 'ready'" class="flint-file-hint">{{ t('Save this record to attach the file.') }}</span>
         <template v-if="upload.step === 'uploading'">
           <span aria-hidden="true">{{ Math.round(upload.percent) }}%</span>
           <progress max="100" :value="upload.percent" :aria-label="t('Uploading file')" />
@@ -65,7 +66,7 @@ function discard() {
       </div>
       <div class="flint-file-actions">
         <button v-if="upload.step === 'failed'" type="button" class="flint-clear" :disabled="disabled" @click="emit('retry')">{{ t('Retry upload') }}</button>
-        <button type="button" class="flint-clear" :disabled="disabled" @click="discard">{{ t('Discard upload') }}</button>
+        <button type="button" class="flint-clear" :disabled="disabled" @click="discard">{{ t(fileUploadDiscardLabel[upload.step]) }}</button>
       </div>
     </div>
     <div v-if="current || removal" class="flint-file-section">

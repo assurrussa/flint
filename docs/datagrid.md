@@ -302,9 +302,10 @@ column. Use a text column. The field stores a Tiptap JSON document, not HTML.
 The compact toolbar is the default: bold, italic, H2, flat bullet/numbered
 lists and undo/redo. Use `fields.WithRichTextPreset(resource.RichTextArticle)`
 for H4, block quotes, tables and code blocks, as in the starter's Demo
-messages. Insert a table with three or four columns, then use the table button
-from a cell to add or remove rows and columns. Tables have up to 12 columns,
-with no merged cells. Code blocks preserve plain text, including indentation
+messages. Choose the initial rows and columns when inserting a table, then
+open the table controls from a cell to add or remove rows and columns.
+Tables are rectangular, with no merged cells, and share the document limits
+below. Code blocks preserve plain text, including indentation
 and line breaks; scripts are never executed. Use Ctrl+Enter (Cmd+Enter on Mac)
 to continue below a code block or table. Both presets
 show live word and character counts, using visible text rather than JSON or
@@ -365,8 +366,10 @@ existing row, opt in to `resource.TUS` and supply a host provider. See the
 The [video starter](../examples/starter-video/README.md) runs both modes
 in one Products form. Choose multipart for ordinary images, audio or
 documents, and configure TUS on specific fields that need resumption.
-With the TUS example, "File ready to save" means the worker has
-finalized the object; the form still needs to be saved to attach it.
+With TUS, **Uploaded, not yet attached** means the worker has finalized the
+object. Only saving the record attaches it. **Do not attach** clears the pending
+selection without changing a saved file or deleting the uploaded object.
+Leaving the form without saving also leaves the record unchanged.
 
 On an existing revision-checked record, choose **Remove file** on an optional
 file field and save. You can undo the change before saving. This detaches the
