@@ -36,6 +36,8 @@ test('crops and inserts photos and playable videos in the same saved message', a
     const context = canvas.getContext('2d');
     context.fillStyle = '#336699';
     context.fillRect(0, 0, 320, 180);
+    context.fillStyle = '#9e3939';
+    context.fillRect(0, 0, 140, 180);
     return canvas.toDataURL('image/png').split(',')[1];
   }), 'base64');
   await page.goto('/admin/demo-messages/create');
@@ -68,20 +70,53 @@ test('crops and inserts photos and playable videos in the same saved message', a
   });
   const crop = page.getByRole('dialog', { name: 'Prepare image' });
   await expect(crop.getByRole('status')).toHaveText('Preview unavailable. You can upload the original.');
-  await crop.getByRole('button', { name: 'Upload and insert' }).click();
+  await crop.getByRole('button', { name: 'Insert original' }).click();
   await expect(photoDialog.getByRole('status')).toHaveText('The attachment could not be uploaded.');
   await expect(editor.locator('figure')).toHaveCount(0);
   const photoChooser = page.waitForEvent('filechooser');
   await photoDialog.getByRole('button', { name: 'Choose an image' }).click();
   await (await photoChooser).setFiles({ name: 'inline-photo.png', mimeType: 'image/png', buffer: photo });
-  await expect(crop.getByRole('status')).toHaveText('320 × 180');
-  await crop.getByLabel('Image size').selectOption('0');
+  await expect(crop.getByRole('status')).toHaveText('262 × 148');
+  const ratio = crop.getByLabel('Aspect ratio');
+  await ratio.selectOption('1:1');
   await expect(crop.getByRole('status')).toHaveText('180 × 180');
-  await crop.getByLabel('Crop position').fill('100');
-  await crop.getByRole('button', { name: 'Upload and insert' }).click();
+  await crop.getByRole('button', { name: 'Resize bottom right' }).press('ArrowLeft');
+  await expect(crop.getByRole('status')).toHaveText('178 × 178');
+  const moveFrame = crop.getByRole('button', { name: 'Move crop frame' });
+  const corner = await crop.getByRole('button', { name: 'Resize bottom right' }).boundingBox();
+  await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + corner.width / 2 - 145, corner.y + corner.height / 2 - 145);
+  await page.mouse.up();
+  const small = await moveFrame.boundingBox();
+  expect(small.width).toBeLessThan(48);
+  const photoStage = await crop.getByRole('img', { name: 'Image preview' }).boundingBox();
+  await page.mouse.move(photoStage.x + 10, photoStage.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(photoStage.x + 30, photoStage.y + 10);
+  await page.mouse.up();
+  const shifted = await moveFrame.boundingBox();
+  expect(shifted.x - small.x).toBeCloseTo(20, 0);
+  expect(shifted.width).toBeCloseTo(small.width, 0);
+  await ratio.selectOption('free');
+  await ratio.selectOption('1:1');
+  const frame = await crop.getByRole('button', { name: 'Move crop frame' }).boundingBox();
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width / 2 + 90, frame.y + frame.height / 2);
+  await page.mouse.up();
+  await crop.screenshot({ path: info.outputPath('visual-photo-crop.png') });
+  await crop.getByRole('button', { name: 'Crop and insert' }).click();
   const inlinePhoto = editor.getByRole('img', { name: 'inline-photo.png' });
   await expect(inlinePhoto).toBeVisible();
   await expect.poll(() => inlinePhoto.evaluate(img => [img.naturalWidth, img.naturalHeight])).toEqual([180, 180]);
+  expect(await inlinePhoto.evaluate(img => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 2, 2, 1, 1, 0, 0, 1, 1);
+    return [...ctx.getImageData(0, 0, 1, 1).data];
+  })).toEqual([51, 102, 153, 255]);
   await expect(page).toHaveURL(postURL);
 
   const video = Buffer.from((await readFile(new URL('../../../starter-video/testdata/clip.mp4.b64', import.meta.url), 'utf8')).trim(), 'base64');
@@ -144,49 +179,59 @@ async function checkCropFormats(page, editHref) {
   const edit = new URL(editHref, page.url());
   for (const canCrop of [false, true]) {
     edit.searchParams.set('test_photo_format', canCrop ? 'gif-png' : 'gif-only');
-    // Model a host's image type declaration without modifying starter defaults.
-    await page.route(edit.href, async route => {
-      const response = await route.fetch();
-      const html = await response.text();
-      const body = html.replace(/(<script[^>]* data-page="app"[^>]*>)([\s\S]*?)(<\/script>)/, (_, start, json, end) => {
-        const inertia = JSON.parse(json);
-        inertia.props.richTextUploads.body.imageTypes = canCrop ? ['image/gif', 'image/png'] : ['image/gif'];
-        return start + JSON.stringify(inertia).replaceAll('<', '\\u003c') + end;
-      });
-      expect(body).not.toBe(html);
-      await route.fulfill({ response, body });
-    }, { times: 1 });
-    await page.goto(edit.href);
-    await page.getByRole('button', { name: 'Insert image', exact: true }).click();
-    const picker = page.getByRole('dialog', { name: 'Insert image' });
-    await expect(picker.locator('input[type=file]')).toHaveAttribute('accept', canCrop ? 'image/gif,image/png' : 'image/gif');
-    await picker.locator('input[type=file]').setInputFiles({ name: 'allowed.gif', mimeType: 'image/gif', buffer: gif });
-    const crop = page.getByRole('dialog', { name: 'Prepare image' });
-    const size = crop.getByLabel('Image size');
-    if (canCrop) {
-      await expect(crop.getByRole('status')).toHaveText('2 × 1');
-      await size.selectOption('0');
-      await expect(crop.getByRole('status')).toHaveText('1 × 1');
-    } else {
-      await expect(size).toBeDisabled();
-      await expect(crop.getByRole('status')).toHaveText('Cropping is unavailable for the allowed image formats. You can upload the original.');
+    // An isolated tab exercises the first page load with each host declaration,
+    // independent of Inertia's state or reloads after the other upload response.
+    const variant = await page.context().newPage();
+    try {
+      await checkCropFormatVariant(variant, edit.href, canCrop, gif);
+    } finally {
+      await variant.close();
     }
-    // Capture the real multipart request without adding these probe files.
-    const upload = '**/admin/demo-message-attachments';
-    await page.route(upload, route => route.fulfill({ status: 422, json: {} }), { times: 1 });
-    const [request] = await Promise.all([
-      page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/demo-message-attachments')),
-      crop.getByRole('button', { name: 'Upload and insert' }).click(),
-    ]);
-    const body = request.postDataBuffer();
-    expect(body).toBeTruthy();
-    if (canCrop) {
-      expect(body.toString('latin1')).toContain('filename="allowed.png"\r\nContent-Type: image/png');
-      expect(body.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
-    } else {
-      expect(body.toString('latin1')).toContain('filename="allowed.gif"\r\nContent-Type: image/gif');
-      expect(body.includes(gif)).toBe(true);
-    }
-    await expect(picker.getByRole('status')).toHaveText('The attachment could not be uploaded.');
   }
+}
+
+async function checkCropFormatVariant(page, editHref, canCrop, gif) {
+  await page.route(editHref, async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const body = html.replace(/(<script[^>]* data-page="app"[^>]*>)([\s\S]*?)(<\/script>)/, (_, start, json, end) => {
+      const inertia = JSON.parse(json);
+      inertia.props.richTextUploads.body.imageTypes = canCrop ? ['image/gif', 'image/png'] : ['image/gif'];
+      return start + JSON.stringify(inertia).replaceAll('<', '\\u003c') + end;
+    });
+    expect(body).not.toBe(html);
+    await route.fulfill({ response, body });
+  }, { times: 1 });
+  await page.goto(editHref);
+  await page.getByRole('button', { name: 'Insert image', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Insert image' });
+  await expect(picker.locator('input[type=file]')).toHaveAttribute('accept', canCrop ? 'image/gif,image/png' : 'image/gif');
+  await picker.locator('input[type=file]').setInputFiles({ name: 'allowed.gif', mimeType: 'image/gif', buffer: gif });
+  const crop = page.getByRole('dialog', { name: 'Prepare image' });
+  const size = crop.getByLabel('Aspect ratio');
+  if (canCrop) {
+    await expect(crop.getByRole('status')).toHaveText('2 × 1');
+    await size.selectOption('1:1');
+    await expect(crop.getByRole('status')).toHaveText('1 × 1');
+  } else {
+    await expect(size).toBeDisabled();
+    await expect(crop.getByRole('status')).toHaveText('Cropping is unavailable for the allowed image formats. You can upload the original.');
+  }
+  // Capture the real multipart request without adding these probe files.
+  const upload = '**/admin/demo-message-attachments';
+  await page.route(upload, route => route.fulfill({ status: 422, json: {} }), { times: 1 });
+  const [request] = await Promise.all([
+    page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/demo-message-attachments')),
+    crop.getByRole('button', { name: canCrop ? 'Crop and insert' : 'Insert original' }).click(),
+  ]);
+  const body = request.postDataBuffer();
+  expect(body).toBeTruthy();
+  if (canCrop) {
+    expect(body.toString('latin1')).toContain('filename="allowed.png"\r\nContent-Type: image/png');
+    expect(body.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
+  } else {
+    expect(body.toString('latin1')).toContain('filename="allowed.gif"\r\nContent-Type: image/gif');
+    expect(body.includes(gif)).toBe(true);
+  }
+  await expect(picker.getByRole('status')).toHaveText('The attachment could not be uploaded.');
 }
