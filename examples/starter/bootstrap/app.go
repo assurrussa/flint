@@ -51,15 +51,15 @@ func independentAuth(env *config.Env) bool {
 
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
-	return starterOptions(env, DemoVideo{})
+	return starterOptions(env, DemoVideo{}, nil)
 }
 
 // OptionsWithDemoVideo installs the example's authenticated TUS modules.
-func OptionsWithDemoVideo(env *config.Env, video DemoVideo) laravel.Options {
-	return starterOptions(env, video)
+func OptionsWithDemoVideo(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapshotSource) laravel.Options {
+	return starterOptions(env, video, queueSnapshots)
 }
 
-func starterOptions(env *config.Env, video DemoVideo) laravel.Options {
+func starterOptions(env *config.Env, video DemoVideo, queueSnapshots []flint.QueueSnapshotSource) laravel.Options {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
 	site, signIn, signOut := "/", "/login", "/logout"
@@ -124,7 +124,7 @@ func starterOptions(env *config.Env, video DemoVideo) laravel.Options {
 		modules = append(modules, flint.Sidebar())
 	}
 
-	modules, monitorWorkflows, monitorDemo := monitoringModules(env, panel, modules)
+	modules, monitorWorkflows, monitorDemo := monitoringModules(env, panel, modules, queueSnapshots)
 	appPanel = flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
 		Env:      env,

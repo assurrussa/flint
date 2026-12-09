@@ -17,12 +17,13 @@ import (
 )
 
 const (
-	// QueuesView permits reading the configured Laravel queue totals.
-	QueuesView          = "queues:view"
-	queueMonitorID      = "flint.queues"
-	queueMonitorPath    = "/queues"
-	queueMonitorLimit   = 12
-	queueMonitorTimeout = 2 * time.Second
+	// QueuesView permits reading the configured queue snapshots.
+	QueuesView            = "queues:view"
+	queueMonitorID        = "flint.queues"
+	queueMonitorPath      = "/queues"
+	queueMonitorLimit     = 12
+	queueMonitorAvailable = "available"
+	queueMonitorTimeout   = 2 * time.Second
 )
 
 // QueueMonitorTarget names one queue the host is willing to expose to
@@ -42,6 +43,16 @@ type QueueMonitorTarget struct {
 // QueueMonitor exposes read-only depths from Laravel's configured queue drivers.
 // It requires Flint Access and never registers queues, jobs, or migrations.
 func QueueMonitor(targets ...QueueMonitorTarget) Module {
+	return queueMonitor(nil, targets)
+}
+
+// QueueMonitorWithSnapshots adds host-owned queue snapshots next to the native
+// Laravel metrics. It never inspects or operates on a host source's jobs.
+func QueueMonitorWithSnapshots(sources []QueueSnapshotSource, targets ...QueueMonitorTarget) Module {
+	return queueMonitor(slices.Clone(sources), targets)
+}
+
+func queueMonitor(sources []QueueSnapshotSource, targets []QueueMonitorTarget) Module {
 	targets = slices.Clone(targets)
 	for i, t := range targets {
 		if t.Workflows != nil {
@@ -52,7 +63,7 @@ func QueueMonitor(targets ...QueueMonitorTarget) Module {
 	module := Module{
 		ID:       queueMonitorID,
 		Pages:    []string{queueMonitorPageName},
-		Validate: func() error { return validateQueueTargets(targets) },
+		Validate: func() error { return errors.Join(validateQueueTargets(targets), validateQueueSnapshotSources(sources)) },
 		Navigation: []Navigation{{
 			ID: queueMonitorID, Path: queueMonitorPath, Title: queuesKey, Parent: HomeDestination, Order: 86,
 			Titles: map[string]string{"ru": "Очереди"}, Authorize: canViewQueues,
@@ -60,7 +71,7 @@ func QueueMonitor(targets ...QueueMonitorTarget) Module {
 		Routes: []Route{{
 			Method: http.MethodGet, Path: queueMonitorPath, Destination: queueMonitorID, Permission: QueuesView,
 			Page:    queueMonitorPageName,
-			Handler: func(r *web.Request) *web.Response { return queueMonitorPage(r, targets) },
+			Handler: func(r *web.Request) *web.Response { return queueMonitorPage(r, targets, sources) },
 		}},
 	}
 	if slices.ContainsFunc(targets, func(t QueueMonitorTarget) bool { return t.DatabaseJobs }) {
@@ -115,7 +126,7 @@ type queueMonitorRow struct {
 	Pending, Delayed, Reserved     int64
 }
 
-func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
+func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget, sources []QueueSnapshotSource) *web.Response {
 	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
 	defer cancel()
 	native := queue.From(ctx)
@@ -127,7 +138,11 @@ func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget) *web.Respons
 		}
 		rows = append(rows, row)
 	}
-	return renderMonitor(queueMonitorPageName, queueScreen(rows))
+	screen := queueScreen(rows)
+	if len(sources) != 0 {
+		screen.Snapshots = commonQueueSnapshotTable(ctx, rows, sources)
+	}
+	return renderMonitor(queueMonitorPageName, screen)
 }
 
 func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMonitorTarget) queueMonitorRow {
@@ -149,7 +164,7 @@ func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMon
 	case !supported:
 		row.Status = "unsupported"
 	default:
-		row.Status = "available"
+		row.Status = queueMonitorAvailable
 		row.Pending, row.Delayed, row.Reserved = counts.Pending, counts.Delayed, counts.Reserved
 		if counts.Pending != 0 && !counts.OldestPending.IsZero() {
 			row.Oldest = counts.OldestPending.UTC().Format(time.RFC3339)

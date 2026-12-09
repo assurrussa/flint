@@ -1,7 +1,7 @@
 import { Link, router } from '@inertiajs/react'
 
 import type { ShellProps } from '../shared/contracts.ts'
-import { cellLabel, monitorTime, removeWake, type MonitorCell, type MonitorScreen } from '../shared/monitor.ts'
+import { cellLabel, monitorTime, removeWake, type MonitorCell, type MonitorScreen, type MonitorTable } from '../shared/monitor.ts'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
 
@@ -26,13 +26,21 @@ export function MonitorPage({ monitor, ...shell }: ShellProps & { monitor: Monit
     </header>
     {monitor.highlights?.length ? <ul className="flint-monitor-highlights">{monitor.highlights.map((cell, i) =>
       <li key={i}><Value cell={cell} /></li>)}</ul> : null}
-    <section className="flint-panel flint-section flint-monitor" aria-labelledby="flint-monitor-description">
-      <h2 id="flint-monitor-description">{t(monitor.description)}</h2>
-      {monitor.rows.length ? <div className="flint-table-wrap"><table className="flint-table">
-        <thead><tr>{monitor.columns.map(column => <th scope="col" key={column}>{t(column)}</th>)}</tr></thead>
-        <tbody>{monitor.rows.map((row, i) => <tr key={i}>{row.map((cell, j) =>
-          <td key={j}><Value cell={cell} /></td>)}</tr>)}</tbody>
-      </table></div> : <p>{monitor.empty && t(monitor.empty)}</p>}
-    </section>
+    {monitor.snapshots && <Table table={monitor.snapshots} id="flint-monitor-snapshots" />}
+    <Table table={monitor} id="flint-monitor-description" />
   </Shell>
+}
+
+function Table({ table, id }: { table: MonitorTable, id: string }) {
+  const { t } = useLocale()
+  return (
+    <section className="flint-panel flint-section flint-monitor" aria-labelledby={id}>
+      <h2 id={id}>{t(table.description)}</h2>
+      {table.rows.length ? <div className="flint-table-wrap"><table className="flint-table">
+        <thead><tr>{table.columns.map(column => <th scope="col" key={column}>{t(column)}</th>)}</tr></thead>
+        <tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) =>
+          <td key={j}><Value cell={cell} /></td>)}</tr>)}</tbody>
+      </table></div> : <p>{table.empty && t(table.empty)}</p>}
+    </section>
+  )
 }

@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"strings"
 
 	"go.laravel.com/config"
@@ -10,7 +11,7 @@ import (
 )
 
 func monitoringModules(
-	env *config.Env, panel flint.Config, modules []flint.Module,
+	env *config.Env, panel flint.Config, modules []flint.Module, sources []flint.QueueSnapshotSource,
 ) (configured []flint.Module, workflows, demo bool) {
 	monitorWorkflows := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_WORKFLOW_MONITOR", true)
 	monitorQueues := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_QUEUE_MONITOR", true)
@@ -43,9 +44,27 @@ func monitoringModules(
 				Title: "Demo jobs", DatabaseJobs: true, Workflows: policy, Connection: databaseDriver, Queue: seeders.MonitorQueue,
 			})
 		}
-		modules = append(modules, flint.QueueMonitor(targets...))
+		if monitorDemo && len(sources) == 0 {
+			sources = monitoringDemoSnapshots()
+		}
+		if len(sources) != 0 {
+			modules = append(modules, flint.QueueMonitorWithSnapshots(sources, targets...))
+		} else {
+			modules = append(modules, flint.QueueMonitor(targets...))
+		}
 	}
 	return modules, monitorWorkflows, monitorDemo
+}
+
+// The disposable monitoring demo uses labeled synthetic data, never an Outbox worker.
+func monitoringDemoSnapshots() []flint.QueueSnapshotSource {
+	return []flint.QueueSnapshotSource{{
+		Backend: "Outbox (demo fixture)", Title: "Demo delivery",
+		Read: func(context.Context) (flint.QueueSnapshot, error) {
+			ready, active := int64(4), int64(0)
+			return flint.QueueSnapshot{Ready: &ready, Active: &active}, nil
+		},
+	}}
 }
 
 func monitoringDemoEnabled(env *config.Env) bool {

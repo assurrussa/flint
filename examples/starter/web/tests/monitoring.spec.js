@@ -36,7 +36,18 @@ test('queues and workflow details stay in the admin shell', async ({ page }) => 
   };
   await nav.getByRole('link', { name: 'Queues', exact: true }).click();
   await expect(page.locator('main h1')).toHaveText('Queues');
-  const queue = page.getByRole('row').filter({ hasText: 'Demo jobs' });
+  const snapshots = page.getByRole('region', { name: 'Queue snapshots' });
+  const snapshot = snapshots.getByRole('row').filter({ hasText: 'Outbox (demo fixture)' });
+  await expect(snapshots.getByRole('row').filter({ hasText: 'Demo jobs' }).getByRole('cell').nth(2)).toHaveText('3');
+  await expect(snapshots.getByRole('row').filter({ hasText: 'Demo jobs' }).getByRole('cell').nth(4)).toContainText('Dispatched at:');
+  await expect(snapshot.getByRole('cell').nth(2)).toHaveText('4');
+  await expect(snapshot.getByRole('cell').nth(3)).toHaveText('0');
+  await expect(snapshot.getByRole('cell').nth(4)).toHaveText('Unavailable');
+  await expect(snapshot.getByRole('button')).toHaveCount(0);
+  if (process.env.FLINT_TEST_QUEUE_SCREENSHOT_DIR) {
+    await snapshots.screenshot({ path: process.env.FLINT_TEST_QUEUE_SCREENSHOT_DIR + '/' + test.info().project.name + '.png' });
+  }
+  const queue = page.getByRole('region', { name: 'Queue depths at page load.' }).getByRole('row').filter({ hasText: 'Demo jobs' });
   await expect(queue.getByRole('cell').nth(1)).toHaveText('3');
   await expect(queue.getByRole('cell').nth(2)).toHaveText('2');
   await expect(page.locator('html')).toHaveAttribute('data-theme-mode', 'dark');

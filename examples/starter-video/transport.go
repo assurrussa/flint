@@ -32,12 +32,13 @@ const (
 )
 
 type videoRuntime struct {
-	panel    *flint.Panel
-	endpoint string
-	bridge   *bridge.Bridge
-	targets  map[host.ObjectType]resource.ResumableUploadField
-	files    host.FileRepository
-	handler  http.Handler
+	panel         *flint.Panel
+	endpoint      string
+	bridge        *bridge.Bridge
+	targets       map[host.ObjectType]resource.ResumableUploadField
+	files         host.FileRepository
+	handler       http.Handler
+	queueSnapshot func(context.Context) (flint.QueueSnapshot, error)
 }
 
 func newVideo(env *config.Env) (*videoRuntime, error) {

@@ -32,7 +32,14 @@ type monitorCell struct {
 	Note      *monitorCell    `json:"note,omitempty"`
 }
 
+type monitorTable struct {
+	Description string          `json:"description"`
+	Columns     []string        `json:"columns"`
+	Rows        [][]monitorCell `json:"rows"`
+}
+
 type monitorScreen struct {
+	Snapshots   *monitorTable   `json:"snapshots,omitempty"`
 	Title       monitorCell     `json:"title"`
 	Description string          `json:"description"`
 	Columns     []string        `json:"columns"`
@@ -50,13 +57,13 @@ func queueScreen(rows []queueMonitorRow) monitorScreen {
 	s := monitorScreen{
 		Title:       monitorCell{Key: queuesKey},
 		Description: "Queue depths at page load.",
-		Columns:     []string{"Queue", queuePendingKey, "Delayed", "Reserved", "Oldest pending"},
+		Columns:     []string{"Queue", queuePendingKey, "Delayed", "Reserved", "Oldest pending dispatch"},
 		Rows:        make([][]monitorCell, 0, len(rows)),
 	}
 	for _, row := range rows {
 		title := monitorCell{Text: row.Title, URL: row.JobsURL}
 		switch row.Status {
-		case "available":
+		case queueMonitorAvailable:
 			s.Rows = append(s.Rows, []monitorCell{
 				title, monitorNumber(row.Pending), monitorNumber(row.Delayed),
 				monitorNumber(row.Reserved),

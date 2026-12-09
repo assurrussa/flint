@@ -10,6 +10,10 @@ import Shell from './Shell.vue'
 const props = defineProps<ShellProps & { monitor: MonitorScreen }>()
 const { t } = useLocale()
 const title = computed(() => cellLabel(props.monitor.title, t))
+const tables = computed(() => [
+  ...(props.monitor.snapshots ? [{ table: props.monitor.snapshots, id: 'flint-monitor-snapshots' }] : []),
+  { table: props.monitor, id: 'flint-monitor-description' },
+])
 </script>
 
 <template>
@@ -23,19 +27,19 @@ const title = computed(() => cellLabel(props.monitor.title, t))
     <ul v-if="monitor.highlights?.length" class="flint-monitor-highlights">
       <li v-for="(cell, i) in monitor.highlights" :key="i"><MonitorCell :cell="cell" /></li>
     </ul>
-    <section class="flint-panel flint-section flint-monitor" aria-labelledby="flint-monitor-description">
-      <h2 id="flint-monitor-description">{{ t(monitor.description) }}</h2>
-      <div v-if="monitor.rows.length" class="flint-table-wrap">
+    <section v-for="{table, id} in tables" :key="id" class="flint-panel flint-section flint-monitor" :aria-labelledby="id">
+      <h2 :id="id">{{ t(table.description) }}</h2>
+      <div v-if="table.rows.length" class="flint-table-wrap">
         <table class="flint-table">
-          <thead><tr><th v-for="column in monitor.columns" :key="column" scope="col">{{ t(column) }}</th></tr></thead>
+          <thead><tr><th v-for="column in table.columns" :key="column" scope="col">{{ t(column) }}</th></tr></thead>
           <tbody>
-            <tr v-for="(row, i) in monitor.rows" :key="i">
+            <tr v-for="(row, i) in table.rows" :key="i">
               <td v-for="(cell, j) in row" :key="j"><MonitorCell :cell="cell" /></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p v-else>{{ monitor.empty && t(monitor.empty) }}</p>
+      <p v-else>{{ table.empty && t(table.empty) }}</p>
     </section>
   </Shell>
 </template>
