@@ -133,7 +133,13 @@ test('formats, saves and reopens a message, with private images and only a text 
     await message.press('Control+End');
     await message.press('Enter');
     await page.keyboard.insertText('Packing notes');
-    await page.getByRole('button', { name: 'Heading', exact: true }).click();
+    const heading = toolbar.getByRole('button', { name: 'Heading', exact: true });
+    const headingDialog = page.getByRole('dialog', { name: 'Heading', exact: true });
+    const chooseHeading = async (level) => {
+      await heading.click();
+      await headingDialog.getByRole('button', { name: level, exact: true }).click();
+    };
+    await chooseHeading('H2');
     await expect(message.locator('h2')).toHaveText('Packing notes');
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(message.locator('h2')).toHaveCount(0);
@@ -154,11 +160,24 @@ test('formats, saves and reopens a message, with private images and only a text 
     await message.press('Enter');
     await message.press('Enter');
     await page.keyboard.insertText('Travel details');
-    const smallHeading = toolbar.getByRole('button', { name: 'Heading 4' });
-    await smallHeading.focus();
-    await smallHeading.press('Enter');
-    await expect(smallHeading).toHaveAttribute('aria-pressed', 'true');
+    await heading.focus();
+    await heading.press('Enter');
+    await expect(headingDialog.getByRole('button', { name: 'Normal text' })).toBeFocused();
+    await headingDialog.getByRole('button', { name: 'H4', exact: true }).click();
+    await expect(heading).toHaveAttribute('aria-pressed', 'true');
     await expect(message.locator('h4')).toHaveText('Travel details');
+    const moreHeadings = [[3, 'Day plan'], [5, 'Gear list'], [6, 'Map notes']];
+    for (const [level, title] of moreHeadings) {
+      await message.press('End');
+      await message.press('Enter');
+      await page.keyboard.insertText(title);
+      await chooseHeading(`H${level}`);
+      await expect(message.locator(`h${level}`)).toHaveText(title);
+    }
+    await chooseHeading('Normal text');
+    await expect(message.locator('h6')).toHaveCount(0);
+    await expect(message.locator('p').last()).toHaveText('Map notes');
+    await chooseHeading('H6');
     await message.press('End');
     await message.press('Enter');
     await page.keyboard.insertText('Bring a map.');
@@ -166,7 +185,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await quote.click();
     await expect(quote).toHaveAttribute('aria-pressed', 'true');
     await expect(message.locator('blockquote > p')).toHaveText('Bring a map.');
-    await expect(counts).toHaveText('Words: 13 · Characters: 68');
+    await expect(counts).toHaveText('Words: 19 · Characters: 94');
     await save.click();
     await expect(row).toContainText('Packing notes Water Map');
     await expect(row.locator('h2, ol, li')).toHaveCount(0);
@@ -176,8 +195,9 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(message.locator('h2')).toHaveText('Packing notes');
     await expect(message.locator('ol > li')).toHaveText(['Water', 'Map']);
     await expect(message.locator('h4')).toHaveText('Travel details');
+    for (const [level, title] of moreHeadings) await expect(message.locator(`h${level}`)).toHaveText(title);
     await expect(message.locator('blockquote > p')).toHaveText('Bring a map.');
-    await expect(counts).toHaveText('Words: 13 · Characters: 68');
+    await expect(counts).toHaveText('Words: 19 · Characters: 94');
     const screenshot = info.outputPath('article-toolbar.png');
     await toolbar.locator('..').screenshot({ path: screenshot });
     await info.attach('article-toolbar', { path: screenshot, contentType: 'image/png' });

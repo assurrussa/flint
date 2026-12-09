@@ -408,9 +408,12 @@ button, input, textarea, select { font: inherit; }
   overflow-wrap: anywhere;
 }
 .flint-richtext-hint { color: var(--flint-muted); margin: 0 0 .45rem; font-size: .875rem; }
-.flint-richtext .tiptap :is(h2, h4) { margin: .7rem 0 .35rem; line-height: 1.25; }
+.flint-richtext .tiptap :is(h2, h3, h4, h5, h6) { margin: .7rem 0 .35rem; line-height: 1.25; }
 .flint-richtext .tiptap h2 { font-size: 1.25rem; }
+.flint-richtext .tiptap h3 { font-size: 1.125rem; }
 .flint-richtext .tiptap h4 { font-size: 1rem; }
+.flint-richtext .tiptap h5 { font-size: .9375rem; }
+.flint-richtext .tiptap h6 { font-size: .875rem; }
 .flint-richtext .tiptap blockquote {
   margin: .65rem 0;
   border-inline-start: 3px solid var(--flint-accent);
@@ -432,7 +435,31 @@ button, input, textarea, select { font: inherit; }
 }
 .flint-richtext-image { margin: .65rem 0; }
 .flint-richtext-image img, .flint-richtext-image video { display: block; max-width: 100%; max-height: 20rem; margin-block-end: .4rem; border-radius: var(--flint-control-radius); }
-.flint-richtext-picker { background: var(--flint-surface); color: var(--flint-ink); border: 1px solid var(--flint-border); border-radius: var(--flint-control-radius); max-width: min(94vw, 36rem); }
+.flint-richtext-picker {
+  box-sizing: border-box;
+  inline-size: min(32rem, calc(100% - 1.5rem));
+  max-block-size: calc(100dvh - 1.5rem);
+  padding: 1rem;
+  background: var(--flint-surface);
+  color: var(--flint-ink);
+  border: 1px solid var(--flint-border);
+  border-radius: .9rem;
+  box-shadow: 0 .85rem 3rem rgb(0 0 0 / 26%);
+}
+.flint-richtext-picker > header { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.flint-richtext-picker > header h2 { margin: 0; font-size: 1.1rem; }
+.flint-richtext-picker-upload {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+  margin-block-start: .75rem;
+  padding: .75rem;
+  border: 1px solid var(--flint-border);
+  border-radius: .6rem;
+  background: var(--flint-surface-muted);
+}
+.flint-richtext-picker-upload p, .flint-richtext-choices p { margin: 0; }
+.flint-richtext-picker-upload p:empty { display: none; }
 .flint-richtext-picker::backdrop { background: rgb(0 0 0 / 55%); }
 .flint-richtext-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .75rem; margin-block-start: .75rem; }
 .flint-richtext-choices button { display: grid; width: 100%; white-space: normal; gap: .4rem; }

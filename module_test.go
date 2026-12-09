@@ -173,7 +173,7 @@ func TestModuleCompatibilityConfiguration(t *testing.T) {
 	cfg.Resources = nil
 	assertStartupError(t, flint.New(cfg), "at least one resource is required")
 	cfg.ClientFS = testClient(3)
-	assertStartupError(t, flint.NewWithModules(cfg), `expected react client contract 8, got "react" contract 3`)
+	assertStartupError(t, flint.NewWithModules(cfg), `expected react client contract 9, got "react" contract 3`)
 }
 
 func testRoute(*web.Request) *web.Response { return web.HTML("") }

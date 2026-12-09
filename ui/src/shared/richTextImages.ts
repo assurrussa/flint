@@ -84,8 +84,15 @@ export function richTextImagePicker(
   const trigger = action('', () => {
     const { items, labels, disabled, upload, translate: t } = controls()
     if (disabled || !supported(items, upload) || dialog.open) return
-    dialog.setAttribute('aria-label', title(labels, t))
+    const dialogTitle = title(labels, t)
+    dialog.setAttribute('aria-label', dialogTitle)
+    const header = document.createElement('header')
+    const heading = document.createElement('h2')
+    heading.textContent = dialogTitle
     const close = action(labels.close, () => dialog.close())
+    richTextIcon(close, 'close')
+    richTextLabel(close, labels.close)
+    header.append(heading, close)
     const choices = document.createElement('div')
     choices.className = 'flint-richtext-choices'
     const media = itemsOf(items) ?? []
@@ -141,9 +148,12 @@ export function richTextImagePicker(
           for (const pick of pickerActions) pick.disabled = false
         }
       })
-      dialog.replaceChildren(close, uploadButton, input, hint, status, choices)
+      const uploader = document.createElement('section')
+      uploader.className = 'flint-richtext-picker-upload'
+      uploader.append(uploadButton, input, hint, status)
+      dialog.replaceChildren(header, uploader, choices)
     } else {
-      dialog.replaceChildren(close, choices)
+      dialog.replaceChildren(header, choices)
     }
     dialog.showModal()
   })
