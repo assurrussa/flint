@@ -46,9 +46,12 @@ func CompileWithResources(
 			return panelweb.Module{}, nil, err
 		}
 		resources[definition.Key] = compiled
-		installResource(&module, compiled, definition, order)
+		installResource(&module, compiled, definition, order, resources)
 	}
 
+	if err := validateRichTextUploads(resources); err != nil {
+		return panelweb.Module{}, nil, err
+	}
 	return module, resources, nil
 }
 
@@ -65,12 +68,15 @@ func checkResource(
 	return checkComponents(definition)
 }
 
-func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, definition resource.Descriptor, order int) {
+func installResource(
+	module *panelweb.Module, compiled laravelmodel.Compiled, definition resource.Descriptor, order int,
+	resources map[string]laravelmodel.Compiled,
+) {
 	id := panelweb.ResourceIDPrefix + definition.Key
 	createID := id + ".create"
 	editID := id + ".edit"
 	path := "/" + definition.Key
-	h := resourceHandler{resource: compiled, base: path}
+	h := resourceHandler{resource: compiled, resources: resources, base: path}
 	for _, field := range definition.Fields {
 		if field.Upload != nil {
 			h.fileFields = append(h.fileFields, field)
@@ -126,6 +132,8 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 	if readRichTextImages {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}/{image}", Handler: h.richTextImage,
+		}, panelweb.Route{
+			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}", Handler: h.richTextImageOptions,
 		})
 	}
 	if createChoices {

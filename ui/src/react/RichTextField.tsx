@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RichTextOptions, mountRichText } from '../shared/richText.ts'
+import { uploadRichTextMedia } from '../shared/richTextUpload.ts'
 import { richTextFormattingLabels } from '../shared/richTextFormattingLabels.ts'
 import { useLocale } from './locale.ts'
 
-export function RichTextField({ id, value, disabled, required, errorId, images, preset, change }: Omit<RichTextOptions, 'labels'>) {
+export function RichTextField({ id, value, disabled, required, errorId, images, mediaUpload, preset, change }: Omit<RichTextOptions, 'labels' | 'translate' | 'sendMedia'>) {
   const { t, language } = useLocale()
   const formatting = richTextFormattingLabels(language)
   const ref = useRef<HTMLDivElement>(null)
@@ -11,7 +12,7 @@ export function RichTextField({ id, value, disabled, required, errorId, images, 
   const current = useRef<RichTextOptions | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const props: RichTextOptions = {
-    id, value, disabled, required, errorId, images, preset, change,
+    id, value, disabled, required, errorId, images, mediaUpload, preset, change, translate: t, sendMedia: uploadRichTextMedia,
     labels: {
       ...formatting,
       format: t('Text formatting'), bold: t('Bold'), italic: t('Italic'),

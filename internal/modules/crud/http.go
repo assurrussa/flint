@@ -26,6 +26,7 @@ const (
 
 type resourceHandler struct {
 	resource   laravelmodel.Compiled
+	resources  map[string]laravelmodel.Compiled
 	base       string
 	fileFields []resource.Field
 	hasTUS     bool
@@ -269,6 +270,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	putChoices(props, record, h.recordURL(r, record.ID)+"/edit")
 	h.putRichTextImages(r, props, record)
 	if props["submitUrl"] != nil {
+		h.putRichTextUploads(r, props, record)
 		if err := h.putTusProps(r, props, record.ID); err != nil {
 			return h.resourceError(r, err)
 		}
@@ -315,7 +317,7 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(r, h.writeLocation(r, record), "Record created.")
+	return mutationSuccess(r, h.writeLocation(r, record), "Record created.", record)
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
@@ -441,7 +443,7 @@ func (h resourceHandler) updateMany(r *web.Request) *web.Response {
 	return mutationSuccess(r, h.collectionURL(r), "Selected records updated.")
 }
 
-func mutationSuccess(r *web.Request, target, message string) *web.Response {
+func mutationSuccess(r *web.Request, target, message string, created ...resource.Record) *web.Response {
 	var notice *panelweb.Notification
 	if message != "" {
 		notice = panelweb.Notice(r, "success", message)
@@ -449,10 +451,15 @@ func mutationSuccess(r *web.Request, target, message string) *web.Response {
 	if panelweb.IsInertiaForm(r) {
 		return panelweb.RedirectForm(r, target, panelweb.FormResult{Success: true}, notice)
 	}
+	var recordID string
+	if len(created) != 0 && created[0].Values != nil {
+		recordID = created[0].ID
+	}
 	return web.JSON(struct {
+		RecordID     string                 `json:"recordId,omitempty"`
 		Location     string                 `json:"location"`
 		Notification *panelweb.Notification `json:"notification,omitempty"`
-	}{Location: target, Notification: notice})
+	}{RecordID: recordID, Location: target, Notification: notice})
 }
 
 func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response {

@@ -1,14 +1,10 @@
-// Package resourcefiles stores ordinary Resource uploads on Laravel disks.
-// It does not attach objects to records or delete previously referenced objects.
+// Package resourcefiles applies Resource upload policy to Laravel multipart files.
 package resourcefiles
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"slices"
 
-	"go.laravel.com/storage"
 	"go.laravel.com/web"
 )
 
@@ -17,23 +13,13 @@ var (
 	ErrType = errors.New("the uploaded file type is not allowed")
 )
 
-// Store validates a Laravel multipart file and writes it to a new, generated
-// disk-relative key. The disk and directory must come from host config, never
-// from the request. The caller must authorize the operation before storing.
-func Store(
-	ctx context.Context, disk *storage.Disk, directory string, upload *web.Upload, maxBytes int64, mediaTypes []string,
-) (string, error) {
+// Validate checks the host's byte limit and MIME allowlist using Laravel's content detection.
+func Validate(upload *web.Upload, maxBytes int64, mediaTypes []string) error {
 	if upload == nil || upload.Size <= 0 || upload.Size > maxBytes {
-		return "", ErrSize
+		return ErrSize
 	}
 	if !slices.Contains(mediaTypes, upload.ContentType()) {
-		return "", ErrType
+		return ErrType
 	}
-
-	key, err := upload.Store(ctx, disk, directory)
-	if err != nil {
-		return "", fmt.Errorf("store resource upload: %w", err)
-	}
-
-	return key, nil
+	return nil
 }

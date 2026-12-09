@@ -1,0 +1,19 @@
+.flint-photo-crop {
+  box-sizing: border-box;
+  width: min(38rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 1rem;
+  color: var(--flint-ink);
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: .9rem;
+}
+.flint-photo-crop::backdrop { background: rgb(0 0 0 / 58%); }
+.flint-photo-crop h2 { margin: 0 0 .8rem; font-size: 1.1rem; }
+.flint-photo-crop canvas { display: block; max-width: 100%; height: auto; margin: 0 auto .8rem; border-radius: .45rem; }
+.flint-photo-crop label:not([hidden]) { display: grid; gap: .3rem; margin-bottom: .65rem; }
+.flint-photo-crop [hidden] { display: none; }
+.flint-photo-crop select { width: 100%; padding: .4rem; color: inherit; background: var(--flint-surface); border: 1px solid var(--flint-border); border-radius: .35rem; }
+.flint-photo-crop p { margin: .4rem 0; color: var(--flint-muted); font-size: .85rem; }
+.flint-photo-crop p:empty { display: none; }
+.flint-photo-crop footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }

@@ -3,25 +3,34 @@ package laravelmodel
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/resource"
 )
 
-func richTextImageIDs(doc richTextNode) []string {
-	var ids []string
+type richTextMediaRef struct {
+	id   string
+	kind resource.RichTextMediaKind
+}
+
+func richTextMediaRefs(doc richTextNode) []richTextMediaRef {
+	var refs []richTextMediaRef
 	for _, node := range doc.Content {
-		if node.Type == richTextImage && node.Attrs != nil {
-			ids = append(ids, node.Attrs.ID)
+		switch node.Type {
+		case richTextImage:
+			refs = append(refs, richTextMediaRef{id: node.Attrs.ID})
+		case richTextVideo:
+			refs = append(refs, richTextMediaRef{id: node.Attrs.ID, kind: resource.RichTextVideo})
 		}
 	}
-	return ids
+	return refs
 }
 
 func richTextImages(
@@ -35,26 +44,59 @@ func richTextImages(
 		return nil, errors.New("rich text image source returned too many images")
 	}
 	seen := make(map[string]bool, len(items))
-	for _, image := range items {
+	items = slices.Clone(items)
+	for i, image := range items {
 		if !validRichTextImage(image) || seen[image.ID] || !privateRichTextDisk(config.From(ctx).Filesystems.Disks[image.Disk]) {
 			return nil, errors.New("rich text image source returned an invalid image")
 		}
 		seen[image.ID] = true
+		items[i].Label = richTextMediaLabel(image)
 	}
 	return items, nil
 }
 
+func richTextMediaLookup(
+	ctx context.Context, field resource.Field, target resource.UploadTarget, id string,
+) (resource.RichTextImage, error) {
+	item, err := field.RichTextMedia(ctx, target, id)
+	if err != nil {
+		return resource.RichTextImage{}, err
+	}
+	if item.ID != id || !validRichTextImage(item) || !privateRichTextDisk(config.From(ctx).Filesystems.Disks[item.Disk]) {
+		return resource.RichTextImage{}, errors.New("rich text media lookup returned invalid media")
+	}
+	item.Label = richTextMediaLabel(item)
+	return item, nil
+}
+
+func (s *store[T]) richTextMediaTarget(field resource.Field, id string) resource.UploadTarget {
+	return resource.UploadTarget{Resource: s.descriptor.Key, RecordID: id, Field: field.Key}
+}
+
 func validRichTextImage(image resource.RichTextImage) bool {
-	if !resource.ValidRichTextImageID(image.ID) || strings.TrimSpace(image.Label) == "" || len(image.Label) > 256 ||
-		strings.ContainsFunc(image.Label, unicode.IsControl) || image.Disk == "" ||
-		!fs.ValidPath(image.Key) || strings.Contains(image.Key, "\\") {
+	if !resource.ValidRichTextImageID(image.ID) || image.Disk == "" {
 		return false
 	}
-	switch strings.ToLower(path.Ext(image.Key)) {
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
-		return true
+	mime := resource.RichTextMediaMIME(image.Key)
+	return image.Kind == resource.RichTextVideo && strings.HasPrefix(mime, "video/") ||
+		image.Kind == "" && strings.HasPrefix(mime, "image/")
+}
+
+func richTextMediaLabel(image resource.RichTextImage) string {
+	label := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, image.Label))
+	if label == "" {
+		label = path.Base(image.Key)
 	}
-	return false
+	for len(label) > 256 {
+		_, size := utf8.DecodeLastRuneInString(label)
+		label = label[:len(label)-size]
+	}
+	return label
 }
 
 func privateRichTextDisk(disk config.Disk) bool {
@@ -86,9 +128,42 @@ func (s *store[T]) withRichTextImages(ctx context.Context, record *resource.Reco
 		if err != nil {
 			return err
 		}
+		if raw, ok := record.Values[b.field.Key].(string); b.field.RichTextMedia != nil && ok && raw != "" {
+			refs, _, err := decodeRichText(raw)
+			if err == nil {
+				items, err = s.appendReferencedMedia(ctx, b.field, record.ID, items, richTextMediaRefs(refs))
+			}
+			if err != nil && !errors.Is(err, errRichText) {
+				return err
+			}
+		}
 		record.RichTextImages[b.field.Key] = items
 	}
 	return nil
+}
+
+func (s *store[T]) appendReferencedMedia(
+	ctx context.Context, field resource.Field, recordID string, items []resource.RichTextImage, refs []richTextMediaRef,
+) ([]resource.RichTextImage, error) {
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		seen[item.ID] = true
+	}
+	for _, ref := range refs {
+		if seen[ref.id] {
+			continue
+		}
+		seen[ref.id] = true
+		item, err := richTextMediaLookup(ctx, field, s.richTextMediaTarget(field, recordID), ref.id)
+		switch {
+		case errors.Is(err, resource.ErrNotFound), errors.Is(err, resource.ErrForbidden):
+			continue
+		case err != nil:
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 func (s *store[T]) validateRichTextImages(ctx context.Context, row *T, changes map[string]any) error {
@@ -108,8 +183,8 @@ func (s *store[T]) validateRichTextImages(ctx context.Context, row *T, changes m
 		if err != nil {
 			return err
 		}
-		ids := richTextImageIDs(doc)
-		if len(ids) == 0 {
+		refs := richTextMediaRefs(doc)
+		if len(refs) == 0 {
 			continue
 		}
 		if err := s.Authorize(ctx, resource.List); err != nil {
@@ -123,31 +198,37 @@ func (s *store[T]) validateRichTextImages(ctx context.Context, row *T, changes m
 		if err != nil {
 			return err
 		}
-		if !allowedRichTextImages(ids, items) {
-			return &resource.ValidationError{Fields: map[string]string{b.field.Key: "An image is not available for this record."}}
+		if b.field.RichTextMedia != nil {
+			items, err = s.appendReferencedMedia(ctx, b.field, recordID, items, refs)
+			if err != nil {
+				return err
+			}
+		}
+		if !allowedRichTextMedia(refs, items) {
+			return &resource.ValidationError{Fields: map[string]string{
+				b.field.Key: "A media attachment is not available for this record.",
+			}}
 		}
 	}
 	return nil
 }
 
-func allowedRichTextImages(ids []string, items []resource.RichTextImage) bool {
-	allowed := make(map[string]bool, len(items))
+func allowedRichTextMedia(refs []richTextMediaRef, items []resource.RichTextImage) bool {
+	allowed := make(map[string]resource.RichTextMediaKind, len(items))
 	for _, image := range items {
-		allowed[image.ID] = true
+		allowed[image.ID] = image.Kind
 	}
-	for _, id := range ids {
-		if !allowed[id] {
+	for _, ref := range refs {
+		if kind, ok := allowed[ref.id]; !ok || kind != ref.kind {
 			return false
 		}
 	}
 	return true
 }
 
-// RichTextImage uses the same scoped update and list policy as form image
-// options without rebuilding relation choices or other fields' image sets.
-func (s *store[T]) RichTextImage(ctx context.Context, recordID, key, imageID string) (resource.RichTextImage, error) {
+func (s *store[T]) richTextMediaReadField(ctx context.Context, recordID, key string) (resource.Field, error) {
 	if err := s.Authorize(ctx, resource.List); err != nil {
-		return resource.RichTextImage{}, err
+		return resource.Field{}, err
 	}
 	for _, b := range s.fields {
 		if b.field.Key != key || b.field.RichTextImages == nil {
@@ -155,21 +236,49 @@ func (s *store[T]) RichTextImage(ctx context.Context, recordID, key, imageID str
 		}
 		row, err := s.find(ctx, recordID, false)
 		if err != nil {
-			return resource.RichTextImage{}, err
+			return resource.Field{}, err
 		}
 		if err := s.authorize(ctx, resource.Update, &row); err != nil {
-			return resource.RichTextImage{}, err
+			return resource.Field{}, err
 		}
-		items, err := richTextImages(ctx, b.field, s.descriptor.Key, recordID)
-		if err != nil {
-			return resource.RichTextImage{}, err
+		return b.field, nil
+	}
+	return resource.Field{}, resource.ErrNotFound
+}
+
+// RichTextImageOptions returns the bounded picker after enforcing media read access.
+func (s *store[T]) RichTextImageOptions(
+	ctx context.Context, recordID, key string,
+) ([]resource.RichTextImage, error) {
+	field, err := s.richTextMediaReadField(ctx, recordID, key)
+	if err != nil {
+		return nil, err
+	}
+	return richTextImages(ctx, field, s.descriptor.Key, recordID)
+}
+
+// RichTextImage uses the same scoped update and list policy as form image
+// options without rebuilding relation choices or other fields' image sets.
+func (s *store[T]) RichTextImage(ctx context.Context, recordID, key, imageID string) (resource.RichTextImage, error) {
+	field, err := s.richTextMediaReadField(ctx, recordID, key)
+	if err != nil {
+		return resource.RichTextImage{}, err
+	}
+	if field.RichTextMedia != nil {
+		media, err := richTextMediaLookup(ctx, field, s.richTextMediaTarget(field, recordID), imageID)
+		if !errors.Is(err, resource.ErrNotFound) {
+			return media, err
 		}
-		for _, image := range items {
-			if image.ID == imageID {
-				return image, nil
-			}
+		// Legacy or manually supplied items can still live only in the picker.
+	}
+	items, err := richTextImages(ctx, field, s.descriptor.Key, recordID)
+	if err != nil {
+		return resource.RichTextImage{}, err
+	}
+	for _, media := range items {
+		if media.ID == imageID {
+			return media, nil
 		}
-		break
 	}
 	return resource.RichTextImage{}, resource.ErrNotFound
 }
