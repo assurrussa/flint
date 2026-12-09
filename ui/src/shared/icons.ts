@@ -12,6 +12,7 @@ export const icons = {
   down: 'm6 9 6 6 6-6',
   back: 'M19 12H5m6-6-6 6 6 6',
   plus: 'M12 5v14M5 12h14',
+  upload: 'M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5',
   check: 'm5 12 5 5L19 7',
   filters: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4',
   refresh: 'M20 7v5h-5M4 17v-5h5m11 0A8 8 0 0 0 6 7m-2 5a8 8 0 0 0 14 5',
