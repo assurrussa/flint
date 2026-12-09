@@ -99,6 +99,8 @@ export function IndexPage(props: ListProps) {
           renderCell={(row, column) => {
             const value = row.values[column.key]
             if (column.image) return <GridImage value={value} display={column.image} alt={column.label} preview={previewImage(column.label)} />
+            if (typeof value === 'string' && value && columns.some(field => field.key === column.key && field.upload))
+              return <a href={value} download>{t('Download')}</a>
             return typeof value === 'boolean'
               ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
               : display(value, language)
@@ -242,7 +244,10 @@ export function IndexPage(props: ListProps) {
                 <dt>{localized(language, field.label, field.labels)}</dt>
                 <dd>{field.display ? <GridImage value={viewed.values[field.key]} display={field.display}
                   alt={localized(language, field.label, field.labels)} detail
-                  preview={previewImage(localized(language, field.label, field.labels))} /> : display(viewed.values[field.key], language)}</dd>
+                  preview={previewImage(localized(language, field.label, field.labels))} />
+                  : field.upload && typeof viewed.values[field.key] === 'string' && viewed.values[field.key]
+                    ? <a href={String(viewed.values[field.key])} download>{t('Download')}</a>
+                    : display(viewed.values[field.key], language)}</dd>
               </div>
             ))}
           </dl>

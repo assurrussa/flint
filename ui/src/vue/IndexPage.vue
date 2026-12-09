@@ -211,6 +211,8 @@ function actionLabel(kind: RowAction) {
         </template>
         <template #cell="{ row, column }">
           <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />
+          <a v-else-if="typeof row.values[column.key] === 'string' && row.values[column.key] && columns.some(field => field.key === column.key && field.upload)"
+             :href="String(row.values[column.key])" download>{{ t('Download') }}</a>
           <span v-else-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
             <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
           </span>
@@ -261,6 +263,8 @@ function actionLabel(kind: RowAction) {
             <GridImage v-if="field.display" :value="viewed.values[field.key]" :display="field.display"
               :alt="localized(locale.language, field.label, field.labels)" detail
               :preview="previewImage(localized(locale.language, field.label, field.labels))" />
+            <a v-else-if="field.upload && typeof viewed.values[field.key] === 'string' && viewed.values[field.key]"
+               :href="String(viewed.values[field.key])" download>{{ t('Download') }}</a>
             <template v-else>{{ display(viewed.values[field.key], locale.language) }}</template>
           </dd>
         </div>

@@ -8,13 +8,21 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
 
+const (
+	demoImageJPEG = "image/jpeg"
+	demoImagePNG  = "image/png"
+	demoImageWebP = "image/webp"
+)
+
 func independentDemoCatalog(
 	env *config.Env, panel *flint.Config, modules []flint.Module, video *ProductVideo, messages bool,
+	currentPanel func() *flint.Panel,
 ) ([]flint.Module, bool) {
 	catalog := panel.IndependentAuth && env.Bool("FLINT_DEMO_CATALOG", true)
 	if !catalog && !messages {
@@ -37,7 +45,9 @@ func independentDemoCatalog(
 		registrations = demoCatalog(photoUploads, video != nil && !postVideo)
 	}
 	if messages {
-		registrations = append(registrations, demoMessageResource(postVideo))
+		attachments := demoAttachmentAccess{panel: currentPanel}
+		registrations = append(registrations, demoMessageResource(postVideo), attachments.registration())
+		modules = append(modules, attachments.links())
 	}
 	return append(modules, flint.CRUD(registrations...)), photoUploads
 }
@@ -63,6 +73,11 @@ func validateDemoMedia(photoUploads, messages bool, video *ProductVideo, disks c
 		video.Profile.Mode != resource.TUS || video.Profile.Resumable == nil) {
 		return errors.New("demo video requires its independent Resource, Flint Access and a host-owned TUS transport")
 	}
+	if messages {
+		if disk, ok := disks.Disks[seeders.DemoMessageMediaDisk].(config.LocalDisk); !ok || disk.Public {
+			return errors.New("demo message media requires the private local disk")
+		}
+	}
 	if !photoUploads && video == nil {
 		return nil
 	}
@@ -82,7 +97,7 @@ func demoUploadProfiles() map[string]resource.Upload {
 	return map[string]resource.Upload{
 		"image": {
 			Preview: resource.Image, MaxBytes: 2 << 20,
-			MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
+			MediaTypes: []string{demoImageJPEG, demoImagePNG, demoImageWebP},
 		},
 	}
 }

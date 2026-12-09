@@ -16,7 +16,7 @@ import (
 
 func demoMessageResource(video bool) flint.Registration {
 	definition := flint.Resource[models.DemoMessage]{
-		Key: "demo-messages", Title: "Demo messages",
+		Key: demoMessageKey, Title: "Demo messages",
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
