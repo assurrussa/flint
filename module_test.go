@@ -192,7 +192,7 @@ func assertStartupError(t *testing.T, panel *flint.Panel, want string) {
 }
 
 func panelConfig() flint.Config {
-	return flint.Config{ClientFS: testClient(8), Authorize: func(*web.Request) error { return nil }}
+	return flint.Config{ClientFS: testClient(9), Authorize: func(*web.Request) error { return nil }}
 }
 
 func testClient(contract int) fs.FS {
