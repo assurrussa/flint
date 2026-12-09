@@ -36,3 +36,17 @@ func DemoMessageVideo() db.Migration {
 		})
 	}}
 }
+
+// DemoMessageAttachments stores the links to files independently of the post body.
+func DemoMessageAttachments() db.Migration {
+	return db.Migration{Name: "2026_12_07_050011_create_demo_message_attachments_table", Run: func(ctx context.Context) error {
+		return schema.Create(ctx, "demo_message_attachments", func(table *schema.Blueprint) {
+			table.ID()
+			table.ForeignID("post_id").References("demo_messages").CascadeOnDelete()
+			table.Index("post_id")
+			table.String("label")
+			table.String("file_key")
+			table.BigInteger("revision").Default(1)
+		})
+	}}
+}
