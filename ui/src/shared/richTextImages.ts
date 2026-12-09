@@ -4,7 +4,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/core'
 import { richTextIcon, richTextLabel } from './richTextToolbar.ts'
 import type { RichTextImageOption, RichTextUpload } from './contracts.ts'
-import { requestJSON } from './request.ts'
+import type { uploadRichTextMedia } from './richTextUpload.ts'
 
 export interface RichTextImageLabels {
   insert: string
@@ -21,6 +21,7 @@ interface ImageControls {
   labels: RichTextImageLabels
   disabled: boolean
   upload?: RichTextUpload
+  sendMedia: typeof uploadRichTextMedia
   translate: (key: string) => string
 }
 
@@ -59,33 +60,6 @@ function preview(option: RichTextImageOption, alt: string) {
   image.alt = alt
   image.loading = 'lazy'
   return image
-}
-
-async function uploadMedia(config: RichTextUpload, file: File) {
-  const form = new FormData()
-  form.set('mutation', JSON.stringify({ values: config.values }))
-  form.set('files[' + config.fileField + ']', file)
-  const { response, data } = await requestJSON<{recordId: string}>(sameOrigin(config.createUrl), 'POST', form)
-  if (response.status >= 500) throw new Error('Unknown upload outcome')
-  if (!response.ok) return { uploaded: false as const }
-  if (!data.recordId) return { uploaded: true as const }
-  try {
-    const lookup = new URL(sameOrigin(config.choicesUrl))
-    lookup.searchParams.set('id', config.idPrefix + data.recordId)
-    const options = await fetch(lookup, {
-      headers: { Accept: 'application/json' }, redirect: 'error', cache: 'no-store',
-    })
-    if (options.ok) {
-      const { items } = await options.json() as { items: RichTextImageOption[] }
-      if (Array.isArray(items)) {
-        const option = items.find(item => item.id === config.idPrefix + data.recordId)
-        if (option) return { uploaded: true as const, option, items }
-      }
-    }
-  } catch {
-    // Creating the attachment succeeded. Never retry an already successful POST.
-  }
-  return { uploaded: true as const }
 }
 
 // The same chooser is used by both shells. URL resolution remains server-side;
@@ -151,7 +125,7 @@ export function richTextImagePicker(
           const prepared = kind === 'image' ? await prepareRichTextPhoto(file, t, lifetime.signal) : file
           if (!prepared || destroyed || !dialog.open || controls().disabled) return
           status.textContent = t('Uploading attachment…')
-          const result = await uploadMedia(upload, prepared)
+          const result = await controls().sendMedia(upload, prepared)
           if (destroyed) return
           if (result.option && dialog.open && !controls().disabled) {
             dialog.close()

@@ -15,6 +15,7 @@ import { richTextGroup, richTextIcon, richTextLabel } from './richTextToolbar.ts
 import { Blockquote, BulletList, CodeBlock, Heading, ListItem, OrderedList } from './richTextFormatting.ts'
 import { richTextTableNodes, richTextTablePicker, withoutTableDefaults } from './richTextTable.ts'
 import type { richTextFormattingLabels } from './richTextFormattingLabels.ts'
+import type { uploadRichTextMedia } from './richTextUpload.ts'
 import { imageExtension, richTextImage, richTextVideo, richTextImagePicker, type RichTextImageLabels } from './richTextImages.ts'
 
 export interface RichTextOptions {
@@ -25,6 +26,7 @@ export interface RichTextOptions {
   errorId?: string
   images?: RichTextImageOption[]
   mediaUpload?: RichTextUpload
+  sendMedia: typeof uploadRichTextMedia
   translate: (key: string) => string
   preset?: Field['richTextPreset']
   labels: ReturnType<typeof richTextFormattingLabels> & { format: string, bold: string, italic: string, unavailable: string, images: RichTextImageLabels }
@@ -74,7 +76,7 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   let refreshedImages: RichTextImageOption[] | undefined
   const imageControls = () => ({
     items: refreshedImages ?? options.images, labels: options.labels.images, upload: options.mediaUpload,
-    translate: options.translate, disabled: invalid || options.disabled || editor.isActive('codeBlock'),
+    sendMedia: options.sendMedia, translate: options.translate, disabled: invalid || options.disabled || editor.isActive('codeBlock'),
   })
   const pick = (image: RichTextImageOption, refreshed?: RichTextImageOption[]) => {
     if (refreshed) {
