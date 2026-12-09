@@ -188,3 +188,39 @@ Limit backend access to the trusted HTTPS ingress when enabling proxy mode.
 Flint keeps security audit events and logs a shared operation ID. Audit and
 delivery records are stored in the installation database. Apply your own
 retention and access controls to that database and its backups.
+
+## Use a custom guest layout
+
+With [a custom UI build](../README.md#build-a-panel-with-custom-components),
+register one optional slot in your existing `flintBuild` configuration:
+
+```ts
+slots: {
+  'flint.guest.layout': './GuestLayout.vue',
+},
+```
+
+In Vue, render the default slot where the built-in screen should appear:
+
+```vue
+<template>
+  <div class="auth-page my-auth-layout"><slot /></div>
+</template>
+```
+
+In React, register `./GuestLayout.tsx` instead:
+
+```tsx
+import type { ReactNode } from 'react'
+
+export default function GuestLayout({ children }: { children: ReactNode }) {
+  return <div className="auth-page my-auth-layout">{children}</div>
+}
+```
+
+Keep `auth-page` to reuse Flint's default centering and spacing, or replace
+it with your own styles. Place the slot or children outside any host form.
+The built-in forms, actions and messages stay intact. This wrapper receives
+no form model and applies only to the independent Flint guest screens, not to
+the signed-in panel or your site's own login. Without the slot, Flint uses
+its built-in guest layout.
