@@ -26,6 +26,7 @@ type Relation[T any] struct {
 
 type relationBinding[T any] struct {
 	field  binding
+	target reflect.Type
 	load   func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
 	label  func(T) any
 	list   func(context.Context, *db.DB, reflect.Value) ([]resource.Choice, bool, error)
@@ -90,7 +91,7 @@ func bindBelongsTo[T, R any](
 		}
 	}
 	return relationBinding[T]{
-		field: field,
+		field: field, target: reflect.TypeFor[R](),
 		load: func(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
 			predicates, err := target.predicates(ctx)
 			if err != nil {
@@ -418,9 +419,11 @@ func (s *store[T]) validateRelations(ctx context.Context, changes map[string]any
 	return nil
 }
 
-func (s *store[T]) HasCreateRelation(key string) bool {
+func (s *store[T]) ModelType() reflect.Type { return reflect.TypeFor[T]() }
+
+func (s *store[T]) HasCreateRelation(key string, target reflect.Type) bool {
 	for _, relation := range s.relations {
-		if relation.field.field.Key == key && relation.field.writable(resource.Create) {
+		if relation.field.field.Key == key && relation.target == target && relation.field.writable(resource.Create) {
 			return true
 		}
 	}
