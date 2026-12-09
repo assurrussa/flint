@@ -135,3 +135,16 @@
   max-width: min(100%, 32rem);
   max-height: 20rem;
 }
+
+.flint-choice-picker { position: relative; }
+.flint-choice-popup {
+  position: absolute; z-index: 5; inset: 100% 0 auto;
+  margin-top: .25rem; border: 1px solid var(--flint-border);
+  border-radius: var(--flint-radius, .6rem); background: var(--flint-surface);
+  color: var(--flint-ink); box-shadow: 0 .45rem 1.4rem #0002;
+}
+.flint-choice-popup ul { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow: auto; }
+.flint-choice-popup li, .flint-choice-popup p { margin: 0; padding: .55rem .75rem; overflow-wrap: anywhere; }
+.flint-choice-popup li { cursor: pointer; }
+.flint-choice-popup li:is(:hover,[data-active="true"]) { background: var(--flint-hover); }
+.flint-choice-popup li[aria-selected="true"] { font-weight: 650; }
