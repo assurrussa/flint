@@ -1,13 +1,18 @@
 import { Node } from '@tiptap/core'
 
+export const headingLevels = [2, 3, 4, 5, 6] as const
+
 export const Heading = Node.create({
   name: 'heading',
   group: 'block',
   content: 'inline*',
   defining: true,
   addAttributes: () => ({ level: { default: 2, rendered: false } }),
-  parseHTML: () => [{ tag: 'h2', attrs: { level: 2 } }, { tag: 'h4', attrs: { level: 4 } }],
-  renderHTML: ({ node }) => [node.attrs.level === 4 ? 'h4' : 'h2', 0],
+  parseHTML: () => headingLevels.map(level => ({ tag: `h${level}`, attrs: { level } })),
+  renderHTML: ({ node }) => {
+    const level = headingLevels.find(item => item === node.attrs.level) ?? 2
+    return [`h${level}`, 0]
+  },
 })
 
 export const Blockquote = Node.create({

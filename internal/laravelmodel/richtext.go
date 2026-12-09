@@ -83,7 +83,7 @@ func readRichTextHeading(raw json.RawMessage) (int, error) {
 	var values map[string]json.RawMessage
 	var level int
 	if json.Unmarshal(raw, &values) != nil || len(values) != 1 ||
-		json.Unmarshal(values["level"], &level) != nil || (level != 2 && level != 4) {
+		json.Unmarshal(values["level"], &level) != nil || level < 2 || level > 6 {
 		return 0, errRichText
 	}
 	return level, nil
@@ -175,7 +175,7 @@ func (shape richTextNodeShape) readAttrs(node *richTextNode, raw json.RawMessage
 		return err
 	case shape.heading:
 		level, err := readRichTextHeading(raw)
-		if level == 4 {
+		if err == nil && level != 2 {
 			node.Attrs = &richTextAttrs{Level: level}
 		}
 		return err

@@ -12,7 +12,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Field, RichTextImageOption, RichTextUpload } from './contracts.ts'
 import { richTextCount } from './richTextCount.ts'
 import { richTextGroup, richTextIcon, richTextLabel } from './richTextToolbar.ts'
-import { Blockquote, BulletList, CodeBlock, Heading, ListItem, OrderedList } from './richTextFormatting.ts'
+import { Blockquote, BulletList, CodeBlock, Heading, headingLevels, ListItem, OrderedList } from './richTextFormatting.ts'
 import { richTextTableNodes, richTextTablePicker, withoutTableDefaults } from './richTextTable.ts'
 import type { richTextFormattingLabels } from './richTextFormattingLabels.ts'
 import type { uploadRichTextMedia } from './richTextUpload.ts'
@@ -51,7 +51,12 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   const bold = document.createElement('button')
   const italic = document.createElement('button')
   const heading = document.createElement('button')
-  const smallHeading = document.createElement('button')
+  const headingStyle = document.createElement('button')
+  headingStyle.type = 'button'
+  headingStyle.setAttribute('aria-haspopup', 'dialog')
+  richTextIcon(headingStyle, 'heading')
+  const headingDialog = document.createElement('dialog')
+  headingDialog.className = 'flint-richtext-picker'
   const quote = document.createElement('button')
   const bullets = document.createElement('button')
   const numbered = document.createElement('button')
@@ -111,13 +116,13 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   const picker = richTextImagePicker(imageControls, pick)
   const videoPicker = richTextImagePicker(imageControls, pick, 'video')
   toolbar.append(
-    richTextGroup(bold, italic, heading, smallHeading), richTextGroup(bullets, numbered, quote),
+    richTextGroup(bold, italic, heading, headingStyle), richTextGroup(bullets, numbered, quote),
     richTextGroup(picker.trigger, videoPicker.trigger, table.trigger, code, previous, following),
   )
   const surface = document.createElement('div')
   surface.className = 'flint-richtext-surface'
   surface.append(toolbar, field, count)
-  root.replaceChildren(surface, issue, picker.dialog, videoPicker.dialog, table.dialog)
+  root.replaceChildren(surface, issue, picker.dialog, videoPicker.dialog, table.dialog, headingDialog)
 
   const editor: Editor = new Editor({
     element: field,
@@ -173,7 +178,8 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
       bold.setAttribute('aria-pressed', String(editor.isActive('bold')))
       italic.setAttribute('aria-pressed', String(editor.isActive('italic')))
       heading.setAttribute('aria-pressed', String(editor.isActive('heading', { level: 2 })))
-      smallHeading.setAttribute('aria-pressed', String(editor.isActive('heading', { level: 4 })))
+      const activeHeading = headingLevels.find(level => editor.isActive('heading', { level }))
+      headingStyle.setAttribute('aria-pressed', String(activeHeading !== undefined))
       quote.setAttribute('aria-pressed', String(editor.isActive('blockquote')))
       bullets.setAttribute('aria-pressed', String(editor.isActive('bulletList')))
       numbered.setAttribute('aria-pressed', String(editor.isActive('orderedList')))
@@ -189,7 +195,7 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
       table.update(options.preset !== 'article', !editor.isEditable)
       picker.update()
       videoPicker.update()
-      heading.disabled = smallHeading.disabled = !editor.isEditable || restricted
+      heading.disabled = headingStyle.disabled = !editor.isEditable || restricted
       bullets.disabled = numbered.disabled = !editor.isEditable || editor.isActive('blockquote') || inTable || inCode
       quote.disabled = !editor.isEditable || inTable || inCode || !editor.can().toggleWrap('blockquote')
       previous.disabled = !editor.isEditable || undoDepth(editor.state) === 0
@@ -218,7 +224,6 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     [bold, 'bold', () => editor.chain().focus().toggleBold().run()],
     [italic, 'italic', () => editor.chain().focus().toggleItalic().run()],
     [heading, 'heading', () => editor.chain().focus().toggleNode('heading', 'paragraph', { level: 2 }).run()],
-    [smallHeading, 'smallHeading', () => editor.chain().focus().toggleNode('heading', 'paragraph', { level: 4 }).run()],
     [bullets, 'bullets', () => editor.chain().focus().toggleList('bulletList', 'listItem').run()],
     [numbered, 'numbered', () => editor.chain().focus().toggleList('orderedList', 'listItem').run()],
     [quote, 'quote', () => editor.chain().focus().toggleWrap('blockquote').run()],
@@ -231,6 +236,43 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     button.addEventListener('pointerdown', event => event.preventDefault())
     button.addEventListener('click', () => { toggle() })
   }
+
+  headingStyle.addEventListener('pointerdown', event => event.preventDefault())
+  headingStyle.addEventListener('click', () => {
+    if (!editor.isEditable || headingStyle.disabled || headingDialog.open) return
+    const title = document.createElement('h2')
+    title.textContent = options.labels.heading
+    headingDialog.setAttribute('aria-label', title.textContent)
+    const actions = document.createElement('div')
+    actions.className = 'flint-richtext-table-actions'
+    const addChoice = (label: string, active: boolean, apply: () => void) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = active ? 'flint-button' : 'flint-button flint-button-secondary'
+      button.textContent = label
+      button.setAttribute('aria-pressed', String(active))
+      button.addEventListener('click', () => {
+        headingDialog.close()
+        if (!editor.isEditable) return
+        apply()
+        editor.view.focus()
+      })
+      actions.append(button)
+      if (active) button.autofocus = true
+    }
+    addChoice(options.labels.paragraph, editor.isActive('paragraph'), () => editor.commands.setNode('paragraph'))
+    for (const level of headingLevels) {
+      addChoice(`H${level}`, editor.isActive('heading', { level }), () => editor.commands.setNode('heading', { level }))
+    }
+    const close = document.createElement('button')
+    close.type = 'button'
+    close.className = 'flint-button flint-button-secondary'
+    close.textContent = options.labels.table.close
+    close.addEventListener('click', () => { headingDialog.close(); headingStyle.focus() })
+    actions.append(close)
+    headingDialog.replaceChildren(title, actions)
+    headingDialog.showModal()
+  })
 
   function update(next: RichTextOptions) {
     if (options.images !== next.images) refreshedImages = undefined
@@ -260,11 +302,13 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     else control.removeAttribute('aria-describedby')
     bold.disabled = italic.disabled = bullets.disabled = numbered.disabled = blocked
     toolbar.setAttribute('aria-label', next.labels.format)
-    smallHeading.hidden = quote.hidden = code.hidden = next.preset !== 'article'
+    heading.hidden = next.preset === 'article'
+    headingStyle.hidden = quote.hidden = code.hidden = next.preset !== 'article'
     richTextLabel(bold, next.labels.bold)
     richTextLabel(italic, next.labels.italic)
     richTextLabel(heading, next.labels.heading)
-    richTextLabel(smallHeading, next.labels.smallHeading)
+    richTextLabel(headingStyle, next.labels.heading)
+    if ((headingStyle.hidden || blocked) && headingDialog.open) headingDialog.close()
     richTextLabel(bullets, next.labels.bullets)
     richTextLabel(numbered, next.labels.numbered)
     richTextLabel(quote, next.labels.quote)
