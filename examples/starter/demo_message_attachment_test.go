@@ -74,6 +74,7 @@ func checkDemoPostAttachments(t *testing.T, dsn string) {
 	checkInlineMediaRegistration(t, owner, post.ID)
 	csrf, image, note := attachDemoFiles(t, owner, post.ID)
 	checkDemoAttachmentIsolation(t, app, owner, post, image, note)
+	checkDetailGallery(t, app, owner, post, image, note)
 	checkTrashedDemoPostAttachments(t, app, owner, post, csrf, image)
 	checkDemoAttachmentAccess(t, owner, image, csrf, otherAddress, app)
 	checkInlineMediaOutsidePicker(t, app, owner, post.ID, csrf, image)
@@ -238,6 +239,8 @@ func checkTrashedDemoPostAttachments(
 	owner.send(http.MethodDelete, parent, revision(post.Revision+1), h).wantStatus(t, http.StatusConflict)
 	owner.send(http.MethodDelete, parent, revision(post.Revision), h).wantStatus(t, http.StatusOK)
 	owner.get(parent+"/edit").wantStatus(t, http.StatusNotFound)
+	owner.get(parent+"/detail-attachments").wantStatus(t, http.StatusNotFound)
+	owner.get(fmt.Sprintf("%s/detail-attachments/body/%d", parent, record.ID)).wantStatus(t, http.StatusNotFound)
 	owner.get(base+"/edit").wantStatus(t, http.StatusNotFound)
 	owner.get(base+"/files/file").wantStatus(t, http.StatusNotFound)
 	owner.get(base+"/preview").wantStatus(t, http.StatusNotFound)
@@ -266,7 +269,9 @@ func checkTrashedDemoPostAttachments(
 	}
 }
 
-func checkDemoAttachmentAccess(t *testing.T, owner starterBrowser, image, csrf, otherAddress string, app *laraveltest.Client) {
+func checkDemoAttachmentAccess(
+	t *testing.T, owner starterBrowser, image, csrf, otherAddress string, app *laraveltest.Client,
+) {
 	t.Helper()
 	record, err := model.Query[models.DemoMessageAttachment]().WhereEq("label", "Coastal picture").First(app.Context())
 	if err != nil {
@@ -290,6 +295,10 @@ func checkDemoAttachmentAccess(t *testing.T, owner starterBrowser, image, csrf, 
 	other.get(base+"/files/file").wantRedirect(t, adminLoginPath)
 	other.get(base+"/preview").wantRedirect(t, adminLoginPath)
 	other.get(inline).wantRedirect(t, adminLoginPath)
+	gallery := post + "/detail-attachments"
+	galleryImage := fmt.Sprintf("%s/body/%d", gallery, record.ID)
+	other.get(gallery).wantRedirect(t, adminLoginPath)
+	other.get(galleryImage).wantRedirect(t, adminLoginPath)
 	login := other.get(adminLoginPath)
 	other.postForm(adminLoginPath, url.Values{
 		"email": {otherAddress}, "password": {independentSecret}, "_token": {formToken(t, login.body)},
@@ -297,6 +306,9 @@ func checkDemoAttachmentAccess(t *testing.T, owner starterBrowser, image, csrf, 
 	other.get(base+"/files/file").wantStatus(t, http.StatusForbidden)
 	other.get(base+"/preview").wantStatus(t, http.StatusForbidden)
 	other.get(inline).wantStatus(t, http.StatusForbidden)
+	other.get(gallery).wantStatus(t, http.StatusForbidden)
+	other.get(galleryImage).wantStatus(t, http.StatusForbidden)
+	checkDetailGalleryReader(t, app, owner, other, otherAddress, detailGalleryURLs{gallery, galleryImage, inline}, image)
 	h := http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json"}}
 	h.Set("X-CSRF-TOKEN", csrfMeta(t, other.get("/admin").body))
 	other.send(http.MethodDelete, base, `{"revision":"1"}`, h).wantStatus(t, http.StatusForbidden)
@@ -312,6 +324,7 @@ func checkDemoAttachmentAccess(t *testing.T, owner starterBrowser, image, csrf, 
 	stale := fmt.Sprintf(`{"revision":"%d","values":{"subject":"Stale editor"}}`, parent.Revision)
 	owner.send(http.MethodPatch, post, stale, h).wantStatus(t, http.StatusConflict)
 	owner.get(inline).wantStatus(t, http.StatusNotFound)
+	owner.get(galleryImage).wantStatus(t, http.StatusNotFound)
 	owner.get(base+"/files/file").wantStatus(t, http.StatusNotFound)
 	owner.get(base+"/preview").wantStatus(t, http.StatusNotFound)
 	saved, err := storage.From(app.Context()).Disk(seeders.DemoMessageMediaDisk).Get(app.Context(), record.FileKey)

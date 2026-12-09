@@ -1,0 +1,106 @@
+package crud
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"go.laravel.com/storage"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/resource"
+)
+
+type detailAttachmentOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	URL   string `json:"url"`
+	Kind  string `json:"kind,omitempty"`
+}
+
+func (h resourceHandler) hasDetailAttachments(r *web.Request) bool {
+	for _, field := range h.detailFields {
+		target := h.resources[field.RichTextUpload.Resource]
+		if target.Authorize(r, resource.List) == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (h resourceHandler) detailAttachments(r *web.Request) *web.Response {
+	parentID := r.PathValue("id")
+	if err := h.resource.AuthorizeDetailRow(r, parentID); err != nil {
+		return h.resourceError(r, err)
+	}
+	items := make([]detailAttachmentOption, 0)
+	seen := make(map[[2]string]bool)
+	for _, field := range h.detailFields {
+		binding := field.RichTextUpload
+		target := h.resources[binding.Resource]
+		found, err := target.DetailAttachments(r, parentID, *binding, "")
+		switch {
+		case errors.Is(err, resource.ErrForbidden), errors.Is(err, resource.ErrNotFound):
+			continue
+		case err != nil:
+			return h.resourceError(r, err)
+		}
+		for _, item := range found {
+			key := [2]string{binding.Resource, item.ID}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			items = append(items, detailAttachmentOption{
+				ID: field.Key + ":" + item.ID, Label: item.Label, Kind: detailAttachmentKind(item),
+				URL: h.recordURL(r, parentID) + "/detail-attachments/" + url.PathEscape(field.Key) + "/" + url.PathEscape(item.ID),
+			})
+		}
+	}
+	return web.JSON(map[string]any{"items": items}).WithHeader("Cache-Control", "private, no-store")
+}
+
+func detailAttachmentKind(item laravelmodel.DetailAttachment) string {
+	if strings.HasPrefix(item.MIME, "video/") {
+		return "video"
+	}
+	if strings.HasPrefix(item.MIME, "image/") {
+		return ""
+	}
+	return "file"
+}
+
+func (h resourceHandler) detailAttachment(r *web.Request) *web.Response {
+	parentID, id := r.PathValue("id"), r.PathValue("attachment")
+	if err := h.resource.AuthorizeDetailRow(r, parentID); err != nil {
+		return h.resourceError(r, err)
+	}
+	for _, field := range h.detailFields {
+		if field.Key != r.PathValue("field") {
+			continue
+		}
+		binding := field.RichTextUpload
+		target := h.resources[binding.Resource]
+		items, err := target.DetailAttachments(r, parentID, *binding, id)
+		if err != nil {
+			return h.resourceError(r, err)
+		}
+		if len(items) != 1 {
+			return web.Abort(http.StatusNotFound)
+		}
+		item := items[0]
+		disk := storage.From(r).Disk(item.Disk)
+		var response *web.Response
+		if item.MIME == "" {
+			response = web.DiskDownload(disk, item.Key, item.Label)
+		} else {
+			response = web.DiskFile(disk, item.Key).
+				WithHeader("Content-Type", item.MIME).
+				WithHeader("Content-Disposition", "inline")
+		}
+		return response.WithHeader("Cache-Control", "private, no-store")
+	}
+	return web.Abort(http.StatusNotFound)
+}

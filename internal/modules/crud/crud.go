@@ -78,6 +78,9 @@ func installResource(
 	path := "/" + definition.Key
 	h := resourceHandler{resource: compiled, resources: resources, base: path}
 	for _, field := range definition.Fields {
+		if field.Read && field.RichTextUpload != nil {
+			h.detailFields = append(h.detailFields, field)
+		}
 		if field.Upload != nil {
 			h.fileFields = append(h.fileFields, field)
 			if field.Upload.Mode == resource.TUS {
@@ -135,6 +138,17 @@ func installResource(
 		}, panelweb.Route{
 			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}", Handler: h.richTextImageOptions,
 		})
+	}
+	if len(h.detailFields) != 0 {
+		module.Routes = append(module.Routes,
+			panelweb.Route{
+				Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/detail-attachments", Handler: h.detailAttachments,
+			},
+			panelweb.Route{
+				Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/detail-attachments/{field}/{attachment}",
+				Handler: h.detailAttachment,
+			},
+		)
 	}
 	if createChoices {
 		module.Routes = append(module.Routes,

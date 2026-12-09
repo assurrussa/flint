@@ -1,10 +1,10 @@
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, Link, router } from '@inertiajs/react'
-import { Fragment, type ComponentType, type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
-import { isDialogBackdrop, recordDetailProps, recordDetailSlot, type RecordDetailProps } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
@@ -55,6 +55,18 @@ export function IndexPage(props: ListProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const backdrop = useRef(false)
   const Detail = slots[recordDetailSlot(resource.key)] as ComponentType<RecordDetailProps> | undefined
+  const [attachments, setAttachments] = useState<RecordAttachments | null>(null)
+  const attachmentsLink = viewed && !Detail && props.detailAttachments ? recordAttachmentsURL(resource.url, viewed.id) : ''
+  useEffect(() => {
+    setAttachments(null)
+    if (!attachmentsLink) return
+    const request = new AbortController()
+    void loadRecordAttachments(attachmentsLink, request.signal).then(result => {
+      if (!request.signal.aborted) setAttachments(result)
+    })
+    return () => request.abort()
+  }, [attachmentsLink])
+  const gallery = attachments?.link === attachmentsLink ? attachments : null
   const imageDialog = useRef<HTMLDialogElement>(null)
   const [image, setImage] = useState<PreviewImage | null>(null)
   function previewImage(label: string) {
@@ -259,19 +271,39 @@ export function IndexPage(props: ListProps) {
         </header>
         {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, columns)} /> :
           <dl>
-            {columns.map(field => (
-              <div key={field.key}>
-                <dt>{localized(language, field.label, field.labels)}</dt>
-                <dd>{field.display ? <GridImage value={viewed.values[field.key]} display={field.display}
-                  alt={localized(language, field.label, field.labels)} detail
-                  preview={previewImage(localized(language, field.label, field.labels))} />
-                  : field.upload && typeof viewed.values[field.key] === 'string' && viewed.values[field.key]
-                    ? <a href={String(viewed.values[field.key])} download>{t('Download')}</a>
-                    : display(viewed.values[field.key], language)}</dd>
+            {columns.map(field => {
+              const label = localized(language, field.label, field.labels)
+              const value = viewed.values[field.key]
+              const source = field.upload ? recordMediaSource(value) : ''
+              const preview = field.upload?.preview
+              return <div key={field.key}>
+                <dt>{label}</dt>
+                <dd>{field.display ? <GridImage value={value} display={field.display}
+                  alt={label} detail preview={previewImage(label)} />
+                  : source ? <div className="flint-record-media">
+                    {preview === 'video' && <video src={source} controls playsInline preload="metadata" aria-label={label} />}
+                    {preview === 'audio' && <audio src={source} controls preload="metadata" aria-label={label} />}
+                    {preview === 'image' && <img src={source} alt={label} loading="lazy" />}
+                    <a href={source} download>{t('Download')}</a>
+                  </div> : display(value, language)}</dd>
               </div>
-            ))}
+            })}
           </dl>
         )}
+        {attachmentsLink && <section className="flint-record-attachments" aria-label={t('Attachments')}>
+          <h3>{t('Attachments')}</h3>
+          {!gallery ? <p role="status">{t('Loading attachments…')}</p>
+            : gallery.failed ? <p role="status">{t('Could not load attachments.')}</p>
+            : gallery.items.length === 0 ? <p>{t('No media attachments.')}</p>
+            : <ul>{gallery.items.map(item => <li key={item.id}>
+                {item.kind === 'video' ? <video src={item.url} controls playsInline preload="none" aria-label={item.label} />
+                  : item.kind === 'file' ? <a href={item.url} download>{item.label}</a>
+                  : <a href={item.url} target="_blank" rel="noopener" aria-label={t('Open image: {name}', { name: item.label })}>
+                    <img src={item.url} alt={item.label} loading="lazy" />
+                  </a>}
+                {item.kind !== 'file' && <span>{item.label}</span>}
+              </li>)}</ul>}
+        </section>}
       </dialog>
       <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
     </Shell>

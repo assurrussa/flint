@@ -5,7 +5,7 @@ import { type Component, computed, onScopeDispose, ref, shallowRef, watch } from
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
-import { isDialogBackdrop, recordDetailProps, recordDetailSlot } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
@@ -32,9 +32,29 @@ const state = shallowRef(actions.getState())
 const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const viewed = shallowRef<ListRecord | null>(null)
+const detailFields = computed(() => columns.value.map(field => {
+  const value = viewed.value?.values[field.key]
+  return {
+    field, value, label: localized(locale.value.language, field.label, field.labels),
+    source: field.upload ? recordMediaSource(value) : '',
+  }
+}))
 const dialog = ref<HTMLDialogElement | null>(null)
 let backdrop = false
 const detail = computed(() => slots[recordDetailSlot(props.resource.key)] as Component | undefined)
+const attachments = shallowRef<RecordAttachments | null>(null)
+const attachmentsLink = computed(() => viewed.value && !detail.value && props.detailAttachments
+  ? recordAttachmentsURL(props.resource.url, viewed.value.id) : '')
+watch(attachmentsLink, (link, _, onCleanup) => {
+  attachments.value = null
+  if (!link) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  void loadRecordAttachments(link, request.signal).then(result => {
+    if (!request.signal.aborted) attachments.value = result
+  })
+})
+const gallery = computed(() => attachments.value?.link === attachmentsLink.value ? attachments.value : null)
 function dismissBackdrop(event: MouseEvent) {
   const dismiss = backdrop && isDialogBackdrop(event)
   backdrop = false
@@ -285,18 +305,39 @@ function actionLabel(kind: RowAction) {
       </header>
       <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, columns)" />
       <dl v-else-if="viewed">
-        <div v-for="field in columns" :key="field.key">
-          <dt>{{ localized(locale.language, field.label, field.labels) }}</dt>
+        <div v-for="item in detailFields" :key="item.field.key">
+          <dt>{{ item.label }}</dt>
           <dd>
-            <GridImage v-if="field.display" :value="viewed.values[field.key]" :display="field.display"
-              :alt="localized(locale.language, field.label, field.labels)" detail
-              :preview="previewImage(localized(locale.language, field.label, field.labels))" />
-            <a v-else-if="field.upload && typeof viewed.values[field.key] === 'string' && viewed.values[field.key]"
-               :href="String(viewed.values[field.key])" download>{{ t('Download') }}</a>
-            <template v-else>{{ display(viewed.values[field.key], locale.language) }}</template>
+            <GridImage v-if="item.field.display" :value="item.value" :display="item.field.display"
+              :alt="item.label" detail :preview="previewImage(item.label)" />
+            <div v-else-if="item.source" class="flint-record-media">
+              <video v-if="item.field.upload?.preview === 'video'" :src="item.source" controls playsinline
+                preload="metadata" :aria-label="item.label" />
+              <audio v-else-if="item.field.upload?.preview === 'audio'" :src="item.source" controls
+                preload="metadata" :aria-label="item.label" />
+              <img v-else-if="item.field.upload?.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
+              <a :href="item.source" download>{{ t('Download') }}</a>
+            </div>
+            <template v-else>{{ display(item.value, locale.language) }}</template>
           </dd>
         </div>
       </dl>
+      <section v-if="attachmentsLink" class="flint-record-attachments" :aria-label="t('Attachments')">
+        <h3>{{ t('Attachments') }}</h3>
+        <p v-if="!gallery" role="status">{{ t('Loading attachments…') }}</p>
+        <p v-else-if="gallery.failed" role="status">{{ t('Could not load attachments.') }}</p>
+        <p v-else-if="!gallery.items.length">{{ t('No media attachments.') }}</p>
+        <ul v-else>
+          <li v-for="item in gallery.items" :key="item.id">
+            <video v-if="item.kind === 'video'" :src="item.url" controls playsinline preload="none" :aria-label="item.label" />
+            <a v-else-if="item.kind === 'file'" :href="item.url" download>{{ item.label }}</a>
+            <a v-else :href="item.url" target="_blank" rel="noopener" :aria-label="t('Open image: {name}', { name: item.label })">
+              <img :src="item.url" :alt="item.label" loading="lazy" />
+            </a>
+            <span v-if="item.kind !== 'file'">{{ item.label }}</span>
+          </li>
+        </ul>
+      </section>
     </dialog>
     <ImagePreview ref="imagePreview" />
   </Shell>
