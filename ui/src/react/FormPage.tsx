@@ -58,7 +58,7 @@ function EditorField({ field, choices, searchUrl, images, value, error, disabled
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : field.kind === 'richtext'
           ? <RichTextField id={id} value={typeof value === 'string' ? value : null} disabled={disabled}
-              required={field.required} errorId={errorID} images={images} change={onChange} />
+              required={field.required} errorId={errorID} images={images} preset={field.richTextPreset} change={onChange} />
         : searchUrl ? <ChoicePicker id={id} url={searchUrl} choices={choices ?? []} value={value}
               required={!!field.required} nullable={!!field.nullable} disabled={disabled} errorID={errorID} change={onChange} />
         : options

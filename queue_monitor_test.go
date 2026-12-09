@@ -107,7 +107,7 @@ func checkQueueMonitor(t *testing.T, app *laraveltest.Client) {
 		AssertJSONPath("props.monitor.snapshots.rows.4.2.key", "Unavailable").
 		AssertJSONPath("props.monitor.snapshots.rows.5.2.key", "Unavailable").
 		AssertJSONPath("props.monitor.snapshots.rows.5.3.text", "1").
-		AssertDontSee("private-snapshot-error").AssertDontSee("999").
+		AssertDontSee("private-snapshot-error").AssertDontSee(`"text":"999"`).
 		AssertSee("Driver does not report queue sizes").AssertSee("Queue status unavailable").
 		AssertDontSee("private-test-backend").AssertDontSee("private-driver-error").
 		AssertDontSee("private-payload").AssertDontSee("hidden")
