@@ -331,8 +331,10 @@ fields.RichText("body", "Message", fields.Editable(),
 
 The attachment resource declares its Laravel belongs-to field and its usual
 multipart file field. Define disk, MIME types and size on that field once.
-Flint derives editor actions from the resource and uses its normal create
-policy and Laravel upload handling. The list and lookup functions are
+The relation must point to the editor's model. The attachment resource's
+normal list and create policies apply. The inline form supplies the parent
+and file; give any other required fields a server-side default. Flint reuses
+Laravel upload handling. The list and lookup functions are
 host-owned: they return authorized attachment IDs, labels and storage
 locations for this record. Use a bounded list for the picker and keep stable
 IDs resolvable even after they disappear from the recent list. For a picker

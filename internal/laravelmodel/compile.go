@@ -57,7 +57,8 @@ type Options[T any] struct {
 type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
-	HasCreateRelation(key string) bool
+	ModelType() reflect.Type
+	HasCreateRelation(key string, target reflect.Type) bool
 	AuthorizeUploadRow(ctx context.Context, id string) error
 	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
 	FileKey(ctx context.Context, id, key string) (string, error)

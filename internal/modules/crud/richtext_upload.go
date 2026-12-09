@@ -13,8 +13,11 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-func attachmentUpload(target laravelmodel.Compiled, binding *resource.RichTextAttachmentUpload) *resource.Upload {
-	if target == nil || !resource.ValidRichTextImageID(binding.IDPrefix+"1") || !target.HasCreateRelation(binding.ParentField) {
+func attachmentUpload(
+	source, target laravelmodel.Compiled, binding *resource.RichTextAttachmentUpload,
+) *resource.Upload {
+	if target == nil || !resource.ValidRichTextImageID(binding.IDPrefix+"1") ||
+		!target.HasCreateRelation(binding.ParentField, source.ModelType()) {
 		return nil
 	}
 	for _, field := range target.Definition().Fields {
@@ -29,7 +32,7 @@ func validateRichTextUploads(resources map[string]laravelmodel.Compiled) error {
 	for key, compiled := range resources {
 		for _, field := range compiled.Definition().Fields {
 			binding := field.RichTextUpload
-			if binding != nil && attachmentUpload(resources[binding.Resource], binding) == nil {
+			if binding != nil && attachmentUpload(compiled, resources[binding.Resource], binding) == nil {
 				return fmt.Errorf("resource %q field %q: invalid RichText attachment resource, parent or file field", key, field.Key)
 			}
 		}
@@ -55,8 +58,8 @@ func (h resourceHandler) putRichTextUploads(r *web.Request, props inertia.Props,
 			continue
 		}
 		target := h.resources[binding.Resource]
-		upload := attachmentUpload(target, binding)
-		if upload == nil || target.Authorize(r, resource.Create) != nil {
+		upload := attachmentUpload(h.resource, target, binding)
+		if upload == nil || target.Authorize(r, resource.List) != nil || target.Authorize(r, resource.Create) != nil {
 			continue
 		}
 		urlPath := panelweb.URL(panelweb.BasePath(r.Context()), "/"+binding.Resource)
