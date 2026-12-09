@@ -440,6 +440,7 @@ test('independent login, account settings and the public project brand', async (
 });
 
 async function checkDraftHistory(page) {
+  await expect(page).toHaveURL(/\/admin\/settings\/appearance$/);
   const settings = page.getByRole('navigation', { name: 'Settings' });
   const appearance = page.url();
   const emerald = page.getByRole('radio', { name: 'Emerald', exact: true });
