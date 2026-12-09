@@ -41,10 +41,13 @@ func (c *NotificationPreferencesConfig) module(base string) Module {
 		return nil
 	}
 	routes := []Route{
-		{
-			Method: http.MethodGet, Path: notificationPath, Destination: notificationDestination,
+		(Route{
+			Method: http.MethodGet, Path: notificationPath,
 			Authorize: identity, Handler: c.page, Page: notificationPreferencesPage,
-		},
+		}).WithNavigation(Navigation{
+			ID: notificationDestination, Parent: panelweb.SettingsID, Hidden: true,
+			Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
+		}),
 		{Method: http.MethodPost, Path: notificationPath, Destination: notificationDestination, Authorize: identity, Handler: c.save},
 	}
 	if c.TelegramTest != nil {
@@ -55,11 +58,6 @@ func (c *NotificationPreferencesConfig) module(base string) Module {
 	}
 	module.Requires = []string{panelweb.SettingsID}
 	module.Routes = routes
-	module.Pages = []string{notificationPreferencesPage}
-	module.Navigation = []Navigation{{
-		ID: notificationDestination, Path: notificationPath, Parent: panelweb.SettingsID, Hidden: true,
-		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
-	}}
 	module.Settings = []Setting{{
 		ID: notificationDestination, Group: SettingSecurity,
 		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
@@ -149,7 +147,7 @@ func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
 		inertia.Flash(r, "notificationFeedback", feedback)
 	}
 	items, _ := panelweb.RequestSettings(r)
-	back, backLabel := settingsReturn(r, notificationPath)
+	back, backLabel := settingsReturn(r)
 	return inertia.Render(notificationPreferencesPage, inertia.Props{
 		settingsItemsProp: items,
 		"notificationPreferences": map[string]any{

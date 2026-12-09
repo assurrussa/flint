@@ -76,8 +76,21 @@ type Route struct {
 	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
 	// The handler and its callbacks must not write or redirect to a live action.
 	ReadOnlyView bool
+	navigation   *Navigation
 	prepare      func(*web.Request, func(string) string) (*web.Request, *web.Response)
 }
+
+// WithNavigation describes a GET page and its navigation in one declaration.
+// The route supplies the path and access policy; leave Path, Group and Authorize
+// unset here. Parent defaults to HomeDestination. Hidden pages still have
+// breadcrumbs; parameterized routes must be hidden.
+func (r Route) WithNavigation(item Navigation) Route {
+	r.navigation = &item
+	return r
+}
+
+// RouteNavigation exposes an inline declaration to the panel registry.
+func RouteNavigation(r Route) *Navigation { return r.navigation }
 
 // Navigation declares an authorized destination or a breadcrumb. Hidden
 // destinations participate in breadcrumbs. Use an empty Path for a dynamic
@@ -186,6 +199,7 @@ type RuntimeState struct {
 	Modules     map[string]bool
 	Appearance  AppearanceView
 	Settings    []SettingItem
+	Back        NavigationItem
 	SearchItems []NavigationItem
 }
 

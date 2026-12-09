@@ -57,3 +57,17 @@ func ProfileSettingsURL(r *web.Request, state *PanelState) string {
 
 	return ""
 }
+
+// SettingsLandingURL is shared by the hub and navigation's self-link check.
+func SettingsLandingURL(base string, items []SettingItem) string {
+	switch {
+	case HasSettingGroup(items, SettingInterface):
+		return URL(base, InterfacePath)
+	case HasSettingGroup(items, SettingAppearance):
+		return URL(base, AppearancePath)
+	case len(items) != 0:
+		return items[0].URL
+	default:
+		return ""
+	}
+}
