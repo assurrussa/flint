@@ -5,12 +5,12 @@ import registeredFields from 'virtual:flint-fields'
 
 import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps, RichTextImageOption } from '../shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formFields } from '../shared/editor.ts'
-import { choiceResults, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
 import type { EditorState, FileRemoval } from '../shared/editor.ts'
 import type { UploadStatus } from '../shared/tusUpload.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
+import { ChoicePicker } from './ChoicePicker.tsx'
 import { RichTextField } from './RichTextField.tsx'
 import { Shell } from './Shell.tsx'
 
@@ -32,15 +32,7 @@ function EditorField({ field, choices, searchUrl, images, value, error, disabled
   toggleRemoval: () => void
 }) {
   const { language, t } = useLocale()
-  const [term, setTerm] = useState('')
-  const [remote, setRemote] = useState<FieldChoice[]>()
-  const [selected, setSelected] = useState<FieldChoice>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!searchUrl || !term.trim()) return
-    return scheduleChoiceSearch(searchUrl, term, setRemote, () => { setRemote([]); setFailed(true) })
-  }, [searchUrl, term])
-  const options = choiceResults(term.trim() ? remote ?? [] : choices, choices, selected, value)
+  const options = choices
   const fileInput = useRef<HTMLInputElement>(null)
   const id = `field-${field.key}`
   const errorID = error ? `${id}-error` : undefined
@@ -58,13 +50,6 @@ function EditorField({ field, choices, searchUrl, images, value, error, disabled
   return (
     <div className="flint-field" data-field-invalid={error ? '' : undefined}>
       <label htmlFor={id} id={`${id}-label`}>{localized(language, field.label, field.labels)}</label>
-      {searchUrl && <>
-        <input type="search" maxLength={100} value={term} disabled={disabled}
-          aria-label={t('Search options')} placeholder={t('Search options')}
-          onChange={event => { setRemote(undefined); setFailed(false); setTerm(event.currentTarget.value) }}
-          onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }} />
-        {failed && <p role="status">{t('Could not search options.')}</p>}
-      </>}
       {field.upload ? <input {...attributes} ref={fileInput} type="file" accept={field.upload.mediaTypes.join(',')}
         onChange={event => onFile(event.currentTarget.files?.[0])} />
         : Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
@@ -72,11 +57,12 @@ function EditorField({ field, choices, searchUrl, images, value, error, disabled
         : field.kind === 'richtext'
           ? <RichTextField id={id} value={typeof value === 'string' ? value : null} disabled={disabled}
               required={field.required} errorId={errorID} images={images} change={onChange} />
+        : searchUrl ? <ChoicePicker id={id} url={searchUrl} choices={choices ?? []} value={value}
+              required={!!field.required} nullable={!!field.nullable} disabled={disabled} errorID={errorID} change={onChange} />
         : options
           ? <select {...attributes} multiple={multi}
               value={multi ? (Array.isArray(value) ? value : []) : (value === null && !single ? 'none' : String(value ?? ''))}
               onChange={({ currentTarget: input }) => {
-                if (searchUrl) setSelected(options.find(option => option.value === input.value))
                 onChange(multi ? Array.from(input.selectedOptions, option => option.value)
                   : input.value === (single ? '' : 'none') ? null : input.value)
               }}>
