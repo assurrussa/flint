@@ -12,12 +12,16 @@ export type MonitorCell = {
   note?: MonitorCell
 }
 
-export type MonitorScreen = {
-  title: MonitorCell
+export type MonitorTable = {
   description: string
   columns: string[]
   rows: MonitorCell[][]
   empty?: string
+}
+
+export type MonitorScreen = MonitorTable & {
+  title: MonitorCell
+  snapshots?: MonitorTable
   links?: MonitorCell[]
   highlights?: MonitorCell[]
 }

@@ -23,6 +23,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/storage"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	bridge "github.com/assurrussa/flint/integrations/gouploads"
 )
@@ -30,7 +31,9 @@ import (
 const videoJobs = "gouploads_jobs"
 
 func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
-	options := bootstrap.OptionsWithDemoVideo(env, v.options())
+	options := bootstrap.OptionsWithDemoVideo(env, v.options(), flint.QueueSnapshotSource{
+		Backend: "Outbox", Title: "Upload finalization", Read: v.readQueueSnapshot,
+	})
 	configure := options.Configure
 	options.Configure = func(cfg *config.Config, env *config.Env) {
 		if configure != nil {
@@ -84,7 +87,29 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	if err := v.startTransport(runtime); err != nil {
 		return nil, nil, errors.Join(err, closeRuntime())
 	}
+	v.queueSnapshot = func(ctx context.Context) (flint.QueueSnapshot, error) { return readOutboxStats(ctx, worker) }
 	return worker, closeRuntime, nil
+}
+
+func readOutboxStats(ctx context.Context, stats outbox.Stats) (flint.QueueSnapshot, error) {
+	snapshot, err := stats.QueueStats(ctx)
+	if err != nil {
+		return flint.QueueSnapshot{}, err
+	}
+	var oldest time.Time
+	for _, group := range snapshot.ByCapability {
+		if group.Available == 0 {
+			continue
+		}
+		if group.OldestAvailableAt.IsZero() {
+			oldest = time.Time{}
+			break
+		}
+		if oldest.IsZero() || group.OldestAvailableAt.Before(oldest) {
+			oldest = group.OldestAvailableAt
+		}
+	}
+	return flint.QueueSnapshot{Ready: &snapshot.Available, Active: &snapshot.Processing, OldestEligibleAt: oldest}, nil
 }
 
 func (v *videoRuntime) startTransport(runtime *host.PersistentOriginalRuntime) error {

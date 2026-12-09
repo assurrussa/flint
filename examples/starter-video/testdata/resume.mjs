@@ -39,6 +39,16 @@ const browser = await chromium.launch({ args: ['--no-sandbox'] })
 try {
   const page = await browser.newPage({ ...browserContext, viewport: { width: 390, height: 844 } })
   await login(page)
+  await page.goto(origin + '/admin/queues')
+  const snapshots = page.getByRole('region', { name: 'Queue snapshots' })
+  const uploadWorker = snapshots.getByRole('row').filter({ hasText: 'Upload finalization' })
+  if (await uploadWorker.getByRole('cell').first().textContent() !== 'Outbox' ||
+      await uploadWorker.getByRole('cell').nth(2).textContent() !== '0' ||
+      await uploadWorker.getByRole('cell').nth(3).textContent() !== '0' ||
+      await snapshots.getByText('Outbox (demo fixture)').count() !== 0) {
+    throw new Error('Queues did not show the live, empty Outbox worker')
+  }
+  if (process.env.FLINT_TEST_LIVE_QUEUE_SCREENSHOT) await snapshots.screenshot({path: process.env.FLINT_TEST_LIVE_QUEUE_SCREENSHOT})
   await page.goto(origin + collection)
   const row = page.getByRole('row').filter({ has: page.getByText(recordLabel, { exact: true }) })
   const edit = await row.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href')
