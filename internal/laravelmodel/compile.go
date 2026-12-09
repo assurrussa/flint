@@ -466,8 +466,8 @@ func (s *store[T]) Definition() resource.Descriptor {
 	for i := range descriptor.Fields {
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
 		if settings := descriptor.Fields[i].RichTextUpload; settings != nil {
-			copy := *settings
-			descriptor.Fields[i].RichTextUpload = &copy
+			binding := *settings
+			descriptor.Fields[i].RichTextUpload = &binding
 		}
 		if settings := descriptor.Fields[i].Upload; settings != nil {
 			upload := *settings

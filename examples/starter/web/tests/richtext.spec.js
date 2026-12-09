@@ -324,7 +324,9 @@ test('formats, saves and reopens a message, with private images and only a text 
     await attachment.getByRole('link', { name: 'Edit', exact: true }).click();
     await expect(page.getByLabel('Attachment name')).toHaveValue('Annotated coast sketch');
     expect(await (await page.request.get(await preview.getAttribute('href'))).body()).toEqual(png);
-    await page.getByRole('link', { name: 'Back to post' }).click();
+    const backToPost = page.getByRole('link', { name: 'Back to post' });
+    await expect(backToPost).toHaveAttribute('href', /\/demo-messages\/\d+\/edit$/);
+    await backToPost.press('Enter');
     await expect(message).toContainText('safe text');
     await expect(subject).toHaveValue('Browser note');
     // This is a normal new post; its picker must use its own attachment, not seed files.
