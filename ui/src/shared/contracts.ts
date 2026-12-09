@@ -195,6 +195,7 @@ export interface RichTextImageOption {
 }
 
 export interface FormProps extends ShellProps {
+  formLinks?: Array<NavigationLink & { newTab?: boolean }>
   richTextImages?: Record<string, RichTextImageOption[]>
   tusUploads?: Record<string, TusClient>
   nativeForms?: boolean

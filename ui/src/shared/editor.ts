@@ -259,12 +259,12 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     setFile(key, uploads.get(key)?.file)
   }
 
-  async function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault' | 'currentTarget'>) {
+  async function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault' | 'currentTarget'>, destination = props.resource.url) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
     if (confirming) return
     if (Object.keys(state.changed).length === 0 && Object.keys(state.files).length === 0 && Object.keys(state.tus).length === 0) {
-      navigate(props.resource.url)
+      navigate(destination)
       return
     }
 
@@ -279,7 +279,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         danger: true,
         trigger: event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined,
       })
-      if (discard && subscribers.size > 0 && window.location.href === source) navigate(props.resource.url)
+      if (discard && subscribers.size > 0 && window.location.href === source) navigate(destination)
     } finally {
       confirming = false
     }

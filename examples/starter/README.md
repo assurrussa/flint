@@ -317,6 +317,15 @@ with PostgreSQL and MySQL, supply empty disposable database URLs in
 `FLINT_TEST_STARTER_MESSAGE_MYSQL_URL` and run
 `go test -count=1 -run '^TestStarterFormattedMessages$' ./examples/starter`.
 
+Open a saved post and choose **Attachments** to see its separate attachment list.
+**Attach a file** starts the normal Resource create form with that post selected.
+Provide a display name and a PDF, plain-text file, JPEG, PNG or WebP up to 8 MiB.
+Download from the table; edit an image attachment to find **Preview image**.
+**Delete** removes the attachment relationship, not the object on the private
+Laravel disk. File retention and cleanup belong to the host. This does not
+change the editor document or the optional resumable video field. Uploads use the
+same persistent `demo-message-media` directory as the example images.
+
 ## Run the checks
 
 Run `go test ./examples/starter` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.

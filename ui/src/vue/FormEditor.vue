@@ -36,7 +36,14 @@ function apply(event: MouseEvent) {
   <Shell v-bind="props" :title="title" :active="resource.url">
     <div class="flint-edit">
       <a class="flint-link-back" :href="resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
-      <header class="flint-heading"><h1>{{ title }}</h1></header>
+      <header class="flint-heading">
+        <h1>{{ title }}</h1>
+        <div v-if="formLinks?.length" class="flint-actions">
+          <a v-for="link in formLinks" :key="link.url" class="flint-button flint-button-secondary" :href="link.url"
+             :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
+             @click="link.newTab || editor.leave($event, link.url)">{{ localized(locale.language, link.title, link.titles) }}</a>
+        </div>
+      </header>
       <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save')">
         <p v-if="message" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
         <EditorField v-for="field in formFields(props)" :key="field.key" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
