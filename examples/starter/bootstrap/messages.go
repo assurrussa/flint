@@ -14,15 +14,21 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-func demoMessageResource() flint.Registration {
-	return flint.Model(flint.Resource[models.DemoMessage]{
+func demoMessageResource(video bool) flint.Registration {
+	definition := flint.Resource[models.DemoMessage]{
 		Key: "demo-messages", Title: "Demo messages",
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
 			fields.RichText("body", "Message", fields.Editable(), fields.Required(), fields.WithRichTextImages(demoMessageImages)),
 		},
-	}, flint.ModelOptions[models.DemoMessage]{
+	}
+	if video {
+		definition.Fields = append(definition.Fields,
+			fields.FileFromProfile("video", "Message video", "video", fields.Column("video_key")),
+		)
+	}
+	return flint.Model(definition, flint.ModelOptions[models.DemoMessage]{
 		Scope:     demoCatalogScope[models.DemoMessage],
 		Authorize: demoMessagePermission,
 	})

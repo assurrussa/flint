@@ -7,6 +7,7 @@ type DemoMessage struct {
 	Body     string
 	Revision int64
 	SeedKey  *string
+	VideoKey *string
 }
 
 // TableName returns the starter's opt-in message table.

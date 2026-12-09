@@ -2,9 +2,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const [module, origin, fixture] = process.argv.slice(2)
+const [module, origin, fixture, target] = process.argv.slice(2)
 const { chromium } = await import(pathToFileURL(module).href)
-const products = '/admin/demo-products'
+const message = target === 'messages'
+const collection = message ? '/admin/demo-messages' : '/admin/demo-products'
+const uploadPath = message ? '/admin/message-media/tus' : '/admin/product-media/tus'
+const videoLabel = message ? 'Message video' : 'Product video'
+const recordLabel = message ? 'A morning by the coast' : 'Signal Lamp'
 const owner = 'video-owner@example.test'
 const password = process.env.FLINT_VIDEO_TEST_PASSWORD
 const photo = {
@@ -25,8 +29,8 @@ const browser = await chromium.launch({ args: ['--no-sandbox'] })
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   await login(page)
-  await page.goto(origin + products)
-  const row = page.getByRole('row').filter({ hasText: 'Signal Lamp' })
+  await page.goto(origin + collection)
+  const row = page.getByRole('row').filter({ hasText: recordLabel })
   const edit = await row.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href')
   assert.ok(edit)
   await page.goto(origin + edit)
@@ -36,7 +40,7 @@ try {
   let resolveCut
   const cut = new Promise(resolve => { resolveCut = resolve })
   page.on('request', req => {
-    if (req.method() === 'POST' && req.url() === origin + '/admin/product-media/tus') creates++
+    if (req.method() === 'POST' && req.url() === origin + uploadPath) creates++
   })
   const interrupt = async route => {
     if (route.request().method() !== 'PATCH' || committedOffset) {
@@ -61,20 +65,20 @@ try {
       resolveCut()
     }
   }
-  await page.route('**/product-media/tus/**', interrupt)
-  await page.getByLabel('Product video', { exact: true }).setInputFiles(fixture)
+  await page.route(`**${uploadPath}/**`, interrupt)
+  await page.getByLabel(videoLabel, { exact: true }).setInputFiles(fixture)
   await Promise.race([cut, page.waitForTimeout(12000).then(() => { throw Error('The first PATCH was not committed.') })])
   if (routeFailure) throw routeFailure
   const denied = await page.request.head(uploadURL, {
     headers: { 'Tus-Resumable': '1.0.0' }, maxRedirects: 0,
   })
   assert.ok([302, 303, 401, 403].includes(denied.status()), 'Logged-out session could read the offset.')
-  await page.unroute('**/product-media/tus/**', interrupt)
+  await page.unroute(`**${uploadPath}/**`, interrupt)
 
   const other = await browser.newPage()
   await login(other, 'other-video-owner@example.test')
   await other.goto(origin + edit)
-  await other.getByLabel('Product video', { exact: true }).waitFor()
+  await other.getByLabel(videoLabel, { exact: true }).waitFor()
   const stolen = await other.request.head(uploadURL, {
     headers: { 'Tus-Resumable': '1.0.0' }, maxRedirects: 0,
   })
@@ -97,22 +101,33 @@ try {
   await login(page)
   await page.goto(origin + edit)
   const resume = page.waitForResponse(r => r.url() === uploadURL && r.request().method() === 'HEAD' && r.status() === 200)
-  await page.getByLabel('Product video', { exact: true }).setInputFiles(fixture)
+  await page.getByLabel(videoLabel, { exact: true }).setInputFiles(fixture)
   assert.equal((await resume).headers()['upload-offset'], committedOffset)
   assert.equal(creates, 1, 'The browser started a duplicate upload.')
-  await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo)
+  if (!message) await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await page.waitForURL(origin + products)
+  await page.waitForURL(origin + collection)
   const link = edit.replace(/\/edit$/, '') + '/files/video'
   const photoLink = edit.replace(/\/edit$/, '') + '/files/photo'
   await page.goto(origin + edit)
-  const preview = page.getByRole('img', { name: 'Product photo', exact: true })
-  await preview.waitFor()
-  await preview.evaluate(img => img.decode())
-  const photoResponse = await page.request.get(origin + photoLink)
-  assert.equal(photoResponse.status(), 200)
-  assert.equal(photoResponse.headers()['cache-control'], 'private, no-store')
-  assert.deepEqual(await photoResponse.body(), photo.buffer)
+  if (message) {
+    const player = page.locator('video[controls]')
+    await player.waitFor()
+    assert.equal(new URL(await player.getAttribute('src'), origin).href, origin + link)
+    await player.evaluate(element => {
+      element.muted = true
+      return element.play()
+    })
+    await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0)
+  } else {
+    const preview = page.getByRole('img', { name: 'Product photo', exact: true })
+    await preview.waitFor()
+    await preview.evaluate(img => img.decode())
+    const photoResponse = await page.request.get(origin + photoLink)
+    assert.equal(photoResponse.status(), 200)
+    assert.equal(photoResponse.headers()['cache-control'], 'private, no-store')
+    assert.deepEqual(await photoResponse.body(), photo.buffer)
+  }
   const response = await page.request.get(origin + link)
   assert.equal(response.status(), 200)
   const bytes = readFileSync(fixture)
@@ -123,8 +138,9 @@ try {
   assert.deepEqual(await range.body(), bytes.subarray(0, 16))
   const guest = await browser.newPage()
   assert.equal((await guest.request.get(origin + link, { maxRedirects: 0 })).status(), 302)
-  assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
-  console.log('PASS photo and MP4 from the real starter: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes.')
+  if (!message) assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
+  assert.equal(creates, 1, 'The completed form used a duplicate upload.')
+  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes${message ? ' and playback' : ''}.`)
 } finally {
   await browser.close()
 }
