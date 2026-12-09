@@ -344,6 +344,9 @@ button, input, textarea, select { font: inherit; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.flint-richtext-hint { color: var(--flint-muted); margin: 0 0 .45rem; font-size: .875rem; }
+.flint-richtext .tiptap h2 { margin: .45rem 0; font-size: 1.2rem; }
+.flint-richtext .tiptap :is(ul, ol) { margin: .45rem 0; padding-inline-start: 1.5rem; }
 .flint-richtext .tiptap p { margin: 0 0 .45rem; }
 .flint-richtext .tiptap p:last-child { margin-bottom: 0; }
 .flint-richtext .tiptap:focus-visible { outline: 2px solid var(--flint-accent); outline-offset: 1px; }

@@ -47,7 +47,7 @@ func independentDemoCatalog(
 	}
 	if messages {
 		attachments := demoAttachmentAccess{panel: currentPanel}
-		registrations = append(registrations, demoMessageResource(postVideo), attachments.registration())
+		registrations = append(registrations, demoMessageResource(postVideo, attachments.messageImages), attachments.registration())
 		modules = append(modules, attachments.links())
 	}
 	return append(modules, flint.CRUD(registrations...)), photoUploads

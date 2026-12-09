@@ -452,7 +452,18 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 		if errors.As(err, &coded) {
 			response.ErrorCodes = coded.FieldErrorCodes()
 		}
-		return h.mutationFailure(r, http.StatusUnprocessableEntity, response, validationNotice(r, len(validation.Fields)))
+		notice := validationNotice(r, len(validation.Fields))
+		// A delete has no field to highlight. Return the one safe reason so
+		// the user can resolve the constraint without leaving the list.
+		if r.Method == http.MethodDelete && len(validation.Fields) == 1 {
+			for _, message := range validation.Fields {
+				if message != "" {
+					notice = panelweb.Notice(r, "warning", message)
+					response.Message, response.Code = notice.Message, ""
+				}
+			}
+		}
+		return h.mutationFailure(r, http.StatusUnprocessableEntity, response, notice)
 	case errors.As(err, &conflict):
 		h.fileLinks(r, &conflict.Current)
 		response := panelweb.MutationError{
