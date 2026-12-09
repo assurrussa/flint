@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"go.laravel.com/config"
@@ -15,10 +16,13 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
 const (
+	workflowSummaryView = "summary"
+	workflowSummaryKey  = "Workflow summary"
 	WorkflowsView       = "workflows:view"
 	WorkflowsErrorsView = "workflows:errors:view"
 	workflowMonitorID   = "flint.workflows"
@@ -53,26 +57,54 @@ func WorkflowMonitor(cfg WorkflowMonitorConfig) Module {
 			return nil
 		},
 		Navigation: []Navigation{{
-			ID: workflowMonitorID, Path: workflowMonitorPath, Title: "Workflows", Order: 85,
+			ID: workflowMonitorID, Path: workflowMonitorPath, Title: "Workflows", Parent: HomeDestination, Order: 85,
 			Titles: map[string]string{"ru": "Сценарии"}, Authorize: canViewWorkflows,
 		}},
+		Share: shareWorkflowSummaryNavigation,
 		Routes: []Route{
 			{
 				Method: http.MethodGet, Path: workflowMonitorPath, Destination: workflowMonitorID, Page: workflowMonitorPageName,
 				Permission: WorkflowsView, Handler: func(r *web.Request) *web.Response { return workflowListPage(r, cfg) },
 			},
-			{
-				Method: http.MethodGet, Path: workflowRunPath, Destination: workflowMonitorID, Page: workflowMonitorPageName,
+			Route{
+				Method: http.MethodGet, Path: workflowRunPath, Page: workflowMonitorPageName,
 				Permission: WorkflowsView, Handler: func(r *web.Request) *web.Response { return workflowDetailPage(r, cfg, false) },
-			},
-			{
-				Method: http.MethodGet, Path: workflowRunPath + "/diagnostics", Destination: workflowMonitorID, Page: workflowMonitorPageName,
+			}.WithNavigation(Navigation{
+				ID: workflowMonitorID + ".run", Title: "Workflow run", Parent: workflowMonitorID, Hidden: true,
+				Titles: map[string]string{"ru": "Запуск сценария"},
+			}),
+			Route{
+				Method: http.MethodGet, Path: workflowRunPath + "/diagnostics", Page: workflowMonitorPageName,
 				Permission: WorkflowsErrorsView, Authorize: canViewWorkflows,
 				Handler: func(r *web.Request) *web.Response { return workflowDetailPage(r, cfg, true) },
-			},
+			}.WithNavigation(Navigation{
+				ID: workflowMonitorID + ".diagnostics", Title: "Diagnostics", Parent: workflowMonitorID, Hidden: true,
+				Titles: map[string]string{"ru": "Диагностика"},
+			}),
 		},
 	}
 	return module
+}
+
+// The summary reuses the list route. Extend the authorized list trail without
+// registering a second route or exposing the summary in the sidebar.
+func shareWorkflowSummaryNavigation(r *web.Request, state *PanelState) error {
+	if state.Destination != workflowMonitorID || r.URL.Query().Get("view") != workflowSummaryView {
+		return nil
+	}
+	crumbs, ok := state.Props["breadcrumbs"].([]NavigationItem)
+	if !ok || len(crumbs) == 0 || crumbs[len(crumbs)-1].ID != workflowMonitorID {
+		return nil
+	}
+	crumbs = slices.Clone(crumbs)
+	parent := &crumbs[len(crumbs)-1]
+	parent.URL = PanelURL(r, workflowMonitorPath)
+	panelweb.StateData(state).Back = *parent
+	state.Props["breadcrumbs"] = append(crumbs, NavigationItem{
+		ID: workflowMonitorID + ".summary", Title: workflowSummaryKey,
+		Titles: map[string]string{"ru": "Статистика сценариев"},
+	})
+	return nil
 }
 
 func canViewWorkflows(r *web.Request) error {
@@ -96,7 +128,7 @@ func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
 	store := workflow.From(ctx).Store()
 	query := r.URL.Query()
 	summary := workflowSummaryEnabled(ctx, cfg, store)
-	if query.Get("view") == "summary" {
+	if query.Get("view") == workflowSummaryView {
 		return workflowSummaryPage(r, cfg, summary)
 	}
 	scenario := query.Get("scenario")
@@ -116,7 +148,7 @@ func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
 		screen.Links = append(screen.Links, monitorCell{Key: monitorAllWorkflowsKey, URL: PanelURL(r, workflowMonitorPath)})
 	}
 	if summary {
-		screen.Links = append(screen.Links, monitorCell{Key: "Workflow summary", URL: workflowSummaryURL(r, workflowWindowDay)})
+		screen.Links = append(screen.Links, monitorCell{Key: workflowSummaryKey, URL: workflowSummaryURL(r, workflowWindowDay)})
 	}
 	return renderMonitor(workflowMonitorPageName, screen)
 }

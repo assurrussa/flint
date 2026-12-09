@@ -54,7 +54,7 @@ func QueueMonitor(targets ...QueueMonitorTarget) Module {
 		Pages:    []string{queueMonitorPageName},
 		Validate: func() error { return validateQueueTargets(targets) },
 		Navigation: []Navigation{{
-			ID: queueMonitorID, Path: queueMonitorPath, Title: queuesKey, Order: 86,
+			ID: queueMonitorID, Path: queueMonitorPath, Title: queuesKey, Parent: HomeDestination, Order: 86,
 			Titles: map[string]string{"ru": "Очереди"}, Authorize: canViewQueues,
 		}},
 		Routes: []Route{{
@@ -66,10 +66,13 @@ func QueueMonitor(targets ...QueueMonitorTarget) Module {
 	if slices.ContainsFunc(targets, func(t QueueMonitorTarget) bool { return t.DatabaseJobs }) {
 		module.Routes = append(module.Routes,
 			Route{
-				Method: http.MethodGet, Path: queueJobsPath, Destination: queueMonitorID, Permission: QueuesView,
+				Method: http.MethodGet, Path: queueJobsPath, Permission: QueuesView,
 				Page:    queueJobsPageName,
 				Handler: func(r *web.Request) *web.Response { return queueJobsPage(r, targets) },
-			},
+			}.WithNavigation(Navigation{
+				ID: queueMonitorID + ".jobs", Title: "Queued tasks", Parent: queueMonitorID, Hidden: true,
+				Titles: map[string]string{"ru": "Задачи очереди"},
+			}),
 			Route{
 				Method: http.MethodPost, Path: queueJobsPath + "/{id}/remove", Permission: QueuesView,
 				Authorize: invitationOwner, Handler: func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
