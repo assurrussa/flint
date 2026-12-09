@@ -253,6 +253,8 @@ const russian: Record<string, string> = {
   'Italic': 'Курсив',
   'This formatted content cannot be opened.': 'Не удалось открыть форматированный текст.',
   'Search options': 'Поиск вариантов',
+  'Searching options…': 'Ищем варианты…',
+  'No matching options.': 'Ничего не найдено.',
   'Could not search options.': 'Не удалось найти варианты.',
   'No selection': 'Не выбрано',
   'Clear value': 'Очистить значение',
