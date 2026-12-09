@@ -4,6 +4,9 @@ Flint adds a model-backed admin panel to a Laravel Go application. Define a reso
 
 ## Start here
 
+[Read the Flint guide](docs/index.md), follow [Installation](docs/installation.md),
+or [add your first admin page](docs/custom-pages.md).
+
 - **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
 - **Add a model-backed CRUD screen:** [the resource example](examples/laravel-resource) separates the Laravel Go model, the Flint resource, and the application build.
 - **Try or deploy the full application:** [the Flint starter](examples/starter) remains the single full starter for Go and Dokploy. It includes independent accounts, Access, theme editing, deploy configuration and optional integrations.
@@ -22,7 +25,7 @@ Each optional workflow lives in its own Go package under [`workflows/`](workflow
 
 ## Add Flint to a Laravel application
 
-Use Go 1.27.4 and Laravel Go v0.2.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
+Use Go 1.27.4 and Laravel Go v0.3.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
 
 ```go
 panel := flint.NewWithModules(flint.Config{

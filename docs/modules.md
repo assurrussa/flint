@@ -16,6 +16,9 @@ Disabling a module is a configuration change at startup, not dynamic code unload
 
 ## Add a page
 
+For the complete setup, including the Vite registry and React or Vue shell,
+follow [Add an admin page](custom-pages.md).
+
 Give the normal module route a title and a stable navigation ID. There is no
 second path declaration or separate registration in `Module.Pages`:
 
