@@ -30,7 +30,15 @@ import (
 const videoJobs = "gouploads_jobs"
 
 func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
-	options := bootstrap.OptionsWithProductVideo(env, v.options())
+	var video bootstrap.DemoVideo
+	for _, slot := range v.slots {
+		if slot.target.messages() {
+			video.Messages = slot.options()
+		} else {
+			video.Products = slot.options()
+		}
+	}
+	options := bootstrap.OptionsWithDemoVideo(env, video)
 	configure := options.Configure
 	options.Configure = func(cfg *config.Config, env *config.Env) {
 		if configure != nil {
@@ -74,6 +82,16 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	if err != nil {
 		return nil, nil, err
 	}
+	for _, slot := range v.slots {
+		slot.panel = v.panel
+		if err := slot.start(runtime); err != nil {
+			return nil, nil, errors.Join(err, closeRuntime())
+		}
+	}
+	return worker, closeRuntime, nil
+}
+
+func (v *videoSlot) start(runtime *host.PersistentOriginalRuntime) error {
 	guard := host.NewUploadHandlerWithPolicy(runtime.Uploader, runtime.Files, runtime.TusStore, host.NewSlogLogger(slog.Default()),
 		v.uploadActor, func(key string) string { return key }, host.UploadHandlerPolicy{
 			Authorize: v.authorizeVideo,
@@ -85,11 +103,10 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	handler, err := host.NewStandardUploadHandler(guard, strings.TrimSuffix(v.endpoint, "/tus"),
 		host.StandardUploadHandlerConfig{BodyLimit: int(videoChunk)})
 	if err != nil {
-		_ = closeRuntime()
-		return nil, nil, err
+		return err
 	}
 	v.files, v.handler = runtime.Files, v.bridge.Transport(handler)
-	return worker, closeRuntime, nil
+	return nil
 }
 
 func openBackend(

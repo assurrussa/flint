@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -37,26 +38,35 @@ type videoTarget struct {
 	entity                          host.ObjectType
 }
 
-func selectVideoTarget(env *config.Env) (videoTarget, error) {
+func selectVideoTargets(env *config.Env) ([]videoTarget, error) {
+	product := videoTarget{
+		resource: "demo-products", route: "/product-media/tus",
+		actorNamespace: "product-video", entity: host.ObjectType("starter_product_video"),
+	}
+	message := videoTarget{
+		resource: "demo-messages", route: "/message-media/tus",
+		actorNamespace: "message-video", entity: host.ObjectType("starter_message_video"),
+	}
 	switch env.String("FLINT_STARTER_VIDEO_TARGET", "") {
-	case "", "products":
-		return videoTarget{
-			resource: "demo-products", route: "/product-media/tus",
-			actorNamespace: "product-video", entity: host.ObjectType("starter_product_video"),
-		}, nil
+	case "", "all":
+		return []videoTarget{product, message}, nil
+	case "products":
+		return []videoTarget{product}, nil
 	case "messages":
-		return videoTarget{
-			resource: "demo-messages", route: "/message-media/tus",
-			actorNamespace: "message-video", entity: host.ObjectType("starter_message_video"),
-		}, nil
+		return []videoTarget{message}, nil
 	default:
-		return videoTarget{}, errors.New("FLINT_STARTER_VIDEO_TARGET must be products or messages")
+		return nil, errors.New("FLINT_STARTER_VIDEO_TARGET must be all, products or messages")
 	}
 }
 
 func (t videoTarget) messages() bool { return t.resource == "demo-messages" }
 
 type videoRuntime struct {
+	slots []*videoSlot
+	panel *flint.Panel
+}
+
+type videoSlot struct {
 	target   videoTarget
 	panel    *flint.Panel
 	endpoint string
@@ -66,6 +76,20 @@ type videoRuntime struct {
 }
 
 func newVideo(env *config.Env) (*videoRuntime, error) {
+	targets, err := selectVideoTargets(env)
+	if err != nil {
+		return nil, err
+	}
+	products, messages := bootstrap.DemoVideoSurfaces(env)
+	targets = slices.DeleteFunc(targets, func(target videoTarget) bool {
+		if target.messages() {
+			return !messages
+		}
+		return !products
+	})
+	if err := env.Err(); err != nil || len(targets) == 0 {
+		return nil, err
+	}
 	base := env.String("FLINT_BASE_PATH", "/admin")
 	if base == "" {
 		base = "/admin"
@@ -73,11 +97,20 @@ func newVideo(env *config.Env) (*videoRuntime, error) {
 	if !strings.HasPrefix(base, "/") || strings.HasPrefix(base, "//") || path.Clean(base) != base {
 		return nil, errors.New("starter video requires a canonical Flint base path")
 	}
-	target, err := selectVideoTarget(env)
-	if err != nil {
-		return nil, err
+	runtime := &videoRuntime{}
+	for _, target := range targets {
+		slot, err := newVideoSlot(strings.TrimRight(base, "/")+target.route, target)
+		if err != nil {
+			return nil, err
+		}
+		runtime.slots = append(runtime.slots, slot)
 	}
-	v := &videoRuntime{target: target, endpoint: strings.TrimRight(base, "/") + target.route}
+	return runtime, nil
+}
+
+func newVideoSlot(endpoint string, target videoTarget) (*videoSlot, error) {
+	v := &videoSlot{target: target, endpoint: endpoint}
+	var err error
 	v.bridge, err = bridge.New(bridge.Config{
 		Endpoint: v.endpoint, ChunkSize: videoChunk, Strategy: videoStrategy, FileType: host.FileTypeVideo,
 		ResolveSlot: func(ctx context.Context, t resource.UploadTarget) (bridge.Binding, error) {
@@ -104,7 +137,7 @@ func newVideo(env *config.Env) (*videoRuntime, error) {
 	return v, err
 }
 
-func (v *videoRuntime) options() bootstrap.ProductVideo {
+func (v *videoSlot) options() *bootstrap.VideoSlot {
 	permission := flint.ResourcePermission(v.target.resource, resource.Update)
 	serve := web.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if v.handler == nil {
@@ -113,8 +146,7 @@ func (v *videoRuntime) options() bootstrap.ProductVideo {
 		}
 		v.handler.ServeHTTP(w, r)
 	}))
-	return bootstrap.ProductVideo{
-		DemoMessages: v.target.messages(),
+	return &bootstrap.VideoSlot{
 		Profile: resource.Upload{
 			Directory: videoPrefix, Preview: "video", Mode: resource.TUS, MediaTypes: []string{videoMIME},
 			MaxBytes: videoLimit, Resumable: v.bridge,
@@ -129,7 +161,7 @@ func (v *videoRuntime) options() bootstrap.ProductVideo {
 	}
 }
 
-func (v *videoRuntime) allowSlot(ctx context.Context, raw string) (int64, error) {
+func (v *videoSlot) allowSlot(ctx context.Context, raw string) (int64, error) {
 	p, present := flint.PrincipalFrom(ctx)
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if !present || p.Namespace != "flint-admin" || err != nil || id <= 0 || strconv.FormatInt(id, 10) != raw {
@@ -161,7 +193,7 @@ func (v *videoRuntime) allowSlot(ctx context.Context, raw string) (int64, error)
 	return actor, nil
 }
 
-func (v *videoRuntime) uploadActor(ctx context.Context, metadata map[string]string) (host.UploadContext, error) {
+func (v *videoSlot) uploadActor(ctx context.Context, metadata map[string]string) (host.UploadContext, error) {
 	p, present := flint.PrincipalFrom(ctx)
 	if !present || p.Namespace != "flint-admin" {
 		return host.UploadContext{}, resource.ErrForbidden
@@ -175,7 +207,7 @@ func (v *videoRuntime) uploadActor(ctx context.Context, metadata map[string]stri
 	return host.UploadContext{UserID: actor, UserUUID: user, Metadata: metadata}, nil
 }
 
-func (v *videoRuntime) authorizeVideo(ctx context.Context, actor host.UploadContext, _ string, file host.File) error {
+func (v *videoSlot) authorizeVideo(ctx context.Context, actor host.UploadContext, _ string, file host.File) error {
 	if file.ObjectType != v.target.entity {
 		return resource.ErrForbidden
 	}
@@ -189,7 +221,7 @@ func (v *videoRuntime) authorizeVideo(ctx context.Context, actor host.UploadCont
 	return nil
 }
 
-type mp4Strategy struct{ runtime *videoRuntime }
+type mp4Strategy struct{ runtime *videoSlot }
 
 func (s mp4Strategy) CanUpload(ctx context.Context, actor host.UploadContext) error {
 	if actor.Metadata["entity_type"] != s.runtime.target.entity.String() {

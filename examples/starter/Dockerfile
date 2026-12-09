@@ -20,7 +20,6 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 ARG FLINT_SOURCE_REVISION
 ARG FLINT_SOURCE_BRANCH
-ARG FLINT_STARTER_VIDEO=false
 WORKDIR /src
 RUN --mount=type=bind,source=.,target=/src \
     mkdir -p /out/bin \
@@ -35,13 +34,8 @@ RUN --mount=type=bind,source=.,target=/src \
     && buildversion=github.com/assurrussa/flint/internal/buildversion \
     && export CGO_ENABLED=0 GOWORK=off \
     && flags="-X $buildversion.sourceRevision=$revision -X $buildversion.sourceBranchBase64=$branch" \
-    && go build -buildvcs=false -mod=readonly -trimpath -ldflags "$flags" -o /out/bin/flint-starter ./examples/starter \
-    && case "$FLINT_STARTER_VIDEO" in \
-        false) ;; \
-        true) go -C examples/starter-video build -buildvcs=false -mod=readonly -trimpath -ldflags "$flags" \
-            -o /out/bin/flint-starter-video . ;; \
-        *) printf '%s\n' 'FLINT_STARTER_VIDEO must be true or false' >&2; exit 2 ;; \
-    esac
+    && go -C examples/starter-video build -buildvcs=false -mod=readonly -trimpath -ldflags "$flags" \
+        -o /out/bin/flint-starter .
 
 FROM alpine:3.24
 RUN addgroup -S flint && adduser -S -G flint flint \
@@ -54,6 +48,7 @@ COPY --from=build /out/bin/ /usr/local/bin/
 COPY --from=build /out/revision /app/revision
 COPY --from=frontend /build/starter/dist /app/web/dist
 COPY examples/starter/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+ENV FLINT_STARTER_VIDEO=true
 USER flint
 EXPOSE 8080
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/docker-entrypoint.sh"]

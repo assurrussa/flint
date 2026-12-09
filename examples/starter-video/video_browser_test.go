@@ -17,11 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint"
 )
 
 const browserPassword = "local fixture video password"
@@ -99,11 +100,12 @@ func seedVideoBrowser(t *testing.T, env *config.Env, target string) {
 	t.Helper()
 	setup := laraveltest.New(t, browserVideoOptions(t, env))
 	setup.Command("migrate --force").AssertSuccessful()
-	seeder := "demo-catalog"
-	if target == "messages" {
-		seeder = "demo-message"
+	if target != "messages" {
+		setup.Command("db:seed demo-catalog --force").AssertSuccessful()
 	}
-	setup.Command("db:seed " + seeder + " --force").AssertSuccessful()
+	if target != "products" {
+		setup.Command("db:seed demo-message --force").AssertSuccessful()
+	}
 	for _, email := range []string{"video-owner@example.test", "other-video-owner@example.test"} {
 		setup.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", browserPassword),
 			laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()

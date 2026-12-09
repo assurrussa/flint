@@ -21,33 +21,39 @@ const (
 )
 
 func independentDemoCatalog(
-	env *config.Env, panel *flint.Config, modules []flint.Module, video *ProductVideo, messages bool,
+	env *config.Env, panel *flint.Config, modules []flint.Module, video DemoVideo, surfaces demoResourceAvailability,
 	currentPanel func() *flint.Panel,
 ) ([]flint.Module, bool) {
-	catalog := panel.IndependentAuth && env.Bool("FLINT_DEMO_CATALOG", true)
-	if !catalog && !messages {
+	if !surfaces.catalog && !surfaces.messages {
 		return modules, false
 	}
-	editable := catalog && panel.Access != nil
+	editable := surfaces.editableProducts
 	photoUploads := editable && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", true)
 	if photoUploads {
 		panel.UploadProfiles = demoUploadProfiles()
 	}
-	postVideo := video != nil && video.DemoMessages
-	if video.enabled(photoUploads, messages) {
+	productVideo := editable && video.Products != nil
+	postVideo := surfaces.messages && video.Messages != nil
+	if productVideo || postVideo {
 		if panel.UploadProfiles == nil {
 			panel.UploadProfiles = make(map[string]resource.Upload)
 		}
-		panel.UploadProfiles["video"] = video.Profile
-		modules = append(modules, video.Transport)
+		if productVideo {
+			panel.UploadProfiles[productVideoProfile] = video.Products.Profile
+			modules = append(modules, video.Products.Transport)
+		}
+		if postVideo {
+			panel.UploadProfiles[messageVideoProfile] = video.Messages.Profile
+			modules = append(modules, video.Messages.Transport)
+		}
 	}
 	var registrations []flint.Registration
-	if catalog {
-		registrations = demoCatalog(editable, photoUploads, video != nil && !postVideo)
+	if surfaces.catalog {
+		registrations = demoCatalog(editable, photoUploads, productVideo)
 	}
-	if messages {
+	if surfaces.messages {
 		attachments := demoAttachmentAccess{panel: currentPanel}
-		registrations = append(registrations, demoMessageResource(postVideo), attachments.registration())
+		registrations = append(registrations, demoMessageResource(postVideo, attachments.messageImages), attachments.registration())
 		modules = append(modules, attachments.links())
 	}
 	return append(modules, flint.CRUD(registrations...)), photoUploads
@@ -82,9 +88,12 @@ func demoSellers(editable bool) flint.Registration {
 	return flint.Model(definition, options)
 }
 
-func validateDemoMedia(photoUploads, messages bool, video *ProductVideo, disks config.Filesystems) error {
-	if video != nil && (!video.enabled(photoUploads, messages) || video.Transport.ID == "" ||
-		video.Profile.Mode != resource.TUS || video.Profile.Resumable == nil) {
+func validateDemoMedia(editableProducts, photoUploads, messages bool, video DemoVideo, disks config.Filesystems) error {
+	valid := func(slot *VideoSlot, enabled bool) bool {
+		return slot == nil || enabled && slot.Transport.ID != "" &&
+			slot.Profile.Mode == resource.TUS && slot.Profile.Resumable != nil
+	}
+	if !valid(video.Products, editableProducts) || !valid(video.Messages, messages) {
 		return errors.New("demo video requires its independent Resource, Flint Access and a host-owned TUS transport")
 	}
 	if messages {
@@ -92,7 +101,7 @@ func validateDemoMedia(photoUploads, messages bool, video *ProductVideo, disks c
 			return errors.New("demo message media requires the private local disk")
 		}
 	}
-	if !photoUploads && video == nil {
+	if !photoUploads && video.Products == nil && video.Messages == nil {
 		return nil
 	}
 	switch disk := disks.Disks[disks.Default].(type) {
@@ -151,12 +160,12 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 		definition.Fields = append(definition.Fields,
 			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
 		)
-		if video {
-			definition.Fields = append(definition.Fields,
-				fields.FileFromProfile("video", "Product video", "video", fields.Column("video_key")),
-			)
-		}
 		definition.UploadDirectory = "demo-product-photos"
+	}
+	if video {
+		definition.Fields = append(definition.Fields,
+			fields.FileFromProfile("video", "Product video", productVideoProfile, fields.Column("video_key")),
+		)
 	}
 	return flint.Model(definition, options)
 }

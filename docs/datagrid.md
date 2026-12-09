@@ -211,8 +211,10 @@ field when its choices are numerous. The option declares one mapped text
 column on the related Laravel model, not another association or a new scope.
 Flint checks the same create/edit policy and choice predicates before searching.
 Search is a literal contains match (case behavior follows the database) and
-returns up to 50 matches. The current selection stays visible while filtering.
-Saving the association still uses the ordinary write-time validation.
+returns up to 50 matches. In the form, type into the relation field and select
+a suggestion by click or with the arrow keys and Enter. Escape closes the
+suggestions without changing the selected record. Saving the association
+still uses the ordinary write-time validation.
 
 
 The strings are the public field key, the display label and Laravel's
@@ -297,8 +299,8 @@ part of these field types. Use matching Flint server and client SDK versions.
 `fields.RichText("body", "Message", fields.Editable(), fields.Required())`
 binds the form editor to a Laravel model's `string` (or nullable `*string`)
 column. Use a text column. The field stores a Tiptap JSON document, not HTML.
-The editor supports paragraphs, hard line breaks, bold
-and italic; paste inserts plain text. By default links, media and arbitrary
+The editor supports paragraphs, hard line breaks, headings, flat bullet and
+numbered lists, bold and italic. Paste inserts plain text. By default links, media and arbitrary
 attributes are not accepted. The server validates the structure and limits it to 32 KiB and
 1,000 nodes, including marks. An empty document does not satisfy `Required`.
 

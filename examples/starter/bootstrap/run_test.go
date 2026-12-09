@@ -84,7 +84,6 @@ func TestEntrypointAutoMigrationPolicy(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("APP_KEY", "test-key")
-	t.Setenv("FLINT_STARTER_VIDEO", "")
 	for _, tt := range []struct {
 		name, value                   string
 		fail, migrate, serve, success bool
@@ -120,51 +119,4 @@ func boolCount(v bool) int {
 		return 1
 	}
 	return 0
-}
-
-func TestEntrypointVideoUsesServingProcessOnly(t *testing.T) {
-	dir := t.TempDir()
-	starter := filepath.Join(dir, "flint-starter")
-	video := filepath.Join(dir, "flint-starter-video")
-	for path, body := range map[string]string{
-		filepath.Join(dir, "cat"): "#!/bin/sh\nprintf 'test-revision\\n'\n",
-		starter:                   "#!/bin/sh\nprintf 'starter: %s\\n' \"$*\"\n",
-		video:                     "#!/bin/sh\nprintf 'video: %s\\n' \"$*\"\n",
-	} {
-		if err := os.WriteFile(path, []byte(body), 0o700); err != nil { // #nosec G306 -- owner-only test executable.
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("APP_KEY", "test-key")
-	t.Setenv("FLINT_AUTO_MIGRATE", "true")
-	for _, tc := range []struct {
-		name, value, want string
-		args              []string
-		wantError         bool
-	}{
-		{name: "default", args: []string{"serve"}, want: "starter: migrate --force\nstarter: serve"},
-		{name: "web", value: "true", args: []string{"-q", "serve"}, want: "video: migrate --force\nvideo: -q serve"},
-		{name: "queue stays separate", value: "true", args: []string{"queue:work"}, want: "starter: queue:work"},
-		{name: "migration stays stock", value: "true", args: []string{"migrate"}, want: "starter: migrate"},
-		{name: "invalid flag", value: "on", args: []string{"serve"}, want: "must be true or false", wantError: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("FLINT_STARTER_VIDEO", tc.value)
-			args := append([]string{"../docker-entrypoint.sh"}, tc.args...)
-			out, err := exec.CommandContext(t.Context(), "sh", args...).CombinedOutput()
-			if (err != nil) != tc.wantError || !strings.Contains(string(out), tc.want) {
-				t.Fatalf("video command selection: %v %s", err, out)
-			}
-		})
-	}
-	if err := os.Remove(video); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("FLINT_STARTER_VIDEO", "true")
-	out, err := exec.CommandContext(t.Context(), "sh", "../docker-entrypoint.sh", "serve").CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "Rebuild the image with FLINT_STARTER_VIDEO=true") ||
-		strings.Contains(string(out), "migrate") {
-		t.Fatalf("missing optional binary should fail before migration: %v %s", err, out)
-	}
 }

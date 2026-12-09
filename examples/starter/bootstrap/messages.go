@@ -2,9 +2,15 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
@@ -14,18 +20,18 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-func demoMessageResource(video bool) flint.Registration {
+func demoMessageResource(video bool, images resource.RichTextImageSource) flint.Registration {
 	definition := flint.Resource[models.DemoMessage]{
 		Key: demoMessageKey, Title: "Demo messages", SoftDelete: true,
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
-			fields.RichText("body", "Message", fields.Editable(), fields.Required(), fields.WithRichTextImages(demoMessageImages)),
+			fields.RichText("body", "Message", fields.Editable(), fields.Required(), fields.WithRichTextImages(images)),
 		},
 	}
 	if video {
 		definition.Fields = append(definition.Fields,
-			fields.FileFromProfile("video", "Message video", "video", fields.Column("video_key")),
+			fields.FileFromProfile("video", "Message video", messageVideoProfile, fields.Column("video_key")),
 		)
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessage]{
@@ -43,7 +49,7 @@ func demoMessagePermission(ctx context.Context, operation resource.Operation, _ 
 	return resource.ErrForbidden
 }
 
-func demoMessageImages(ctx context.Context, target resource.UploadTarget) ([]resource.RichTextImage, error) {
+func (a demoAttachmentAccess) messageImages(ctx context.Context, target resource.UploadTarget) ([]resource.RichTextImage, error) {
 	id, err := strconv.ParseInt(target.RecordID, 10, 64)
 	if err != nil || id < 1 {
 		return nil, resource.ErrNotFound
@@ -64,5 +70,54 @@ func demoMessageImages(ctx context.Context, target resource.UploadTarget) ([]res
 			})
 		}
 	}
-	return items, nil
+	if err := a.checkDemoResource(ctx, demoAttachmentKey, resource.List); err != nil {
+		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+			return items, nil
+		}
+		return nil, err
+	}
+	images, err := attachedMessageImages(ctx, id, resource.MaxRichTextImages-len(items))
+	return append(items, images...), err
+}
+
+func attachedMessageImages(ctx context.Context, postID int64, maxItems int) ([]resource.RichTextImage, error) {
+	query := demoAttachmentScope(ctx, model.Query[models.DemoMessageAttachment]()).WhereEq("post_id", postID).
+		WhereGroup(func(q *model.Builder[models.DemoMessageAttachment]) *model.Builder[models.DemoMessageAttachment] {
+			return q.WhereLike("file_key", "%.png", true).OrWhereLike("file_key", "%.jpg", true).
+				OrWhereLike("file_key", "%.jpeg", true).OrWhereLike("file_key", "%.webp", true)
+		}).OrderBy("id").Limit(maxItems)
+	rows, err := query.Get(db.Writer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	images := make([]resource.RichTextImage, 0, len(rows))
+	for _, row := range rows {
+		if attachmentImageMIME(row.FileKey) == "" {
+			continue
+		}
+		images = append(images, resource.RichTextImage{
+			ID: demoAttachmentImageID(row.ID), Label: demoAttachmentImageLabel(row.Label),
+			Disk: seeders.DemoMessageMediaDisk, Key: row.FileKey,
+		})
+	}
+	return images, nil
+}
+
+func demoAttachmentImageID(id int64) string { return "attachment-" + strconv.FormatInt(id, 10) }
+
+func demoAttachmentImageLabel(label string) string {
+	label = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, label))
+	if label == "" {
+		return "Image attachment"
+	}
+	for len(label) > 256 {
+		_, size := utf8.DecodeLastRuneInString(label)
+		label = label[:len(label)-size]
+	}
+	return label
 }

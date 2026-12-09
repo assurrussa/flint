@@ -1,10 +1,9 @@
 # Flint Starter: resumable video
 
-This optional executable runs the same Flint Starter and its real independent
-administrator sessions. It adds an MP4 field to the existing **Demo products**
-resource, after a product is saved. It does not change the normal Starter
-executable, the public Flint dependency graph, or the standalone GoUploads
-adapter module.
+This command builds the full Flint Starter used by Dokploy. It keeps the
+same Laravel application and independent administrator sessions, with MP4 fields
+on saved demo products and posts. The reusable Flint library and lightweight
+local starter do not import GoUploads.
 
 Run from this directory. Fill in a **private** Laravel disk and a persistent
 application directory for both the final local disk (if used) and the temporary
@@ -19,6 +18,7 @@ export APP_KEY="base64:$(openssl rand -base64 32)"
 
 go run . migrate
 go run . db:seed demo-catalog
+go run . db:seed demo-message
 go run . flint:admin:create editor@example.test
 go run . serve
 ```
@@ -39,23 +39,16 @@ one GoUploads finalization worker when serving and initializes only its
 namespaced upload tables on the Laravel writer. It does not replace Laravel's
 queue worker. For PostgreSQL, put worker-relevant session settings in the writer
 DSN, not in Laravel connection initialization statements. For MySQL, this
-optional executable sets READ COMMITTED on its Laravel connection as required
+full starter sets READ COMMITTED on its Laravel connection as required
 for GoUploads finalization. It does not change the server default. There is no transcoding,
 draft product creation, or automatic deletion of replaced videos.
 
-## Try video on the saved demo post instead
+## Try video on a saved demo post
 
-Run the same executable with `FLINT_STARTER_VIDEO_TARGET=messages` on each
-command. This enables **Demo messages** and adds a separate **Message video**
-field to the existing editor. The video is an attachment on the record, not
-an inline node in its formatted body. The default `products` mode is unchanged.
-
-```sh
-export FLINT_STARTER_VIDEO_TARGET=messages
-go run . migrate
-go run . db:seed demo-message
-go run . serve
-```
+**Demo messages** has a separate **Message video** field on the same
+starter. The video is a field on the saved record, not an inline node in its
+formatted body. To test posts only, set `FLINT_STARTER_VIDEO_TARGET=messages`
+for each command.
 
 Open **Demo messages → A morning by the coast → Edit**. Select an MP4, wait
 for processing, save and reopen the same record to play it. The named seeder
@@ -65,22 +58,26 @@ application path and app key before running the commands. Otherwise follow
 the setup above to create a local administrator on the video example's database.
 
 Both targets share the existing private video disk, spool and finalization
-worker. The active target exposes only its own TUS routes, with separate
+worker. Each target exposes its own TUS routes with separate
 product/message bindings. Finish pending transfers before switching targets.
 
 ## Enable MP4 in the Dokploy starter
 
 Keep the existing [Dokploy Compose starter](../starter/README.md#deploy-the-starter-on-dokploy).
-Video is off by default. Set `FLINT_STARTER_VIDEO=true` and rebuild the image:
-the same flag enables the optional executable at build time and selects it for
-the `admin` service at runtime. Startup runs Laravel migrations using the same
-executable that will serve, so the enabled target's tables exist. Ordinary
-entrypoint commands still use `flint-starter`. The separate `worker` service
-runs Laravel `queue:work`; only the web process starts a GoUploads finalizer.
+Video is enabled by default in the full Dokploy starter. To disable it, set
+`FLINT_STARTER_VIDEO=false` and recreate the services with the updated
+environment. No video-specific image build is needed. The opt-out removes TUS
+routes and the video field and stops the GoUploads finalizer; it does not delete
+files or upload metadata. The same `flint-starter` executable runs migrations, web and
+Laravel `queue:work` with the same module configuration. Only the web process
+starts the GoUploads finalizer, and it does not start when video is disabled.
+The standalone video example also enables MP4 by default for local development; the
+lightweight `examples/starter` remains independent of GoUploads.
 
-- Select `FLINT_STARTER_VIDEO_TARGET=products` (default) or `messages`.
-  Only one target is active. Finish pending uploads before changing the
-  target, base path, or disk. Run the relevant demo seeder in the admin
+- Both products and demo posts support MP4 by default (`FLINT_STARTER_VIDEO_TARGET=all`).
+  Use `products` or `messages` to enable only one. Disabled demo resources are
+  skipped; disabling product photos does not disable product video. Finish
+  pending uploads before changing the target, base path, or disk. Run the relevant demo seeder in the admin
   console if its sample record does not exist.
 - Keep exactly **one admin replica**, with the old process stopped before the
   new one starts. Do not move it to a node without its named volumes. Keep
@@ -125,17 +122,17 @@ Use `TestProductVideoAfterSignIn` for the product example or `vue` for the other
 
 
 To verify a production-mode process replacement locally without Docker, first
-build the optional executable. The browser fixture starts it behind a
+build the shared starter executable. The browser fixture starts it behind a
 loopback TLS proxy, replaces the process on the same app directory and
 database after a committed PATCH, and finishes the same upload. It uses
 synthetic owners with MFA off in the fixture only. This does not verify the
 container image, volume mounts or public ingress.
 
 ```sh
-CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -o /tmp/flint-starter-video .
-FLINT_STARTER_VIDEO_BINARY=/tmp/flint-starter-video \
+CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -o /tmp/flint-starter .
+FLINT_STARTER_VIDEO_BINARY=/tmp/flint-starter \
   FLINT_PLAYWRIGHT_PACKAGE=/absolute/path/to/playwright/index.mjs \
-  go test -race -v -count=1 -run '^TestVideoAcrossProcessRestart$' .
+  go test -race -v -count=1 -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$' .
 ```
 
 Run these commands from `examples/starter-video`; the same optional database

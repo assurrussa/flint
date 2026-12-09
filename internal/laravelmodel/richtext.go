@@ -18,6 +18,10 @@ const (
 	richTextSummaryRunes = 120
 	richTextDoc          = "doc"
 	richTextParagraph    = "paragraph"
+	richTextHeading      = "heading"
+	richTextBulletList   = "bulletList"
+	richTextOrderedList  = "orderedList"
+	richTextListItem     = "listItem"
 	richTextText         = "text"
 	richTextHardBreak    = "hardBreak"
 	richTextMarks        = "marks"
@@ -132,16 +136,16 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 			*spec.nodes = children
 		}
 	}
-	if node.Type == richTextDoc && len(node.Content) == 0 {
+	if shape.requireChildren && len(node.Content) == 0 {
 		return node, errRichText
 	}
-	if node.Type == richTextParagraph || node.Type == richTextHardBreak {
+	if node.Type == richTextParagraph || node.Type == richTextHeading || node.Type == richTextHardBreak {
 		words.WriteByte(' ')
 	}
 	return node, nil
 }
 
-type richTextNodeShape struct{ text, content, marks, image bool }
+type richTextNodeShape struct{ text, content, marks, image, requireChildren bool }
 
 func (shape richTextNodeShape) allows(key string) bool {
 	return key == richTextText && shape.text || key == "content" && shape.content ||
@@ -151,13 +155,17 @@ func (shape richTextNodeShape) allows(key string) bool {
 func richTextShape(parent, node string) (richTextNodeShape, bool) {
 	switch {
 	case parent == "root" && node == richTextDoc,
-		parent == richTextDoc && node == richTextParagraph:
+		parent == richTextDoc && (node == richTextBulletList || node == richTextOrderedList),
+		(parent == richTextBulletList || parent == richTextOrderedList) && node == richTextListItem:
+		return richTextNodeShape{content: true, requireChildren: true}, true
+	case parent == richTextDoc && (node == richTextParagraph || node == richTextHeading),
+		parent == richTextListItem && node == richTextParagraph:
 		return richTextNodeShape{content: true}, true
 	case parent == richTextDoc && node == richTextImage:
 		return richTextNodeShape{image: true}, true
-	case parent == richTextParagraph && node == richTextText:
+	case (parent == richTextParagraph || parent == richTextHeading) && node == richTextText:
 		return richTextNodeShape{text: true, marks: true}, true
-	case parent == richTextParagraph && node == richTextHardBreak:
+	case (parent == richTextParagraph || parent == richTextHeading) && node == richTextHardBreak:
 		return richTextNodeShape{marks: true}, true
 	case (parent == richTextText || parent == richTextHardBreak) && (node == "bold" || node == "italic"):
 		return richTextNodeShape{}, true
