@@ -301,8 +301,8 @@ binds the form editor to a Laravel model's `string` (or nullable `*string`)
 column. Use a text column. The field stores a Tiptap JSON document, not HTML.
 The compact toolbar is the default: bold, italic, H2, flat bullet/numbered
 lists and undo/redo. Use `fields.WithRichTextPreset(resource.RichTextArticle)`
-for H4, block quotes, tables and code blocks, as in the starter's Demo
-messages. Choose the initial rows and columns when inserting a table, then
+for an H2–H6 heading selector, block quotes, tables and code blocks, as in
+the starter's Demo messages. Choose the initial rows and columns when inserting a table, then
 open the table controls from a cell to add or remove rows and columns.
 Tables are rectangular, with no merged cells, and share the document limits
 below. Code blocks preserve plain text, including indentation
@@ -353,7 +353,14 @@ names or object keys. Removing a placement does not detach the file. A newly
 uploaded attachment belongs to the saved record; save the document to persist
 its placement.
 
-### File fields
+#The image dialog lets authors drag or resize the frame, select a fixed aspect
+ratio or crop freely, and use arrow keys to adjust a focused frame or corner.
+**Insert original** leaves the file untouched. Crop output uses the selected
+pixels and an allowed browser encoding. If a frame is too large to encode
+safely in the browser, choose a smaller frame or insert the full original.
+Uploading still uses the attachment resource's disk, policies and validation.
+
+## File fields
 
 `fields.File` is an opt-in Flint Resource field, not a standalone
 DataGrid transport. Declare it against a mapped string or nullable string

@@ -61,7 +61,10 @@ func TestRichTextRejectsUnknownOrOversizedDocuments(t *testing.T) {
 		"image in quote": `{"type":"doc","content":[{"type":"blockquote",
 		  "content":[{"type":"flintImage","attrs":{"id":"private"}}]}]}`,
 		"heading extra attrs":   `{"type":"doc","content":[{"type":"heading","attrs":{"level":4,"class":"custom"}}]}`,
-		"heading attrs":         `{"type":"doc","content":[{"type":"heading","attrs":{"level":1}}]}`,
+		"heading below range":   `{"type":"doc","content":[{"type":"heading","attrs":{"level":1}}]}`,
+		"heading above range":   `{"type":"doc","content":[{"type":"heading","attrs":{"level":7}}]}`,
+		"heading decimal":       `{"type":"doc","content":[{"type":"heading","attrs":{"level":3.5}}]}`,
+		"heading string":        `{"type":"doc","content":[{"type":"heading","attrs":{"level":"3"}}]}`,
 		"list missing items":    `{"type":"doc","content":[{"type":"orderedList","content":[]}]}`,
 		"list direct paragraph": `{"type":"doc","content":[{"type":"bulletList","content":[{"type":"paragraph"}]}]}`,
 		"nested list": `{"type":"doc","content":[{"type":"bulletList","content":[{"type":"listItem","content":[
@@ -177,16 +180,29 @@ func TestRichTextVideoRequiresStableTypedAttachment(t *testing.T) {
 func TestRichTextArticleDocumentCanonicalizesHeadingsAndQuotes(t *testing.T) {
 	const document = `{"type":"doc","content":[
 	  {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Section"}]},
+	  {"type":"heading","attrs":{"level":3},"content":[{"type":"text","text":"Subsection"}]},
 	  {"type":"heading","attrs":{"level":4},"content":[{"type":"text","text":"Detail"}]},
+	  {"type":"heading","attrs":{"level":5},"content":[{"type":"text","text":"Item"}]},
+	  {"type":"heading","attrs":{"level":6},"content":[{"type":"text","text":"Note"}]},
 	  {"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"Quoted"}]}]}
 	]}`
 	canonical, present, err := canonicalRichText(document)
 	if err != nil || !present || strings.Contains(canonical, `"level":2`) || !strings.Contains(canonical, `"level":4`) ||
-		richTextSummary(canonical) != "Section Detail Quoted" {
+		richTextSummary(canonical) != "Section Subsection Detail Item Note Quoted" {
 		t.Fatalf("article document was not preserved: %q (%v)", canonical, err)
 	}
 	doc, _, err := decodeRichText(canonical)
 	if err != nil || len(richTextMediaRefs(doc)) != 0 {
-		t.Fatalf("a heading must not be treated as an image: %v", err)
+		t.Fatalf("a heading must not be treated as media: %v", err)
+	}
+	for i, level := range []int{2, 3, 4, 5, 6} {
+		node := doc.Content[i]
+		got := 2 // Legacy and canonical H2 both omit attrs.
+		if node.Attrs != nil {
+			got = node.Attrs.Level
+		}
+		if node.Type != richTextHeading || got != level {
+			t.Fatalf("heading %d was not preserved: %+v", level, node)
+		}
 	}
 }

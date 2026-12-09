@@ -1,8 +1,8 @@
 const paths = {
   bold: 'M6 4h8a4 4 0 0 1 0 8H6m8 0a4 4 0 0 1 0 8H6V4',
   italic: 'M19 4h-9m4 0-4 16m4 0H5',
-  heading: 'M3 5v14m9-14v14m-9-7h9m4-1a2 2 0 1 1 4 0c0 2-4 4-4 6h4',
-  smallHeading: 'M3 5v14m9-14v14m-9-7h9m7 0-3 4h5m-1-3v6',
+  heading: 'M6 5v14m12-14v14M6 12h12',
+  close: 'm6 6 12 12M18 6 6 18',
   bullets: 'M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11',
   numbered: 'M4 7V4m0 0L3 5m0 5a1 1 0 1 1 2 0c0 1-2 2-2 3h2m-2 3h2l-1 2a1 1 0 1 1-1 2m6-14h11M9 12h11M9 18h11',
   quote: 'M4 8h6v5c0 3-2 4-4 4m-2-9v5h6m4-5h6v5c0 3-2 4-4 4m-2-9v5h6',
@@ -32,7 +32,7 @@ export function richTextLabel(button: HTMLButtonElement, label: string) {
   button.title = label
 }
 
-export function richTextGroup(...buttons: HTMLButtonElement[]) {
+export function richTextGroup(...buttons: HTMLElement[]) {
   const group = document.createElement('div')
   group.className = 'flint-richtext-toolgroup'
   group.append(...buttons)
