@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,9 +12,11 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/examples/starter/models"
 )
 
 func TestStarterDemoCatalogDatabases(t *testing.T) {
@@ -66,7 +69,31 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 		t.Fatal("seller resource did not project its products")
 	}
 	checkDemoCatalogSearch(t, browser)
-	browser.get("/admin/demo-products/create").wantStatus(t, http.StatusForbidden)
+	const path = "/admin/demo-products"
+	create := browser.get(path + "/create")
+	create.wantStatus(t, http.StatusOK)
+	seller, err := model.Query[models.DemoSeller]().WhereEq("name", "Northwind Works").First(setup.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := http.Header{
+		"Content-Type": {"application/json"}, "Accept": {"application/json"},
+		"X-CSRF-TOKEN": {csrfMeta(t, create.body)},
+	}
+	payload := fmt.Sprintf(`{"values":{"name":"Fixture product","seller":"%d"}}`, seller.ID)
+	browser.send(http.MethodPost, path, payload, h).wantStatus(t, http.StatusOK)
+	product, err := model.Query[models.DemoProduct]().WhereEq("name", "Fixture product").First(setup.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := fmt.Sprintf("%s/%d", path, product.ID)
+	browser.send(http.MethodPatch, record, `{"revision":"1","values":{"name":"Renamed fixture product"}}`, h).
+		wantStatus(t, http.StatusOK)
+	browser.send(http.MethodDelete, record, `{"revision":"1"}`, h).wantStatus(t, http.StatusConflict)
+	browser.send(http.MethodDelete, record, `{"revision":"2"}`, h).wantStatus(t, http.StatusOK)
+	browser.get(record+"/edit").wantStatus(t, http.StatusNotFound)
+	browser.send(http.MethodPatch, record+"/restore", `{"revision":"3"}`, h).wantStatus(t, http.StatusOK)
+	browser.get(record+"/edit").wantStatus(t, http.StatusOK)
 }
 
 func checkDemoCatalogSearch(t *testing.T, browser starterBrowser) {

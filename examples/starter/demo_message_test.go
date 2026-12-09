@@ -40,12 +40,16 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	t.Helper()
 	options := bootstrap.Options(config.NewEnv(map[string]string{
 		"APP_BASE_PATH": t.TempDir(), "APP_ENV": "testing", "APP_URL": "http://127.0.0.1",
-		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "BCRYPT_ROUNDS": "4", "FLINT_DEMO_MESSAGES": "true",
+		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "BCRYPT_ROUNDS": "4",
 		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_INDEPENDENT_AUTH": "true",
 	}))
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()
 	app.Command("migrate --force").AssertSuccessful()
+	count, err := model.Query[models.DemoMessage]().Count(app.Context())
+	if err != nil || count != 0 {
+		t.Fatalf("default demo migration must not seed posts: %d, %v", count, err)
+	}
 	app.Command("db:seed demo-message --force").AssertSuccessful()
 	app.Command("flint:admin:create "+independentEmail,
 		laraveltest.Answer("Administrator password", independentSecret),

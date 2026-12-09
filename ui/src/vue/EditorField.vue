@@ -5,6 +5,7 @@ import registeredFields from 'virtual:flint-fields'
 
 import type { EditorValue, Field, FieldChoice, RichTextImageOption } from '../shared/contracts.ts'
 import { choiceResults, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
+import type { FileRemoval } from '../shared/editor.ts'
 import { entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import type { UploadStatus } from '../shared/tusUpload.ts'
@@ -20,8 +21,9 @@ const props = defineProps<{
   error?: string
   disabled: boolean
   upload?: UploadStatus
+  removal?: FileRemoval
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File], 'retry': [] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File], 'retry': [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
 const customFields = registeredFields as Record<string, Component>
 const term = ref('')
@@ -120,6 +122,12 @@ function update(event: Event) {
       <audio v-else-if="field.upload.preview === 'audio'" controls preload="metadata" class="flint-file-preview" :src="modelValue" />
       <a v-else :href="modelValue">{{ t('Download') }}</a>
     </template>
+    <div v-if="removal">
+      <span v-if="removal === 'staged'" role="status">{{ t('File will be removed when you save.') }}</span>
+      <button class="flint-clear" type="button" :disabled="disabled" @click="emit('toggle-removal')">
+        {{ t(removal === 'staged' ? 'Undo removal' : 'Remove file') }}
+      </button>
+    </div>
     <button v-if="!field.upload && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
     <p v-if="error" :id="errorID" class="flint-field-error">{{ error }}</p>

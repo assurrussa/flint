@@ -1,6 +1,7 @@
 package laravelmodel
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -295,7 +296,16 @@ func (s *store[T]) validate(operation resource.Operation, mutation resource.Muta
 
 	decode := func(b binding, raw json.RawMessage, provided bool, operation resource.Operation) (any, fieldProblem) {
 		_, stored := mutation.StoredFiles[b.field.Key]
-		if stored && b.field.Upload == nil || b.field.Upload != nil && provided && !stored {
+		if stored && b.field.Upload == nil {
+			return nil, uploadValueProblem()
+		}
+		if b.field.Upload != nil && provided && !stored {
+			if operation == resource.Update && s.descriptor.Versioned && !b.field.Required &&
+				bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+				// Detach the reference only. A client never chooses a disk key
+				// or requests physical storage deletion through this mutation.
+				return reflect.Zero(b.typ).Interface(), fieldProblem{}
+			}
 			return nil, uploadValueProblem()
 		}
 		return b.decode(raw, provided, operation)

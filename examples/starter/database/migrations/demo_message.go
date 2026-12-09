@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/schema"
 )
 
-// DemoMessage is the opt-in starter message table migration.
+// DemoMessage is the starter demo message table migration.
 func DemoMessage() db.Migration {
 	return db.Migration{Name: "2026_12_07_050008_create_demo_messages_table", Run: func(ctx context.Context) error {
 		return schema.Create(ctx, "demo_messages", func(table *schema.Blueprint) {
@@ -47,6 +47,15 @@ func DemoMessageAttachments() db.Migration {
 			table.String("label")
 			table.String("file_key")
 			table.BigInteger("revision").Default(1)
+		})
+	}}
+}
+
+// DemoMessageTrash adds a reversible deletion marker without changing attachments.
+func DemoMessageTrash() db.Migration {
+	return db.Migration{Name: "2026_12_07_050012_add_demo_message_deleted_at", Run: func(ctx context.Context) error {
+		return schema.Alter(ctx, "demo_messages", func(table *schema.Blueprint) {
+			table.SoftDeletes()
 		})
 	}}
 }

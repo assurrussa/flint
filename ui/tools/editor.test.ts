@@ -133,3 +133,35 @@ test('new page props and language changes cannot replace the revision of a dirty
   ])
   assert.equal(editor.getState().conflict?.record.revision, '2')
 })
+
+test('saved file removal is an explicit null, can be undone, and never accompanies a replacement', async t => {
+  const field = {
+    key: 'photo', label: 'Photo', kind: 'text', read: true, create: true, update: true,
+    nullable: false, required: false, filter: false, sortable: false,
+    upload: { mode: 'multipart', preview: 'image', mediaTypes: ['image/png'], maxBytes: 4096 } as const,
+  }
+  const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }])
+  const original = '/admin/categories/1/files/photo'
+  const uploadField = { ...field, upload: { ...field.upload, mediaTypes: [...field.upload.mediaTypes] } }
+  const editor = createEditor({
+    resource: { ...resource, fields: [uploadField] }, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { id: '1', revision: '1', values: { photo: original } },
+  }, () => {})
+
+  assert.equal(editor.fileRemovalState(uploadField), 'available')
+  editor.toggleFileRemoval(uploadField)
+  assert.equal(editor.fileRemovalState(uploadField), 'staged')
+  editor.toggleFileRemoval(uploadField)
+  assert.equal(editor.getState().values.photo, original)
+  await editor.submit('save')
+  assert.deepEqual(requests, [])
+
+  editor.toggleFileRemoval(uploadField)
+  editor.setFile('photo', new File(['replacement'], 'replacement.png'))
+  assert.deepEqual(editor.getState().changed, {})
+  assert.equal(editor.fileRemovalState(uploadField), undefined)
+  editor.setFile('photo')
+  editor.toggleFileRemoval(uploadField)
+  await editor.submit('save')
+  assert.deepEqual(requests, [{ values: { photo: null }, revision: '1' }])
+})

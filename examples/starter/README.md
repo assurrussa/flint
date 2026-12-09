@@ -62,10 +62,17 @@ Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the pro
 
 After migrating and seeding the local starter, open **Demo products** or
 **Demo sellers** in Flint. Products show a seller, product details, stores
-and related products; the seller list shows its products. These are read-only
-by default. An existing local starter can add the data with
-`go run . migrate` and `go run . db:seed demo-catalog`. This synthetic data is
-never seeded when Dokploy starts. Use `FLINT_DEMO_CATALOG=false` to hide both
+and related products; the seller list shows its active products. In the
+independent starter, owners can create and edit products, move them to the
+trash, and restore them through **Filters → Deleted only**. Other administrators
+need the matching resource permissions. The host-login example stays read-only.
+Add or rename a seller in **Demo sellers**. The example does not delete sellers,
+so their products keep their required seller relationship.
+
+An existing local starter can add the data with `go run . migrate` and
+`go run . db:seed demo-catalog`. In the Dokploy **admin** console, run
+`flint-starter db:seed demo-catalog --force` after migration. The deployment
+does not seed this synthetic data automatically. Use `FLINT_DEMO_CATALOG=false` to hide both
 screens.
 
 The models define every association once. A list field such as
@@ -79,11 +86,11 @@ to match the exact related name.
 
 ### Try product photo uploads
 
-With independent login and Flint Access, set `FLINT_DEMO_PRODUCT_UPLOADS=true`
-and run migrations. Owners can create and edit **Demo products** after
-seeding a seller. Other administrators need the resource permissions for
-listing, creating or updating. **Demo sellers** stays read-only. The shared
-image profile accepts JPEG, PNG and WebP up to 2 MiB. Product records store a
+With independent login and Flint Access, the full starter enables product
+photos by default. Add a seller in the panel or seed the demo catalog before
+creating a product. Set
+`FLINT_DEMO_PRODUCT_UPLOADS=false` to hide the photo field without disabling
+catalog editing. The shared image profile accepts JPEG, PNG and WebP up to 2 MiB. Product records store a
 disk key; the resource serves previews through the permission-checked route.
 
 Use the Laravel Go `FILESYSTEM_DISK` setting: the default private local disk
@@ -284,11 +291,11 @@ enable the recorder in production. Do not forward the flag into a deployment.
 
 ## Edit a formatted message
 
-With the starter's independent Flint accounts and built-in Access enabled,
-run from `examples/starter`:
+**Demo messages** is enabled by default with the full starter's independent Flint
+accounts and built-in Access. Set `FLINT_DEMO_MESSAGES=false` to hide it.
+To add the sample post locally, run from `examples/starter`:
 
 ```sh
-export FLINT_DEMO_MESSAGES=true
 go run . migrate
 go run . db:seed demo-message
 go run . serve
@@ -304,8 +311,8 @@ removes the placement without deleting the disk object. Running the seeder again
 leaves edits and existing files intact. Nothing is sent.
 See [Formatted text](../../docs/datagrid.md#formatted-text).
 
-On the Dokploy starter, set `FLINT_DEMO_MESSAGES=true` before the rollout and
-let the normal migration step run. In the **admin** container console run
+On the Dokploy starter, leave `FLINT_DEMO_MESSAGES` enabled and let the normal
+migration step run. In the **admin** container console run
 `flint-starter db:seed demo-message --force` once. Startup does not seed the
 demo automatically. The Compose volume retains the sample images on container
 replacement.
@@ -318,6 +325,8 @@ with PostgreSQL and MySQL, supply empty disposable database URLs in
 `go test -count=1 -run '^TestStarterFormattedMessages$' ./examples/starter`.
 
 Open a saved post and choose **Attachments** to see its separate attachment list.
+**Move to trash** hides the post and its attachments without deleting the files.
+Use the **Deleted** filter and choose **Restore** to bring the post and attachments back.
 **Attach a file** starts the normal Resource create form with that post selected.
 Provide a display name and a PDF, plain-text file, JPEG, PNG or WebP up to 8 MiB.
 Download from the table; edit an image attachment to find **Preview image**.
