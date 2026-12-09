@@ -29,15 +29,17 @@ type Setting = panelweb.Setting
 
 const settingsItemsProp = "settingsItems"
 
-// settingsReturn avoids a self-link when the settings hub only redirects to
-// the currently selected security entry.
-func settingsReturn(r *web.Request, path string) (href, label string) {
-	items, _ := panelweb.RequestSettings(r)
-	if len(items) == 0 || (!panelweb.HasSettingGroup(items, SettingInterface) &&
-		!panelweb.HasSettingGroup(items, SettingAppearance) && items[0].URL == PanelURL(r, path)) {
+// settingsReturn preserves the translated button labels on built-in settings pages.
+func settingsReturn(r *web.Request) (href, label string) {
+	back := PanelBack(r)
+	switch back.ID {
+	case accessAdministratorsID:
+		return back.URL, "Back to administrators"
+	case panelweb.SettingsID:
+		return back.URL, "Back to settings"
+	default:
 		return PanelURL(r, "/"), "Back to dashboard"
 	}
-	return PanelURL(r, panelweb.SettingsPath), "Back to settings"
 }
 
 func (reg *registry) compileSettings(modules []Module) error {

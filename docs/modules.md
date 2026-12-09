@@ -14,6 +14,40 @@ A host registers Flint once with Laravel and passes the features it wants to `Ne
 
 Disabling a module is a configuration change at startup, not dynamic code unloading. Disabled features do not publish their routes or navigation. Their tables are not removed. The standard React/Vue bundles can include components the current panel does not use.
 
+## Add a page
+
+Give the normal module route a title and a stable navigation ID. There is no
+second path declaration or separate registration in `Module.Pages`:
+
+```go
+reports := flint.Module{
+    ID: "app.reports",
+    Routes: []flint.Route{
+        (flint.Route{Method: http.MethodGet, Path: "/reports", Page: "Reports/Index"}).
+            WithNavigation(flint.Navigation{ID: "app.reports", Title: "Reports"}),
+        (flint.Route{Method: http.MethodGet, Path: "/reports/{report}", Page: "Reports/Show", Handler: showReport}).
+            WithNavigation(flint.Navigation{
+                ID: "app.reports.show", Title: "Report details", Parent: "app.reports", Hidden: true,
+            }),
+    },
+}
+```
+
+Pass `reports` to `NewWithModules` and register the two components in the
+chosen Inertia client. Without a handler Flint renders the declared component.
+For a page using `Sidebar()` and `Breadcrumbs()`, Flint uses the declared parent
+to build the trail and active link. It defaults to the panel home, regardless
+of the URL prefix. A hidden page participates in the trail without appearing in
+the menu; parameterized routes must be hidden. To render a Back button in a
+custom page, pass `flint.PanelBack(r)` from the handler and use its URL when
+nonempty. Flint uses the nearest accessible ancestor, not browser history.
+
+The route's existing `Permission` or `Authorize` protects both direct access
+and its link. A parent is navigation, not inherited access control: protect an
+individual report in its own handler or policy. POST actions and redirects can
+continue to reference an existing destination without declaring another page.
+Existing `Route` and `Navigation` declarations keep working.
+
 ## Schema and deployment
 
 Use ordinary Laravel migrations. A module may list another module in `Requires` to enforce presence and registration order. Laravel applies migrations by **migration name** across the application, not by module registration order. A migration that depends on another table must sort after the migration creating the table. Test an empty database and a normal upgrade whenever adding a dependency; do not rename applied migrations to reorder them.

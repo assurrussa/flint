@@ -351,6 +351,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if state.HasModule(panelweb.SettingsID) {
 		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
 	}
+	r = panelweb.WithNavigationBack(r, panelweb.StateData(state).Back)
 	r = panelweb.WithNoticeLocale(r, state.Locale)
 	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.IndependentAuth &&
 		r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
@@ -440,7 +441,14 @@ func (reg *registry) availableDestinations(r *web.Request, state *PanelState) ma
 		if destination.ID == panelweb.SettingsID && state.HasModule(panelweb.SettingsID) && len(settings) == 0 {
 			continue
 		}
-		if destinationAllowed(destination, r, reg.navRoutes[destination.Path]) {
+		route := reg.navRoutes[destination.Path]
+		if dynamic, ok := reg.pageOnly[destination.ID]; ok {
+			if destination.ID != reg.routesByName[r.Route().Name].Destination {
+				continue
+			}
+			route = registeredRoute{Route: dynamic}
+		}
+		if destinationAllowed(destination, r, route) {
 			byID[destination.ID] = publicDestination(r, destination)
 		}
 	}
@@ -499,6 +507,17 @@ func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	}
 	state.Destination = reg.routesByName[name].Destination
 	state.Breadcrumbs, state.ActiveURL = reg.ancestry(state.Destination, byID)
+	route := reg.routesByName[name]
+	current := PanelURL(r, route.Path)
+	landing := panelweb.SettingsLandingURL(panelweb.BasePath(r.Context()), runtime.Settings)
+	for i := len(state.Breadcrumbs) - 1; i >= 0; i-- {
+		item := state.Breadcrumbs[i]
+		if item.URL == "" || item.URL == current || item.ID == panelweb.SettingsID && landing == current {
+			continue
+		}
+		runtime.Back = item
+		break
+	}
 }
 
 func (reg *registry) accountAncestry(r *web.Request, byID map[string]NavigationItem) ([]NavigationItem, string) {

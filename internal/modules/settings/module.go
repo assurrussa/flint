@@ -14,42 +14,36 @@ import (
 // by other installed modules and available to the current user.
 func New() panelweb.Module {
 	return panelweb.Module{
-		ID: panelweb.SettingsID, Pages: []string{panelweb.SettingsPage},
+		ID: panelweb.SettingsID,
 		Routes: []panelweb.Route{
-			{
-				Method: http.MethodGet, ReadOnlyView: true, Path: panelweb.SettingsPath,
-				Destination: panelweb.SettingsID, Handler: settingsRedirect,
-			},
-			{
+			(panelweb.Route{
+				Method: http.MethodGet, ReadOnlyView: true, Path: panelweb.SettingsPath, Handler: settingsRedirect,
+			}).WithNavigation(panelweb.Navigation{
+				ID: panelweb.SettingsID, Title: "Settings", Titles: map[string]string{"ru": "Настройки"}, Order: 1000,
+			}),
+			(panelweb.Route{
 				Method: http.MethodGet, ReadOnlyView: true, Path: panelweb.InterfacePath, Page: panelweb.SettingsPage,
-				Destination: panelweb.InterfaceID, Handler: interfaceSettings,
-			},
-		},
-		Navigation: []panelweb.Navigation{
-			{
-				ID: panelweb.SettingsID, Path: panelweb.SettingsPath, Title: "Settings", Titles: map[string]string{"ru": "Настройки"},
-				Parent: panelweb.HomeDestination, Order: 1000,
-			},
-			{
-				ID: panelweb.InterfaceID, Path: panelweb.InterfacePath, Title: "Interface", Titles: map[string]string{"ru": "Интерфейс"},
+				Handler: interfaceSettings,
+			}).WithNavigation(panelweb.Navigation{
+				ID: panelweb.InterfaceID, Title: "Interface", Titles: map[string]string{"ru": "Интерфейс"},
 				Parent: panelweb.SettingsID, Hidden: true,
-			},
+			}),
 		},
 	}
 }
 
 func settingsRedirect(r *web.Request) *web.Response {
 	items, _ := panelweb.RequestSettings(r)
-	switch {
-	case panelweb.HasSettingGroup(items, panelweb.SettingInterface):
-		return web.Redirect(panelweb.URL(panelweb.BasePath(r.Context()), panelweb.InterfacePath))
-	case panelweb.HasSettingGroup(items, panelweb.SettingAppearance):
-		return web.Redirect(panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AppearancePath))
-	case len(items) > 0:
-		return inertia.Location(items[0].URL)
-	default:
+	base := panelweb.BasePath(r.Context())
+	href := panelweb.SettingsLandingURL(base, items)
+	if href == "" {
 		return web.Abort(http.StatusNotFound)
 	}
+	if panelweb.HasSettingGroup(items, panelweb.SettingInterface) ||
+		panelweb.HasSettingGroup(items, panelweb.SettingAppearance) {
+		return web.Redirect(href)
+	}
+	return inertia.Location(href)
 }
 
 func interfaceSettings(r *web.Request) *web.Response {
