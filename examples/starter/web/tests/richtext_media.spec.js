@@ -125,6 +125,7 @@ async function checkCropFormats(page, editHref) {
   const gif = Buffer.from('R0lGODlhAgABAIABAAAAAP///yH5BAEKAAEALAAAAAACAAEAAAICRAoAOw==', 'base64');
   const edit = new URL(editHref, page.url());
   for (const canCrop of [false, true]) {
+    edit.searchParams.set('test_photo_format', canCrop ? 'gif-png' : 'gif-only');
     // Model a host's image type declaration without modifying starter defaults.
     await page.route(edit.href, async route => {
       const response = await route.fetch();
