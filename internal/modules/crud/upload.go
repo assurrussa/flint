@@ -1,11 +1,15 @@
 package crud
 
 import (
+	"encoding/json"
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
@@ -49,7 +53,10 @@ func (h resourceHandler) readFormMutation(r *web.Request, operation resource.Ope
 	if mutation.StoredFiles == nil {
 		mutation.StoredFiles = make(map[string]string, len(form.Files))
 	}
-	for key := range form.Files {
+	for key, uploads := range form.Files {
+		if operation == resource.Create {
+			applyFilenameDefault(&mutation, settings[key].FilenameField, uploads[0].Name)
+		}
 		// A non-empty placeholder allows the ordinary validator to check all
 		// other values before the disk write. Only actual keys reach the model.
 		mutation.StoredFiles[key] = "pending"
@@ -140,4 +147,40 @@ func (h resourceHandler) file(r *web.Request) *web.Response {
 		return response.WithHeader("Cache-Control", "private, no-store")
 	}
 	return web.Abort(http.StatusNotFound)
+}
+
+func applyFilenameDefault(mutation *resource.Mutation, target, filename string) {
+	if target == "" {
+		return
+	}
+	if raw, ok := mutation.Values[target]; ok {
+		var label string
+		// Preserve explicit values and let the ordinary validator reject invalid types.
+		if json.Unmarshal(raw, &label) != nil || strings.TrimSpace(label) != "" {
+			return
+		}
+	}
+	name := path.Base(strings.ReplaceAll(filename, "\\", "/"))
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, name))
+	if name == "" || name == "." || name == ".." || name == "/" {
+		return
+	}
+	// Keep the default within a portable Laravel string column.
+	for len(name) > 255 {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
+	raw, err := json.Marshal(name)
+	if err != nil {
+		return
+	}
+	if mutation.Values == nil {
+		mutation.Values = make(map[string]json.RawMessage)
+	}
+	mutation.Values[target] = raw
 }

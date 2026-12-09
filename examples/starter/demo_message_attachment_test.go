@@ -24,7 +24,10 @@ import (
 	"github.com/assurrussa/flint/examples/starter/models"
 )
 
-const demoAttachmentPath = "/admin/demo-message-attachments"
+const (
+	demoAttachmentPath     = "/admin/demo-message-attachments"
+	demoAttachmentFilename = "Shoreline note.txt"
+)
 
 func TestDemoPostAttachments(t *testing.T) {
 	for _, engine := range []string{"SQLITE", "POSTGRES", "MYSQL"} {
@@ -97,12 +100,10 @@ func attachDemoFiles(t *testing.T, owner starterBrowser, postID int64) (csrf, im
 	csrf = csrfMeta(t, create.body)
 	image = fixturePhotoPNG(t, 73)
 	note = "private shoreline note"
-	for _, fixture := range []struct {
-		label, data string
-	}{{"Coastal picture", image}, {"Readme", note}} {
-		mutation := fmt.Sprintf(`{"values":{"label":%q,"post":"%d"}}`, fixture.label, postID)
-		demoAttachmentUpload(t, owner, csrf, mutation, fixture.data).wantStatus(t, http.StatusOK)
-	}
+	explicit := fmt.Sprintf(`{"values":{"label":"Coastal picture","post":"%d"}}`, postID)
+	demoAttachmentUpload(t, owner, csrf, explicit, image).wantStatus(t, http.StatusOK)
+	unnamed := fmt.Sprintf(`{"values":{"post":"%d"}}`, postID)
+	demoAttachmentUpload(t, owner, csrf, unnamed, note).wantStatus(t, http.StatusOK)
 	demoAttachmentUpload(t, owner, csrf, `{"values":{"label":"Invalid post","post":"999999"}}`, note).
 		wantStatus(t, http.StatusUnprocessableEntity)
 	return csrf, image, note
@@ -115,6 +116,9 @@ func checkDemoAttachmentIsolation(
 	rows, err := model.Query[models.DemoMessageAttachment]().WhereEq("post_id", post.ID).OrderBy("id").Get(app.Context())
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("want two linked attachment records, got %d: %v", len(rows), err)
+	}
+	if rows[0].Label != "Coastal picture" || rows[1].Label != demoAttachmentFilename {
+		t.Fatalf("explicit label or filename default not saved: %q, %q", rows[0].Label, rows[1].Label)
 	}
 	urlFor := func(id int64) string { return fmt.Sprintf("%s/%d", demoAttachmentPath, id) }
 	for i, data := range []string{image, note} {
@@ -135,7 +139,7 @@ func checkDemoAttachmentIsolation(
 	owner.get(urlFor(rows[0].ID)+"/files/other").wantStatus(t, http.StatusNotFound)
 	unrelated := owner.get(demoAttachmentPath + "?filter.post-id=999999")
 	unrelated.wantStatus(t, http.StatusOK)
-	if strings.Contains(unrelated.body, "Coastal picture") || strings.Contains(unrelated.body, "Readme") {
+	if strings.Contains(unrelated.body, "Coastal picture") || strings.Contains(unrelated.body, demoAttachmentFilename) {
 		t.Fatal("post filter showed rows attached to a different record")
 	}
 	unchanged, err := model.Find[models.DemoMessage](app.Context(), post.ID)
@@ -251,7 +255,7 @@ func demoAttachmentUpload(t *testing.T, owner starterBrowser, csrf, mutation, co
 	if err := form.WriteField("mutation", mutation); err != nil {
 		t.Fatal(err)
 	}
-	part, err := form.CreateFormFile("files[file]", "untrusted-name")
+	part, err := form.CreateFormFile("files[file]", demoAttachmentFilename)
 	if err != nil {
 		t.Fatal(err)
 	}

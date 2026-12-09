@@ -127,6 +127,8 @@ type Definition[T any] struct {
 	SoftDelete bool
 	// BulkRestore adds atomic, versioned recovery from a paginated trash list.
 	BulkRestore bool
+	// BulkTrash adds atomic, versioned removal from a paginated live list.
+	BulkTrash bool
 	// BulkUpdates opts a versioned resource into named, server-declared batch updates.
 	BulkUpdates []BulkUpdate
 	// CompactActions groups a resource's row actions in a popover.
@@ -144,6 +146,7 @@ type Descriptor struct {
 	Filters         []Filter          `json:"filters"`
 	SoftDelete      bool              `json:"softDelete,omitempty"`
 	BulkRestore     bool              `json:"-"`
+	BulkTrash       bool              `json:"-"`
 	CompactActions  bool              `json:"compactActions,omitempty"`
 	OverflowActions *[]RowAction      `json:"overflowActions,omitempty"`
 	Versioned       bool              `json:"versioned"`

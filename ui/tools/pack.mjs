@@ -35,6 +35,7 @@ try {
     const fieldProps = client === 'react' ? 'ReactFieldProps' : 'VueFieldProps'
     const types = "export type { Field, FieldValue, SettingsSection, SettingItem, SettingComponentProps, ShellProps, SlotProps, " + fieldProps + " } from './shared/contracts.ts'\n"
     await writeFile(join(stage, 'index.d.ts'), types +
+      "export type { RecordDetailProps } from './shared/recordDetail.ts'\n" +
       `export { Shell, beginProgress, confirmAction, mountFlint, notify } from '${entry}'\n` +
       `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
 

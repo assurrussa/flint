@@ -406,4 +406,28 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(notes).toBeVisible();
     expect(await (await page.request.get(notesURL)).body()).toEqual(payload);
   });
+
+  await test.step('selects versioned message rows and trashes them as one action', async () => {
+    await page.goto('/admin/demo-messages');
+    await expect(page.getByRole('columnheader', { name: 'ID' })).toBeVisible();
+    for (const record of [row, seeded]) {
+      const editPath = await record.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href');
+      const id = editPath.match(/\/(\d+)\/edit$/)[1];
+      await expect(record.getByRole('cell', { name: id, exact: true })).toBeVisible();
+      await record.getByRole('checkbox', { name: 'Select record ' + id }).check();
+    }
+    const move = page.getByRole('button', { name: 'Move selected to trash (2)' });
+    const confirm = page.getByRole('dialog', { name: 'Move selected records to trash?' });
+    await move.click();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row).toBeVisible();
+    await expect(seeded).toBeVisible();
+    await move.click();
+    await confirm.getByRole('button', { name: 'Move to trash' }).click();
+    await expect(row).toHaveCount(0);
+    await expect(seeded).toHaveCount(0);
+    await page.goto('/admin/demo-messages?filter.deleted=true');
+    await expect(row).toBeVisible();
+    await expect(seeded).toBeVisible();
+  });
 });

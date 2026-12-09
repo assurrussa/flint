@@ -211,6 +211,14 @@ test('external SDK renders custom sidebar, field, and appearance setting', async
   await signIn(page);
   await page.goto(categoriesURL);
   await expect(page.locator('#flint-sidebar').getByTestId('consumer-sidebar')).toHaveText('Consumer navigation');
+  await page.getByRole('button', { name: 'View', exact: true }).first().click();
+  const detail = page.getByRole('dialog', { name: 'View record' });
+  const customDetail = detail.getByTestId('consumer-category-detail');
+  await expect(customDetail).toBeVisible();
+  await expect(customDetail).toHaveAttribute('data-record-id', /.+/);
+  await expect(detail.locator('dl')).toHaveCount(0);
+  await page.mouse.click(2, 2);
+  await expect(detail).toBeHidden();
   await page.getByRole('link', { name: 'New record' }).click();
   await expect(page.locator('#flint-sidebar').getByTestId('consumer-sidebar')).toHaveText('Consumer navigation');
   const customField = page.getByTestId('demo-description');
@@ -247,6 +255,13 @@ test('opens a read-only row and refreshes after a stale table deletion', async (
   const detail = page.getByRole('dialog', { name: 'View record' });
   await expect(detail.getByText(name)).toBeVisible();
   await expect(detail.getByText('Before update')).toBeVisible();
+  await detail.getByText('Before update').click();
+  await expect(detail).toBeVisible();
+  await page.mouse.click(2, 2);
+  await expect(detail).toBeHidden();
+  await expect(view).toBeFocused();
+  await view.press('Enter');
+  await expect(detail).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(detail).toBeHidden();
   await expect(view).toBeFocused();

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,6 +116,72 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	unchanged, err := model.Find[models.DemoMessage](app.Context(), message.ID)
 	if err != nil || unchanged.Body != message.Body || unchanged.Revision != message.Revision {
 		t.Fatalf("invalid update changed the message: %+v, %v", unchanged, err)
+	}
+	checkStarterMessageBulkTrash(t, app, browser, messages, headers)
+}
+
+func checkStarterMessageBulkTrash(
+	t *testing.T, app *laraveltest.Client, owner starterBrowser, messages string, headers http.Header,
+) {
+	t.Helper()
+	list := owner.get(messages)
+	if !strings.Contains(list.body, messages+"/bulk-trash") || !strings.Contains(list.body, `"key":"id","label":"ID"`) {
+		t.Fatal("owner grid must include ID and the bulk trash action")
+	}
+	ctx := app.Context()
+	rows, err := model.Query[models.DemoMessage]().OrderBy("id").Get(ctx)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("expected two records for batch selection, got %d: %v", len(rows), err)
+	}
+	payload := func(lastRevision int64) string {
+		return fmt.Sprintf(`{"records":[{"id":"%d","revision":"%d"},{"id":"%d","revision":"%d"}]}`,
+			rows[1].ID, rows[1].Revision, rows[0].ID, lastRevision)
+	}
+	assertStored := func(trashed bool) {
+		t.Helper()
+		for _, old := range rows {
+			want := old.Revision
+			if trashed {
+				want++
+			}
+			current, err := model.Find[models.DemoMessage](ctx, old.ID)
+			if err != nil || current.Revision != want || (current.DeletedAt != nil) != trashed {
+				t.Fatalf("record %d: wanted revision %d and trashed=%v; got %+v (%v)",
+					old.ID, want, trashed, current, err)
+			}
+		}
+	}
+	const unprivilegedEmail = "message-bulk-reader@example.test"
+	app.Command("flint:admin:create "+unprivilegedEmail,
+		laraveltest.Answer("Administrator password", independentSecret),
+		laraveltest.Answer("Repeat the administrator password", independentSecret)).AssertSuccessful()
+	other := owner
+	copied := *other.client
+	copied.Jar, err = cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.client = &copied
+	guest := other.get(adminLoginPath)
+	other.postForm(adminLoginPath, url.Values{
+		"email": {unprivilegedEmail}, "password": {independentSecret}, "_token": {formToken(t, guest.body)},
+	}).wantRedirect(t, "/admin")
+	blockedHeaders := http.Header{
+		"Content-Type": {"application/json"}, "Accept": {"application/json"},
+		"X-CSRF-TOKEN": {csrfMeta(t, other.get("/admin").body)},
+	}
+	blocked := other.send(http.MethodPost, messages+"/bulk-trash", payload(rows[0].Revision), blockedHeaders)
+	if blocked.status != http.StatusForbidden {
+		t.Fatalf("unprivileged bulk trash returned %d, want 403: %s", blocked.status, blocked.body)
+	}
+	owner.send(http.MethodPost, messages+"/bulk-trash", payload(rows[0].Revision+1), headers).
+		wantStatus(t, http.StatusConflict)
+	assertStored(false)
+	owner.send(http.MethodPost, messages+"/bulk-trash", payload(rows[0].Revision), headers).
+		wantStatus(t, http.StatusOK)
+	assertStored(true)
+	if strings.Contains(owner.get(messages).body, messages+"/bulk-trash") {
+		t.Fatal("without live rows the owner must not receive a bulk trash action")
 	}
 }
 

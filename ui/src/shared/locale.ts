@@ -312,6 +312,8 @@ const russian: Record<string, string> = {
   'Actual size': 'Исходный размер',
   'Select record {id}': 'Выбрать запись {id}',
   'Select all on this page': 'Выбрать все на этой странице',
+  'Move selected to trash ({count})': 'В корзину ({count})',
+  'Move selected records to trash?': 'Переместить выбранные записи в корзину?',
   'Restore selected ({count})': 'Восстановить выбранные ({count})',
   'Record restored. Could not refresh the list.': 'Запись восстановлена. Не удалось обновить список.',
   'Record moved to trash. Could not refresh the list.': 'Запись в корзине. Не удалось обновить список.',

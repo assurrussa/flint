@@ -171,6 +171,7 @@ export interface ListProps extends ShellProps {
   pageSize: number
   total: number
   gridPager?: GridPagerData
+  bulkTrashUrl?: string
   bulkRestoreUrl?: string
   bulkUpdates?: BulkUpdateAction[]
   gridAutoLoad?: boolean

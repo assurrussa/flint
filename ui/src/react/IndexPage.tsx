@@ -1,8 +1,10 @@
+import slots from 'virtual:flint-slots'
 import { InfiniteScroll, Link, router } from '@inertiajs/react'
-import { Fragment, type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type FormEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { isDialogBackdrop, recordDetailProps, recordDetailSlot, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
@@ -51,6 +53,8 @@ export function IndexPage(props: ListProps) {
   const changes = recordChanges(resource, conflict)
   const [viewed, setViewed] = useState<ListRecord | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const backdrop = useRef(false)
+  const Detail = slots[recordDetailSlot(resource.key)] as ComponentType<RecordDetailProps> | undefined
   const imageDialog = useRef<HTMLDialogElement>(null)
   const [image, setImage] = useState<PreviewImage | null>(null)
   function previewImage(label: string) {
@@ -88,6 +92,9 @@ export function IndexPage(props: ListProps) {
   const eligibleIDs = new Set(eligible.map(row => row.id))
   const [selection, setSelection] = useState({ pageRows: props.rows, ids: new Set<string>() })
   const selected = eligible.filter(row => selection.pageRows === props.rows && selection.ids.has(row.id))
+  const selectedForTrash = selected.filter(row => row.deleteUrl)
+  const selectedForRestore = selected.filter(row => row.restoreUrl)
+  const selectedForUpdate = selected.filter(row => row.editUrl)
   const allSelected = eligible.length > 0 && selected.length === eligible.length
   const blocked = busy || needsRefresh
   function select(ids: string[]) { setSelection({ pageRows: props.rows, ids: new Set(ids) }) }
@@ -172,11 +179,15 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
-          {props.bulkRestoreUrl && selected.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
-            onClick={() => { void actions.restoreSelected(props, selected); select([]) }}>{t('Restore selected ({count})', { count: selected.length })}</button>}
-          {selected.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary"
-            type="button" disabled={blocked} onClick={() => { void actions.updateSelected(props, action, selected); select([]) }}>
-            {localized(language, action.label, action.labels)} ({selected.length})
+          {props.bulkTrashUrl && selectedForTrash.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+            onClick={event => void actions.confirmTrashSelected(props, selectedForTrash, event.currentTarget)}>
+            {t('Move selected to trash ({count})', { count: selectedForTrash.length })}
+          </button>}
+          {props.bulkRestoreUrl && selectedForRestore.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+            onClick={() => { void actions.restoreSelected(props, selectedForRestore); select([]) }}>{t('Restore selected ({count})', { count: selectedForRestore.length })}</button>}
+          {selectedForUpdate.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary"
+            type="button" disabled={blocked} onClick={() => { void actions.updateSelected(props, action, selectedForUpdate); select([]) }}>
+            {localized(language, action.label, action.labels)} ({selectedForUpdate.length})
           </button>)}
         </div>
         {filterFields.length > 0 && (
@@ -231,13 +242,22 @@ export function IndexPage(props: ListProps) {
             onNavigate={url => router.get(url, {}, { preserveScroll: true })} />}
         </div>
       </section>
-      <dialog ref={dialog} className="flint-list-dialog" aria-labelledby="flint-list-record-title" onClose={() => setViewed(null)}>
+      <dialog ref={dialog} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+        onPointerDown={event => { backdrop.current = event.button === 0 && isDialogBackdrop(event) }}
+        onClick={event => {
+          const dismiss = backdrop.current && isDialogBackdrop(event)
+          backdrop.current = false
+          if (dismiss) event.currentTarget.close()
+        }} onClose={() => { backdrop.current = false; setViewed(null) }}>
         <header>
-          <h2 id="flint-list-record-title">{t('View record')}</h2>
+          <div>
+            <p className="flint-record-detail-context">{title}{viewed && <span> #{viewed.id}</span>}</p>
+            <h2 id="flint-list-record-title">{t('View record')}</h2>
+          </div>
           <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
                   onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </header>
-        {viewed && (
+        {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, columns)} /> :
           <dl>
             {columns.map(field => (
               <div key={field.key}>

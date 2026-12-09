@@ -1,6 +1,7 @@
 package crud
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -53,7 +54,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 
 	definition := h.resource.Definition()
 	bulkUpdates := h.resource.BulkUpdates()
-	rows, hasRestore, hasUpdate := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0)
+	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0)
 
 	props := panelweb.ResourceListProps(
 		panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
@@ -70,6 +71,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		pager.Sizes = append(pager.Sizes, panelweb.PageSizeLink{Size: size, URL: nextURL.String()})
 	}
 	props["gridPager"] = pager
+	if definition.BulkTrash && paging.Style != datagrid.LoadMore && hasDelete {
+		props["bulkTrashUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-trash")
+	}
 	if definition.BulkRestore && paging.Style != datagrid.LoadMore && hasRestore {
 		props["bulkRestoreUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-restore")
 	}
@@ -95,7 +99,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 
 func (h resourceHandler) indexRows(
 	r *web.Request, records []resource.Record, versioned, withBulkUpdate bool,
-) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate bool) {
+) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate, hasDelete bool) {
 	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
 		h.fileLinks(r, &record)
@@ -110,6 +114,7 @@ func (h resourceHandler) indexRows(
 		if record.CanDelete && (!versioned || record.Revision != "") {
 			row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
 			if row.DeleteURL != "" {
+				hasDelete = true
 				row.Revision = record.Revision
 			}
 		}
@@ -125,7 +130,7 @@ func (h resourceHandler) indexRows(
 		rows = append(rows, row)
 	}
 
-	return rows, hasRestore, hasUpdate
+	return rows, hasRestore, hasUpdate, hasDelete
 }
 
 func bulkUpdateActions(
@@ -372,6 +377,18 @@ func (h resourceHandler) restore(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) restoreMany(r *web.Request) *web.Response {
+	return h.transitionTrashMany(r, h.resource.RestoreMany,
+		"The selection changed. No records were restored.", "Restored records: {count}.")
+}
+
+func (h resourceHandler) trashMany(r *web.Request) *web.Response {
+	return h.transitionTrashMany(r, h.resource.TrashMany,
+		"The selection changed. No records were moved to trash.", "Moved to trash: {count}.")
+}
+
+func (h resourceHandler) transitionTrashMany(
+	r *web.Request, transition func(context.Context, []resource.RevisionedID) error, conflictMessage, successMessage string,
+) *web.Response {
 	if err := h.resource.Authorize(r, resource.List); err != nil {
 		return h.resourceError(r, err)
 	}
@@ -381,21 +398,21 @@ func (h resourceHandler) restoreMany(r *web.Request) *web.Response {
 	if invalid != nil {
 		return invalid
 	}
-	if err := h.resource.RestoreMany(r, command.Records); err != nil {
+	if err := transition(r, command.Records); err != nil {
 		var conflict *resource.ConflictError
 		switch {
 		case errors.Is(err, resource.ErrInvalidQuery):
 			return panelweb.CodedResponseError(r, http.StatusBadRequest, "invalid_selection", "Select records from the current page.")
 		case errors.As(err, &conflict):
 			return panelweb.CodedResponseError(r, http.StatusConflict, "records_changed",
-				"The selection changed. No records were restored.")
+				conflictMessage)
 		default:
 			return h.resourceError(r, err)
 		}
 	}
 	return web.JSON(map[string]any{
 		"location":     h.collectionURL(r),
-		"notification": panelweb.Notice(r, "success", "Restored records: {count}.", "{count}", strconv.Itoa(len(command.Records))),
+		"notification": panelweb.Notice(r, "success", successMessage, "{count}", strconv.Itoa(len(command.Records))),
 	})
 }
 

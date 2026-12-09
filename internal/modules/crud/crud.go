@@ -136,6 +136,11 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/choices", Handler: h.editChoices})
 	}
+	if definition.BulkTrash && compiled.Pagination().Style != datagrid.LoadMore {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: path + "/bulk-trash", Handler: h.trashMany,
+		})
+	}
 	if definition.BulkRestore && compiled.Pagination().Style != datagrid.LoadMore {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPost, Path: path + "/bulk-restore", Handler: h.restoreMany,
