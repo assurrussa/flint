@@ -117,6 +117,7 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await expect.poll(() => galleryPhoto.evaluate(img => img.naturalWidth)).toBe(180);
   const galleryVideo = gallery.locator('video[aria-label="inline-video.mp4"]');
   await expect(galleryVideo).toBeVisible();
+  expect((await galleryVideo.boundingBox()).width).toBeGreaterThan(200);
   const galleryRange = await page.request.get(await galleryVideo.getAttribute('src'), { headers: { Range: 'bytes=10-19' } });
   expect(galleryRange.status()).toBe(206);
   expect(await galleryRange.body()).toEqual(video.subarray(10, 20));

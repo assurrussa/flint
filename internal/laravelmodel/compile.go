@@ -63,7 +63,9 @@ type Compiled interface {
 	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
 	FileKey(ctx context.Context, id, key string) (string, error)
 	AuthorizeDetailRow(ctx context.Context, id string) error
-	DetailAttachments(ctx context.Context, parentID string, binding resource.RichTextAttachmentUpload, id string) ([]DetailAttachment, error)
+	DetailAttachments(
+		ctx context.Context, parentID string, binding resource.RichTextAttachmentUpload, id string,
+	) ([]DetailAttachment, error)
 	RichTextImage(ctx context.Context, id, field, image string) (resource.RichTextImage, error)
 	RichTextImageOptions(ctx context.Context, id, field string) ([]resource.RichTextImage, error)
 	SearchChoices(ctx context.Context, id string, op resource.Operation, key, term string) ([]resource.Choice, error)

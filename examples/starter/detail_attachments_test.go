@@ -51,7 +51,11 @@ func checkDetailGallery(
 	gallery := owner.get(base)
 	gallery.wantStatus(t, http.StatusOK)
 	var data struct {
-		Items []struct{ ID, URL, Label, Kind string }
+		Items []struct {
+			URL   string `json:"url"`
+			Label string `json:"label"`
+			Kind  string `json:"kind"`
+		} `json:"items"`
 	}
 	if err := json.Unmarshal([]byte(gallery.body), &data); err != nil || len(data.Items) != 3 {
 		t.Fatalf("expected exactly the three related private objects: %v %s", err, gallery.body)
@@ -91,9 +95,11 @@ func checkDetailGallery(
 	}
 }
 
+type detailGalleryURLs struct{ gallery, photo, editor string }
+
 func checkDetailGalleryReader(
 	t *testing.T, app *laraveltest.Client, owner, reader starterBrowser,
-	email, gallery, galleryImage, editorImage, image string,
+	email string, urls detailGalleryURLs, image string,
 ) {
 	t.Helper()
 	account, err := adminauth.FindEmail(app.Context(), email)
@@ -106,7 +112,9 @@ func checkDetailGalleryReader(
 		"Content-Type": {"application/json"}, "Accept": {"application/json"},
 		"X-CSRF-TOKEN": {csrfMeta(t, owner.get(accessURL).body)},
 	}
-	type accessData struct{ Snapshot flint.AccessSnapshot }
+	type accessData struct {
+		Snapshot flint.AccessSnapshot `json:"snapshot"`
+	}
 	resp := owner.send(http.MethodGet, accessURL, "", headers)
 	resp.wantStatus(t, http.StatusOK)
 	var data accessData
@@ -144,18 +152,18 @@ func checkDetailGalleryReader(
 		}})
 	}
 	grant("read-posts", "demo-messages")
-	waitGalleryStatus(t, reader, gallery, http.StatusOK)
-	empty := reader.get(gallery)
+	waitGalleryStatus(t, reader, urls.gallery, http.StatusOK)
+	empty := reader.get(urls.gallery)
 	if empty.body != `{"items":[]}` {
 		t.Fatalf("reader without attachment listing saw attachment data: %s", empty.body)
 	}
-	reader.get(galleryImage).wantStatus(t, http.StatusForbidden)
+	reader.get(urls.photo).wantStatus(t, http.StatusForbidden)
 	grant("read-attachments", "demo-message-attachments")
-	preview := waitGalleryStatus(t, reader, galleryImage, http.StatusOK)
+	preview := waitGalleryStatus(t, reader, urls.photo, http.StatusOK)
 	if preview.body != image {
 		t.Fatal("list-only member did not receive the original image")
 	}
-	reader.get(editorImage).wantStatus(t, http.StatusForbidden)
+	reader.get(urls.editor).wantStatus(t, http.StatusForbidden)
 }
 
 func waitGalleryStatus(t *testing.T, browser starterBrowser, url string, status int) starterResponse {
