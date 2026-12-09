@@ -1,0 +1,39 @@
+const paths = {
+  bold: 'M6 4h8a4 4 0 0 1 0 8H6m8 0a4 4 0 0 1 0 8H6V4',
+  italic: 'M19 4h-9m4 0-4 16m4 0H5',
+  heading: 'M3 5v14m9-14v14m-9-7h9m4-1a2 2 0 1 1 4 0c0 2-4 4-4 6h4',
+  smallHeading: 'M3 5v14m9-14v14m-9-7h9m7 0-3 4h5m-1-3v6',
+  bullets: 'M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11',
+  numbered: 'M4 7V4m0 0L3 5m0 5a1 1 0 1 1 2 0c0 1-2 2-2 3h2m-2 3h2l-1 2a1 1 0 1 1-1 2m6-14h11M9 12h11M9 18h11',
+  quote: 'M4 8h6v5c0 3-2 4-4 4m-2-9v5h6m4-5h6v5c0 3-2 4-4 4m-2-9v5h6',
+  undo: 'm8 5-5 5 5 5m-5-5h11a5 5 0 0 1 0 10',
+  redo: 'm16 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10',
+  table: 'M3 4h18v16H3zM3 10h18M3 15h18M9 10v10m6-10v10',
+  code: 'm8 6-6 6 6 6m8-12 6 6-6 6m-2-14-4 16',
+  image: 'M3 4h18v16H3zM3 17l5-5 4 4 4-5 5 6M15 8h.01',
+} as const
+
+export function richTextIcon(button: HTMLButtonElement, key: keyof typeof paths) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const icon = document.createElementNS(ns, 'svg')
+  const path = document.createElementNS(ns, 'path')
+  icon.setAttribute('viewBox', '0 0 24 24')
+  icon.setAttribute('aria-hidden', 'true')
+  icon.setAttribute('focusable', 'false')
+  path.setAttribute('d', paths[key])
+  icon.append(path)
+  button.className = 'flint-richtext-tool'
+  button.replaceChildren(icon)
+}
+
+export function richTextLabel(button: HTMLButtonElement, label: string) {
+  button.setAttribute('aria-label', label)
+  button.title = label
+}
+
+export function richTextGroup(...buttons: HTMLButtonElement[]) {
+  const group = document.createElement('div')
+  group.className = 'flint-richtext-toolgroup'
+  group.append(...buttons)
+  return group
+}

@@ -15,7 +15,8 @@ let disposed = false
 function options(): RichTextOptions {
   const formatting = richTextFormattingLabels(locale.value.language)
   return {
-    id: props.id, value: props.value, disabled: props.disabled, required: props.required, errorId: props.errorId, images: props.images,
+    id: props.id, value: props.value, disabled: props.disabled, required: props.required, errorId: props.errorId,
+    images: props.images, preset: props.preset,
     change: value => emit('change', value),
     labels: {
       ...formatting,

@@ -19,6 +19,7 @@ const (
 	richTextDoc          = "doc"
 	richTextParagraph    = "paragraph"
 	richTextHeading      = "heading"
+	richTextBlockquote   = "blockquote"
 	richTextBulletList   = "bulletList"
 	richTextOrderedList  = "orderedList"
 	richTextListItem     = "listItem"
@@ -33,21 +34,22 @@ var errRichText = errors.New("invalid rich text document")
 // richTextNode models a deliberately small Tiptap document. Text is plain data;
 // this format never accepts HTML nodes, arbitrary attributes or link targets.
 type richTextNode struct {
-	Attrs   *richTextImageAttrs `json:"attrs,omitempty"`
-	Type    string              `json:"type"`
-	Text    string              `json:"text,omitempty"`
-	Content []richTextNode      `json:"content,omitempty"`
-	Marks   []richTextNode      `json:"marks,omitempty"`
+	Attrs   *richTextAttrs `json:"attrs,omitempty"`
+	Type    string         `json:"type"`
+	Text    string         `json:"text,omitempty"`
+	Content []richTextNode `json:"content,omitempty"`
+	Marks   []richTextNode `json:"marks,omitempty"`
 }
 
-type richTextImageAttrs struct {
-	ID  string `json:"id"`
-	Alt string `json:"alt,omitempty"`
+type richTextAttrs struct {
+	Level int    `json:"level,omitempty"`
+	ID    string `json:"id,omitempty"`
+	Alt   string `json:"alt,omitempty"`
 }
 
-func readRichTextImage(raw json.RawMessage) (*richTextImageAttrs, error) {
+func readRichTextImage(raw json.RawMessage) (*richTextAttrs, error) {
 	var values map[string]json.RawMessage
-	var attrs richTextImageAttrs
+	var attrs richTextAttrs
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return nil, errRichText
 	}
@@ -71,6 +73,19 @@ func readRichTextImage(raw json.RawMessage) (*richTextImageAttrs, error) {
 		return nil, errRichText
 	}
 	return &attrs, nil
+}
+
+func readRichTextHeading(raw json.RawMessage) (int, error) {
+	if len(raw) == 0 {
+		return 2, nil // Preexisting headings are H2.
+	}
+	var values map[string]json.RawMessage
+	var level int
+	if json.Unmarshal(raw, &values) != nil || len(values) != 1 ||
+		json.Unmarshal(values["level"], &level) != nil || (level != 2 && level != 4) {
+		return 0, errRichText
+	}
+	return level, nil
 }
 
 func decodeRichText(raw string) (richTextNode, string, error) {
@@ -105,12 +120,8 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 			return node, errRichText
 		}
 	}
-	if shape.image {
-		attrs, err := readRichTextImage(props["attrs"])
-		if err != nil {
-			return node, err
-		}
-		node.Attrs = attrs
+	if err := shape.readAttrs(&node, props["attrs"]); err != nil {
+		return node, err
 	}
 	if shape.text {
 		if json.Unmarshal(props[richTextText], &node.Text) != nil || node.Text == "" {
@@ -136,30 +147,56 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 			*spec.nodes = children
 		}
 	}
-	if shape.requireChildren && len(node.Content) == 0 {
+	if !shape.validContent(node) {
 		return node, errRichText
 	}
-	if node.Type == richTextParagraph || node.Type == richTextHeading || node.Type == richTextHardBreak {
+	switch node.Type {
+	case richTextParagraph, richTextHeading, richTextHardBreak, richTextCodeBlock:
 		words.WriteByte(' ')
 	}
 	return node, nil
 }
 
-type richTextNodeShape struct{ text, content, marks, image, requireChildren bool }
+type richTextNodeShape struct{ text, content, marks, image, heading, requireChildren bool }
+
+func (shape richTextNodeShape) validContent(node richTextNode) bool {
+	if shape.requireChildren && len(node.Content) == 0 {
+		return false
+	}
+	return node.Type != richTextTable || validRichTextTable(node.Content)
+}
+
+func (shape richTextNodeShape) readAttrs(node *richTextNode, raw json.RawMessage) error {
+	switch {
+	case shape.image:
+		attrs, err := readRichTextImage(raw)
+		node.Attrs = attrs
+		return err
+	case shape.heading:
+		level, err := readRichTextHeading(raw)
+		if level == 4 {
+			node.Attrs = &richTextAttrs{Level: level}
+		}
+		return err
+	default:
+		return nil
+	}
+}
 
 func (shape richTextNodeShape) allows(key string) bool {
 	return key == richTextText && shape.text || key == "content" && shape.content ||
-		key == richTextMarks && shape.marks || key == "attrs" && shape.image
+		key == richTextMarks && shape.marks || key == "attrs" && (shape.image || shape.heading)
 }
 
 func richTextShape(parent, node string) (richTextNodeShape, bool) {
 	switch {
 	case parent == "root" && node == richTextDoc,
-		parent == richTextDoc && (node == richTextBulletList || node == richTextOrderedList),
+		parent == richTextDoc && (node == richTextBulletList || node == richTextOrderedList || node == richTextBlockquote),
 		(parent == richTextBulletList || parent == richTextOrderedList) && node == richTextListItem:
 		return richTextNodeShape{content: true, requireChildren: true}, true
-	case parent == richTextDoc && (node == richTextParagraph || node == richTextHeading),
-		parent == richTextListItem && node == richTextParagraph:
+	case parent == richTextDoc && node == richTextHeading:
+		return richTextNodeShape{content: true, heading: true}, true
+	case (parent == richTextDoc || parent == richTextListItem || parent == richTextBlockquote) && node == richTextParagraph:
 		return richTextNodeShape{content: true}, true
 	case parent == richTextDoc && node == richTextImage:
 		return richTextNodeShape{image: true}, true
@@ -170,7 +207,7 @@ func richTextShape(parent, node string) (richTextNodeShape, bool) {
 	case (parent == richTextText || parent == richTextHardBreak) && (node == "bold" || node == "italic"):
 		return richTextNodeShape{}, true
 	default:
-		return richTextNodeShape{}, false
+		return richTextArticleShape(parent, node)
 	}
 }
 
@@ -207,6 +244,10 @@ func repeatedRichTextMark(marks []richTextNode) bool {
 func validateRichTextField(field resource.Field) error {
 	if field.RichTextImages != nil && (field.Kind != resource.RichText || !field.Read || !field.Update) {
 		return errors.New("rich text images require an editable rich text field")
+	}
+	if field.RichTextPreset != "" && (field.Kind != resource.RichText ||
+		(field.RichTextPreset != resource.RichTextCompact && field.RichTextPreset != resource.RichTextArticle)) {
+		return errors.New("unknown rich text toolbar preset or field kind")
 	}
 	if field.Kind != resource.RichText {
 		return nil

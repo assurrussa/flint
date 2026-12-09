@@ -42,6 +42,11 @@ func RichText(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.RichText, options)
 }
 
+// WithRichTextPreset selects the visible toolbar for an editable rich-text field.
+func WithRichTextPreset(preset resource.RichTextPreset) Option {
+	return func(field *resource.Field) { field.RichTextPreset = preset }
+}
+
 // WithRichTextImages enables private media selection on a saved record.
 func WithRichTextImages(source resource.RichTextImageSource) Option {
 	return func(field *resource.Field) { field.RichTextImages = source }

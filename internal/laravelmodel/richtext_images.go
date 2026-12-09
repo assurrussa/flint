@@ -17,7 +17,7 @@ import (
 func richTextImageIDs(doc richTextNode) []string {
 	var ids []string
 	for _, node := range doc.Content {
-		if node.Attrs != nil {
+		if node.Type == richTextImage && node.Attrs != nil {
 			ids = append(ids, node.Attrs.ID)
 		}
 	}

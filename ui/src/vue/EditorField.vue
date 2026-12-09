@@ -70,7 +70,7 @@ function update(event: Event) {
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
     <RichTextField v-else-if="field.kind === 'richtext'" :id="id"
-                   :images="images" :value="typeof scalarValue === 'string' ? scalarValue : null"
+                   :images="images" :preset="field.richTextPreset" :value="typeof scalarValue === 'string' ? scalarValue : null"
                    :disabled="disabled" :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />
     <ChoicePicker v-else-if="searchUrl" :id="id" :url="searchUrl" :choices="choices ?? []" :value="modelValue"
                   :required="!!field.required" :nullable="!!field.nullable" :disabled="disabled" :error-id="errorID"
