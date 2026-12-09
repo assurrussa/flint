@@ -302,8 +302,9 @@ go run . serve
 ```
 
 Sign in as an owner and open **Demo messages → A morning by the coast → Edit**.
-Change the subject or formatted body, save, then open the record again. The same
-field works in React and Vue; only a plain-text excerpt appears in the grid.
+Change the subject or formatted body, save, then open the record again. Use
+headings, bullet or numbered lists, bold and italic, or the undo/redo controls.
+The editor works in React and Vue; only a plain-text excerpt appears in the grid.
 The seeder adds a saved example and two images on Laravel's private `local`
 disk. Use **Insert image** to place both samples in the body, use the arrows
 to move an image, then save and reopen the same record. **Remove image from text**
@@ -329,10 +330,14 @@ Open a saved post and choose **Attachments** to see its separate attachment list
 Use the **Deleted** filter and choose **Restore** to bring the post and attachments back.
 **Attach a file** starts the normal Resource create form with that post selected.
 Provide a display name and a PDF, plain-text file, JPEG, PNG or WebP up to 8 MiB.
+To insert your own image into the text, save the post, attach a PNG/JPEG/WebP to
+that post, then choose **Back to post → Insert image**. The picker uses private
+images attached to this post; no seed data is needed for a new post.
 Download from the table; edit an image attachment to find **Preview image**.
 **Delete** removes the attachment relationship, not the object on the private
-Laravel disk. File retention and cleanup belong to the host. This does not
-change the editor document or the optional resumable video field. Uploads use the
+Laravel disk. First remove inline placements from the post and save before
+detaching an image that is still used. File retention and cleanup belong to the
+host. This does not change the optional resumable video field. Uploads use the
 same persistent `demo-message-media` directory as the example images.
 
 ## Run the checks

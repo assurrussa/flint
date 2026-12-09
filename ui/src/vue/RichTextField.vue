@@ -1,25 +1,28 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import type { RichTextOptions, mountRichText } from '../shared/richText.ts'
+import { richTextFormattingLabels } from '../shared/richTextFormattingLabels.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<Omit<RichTextOptions, 'labels' | 'change'>>()
 const emit = defineEmits<{ change: [value: string] }>()
-const { t } = useLocale()
+const { t, locale } = useLocale()
 const root = ref<HTMLDivElement>()
 const unavailable = ref(false)
 let instance: ReturnType<typeof mountRichText> | undefined
 let disposed = false
 
 function options(): RichTextOptions {
+  const formatting = richTextFormattingLabels(locale.value.language)
   return {
     id: props.id, value: props.value, disabled: props.disabled, required: props.required, errorId: props.errorId, images: props.images,
     change: value => emit('change', value),
     labels: {
+      ...formatting,
       format: t('Text formatting'), bold: t('Bold'), italic: t('Italic'),
       unavailable: t('This formatted content cannot be opened.'),
       images: {
-        insert: t('Insert image'), close: t('Close'), unavailable: t('Image unavailable.'),
+        insert: t('Insert image'), empty: formatting.emptyImages, close: t('Close'), unavailable: t('Image unavailable.'),
         previous: t('Move image up'), next: t('Move image down'), remove: t('Remove image from text'),
       },
     },
