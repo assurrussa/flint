@@ -284,7 +284,7 @@ func (i *invitationPanel) registerGuest(routes *routing.Router) {
 }
 
 func (i *invitationPanel) acceptPage(r *web.Request, proof, message string, status int) *web.Response {
-	return guestAuthPage(r, "flint::admin_invitation", map[string]any{
+	return guestAuthPage(r, guestInvitation, map[string]any{
 		invitationActionKey: r.URL.Path, "proof": proof, invitationBackKey: i.panel.config.LoginURL, invitationFeedbackKey: message,
 	}, "Accept administrator invitation", status, true)
 }

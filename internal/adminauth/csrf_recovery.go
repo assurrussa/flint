@@ -39,6 +39,19 @@ func bindCSRFRecovery(r *web.Request, encrypter *crypt.Encrypter, loadedID strin
 	})
 }
 
+// DocumentSessionBinding captures the native form binding before a guest
+// document detaches its session from the Inertia serializer.
+func DocumentSessionBinding(r *web.Request) string {
+	if _, ok := r.Context().Value(loadedSessionIDKey{}).(string); !ok || !r.HasSession() {
+		return ""
+	}
+	encrypter, err := crypt.From(r)
+	if err != nil {
+		return ""
+	}
+	return csrfSessionBinding(r, encrypter)
+}
+
 func csrfSessionBinding(r *web.Request, encrypter *crypt.Encrypter) string {
 	current := r.Session()
 	user, _ := current.Value[string](session.UserIDKey)

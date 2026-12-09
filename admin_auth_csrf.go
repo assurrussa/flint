@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"go.laravel.com/view"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -18,7 +17,7 @@ const (
 func (h *panelHandler) guestAuthCSRF(r *web.Request, next web.Next) *web.Response {
 	retry := h.guestAuthRetryURL(r.URL.Path)
 	if retry != "" && r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
-		response := next(view.Share(r, "flintGuestAuthNotice", guestAuthNotice))
+		response := next(r)
 		if response.Status >= http.StatusMultipleChoices && response.Status < http.StatusBadRequest {
 			r.Session().Keep(guestAuthNoticeKey)
 		}
@@ -75,7 +74,7 @@ func (h *panelHandler) loginAttemptFormURL(attempt string) string {
 	if attempt == "" {
 		return h.config.LoginURL
 	}
-	return h.config.LoginURL + "?" + url.Values{"attempt": {attempt}}.Encode()
+	return h.config.LoginURL + "?" + url.Values{attemptQuery: {attempt}}.Encode()
 }
 
 func (h *panelHandler) guestAuthRetryURL(path string) string {

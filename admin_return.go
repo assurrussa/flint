@@ -35,13 +35,18 @@ type loginAttempt struct {
 
 // A login form owns its destination. A second tab cannot change the first
 // form's target by opening another protected page.
+const (
+	loginPathSegment = "login"
+	setupPathSegment = "setup"
+)
+
 func (h *panelHandler) formAttempt(r *web.Request) loginAttempt {
 	if r.Method == http.MethodGet {
 		query := r.URL.Query()
 		if values := query["return_to"]; len(values) == 1 {
 			return h.newAttempt(r, values[0])
 		}
-		return h.loadAttempt(r, query.Get("attempt"))
+		return h.loadAttempt(r, query.Get(attemptQuery))
 	}
 	var input struct {
 		Attempt string `json:"attempt"`
@@ -84,7 +89,7 @@ func (h *panelHandler) loadAttempt(r *web.Request, id string) loginAttempt {
 func (h *panelHandler) ssoFormURL(attempt, linkIntent string, fresh bool) string {
 	query := url.Values{}
 	if attempt != "" {
-		query.Set("attempt", attempt)
+		query.Set(attemptQuery, attempt)
 	}
 	if fresh {
 		query.Set("fresh", "1")
@@ -200,7 +205,7 @@ func (h *panelHandler) isReturnDocument(target string) bool {
 
 func (h *panelHandler) returnDocument(parts []string) bool {
 	switch parts[0] {
-	case "auth", "api", "login", "logout", "setup", "broadcasting", "assets":
+	case "auth", "api", loginPathSegment, "logout", setupPathSegment, "broadcasting", "assets":
 		return false
 	}
 	for _, part := range parts {

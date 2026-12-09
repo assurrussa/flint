@@ -203,10 +203,10 @@ func completeIndependentRealtimeTOTP(t *testing.T, client *webtest.Client, pendi
 	selected := sendAdminCookieRequest(t, client, http.MethodPost, realtimeFactorEndpoint, selectFactor, pending)
 	selected.AssertRedirect(realtimeFactorEndpoint)
 	page := sendAdminCookieRequest(t, client, http.MethodGet, realtimeFactorEndpoint, nil, pending).AssertOK()
-	secret := testTOTPSecret.FindStringSubmatch(page.Body)
-	if len(secret) != 2 {
+	secret := guestDocumentData(t, page.Body).View.Key
+	if !testTOTPSecret.MatchString(secret) {
 		t.Fatal("TOTP enrollment did not render the test factor seed")
 	}
-	confirm := url.Values{"action": {"confirm"}, "code": {browserTOTP(t, secret[1])}, "_token": {page.Request.Session().Token()}}
+	confirm := url.Values{"action": {"confirm"}, "code": {browserTOTP(t, secret)}, "_token": {page.Request.Session().Token()}}
 	return sendAdminCookieRequest(t, client, http.MethodPost, realtimeFactorEndpoint, confirm, pending).AssertOK()
 }

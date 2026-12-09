@@ -1,31 +1,32 @@
 <!doctype html>
-{{$guest := .Data.guest}}{{$appearance := shared "flintAppearance"}}
-<html lang="{{if $guest}}{{$appearance.Locale}}{{else}}{{.Data.locale}}{{end}}" data-palette="{{if $guest}}{{$appearance.Palette}}{{else}}{{.Data.palette}}{{end}}" data-theme-mode="{{if $guest}}{{$appearance.Mode}}{{else}}{{.Data.mode}}{{end}}">
+<html lang="{{.Data.locale}}" data-palette="{{.Data.palette}}" data-theme-mode="{{.Data.mode}}">
 <head>
   <meta charset="utf-8">
-  {{$mode := .Data.mode}}{{if $guest}}{{$mode = $appearance.Mode}}{{end}}
-  <meta name="color-scheme" content="{{if eq $mode "dark"}}dark{{else if eq $mode "light"}}light{{else}}light dark{{end}}">
+  <meta name="color-scheme" content="{{if eq .Data.mode "dark"}}dark{{else if eq .Data.mode "light"}}light{{else}}light dark{{end}}">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  {{if $guest}}
-  <meta name="csrf-token" content="{{.Data.guestCSRF}}">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="referrer" content="{{.Data.guestReferrer}}">
-  <title>{{.Data.guestTitle}} · {{$appearance.Name}}</title>
-  <meta name="flint-guest-url" content="{{.Data.guestURL}}">
-  {{.Data.guestHead}}
-  {{else}}
-  <meta name="csrf-token" content="{{csrfToken}}">
+  <meta name="csrf-token" content="{{if .Data.documentData}}{{.Data.documentCSRF}}{{else}}{{csrfToken}}{{end}}">
   <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
-  {{with shared "flintSessionBinding"}}
-  <meta name="flint-session-binding" content="{{call .}}">
+  {{if .Data.documentData}}
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="{{.Data.documentReferrer}}">
+  <meta name="flint-guest-url" content="{{.Data.documentURL}}">
+  {{with .Data.documentBinding}}
+  <meta name="flint-session-binding" content="{{.}}">
+  <script src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"{{if shared "flintHistoryFormResponse"}} data-flint-history-form-response{{end}}></script>
+  {{end}}
+  {{else if shared "flintSessionBinding"}}
+  <meta name="flint-session-binding" content="{{call (shared "flintSessionBinding")}}">
   <script src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js" data-flint-history-app{{if shared "flintHistoryFormResponse"}} data-flint-history-form-response{{end}}></script>
   {{end}}
   <title>{{or .Data.brandName "Flint"}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
-  {{end}}
+  {{with .Data.documentStyle}}<style>:root { {{.}} }</style>{{end}}
   <script type="module" src="{{vendorAsset "flint" "app.js"}}"></script>
   {{.Head}}
 </head>
-<body{{if $guest}} class="auth-page flint-guest-document"{{end}}>{{.Body}}{{if $guest}}<div id="flint-guest-content">{{.Data.guestContent}}</div>{{end}}</body>
+<body>
+  {{with .Data.documentData}}<script type="application/json" id="flint-document-data">{{.}}</script>{{end}}
+  {{.Body}}
+</body>
 </html>

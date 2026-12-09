@@ -18,9 +18,11 @@ func TestStaleBrowserLoginRedirectsToFreshFormWithNotice(t *testing.T) {
 	posted.AssertStatus(http.StatusSeeOther).AssertRedirect(recoveryLogin)
 
 	const notice = "Форма устарела. Повторите действие в новой форме."
-	fresh := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, currentCookie).
-		AssertOK().AssertSee(notice)
-	sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, currentCookie).AssertOK().AssertDontSee(notice)
+	fresh := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, currentCookie).AssertOK()
+	refreshed := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, currentCookie).AssertOK()
+	if guestDocumentData(t, fresh.Body).View.Notice != notice || guestDocumentData(t, refreshed.Body).View.Notice != "" {
+		t.Fatal("guest form notice must be shown once")
+	}
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, currentCookie).AssertRedirect(recoveryLogin)
 	sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin,
 		adminCredentials(fresh.Request.Session().Token()), currentCookie).AssertRedirect("/admin")
@@ -32,13 +34,13 @@ func TestStaleBrowserLoginKeepsItsReturnAttempt(t *testing.T) {
 	entry := recoveryLogin + "?return_to=" + url.QueryEscape(target)
 	login := sendAdminCookieRequest(t, client, http.MethodGet, entry, nil).AssertOK()
 	cookie := flintWireCookie(t, login)
-	attempt := renderedAttempt.FindStringSubmatch(login.Body)
-	if len(attempt) != 2 {
+	attempt := guestDocumentData(t, login.Body).View.form("login").Hidden["attempt"]
+	if attempt == "" {
 		t.Fatal("login did not render a return attempt")
 	}
 	form := adminCredentials("stale-token")
-	form.Set("attempt", attempt[1])
-	retryURL := recoveryLogin + "?attempt=" + url.QueryEscape(attempt[1])
+	form.Set("attempt", attempt)
+	retryURL := recoveryLogin + "?attempt=" + url.QueryEscape(attempt)
 	sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, form, cookie).AssertRedirect(retryURL)
 	fresh := sendAdminCookieRequest(t, client, http.MethodGet, retryURL, nil, cookie).AssertOK()
 	form.Set("_token", fresh.Request.Session().Token())
@@ -53,10 +55,13 @@ func TestStaleLoginKeepsFallbackAndProtocolResponses(t *testing.T) {
 	for _, site := range []string{"", "cross-site"} {
 		t.Run("HTML/"+site, func(t *testing.T) {
 			browser := client.WithHeader("Accept", "text/html").WithHeader("Sec-Fetch-Site", site)
-			sendAdminCookieRequest(t, browser, http.MethodPost, recoveryLogin, stale, cookie).
+			failure := sendAdminCookieRequest(t, browser, http.MethodPost, recoveryLogin, stale, cookie).
 				AssertStatus(419).AssertHeader(adminauth.CSRFMismatchHeader, "1").
 				AssertHeaderContains("Content-Type", "text/html").AssertHeaderMissing("Set-Cookie").
-				AssertSee("Open a fresh form and try again.").AssertSeeHTML(`href="/admin/login"`)
+				AssertSee("Open a fresh form and try again.")
+			if !guestDocumentData(t, failure.Body).View.linksTo("/admin/login") {
+				t.Fatal("guest error lost the return-to-login action")
+			}
 		})
 	}
 	for _, mode := range []struct{ name, accept, inertia string }{

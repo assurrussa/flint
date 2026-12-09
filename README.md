@@ -118,7 +118,7 @@ Flint rejects requests that carry multiple cookies named `flint_admin_session`. 
 
 An independent account can sign into the panel. Use `flint.PrincipalFrom(ctx)` and the `flint-admin` namespace in any additional panel policy, model scope or business policy. The subject is the stable Flint account ID. Choose a deliberate mapping before exposing host records through CRUD. If you supply a profile module, read identity from the Flint principal. Flint otherwise adds a profile with the independent account's email and sign-out control. Configure a shared Laravel cache when login attempts need to be counted across application instances.
 
-Independent login, setup, MFA, recovery and invitation acceptance use the same Inertia application document as the panel, but a separate guest layout built into both client bundles. The forms are ordinary requests to Flint's existing authentication routes and remain usable without JavaScript using manual code entry. Form values and one-time codes are never shared as Inertia props. Custom panel clients that use independent authentication must keep the `Flint/Guest` page or provide their own guest layout, and rebuild with the current SDK. This does not change the host application's login pages or sessions.
+Independent login, setup, MFA, recovery and invitation acceptance use the same Inertia application document as the panel, but a separate guest layout built into both client bundles. The guest components require JavaScript and submit ordinary forms to Flint's existing authentication routes. One-time material is read from private document initialization data and never shared as Inertia props or history. Custom panel clients that use independent authentication must keep the `Flint/Guest` page or provide their own guest layout, and rebuild with the current SDK. This does not change the host application's login pages or sessions.
 
 ### Configure Flint table names
 
@@ -274,7 +274,7 @@ It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 
 If an existing custom bundle is unavailable, prepare the SDK before booting the host with `go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Use `-client react` for React.
 
-Custom bundles use client contract 4. Forms use server-provided action URLs to decide which controls to render. To upgrade an older build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
+Custom bundles use client contract 5. Forms use server-provided action URLs to decide which controls to render. To upgrade an older build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
 
 Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
 
@@ -340,7 +340,7 @@ formatting rules that `make fmt-check` verifies.
 `make check` runs the Go suite (including the minimal example and SQLite),
 format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
 clean consumer that installs the packaged module and both SDKs. The consumer
-checks the independent guest sign-in with and without JavaScript, and verifies
+checks the independent guest Inertia screen and its private initialization boundary, and verifies
 that a custom bundle without `Flint/Guest` is rejected only when independent
 authentication is enabled. The gate also compares the generated bundles, SDK
 archives and scaffold lockfiles with a fresh build.
