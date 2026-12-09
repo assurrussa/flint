@@ -18,8 +18,6 @@ import (
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -33,7 +31,11 @@ const (
 	attachmentPreviewPath = "/" + demoAttachmentKey + "/{id}/preview"
 )
 
-func demoMessageAttachments() flint.Registration {
+type demoAttachmentAccess struct {
+	panel func() *flint.Panel
+}
+
+func (a demoAttachmentAccess) registration() flint.Registration {
 	file := fields.File("file", "Attachment file", resource.Upload{
 		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20,
 		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP},
@@ -51,7 +53,7 @@ func demoMessageAttachments() flint.Registration {
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessageAttachment]{
 		Scope:     demoCatalogScope[models.DemoMessageAttachment],
-		Authorize: authorizeMessageAttachment,
+		Authorize: a.authorizeMessageAttachment,
 		Filters: []crud.Option[models.DemoMessageAttachment]{crud.WithFilters(
 			crud.Scope(attachmentPostKey, "Post ID", filterAttachmentPost).WithLabels(map[string]string{"ru": "ID публикации"}),
 		)},
@@ -74,71 +76,76 @@ func demoAttachmentPosts(_ context.Context, query *model.Builder[models.DemoMess
 	return query.WhereGt("id", 0)
 }
 
-func authorizeMessageAttachment(ctx context.Context, operation resource.Operation, _ *models.DemoMessageAttachment) error {
-	if err := checkDemoResource(ctx, demoMessageKey, resource.List); err != nil {
+func (a demoAttachmentAccess) authorizeMessageAttachment(
+	ctx context.Context, operation resource.Operation, _ *models.DemoMessageAttachment,
+) error {
+	if err := a.checkDemoResource(ctx, demoMessageKey, resource.List); err != nil {
 		return err
 	}
 	switch operation {
 	case resource.List:
 		return nil
 	case resource.Create, resource.Update, resource.Delete:
-		return checkDemoResource(ctx, demoMessageKey, resource.Update)
+		return a.checkDemoResource(ctx, demoMessageKey, resource.Update)
 	default:
 		return resource.ErrForbidden
 	}
 }
 
-func checkDemoResource(ctx context.Context, key string, operation resource.Operation) error {
-	if decision := accesscheck.From(ctx); decision != nil {
-		return decision.Check(ctx, flint.ResourcePermission(key, operation))
+func (a demoAttachmentAccess) checkDemoResource(ctx context.Context, key string, operation resource.Operation) error {
+	if panel := a.panel(); panel != nil {
+		return panel.CheckAccess(ctx, flint.ResourcePermission(key, operation))
 	}
 	return resource.ErrForbidden
 }
 
-func demoMessageAttachmentLinks() flint.Module {
+func (a demoAttachmentAccess) links() flint.Module {
 	return flint.Module{
-		ID: "starter.message-attachment-links", Requires: []string{"flint.crud"}, Share: shareAttachmentLinks,
-		Routes: []flint.Route{{Method: http.MethodGet, Path: attachmentPreviewPath, Handler: previewMessageAttachment}},
+		ID: "starter.message-attachment-links", Requires: []string{"flint.crud"}, Share: a.shareAttachmentLinks,
+		Routes: []flint.Route{{Method: http.MethodGet, Path: attachmentPreviewPath, Handler: a.previewMessageAttachment}},
 	}
 }
 
-func shareAttachmentLinks(r *web.Request, state *flint.PanelState) error {
+func (a demoAttachmentAccess) shareAttachmentLinks(r *web.Request, state *flint.PanelState) error {
 	if r.Method != http.MethodGet {
 		return nil
 	}
-	switch state.Destination {
-	case panelweb.ResourceIDPrefix + demoMessageKey + ".edit":
-		if id := positiveAttachmentPost(r.PathValue("id")); id != "" && canViewMessageAttachment(r) {
+	id := positiveAttachmentPost(r.PathValue("id"))
+	switch r.URL.Path {
+	case flint.PanelURL(r, "/"+demoMessageKey+"/"+id+"/edit"):
+		if id != "" && a.canViewMessageAttachment(r) {
 			state.Props["formLinks"] = []flint.NavigationItem{{
 				Title: "Attachments", Titles: map[string]string{"ru": "Вложения"},
 				URL: flint.PanelURL(r, "/"+demoAttachmentKey) + "?" + url.Values{"filter." + attachmentPostKey: {id}}.Encode(),
 			}}
 		}
-	case panelweb.ResourceIDPrefix + demoAttachmentKey:
-		shareAttachmentCreateLink(r, state)
-	case panelweb.ResourceIDPrefix + demoAttachmentKey + ".create":
-		if id := positiveAttachmentPost(r.URL.Query().Get("post")); id != "" && canCreateMessageAttachment(r) {
+	case flint.PanelURL(r, "/"+demoAttachmentKey):
+		a.shareAttachmentCreateLink(r, state)
+	case flint.PanelURL(r, "/"+demoAttachmentKey+"/create"):
+		if id := positiveAttachmentPost(r.URL.Query().Get("post")); id != "" && a.canCreateMessageAttachment(r) {
 			state.Props["record"] = resource.Record{Values: map[string]any{attachmentPostField: id}}
 		}
-	case panelweb.ResourceIDPrefix + demoAttachmentKey + ".edit":
-		return shareAttachmentEditLinks(r, state)
+	case flint.PanelURL(r, "/"+demoAttachmentKey+"/"+id+"/edit"):
+		if id != "" {
+			return a.shareAttachmentEditLinks(r, state)
+		}
 	}
 	return nil
 }
 
-func canViewMessageAttachment(r *web.Request) bool {
-	return checkDemoResource(r.Context(), demoAttachmentKey, resource.List) == nil &&
-		authorizeMessageAttachment(r.Context(), resource.List, nil) == nil
+func (a demoAttachmentAccess) canViewMessageAttachment(r *web.Request) bool {
+	return a.checkDemoResource(r.Context(), demoAttachmentKey, resource.List) == nil &&
+		a.authorizeMessageAttachment(r.Context(), resource.List, nil) == nil
 }
 
-func canCreateMessageAttachment(r *web.Request) bool {
-	return accesscheck.AllowsMutation(r.Context()) &&
-		checkDemoResource(r.Context(), demoAttachmentKey, resource.Create) == nil &&
-		authorizeMessageAttachment(r.Context(), resource.Create, nil) == nil
+func (a demoAttachmentAccess) canCreateMessageAttachment(r *web.Request) bool {
+	return flint.PanelMutationURL(r, "/"+demoAttachmentKey+"/create") != "" &&
+		a.checkDemoResource(r.Context(), demoAttachmentKey, resource.Create) == nil &&
+		a.authorizeMessageAttachment(r.Context(), resource.Create, nil) == nil
 }
 
-func shareAttachmentCreateLink(r *web.Request, state *flint.PanelState) {
-	if id := positiveAttachmentPost(r.URL.Query().Get("filter." + attachmentPostKey)); id != "" && canCreateMessageAttachment(r) {
+func (a demoAttachmentAccess) shareAttachmentCreateLink(r *web.Request, state *flint.PanelState) {
+	if id := positiveAttachmentPost(r.URL.Query().Get("filter." + attachmentPostKey)); id != "" && a.canCreateMessageAttachment(r) {
 		state.Props["titleAction"] = struct {
 			URL    string            `json:"url"`
 			Label  string            `json:"label"`
@@ -163,8 +170,8 @@ type attachmentFormLink struct {
 	NewTab bool `json:"newTab,omitempty"`
 }
 
-func shareAttachmentEditLinks(r *web.Request, state *flint.PanelState) error {
-	if !canViewMessageAttachment(r) {
+func (a demoAttachmentAccess) shareAttachmentEditLinks(r *web.Request, state *flint.PanelState) error {
+	if !a.canViewMessageAttachment(r) {
 		return nil
 	}
 	row, found, err := readDemoAttachment(r)
@@ -218,8 +225,8 @@ func attachmentImageMIME(key string) string {
 	}
 }
 
-func previewMessageAttachment(r *web.Request) *web.Response {
-	if !canViewMessageAttachment(r) {
+func (a demoAttachmentAccess) previewMessageAttachment(r *web.Request) *web.Response {
+	if !a.canViewMessageAttachment(r) {
 		return web.Abort(http.StatusForbidden)
 	}
 	row, found, err := readDemoAttachment(r)
