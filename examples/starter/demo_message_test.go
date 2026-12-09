@@ -13,9 +13,11 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 )
 
@@ -44,6 +46,7 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()
 	app.Command("migrate --force").AssertSuccessful()
+	app.Command("db:seed demo-message --force").AssertSuccessful()
 	app.Command("flint:admin:create "+independentEmail,
 		laraveltest.Answer("Administrator password", independentSecret),
 		laraveltest.Answer("Repeat the administrator password", independentSecret)).AssertSuccessful()
@@ -55,6 +58,7 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	const messages = "/admin/demo-messages"
 	browser.get(messages).wantRedirect(t, adminLoginPath+"?return_to=%2Fadmin%2Fdemo-messages")
 	browser.loginAdmin("")
+	checkSeededDemoMessage(t, app, browser, messages)
 	create := browser.get(messages + "/create")
 	create.wantStatus(t, http.StatusOK)
 	headers := http.Header{
@@ -77,7 +81,7 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	duplicate := strings.Replace(valid, `{"type":"italic"}`, `{"type":"bold"}`, 1)
 	createMessage(duplicate, http.StatusUnprocessableEntity)
 	createMessage(valid, http.StatusOK)
-	message, err := model.Query[models.DemoMessage]().First(app.Context())
+	message, err := model.Query[models.DemoMessage]().WhereEq("subject", "Formatted note").First(app.Context())
 	if err != nil || message.Revision != 1 ||
 		!strings.Contains(message.Body, `"type":"bold"`) || !strings.Contains(message.Body, `"type":"italic"`) {
 		t.Fatalf("formatted message was not persisted: %+v, %v", message, err)
@@ -102,8 +106,101 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	if !strings.Contains(failed.body, "invalid_richtext") {
 		t.Fatal("invalid update did not return the rich text field error code")
 	}
+	checkPrivateMessageImages(t, app, browser, messages, path, headers)
 	unchanged, err := model.Find[models.DemoMessage](app.Context(), message.ID)
 	if err != nil || unchanged.Body != message.Body || unchanged.Revision != message.Revision {
 		t.Fatalf("invalid update changed the message: %+v, %v", unchanged, err)
+	}
+}
+
+func checkSeededDemoMessage(t *testing.T, app *laraveltest.Client, browser starterBrowser, messages string) {
+	t.Helper()
+	ctx := app.Context()
+	fixture, err := model.Query[models.DemoMessage]().WhereEq("seed_key", seeders.DemoMessageSeedKey).First(ctx)
+	if err != nil || fixture.Subject != seeders.DemoMessageSubject || fixture.Revision != 1 {
+		t.Fatalf("starter edit fixture unavailable: %+v, %v", fixture, err)
+	}
+
+	path := fmt.Sprintf("%s/%d", messages, fixture.ID)
+	edit := browser.get(path + "/edit")
+	edit.wantStatus(t, http.StatusOK)
+	headers := http.Header{
+		"Content-Type": {"application/json"}, "Accept": {"application/json"}, "X-CSRF-TOKEN": {csrfMeta(t, edit.body)},
+	}
+	browser.send(http.MethodPatch, path, `{"revision":"1","values":{"subject":"Edited demo subject"}}`, headers).
+		wantStatus(t, http.StatusOK)
+
+	disk := storage.From(ctx).Disk(seeders.DemoMessageMediaDisk)
+	for _, filename := range []string{"landscape.png", "details.png"} {
+		key := seeders.DemoMessageMediaPath(fixture.ID, filename)
+		payload, err := disk.Get(ctx, key)
+		if err != nil || http.DetectContentType(payload) != "image/png" {
+			t.Fatalf("seed did not write the private image %s: %v", key, err)
+		}
+	}
+	existing := seeders.DemoMessageMediaPath(fixture.ID, "landscape.png")
+	if err := disk.Put(ctx, existing, []byte("existing host file")); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		app.Command("db:seed demo-message --force").AssertSuccessful()
+	}
+
+	got, err := model.Find[models.DemoMessage](ctx, fixture.ID)
+	if err != nil || got.Subject != "Edited demo subject" || got.Revision != 2 || got.Body != fixture.Body {
+		t.Fatalf("repeat seed overwrote the edited record: %+v, %v", got, err)
+	}
+	if count, err := model.Query[models.DemoMessage]().Count(ctx); err != nil || count != 1 {
+		t.Fatalf("repeat seed must leave exactly one example: %d, %v", count, err)
+	}
+	if payload, err := disk.Get(ctx, existing); err != nil || string(payload) != "existing host file" {
+		t.Fatalf("repeat seed replaced the existing media: %v", err)
+	}
+}
+
+func checkPrivateMessageImages(
+	t *testing.T, app *laraveltest.Client, browser starterBrowser, messages, otherPath string, headers http.Header,
+) {
+	t.Helper()
+	ctx := app.Context()
+	fixture, err := model.Query[models.DemoMessage]().WhereEq("seed_key", seeders.DemoMessageSeedKey).First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := fmt.Sprintf("%s/%d", messages, fixture.ID)
+	imageID := fmt.Sprintf("%d-details", fixture.ID)
+	const imageRoute = "/richtext-images/body/"
+	imagePath := base + imageRoute + imageID
+	rendered := browser.get(base + "/edit")
+	rendered.wantStatus(t, http.StatusOK)
+	if !strings.Contains(rendered.body, imagePath) || strings.Contains(rendered.body, "demo-message-media/") {
+		t.Fatal("form should contain the guarded preview, never the disk path")
+	}
+	image := browser.get(imagePath)
+	image.wantStatus(t, http.StatusOK)
+	if image.headers.Get("Cache-Control") != "private, no-store" || http.DetectContentType([]byte(image.body)) != "image/png" {
+		t.Fatal("preview was not served as a private image")
+	}
+	browser.get(otherPath+imageRoute+imageID).wantStatus(t, http.StatusNotFound)
+	guest := browser
+	guest.client = &http.Client{CheckRedirect: refuseRedirect}
+	if guest.get(imagePath).status == http.StatusOK {
+		t.Fatal("unauthenticated browser received the private image")
+	}
+
+	body := fmt.Sprintf(`{"type":"doc","content":[{"type":"flintImage","attrs":{"id":%q,"alt":"Coast"}}]}`, imageID)
+	patchImage := func(target, revision string, expected int) {
+		t.Helper()
+		payload, err := json.Marshal(map[string]any{"revision": revision, "values": map[string]string{"body": body}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		browser.send(http.MethodPatch, target, string(payload), headers).wantStatus(t, expected)
+	}
+	patchImage(otherPath, "1", http.StatusUnprocessableEntity)
+	patchImage(base, "2", http.StatusOK)
+	saved, err := model.Find[models.DemoMessage](ctx, fixture.ID)
+	if err != nil || !strings.Contains(saved.Body, imageID) || strings.Contains(saved.Body, imageRoute) {
+		t.Fatalf("document should persist an ID, not a preview URL: %q, %v", saved.Body, err)
 	}
 }

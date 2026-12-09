@@ -18,3 +18,12 @@ func DemoMessage() db.Migration {
 		})
 	}}
 }
+
+// DemoMessageSeedKey identifies the opt-in starter fixture independently of its editable title.
+func DemoMessageSeedKey() db.Migration {
+	return db.Migration{Name: "2026_12_07_050009_add_demo_message_seed_key", Run: func(ctx context.Context) error {
+		return schema.Alter(ctx, "demo_messages", func(table *schema.Blueprint) {
+			table.String("seed_key").Nullable().Unique()
+		})
+	}}
+}

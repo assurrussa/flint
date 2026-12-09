@@ -43,16 +43,16 @@ func compileChoiceOptions(field resource.Field, typ reflect.Type) (map[string]st
 	return choices, nil
 }
 
-func (b binding) decodeMultiInput(input any) (any, fieldProblem) {
+func (b binding) decodeMultiInput(input any, operation resource.Operation) (any, fieldProblem) {
 	keys, ok := input.([]string)
 	if !ok {
 		return nil, b.invalidValue()
 	}
 	wrapped := db.NewJSON(slices.Clone(keys))
 	if b.field.Nullable {
-		return b.decoded(reflect.ValueOf(&wrapped))
+		return b.decoded(reflect.ValueOf(&wrapped), operation)
 	}
-	return b.decoded(reflect.ValueOf(wrapped))
+	return b.decoded(reflect.ValueOf(wrapped), operation)
 }
 
 func (b binding) validateChoice(value reflect.Value) fieldProblem {

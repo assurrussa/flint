@@ -298,13 +298,28 @@ part of these field types. Use matching Flint server and client SDK versions.
 binds the form editor to a Laravel model's `string` (or nullable `*string`)
 column. Use a text column. The field stores a Tiptap JSON document, not HTML.
 The editor supports paragraphs, hard line breaks, bold
-and italic; paste inserts plain text. Links, media and arbitrary attributes are
-not accepted. The server validates the structure and limits it to 32 KiB and
+and italic; paste inserts plain text. By default links, media and arbitrary
+attributes are not accepted. The server validates the structure and limits it to 32 KiB and
 1,000 nodes, including marks. An empty document does not satisfy `Required`.
 
 The grid and its quick-view dialog show an escaped plain-text excerpt
 (up to 120 characters), never the editor document. For filtering or searching a
 message, declare a separate text field such as its subject.
+
+On an editable rich-text field, `fields.WithRichTextImages(source)` opts into
+private image selection on existing records. The source receives the current
+request context and the exact resource, record ID and field. Return only images
+the current principal may embed on that record, up to 50. Use stable IDs (1–64
+ASCII letters/digits, with dashes or underscores after the first character), a
+display label and a key on a named private Laravel disk. The supported formats
+are PNG, JPEG, GIF and WebP; the host configures private bucket access for S3.
+Do not recycle IDs when replacing files.
+
+The document stores only the image ID and optional plain alternative text.
+Flint uses the normal scoped update policy to validate writes and to serve each
+preview; object keys and disk names never reach the browser. A missing or
+unavailable image displays a placeholder. Removing a placement does not delete
+the object. New records do not accept image placements until first saved.
 
 ### File fields
 

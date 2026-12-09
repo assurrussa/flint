@@ -104,9 +104,10 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 		panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
-	var createChoices, editChoices, readFiles bool
+	var createChoices, editChoices, readFiles, readRichTextImages bool
 	for _, field := range definition.Fields {
 		readFiles = readFiles || (field.Read && field.Upload != nil)
+		readRichTextImages = readRichTextImages || (field.Read && field.RichTextImages != nil)
 		if field.ChoiceSearchColumn != "" {
 			createChoices = createChoices || field.Create
 			editChoices = editChoices || field.Update
@@ -120,6 +121,11 @@ func installResource(module *panelweb.Module, compiled laravelmodel.Compiled, de
 	if readFiles {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/files/{field}", Handler: h.file,
+		})
+	}
+	if readRichTextImages {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}/{image}", Handler: h.richTextImage,
 		})
 	}
 	if createChoices {

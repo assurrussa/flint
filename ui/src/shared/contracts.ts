@@ -188,7 +188,14 @@ export interface TusClient {
   statusUrl: string
 }
 
+export interface RichTextImageOption {
+  id: string
+  label: string
+  url: string
+}
+
 export interface FormProps extends ShellProps {
+  richTextImages?: Record<string, RichTextImageOption[]>
   tusUploads?: Record<string, TusClient>
   nativeForms?: boolean
   resource: Resource

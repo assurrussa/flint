@@ -6,6 +6,9 @@ import Italic from '@tiptap/extension-italic'
 import Paragraph from '@tiptap/extension-paragraph'
 import Text from '@tiptap/extension-text'
 import { history, redo, undo } from '@tiptap/pm/history'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
+import type { RichTextImageOption } from './contracts.ts'
+import { imageExtension, richTextImage, richTextImagePicker, type RichTextImageLabels } from './richTextImages.ts'
 
 export interface RichTextOptions {
   id: string
@@ -13,7 +16,8 @@ export interface RichTextOptions {
   disabled: boolean
   required: boolean
   errorId?: string
-  labels: { format: string, bold: string, italic: string, unavailable: string }
+  images?: RichTextImageOption[]
+  labels: { format: string, bold: string, italic: string, unavailable: string, images: RichTextImageLabels }
   change: (value: string) => void
 }
 
@@ -39,13 +43,35 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   issue.className = 'flint-field-error'
   issue.setAttribute('role', 'status')
   issue.hidden = true
-  toolbar.append(bold, italic)
-  root.replaceChildren(toolbar, field, issue)
-
   let options = initial
   let value: string | null | undefined
   let loaded = false
   let invalid = false
+  const views = new Set<() => void>()
+  const imageControls = () => ({ items: options.images, labels: options.labels.images, disabled: invalid || options.disabled })
+  const picker = richTextImagePicker(imageControls, image => {
+    if (!editor.isEditable) return
+    const chain = editor.chain().focus()
+    const content = { type: richTextImage, attrs: { id: image.id, alt: [...image.label].slice(0, 160).join('') } }
+    const selection = editor.state.selection
+    if (selection instanceof NodeSelection && selection.node.type.name === richTextImage) {
+      chain.insertContentAt(selection.to, content)
+    } else {
+      chain.insertContent(content)
+    }
+    chain.command(({ tr, state }) => {
+      // Keep a place to type or insert again after an image at the document end.
+      const paragraph = state.schema.nodes.paragraph
+      if (paragraph && tr.doc.lastChild?.type.name === richTextImage) {
+        const end = tr.doc.content.size
+        tr.insert(end, paragraph.create())
+        tr.setSelection(TextSelection.create(tr.doc, end + 1))
+      }
+      return true
+    }).run()
+  })
+  toolbar.append(bold, italic, picker.trigger)
+  root.replaceChildren(toolbar, field, issue, picker.dialog)
 
   const editor = new Editor({
     element: field,
@@ -54,7 +80,7 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     enableInputRules: false,
     enablePasteRules: false,
     injectCSS: false,
-    extensions: [Document, Paragraph, Text, Bold, Italic, HardBreak, EditHistory],
+    extensions: [Document, Paragraph, Text, Bold, Italic, HardBreak, EditHistory, imageExtension(imageControls, views)],
     editorProps: {
       attributes: { id: options.id, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': options.id + '-label' },
       // Parse clipboard text, never pasted HTML; the supported marks are supplied by the editor.
@@ -135,6 +161,8 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     italic.textContent = next.labels.italic
     issue.textContent = next.labels.unavailable
     issue.hidden = !invalid
+    picker.update()
+    for (const refresh of views) refresh()
     updateButtons()
   }
   update(initial)

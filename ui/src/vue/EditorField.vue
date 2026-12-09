@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
-import type { EditorValue, Field, FieldChoice } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice, RichTextImageOption } from '../shared/contracts.ts'
 import { choiceResults, scheduleChoiceSearch } from '../shared/choiceSearch.ts'
 import { entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
@@ -15,6 +15,7 @@ const props = defineProps<{
   field: Field
   choices?: FieldChoice[]
   searchUrl?: string
+  images?: RichTextImageOption[]
   modelValue?: EditorValue
   error?: string
   disabled: boolean
@@ -86,7 +87,7 @@ function update(event: Event) {
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
     <RichTextField v-else-if="field.kind === 'richtext'" :id="id"
-                   :value="typeof scalarValue === 'string' ? scalarValue : null"
+                   :images="images" :value="typeof scalarValue === 'string' ? scalarValue : null"
                    :disabled="disabled" :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />
     <select v-else-if="options && field.kind === 'multiselect'" v-model="multiValue" v-bind="attributes" multiple>
       <option v-for="choice in options" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
