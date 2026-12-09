@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Link, router, usePage } from '@inertiajs/vue3'
+import { router, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 
 import type { ShellProps } from '../shared/contracts.ts'
 import { invitationLabels, postInvitation, type InvitationSettingsScreen } from '../shared/invitationSettings.ts'
 import { useLocale } from './locale.ts'
-import Shell from './Shell.vue'
+import SettingsFrame from './SettingsFrame.vue'
 
 const props = defineProps<ShellProps & { invitationSettings: InvitationSettingsScreen }>()
 const { t } = useLocale()
@@ -22,11 +22,8 @@ function submit(event: SubmitEvent, key: 'email' | 'id') {
 </script>
 
 <template>
-  <Shell v-bind="props" :title="t(labels.title)">
-    <header class="flint-heading flint-monitor-heading">
-      <h1>{{ t(labels.title) }}</h1>
-      <Link :href="invitationSettings.back" class="flint-button flint-button-secondary">{{ t('Back to settings') }}</Link>
-    </header>
+  <SettingsFrame v-bind="props" :title="labels.title" :active-settings-url="invitationSettings.action"
+                 :back="invitationSettings.back" :back-label="invitationSettings.backLabel || 'Back to settings'">
     <div class="flint-invitation-settings">
       <p v-if="typeof feedback === 'string'" class="flint-panel flint-section" role="status">{{ t(feedback) }}</p>
       <form v-if="!invitationSettings.recovery" class="flint-panel flint-form" method="post"
@@ -53,5 +50,5 @@ function submit(event: SubmitEvent, key: 'email' | 'id') {
         <p v-else>{{ t(labels.empty) }}</p>
       </section>
     </div>
-  </Shell>
+  </SettingsFrame>
 </template>

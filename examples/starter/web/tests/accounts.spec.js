@@ -43,8 +43,9 @@ test('guest Inertia shell keeps sign-in forms native and does not need JavaScrip
   }
 });
 
-test('owner opens the configured invitation form from the directory', async ({ page }) => {
+test('owner opens the configured invitation form from the directory', async ({ page }, testInfo) => {
   test.skip(!invitationsEnabled, 'configured mail and invitation runtime required');
+  test.setTimeout(60_000);
   const email = 'owner@example.test';
   const password = 'starter-accounts-example';
   await page.goto('/admin/login?lang=en');
@@ -69,6 +70,13 @@ test('owner opens the configured invitation form from the directory', async ({ p
   await expect(invite).toHaveAttribute('href', '/admin/settings/admin-invitations');
   await invite.click();
   await expect(page.getByRole('heading', { name: 'Invite an administrator' })).toBeVisible();
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
+  await expect(crumbs.getByRole('link', { name: 'Administrators' })).toHaveAttribute('href', '/admin/access/administrators');
+  await expect(crumbs.getByText('Invite an administrator')).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'Back to administrators' }).click();
+  await expect(page).toHaveURL(/\/admin\/access\/administrators$/);
+  await invite.click();
+  await expect(page.getByRole('heading', { name: 'Invite an administrator' })).toBeVisible();
   await expect(page.locator('#flint-sidebar')).toBeVisible();
   const invitationEmail = 'candidate@example.test';
   await page.getByLabel('Email', { exact: true }).fill(invitationEmail);
@@ -84,6 +92,40 @@ test('owner opens the configured invitation form from the directory', async ({ p
   await expect(page.getByRole('heading', { name: 'Recover invitation workflows', exact: true })).toBeVisible();
   await expect(page.locator('#flint-sidebar')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to settings' })).toHaveAttribute('href', '/admin/settings');
+  await expect(crumbs.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/admin/settings');
+  await expect(crumbs.getByText('Recover invitation workflows')).toHaveAttribute('aria-current', 'page');
+  const settingsNav = page.getByRole('navigation', { name: 'Settings', exact: true });
+  const screens = [
+    ['Interface', 'Interface'],
+    ['Account', 'Account'],
+    ['Security', 'Security'],
+    ['Project appearance', 'Project appearance'],
+    ['Administrator invitations', 'Invite an administrator'],
+    ['Recover invitation workflows', 'Recover invitation workflows'],
+  ];
+  await page.evaluate(() => { window.flintSettingsDocument = true; });
+  for (const width of [390, 1018, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    let contentStart;
+    for (const [name, heading] of screens) {
+      const link = settingsNav.getByRole('link', { name, exact: true });
+      await link.click();
+      await expect(link).toHaveAttribute('aria-current', 'page');
+      await expect(crumbs.getByText(heading, { exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+      expect(await page.evaluate(() => window.flintSettingsDocument), name).toBe(true);
+      const geometry = await page.locator('.flint-settings-content').evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, viewport: document.documentElement.clientWidth };
+      });
+      contentStart ??= geometry.left;
+      expect(Math.abs(geometry.left - contentStart)).toBeLessThan(1);
+      expect(geometry.right).toBeLessThanOrEqual(geometry.viewport);
+      if (process.env.FLINT_CAPTURE_SETTINGS === '1') {
+        await testInfo.attach(`settings-${width}-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
+      }
+    }
+  }
   await page.locator('.flint-account summary').click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/login/);
@@ -398,6 +440,7 @@ test('independent login, account settings and the public project brand', async (
 });
 
 async function checkDraftHistory(page) {
+  await expect(page).toHaveURL(/\/admin\/settings\/appearance$/);
   const settings = page.getByRole('navigation', { name: 'Settings' });
   const appearance = page.url();
   const emerald = page.getByRole('radio', { name: 'Emerald', exact: true });
