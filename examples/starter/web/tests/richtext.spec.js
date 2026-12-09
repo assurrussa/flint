@@ -291,6 +291,10 @@ test('formats, saves and reopens a message, with private images and only a text 
     await openAttachments.click();
     await discard.getByRole('button', { name: 'Discard changes' }).click();
     await expect(page.getByRole('heading', { name: 'Post attachments' })).toBeVisible();
+    // The preceding save may show a toast above this action on a narrow screen.
+    const closeSuccess = page.locator('.flint-notification[data-type="success"]')
+      .getByRole('button', { name: 'Close notification' });
+    if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
     await expect(page.getByLabel('Post', { exact: true }).locator('option:checked')).toHaveText('Browser note');
     await page.getByLabel('Attachment name').fill('Coast sketch');
@@ -353,6 +357,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await openAttachments.click();
     await expect(attachment).toBeVisible();
     await info.attach('post-attachments', { body: await page.screenshot(), contentType: 'image/png' });
+    if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
     await page.getByLabel('Attachment name').fill('Field notes');
     const payload = Buffer.from('Notes from the coast.\n');
