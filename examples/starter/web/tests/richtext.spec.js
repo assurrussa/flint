@@ -111,6 +111,41 @@ test('formats, saves and reopens a message, with private images and only a text 
   await row.getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(message).toContainText('safe text');
 
+  await test.step('formats a heading and lists, supports history, and reloads the saved body', async () => {
+    await message.press('Control+End');
+    await message.press('Enter');
+    await page.keyboard.insertText('Packing notes');
+    await page.getByRole('button', { name: 'Heading', exact: true }).click();
+    await expect(message.locator('h2')).toHaveText('Packing notes');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(message.locator('h2')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect(message.locator('h2')).toHaveText('Packing notes');
+
+    await message.press('End');
+    await message.press('Enter');
+    await page.keyboard.insertText('Water');
+    await page.getByRole('button', { name: 'Bullet list', exact: true }).click();
+    await message.press('End');
+    await message.press('Enter');
+    await page.keyboard.insertText('Map');
+    await expect(message.locator('ul > li')).toHaveText(['Water', 'Map']);
+    await page.getByRole('button', { name: 'Numbered list', exact: true }).click();
+    await expect(message.locator('ol > li')).toHaveText(['Water', 'Map']);
+    await save.click();
+    await expect(row).toContainText('Packing notes Water Map');
+    await expect(row.locator('h2, ol, li')).toHaveCount(0);
+    await row.getByRole('link', { name: 'Edit', exact: true }).click();
+    await expect(page).toHaveURL(/\/edit$/);
+    await page.reload();
+    await expect(message.locator('h2')).toHaveText('Packing notes');
+    await expect(message.locator('ol > li')).toHaveText(['Water', 'Map']);
+    await insertImage.click();
+    const empty = page.getByRole('dialog', { name: 'Insert image' });
+    await expect(empty).toContainText('If this record has Attachments, add an image there');
+    await empty.getByRole('button', { name: 'Close' }).click();
+  });
+
   await test.step('attach, preview, download and detach a separate file from a saved post', async () => {
     const openAttachments = page.getByRole('link', { name: 'Attachments', exact: true });
     await expect(openAttachments).toHaveAttribute('href', /\/demo-message-attachments\?filter.post-id=\d+$/);
@@ -148,6 +183,39 @@ test('formats, saves and reopens a message, with private images and only a text 
     await page.getByRole('link', { name: 'Back to post' }).click();
     await expect(message).toContainText('safe text');
     await expect(subject).toHaveValue('Browser note');
+    // This is a normal new post; its picker must use its own attachment, not seed files.
+    await message.locator('p').first().click();
+    await insertImage.click();
+    const picker = page.getByRole('dialog', { name: 'Insert image' });
+    await expect(picker.getByRole('button', { name: 'Coastal landscape' })).toHaveCount(0);
+    await picker.getByRole('button', { name: 'Annotated coast sketch' }).click();
+    const inline = message.getByRole('img', { name: 'Annotated coast sketch' });
+    await expect(inline).toBeVisible();
+    await save.click();
+    await row.getByRole('link', { name: 'Edit', exact: true }).click();
+    await expect(page).toHaveURL(/\/edit$/);
+    await page.reload();
+    await expect(inline).toBeVisible();
+    const inlineURL = await inline.getAttribute('src');
+    expect(await (await page.request.get(inlineURL)).body()).toEqual(png);
+    await openAttachments.click();
+    await attachment.getByRole('button', { name: 'Delete', exact: true }).click();
+    const confirmDetach = page.getByRole('dialog', { name: 'Delete this record?' });
+    const rejectedDetach = page.waitForResponse(response =>
+      response.request().method() === 'DELETE' && response.status() === 422);
+    await confirmDetach.getByRole('button', { name: 'Delete', exact: true }).click();
+    expect(await (await rejectedDetach).text()).toContain('Remove this image from the post text before detaching it.');
+    await expect(page.locator('.flint-notification').filter({
+      hasText: 'Remove this image from the post text before detaching it.',
+    })).toBeVisible();
+    await expect(attachment).toBeVisible();
+    await page.goto('/admin/demo-messages');
+    await row.getByRole('link', { name: 'Edit', exact: true }).click();
+    await message.locator('figure').filter({ has: page.getByRole('img', { name: 'Annotated coast sketch' }) })
+      .getByRole('button', { name: 'Remove image from text' }).click();
+    await save.click();
+    await row.getByRole('link', { name: 'Edit', exact: true }).click();
+    await expect(inline).toHaveCount(0);
     await openAttachments.click();
     await expect(attachment).toBeVisible();
     await info.attach('post-attachments', { body: await page.screenshot(), contentType: 'image/png' });

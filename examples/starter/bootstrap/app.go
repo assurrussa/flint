@@ -51,21 +51,15 @@ func independentAuth(env *config.Env) bool {
 
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
-	return starterOptions(env, nil)
+	return starterOptions(env, DemoVideo{})
 }
 
-// OptionsWithProductVideo installs the example's host-owned TUS bridge.
-// The bridge targets products by default or demo messages when requested.
-// The default executable does not import or start an upload worker.
-func OptionsWithProductVideo(env *config.Env, video ProductVideo) laravel.Options {
-	enable := "FLINT_DEMO_PRODUCT_UPLOADS"
-	if video.DemoMessages {
-		enable = "FLINT_DEMO_MESSAGES"
-	}
-	return starterOptions(env.With(map[string]string{enable: "true"}), &video)
+// OptionsWithDemoVideo installs the example's authenticated TUS modules.
+func OptionsWithDemoVideo(env *config.Env, video DemoVideo) laravel.Options {
+	return starterOptions(env, video)
 }
 
-func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
+func starterOptions(env *config.Env, video DemoVideo) laravel.Options {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
 	site, signIn, signOut := "/", "/login", "/logout"
@@ -109,10 +103,11 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 		}
 		modules = hostModules(env, legacyPolicies, pilot, signOut)
 	}
-	demoMessages := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_DEMO_MESSAGES", true)
+	surfaces := demoResources(env, panel.IndependentAuth, panel.Access != nil)
+	demoMessages := surfaces.messages
 	var appPanel *flint.Panel
 	modules, photoUploads := independentDemoCatalog(
-		env, &panel, modules, video, demoMessages, func() *flint.Panel { return appPanel },
+		env, &panel, modules, video, surfaces, func() *flint.Panel { return appPanel },
 	)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
@@ -153,7 +148,8 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 			if adminErr != nil {
 				return adminErr
 			}
-			if err := validateDemoMedia(photoUploads, demoMessages, video, registrar.Config().Filesystems); err != nil {
+			disks := registrar.Config().Filesystems
+			if err := validateDemoMedia(surfaces.editableProducts, photoUploads, demoMessages, video, disks); err != nil {
 				return err
 			}
 			root := env.String("APP_BASE_PATH", ".")

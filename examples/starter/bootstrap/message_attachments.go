@@ -2,7 +2,10 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io/fs"
+	"math"
 	"net/http"
 	"net/url"
 	"path"
@@ -53,6 +56,7 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessageAttachment]{
 		Scope:     demoAttachmentScope,
+		Delete:    detachDemoMessageAttachment,
 		Authorize: a.authorizeMessageAttachment,
 		Filters: []crud.Option[models.DemoMessageAttachment]{crud.WithFilters(
 			crud.Scope(attachmentPostKey, "Post ID", filterAttachmentPost).WithLabels(map[string]string{"ru": "ID публикации"}),
@@ -64,6 +68,48 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 				fields.Labels(map[string]string{"ru": "Публикация"})),
 		},
 	})
+}
+
+func detachDemoMessageAttachment(ctx context.Context, attachment *models.DemoMessageAttachment) error {
+	if attachmentImageMIME(attachment.FileKey) == "" {
+		return model.Delete(ctx, attachment)
+	}
+	// The Resource delete already holds the attachment lock. Only detach locks
+	// the parent as well; the editor reads attachment options without row locks.
+	post, err := activeDemoPosts(model.Query[models.DemoMessage]()).LockForUpdate().Find(ctx, attachment.PostID)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return resource.ErrNotFound
+		}
+		return err
+	}
+	var body struct {
+		Content []struct {
+			Type  string `json:"type"`
+			Attrs struct {
+				ID string `json:"id"`
+			} `json:"attrs"`
+		} `json:"content"`
+	}
+	if err := json.Unmarshal([]byte(post.Body), &body); err != nil {
+		return err
+	}
+	for _, block := range body.Content {
+		if block.Type == "flintImage" && block.Attrs.ID == demoAttachmentImageID(attachment.ID) {
+			return &resource.ValidationError{Fields: map[string]string{
+				"file": "Remove this image from the post text before detaching it.",
+			}}
+		}
+	}
+	if post.Revision == math.MaxInt64 {
+		return errors.New("post revision exhausted")
+	}
+	if err := model.Delete(ctx, attachment); err != nil {
+		return err
+	}
+	// Invalidate an open editor's prior image set. This does not change its body,
+	// and the Resource delete transaction commits both changes together.
+	return model.Update(ctx, &post, db.Values{"revision": post.Revision + 1})
 }
 
 func filterAttachmentPost(

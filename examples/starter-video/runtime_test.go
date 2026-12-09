@@ -41,8 +41,9 @@ func TestVideoTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if product.endpoint != "/admin/product-media/tus" || product.options().DemoMessages {
-		t.Fatal("the default no longer targets products")
+	if len(product.slots) != 2 || product.slots[0].endpoint != "/admin/product-media/tus" ||
+		product.slots[1].endpoint != "/admin/message-media/tus" {
+		t.Fatal("the default must target products and messages")
 	}
 
 	message, err := newVideo(config.NewEnv(map[string]string{
@@ -51,10 +52,11 @@ func TestVideoTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if message.endpoint != "/staff/message-media/tus" || !message.options().DemoMessages {
+	if len(message.slots) != 1 || message.slots[0].endpoint != "/staff/message-media/tus" || !message.slots[0].target.messages() {
 		t.Fatal("the alternative target does not mount under the panel base path")
 	}
-	if message.target.entity == product.target.entity || message.target.actorNamespace == product.target.actorNamespace {
+	if message.slots[0].target.entity == product.slots[0].target.entity ||
+		message.slots[0].target.actorNamespace == product.slots[0].target.actorNamespace {
 		t.Fatal("message uploads must not reuse product bindings")
 	}
 	if _, err := newVideo(config.NewEnv(map[string]string{"FLINT_STARTER_VIDEO_TARGET": "other"})); err == nil {

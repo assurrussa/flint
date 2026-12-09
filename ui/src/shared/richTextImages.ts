@@ -5,6 +5,7 @@ import type { RichTextImageOption } from './contracts.ts'
 
 export interface RichTextImageLabels {
   insert: string
+  empty: string
   close: string
   unavailable: string
   previous: string
@@ -46,11 +47,17 @@ export function richTextImagePicker(controls: () => ImageControls, choose: (opti
   dialog.className = 'flint-richtext-picker'
   const trigger = action('', () => {
     const { items, labels, disabled } = controls()
-    if (disabled || !items?.length || dialog.open) return
+    if (disabled || !items || dialog.open) return
     dialog.setAttribute('aria-label', labels.insert)
     const close = action(labels.close, () => dialog.close())
     const choices = document.createElement('div')
     choices.className = 'flint-richtext-choices'
+    if (!items.length) {
+      const empty = document.createElement('p')
+      empty.className = 'flint-richtext-hint'
+      empty.textContent = labels.empty
+      choices.append(empty)
+    }
     for (const image of items) {
       const pick = action(image.label, () => { dialog.close(); choose(image) })
       pick.prepend(preview(image, ''))
@@ -63,7 +70,7 @@ export function richTextImagePicker(controls: () => ImageControls, choose: (opti
     const { items, labels, disabled } = controls()
     trigger.textContent = labels.insert
     trigger.hidden = !items
-    trigger.disabled = disabled || !items?.length
+    trigger.disabled = disabled || !items
     if (dialog.open && trigger.disabled) dialog.close()
   } }
 }
