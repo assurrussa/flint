@@ -8,18 +8,19 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
-	"html"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -28,11 +29,7 @@ import (
 
 const testTOTPQRSource = "data:image/png;base64,"
 
-var (
-	testTOTPSecret   = regexp.MustCompile(`<code>([A-Z2-7]{32})</code>`)
-	testTOTPQR       = regexp.MustCompile(`<img\b[^>]*\ssrc="` + testTOTPQRSource + `([^"]+)"[^>]*>`)
-	testRecoveryCode = regexp.MustCompile(`<code>([0-9a-f]{32})</code>`)
-)
+var testTOTPSecret = regexp.MustCompile(`^[A-Z2-7]{32}$`)
 
 func guestInertiaPayload(t *testing.T, html string) string {
 	t.Helper()
@@ -81,19 +78,20 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK().
 		AssertHeader("Cache-Control", "private, no-store")
 	page.AssertInertia("Flint/Guest")
-	secret := testTOTPSecret.FindStringSubmatch(page.Body)
-	if len(secret) != 2 {
+	secret := guestDocumentData(t, page.Body).View.Key
+	if !testTOTPSecret.MatchString(secret) {
 		t.Fatal("TOTP enrollment did not render the test factor seed")
 	}
 	payload := guestInertiaPayload(t, page.Body)
-	if strings.Contains(payload, secret[1]) || strings.Contains(payload, testTOTPQRSource) {
+	if strings.Contains(payload, secret) || strings.Contains(payload, testTOTPQRSource) {
 		t.Fatal("TOTP enrollment secrets must not enter the Inertia payload/history")
 	}
-	qr := testTOTPQR.FindAllStringSubmatch(page.Body, 2)
-	if len(qr) != 1 || !strings.Contains(qr[0][0], `alt="QR code for your authenticator app"`) {
-		t.Fatal("TOTP enrollment did not render one accessible QR image")
+	qr := guestDocumentData(t, page.Body).View.QR
+	encoded, ok := strings.CutPrefix(qr, testTOTPQRSource)
+	if !ok {
+		t.Fatal("TOTP enrollment document did not contain QR data")
 	}
-	data, err := base64.StdEncoding.DecodeString(html.UnescapeString(qr[0][1]))
+	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		t.Fatal("TOTP QR image is not valid base64")
 	}
@@ -105,26 +103,33 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	bad := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, confirm, pending).
 		AssertStatus(http.StatusUnprocessableEntity)
 	assertNoTOTPSetup(t, bad.Body)
-	if !strings.Contains(bad.Body, `name="code"`) || strings.Contains(bad.Body, secret[1]) {
+	if guestDocumentData(t, bad.Body).View.form("").Operation != "confirm" || strings.Contains(bad.Body, secret) {
 		t.Fatal("retry must keep the form and avoid echoing the enrollment seed")
 	}
-	confirm.Set("code", browserTOTP(t, secret[1]))
+	confirm.Set("code", browserTOTP(t, secret))
 	completed := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, confirm, pending).AssertOK()
 	authenticated := flintWireCookie(t, completed)
 	if pending.Value == authenticated.Value || authenticated.Value == guest.Value {
 		t.Fatal("successful factor did not rotate pending session")
 	}
-	code := testRecoveryCode.FindStringSubmatch(completed.Body)
-	if len(code) != 2 {
+	code := guestDocumentData(t, completed.Body).View.Codes
+	if len(code) == 0 {
 		t.Fatal("successful TOTP enrollment did not show recovery codes")
 	}
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, authenticated).AssertOK()
 	account := sendAdminCookieRequest(t, client, http.MethodGet, "/admin/auth/account?section=security", nil, authenticated).
 		AssertOK()
-	security := account.Prop[string]("accountHTML")
-	if strings.Count(security, `name="code" required`) != 2 || strings.Contains(security, `value="disable_factor"`) {
-		t.Fatal("required MFA must require a code for password and factor changes and cannot be disabled")
+	sections := accountSecuritySections(t, account)
+	codeForms, disable := 0, false
+	for _, section := range sections {
+		if section.requiresCode() {
+			codeForms++
+		}
+		disable = disable || section.hasAction("disable_factor")
+	}
+	if codeForms != 2 || disable {
+		t.Fatalf("required MFA must require a code for password and factor changes and cannot be disabled: %+v", sections)
 	}
 
 	for attempt := range 2 {
@@ -136,7 +141,7 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 		pending = flintWireCookie(t, login)
 		page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK()
 		assertNoTOTPSetup(t, page.Body)
-		recoverLogin := url.Values{"action": {"confirm"}, "code": {code[1]}, "_token": {page.Request.Session().Token()}}
+		recoverLogin := url.Values{"action": {"confirm"}, "code": {code[0]}, "_token": {page.Request.Session().Token()}}
 		response := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, recoverLogin, pending)
 		if attempt == 0 {
 			response.AssertRedirect("/admin")
@@ -150,7 +155,7 @@ func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 
 func assertNoTOTPSetup(t *testing.T, body string) {
 	t.Helper()
-	if strings.Contains(body, testTOTPQRSource) || testTOTPSecret.MatchString(body) {
+	if strings.Contains(body, testTOTPQRSource) || guestDocumentData(t, body).View.Key != "" {
 		t.Fatal("factor page exposed TOTP setup material outside enrollment")
 	}
 }
@@ -218,10 +223,22 @@ func TestAccountSettingsWithoutEnrolledMFA(t *testing.T) {
 			cookie := loginForCookie(t, client)
 			const securityPath = "/admin/auth/account?section=security"
 			settings := sendAdminCookieRequest(t, client, http.MethodGet, securityPath, nil, cookie).AssertOK()
-			forms := settings.Prop[string]("accountHTML")
-			if strings.Contains(forms, `name="code"`) || strings.Contains(forms, `value="disable_factor"`) ||
-				!strings.Contains(forms, tt.message) || strings.Contains(forms, `value="setup_factor"`) != tt.setup {
-				t.Fatal("security settings must reflect the effective local factor state")
+			sections := accountSecuritySections(t, settings)
+			setup, status := false, false
+			for _, section := range sections {
+				status = status || slices.Contains(section.Text, tt.message)
+				if section.requiresCode() {
+					t.Fatal("security settings unexpectedly require a verification code")
+				}
+				for _, button := range section.Buttons {
+					if button.Action == "disable_factor" {
+						t.Fatal("security settings unexpectedly allow disabling the factor")
+					}
+					setup = setup || button.Action == "setup_factor"
+				}
+			}
+			if !status || setup != tt.setup {
+				t.Fatalf("security settings must reflect the effective local factor state: %+v", sections)
 			}
 			form := url.Values{
 				"action": {"password"}, "current": {recoveryPassword}, "password": {"replacement-test-password"},
@@ -246,4 +263,31 @@ func browserTOTP(t *testing.T, base32Secret string) string {
 	start := int(sum[19] & 15)
 	code := (binary.BigEndian.Uint32(sum[start:start+4]) & 0x7fffffff) % 1000000
 	return fmt.Sprintf("%06d", code)
+}
+
+type securityCheckInput struct {
+	Name string `json:"name"`
+}
+type securityCheckButton struct {
+	Action string `json:"action"`
+}
+type securityCheckSection struct {
+	Text    []string              `json:"text"`
+	Inputs  []securityCheckInput  `json:"inputs"`
+	Buttons []securityCheckButton `json:"buttons"`
+}
+
+func accountSecuritySections(t *testing.T, page *webtest.Response) []securityCheckSection {
+	t.Helper()
+	page.AssertPropMissing("accountHTML")
+	page.AssertPropMissing("accountSecurity._token")
+	return page.Prop[[]securityCheckSection]("accountSecurity.sections")
+}
+
+func (s securityCheckSection) requiresCode() bool {
+	return len(s.Buttons) != 0 && slices.ContainsFunc(s.Inputs, func(input securityCheckInput) bool { return input.Name == "code" })
+}
+
+func (s securityCheckSection) hasAction(action string) bool {
+	return slices.ContainsFunc(s.Buttons, func(button securityCheckButton) bool { return button.Action == action })
 }

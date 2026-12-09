@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -26,8 +24,6 @@ import (
 )
 
 const policyPrefix = "pol_"
-
-var renderedAttempt = regexp.MustCompile(`name="attempt" value="([a-zA-Z0-9]+)"`)
 
 func policyBrowser(t *testing.T, cfg flint.AdminSecurityConfig, modules ...flint.Module) *laraveltest.Client {
 	t.Helper()
@@ -57,8 +53,8 @@ func policyLogin(t *testing.T, client *webtest.Client, target string, remember b
 	t.Helper()
 	page := sendAdminCookieRequest(t, client, http.MethodGet, target, nil).AssertOK()
 	form := adminCredentials(page.Request.Session().Token())
-	if id := renderedAttempt.FindStringSubmatch(page.Body); len(id) == 2 {
-		form.Set("attempt", id[1])
+	if id := guestDocumentData(t, page.Body).View.form("login").Hidden["attempt"]; id != "" {
+		form.Set("attempt", id)
 	}
 	if remember {
 		form.Set("remember", "1")
@@ -299,13 +295,13 @@ func TestRememberRequiresCompletedMFA(t *testing.T) {
 	selectFactor := url.Values{"action": {"setup"}, "kind": {"totp"}, "_token": {page.Request.Session().Token()}}
 	sendAdminCookieRequest(t, client, http.MethodPost, factorPath, selectFactor, pending).AssertRedirect(factorPath)
 	page = sendAdminCookieRequest(t, client, http.MethodGet, factorPath, nil, pending).AssertOK()
-	secret := testTOTPSecret.FindStringSubmatch(page.Body)
-	if len(secret) != 2 {
+	secret := guestDocumentData(t, page.Body).View.Key
+	if !testTOTPSecret.MatchString(secret) {
 		t.Fatal("setup secret absent")
 	}
-	form := url.Values{"action": {"confirm"}, "code": {browserTOTP(t, secret[1])}, "_token": {page.Request.Session().Token()}}
+	form := url.Values{"action": {"confirm"}, "code": {browserTOTP(t, secret)}, "_token": {page.Request.Session().Token()}}
 	done := sendAdminCookieRequest(t, client, http.MethodPost, factorPath, form, pending).AssertOK()
-	if !strings.Contains(done.Body, `href="`+target+`"`) {
+	if !guestDocumentData(t, done.Body).View.linksTo(target) {
 		t.Fatal("completed MFA lost its return destination")
 	}
 	cookie := flintWireCookie(t, done)

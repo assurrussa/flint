@@ -256,7 +256,7 @@ func (b starterBrowser) loginAdmin(hostToken string) {
 		denied := b.postForm(adminLoginPath, login)
 		denied.wantStatus(b.t, http.StatusUnprocessableEntity)
 		if !strings.Contains(denied.body, "Email or password is incorrect.") ||
-			!strings.Contains(denied.body, `action="/admin/login"`) {
+			!strings.Contains(denied.body, `"action":"/admin/login"`) {
 			b.t.Fatal("the failed login did not render a usable form and error")
 		}
 		login.Set("password", independentSecret)
@@ -331,6 +331,9 @@ var (
 
 func formToken(t *testing.T, body string) string {
 	t.Helper()
+	if strings.Contains(body, `id="flint-document-data"`) {
+		return csrfMeta(t, body)
+	}
 	return tokenMatch(t, formTokenPattern, body)
 }
 

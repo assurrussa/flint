@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
-	"go.laravel.com/view"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -17,6 +16,8 @@ import (
 )
 
 const (
+	factorSetupAction   = "setup"
+	factorConfirmAction = "confirm"
 	pendingKey          = "flint.admin.pending"
 	resetTokenKey       = "flint.admin.reset_token"
 	factorEnrollMode    = "enroll"
@@ -66,7 +67,7 @@ func authFailure(r *web.Request, err error) *web.Response {
 
 func authPage(r *web.Request, title string, props map[string]any, status int) *web.Response {
 	props["Title"] = title
-	return guestAuthPage(r, "flint::security", props, title, status, false)
+	return guestAuthPage(r, guestSecurity, props, title, status, false)
 }
 
 func (h *panelHandler) registerAdminSecurity(group *routing.Router) {
@@ -150,7 +151,7 @@ func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
 	}
 	s := h.config.AdminSecurity
 	ctx := r.Context()
-	if form.Action == "setup" && p.Kind == "" {
+	if form.Action == factorSetupAction && p.Kind == "" {
 		if err := selectAdminFactor(s, &p, form.Kind); err != nil {
 			return authFailure(r, err)
 		}
@@ -163,7 +164,7 @@ func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
 		}
 		return authRedirect(h.authPath("factor"))
 	}
-	if form.Action != "confirm" || p.Kind == "" {
+	if form.Action != factorConfirmAction || p.Kind == "" {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
 	if p.Mode == factorLoginMode {
@@ -238,22 +239,15 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 		}
 	}
 	section, action := h.accountPresentation(r)
-	props := map[string]any{
-		"Email": a.Email, viewAction: action, "Section": section, "FactorControls": factor,
-		"Mail": s.Mail != nil, "LocalLoginURL": h.config.LoginURL, viewContinue: h.url("/"),
-		"PendingEmail": target, viewMessage: message,
-		"HasSSO": h.config.AdminSSO != nil, "SSOLinked": linked,
+	state := accountSecurityState{
+		Section: section, Action: action, Email: a.Email, PendingEmail: target, Message: message,
+		LoginURL: h.config.LoginURL, Factor: factor, Mail: s.Mail != nil, SSO: h.config.AdminSSO != nil, Linked: linked,
 	}
 	page := web.Handler(func(pageRequest *web.Request) *web.Response {
-		language := panelweb.NoticeLocale(pageRequest)
-		pageRequest = view.Share(pageRequest, "flintTranslate", func(text string) string { return authText(language, text) })
-		accountHTML, err := view.Render(pageRequest, "flint::security-account", props)
-		if err != nil {
-			return authFailure(pageRequest, err)
-		}
 		items, _ := panelweb.RequestSettings(pageRequest)
 		return inertia.Render(accountSecurityPage, inertia.Props{
-			"accountHTML": string(accountHTML), "accountSection": section, settingsItemsProp: items,
+			"accountSecurity": securityAccountView(state, panelweb.NoticeLocale(pageRequest)),
+			"accountSection":  section, settingsItemsProp: items,
 		}).WithStatus(status)
 	})
 	return h.render(r, page.Respond, true)
@@ -327,12 +321,12 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 			return web.Abort(http.StatusNotFound)
 		}
 		err = adminauth.UnlinkSSO(ctx, s, a, form.Current, form.Code)
-	case "password":
+	case accountPasswordField:
 		if form.Password != form.Confirm {
 			return h.accountFailure(r, a, adminauth.ErrInvalid)
 		}
 		err = adminauth.ChangePassword(ctx, s, a, form.Current, form.Password, form.Code, false)
-	case "email":
+	case accountEmailField:
 		err = adminauth.StartEmailChange(ctx, s, a, form.Current, form.Code, form.Email)
 		if err == nil {
 			_, target := h.accountPresentation(r)

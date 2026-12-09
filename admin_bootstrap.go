@@ -91,7 +91,7 @@ func (h *panelHandler) showAdminSetup(r *web.Request) *web.Response {
 }
 
 func (h *panelHandler) adminSetupPage(r *web.Request, message string, status int) *web.Response {
-	return guestAuthPage(r, "flint::admin_setup", map[string]any{
+	return guestAuthPage(r, guestSetup, map[string]any{
 		"setupURL": h.url(adminSetupPath), "loginURL": h.config.LoginURL, "message": message,
 	}, "Set up the first administrator", status, false)
 }

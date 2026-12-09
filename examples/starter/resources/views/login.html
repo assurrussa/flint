@@ -5,12 +5,32 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{call $t "Sign in to the Flint example"}}</title>
-    {{template "flint::auth-layout" .}}
+    <link rel="icon" href="{{$appearance.FaviconURL}}">
+    <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
+    {{with $appearance.Style}}<style>:root { {{.}} }</style>{{end}}
 </head>
 <body class="auth-page">
-    {{template "flint-auth-utilities" .}}
+    {{$nextMode := "light"}}{{if eq $appearance.Mode "light"}}{{$nextMode = "dark"}}{{else if eq $appearance.Mode "dark"}}{{$nextMode = "system"}}{{end}}
+    <nav class="auth-utilities" aria-label="{{call $t "Interface"}}">
+        <details class="flint-header-control flint-locale">
+            <summary aria-label="{{call $t "Language"}}">{{if eq $appearance.Locale "ru"}}RU{{else}}EN{{end}}</summary>
+            <div class="flint-header-menu flint-locale-menu">
+                <a href="?lang=en" lang="en"{{if eq $appearance.Locale "en"}} aria-current="true"{{end}}>English</a>
+                <a href="?lang=ru" lang="ru"{{if eq $appearance.Locale "ru"}} aria-current="true"{{end}}>Русский</a>
+            </div>
+        </details>
+        <a class="flint-icon-button" href="?theme={{$nextMode}}">{{call $t "Theme"}}</a>
+    </nav>
     <main class="auth-frame">
-        <header class="auth-heading">{{template "flint-auth-brand" .}}
+        <header class="auth-heading">
+            <div class="auth-brand">
+                {{if or $appearance.LogoLightURL $appearance.LogoDarkURL}}
+                    <img class="brand-logo brand-logo-light" src="{{or $appearance.LogoLightURL $appearance.LogoDarkURL}}" alt="">
+                    <img class="brand-logo brand-logo-dark" src="{{or $appearance.LogoDarkURL $appearance.LogoLightURL}}" alt="">
+                {{else if $appearance.LogoURL}}<img class="brand-logo" src="{{$appearance.LogoURL}}" alt="">
+                {{else}}<span class="auth-brand__mark" aria-hidden="true">{{printf "%.1s" $appearance.Name}}</span>{{end}}
+                <span>{{$appearance.Name}}</span>
+            </div>
             <h1>{{call $t "Sign in to the Flint example"}}</h1>
         </header>
         <div class="auth-card">

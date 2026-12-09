@@ -1,64 +1,98 @@
 package flint
 
 import (
+	"encoding/json"
 	"html/template"
+	"net/http"
 	"net/url"
 
 	"go.laravel.com/inertia"
-	"go.laravel.com/view"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
-const guestPage = "Flint/Guest"
+const (
+	guestPage       = "Flint/Guest"
+	attemptQuery    = "attempt"
+	guestLogin      = "login"
+	guestSetup      = "setup"
+	guestInvitation = "invitation"
+	guestSecurity   = "security"
+)
 
-// The guest response lives at a document boundary. Native forms keep their
-// ordinary HTTP statuses, CSRF handlers and redirects. The sensitive form
-// fragment belongs to root view data, never to Inertia page props or history.
+type guestDocument struct {
+	Screen    string            `json:"screen"`
+	Language  string            `json:"language"`
+	Mode      string            `json:"mode"`
+	Brand     string            `json:"brand"`
+	Logo      string            `json:"logo,omitempty"`
+	LogoLight string            `json:"logoLight,omitempty"`
+	LogoDark  string            `json:"logoDark,omitempty"`
+	Labels    map[string]string `json:"labels"`
+	View      guestScreenView   `json:"view"`
+}
+
+// These Inertia pages start at a document boundary so one-time material is
+// never in serialized page props, an X-Inertia response or Inertia history.
 func guestAuthPage(
-	r *web.Request, name string, data map[string]any, title string, status int, privateReferrer bool,
+	r *web.Request, screen string, data map[string]any, title string, status int, privateReferrer bool,
 ) *web.Response {
 	request := r.Clone(r.Context())
 	request.Header.Del("X-Inertia")
-	// Only explicitly permitted view and navigation options can enter the page URL.
-	canonicalURL := guestHistoryURL(r.URL, data, name == "flint::login")
+	canonicalURL := guestHistoryURL(r.URL, data, screen == guestLogin)
 	request.RequestURI = canonicalURL
 	guest := r.WithHTTP(request)
-
-	fragment, err := view.Render(guest, name, data)
-	if err != nil {
-		return web.Fail(err)
+	appearance, _ := r.Context().Value(authAppearanceKey{}).(authAppearance)
+	language := guestLanguage(r)
+	doc := guestDocument{
+		Screen: screen, Language: language, Mode: appearance.Mode, Brand: appearance.Name,
+		Logo: appearance.LogoURL, LogoLight: appearance.LogoLightURL, LogoDark: appearance.LogoDarkURL,
+		Labels: make(map[string]string),
 	}
-	head, err := view.Render(guest, "flint::auth-layout", data)
-	if err != nil {
-		return web.Fail(err)
+	for _, key := range []string{
+		"Interface", "Language", "Scan this QR code with your authenticator app.",
+		"QR code for your authenticator app", "Enter this setup key in your authenticator and choose a time-based code.",
+		"Store these codes privately. Each works once.",
+	} {
+		doc.Labels[key] = authText(language, key)
 	}
-	// Render forms and session binding before detaching the session for the
-	// synchronous Inertia adapter. The guest envelope must not consume or
-	// serialize admin page flash/errors. Outer security middleware still
-	// receives and persists the original session.
+	var notice string
+	binding := adminauth.DocumentSessionBinding(guest)
 	var csrf string
 	if guest.HasSession() {
 		session := guest.Session()
 		csrf = session.Token()
+		if guest.Method == http.MethodGet && session.Exists(guestAuthNoticeKey) {
+			notice = guestAuthNotice
+		}
+		// Do not share validation/flash state or establish new admin history keys.
 		guest.SetSession(nil)
 		defer guest.SetSession(session)
+	}
+	doc.View = makeGuestScreen(screen, title, notice, panelweb.BasePath(r.Context()), language, appearance.Mode, data)
+	encoded, err := json.Marshal(doc)
+	if err != nil {
+		return web.Fail(err)
 	}
 	referrer := "strict-origin"
 	if privateReferrer {
 		referrer = "no-referrer"
 	}
-	// The guest envelope contains no sensitive state. Do not create new
-	// Inertia history keys after native logout has erased the staff keys.
 	middleware := inertia.Middleware{RootView: "flint::app"}
 	return middleware.Handle(guest, func(r *web.Request) *web.Response {
 		inertia.WithoutSSR(r)
-		inertia.ViewData(r, "guest", true)
-		inertia.ViewData(r, "guestURL", canonicalURL)
-		inertia.ViewData(r, "guestContent", template.HTML(fragment)) // #nosec G203 -- Rendered by Laravel's auto-escaping view engine.
-		inertia.ViewData(r, "guestHead", template.HTML(head))        // #nosec G203 -- Rendered by Laravel's auto-escaping view engine.
-		inertia.ViewData(r, "guestCSRF", csrf)
-		inertia.ViewData(r, "guestTitle", authText(guestLanguage(r), title))
-		inertia.ViewData(r, "guestReferrer", referrer)
+		inertia.ViewData(r, "locale", language)
+		inertia.ViewData(r, "palette", appearance.Palette)
+		inertia.ViewData(r, "mode", appearance.Mode)
+		inertia.ViewData(r, "brandName", authText(language, title)+" · "+appearance.Name)
+		inertia.ViewData(r, "documentURL", canonicalURL)
+		inertia.ViewData(r, "documentCSRF", csrf)
+		inertia.ViewData(r, "documentBinding", binding)
+		inertia.ViewData(r, "documentStyle", appearance.Style)
+		inertia.ViewData(r, "documentReferrer", referrer)
+		inertia.ViewData(r, "documentData", template.JS(encoded)) // #nosec G203 -- JSON escapes script terminators.
 		return web.Handler(func(*web.Request) *web.Response {
 			return inertia.Render(guestPage).WithStatus(status)
 		}).Respond(r)
@@ -83,7 +117,6 @@ func guestHistoryURL(target *url.URL, data map[string]any, loginPage bool) strin
 	// Preserve only session-validated navigation identifiers. The initial
 	// login page can carry its bound attempt into a later GET, including after
 	// invalid credentials in a native POST response.
-	const attemptQuery = "attempt"
 	for _, entry := range []struct{ query, view string }{
 		{attemptQuery, attemptQuery}, {attemptQuery, "SSOAttempt"}, {"linkIntent", "SSOLinkIntent"},
 	} {

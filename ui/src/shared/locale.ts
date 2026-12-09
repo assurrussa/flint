@@ -486,8 +486,8 @@ function reloadCatalog(isActive: () => boolean) {
     let started = false
     let fresh: ShellProps | undefined
     const only = ['locale', 'localeRevision', 'feedbackMessages']
-    // Account controls are server-rendered, including labels and validation messages.
-    if (globalThis.location?.pathname === panelURL('/auth/account')) only.push('accountHTML')
+    // Account form labels and validation messages are localized on the server.
+    if (globalThis.location?.pathname === panelURL('/auth/account')) only.push('accountSecurity')
     localeRouter?.reload({
       only,
       preserveErrors: true,

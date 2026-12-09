@@ -111,13 +111,13 @@ func TestPasswordResetRetryKeepsBearerOutOfURLAndHTML(t *testing.T) {
 	const forgotPath = "/admin/auth/forgot"
 	const manualPath = "/admin/auth/reset?manual=1"
 	page := sendAdminCookieRequest(t, client, http.MethodGet, forgotPath, nil).AssertOK()
-	if !strings.Contains(page.Body, `href="`+manualPath+`"`) {
+	if !guestDocumentData(t, page.Body).View.linksTo(manualPath) {
 		t.Fatal("forgot password form has no path for entering an existing code")
 	}
 	guest := flintWireCookie(t, page)
 	forgot := url.Values{"email": {recoveryEmail}, "_token": {page.Request.Session().Token()}}
 	accepted := sendAdminCookieRequest(t, client, http.MethodPost, forgotPath, forgot, guest).AssertStatus(http.StatusAccepted)
-	if !strings.Contains(accepted.Body, `href="`+manualPath+`"`) {
+	if !guestDocumentData(t, accepted.Body).View.linksTo(manualPath) {
 		t.Fatal("reset request confirmation has no path for entering the emailed code")
 	}
 	forgot.Set("email", "unlisted-reset-recipient@example.test")
@@ -146,7 +146,8 @@ func TestPasswordResetRetryKeepsBearerOutOfURLAndHTML(t *testing.T) {
 	}
 	retry := sendAdminCookieRequest(t, client, http.MethodPost, link.Path, form, guest).
 		AssertStatus(http.StatusUnprocessableEntity)
-	if !strings.Contains(retry.Body, "Passwords do not match.") || !strings.Contains(retry.Body, "Save new password") {
+	if !strings.Contains(retry.Body, "Passwords do not match.") ||
+		guestDocumentData(t, retry.Body).View.form("").field("token").Name != "token" {
 		t.Fatal("a password mismatch removed the reset form")
 	}
 	if strings.Contains(retry.Body, token) || strings.Contains(retry.Body, newPassword) {
@@ -156,10 +157,9 @@ func TestPasswordResetRetryKeepsBearerOutOfURLAndHTML(t *testing.T) {
 	form.Del("token")
 	form.Set("confirm", newPassword)
 	manual := sendAdminCookieRequest(t, client, http.MethodGet, manualPath, nil, guest).AssertOK()
-	if !strings.Contains(manual.Body, `action="`+manualPath+`"`) ||
-		!strings.Contains(manual.Body, `id="reset-token-label"`) ||
-		strings.Contains(manual.Body, `id="reset-token-label" hidden`) ||
-		!strings.Contains(manual.Body, `spellcheck="false" required`) || strings.Contains(manual.Body, token) {
+	if guestDocumentData(t, manual.Body).View.form("").Action != manualPath ||
+		guestDocumentData(t, manual.Body).View.form("").field("token").Name != "token" ||
+		guestDocumentData(t, manual.Body).View.form("").field("token").Concealed || strings.Contains(manual.Body, token) {
 		t.Fatal("manual entry did not display an empty, required code field")
 	}
 	missing := sendAdminCookieRequest(t, client, http.MethodPost, manualPath, form, guest).
