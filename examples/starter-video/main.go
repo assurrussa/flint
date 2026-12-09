@@ -1,4 +1,4 @@
-// Command starter-video runs the real Flint starter with an optional TUS video field.
+// Command starter-video runs the real Flint starter with an optional TUS video field on products or demo messages.
 package main
 
 import (

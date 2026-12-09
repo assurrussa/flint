@@ -1,4 +1,4 @@
-# Flint Starter: resumable product video
+# Flint Starter: resumable video
 
 This optional executable runs the same Flint Starter and its real independent
 administrator sessions. It adds an MP4 field to the existing **Demo products**
@@ -44,6 +44,31 @@ for GoUploads finalization. It does not change the server default. There is no t
 draft product creation, automatic deletion of replaced videos, or Dokploy
 rollout in this example.
 
+## Try video on the saved demo post instead
+
+Run the same executable with `FLINT_STARTER_VIDEO_TARGET=messages` on each
+command. This enables **Demo messages** and adds a separate **Message video**
+field to the existing editor. The video is an attachment on the record, not
+an inline node in its formatted body. The default `products` mode is unchanged.
+
+```sh
+export FLINT_STARTER_VIDEO_TARGET=messages
+go run . migrate
+go run . db:seed demo-message
+go run . serve
+```
+
+Open **Demo messages → A morning by the coast → Edit**. Select an MP4, wait
+for processing, save and reopen the same record to play it. The named seeder
+does not overwrite changes to the post or its sample images. If you already
+use the ordinary starter, stop it and point this process at the same database,
+application path and app key before running the commands. Otherwise follow
+the setup above to create a local administrator on the video example's database.
+
+Both targets share the existing private video disk, spool and finalization
+worker. The active target exposes only its own TUS routes, with separate
+product/message bindings. Finish pending transfers before switching targets.
+
 ## Verify
 
 From the Flint repository root, with Playwright and Chromium installed:
@@ -55,7 +80,8 @@ FLINT_PLAYWRIGHT_PACKAGE=/absolute/path/to/playwright/index.mjs make test-starte
 The default browser test uses disposable SQLite and local disk. Set
 `FLINT_TEST_STARTER_VIDEO_DATABASE_URL` to an isolated, initially empty
 PostgreSQL or MySQL database. Give each client a separate empty database
-and run the test directly from this directory with
-`go test -race -v -run 'TestProductVideoAfterSignIn/react$' .` (or `vue`). Set
+and run one test directly from this directory with
+`go test -race -v -run 'TestMessageVideoAfterSignIn/react$' .`.
+Use `TestProductVideoAfterSignIn` for the product example or `vue` for the other client. Set
 `FLINT_TEST_STARTER_VIDEO_FILESYSTEM_DISK=s3` and the matching
 `FLINT_TEST_STARTER_VIDEO_AWS_*` settings for a private disposable test bucket.
