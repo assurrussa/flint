@@ -333,6 +333,7 @@ button, input, textarea, select { font: inherit; }
 .flint-field select, .flint-mode select { font-weight: 550; }
 .flint-field input[type="checkbox"] { accent-color: var(--flint-accent); block-size: 1.2rem; inline-size: 1.2rem; margin: .15rem 0; }
 .flint-richtext-toolbar { display: flex; flex-wrap: wrap; gap: .35rem; margin-block-end: .45rem; }
+.flint-richtext-toolbar [hidden] { display: none; }
 .flint-richtext-toolbar [aria-pressed="true"] { border-color: var(--flint-accent); }
 .flint-richtext .tiptap {
   background: var(--flint-input-background);
@@ -346,6 +347,13 @@ button, input, textarea, select { font: inherit; }
 .flint-richtext .tiptap p { margin: 0 0 .45rem; }
 .flint-richtext .tiptap p:last-child { margin-bottom: 0; }
 .flint-richtext .tiptap:focus-visible { outline: 2px solid var(--flint-accent); outline-offset: 1px; }
+.flint-richtext-image { margin: .65rem 0; }
+.flint-richtext-image img { display: block; max-width: 100%; max-height: 20rem; margin-block-end: .4rem; border-radius: var(--flint-control-radius); }
+.flint-richtext-picker { background: var(--flint-surface); color: var(--flint-ink); border: 1px solid var(--flint-border); border-radius: var(--flint-control-radius); max-width: min(94vw, 36rem); }
+.flint-richtext-picker::backdrop { background: rgb(0 0 0 / 55%); }
+.flint-richtext-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .75rem; margin-block-start: .75rem; }
+.flint-richtext-choices button { display: grid; width: 100%; white-space: normal; gap: .4rem; }
+.flint-richtext-choices img { width: 100%; height: 6rem; object-fit: cover; border-radius: var(--flint-control-radius); }
 .flint-field textarea { min-height: 6rem; resize: vertical; }
 .flint-field [aria-invalid="true"] { border-color: var(--flint-danger); }
 .flint-clear {

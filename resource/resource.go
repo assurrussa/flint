@@ -53,20 +53,21 @@ const (
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
-	Upload    *Upload `json:"upload,omitempty"`
-	Key       string  `json:"key"`
-	Label     string  `json:"label"`
-	Kind      string  `json:"kind"`
-	Component string  `json:"component,omitempty"`
-	Display   string  `json:"display,omitempty"`
-	Read      bool    `json:"read"`
-	Create    bool    `json:"create"`
-	Update    bool    `json:"update"`
-	Filter    bool    `json:"filter"`
-	Sortable  bool    `json:"sortable,omitempty"`
-	Required  bool    `json:"required"`
-	Nullable  bool    `json:"nullable"`
-	Column    string  `json:"-"`
+	RichTextImages RichTextImageSource `json:"-"`
+	Upload         *Upload             `json:"upload,omitempty"`
+	Key            string              `json:"key"`
+	Label          string              `json:"label"`
+	Kind           string              `json:"kind"`
+	Component      string              `json:"component,omitempty"`
+	Display        string              `json:"display,omitempty"`
+	Read           bool                `json:"read"`
+	Create         bool                `json:"create"`
+	Update         bool                `json:"update"`
+	Filter         bool                `json:"filter"`
+	Sortable       bool                `json:"sortable,omitempty"`
+	Required       bool                `json:"required"`
+	Nullable       bool                `json:"nullable"`
+	Column         string              `json:"-"`
 	// UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup.
 	UploadProfile   *string       `json:"-"`
 	ConfigureUpload func(*Upload) `json:"-"`
@@ -203,14 +204,15 @@ type Choice struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
-	Choices           map[string][]Choice `json:"-"`
-	SearchableChoices []string            `json:"-"`
-	ID                string              `json:"id"`
-	Revision          string              `json:"revision,omitempty"`
-	Values            map[string]any      `json:"values"`
-	CanUpdate         bool                `json:"canUpdate"`
-	CanDelete         bool                `json:"canDelete"`
-	CanRestore        bool                `json:"canRestore,omitempty"`
+	RichTextImages    map[string][]RichTextImage `json:"-"`
+	Choices           map[string][]Choice        `json:"-"`
+	SearchableChoices []string                   `json:"-"`
+	ID                string                     `json:"id"`
+	Revision          string                     `json:"revision,omitempty"`
+	Values            map[string]any             `json:"values"`
+	CanUpdate         bool                       `json:"canUpdate"`
+	CanDelete         bool                       `json:"canDelete"`
+	CanRestore        bool                       `json:"canRestore,omitempty"`
 }
 
 // Mutation retains presence, null, and zero-value distinctions.

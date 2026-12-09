@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('formats, saves and reopens a message, with only a text summary in the grid', async ({ page }) => {
+test('formats, saves and reopens a message, with private images and only a text summary in the grid', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const email = 'messages-owner@example.test';
   const password = 'starter-formatted-messages';
@@ -16,6 +16,53 @@ test('formats, saves and reopens a message, with only a text summary in the grid
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/admin$/);
+  await page.goto('/admin/demo-messages');
+  await page.getByRole('row').filter({ hasText: 'A morning by the coast' })
+    .getByRole('link', { name: 'Edit', exact: true }).click();
+  const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
+  const seedBody = page.getByRole('textbox', { name: 'Message', exact: true });
+  await expect(subject).toHaveValue('A morning by the coast');
+  await expect(seedBody.locator('strong')).toHaveText('Start editing here: ');
+  await subject.fill('Coastal field notes');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const seeded = page.getByRole('row').filter({ hasText: 'Coastal field notes' });
+  await seeded.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(subject).toHaveValue('Coastal field notes');
+  await page.reload();
+  await expect(subject).toHaveValue('Coastal field notes');
+  const insertImage = page.getByRole('button', { name: 'Insert image', exact: true });
+  for (const label of ['Coastal landscape', 'Coastal details']) {
+    await seedBody.press('Control+End');
+    await insertImage.click();
+    await page.getByRole('dialog', { name: 'Insert image' }).getByRole('button', { name: label }).click();
+    await expect(seedBody.getByRole('img', { name: label })).toBeVisible();
+  }
+  const embedded = seedBody.locator('figure img');
+  await expect.poll(() => embedded.evaluateAll(nodes => nodes.map(node => node.alt)))
+    .toEqual(['Coastal landscape', 'Coastal details']);
+  await seedBody.locator('figure').filter({ has: page.getByRole('img', { name: 'Coastal details' }) })
+    .getByRole('button', { name: 'Move image up' }).click();
+  await expect.poll(() => embedded.evaluateAll(nodes => nodes.map(node => node.alt)))
+    .toEqual(['Coastal details', 'Coastal landscape']);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(seeded).toBeVisible();
+  await expect(seeded.locator('img')).toHaveCount(0);
+  await seeded.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(page).toHaveURL(/\/edit$/);
+  await expect(subject).toHaveValue('Coastal field notes');
+  await page.reload();
+  await expect.poll(() => embedded.evaluateAll(nodes => nodes.map(node => node.alt)))
+    .toEqual(['Coastal details', 'Coastal landscape']);
+  await expect.poll(() => embedded.evaluateAll(nodes => nodes.every(node => node.complete && node.naturalWidth > 0))).toBe(true);
+  const remaining = await embedded.first().getAttribute('src');
+  await seedBody.locator('figure').filter({ has: page.getByRole('img', { name: 'Coastal details' }) })
+    .getByRole('button', { name: 'Remove image from text' }).click();
+  await expect(embedded).toHaveCount(1);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await seeded.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(embedded).toHaveCount(1);
+  expect((await page.request.get(remaining)).ok()).toBe(true);
+
   await page.goto('/admin/demo-messages');
   await page.getByRole('link', { name: 'New record' }).click();
   await page.getByRole('textbox', { name: 'Subject', exact: true }).fill('Browser note');

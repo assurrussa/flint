@@ -21,6 +21,7 @@ const (
 	richTextText         = "text"
 	richTextHardBreak    = "hardBreak"
 	richTextMarks        = "marks"
+	richTextImage        = "flintImage"
 )
 
 var errRichText = errors.New("invalid rich text document")
@@ -28,10 +29,44 @@ var errRichText = errors.New("invalid rich text document")
 // richTextNode models a deliberately small Tiptap document. Text is plain data;
 // this format never accepts HTML nodes, arbitrary attributes or link targets.
 type richTextNode struct {
-	Type    string         `json:"type"`
-	Text    string         `json:"text,omitempty"`
-	Content []richTextNode `json:"content,omitempty"`
-	Marks   []richTextNode `json:"marks,omitempty"`
+	Attrs   *richTextImageAttrs `json:"attrs,omitempty"`
+	Type    string              `json:"type"`
+	Text    string              `json:"text,omitempty"`
+	Content []richTextNode      `json:"content,omitempty"`
+	Marks   []richTextNode      `json:"marks,omitempty"`
+}
+
+type richTextImageAttrs struct {
+	ID  string `json:"id"`
+	Alt string `json:"alt,omitempty"`
+}
+
+func readRichTextImage(raw json.RawMessage) (*richTextImageAttrs, error) {
+	var values map[string]json.RawMessage
+	var attrs richTextImageAttrs
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return nil, errRichText
+	}
+	for key, value := range values {
+		switch key {
+		case "id":
+			if json.Unmarshal(value, &attrs.ID) != nil || !resource.ValidRichTextImageID(attrs.ID) {
+				return nil, errRichText
+			}
+		case "alt":
+			if bytes.Equal(bytes.TrimSpace(value), []byte("null")) ||
+				json.Unmarshal(value, &attrs.Alt) != nil || utf8.RuneCountInString(attrs.Alt) > 160 ||
+				strings.ContainsFunc(attrs.Alt, unicode.IsControl) {
+				return nil, errRichText
+			}
+		default:
+			return nil, errRichText
+		}
+	}
+	if attrs.ID == "" {
+		return nil, errRichText
+	}
+	return &attrs, nil
 }
 
 func decodeRichText(raw string) (richTextNode, string, error) {
@@ -66,6 +101,13 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 			return node, errRichText
 		}
 	}
+	if shape.image {
+		attrs, err := readRichTextImage(props["attrs"])
+		if err != nil {
+			return node, err
+		}
+		node.Attrs = attrs
+	}
 	if shape.text {
 		if json.Unmarshal(props[richTextText], &node.Text) != nil || node.Text == "" {
 			return node, errRichText
@@ -99,10 +141,11 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 	return node, nil
 }
 
-type richTextNodeShape struct{ text, content, marks bool }
+type richTextNodeShape struct{ text, content, marks, image bool }
 
 func (shape richTextNodeShape) allows(key string) bool {
-	return key == richTextText && shape.text || key == "content" && shape.content || key == richTextMarks && shape.marks
+	return key == richTextText && shape.text || key == "content" && shape.content ||
+		key == richTextMarks && shape.marks || key == "attrs" && shape.image
 }
 
 func richTextShape(parent, node string) (richTextNodeShape, bool) {
@@ -110,6 +153,8 @@ func richTextShape(parent, node string) (richTextNodeShape, bool) {
 	case parent == "root" && node == richTextDoc,
 		parent == richTextDoc && node == richTextParagraph:
 		return richTextNodeShape{content: true}, true
+	case parent == richTextDoc && node == richTextImage:
+		return richTextNodeShape{image: true}, true
 	case parent == richTextParagraph && node == richTextText:
 		return richTextNodeShape{text: true, marks: true}, true
 	case parent == richTextParagraph && node == richTextHardBreak:
@@ -152,6 +197,9 @@ func repeatedRichTextMark(marks []richTextNode) bool {
 }
 
 func validateRichTextField(field resource.Field) error {
+	if field.RichTextImages != nil && (field.Kind != resource.RichText || !field.Read || !field.Update) {
+		return errors.New("rich text images require an editable rich text field")
+	}
 	if field.Kind != resource.RichText {
 		return nil
 	}
@@ -162,12 +210,16 @@ func validateRichTextField(field resource.Field) error {
 	return nil
 }
 
-func normalizeRichTextValue(value reflect.Value, required bool) fieldProblem {
+func normalizeRichTextValue(value reflect.Value, required, imagesAllowed bool) fieldProblem {
 	target := reflect.Indirect(value)
 	if !target.IsValid() {
 		return fieldProblem{}
 	}
-	canonical, nonblank, err := canonicalRichText(target.String())
+	doc, summary, err := decodeRichText(target.String())
+	if err == nil && !imagesAllowed && len(richTextImageIDs(doc)) != 0 {
+		err = errRichText
+	}
+	canonical, nonblank, err := encodeRichText(doc, summary, err)
 	if err != nil {
 		return fieldProblem{code: "invalid_richtext", message: "Enter valid formatted text (up to 32 KB)."}
 	}
@@ -180,6 +232,10 @@ func normalizeRichTextValue(value reflect.Value, required bool) fieldProblem {
 
 func canonicalRichText(raw string) (string, bool, error) {
 	doc, summary, err := decodeRichText(raw)
+	return encodeRichText(doc, summary, err)
+}
+
+func encodeRichText(doc richTextNode, summary string, err error) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
@@ -190,7 +246,7 @@ func canonicalRichText(raw string) (string, bool, error) {
 	nonblank := strings.ContainsFunc(summary, func(r rune) bool {
 		return !unicode.IsSpace(r) && !unicode.IsControl(r) && !unicode.In(r, unicode.Cf)
 	})
-	return string(canonical), nonblank, nil
+	return string(canonical), nonblank || len(richTextImageIDs(doc)) != 0, nil
 }
 
 func richTextSummary(raw string) string {

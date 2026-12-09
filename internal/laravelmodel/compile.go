@@ -59,6 +59,7 @@ type Compiled interface {
 	Pagination() datagrid.Pagination
 	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
 	FileKey(ctx context.Context, id, key string) (string, error)
+	RichTextImage(ctx context.Context, id, field, image string) (resource.RichTextImage, error)
 	SearchChoices(ctx context.Context, id string, op resource.Operation, key, term string) ([]resource.Choice, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)

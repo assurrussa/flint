@@ -13,11 +13,15 @@ let disposed = false
 
 function options(): RichTextOptions {
   return {
-    id: props.id, value: props.value, disabled: props.disabled, required: props.required, errorId: props.errorId,
+    id: props.id, value: props.value, disabled: props.disabled, required: props.required, errorId: props.errorId, images: props.images,
     change: value => emit('change', value),
     labels: {
       format: t('Text formatting'), bold: t('Bold'), italic: t('Italic'),
       unavailable: t('This formatted content cannot be opened.'),
+      images: {
+        insert: t('Insert image'), close: t('Close'), unavailable: t('Image unavailable.'),
+        previous: t('Move image up'), next: t('Move image down'), remove: t('Remove image from text'),
+      },
     },
   }
 }

@@ -91,3 +91,25 @@ func TestRichTextMarksMatchEditorSchema(t *testing.T) {
 		}
 	}
 }
+
+func TestRichTextImageIsOnlyAnIDWithPlainAlt(t *testing.T) {
+	const document = `{"type":"doc","content":[{"type":"flintImage","attrs":{"id":"image-1","alt":"<b>coast</b>"}}]}`
+	canonical, present, err := canonicalRichText(document)
+	if err != nil || !present || strings.Contains(canonical, "<b>") || richTextSummary(canonical) != "" {
+		t.Fatalf("image-only document should be valid and absent from the summary: %s (%v)", canonical, err)
+	}
+	for name, payload := range map[string]string{
+		"url":      `{"id":"image-1","src":"/private/path"}`,
+		"disk key": `{"id":"folder/image.png"}`,
+		"null alt": `{"id":"image-1","alt":null}`,
+		"no ID":    `{"alt":"view"}`,
+		"control":  `{"id":"image-1","alt":"line\nline"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			node := `{"type":"doc","content":[{"type":"flintImage","attrs":` + payload + `}]}`
+			if _, _, err := canonicalRichText(node); err == nil {
+				t.Fatal("invalid image accepted")
+			}
+		})
+	}
+}

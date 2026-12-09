@@ -117,6 +117,9 @@ func (s *store[T]) updateOperations() recordupdate.Store[T] {
 }
 
 func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64) error {
+	if err := s.validateRichTextImages(ctx, row, changes); err != nil {
+		return err
+	}
 	if accesscheck.From(ctx) != nil && s.options.AccessScopes != nil {
 		candidate := *row
 		s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update, true)

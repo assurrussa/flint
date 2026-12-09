@@ -195,6 +195,9 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 		if err != nil {
 			return resource.Record{}, err
 		}
+		if err := s.withRichTextImages(ctx, &record); err != nil {
+			return resource.Record{}, err
+		}
 		return s.formChoices(ctx, builder, operation, reflect.ValueOf(row), record)
 	default:
 		return resource.Record{}, resource.ErrForbidden
