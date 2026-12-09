@@ -1,8 +1,12 @@
 package flint
 
 const (
-	accountPasswordField = "password"
-	accountEmailField    = "email"
+	accountPasswordField    = "password"
+	securityOTPAutocomplete = "one-time-code"
+	securityNewPassword     = "new-password"
+	securityConfirmField    = "confirm"
+	securityCodeField       = "code"
+	accountEmailField       = "email"
 )
 
 type securityInput struct {
@@ -53,7 +57,9 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 	}
 	reauth := []securityInput{current}
 	if factor.CodeLabel != "" {
-		reauth = append(reauth, securityInput{Name: "code", Label: t(factor.CodeLabel), Autocomplete: "one-time-code", Max: 32})
+		reauth = append(reauth, securityInput{
+			Name: securityCodeField, Label: t(factor.CodeLabel), Autocomplete: securityOTPAutocomplete, Max: 32,
+		})
 	}
 	add := func(id, title string, paragraphs []string, inputs []securityInput, buttons ...securityButton) {
 		v.Sections = append(v.Sections, securitySection{ID: id, Title: t(title), Text: paragraphs, Inputs: inputs, Buttons: buttons})
@@ -90,10 +96,12 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 	if state.Section != accountSectionName && !factor.Locked {
 		add("security-password-heading", "Change password", nil, extendSecurityInputs(reauth,
 			securityInput{
-				Name: accountPasswordField, Label: t("New password"), Type: accountPasswordField, Autocomplete: "new-password", Min: 12,
+				Name: accountPasswordField, Label: t("New password"),
+				Type: accountPasswordField, Autocomplete: securityNewPassword, Min: 12,
 			},
 			securityInput{
-				Name: "confirm", Label: t("Confirm password"), Type: accountPasswordField, Autocomplete: "new-password", Min: 12,
+				Name: securityConfirmField, Label: t("Confirm password"),
+				Type: accountPasswordField, Autocomplete: securityNewPassword, Min: 12,
 			}),
 			button(accountPasswordField, "Change password", false))
 	}
@@ -101,7 +109,8 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 		if state.PendingEmail != "" {
 			add("confirm-email", "Confirm your new email", []string{t("Enter the code sent to") + " " + state.PendingEmail + "."},
 				[]securityInput{{
-					Name: "code", Label: t("Code from the new email address"), Autocomplete: "one-time-code", InputMode: "numeric", Max: 8,
+					Name: securityCodeField, Label: t("Code from the new email address"),
+					Autocomplete: securityOTPAutocomplete, InputMode: "numeric", Max: 8,
 				}},
 				button("confirm_email", "Confirm email", false))
 		}

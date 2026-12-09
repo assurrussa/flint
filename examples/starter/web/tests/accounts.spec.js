@@ -1,17 +1,22 @@
+import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { checkAccessRoles } from './access-roles.js';
 
 const invitationsEnabled = process.env.FLINT_ADMIN_INVITATIONS === 'true';
 
-test('guest Inertia shell keeps sign-in forms native and does not need JavaScript', async ({ page, browser, baseURL }) => {
+test('guest Inertia shell renders the login form without storing form data in history', async ({ page }) => {
   const response = await page.goto('/admin/login?lang=en&theme=dark&unexpected=guest-query');
   expect(response.headers()['cache-control']).toBe('private, no-store');
+  const html = await response.text();
+  expect(html).toContain('id="flint-document-data"');
+  expect(html).not.toContain('<form');
   const guest = await page.locator('script[data-page="app"]').textContent();
   const envelope = JSON.parse(guest);
   expect(envelope.component).toBe('Flint/Guest');
   expect(envelope.encryptHistory).not.toBe(true);
-  expect(guest).not.toMatch(/guest-query|name="password"|navigation|flint-guest-content/);
+  expect(guest).not.toMatch(/guest-query|loginURL|csrf|navigation|flint-document-data/);
   await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+  await expect(page.locator('#flint-document-data')).toHaveCount(0);
   await expect(page.locator('#flint-sidebar')).toHaveCount(0);
 
   const partial = await page.request.get('/admin/login', { headers: { 'X-Inertia': 'true' } });
@@ -27,20 +32,12 @@ test('guest Inertia shell keeps sign-in forms native and does not need JavaScrip
   await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   expect(await page.evaluate(() => [sessionStorage.getItem('historyKey'), sessionStorage.getItem('historyIv')])).toEqual([null, null]);
 
-  const native = await browser.newContext({ baseURL, javaScriptEnabled: false });
-  try {
-    const document = await native.newPage();
-    await document.goto('/admin/login?lang=en');
-    await expect(document.locator('#flint-guest-content .auth-form')).toBeVisible();
-    await document.getByLabel('Email', { exact: true }).fill('unknown@example.test');
-    await document.getByLabel('Password', { exact: true }).fill('invalid password');
-    const response = document.waitForNavigation();
-    await document.getByRole('button', { name: 'Sign in to your account', exact: true }).click();
-    expect((await response).status()).toBe(422);
-    await expect(document.getByRole('alert')).toBeVisible();
-  } finally {
-    await native.close();
-  }
+  await page.getByLabel('Email', { exact: true }).fill('unknown@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('invalid password');
+  const invalid = page.waitForNavigation();
+  await page.getByRole('button', { name: 'Sign in to your account', exact: true }).click();
+  expect((await invalid).status()).toBe(422);
+  await expect(page.getByRole('alert')).toBeVisible();
 });
 
 test('owner opens the configured invitation form from the directory', async ({ page }, testInfo) => {
@@ -132,6 +129,17 @@ test('owner opens the configured invitation form from the directory', async ({ p
   await page.goBack({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Sign in to your account', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Recover invitation workflows', exact: true })).toHaveCount(0);
+  const proof = 'c0'.repeat(32);
+  await page.goto('/admin/auth/invitation/synthetic#proof=' + proof);
+  await expect(page.locator('#invitation-proof')).toHaveValue(proof);
+  expect(new URL(page.url()).hash).toBe('');
+  expect(await page.locator('script[data-page="app"]').textContent()).not.toContain(proof);
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(proof);
+  await page.getByLabel('Password', { exact: true }).fill('invalid-local-invite-password');
+  await page.getByLabel('Repeat password').fill('invalid-local-invite-password');
+  await page.getByRole('button', { name: 'Set password' }).click();
+  await expect(page.getByRole('status')).toContainText('This invitation is invalid or no longer available.');
+
 });
 
 test('independent login, account settings and the public project brand', async ({ page, context, browser, baseURL }) => {
@@ -455,6 +463,49 @@ test('independent login, account settings and the public project brand', async (
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   });
+});
+
+
+test('guest MFA renders and consumes enrollment without serializing secrets in Inertia', async ({ page }) => {
+  test.skip(process.env.FLINT_TEST_GUEST_MFA !== '1', 'required-MFA browser fixture');
+  const login = 'fixture-owner@example.test';
+  const password = 'starter-local-mfa-password';
+  await page.goto('/admin/auth/register?lang=en');
+  await page.getByLabel('Email', { exact: true }).fill(login);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Repeat password', { exact: true }).fill(password);
+  await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
+  await page.getByRole('button', { name: 'Create administrator' }).click();
+  await expect(page).toHaveURL(/\/admin\/login/);
+  await page.getByLabel('Email', { exact: true }).fill(login);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Verification method').selectOption('totp');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
+  const secret = await page.locator('.auth-key code').innerText();
+  expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+  const pagePayload = page.locator('script[data-page="app"]');
+  expect(await pagePayload.textContent()).not.toContain(secret);
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(secret);
+  const key = Buffer.from(secret.match(/.{8}/g).flatMap(chunk => {
+    const bits = [...chunk].reduce((acc, letter) => acc * 32 + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter), 0);
+    return [32, 24, 16, 8, 0].map(shift => Math.floor(bits / 2 ** shift) & 255);
+  }));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac('sha1', key).update(counter).digest();
+  const code = String((digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  await page.getByLabel('Verification code', { exact: true }).fill(code);
+  await page.getByRole('button', { name: 'Verify' }).click();
+  const recovery = page.locator('.auth-codes code').first();
+  await expect(recovery).toBeVisible();
+  const recoveryCode = await recovery.innerText();
+  expect(recoveryCode).toMatch(/^[a-f0-9]{32}$/);
+  expect(await pagePayload.textContent()).not.toContain(recoveryCode);
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(recoveryCode);
+  await page.getByRole('link', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 });
 
 async function checkDraftHistory(page) {

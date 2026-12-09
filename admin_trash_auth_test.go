@@ -81,7 +81,7 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	if _, ok, err := adminauth.Authenticate(ctx, recoveryEmail, recoveryPassword); err != nil || ok {
 		t.Fatalf("trashed password admitted: %v %v", ok, err)
 	}
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, begin()).AssertForbidden()
+	followSSOGuestFailure(t, client, begin(), flint.AdminSSOCallback, http.StatusForbidden)
 	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, ssoCookie).AssertForbidden()
 	if err := rbacsql.ChangeAdminTrash(ctx, actor.ID, target.ID, target.SecurityVersion+1, true); err != nil {
 		t.Fatal(err)

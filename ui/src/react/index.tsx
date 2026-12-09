@@ -9,6 +9,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { installFeedback, notifyServer, type FlintMountOptions } from '../shared/feedback.ts'
 import { currentLocale, translate } from '../shared/locale.ts'
 import { installSettingsNavigation } from '../shared/settingsDraft.ts'
+import { initializeGuestDocument } from '../shared/guest.ts'
 
 export type { Field, FieldValue, ReactFieldProps, SettingComponentProps, SettingItem, SettingsSection, ShellProps, SlotProps } from '../shared/contracts.ts'
 export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
@@ -18,6 +19,7 @@ export { Shell } from './Shell.tsx'
 const pages = registry as Record<string, ComponentType>
 
 export function mountFlint(options: FlintMountOptions = {}) {
+  initializeGuestDocument()
   return createInertiaApp({
     progress: false,
     resolve(name) {

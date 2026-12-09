@@ -21,7 +21,7 @@ func TestFirstAdminSetupBrowser(t *testing.T) {
 	setup.Command("migrate --force").AssertSuccessful()
 	client := setup.Client.WithoutRedirects()
 	login := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
-	if !strings.Contains(login.Body, setupPath) || strings.Contains(login.Body, token) {
+	if !guestDocumentData(t, login.Body).View.linksTo(setupPath) || strings.Contains(login.Body, token) {
 		t.Fatal("login did not advertise setup or exposed the setup token")
 	}
 
@@ -47,7 +47,7 @@ func TestFirstAdminSetupBrowser(t *testing.T) {
 	form.Set("token", token)
 	sendAdminCookieRequest(t, client, http.MethodPost, setupPath, form, cookie).AssertRedirect(recoveryLogin)
 	login = sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
-	if strings.Contains(login.Body, setupPath) {
+	if guestDocumentData(t, login.Body).View.linksTo(setupPath) {
 		t.Fatal("login still advertised a closed registration")
 	}
 	cookie = flintWireCookie(t, login)

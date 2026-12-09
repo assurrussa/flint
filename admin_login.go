@@ -41,8 +41,8 @@ func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int
 	s := h.config.AdminSecurity
 	attempt := h.formAttempt(r)
 	props := map[string]any{
-		"attempt": attempt.ID,
-		"message": message, "loginURL": h.config.LoginURL, "setupAvailable": h.adminSetupAvailable(r),
+		attemptQuery: attempt.ID,
+		"message":    message, "loginURL": h.config.LoginURL, "setupAvailable": h.adminSetupAvailable(r),
 		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r),
 	}
 	if provider := h.config.AdminSSO; provider != nil {

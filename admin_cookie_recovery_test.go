@@ -70,7 +70,7 @@ func TestIndependentAdminLoginRecoversDuplicateSessionCookies(t *testing.T) {
 				page = sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, guest...).AssertOK()
 			}
 			token := page.Request.Session().Token()
-			if token == "" || token == oldToken || !strings.Contains(page.Body, `name="_token" value="`+token+`"`) {
+			if token == "" || token == oldToken || !strings.Contains(page.Body, `name="csrf-token" content="`+token+`"`) {
 				t.Fatal("the login page did not render a fresh guest CSRF token")
 			}
 			sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, adminCredentials(oldToken), guest...).AssertStatus(419)

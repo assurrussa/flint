@@ -297,7 +297,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	if handler.registry.modules[panelweb.AppearanceID] {
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
-			for _, mode := range []string{"light", "dark"} {
+			for _, mode := range []string{themeModeLight, themeModeDark} {
 				router.Get("/flint/brand/"+mode, func(r *web.Request) *web.Response {
 					return projectappearance.ServeBrandLogo(r.WithContext(panelstore.WithPrefix(r.Context(), prefix)), mode)
 				}).Name("flint.brand." + mode)
