@@ -202,6 +202,28 @@ export function createListActions(router: ListRouter) {
     return mutate(props, row.restoreUrl, 'PATCH', { revision: row.revision }, 'Record restored. Could not refresh the list.', row)
   }
 
+  async function confirmTrashSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
+    const records = rows.filter(row => row.deleteUrl && row.revision).map(({ id, revision }) => ({ id, revision }))
+    if (!records.length || !props.bulkTrashUrl || confirming || state.busy || state.needsRefresh) return
+    confirming = true
+    const source = window.location.href
+    const { language } = currentLocale.getState()
+    try {
+      const confirmed = await confirmAction({
+        title: translate(language, 'Move selected records to trash?'),
+        confirmLabel: translate(language, 'Move to trash'),
+        cancelLabel: translate(language, 'Cancel'),
+        danger: true,
+        trigger,
+      })
+      if (confirmed && window.location.href === source && listeners.size > 0) {
+        await mutate(props, props.bulkTrashUrl, 'POST', { records }, 'Selected records moved to trash. Could not refresh the list.')
+      }
+    } finally {
+      confirming = false
+    }
+  }
+
   function restoreSelected(props: ListProps, rows: ListRecord[]) {
     if (!rows.length) return
     return mutate(props, props.bulkRestoreUrl, 'POST', { records: rows.map(({ id, revision }) => ({ id, revision })) },
@@ -276,6 +298,7 @@ export function createListActions(router: ListRouter) {
     remove,
     restore,
     restoreSelected,
+    confirmTrashSelected,
     updateSelected,
   }
 }
@@ -286,10 +309,10 @@ export function rowActionTrigger(control: HTMLElement): HTMLElement {
   return popup?.parentElement?.querySelector<HTMLElement>('[popovertarget]') ?? control
 }
 
-export function selectableRows(props: Pick<ListProps, 'bulkRestoreUrl' | 'bulkUpdates' | 'rows'>) {
-  if (props.bulkRestoreUrl) return (props.rows ?? []).filter(row => row.restoreUrl && row.revision)
-  if (props.bulkUpdates?.length) return (props.rows ?? []).filter(row => row.editUrl && row.revision)
-  return []
+export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkUpdates' | 'rows'>) {
+  return (props.rows ?? []).filter(row => row.revision && (
+    props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl || props.bulkUpdates?.length && row.editUrl
+  ))
 }
 
 export function display(value: EditorValue | undefined, language: Language = 'en') {

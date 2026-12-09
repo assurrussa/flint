@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import slots from 'virtual:flint-slots'
 import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { type Component, computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { isDialogBackdrop, recordDetailProps, recordDetailSlot } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
@@ -31,6 +33,17 @@ const changes = computed(() => recordChanges(props.resource, state.value.conflic
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const viewed = shallowRef<ListRecord | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
+let backdrop = false
+const detail = computed(() => slots[recordDetailSlot(props.resource.key)] as Component | undefined)
+function dismissBackdrop(event: MouseEvent) {
+  const dismiss = backdrop && isDialogBackdrop(event)
+  backdrop = false
+  if (dismiss) dialog.value?.close()
+}
+function closeDetail() {
+  backdrop = false
+  viewed.value = null
+}
 const imagePreview = ref<InstanceType<typeof ImagePreview>>()
 function previewImage(label: string) {
   return { label: t('Open image: {name}', { name: label }), open: (src: string, alt: string) => imagePreview.value?.show(src, alt) }
@@ -41,22 +54,29 @@ const eligible = computed(() => selectableRows(props))
 const eligibleIDs = computed(() => new Set(eligible.value.map(row => row.id)))
 const selection = shallowRef(new Set<string>())
 const selected = computed(() => eligible.value.filter(row => selection.value.has(row.id)))
+const selectedForTrash = computed(() => selected.value.filter(row => row.deleteUrl))
+const selectedForRestore = computed(() => selected.value.filter(row => row.restoreUrl))
+const selectedForUpdate = computed(() => selected.value.filter(row => row.editUrl))
 const allSelected = computed(() => eligible.value.length > 0 && selected.value.length === eligible.value.length)
 const blocked = computed(() => state.value.busy || state.value.needsRefresh)
-watch([() => props.rows, () => props.bulkRestoreUrl, () => props.bulkUpdates], () => { selection.value = new Set() }, { flush: 'sync' })
+watch([() => props.rows, () => props.bulkTrashUrl, () => props.bulkRestoreUrl, () => props.bulkUpdates], () => { selection.value = new Set() }, { flush: 'sync' })
 function toggleSelection(id: string, checked: boolean) {
   const ids = new Set(selection.value)
   if (checked) ids.add(id)
   else ids.delete(id)
   selection.value = ids
 }
+function trashSelected(event: MouseEvent) {
+  const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
+  void actions.confirmTrashSelected(props, selectedForTrash.value, trigger)
+}
 function restoreSelected() {
-  void actions.restoreSelected(props, selected.value)
+  void actions.restoreSelected(props, selectedForRestore.value)
   selection.value = new Set()
 }
 
 function updateSelected(action: BulkUpdateAction) {
-  void actions.updateSelected(props, action, selected.value)
+  void actions.updateSelected(props, action, selectedForUpdate.value)
   selection.value = new Set()
 }
 
@@ -135,13 +155,16 @@ function actionLabel(kind: RowAction) {
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="actions.refresh(props)">
           <Icon name="refresh" />{{ t('Refresh') }}
         </button>
-        <button v-if="bulkRestoreUrl && selected.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="restoreSelected">
-          {{ t('Restore selected ({count})', { count: selected.length }) }}
+        <button v-if="bulkTrashUrl && selectedForTrash.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="trashSelected">
+          {{ t('Move selected to trash ({count})', { count: selectedForTrash.length }) }}
         </button>
-        <template v-if="selected.length">
+        <button v-if="bulkRestoreUrl && selectedForRestore.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="restoreSelected">
+          {{ t('Restore selected ({count})', { count: selectedForRestore.length }) }}
+        </button>
+        <template v-if="selectedForUpdate.length">
           <button v-for="action in bulkUpdates" :key="action.url" class="flint-button flint-button-secondary" type="button"
             :disabled="blocked" @click="updateSelected(action)">
-            {{ localized(locale.language, action.label, action.labels) }} ({{ selected.length }})
+            {{ localized(locale.language, action.label, action.labels) }} ({{ selectedForUpdate.length }})
           </button>
         </template>
       </div>
@@ -249,14 +272,19 @@ function actionLabel(kind: RowAction) {
           :size-label="t('Rows per page')" :restart-label="t('First page')" :on-navigate="navigate" />
       </div>
     </section>
-    <dialog ref="dialog" class="flint-list-dialog" aria-labelledby="flint-list-record-title" @close="viewed = null">
+    <dialog ref="dialog" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+            @pointerdown="backdrop = $event.button === 0 && isDialogBackdrop($event)" @click="dismissBackdrop" @close="closeDetail">
       <header>
-        <h2 id="flint-list-record-title">{{ t('View record') }}</h2>
+        <div>
+          <p class="flint-record-detail-context">{{ title }}<span v-if="viewed"> #{{ viewed.id }}</span></p>
+          <h2 id="flint-list-record-title">{{ t('View record') }}</h2>
+        </div>
         <button class="flint-list-action" type="button" :aria-label="t('Close')" :title="t('Close')" @click="dialog?.close()">
           <Icon name="close" />
         </button>
       </header>
-      <dl v-if="viewed">
+      <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, columns)" />
+      <dl v-else-if="viewed">
         <div v-for="field in columns" :key="field.key">
           <dt>{{ localized(locale.language, field.label, field.labels) }}</dt>
           <dd>

@@ -278,6 +278,19 @@ Custom bundles use client contract 7. Rebuild older bundles before upgrading: co
 
 Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
 
+### Customize a resource record preview
+
+Register a slot named `flint.resource.<resource key>.detail` in the same
+client build. For example, `flint.resource.categories.detail` replaces the
+content of the Categories **View** dialog. Flint retains its header,
+close controls and focus behavior; without a slot the regular field list shows.
+
+The React or Vue component receives `RecordDetailProps`: the row's `id`
+and its readable, display-ready `values`. Use your own component markup
+for layout, links, or structured content. Stored values are data, not HTML;
+do not render them as raw markup. The slot does not fetch additional data
+or grant access to hidden fields.
+
 ### Action feedback
 
 Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the bundled SDK to receive server-driven notifications.

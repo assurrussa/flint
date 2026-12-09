@@ -66,6 +66,7 @@ type Compiled interface {
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
 	RestoreMany(ctx context.Context, records []resource.RevisionedID) error
+	TrashMany(ctx context.Context, records []resource.RevisionedID) error
 	BulkUpdates() []resource.BulkUpdate
 	UpdateMany(ctx context.Context, key string, records []resource.RevisionedID) error
 }
@@ -163,9 +164,6 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 			}
 		}
 	}
-	if def.BulkRestore && !def.SoftDelete {
-		return nil, errors.New("bulk restore requires soft delete")
-	}
 	bulkUpdates, err := compileBulkUpdates(def.BulkUpdates, fields, revision.typ != nil, options.Update != nil)
 	if err != nil {
 		return nil, err
@@ -175,7 +173,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		return nil, err
 	}
 	descriptor := resource.Descriptor{
-		BulkRestore: def.BulkRestore, CompactActions: def.CompactActions,
+		BulkRestore: def.BulkRestore, BulkTrash: def.BulkTrash, CompactActions: def.CompactActions,
 		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
 		Filters: make([]resource.Filter, 0, len(filters)),
@@ -306,7 +304,7 @@ func compileFields[T any](fields []resource.Field, columns map[string]binding, k
 		result = append(result, field)
 	}
 
-	return result, nil
+	return result, validateUploadFilenameFields(result)
 }
 
 func compileField(declared resource.Field, columns map[string]binding, key, revision binding) (binding, error) {

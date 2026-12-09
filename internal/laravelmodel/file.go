@@ -2,6 +2,7 @@ package laravelmodel
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"path"
 	"reflect"
@@ -84,4 +85,34 @@ func (s *store[T]) authorizeUpload(ctx context.Context, id string, operation res
 	}
 
 	return s.checkRevision(ctx, row, revision)
+}
+
+// A filename default must never target keys, relations, hidden model state or
+// a field supplied by another upload.
+func validateUploadFilenameFields(fields []binding) error {
+	targets := make(map[string]bool)
+	for _, binding := range fields {
+		file := binding.field
+		if file.Upload == nil || file.Upload.FilenameField == "" {
+			continue
+		}
+		target := file.Upload.FilenameField
+		if !file.Create || file.Upload.Mode != resource.Multipart || targets[target] {
+			return fmt.Errorf("file %s requires a unique multipart create filename target", file.Key)
+		}
+		targets[target] = true
+		valid := false
+		for _, binding := range fields {
+			f := binding.field
+			if f.Key == target && f.Kind == resource.Text && f.Create && !f.Required &&
+				!binding.relation && binding.typ.Kind() == reflect.String {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return fmt.Errorf("file %s filename target %s must be an optional writable text field", file.Key, target)
+		}
+	}
+	return nil
 }
