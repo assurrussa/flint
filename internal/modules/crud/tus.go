@@ -109,6 +109,9 @@ func (h resourceHandler) resolveReceipts(
 	}
 	mutation.StoredFiles = make(map[string]string, len(mutation.Uploads))
 	for key, receipt := range mutation.Uploads {
+		if _, duplicate := mutation.Values[key]; duplicate {
+			return zero, h.resourceError(r, &resource.ValidationError{Fields: map[string]string{key: "Send one value for this field."}})
+		}
 		settings := h.tusField(key)
 		if settings == nil {
 			return zero, h.resourceError(r, uploadReceiptFailure("_form"))

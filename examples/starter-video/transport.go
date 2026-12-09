@@ -148,9 +148,9 @@ func (v *videoRuntime) allowSlot(ctx context.Context, raw string) (int64, error)
 	// edit form/receipt. Resolve the saved record on the writer.
 	writer := db.From(ctx).Writer()
 	if v.target.messages() {
-		_, err = model.Query[models.DemoMessage]().On(writer).Find(ctx, id)
+		_, err = model.Query[models.DemoMessage]().On(writer).WhereNull("deleted_at").Find(ctx, id)
 	} else {
-		_, err = model.Query[models.DemoProduct]().On(writer).Find(ctx, id)
+		_, err = model.Query[models.DemoProduct]().On(writer).WhereNull("deleted_at").Find(ctx, id)
 	}
 	if err != nil {
 		if db.IsNotFound(err) {

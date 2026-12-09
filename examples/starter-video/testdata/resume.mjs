@@ -110,16 +110,15 @@ try {
   const link = edit.replace(/\/edit$/, '') + '/files/video'
   const photoLink = edit.replace(/\/edit$/, '') + '/files/photo'
   await page.goto(origin + edit)
-  if (message) {
-    const player = page.locator('video[controls]')
-    await player.waitFor()
-    assert.equal(new URL(await player.getAttribute('src'), origin).href, origin + link)
-    await player.evaluate(element => {
-      element.muted = true
-      return element.play()
-    })
-    await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0)
-  } else {
+  const player = page.locator('video[controls]')
+  await player.waitFor()
+  assert.equal(new URL(await player.getAttribute('src'), origin).href, origin + link)
+  await player.evaluate(element => {
+    element.muted = true
+    return element.play()
+  })
+  await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0)
+  if (!message) {
     const preview = page.getByRole('img', { name: 'Product photo', exact: true })
     await preview.waitFor()
     await preview.evaluate(img => img.decode())
@@ -140,7 +139,43 @@ try {
   assert.equal((await guest.request.get(origin + link, { maxRedirects: 0 })).status(), 302)
   if (!message) assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
   assert.equal(creates, 1, 'The completed form used a duplicate upload.')
-  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes${message ? ' and playback' : ''}.`)
+  await page.goto(origin + collection)
+  await row.getByRole('button', { name: 'Move to trash', exact: true }).click()
+  await page.getByRole('dialog')
+    .getByRole('button', { name: 'Move to trash', exact: true }).click()
+  await row.waitFor({ state: 'hidden' })
+  assert.equal((await page.request.get(origin + link)).status(), 404, 'Trashed record exposed its stored video.')
+  await page.goto(origin + collection + '?filter.deleted=true')
+  await row.getByRole('button', { name: 'Restore', exact: true }).click()
+  await row.waitFor({ state: 'hidden' })
+  await page.goto(origin + edit)
+  await page.locator('video[controls]').waitFor()
+  const restored = await page.request.get(origin + link)
+  assert.equal(restored.status(), 200)
+  assert.deepEqual(await restored.body(), bytes)
+  // Existing objects are detached on save, never by reusing the in-flight
+  // TUS discard action. The photo and video can be cleared atomically.
+  const field = label => page.locator('.flint-field').filter({ has: page.getByLabel(label, { exact: true }) })
+  const videoField = field(videoLabel)
+  const photoField = field('Product photo')
+  await videoField.getByRole('button', { name: 'Remove file', exact: true }).click()
+  await videoField.getByText('File will be removed when you save.').waitFor()
+  assert.equal((await page.request.get(origin + link)).status(), 200)
+  await videoField.getByRole('button', { name: 'Undo removal', exact: true }).click()
+  await player.waitFor()
+  await videoField.getByRole('button', { name: 'Remove file', exact: true }).click()
+  if (!message) await photoField.getByRole('button', { name: 'Remove file', exact: true }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.waitForURL(origin + collection)
+  await page.goto(origin + edit)
+  await videoField.getByLabel(videoLabel, { exact: true }).waitFor()
+  assert.equal(await player.count(), 0)
+  assert.equal((await page.request.get(origin + link)).status(), 404)
+  if (!message) {
+    assert.equal(await photoField.getByRole('img').count(), 0)
+    assert.equal((await page.request.get(origin + photoLink)).status(), 404)
+  }
+  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback and saved-file removal.`)
 } finally {
   await browser.close()
 }

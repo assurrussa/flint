@@ -1,5 +1,5 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
-import type { EditorValue, FailureDetails, FormProps, RecordData, Values } from './contracts.ts'
+import type { EditorValue, Field, FailureDetails, FormProps, RecordData, Values } from './contracts.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { beginProgress, confirmAction, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
@@ -70,6 +70,8 @@ export function editorHasChanges(mode: FormProps['mode'], state: EditorState) {
 export function editorUploadsReady(state: EditorState) {
   return Object.values(state.tus).every(upload => upload.step === 'ready')
 }
+
+export type FileRemoval = 'available' | 'staged'
 
 export function formPayload(values: Values, revision?: string, files?: Record<string, File>, uploads?: Record<string, string>) {
   const mutation = { values, revision, ...(uploads && Object.keys(uploads).length > 0 ? { uploads } : {}) }
@@ -220,6 +222,18 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     show({ values: { ...initial, ...edited }, changed: changedValues(initial, edited) })
   }
 
+  function fileRemovalState(field: Field): FileRemoval | undefined {
+    const original = initial[field.key]
+    if (!field.upload || field.required || props.mode !== 'edit' || !baseRevision ||
+        typeof original !== 'string' || !original || state.files[field.key] || state.tus[field.key]) return
+    return state.changed[field.key] === null ? 'staged' : 'available'
+  }
+
+  function toggleFileRemoval(field: Field) {
+    const removal = fileRemovalState(field)
+    if (removal) set(field.key, removal === 'staged' ? initial[field.key] ?? null : null)
+  }
+
   function setFile(key: string, value?: File) {
     const field = fields.find(field => field.key === key)?.upload
     if (field?.mode === 'tus') {
@@ -233,6 +247,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       }
       const config = props.tusUploads?.[key]
       if (!config || !props.submitUrl) return
+      if (state.changed[key] === null) set(key, initial[key] ?? null)
       const controller = new AbortController()
       uploads.set(key, { file: value, controller })
       const update = (status: UploadStatus) => {
@@ -250,8 +265,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       return
     }
     const files = { ...state.files }
-    if (value) files[key] = value
-    else delete files[key]
+    if (value) {
+      if (state.changed[key] === null) set(key, initial[key] ?? null)
+      files[key] = value
+    } else delete files[key]
     show({ files })
   }
 
@@ -370,6 +387,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   return {
     set,
     setFile,
+    fileRemovalState,
+    toggleFileRemoval,
     retryFile,
     submit,
     remove,
