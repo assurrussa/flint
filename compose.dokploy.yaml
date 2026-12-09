@@ -27,6 +27,7 @@ x-starter-env: &starter-env
   FLINT_ACCESS_DIRECTORY: ${FLINT_ACCESS_DIRECTORY:-true}
   FLINT_ROLE_PREVIEW: ${FLINT_ROLE_PREVIEW:-true}
   FLINT_DEMO_CATALOG: ${FLINT_DEMO_CATALOG:-true}
+  FLINT_DEMO_MESSAGES: ${FLINT_DEMO_MESSAGES:-false}
   FLINT_WORKFLOW_MONITOR: ${FLINT_WORKFLOW_MONITOR:-true}
   FLINT_QUEUE_MONITOR: ${FLINT_QUEUE_MONITOR:-true}
   QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
@@ -84,6 +85,8 @@ services:
       FIRST_ADMIN_SETUP_TOKEN: ${FIRST_ADMIN_SETUP_TOKEN:-}
       FLINT_RECOVERY_EMAIL: ${FLINT_RECOVERY_EMAIL:-}
       FLINT_RECOVERY_TOKEN: ${FLINT_RECOVERY_TOKEN:-}
+    volumes:
+      - demo_message_media:/app/storage/app/private/demo-message-media
     expose:
       - "8080"
     healthcheck:
@@ -117,6 +120,7 @@ services:
 
 volumes:
   postgres_data:
+  demo_message_media:
 
 networks:
   dokploy-network:

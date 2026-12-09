@@ -2,8 +2,13 @@ package bootstrap
 
 import (
 	"context"
+	"fmt"
+	"strconv"
+
+	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -15,7 +20,7 @@ func demoMessageResource() flint.Registration {
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
-			fields.RichText("body", "Message", fields.Editable(), fields.Required()),
+			fields.RichText("body", "Message", fields.Editable(), fields.Required(), fields.WithRichTextImages(demoMessageImages)),
 		},
 	}, flint.ModelOptions[models.DemoMessage]{
 		Scope:     demoCatalogScope[models.DemoMessage],
@@ -29,4 +34,28 @@ func demoMessagePermission(ctx context.Context, operation resource.Operation, _ 
 		return nil // Built-in Flint Access also checks each resource permission.
 	}
 	return resource.ErrForbidden
+}
+
+func demoMessageImages(ctx context.Context, target resource.UploadTarget) ([]resource.RichTextImage, error) {
+	id, err := strconv.ParseInt(target.RecordID, 10, 64)
+	if err != nil || id < 1 {
+		return nil, resource.ErrNotFound
+	}
+	disk := storage.From(ctx).Disk(seeders.DemoMessageMediaDisk)
+	var items []resource.RichTextImage
+	for _, image := range []struct{ name, label string }{
+		{"landscape", "Coastal landscape"}, {"details", "Coastal details"},
+	} {
+		key := seeders.DemoMessageMediaPath(id, image.name+".png")
+		exists, err := disk.Exists(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			items = append(items, resource.RichTextImage{
+				ID: fmt.Sprintf("%d-%s", id, image.name), Label: image.label, Disk: seeders.DemoMessageMediaDisk, Key: key,
+			})
+		}
+	}
+	return items, nil
 }

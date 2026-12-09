@@ -64,7 +64,7 @@ func (b binding) decode(raw json.RawMessage, provided bool, operation resource.O
 		return nil, b.invalidValue()
 	}
 
-	return b.decoded(value.Elem())
+	return b.decoded(value.Elem(), operation)
 }
 
 func (b binding) decodeValue(input any, provided bool, operation resource.Operation) (any, fieldProblem) {
@@ -83,7 +83,7 @@ func (b binding) decodeValue(input any, provided bool, operation resource.Operat
 	}
 
 	if b.field.Kind == resource.MultiSelect {
-		return b.decodeMultiInput(input)
+		return b.decodeMultiInput(input, operation)
 	}
 	decoded := reflect.New(b.typ).Elem()
 	target := decoded
@@ -99,7 +99,7 @@ func (b binding) decodeValue(input any, provided bool, operation resource.Operat
 		return nil, b.invalidValue()
 	}
 
-	return b.decoded(decoded)
+	return b.decoded(decoded, operation)
 }
 
 func hasWireDecoder(scalarPointer reflect.Type) bool {
@@ -132,9 +132,9 @@ func (b binding) omitted(operation resource.Operation) fieldProblem {
 	return fieldProblem{}
 }
 
-func (b binding) decoded(value reflect.Value) (any, fieldProblem) {
+func (b binding) decoded(value reflect.Value, operation resource.Operation) (any, fieldProblem) {
 	if b.field.Kind == resource.RichText {
-		problem := normalizeRichTextValue(value, b.field.Required)
+		problem := normalizeRichTextValue(value, b.field.Required, b.field.RichTextImages != nil && operation == resource.Update)
 		return value.Interface(), problem
 	}
 	if b.field.Required && blankString(value) {
