@@ -9,6 +9,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="{{.Data.guestReferrer}}">
   <title>{{.Data.guestTitle}} · {{$appearance.Name}}</title>
+  <meta name="flint-guest-url" content="{{.Data.guestURL}}">
   {{.Data.guestHead}}
   {{else}}
   <meta name="csrf-token" content="{{csrfToken}}">

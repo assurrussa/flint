@@ -14,10 +14,46 @@ async function signIn(page, email) {
   await expect(page).toHaveURL(new RegExp('/panel$'));
 }
 
+test('guest login preserves its destination across reload and uses one history entry', async ({page}) => {
+  await page.goto('/');
+  const initialLength = await page.evaluate(() => history.length);
+  const target = base + '/settings/interface';
+  await page.goto(base + '/login?lang=en&return_to=' + encodeURIComponent(target) + '&code=not-for-history');
+  await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+  expect(await page.evaluate(() => history.length)).toBe(initialLength + 1);
+  const canonical = new URL(page.url());
+  expect(canonical.pathname).toBe(base + '/login');
+  expect(canonical.searchParams.get('lang')).toBe('en');
+  expect(canonical.searchParams.get('attempt')).toBeTruthy();
+  expect(canonical.searchParams.has('return_to')).toBe(false);
+  expect(canonical.searchParams.has('code')).toBe(false);
+
+  await page.goBack();
+  await expect(page).toHaveURL(new URL('/', canonical).href);
+  await page.goForward();
+  await expect(page).toHaveURL(canonical.href);
+  await page.reload();
+  const attempt = canonical.searchParams.get('attempt');
+  await expect(page.locator('input[name="attempt"]').first()).toHaveValue(attempt);
+  await page.getByLabel('Email', {exact: true}).fill(ownerEmail);
+  await page.getByLabel('Password', {exact: true}).fill('incorrect-password');
+  await page.getByRole('button', {name: 'Sign in'}).click();
+  await expect(page.getByRole('alert')).toContainText('Email or password is incorrect.');
+  expect(new URL(page.url()).searchParams.get('attempt')).toBe(attempt);
+
+  // The history guard revalidates native POST responses with a GET.
+  await page.goto(page.url());
+  await expect(page.locator('input[name="attempt"]').first()).toHaveValue(attempt);
+  await page.getByLabel('Email', {exact: true}).fill(ownerEmail);
+  await page.getByLabel('Password', {exact: true}).fill('directory-fixture-password');
+  await page.getByRole('button', {name: 'Sign in'}).click();
+  await expect(page).toHaveURL(new URL(target, canonical).href);
+});
+
 test('groups local administrators and roles without making the catalogue public', async ({page, browser}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto(directory);
-  await expect(page).toHaveURL(/\/panel\/login\?return_to=/);
+  await expect(page).toHaveURL(/\/panel\/login\?attempt=/);
   await signIn(page, ownerEmail);
   await page.getByRole('button', {name: 'Open navigation'}).click();
   const group = page.getByRole('dialog').getByRole('group', {name: 'Access', exact: true});

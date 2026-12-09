@@ -20,7 +20,8 @@ func guestAuthPage(
 	request := r.Clone(r.Context())
 	request.Header.Del("X-Inertia")
 	// Only explicitly permitted view and navigation options can enter the page URL.
-	request.RequestURI = guestHistoryURL(r.URL, data)
+	canonicalURL := guestHistoryURL(r.URL, data, name == "flint::login")
+	request.RequestURI = canonicalURL
 	guest := r.WithHTTP(request)
 
 	fragment, err := view.Render(guest, name, data)
@@ -52,6 +53,7 @@ func guestAuthPage(
 	return middleware.Handle(guest, func(r *web.Request) *web.Response {
 		inertia.WithoutSSR(r)
 		inertia.ViewData(r, "guest", true)
+		inertia.ViewData(r, "guestURL", canonicalURL)
 		inertia.ViewData(r, "guestContent", template.HTML(fragment)) // #nosec G203 -- Rendered by Laravel's auto-escaping view engine.
 		inertia.ViewData(r, "guestHead", template.HTML(head))        // #nosec G203 -- Rendered by Laravel's auto-escaping view engine.
 		inertia.ViewData(r, "guestCSRF", csrf)
@@ -65,7 +67,7 @@ func guestAuthPage(
 
 // Inertia writes its page URL to browser history on initialization. Keep the
 // public presentation and reset mode, never OAuth codes, fragments or proofs.
-func guestHistoryURL(target *url.URL, data map[string]any) string {
+func guestHistoryURL(target *url.URL, data map[string]any, loginPage bool) string {
 	query, safe := target.Query(), url.Values{}
 	if language := query.Get("lang"); language == "en" || language == "ru" {
 		safe.Set("lang", language)
@@ -78,14 +80,15 @@ func guestHistoryURL(target *url.URL, data map[string]any) string {
 			safe.Set(key, "1")
 		}
 	}
-	// Validated session-bound navigation identifiers were already present
-	// in the URL. Preserve them for a reload, but never copy arbitrary query
-	// data or propagate the newly generated identifier to a different URL.
+	// Preserve only session-validated navigation identifiers. The initial
+	// login page can carry its bound attempt into a later GET, including after
+	// invalid credentials in a native POST response.
 	const attemptQuery = "attempt"
 	for _, entry := range []struct{ query, view string }{
 		{attemptQuery, attemptQuery}, {attemptQuery, "SSOAttempt"}, {"linkIntent", "SSOLinkIntent"},
 	} {
-		if value, ok := data[entry.view].(string); ok && value != "" && value == query.Get(entry.query) {
+		allowNewAttempt := loginPage && entry.view == attemptQuery
+		if value, ok := data[entry.view].(string); ok && value != "" && (allowNewAttempt || value == query.Get(entry.query)) {
 			safe.Set(entry.query, value)
 		}
 	}
