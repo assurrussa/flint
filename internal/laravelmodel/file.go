@@ -44,6 +44,16 @@ func (s *store[T]) FileKey(ctx context.Context, id, fieldKey string) (string, er
 	return "", resource.ErrNotFound
 }
 
+// AuthorizeUploadRow checks the saved live row without projecting form data,
+// querying choice labels, or running editor display callbacks on every chunk.
+func (s *store[T]) AuthorizeUploadRow(ctx context.Context, id string) error {
+	row, err := s.find(ctx, id, false)
+	if err != nil {
+		return err
+	}
+	return s.authorize(ctx, resource.Update, &row)
+}
+
 // PreflightUpload avoids saving objects for malformed mutations or obviously
 // forbidden/stale requests. The normal locked write still repeats authorization
 // and revision checks because the row can change during the upload.

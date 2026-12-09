@@ -29,17 +29,14 @@ func TestVideoRuntimeFlagOnSharedBinary(t *testing.T) {
 		t.Skip("set FLINT_STARTER_VIDEO_BINARY to the shared starter executable")
 	}
 	for _, tc := range []struct {
-		name, enabled, target      string
-		override                   string
-		wantProducts, wantMessages bool
+		name, enabled, override string
+		wantRoute               bool
 	}{
-		{name: "default", wantProducts: true, wantMessages: true},
-		{name: "disabled", enabled: "false", target: "invalid"},
-		{name: "products", enabled: "true", target: "products", wantProducts: true},
-		{name: "messages", enabled: "true", target: "messages", wantMessages: true},
-		{name: "messages disabled", override: "FLINT_DEMO_MESSAGES=false", wantProducts: true},
-		{name: "catalog disabled", override: "FLINT_DEMO_CATALOG=false", wantMessages: true},
-		{name: "photos disabled", override: "FLINT_DEMO_PRODUCT_UPLOADS=false", wantProducts: true, wantMessages: true},
+		{name: "default", wantRoute: true},
+		{name: "disabled", enabled: "false"},
+		{name: "messages disabled", override: "FLINT_DEMO_MESSAGES=false", wantRoute: true},
+		{name: "catalog disabled", override: "FLINT_DEMO_CATALOG=false", wantRoute: true},
+		{name: "photos disabled", override: "FLINT_DEMO_PRODUCT_UPLOADS=false", wantRoute: true},
 		{name: "access disabled", override: "FLINT_ACCESS=false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -53,16 +50,12 @@ func TestVideoRuntimeFlagOnSharedBinary(t *testing.T) {
 			if tc.enabled != "" {
 				cmd.Env = append(cmd.Env, "FLINT_STARTER_VIDEO="+tc.enabled)
 			}
-			if tc.target != "" {
-				cmd.Env = append(cmd.Env, "FLINT_STARTER_VIDEO_TARGET="+tc.target)
-			}
 			if tc.override != "" {
 				cmd.Env = append(cmd.Env, tc.override)
 			}
 			out, err := cmd.CombinedOutput()
 			if err != nil || !strings.Contains(string(out), "healthz") ||
-				strings.Contains(string(out), "product-media/tus") != tc.wantProducts ||
-				strings.Contains(string(out), "message-media/tus") != tc.wantMessages {
+				strings.Contains(string(out), "media/tus") != tc.wantRoute {
 				t.Fatalf("shared starter routes: %v\n%s", err, out)
 			}
 			if _, err := os.Stat(filepath.Join(root, "storage", "app", "video-spool")); !errors.Is(err, os.ErrNotExist) {
@@ -77,7 +70,7 @@ func TestVideoAcrossProcessRestart(t *testing.T) {
 	if binary == "" || playwright == "" {
 		t.Skip("set FLINT_STARTER_VIDEO_BINARY and FLINT_PLAYWRIGHT_PACKAGE for the two-process browser test")
 	}
-	for _, target := range []string{"products", "messages"} {
+	for _, target := range []string{"products", "messages", "sellers"} {
 		for _, client := range []string{"react", "vue"} {
 			t.Run(target+"/"+client, func(t *testing.T) {
 				checkVideoAcrossProcessRestart(t, binary, playwright, target, client)
@@ -180,7 +173,7 @@ func videoProcessEnv(env *config.Env) []string {
 	var entries []string
 	for _, name := range []string{
 		"APP_BASE_PATH", "APP_ENV", "APP_KEY", "APP_URL", "APP_DEBUG", "DATABASE_URL", "FLINT_CLIENT",
-		"BCRYPT_ROUNDS", "FLINT_STARTER_VIDEO", "FLINT_STARTER_VIDEO_TARGET", "FLINT_MFA_MODE", "FLINT_ADMIN_INVITATIONS",
+		"BCRYPT_ROUNDS", "FLINT_STARTER_VIDEO", "FLINT_MFA_MODE", "FLINT_ADMIN_INVITATIONS",
 		"FLINT_DEMO_PRODUCT_UPLOADS", "TRUSTED_PROXIES", "SERVER_HOST", "SERVER_PORT",
 		"FILESYSTEM_DISK", "AWS_BUCKET", "AWS_DEFAULT_REGION",
 		"AWS_ENDPOINT", "AWS_USE_PATH_STYLE_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",

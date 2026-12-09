@@ -33,8 +33,9 @@ func main() {
 // The full starter enables video by default; false leaves the standard Laravel
 // bootstrap untouched and does not configure the upload module.
 func optionalVideo(env *config.Env) (*videoRuntime, error) {
-	enabled := env.Bool("FLINT_STARTER_VIDEO", true)
-	if err := env.Err(); err != nil || !enabled {
+	enabled := env.Bool("FLINT_STARTER_VIDEO", true) && env.Bool("FLINT_INDEPENDENT_AUTH", true) && env.Bool("FLINT_ACCESS", true)
+	hasDemo := env.Bool("FLINT_DEMO_CATALOG", true) || env.Bool("FLINT_DEMO_MESSAGES", true)
+	if err := env.Err(); err != nil || !enabled || !hasDemo {
 		return nil, err
 	}
 	return newVideo(env)

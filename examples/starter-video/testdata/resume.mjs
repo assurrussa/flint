@@ -5,15 +5,17 @@ import { pathToFileURL } from 'node:url'
 const [module, origin, fixture, target] = process.argv.slice(2)
 const { chromium } = await import(pathToFileURL(module).href)
 const message = target === 'messages'
-const collection = message ? '/admin/demo-messages' : '/admin/demo-products'
-const uploadPath = message ? '/admin/message-media/tus' : '/admin/product-media/tus'
-const photoEnabled = !message && process.env.FLINT_TEST_STARTER_VIDEO_NO_PHOTOS !== 'true'
-const videoLabel = message ? 'Message video' : 'Product video'
+const seller = target === 'sellers'
+const collection = seller ? '/admin/demo-sellers' : message ? '/admin/demo-messages' : '/admin/demo-products'
+const uploadPath = '/admin/media/tus'
+const fieldKey = seller ? 'clip' : 'video'
+const photoEnabled = !seller && !message && process.env.FLINT_TEST_STARTER_VIDEO_NO_PHOTOS !== 'true'
+const videoLabel = seller ? 'Seller clip' : message ? 'Message video' : 'Product video'
 const owner = 'video-owner@example.test'
 const password = process.env.FLINT_VIDEO_TEST_PASSWORD
 const crossTarget = process.env.FLINT_VIDEO_TEST_CROSS_TARGET === 'true'
 // Desk Mat and the seeded post are both the first record in their own table.
-const recordLabel = message ? 'A morning by the coast' : (crossTarget ? 'Desk Mat' : 'Signal Lamp')
+const recordLabel = seller ? 'Northwind Works' : message ? 'A morning by the coast' : (crossTarget ? 'Desk Mat' : 'Signal Lamp')
 const restartToken = process.env.FLINT_VIDEO_TEST_RESTART_TOKEN
 const browserContext = { ignoreHTTPSErrors: !!restartToken }
 const photo = {
@@ -40,6 +42,16 @@ try {
   assert.ok(edit)
   await page.goto(origin + edit)
   const token = await page.locator('meta[name="csrf-token"]').getAttribute('content')
+  if (seller) {
+    const { props } = JSON.parse(await page.locator('script[data-page="app"]').textContent())
+    const metadata = { ...props.tusUploads.clip.metadata, filename: 'too-big.mp4' }
+    const encoded = Object.entries(metadata).map(([key, value]) => key + ' ' + Buffer.from(value).toString('base64')).join(',')
+    const oversized = await page.request.post(origin + uploadPath, {
+      headers: { 'X-CSRF-TOKEN': token, 'Tus-Resumable': '1.0.0', 'Upload-Length': String((2 << 20) + 1), 'Upload-Metadata': encoded },
+    })
+    assert.equal(oversized.status(), 413, 'Server did not enforce the seller field limit before creating a session.')
+    assert.equal(oversized.headers().location, undefined)
+  }
   let committedOffset, uploadURL, routeFailure
   let creates = 0
   let resolveCut
@@ -114,16 +126,11 @@ try {
 
   await login(page)
   await page.goto(origin + edit)
-  if (!message && !photoEnabled) assert.equal(await page.getByLabel('Product photo', { exact: true }).count(), 0)
+  if (!seller && !message && !photoEnabled) assert.equal(await page.getByLabel('Product photo', { exact: true }).count(), 0)
   const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content')
   const otherCollection = message ? '/admin/demo-products' : '/admin/demo-messages'
-  const otherUploadPath = message ? '/admin/product-media/tus' : '/admin/message-media/tus'
   const otherVideoLabel = message ? 'Product video' : 'Message video'
   if (crossTarget) {
-    const foreignURL = uploadURL.replace(uploadPath, otherUploadPath)
-    assert.notEqual(foreignURL, uploadURL)
-    const foreignHead = await page.request.head(foreignURL, { headers: { 'Tus-Resumable': '1.0.0' } })
-    assert.ok([403, 404].includes(foreignHead.status()), 'An upload session crossed target routes.')
     const matching = await browser.newPage(browserContext)
     await login(matching)
     await matching.goto(origin + edit.replace(collection, otherCollection))
@@ -148,7 +155,7 @@ try {
   if (photoEnabled) await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.waitForURL(origin + collection)
-  const link = edit.replace(/\/edit$/, '') + '/files/video'
+  const link = edit.replace(/\/edit$/, '') + '/files/' + fieldKey
   const photoLink = edit.replace(/\/edit$/, '') + '/files/photo'
   await page.goto(origin + edit)
   const player = page.locator('video[controls]')
@@ -180,20 +187,22 @@ try {
   assert.equal((await guest.request.get(origin + link, { maxRedirects: 0 })).status(), 302)
   if (photoEnabled) assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
   assert.equal(creates, 1, 'The completed form used a duplicate upload.')
-  await page.goto(origin + collection)
-  await row.getByRole('button', { name: 'Move to trash', exact: true }).click()
-  await page.getByRole('dialog')
-    .getByRole('button', { name: 'Move to trash', exact: true }).click()
-  await row.waitFor({ state: 'hidden' })
-  assert.equal((await page.request.get(origin + link)).status(), 404, 'Trashed record exposed its stored video.')
-  await page.goto(origin + collection + '?filter.deleted=true')
-  await row.getByRole('button', { name: 'Restore', exact: true }).click()
-  await row.waitFor({ state: 'hidden' })
-  await page.goto(origin + edit)
-  await page.locator('video[controls]').waitFor()
-  const restored = await page.request.get(origin + link)
-  assert.equal(restored.status(), 200)
-  assert.deepEqual(await restored.body(), bytes)
+  if (!seller) {
+    await page.goto(origin + collection)
+    await row.getByRole('button', { name: 'Move to trash', exact: true }).click()
+    await page.getByRole('dialog')
+      .getByRole('button', { name: 'Move to trash', exact: true }).click()
+    await row.waitFor({ state: 'hidden' })
+    assert.equal((await page.request.get(origin + link)).status(), 404, 'Trashed record exposed its stored video.')
+    await page.goto(origin + collection + '?filter.deleted=true')
+    await row.getByRole('button', { name: 'Restore', exact: true }).click()
+    await row.waitFor({ state: 'hidden' })
+    await page.goto(origin + edit)
+    await page.locator('video[controls]').waitFor()
+    const restored = await page.request.get(origin + link)
+    assert.equal(restored.status(), 200)
+    assert.deepEqual(await restored.body(), bytes)
+  }
   // Existing objects are detached on save, never by reusing the in-flight
   // TUS discard action. The photo and video can be cleared atomically.
   const field = label => page.locator('.flint-field').filter({ has: page.getByLabel(label, { exact: true }) })

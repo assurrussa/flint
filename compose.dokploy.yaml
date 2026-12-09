@@ -9,7 +9,6 @@ x-starter-build: &starter-build
 x-starter-env: &starter-env
   APP_ENV: production
   FLINT_STARTER_VIDEO: ${FLINT_STARTER_VIDEO:-true}
-  FLINT_STARTER_VIDEO_TARGET: ${FLINT_STARTER_VIDEO_TARGET:-all}
   APP_DEBUG: "false"
   APP_URL: ${APP_URL:?set APP_URL to the public HTTPS origin}
   APP_KEY: ${APP_KEY:?set APP_KEY}
