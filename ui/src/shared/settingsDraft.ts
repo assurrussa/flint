@@ -70,19 +70,21 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
     }
   })
   let pendingSaveOnExit = false
-  // Native history can confirm a document exit. Inertia cannot cancel popstate.
   router.on('before', event => {
     if (event.defaultPrevented) return
     const visit = event.detail.visit
     const { url, method, prefetch, replace } = visit
-    const destinationIsSettings = url.origin === window.location.origin && inSettings(url.pathname)
+    const sameOrigin = url.origin === window.location.origin
+    const base = panelURL()
+    const panelDestination = sameOrigin && (base === '/' || url.pathname === base || url.pathname.startsWith(base + '/'))
+    const destinationIsSettings = sameOrigin && inSettings(url.pathname)
     const sameSettingsForm = method === 'post' && url.origin === window.location.origin && (
       (window.location.pathname === panelURL('/settings/notifications') && url.pathname === panelURL('/settings/notifications/test')) ||
       (window.location.pathname === panelURL('/settings/admin-invitations') && url.pathname === panelURL('/settings/admin-invitations/resend'))
     )
     if (sameSettingsForm || destinationIsSettings === inSettings(window.location.pathname)) return
     if (prefetch) return false
-    if (method === 'get') {
+    if (!panelDestination && method === 'get') {
       void confirmExit(() => {
         if (replace) window.location.replace(url.href)
         else window.location.assign(url.href)
