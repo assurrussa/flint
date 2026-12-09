@@ -105,33 +105,6 @@ and reopen it to play the video. Remove the field's file and save again; the
 record URL stops serving it while the original object stays on the private
 disk. Repeat on S3 separately if that is the deployed final disk.
 
-## Upgrade from the standalone video preview
-
-This is the first full Dokploy starter that includes the video module. A
-standard earlier Dokploy starter had no TUS uploads to migrate. The earlier
-standalone `starter-video` preview used different TUS URLs, owner bindings
-and storage object types. There are no legacy routes or aliases. An upload
-in progress, a queued finalization, and a completed but unsaved upload do
-not carry over across this upgrade. Videos already saved on records retain
-their disk keys; keep their database, disk and volumes.
-
-If you already run that preview, use this cutover order:
-
-1. Stop users from starting new uploads on the old version, but leave the
-   existing HTTP process, TUS routes and finalizer running.
-2. On the old version, finish outstanding transfers, wait for processing,
-   then **save each record and reopen it**. A completed transfer or an empty
-   worker queue does not mean that the browser has attached the file.
-3. Before replacing the process, check both the old upload sessions and its
-   Outbox queue: no transfers still to resume, no uploaded files still to
-   attach, and no finalization jobs queued, active, retrying, or failed and
-   awaiting recovery. If in doubt, keep the old version running rather than
-   letting the new version attempt recovery.
-4. Upgrade without deleting volumes or changing disks. Confirm one previously
-   saved video still plays, then upload and save a new video on the new
-   version. If an old upload was intentionally abandoned, start it again
-   from the original file under the new version; do not reuse its receipt.
-
 ## Verify
 
 From the Flint repository root, with Playwright and Chromium installed:
