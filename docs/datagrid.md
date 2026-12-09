@@ -393,7 +393,9 @@ existing row, opt in to `resource.TUS` and supply a host provider. See the
 The [video starter](../examples/starter-video/README.md) runs both modes
 in one Products form. Choose multipart for ordinary images, audio or
 documents, and configure TUS on specific fields that need resumption.
-With TUS, **Uploaded, not yet attached** means the worker has finalized the
+With TUS, a pending worker response stays **Finalizing file** while the edit
+form is open. Status checks become less frequent; elapsed time alone does not
+mean failure. **Uploaded, not yet attached** means the worker has finalized the
 object. Only saving the record attaches it. **Do not attach** clears the pending
 selection without changing a saved file or deleting the uploaded object.
 Leaving the form without saving also leaves the record unchanged.
