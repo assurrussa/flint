@@ -13,6 +13,7 @@ import { initializeGuestDocument } from '../shared/guest.ts'
 
 export type { Field, FieldValue, ReactFieldProps, SettingComponentProps, SettingItem, SettingsSection, ShellProps, SlotProps } from '../shared/contracts.ts'
 export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
+export type { RecordDetailProps } from '../shared/recordDetail.ts'
 export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '../shared/feedback.ts'
 export { Shell } from './Shell.tsx'
 

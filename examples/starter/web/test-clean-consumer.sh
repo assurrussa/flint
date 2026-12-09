@@ -125,7 +125,7 @@ for client in react vue; do
         react) extension=tsx ;;
         vue) extension=vue ;;
     esac
-    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "$output/"
+    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "web/custom/CategoryDetail.$extension" "$output/"
     cat >"$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
 import { flintBuild } from '@assurrussa/flint-$client/build'
@@ -136,6 +136,7 @@ export default defineConfig(() => flintBuild('$client', {
     'starter.sidebar': './Sidebar.$extension',
     'flint.settings.appearance': './AppearanceSetting.$extension',
     'flint.guest.layout': './GuestLayout.$extension',
+    'flint.resource.categories.detail': './CategoryDetail.$extension',
   },
 }))
 VITE
@@ -147,6 +148,7 @@ VITE
     cmp "$temporary/expected-vite.config.ts" "$output/vite.config.ts"
     cmp "web/custom/DescriptionField.$extension" "$output/DescriptionField.$extension"
     cmp "web/custom/GuestLayout.$extension" "$output/GuestLayout.$extension"
+    cmp "web/custom/CategoryDetail.$extension" "$output/CategoryDetail.$extension"
     cat >>"$output/app.ts" <<GRID
 import { DataGrid } from '@assurrussa/flint-$client/datagrid'
 if (!DataGrid) throw new Error('Grid SDK subpath failed to load')

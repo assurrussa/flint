@@ -40,7 +40,7 @@ type demoAttachmentAccess struct {
 
 func (a demoAttachmentAccess) registration() flint.Registration {
 	file := fields.File("file", "Attachment file", resource.Upload{
-		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20,
+		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20, FilenameField: "label",
 		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP},
 	}, fields.Column("file_key"), fields.Required(), fields.Labels(map[string]string{"ru": "Файл вложения"}))
 	file.Update = false // An attachment is replaced by detaching it and adding another.
@@ -49,13 +49,14 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		Titles:      map[string]string{"ru": "Вложения публикаций"},
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
-			fields.Text("label", "Attachment name", fields.Editable(), fields.Required(),
+			fields.Text("label", "Attachment name", fields.Editable(),
 				fields.Labels(map[string]string{"ru": "Название вложения"})),
 			file,
 		},
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessageAttachment]{
 		Scope:     demoAttachmentScope,
+		Create:    createDemoMessageAttachment,
 		Delete:    detachDemoMessageAttachment,
 		Authorize: a.authorizeMessageAttachment,
 		Filters: []crud.Option[models.DemoMessageAttachment]{crud.WithFilters(
@@ -68,6 +69,13 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 				fields.Labels(map[string]string{"ru": "Публикация"})),
 		},
 	})
+}
+
+func createDemoMessageAttachment(ctx context.Context, attachment *models.DemoMessageAttachment) error {
+	if strings.TrimSpace(attachment.Label) == "" {
+		attachment.Label = path.Base(attachment.FileKey)
+	}
+	return model.Create(ctx, attachment)
 }
 
 func detachDemoMessageAttachment(ctx context.Context, attachment *models.DemoMessageAttachment) error {

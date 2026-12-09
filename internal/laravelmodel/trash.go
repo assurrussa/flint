@@ -27,7 +27,14 @@ func compileTrash[T any](def resource.Definition[T], options Options[T], columns
 	fields []binding, filters []filterBinding[T], revision binding,
 ) (binding, error) {
 	if !def.SoftDelete {
-		return binding{}, nil
+		switch {
+		case def.BulkTrash:
+			return binding{}, errors.New("bulk trash requires soft delete")
+		case def.BulkRestore:
+			return binding{}, errors.New("bulk restore requires soft delete")
+		default:
+			return binding{}, nil
+		}
 	}
 	if revision.typ == nil || options.Delete != nil {
 		return binding{}, errors.New("soft delete requires a revision column and no custom delete callback")
@@ -90,7 +97,22 @@ func (s *store[T]) Restore(ctx context.Context, id, revision string) error {
 // RestoreMany validates the complete command before locking any rows. Ordering
 // locks consistently reduces deadlocks between overlapping requests.
 func (s *store[T]) RestoreMany(ctx context.Context, records []resource.RevisionedID) error {
-	if !s.descriptor.BulkRestore || s.pagination.Style == datagrid.LoadMore {
+	if !s.descriptor.BulkRestore {
+		return resource.ErrForbidden
+	}
+	return s.transitionTrashMany(ctx, records, resource.Restore)
+}
+
+// TrashMany moves the whole selection to trash, or leaves every row unchanged.
+func (s *store[T]) TrashMany(ctx context.Context, records []resource.RevisionedID) error {
+	if !s.descriptor.BulkTrash {
+		return resource.ErrForbidden
+	}
+	return s.transitionTrashMany(ctx, records, resource.Delete)
+}
+
+func (s *store[T]) transitionTrashMany(ctx context.Context, records []resource.RevisionedID, operation resource.Operation) error {
+	if s.pagination.Style == datagrid.LoadMore {
 		return resource.ErrForbidden
 	}
 	ordered, err := s.validBatch(records)
@@ -100,7 +122,7 @@ func (s *store[T]) RestoreMany(ctx context.Context, records []resource.Revisione
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		var first T
 		for i, item := range ordered {
-			row, err := s.prepareBulkRestore(ctx, item)
+			row, err := s.prepareBatchTrashTransition(ctx, item, operation)
 			if err != nil {
 				return err
 			}
@@ -113,12 +135,12 @@ func (s *store[T]) RestoreMany(ctx context.Context, records []resource.Revisione
 			if i > 0 {
 				// A prior model hook can change a later row in this transaction.
 				var err error
-				row, err = s.prepareBulkRestore(ctx, item)
+				row, err = s.prepareBatchTrashTransition(ctx, item, operation)
 				if err != nil {
 					return err
 				}
 			}
-			if err := s.writeTrashTransition(ctx, row, resource.Restore); err != nil {
+			if err := s.writeTrashTransition(ctx, row, operation); err != nil {
 				return err
 			}
 		}
@@ -126,9 +148,11 @@ func (s *store[T]) RestoreMany(ctx context.Context, records []resource.Revisione
 	})
 }
 
-func (s *store[T]) prepareBulkRestore(ctx context.Context, item resource.RevisionedID) (T, error) {
+func (s *store[T]) prepareBatchTrashTransition(
+	ctx context.Context, item resource.RevisionedID, operation resource.Operation,
+) (T, error) {
 	var empty T
-	row, err := s.prepareTrashTransition(ctx, item.ID, item.Revision, resource.Restore)
+	row, err := s.prepareTrashTransition(ctx, item.ID, item.Revision, operation)
 	if err != nil {
 		return empty, err
 	}

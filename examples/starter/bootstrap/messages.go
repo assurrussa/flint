@@ -22,9 +22,10 @@ import (
 
 func demoMessageResource(video bool, images resource.RichTextImageSource) flint.Registration {
 	definition := flint.Resource[models.DemoMessage]{
-		Key: demoMessageKey, Title: "Demo messages", SoftDelete: true,
+		Key: demoMessageKey, Title: "Demo messages", SoftDelete: true, BulkTrash: true,
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
+			fields.Integer("id", "ID", fields.Sortable()),
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
 			fields.RichText("body", "Message", fields.Editable(), fields.Required(),
 				fields.WithRichTextPreset(resource.RichTextArticle), fields.WithRichTextImages(images)),

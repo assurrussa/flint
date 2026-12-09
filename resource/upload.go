@@ -25,8 +25,10 @@ type Upload struct {
 	Mode       UploadMode `json:"mode"`
 	MediaTypes []string   `json:"mediaTypes"`
 	MaxBytes   int64      `json:"maxBytes"`
-	Disk       string     `json:"-"`
-	Directory  string     `json:"-"`
+	// FilenameField defaults this optional text field from the original name on multipart create.
+	FilenameField string `json:"-"`
+	Disk          string `json:"-"`
+	Directory     string `json:"-"`
 }
 
 // UploadTarget identifies exactly one field on an existing resource row.
