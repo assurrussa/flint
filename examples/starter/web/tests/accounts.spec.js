@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { checkAccessRoles } from './access-roles.js';
 
 const invitationsEnabled = process.env.FLINT_ADMIN_INVITATIONS === 'true';
+const customGuestLayout = process.env.FLINT_TEST_CUSTOM_GUEST_LAYOUT === '1';
 
 test('guest Inertia shell renders the login form without storing form data in history', async ({ page }) => {
   const response = await page.goto('/admin/login?lang=en&theme=dark&unexpected=guest-query');
@@ -16,6 +17,12 @@ test('guest Inertia shell renders the login form without storing form data in hi
   expect(envelope.encryptHistory).not.toBe(true);
   expect(guest).not.toMatch(/guest-query|loginURL|csrf|navigation|flint-document-data/);
   await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+  const layout = page.getByTestId('custom-guest-layout');
+  if (customGuestLayout) {
+    await expect(layout.locator('.auth-form')).toBeVisible();
+  } else {
+    await expect(layout).toHaveCount(0);
+  }
   await expect(page.locator('#flint-document-data')).toHaveCount(0);
   await expect(page.locator('#flint-sidebar')).toHaveCount(0);
 
@@ -38,6 +45,9 @@ test('guest Inertia shell renders the login form without storing form data in hi
   await page.getByRole('button', { name: 'Sign in to your account', exact: true }).click();
   expect((await invalid).status()).toBe(422);
   await expect(page.getByRole('alert')).toBeVisible();
+  if (customGuestLayout) {
+    await expect(layout.getByRole('alert')).toBeVisible();
+  }
 });
 
 test('owner opens the configured invitation form from the directory', async ({ page }, testInfo) => {
@@ -483,6 +493,9 @@ test('guest MFA renders and consumes enrollment without serializing secrets in I
   await page.getByLabel('Verification method').selectOption('totp');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
+  if (customGuestLayout) {
+    await expect(page.getByTestId('custom-guest-layout').getByRole('button', { name: 'Verify' })).toBeVisible();
+  }
   const secret = await page.locator('.auth-key code').innerText();
   expect(secret).toMatch(/^[A-Z2-7]{32}$/);
   const pagePayload = page.locator('script[data-page="app"]');
@@ -506,6 +519,7 @@ test('guest MFA renders and consumes enrollment without serializing secrets in I
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(recoveryCode);
   await page.getByRole('link', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByTestId('custom-guest-layout')).toHaveCount(0);
 });
 
 async function checkDraftHistory(page) {
