@@ -148,3 +148,89 @@
 .flint-choice-popup li { cursor: pointer; }
 .flint-choice-popup li:is(:hover,[data-active="true"]) { background: var(--flint-hover); }
 .flint-choice-popup li[aria-selected="true"] { font-weight: 650; }
+
+/* Resource upload cards. The visible action covers the real, focusable input;
+   the browser still supplies the picker and keyboard interaction. */
+.flint-file-field {
+  overflow: hidden;
+  border: 1px solid var(--flint-input-border);
+  border-radius: var(--flint-radius, .6rem);
+  background: var(--flint-surface);
+}
+.flint-field[data-field-invalid] .flint-file-field { border-color: var(--flint-danger-border); }
+.flint-file-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .7rem;
+  padding: .65rem .75rem;
+  background: var(--flint-surface-muted);
+}
+.flint-file-picker-icon {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  color: var(--flint-ink);
+  background: var(--flint-surface);
+}
+.flint-file-picker-icon svg { width: 1.15rem; height: 1.15rem; }
+.flint-file-details { display: grid; min-width: 0; gap: .15rem; }
+.flint-file-name { font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
+.flint-file-hint, .flint-file-actions > span {
+  color: var(--flint-muted);
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+.flint-file-choice {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-height: var(--flint-control-height);
+  padding: .35rem .65rem;
+  border: 1px solid var(--flint-input-border);
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface);
+  color: var(--flint-ink);
+  font-size: .875rem;
+  font-weight: 600;
+  text-align: center;
+}
+.flint-file-choice:hover:not([data-disabled]) { background: var(--flint-hover); }
+.flint-field .flint-file-choice input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+}
+.flint-file-choice:has(input:focus-visible) {
+  outline: 2px solid var(--flint-accent);
+  outline-offset: 2px;
+}
+.flint-file-choice[data-disabled] { color: var(--flint-muted); opacity: .75; }
+.flint-file-section { display: grid; gap: .45rem; padding: .65rem .75rem; border-top: 1px solid var(--flint-border); }
+.flint-file-field .flint-file-preview { width: min(100%, 27rem); border-radius: var(--flint-control-radius); }
+.flint-file-field :is(img, video).flint-file-preview { max-height: 17rem; object-fit: contain; }
+.flint-file-field img.flint-file-preview { width: auto; max-height: 10rem; }
+.flint-file-field video.flint-file-preview { background: #0d1015; }
+.flint-file-download { justify-self: start; font-weight: 600; }
+.flint-file-actions { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; }
+.flint-file-actions .flint-clear { min-height: var(--flint-control-height); padding-inline: .55rem; text-decoration: none; }
+.flint-file-actions .flint-clear[data-remove] { color: var(--flint-danger); }
+.flint-file-actions .flint-clear:hover:not(:disabled) { background: var(--flint-hover); border-radius: var(--flint-control-radius); }
+.flint-file-progress { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem; font-size: .8125rem; }
+.flint-file-progress[data-failed] { color: var(--flint-danger); }
+.flint-file-progress progress { width: 100%; height: .6rem; accent-color: var(--flint-accent); }
+@media (max-width: 420px) {
+  .flint-file-picker { grid-template-columns: auto minmax(0, 1fr); }
+  .flint-file-choice { grid-column: 1 / -1; }
+}
+@media (forced-colors: active) {
+  .flint-file-choice { border-color: ButtonText; }
+  .flint-file-choice:has(input:focus-visible) { outline-color: Highlight; }
+}

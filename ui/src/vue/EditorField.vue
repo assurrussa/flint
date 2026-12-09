@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
@@ -9,6 +9,7 @@ import { entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import type { UploadStatus } from '../shared/tusUpload.ts'
 import ChoicePicker from './ChoicePicker.vue'
+import ResourceFileField from './ResourceFileField.vue'
 import RichTextField from './RichTextField.vue'
 import { useLocale } from './locale.ts'
 
@@ -20,13 +21,13 @@ const props = defineProps<{
   modelValue?: EditorValue
   error?: string
   disabled: boolean
+  selectedFile?: string
   upload?: UploadStatus
   removal?: FileRemoval
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File], 'retry': [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
 const customFields = registeredFields as Record<string, Component>
-const fileInput = ref<HTMLInputElement>()
 const options = computed(() => props.choices)
 const id = computed(() => 'field-' + props.field.key)
 const errorID = computed(() => props.error ? id.value + '-error' : undefined)
@@ -47,10 +48,6 @@ const scalarValue = computed(() => Array.isArray(props.modelValue) ? null : prop
 const customValue = computed(() => scalarValue.value)
 const staticSelect = computed(() => props.field.kind === 'select')
 
-function selectFile(event: Event) {
-  if (event.currentTarget instanceof HTMLInputElement) emit('file', event.currentTarget.files?.[0])
-}
-
 function update(event: Event) {
   const input = event.currentTarget
   if (input instanceof HTMLSelectElement) {
@@ -64,7 +61,11 @@ function update(event: Event) {
 <template>
   <div class="flint-field" :data-field-invalid="error ? '' : undefined">
     <label :for="id" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</label>
-    <input v-if="field.upload" ref="fileInput" v-bind="attributes" type="file" :accept="field.upload.mediaTypes.join(',')" @change="selectFile">
+    <ResourceFileField v-if="field.upload" :id="id" :label="localized(locale.language, field.label, field.labels)"
+                       :config="field.upload" :required="field.required" :error-id="errorID" :disabled="disabled"
+                       :current="typeof modelValue === 'string' ? modelValue : undefined" :selected="selectedFile"
+                       :upload="upload" :removal="removal" @select="emit('file', $event)" @retry="emit('retry')"
+                       @toggle-removal="emit('toggle-removal')" />
     <component v-else-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
@@ -90,27 +91,6 @@ function update(event: Event) {
               @input="update" />
     <input v-else v-bind="attributes" type="text" :value="String(modelValue ?? '')"
            :inputmode="field.kind === 'integer' ? 'numeric' : undefined" @input="update">
-    <div v-if="upload" role="status">
-      <progress v-if="upload.step === 'uploading'" max="100" :value="upload.percent" :aria-label="t('Uploading file')" />
-      <span v-else-if="upload.step === 'finalizing'">{{ t('Finalizing file') }}</span>
-      <span v-else-if="upload.step === 'ready'">{{ t('File ready to save') }}</span>
-      <button v-else type="button" :disabled="disabled" @click="emit('retry')">{{ t('Retry upload') }}</button>
-      <button type="button" :disabled="disabled" @click="() => { if (fileInput) fileInput.value = ''; emit('file') }">
-        {{ t('Discard upload') }}
-      </button>
-    </div>
-    <template v-if="field.upload && typeof modelValue === 'string' && modelValue">
-      <img v-if="field.upload.preview === 'image'" :src="modelValue" class="flint-file-preview" :alt="localized(locale.language, field.label, field.labels)">
-      <video v-else-if="field.upload.preview === 'video'" controls preload="metadata" class="flint-file-preview" :src="modelValue" />
-      <audio v-else-if="field.upload.preview === 'audio'" controls preload="metadata" class="flint-file-preview" :src="modelValue" />
-      <a v-else :href="modelValue">{{ t('Download') }}</a>
-    </template>
-    <div v-if="removal">
-      <span v-if="removal === 'staged'" role="status">{{ t('File will be removed when you save.') }}</span>
-      <button class="flint-clear" type="button" :disabled="disabled" @click="emit('toggle-removal')">
-        {{ t(removal === 'staged' ? 'Undo removal' : 'Remove file') }}
-      </button>
-    </div>
     <button v-if="!field.upload && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
     <p v-if="error" :id="errorID" class="flint-field-error">{{ error }}</p>
