@@ -110,7 +110,10 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 		modules = hostModules(env, legacyPolicies, pilot, signOut)
 	}
 	demoMessages := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_DEMO_MESSAGES", false)
-	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, demoMessages)
+	var appPanel *flint.Panel
+	modules, photoUploads := independentDemoCatalog(
+		env, &panel, modules, video, demoMessages, func() *flint.Panel { return appPanel },
+	)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		const customSidebarID = "starter.sidebar"
 		modules = append(modules, flint.Module{
@@ -127,7 +130,7 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 	}
 
 	modules, monitorWorkflows, monitorDemo := monitoringModules(env, panel, modules)
-	appPanel := flint.NewWithModules(panel, modules...)
+	appPanel = flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
 		Env:      env,
 		Packages: []laravel.Package{appPanel},
