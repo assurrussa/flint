@@ -74,6 +74,9 @@ func starterOptions(env *config.Env, video DemoVideo, queueSnapshots []flint.Que
 	panel.AdminInvitations = starterInvitations(env, panel)
 	legacyPolicies := env.Bool("FLINT_TEST_LEGACY_POLICIES", false)
 	var pilot *categoryLivePilot
+	if video.Live && panel.IndependentAuth && panel.Access != nil {
+		configureUploadLiveAccess(panel.Access)
+	}
 	if env.Bool("FLINT_REALTIME", false) {
 		pilot = new(categoryLivePilot)
 		panel.Access = categoryLiveAccess()

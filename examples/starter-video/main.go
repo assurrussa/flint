@@ -34,11 +34,19 @@ func main() {
 // bootstrap untouched and does not configure the upload module.
 func optionalVideo(env *config.Env) (*videoRuntime, error) {
 	enabled := env.Bool("FLINT_STARTER_VIDEO", true) && env.Bool("FLINT_INDEPENDENT_AUTH", true) && env.Bool("FLINT_ACCESS", true)
+	live := env.Bool("FLINT_UPLOAD_REALTIME", false)
+	if live && env.Bool("FLINT_REALTIME", false) {
+		return nil, errors.New("enable upload or category realtime, not both")
+	}
 	hasDemo := env.Bool("FLINT_DEMO_CATALOG", true) || env.Bool("FLINT_DEMO_MESSAGES", true)
 	if err := env.Err(); err != nil || !enabled || !hasDemo {
 		return nil, err
 	}
-	return newVideo(env)
+	video, err := newVideo(env)
+	if err == nil && live {
+		video.live = new(uploadRealtime)
+	}
+	return video, err
 }
 
 func runVideo(env *config.Env, video *videoRuntime) (err error) {
@@ -58,6 +66,9 @@ func runVideo(env *config.Env, video *videoRuntime) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, app.Close()) }()
+	if video.live != nil {
+		defer func() { err = errors.Join(err, video.live.close()) }()
+	}
 	ctx, cancel := context.WithCancel(app.Context(context.Background()))
 	defer cancel()
 	worker, closeRuntime, err := video.start(ctx)

@@ -37,8 +37,12 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 		captured = binding
 		return nil
 	}
-	cfg.Channel = func(context.Context, string) (realtime.ChannelAccess, error) {
-		return realtime.ChannelAccess{Permission: permission, CheckEvent: true}, nil
+	cfg.Channel = func(_ context.Context, channel string) (realtime.ChannelAccess, error) {
+		access := realtime.ChannelAccess{Permission: permission, CheckEvent: true}
+		if channel == "private-chat.8" {
+			access.MatchPrincipal = func(principal flint.Principal) bool { return principal.Subject == "2" }
+		}
+		return access, nil
 	}
 	cfg.Identity = func(r *web.Request) (realtime.Identity, error) {
 		identity, err := p.IndependentRealtimeIdentity(r)
@@ -68,6 +72,7 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 		laraveltest.Answer("Administrator password", recoveryPassword),
 		laraveltest.Answer("Repeat the administrator password", recoveryPassword),
 	).AssertSuccessful()
+	setup.Command("flint:admin:owner " + recoveryEmail).AssertSuccessful()
 	if err := p.StartAccess(setup.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +179,12 @@ func exerciseIndependentRealtime(t *testing.T, setup *laraveltest.Client, module
 	verified := completeIndependentRealtimeTOTP(t, client, pending, page.Request.Session().Token())
 	active := flintWireCookie(t, verified)
 	form.Set("_token", verified.Request.Session().Token())
+	form.Set("channel_name", "private-chat.8")
+	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, active).AssertForbidden()
+	if captured.SessionRef != "" {
+		t.Fatal("owner gained a binding for another principal")
+	}
+	form.Set("channel_name", "private-chat.7")
 	grant := sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, active).AssertOK()
 	if !strings.Contains(grant.Body, "test-key:") || !strings.Contains(captured.SessionRef, realtimeTestPrefix) ||
 		strings.Contains(grant.Body, captured.SessionRef) {
@@ -183,9 +194,11 @@ func exerciseIndependentRealtime(t *testing.T, setup *laraveltest.Client, module
 		AppID: captured.AppID, SocketID: captured.SocketID, Channel: captured.Channel,
 		Principal: captured.Principal, SessionRef: captured.SessionRef, Event: &realtime.Event{Name: "Updated"},
 	}
-	decisions, err = module.Authorize(setup.Context(), []realtime.AccessRequest{request, pendingRequest})
-	if err != nil || len(decisions) != 2 || !decisions[0].Allowed || decisions[0].TTL <= 0 || decisions[1].Allowed ||
-		decisions[1].Unavailable {
+	other := request
+	other.Channel = "private-chat.8"
+	decisions, err = module.Authorize(setup.Context(), []realtime.AccessRequest{request, pendingRequest, other})
+	if err != nil || len(decisions) != 3 || !decisions[0].Allowed || decisions[0].TTL <= 0 || decisions[1].Allowed ||
+		decisions[1].Unavailable || decisions[2].Allowed || decisions[2].Unavailable {
 		t.Fatalf("expected active delivery and definite pending denial: %+v, %v", decisions, err)
 	}
 

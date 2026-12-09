@@ -50,6 +50,9 @@ func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
 			cfg.Database.Connections[cfg.Database.Default] = configureVideoConnection(conn)
 		}
 	}
+	if v.live != nil {
+		v.live.wire(&options)
+	}
 	return options
 }
 
@@ -80,7 +83,11 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	if err != nil {
 		return nil, nil, err
 	}
-	runtime, worker, closeRuntime, err := openBackend(ctx, writer, cfg, persistence)
+	var events host.EventPublisher
+	if v.live != nil {
+		events = v.live
+	}
+	runtime, worker, closeRuntime, err := openBackend(ctx, writer, cfg, persistence, events)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -131,18 +138,19 @@ func (v *videoRuntime) startTransport(runtime *host.PersistentOriginalRuntime) e
 }
 
 func openBackend(
-	ctx context.Context, writer *db.DB, cfg host.StorageConfig, persistence bridge.LaravelPersistence,
+	ctx context.Context, writer *db.DB, cfg host.StorageConfig, persistence bridge.LaravelPersistence, events host.EventPublisher,
 ) (*host.PersistentOriginalRuntime, *outbox.Service, func() error, error) {
 	switch writer.Dialect() {
 	case db.Postgres:
-		return openPostgres(ctx, writer, cfg, persistence)
+		return openPostgres(ctx, writer, cfg, persistence, events)
 	case db.SQLite, db.MySQL:
 		dialect := writer.Dialect().String()
 		if err := sqluploads.Migrate(ctx, dialect, writer.Pool()); err != nil {
 			return nil, nil, nil, err
 		}
 		r, err := sqluploads.NewWithHostTransaction(sqluploads.Options{
-			Dialect: dialect, Pool: writer.Pool(), Storage: cfg, LocalStorage: persistence.Storage, Logger: host.NewSlogLogger(slog.Default()),
+			Dialect: dialect, Pool: writer.Pool(), Storage: cfg, LocalStorage: persistence.Storage,
+			Logger: host.NewSlogLogger(slog.Default()), Events: events,
 		}, persistence.Reader, persistence.Transaction, persistence.Outbox)
 		if err != nil {
 			return nil, nil, nil, err
@@ -154,7 +162,7 @@ func openBackend(
 }
 
 func openPostgres(
-	ctx context.Context, writer *db.DB, cfg host.StorageConfig, persistence bridge.LaravelPersistence,
+	ctx context.Context, writer *db.DB, cfg host.StorageConfig, persistence bridge.LaravelPersistence, events host.EventPublisher,
 ) (*host.PersistentOriginalRuntime, *outbox.Service, func() error, error) {
 	database := config.From(ctx).Database
 	conn := database.Connection
@@ -179,7 +187,7 @@ func openPostgres(
 		return nil, nil, nil, err
 	}
 	r, err := host.NewPostgresWithHostTransaction(cfg, persistence.Reader, persistence.Transaction, tables, host.OriginalPersistence{
-		Outbox: persistence.Outbox, Storage: persistence.Storage, Logger: host.NewSlogLogger(slog.Default()),
+		Outbox: persistence.Outbox, Storage: persistence.Storage, Logger: host.NewSlogLogger(slog.Default()), Events: events,
 	})
 	if err != nil {
 		return nil, nil, nil, err

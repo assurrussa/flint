@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,22 +40,57 @@ func testVideoAfterSignIn(t *testing.T, target string) {
 		t.Skip("set FLINT_PLAYWRIGHT_PACKAGE to the test Playwright module")
 	}
 	for _, client := range []string{"react", "vue"} {
-		t.Run(client, func(t *testing.T) { checkVideoAfterSignIn(t, client, playwright, target) })
+		t.Run(client, func(t *testing.T) { checkVideoAfterSignIn(t, client, playwright, target, "") })
 	}
 }
 
-func checkVideoAfterSignIn(t *testing.T, client, playwright, target string) {
+func TestUploadRealtimeAfterSignIn(t *testing.T) {
+	playwright := os.Getenv("FLINT_PLAYWRIGHT_PACKAGE")
+	if playwright == "" {
+		t.Skip("set FLINT_PLAYWRIGHT_PACKAGE to the test Playwright module")
+	}
+	for _, client := range []string{"react", "vue"} {
+		for _, mode := range []string{"delivered", "lost-hint"} {
+			t.Run(client+"/"+mode, func(t *testing.T) {
+				checkVideoAfterSignIn(t, client, playwright, "products", mode)
+			})
+		}
+	}
+}
+
+func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode string) {
 	t.Helper()
 	var app *laravel.App
+	var gate *uploadFixtureGate
+	if liveMode != "" {
+		gate = &uploadFixtureGate{token: crypt.GenerateKey(crypt.AES256CBC), released: make(chan struct{})}
+	}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if gate != nil && gate.handle(w, r) {
+			return
+		}
 		app.ServeHTTP(w, r)
 	}))
+	if gate != nil {
+		server.Config.ErrorLog = log.New(uploadFixtureLog(func(line []byte) (int, error) {
+			if bytes.Contains(line, []byte("hijacked connection")) || bytes.Contains(line, []byte("panic serving")) {
+				t.Errorf("WebSocket upgrade must not flush the hijacked HTTP response: %s", bytes.SplitN(line, []byte("\n"), 2)[0])
+			}
+			return len(line), nil
+		}), "", 0)
+	}
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
 	root := t.TempDir()
 	env := videoBrowserEnv(root, origin, client)
+	if liveMode != "" {
+		linkUploadLiveAssets(t, root)
+		env = env.With(map[string]string{
+			"FLINT_UPLOAD_REALTIME": "true", "REVERB_APP_SECRET": crypt.GenerateKey(crypt.AES256CBC),
+		})
+	}
 	seedVideoBrowser(t, env, target)
-	video, err := newVideo(env)
+	video, err := optionalVideo(env)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +101,9 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = app.Close() })
+	if video.live != nil {
+		t.Cleanup(func() { _ = video.live.close() })
+	}
 	ctx, stop := context.WithCancel(app.Context(t.Context()))
 	if err := video.panel.StartAccess(ctx); err != nil {
 		stop()
@@ -76,7 +116,17 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target string) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- worker.Run(ctx) }()
+	go func() {
+		if gate != nil {
+			select {
+			case <-gate.released:
+			case <-ctx.Done():
+				done <- ctx.Err()
+				return
+			}
+		}
+		done <- worker.Run(ctx)
+	}()
 	t.Cleanup(func() {
 		stop()
 		select {
@@ -93,7 +143,54 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target string) {
 	})
 	server.Start()
 	t.Cleanup(server.Close)
-	runVideoBrowser(t, client, playwright, origin, target, root)
+	if gate == nil {
+		runVideoBrowser(t, client, playwright, origin, target, root)
+		return
+	}
+	runVideoBrowserScript(t, "testdata/upload-realtime.mjs", client, playwright, origin, target, root,
+		"FLINT_TEST_UPLOAD_RELEASE_TOKEN="+gate.token,
+		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(liveMode == "lost-hint"))
+}
+
+func linkUploadLiveAssets(t *testing.T, root string) {
+	t.Helper()
+	dist, err := filepath.Abs(filepath.Join("..", "starter", "web", "dist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dist, "upload-live.js")); err != nil {
+		t.Fatalf("build the starter web assets before the upload realtime fixture (examples/starter/web, npm run build): %v", err)
+	}
+	webRoot := filepath.Join(root, "web")
+	if err := os.MkdirAll(webRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dist, filepath.Join(webRoot, "dist")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type uploadFixtureLog func([]byte) (int, error)
+
+func (l uploadFixtureLog) Write(line []byte) (int, error) { return l(line) }
+
+type uploadFixtureGate struct {
+	token    string
+	released chan struct{}
+	once     sync.Once
+}
+
+func (g *uploadFixtureGate) handle(w http.ResponseWriter, r *http.Request) bool {
+	if r.URL.Path != "/__flint-video-fixture/release" {
+		return false
+	}
+	if r.Method != http.MethodPost || r.Header.Get("X-Fixture-Release") != g.token {
+		http.NotFound(w, r)
+		return true
+	}
+	g.once.Do(func() { close(g.released) })
+	w.WriteHeader(http.StatusNoContent)
+	return true
 }
 
 func seedVideoBrowser(t *testing.T, env *config.Env, target string) {
@@ -115,8 +212,13 @@ func seedVideoBrowser(t *testing.T, env *config.Env, target string) {
 
 func runVideoBrowser(t *testing.T, client, playwright, origin, target, root string, environment ...string) {
 	t.Helper()
+	runVideoBrowserScript(t, "testdata/resume.mjs", client, playwright, origin, target, root, environment...)
+}
+
+func runVideoBrowserScript(t *testing.T, script, client, playwright, origin, target, root string, environment ...string) {
+	t.Helper()
 	fixture := writeVideoFixture(t, root)
-	command := exec.CommandContext(t.Context(), "node", "testdata/resume.mjs", playwright, origin, fixture, target)
+	command := exec.CommandContext(t.Context(), "node", script, playwright, origin, fixture, target)
 	command.Env = append(os.Environ(), "FLINT_VIDEO_TEST_PASSWORD="+browserPassword, "FLINT_FILE_FIELD_CAPTURE_CLIENT="+client)
 	command.Env = append(command.Env, environment...)
 	data, err := command.CombinedOutput()

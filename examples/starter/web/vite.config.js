@@ -4,7 +4,8 @@ export default defineConfig({
   base: '/vendor/starter/',
   build: {
     rolldownOptions: {
-      input: { host: 'host.js', 'category-live': 'category-live.js' },
+      preserveEntrySignatures: 'exports-only',
+      input: { host: 'host.js', 'category-live': 'category-live.js', 'upload-live': 'upload-live.js' },
       output: { entryFileNames: '[name].js' },
     },
   },

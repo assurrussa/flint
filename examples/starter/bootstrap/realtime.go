@@ -74,7 +74,7 @@ func (p *categoryLivePilot) boot(cfg *config.Config) error {
 	if !reverbPublicKey.MatchString(connection.Key) {
 		return errors.New("flint starter realtime requires a REVERB_APP_KEY of up to 128 ASCII letters, digits, underscores or hyphens")
 	}
-	origin, err := categoryBrowserOrigin(cfg.App.URL)
+	origin, err := RealtimeBrowserOrigin(cfg.App.URL)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,8 @@ func (p *categoryLivePilot) boot(cfg *config.Config) error {
 	return nil
 }
 
-func categoryBrowserOrigin(value string) (string, error) {
+// RealtimeBrowserOrigin validates and canonicalizes the same-origin gateway setting.
+func RealtimeBrowserOrigin(value string) (string, error) {
 	base, err := url.Parse(value)
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") ||
 		base.User != nil || base.ForceQuery || base.RawQuery != "" || strings.Contains(value, "#") ||
@@ -151,7 +152,8 @@ func (p *categoryLivePilot) channels(channels *routing.Channels) {
 }
 
 func (p *categoryLivePilot) bareRoutes(router *routing.Router) {
-	router.Handle("GET /app/{key}", http.HandlerFunc(p.connect))
+	// A successful WebSocket upgrade owns the connection after hijacking.
+	router.Handle("GET /app/{key}", http.HandlerFunc(p.connect)).Timeout(0)
 	// Background reads must not refresh a database session's idle deadline.
 	router.Get("/categories/{id}/live/state", p.state).Middleware(laravelmiddleware.EncryptCookies{})
 }
@@ -207,6 +209,13 @@ func (p *categoryLivePilot) register(_ context.Context, binding realtime.Binding
 }
 
 func (p *categoryLivePilot) authorize(ctx context.Context, requests []pusher.AccessRequest) ([]pusher.AccessDecision, error) {
+	return AuthorizeRealtimeGateway(ctx, p.module, requests)
+}
+
+// AuthorizeRealtimeGateway maps the gateway's trusted access batch onto Flint.
+func AuthorizeRealtimeGateway(
+	ctx context.Context, module *realtime.Module, requests []pusher.AccessRequest,
+) ([]pusher.AccessDecision, error) {
 	batch := make([]realtime.AccessRequest, len(requests))
 	for i, request := range requests {
 		var event *realtime.Event
@@ -219,7 +228,7 @@ func (p *categoryLivePilot) authorize(ctx context.Context, requests []pusher.Acc
 			MinGeneration: request.MinGeneration, Event: event,
 		}
 	}
-	decisions, err := p.module.Authorize(ctx, batch)
+	decisions, err := module.Authorize(ctx, batch)
 	if err != nil {
 		return nil, err
 	}

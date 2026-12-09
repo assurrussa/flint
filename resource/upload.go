@@ -51,6 +51,16 @@ type TusClient struct {
 	Endpoint  string            `json:"endpoint"`
 	ChunkSize int64             `json:"chunkSize"`
 	Metadata  map[string]string `json:"metadata,omitempty"`
+	Live      *TusLive          `json:"live,omitempty"`
+}
+
+// TusLive configures an optional private invalidation channel. Channel omits
+// the transport's private- prefix; the authorized receipt remains authoritative.
+type TusLive struct {
+	Key       string `json:"key"`
+	Channel   string `json:"channel"`
+	AuthURL   string `json:"authUrl"`
+	ClientURL string `json:"clientUrl"`
 }
 
 // CompletedUpload is the trusted storage reference of a finalized upload.

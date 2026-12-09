@@ -184,11 +184,19 @@ export interface FieldChoice {
   label: string
 }
 
+export interface TusLive {
+  key: string
+  channel: string
+  authUrl: string
+  clientUrl: string
+}
+
 export interface TusClient {
   endpoint: string
   chunkSize: number
   metadata?: Record<string, string>
   statusUrl: string
+  live?: TusLive
 }
 
 export interface RichTextImageOption {
