@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RichTextOptions, mountRichText } from '../shared/richText.ts'
+import { richTextFormattingLabels } from '../shared/richTextFormattingLabels.ts'
 import { useLocale } from './locale.ts'
 
 export function RichTextField({ id, value, disabled, required, errorId, images, change }: Omit<RichTextOptions, 'labels'>) {
-  const { t } = useLocale()
+  const { t, language } = useLocale()
+  const formatting = richTextFormattingLabels(language)
   const ref = useRef<HTMLDivElement>(null)
   const instance = useRef<ReturnType<typeof mountRichText> | null>(null)
   const current = useRef<RichTextOptions | null>(null)
@@ -11,10 +13,11 @@ export function RichTextField({ id, value, disabled, required, errorId, images, 
   const props: RichTextOptions = {
     id, value, disabled, required, errorId, images, change,
     labels: {
+      ...formatting,
       format: t('Text formatting'), bold: t('Bold'), italic: t('Italic'),
       unavailable: t('This formatted content cannot be opened.'),
       images: {
-        insert: t('Insert image'), close: t('Close'), unavailable: t('Image unavailable.'),
+        insert: t('Insert image'), empty: formatting.emptyImages, close: t('Close'), unavailable: t('Image unavailable.'),
         previous: t('Move image up'), next: t('Move image down'), remove: t('Remove image from text'),
       },
     },

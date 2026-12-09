@@ -22,7 +22,7 @@ var panelViews = mustSub(embeddedViews, "views")
 //go:embed ui/dist ui/scaffold/*/*.json ui/scaffold/*/*.ts ui/sdk/*.tgz
 var browserFiles embed.FS
 
-const clientContract = 5
+const clientContract = 6
 
 type clientManifest struct {
 	Client     Client   `json:"client"`

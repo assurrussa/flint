@@ -26,6 +26,20 @@ func TestRichTextDocumentAndSummary(t *testing.T) {
 	}
 }
 
+func TestRichTextHeadingAndFlatLists(t *testing.T) {
+	const document = `{"type":"doc","content":[
+	  {"type":"heading","content":[{"type":"text","text":"Preparation"}]},
+	  {"type":"bulletList","content":[{"type":"listItem","content":[
+	    {"type":"paragraph","content":[{"type":"text","text":"Bring water"}]}]}]},
+	  {"type":"orderedList","content":[{"type":"listItem","content":[
+	    {"type":"paragraph","content":[{"type":"text","text":"Start walking","marks":[{"type":"bold"}]}]}]}]}
+	]}`
+	canonical, nonblank, err := canonicalRichText(document)
+	if err != nil || !nonblank || richTextSummary(canonical) != "Preparation Bring water Start walking" {
+		t.Fatalf("structured text was not preserved: %q (%v)", canonical, err)
+	}
+}
+
 func TestRichTextRejectsUnknownOrOversizedDocuments(t *testing.T) {
 	for name, invalid := range map[string]string{
 		"HTML string":          `"<img src=x onerror=alert(1)>"`,
@@ -37,6 +51,11 @@ func TestRichTextRejectsUnknownOrOversizedDocuments(t *testing.T) {
 		"remote node":          `{"type":"doc","content":[{"type":"image","attrs":{"src":"https://example.test/"}}]}`,
 		"remote mark": `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hello",
 		  "marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}`,
+		"heading attrs":         `{"type":"doc","content":[{"type":"heading","attrs":{"level":1}}]}`,
+		"list missing items":    `{"type":"doc","content":[{"type":"orderedList","content":[]}]}`,
+		"list direct paragraph": `{"type":"doc","content":[{"type":"bulletList","content":[{"type":"paragraph"}]}]}`,
+		"nested list": `{"type":"doc","content":[{"type":"bulletList","content":[{"type":"listItem","content":[
+		  {"type":"paragraph"},{"type":"orderedList","content":[{"type":"listItem","content":[{"type":"paragraph"}]}]}]}]}]}`,
 		"null content":   `{"type":"doc","content":[{"type":"paragraph","content":null}]}`,
 		"too many nodes": `{"type":"doc","content":[` + strings.Repeat(`{"type":"paragraph"},`, 1000) + `{"type":"paragraph"}]}`,
 		"too large":      strings.Repeat("x", richTextMaxBytes+1),
