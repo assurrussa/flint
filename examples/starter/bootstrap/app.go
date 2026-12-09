@@ -109,7 +109,7 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 		}
 		modules = hostModules(env, legacyPolicies, pilot, signOut)
 	}
-	demoMessages := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_DEMO_MESSAGES", false)
+	demoMessages := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_DEMO_MESSAGES", true)
 	var appPanel *flint.Panel
 	modules, photoUploads := independentDemoCatalog(
 		env, &panel, modules, video, demoMessages, func() *flint.Panel { return appPanel },
@@ -171,7 +171,8 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 	}
 	if demoMessages {
 		options.Migrations = append(slices.Clone(options.Migrations),
-			migrations.DemoMessage(), migrations.DemoMessageSeedKey(), migrations.DemoMessageVideo(), migrations.DemoMessageAttachments(),
+			migrations.DemoMessage(), migrations.DemoMessageSeedKey(), migrations.DemoMessageVideo(),
+			migrations.DemoMessageAttachments(), migrations.DemoMessageTrash(),
 		)
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.DemoMessage)
 	}
@@ -253,7 +254,7 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
 	if env.Bool("FLINT_DEMO_CATALOG", true) {
-		registrations = append(registrations, demoCatalog(false, false)...)
+		registrations = append(registrations, demoCatalog(false, false, false)...)
 	}
 	if env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		registrations = append(registrations, adminProfileResource())

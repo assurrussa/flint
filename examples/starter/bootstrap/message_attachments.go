@@ -52,7 +52,7 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		},
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessageAttachment]{
-		Scope:     demoCatalogScope[models.DemoMessageAttachment],
+		Scope:     demoAttachmentScope,
 		Authorize: a.authorizeMessageAttachment,
 		Filters: []crud.Option[models.DemoMessageAttachment]{crud.WithFilters(
 			crud.Scope(attachmentPostKey, "Post ID", filterAttachmentPost).WithLabels(map[string]string{"ru": "ID публикации"}),
@@ -72,8 +72,26 @@ func filterAttachmentPost(
 	return query.WhereEq("post_id", id)
 }
 
+func demoAttachmentScope(
+	_ context.Context, query *model.Builder[models.DemoMessageAttachment],
+) *model.Builder[models.DemoMessageAttachment] {
+	return query.WhereHas(attachmentPostField, activeDemoPosts)
+}
+
+func activeDemoPosts(query *model.Builder[models.DemoMessage]) *model.Builder[models.DemoMessage] {
+	return query.WhereNull("deleted_at")
+}
+
 func demoAttachmentPosts(_ context.Context, query *model.Builder[models.DemoMessage]) *model.Builder[models.DemoMessage] {
-	return query.WhereGt("id", 0)
+	return activeDemoPosts(query)
+}
+
+func activeDemoAttachmentPost(ctx context.Context, rawID string) (bool, error) {
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err == nil && id > 0 {
+		return activeDemoPosts(model.Query[models.DemoMessage]()).WhereEq("id", id).Exists(db.Writer(ctx))
+	}
+	return false, nil
 }
 
 func (a demoAttachmentAccess) authorizeMessageAttachment(
@@ -120,10 +138,14 @@ func (a demoAttachmentAccess) shareAttachmentLinks(r *web.Request, state *flint.
 			}}
 		}
 	case flint.PanelURL(r, "/"+demoAttachmentKey):
-		a.shareAttachmentCreateLink(r, state)
+		return a.shareAttachmentCreateLink(r, state)
 	case flint.PanelURL(r, "/"+demoAttachmentKey+"/create"):
 		if id := positiveAttachmentPost(r.URL.Query().Get("post")); id != "" && a.canCreateMessageAttachment(r) {
-			state.Props["record"] = resource.Record{Values: map[string]any{attachmentPostField: id}}
+			active, err := activeDemoAttachmentPost(r.Context(), id)
+			if active && err == nil {
+				state.Props["record"] = resource.Record{Values: map[string]any{attachmentPostField: id}}
+			}
+			return err
 		}
 	case flint.PanelURL(r, "/"+demoAttachmentKey+"/"+id+"/edit"):
 		if id != "" {
@@ -144,8 +166,12 @@ func (a demoAttachmentAccess) canCreateMessageAttachment(r *web.Request) bool {
 		a.authorizeMessageAttachment(r.Context(), resource.Create, nil) == nil
 }
 
-func (a demoAttachmentAccess) shareAttachmentCreateLink(r *web.Request, state *flint.PanelState) {
+func (a demoAttachmentAccess) shareAttachmentCreateLink(r *web.Request, state *flint.PanelState) error {
 	if id := positiveAttachmentPost(r.URL.Query().Get("filter." + attachmentPostKey)); id != "" && a.canCreateMessageAttachment(r) {
+		active, err := activeDemoAttachmentPost(r.Context(), id)
+		if !active || err != nil {
+			return err
+		}
 		state.Props["titleAction"] = struct {
 			URL    string            `json:"url"`
 			Label  string            `json:"label"`
@@ -156,6 +182,7 @@ func (a demoAttachmentAccess) shareAttachmentCreateLink(r *web.Request, state *f
 			map[string]string{"ru": "Прикрепить файл"},
 		}
 	}
+	return nil
 }
 
 func positiveAttachmentPost(raw string) string {
@@ -195,14 +222,15 @@ func (a demoAttachmentAccess) shareAttachmentEditLinks(r *web.Request, state *fl
 	return nil
 }
 
-// readDemoAttachment uses the same globally scoped demo policy as the Resource.
+// readDemoAttachment uses the same active-parent scope as the Resource.
 // The writer prevents a lagging replica from serving a detached record.
 func readDemoAttachment(r *web.Request) (models.DemoMessageAttachment, bool, error) {
 	id := positiveAttachmentPost(r.PathValue("id"))
 	if id == "" {
 		return models.DemoMessageAttachment{}, false, nil
 	}
-	row, err := model.Find[models.DemoMessageAttachment](db.Writer(r.Context()), id)
+	ctx := db.Writer(r.Context())
+	row, err := demoAttachmentScope(ctx, model.Query[models.DemoMessageAttachment]()).Find(ctx, id)
 	if db.IsNotFound(err) {
 		return row, false, nil // No record is a normal outcome for a stale form link.
 	}

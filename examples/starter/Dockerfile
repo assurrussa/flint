@@ -38,7 +38,7 @@ RUN --mount=type=bind,source=.,target=/src \
 
 FROM alpine:3.24
 RUN addgroup -S flint && adduser -S -G flint flint \
-    && mkdir -p /app/storage/app/private/demo-message-media \
+    && mkdir -p /app/storage/app/private/demo-message-media /app/storage/app/private/demo-product-photos \
     && chown -R flint:flint /app/storage
 WORKDIR /app
 COPY --from=build /out/flint-starter /usr/local/bin/flint-starter
