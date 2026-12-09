@@ -193,7 +193,9 @@ test('formats, saves and reopens a message, with private images and only a text 
   await test.step('edits a four-column table and preserves literal multiline code', async () => {
     await message.press('Control+End');
     await toolbar.getByRole('button', { name: 'Insert table', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Insert table' }).getByRole('button', { name: '4 columns' }).click();
+    const insert = page.getByRole('dialog', { name: 'Insert table' });
+    await insert.getByRole('spinbutton', { name: 'Columns' }).fill('4');
+    await insert.getByRole('button', { name: 'Insert', exact: true }).click();
     const table = message.getByRole('table').first();
     const headers = table.getByRole('columnheader');
     await expect(headers).toHaveCount(4);
@@ -238,25 +240,23 @@ test('formats, saves and reopens a message, with private images and only a text 
     await page.keyboard.insertText('Back to normal text.');
     await expect(message.locator(':scope > p').last()).toHaveText('Back to normal text.');
     await toolbar.getByRole('button', { name: 'Insert table', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Insert table' }).getByRole('button', { name: '3 columns' }).click();
+    await insert.getByRole('spinbutton', { name: 'Rows' }).fill('50');
+    await insert.getByRole('spinbutton', { name: 'Columns' }).fill('50');
+    await insert.getByRole('button', { name: 'Insert', exact: true }).click();
+    await expect(insert.getByRole('status')).toContainText('does not fit');
+    await expect(message.getByRole('table')).toHaveCount(1);
+    await insert.getByRole('spinbutton', { name: 'Rows' }).fill('1');
+    await insert.getByRole('spinbutton', { name: 'Columns' }).fill('49');
+    await insert.getByRole('spinbutton', { name: 'Columns' }).press('Enter');
     const wide = message.getByRole('table').nth(1);
     const wideHeaders = wide.getByRole('columnheader');
-    for (let i = 0; i < 2; i++) {
-      await wide.getByRole('cell').first().click();
-      await edit.click();
-      await actions.getByRole('button', { name: 'Delete row' }).click();
-    }
-    for (let columns = 3; columns < 12; columns++) {
-      await wideHeaders.last().click();
-      await edit.click();
-      await actions.getByRole('button', { name: 'Add column' }).click();
-      await expect(wideHeaders).toHaveCount(columns + 1);
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await expect(wide.getByRole('row')).toHaveCount(1);
+    await expect(wideHeaders).toHaveCount(49);
     await wideHeaders.last().click();
     await edit.click();
-    await expect(actions.getByRole('button', { name: 'Add column' })).toBeDisabled();
-    await actions.getByRole('button', { name: 'Close' }).click();
+    await actions.getByRole('button', { name: 'Add column' }).click();
+    await expect(wideHeaders).toHaveCount(50);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await save.click();
     await row.getByRole('link', { name: 'Edit', exact: true }).click();
     await expect(page).toHaveURL(/\/edit$/);
@@ -264,7 +264,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(table.getByRole('row')).toHaveCount(3);
     await expect(headers).toHaveCount(4);
     await expect(table.getByRole('cell').first()).toHaveText('Notebook');
-    await expect(wideHeaders).toHaveCount(12);
+    await expect(wideHeaders).toHaveCount(50);
     await expect.poll(() => code.textContent()).toBe(literal);
     await expect(code.locator('em')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -291,6 +291,10 @@ test('formats, saves and reopens a message, with private images and only a text 
     await openAttachments.click();
     await discard.getByRole('button', { name: 'Discard changes' }).click();
     await expect(page.getByRole('heading', { name: 'Post attachments' })).toBeVisible();
+    // The preceding save may show a toast above this action on a narrow screen.
+    const closeSuccess = page.locator('.flint-notification[data-type="success"]')
+      .getByRole('button', { name: 'Close notification' });
+    if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
     await expect(page.getByLabel('Post', { exact: true }).locator('option:checked')).toHaveText('Browser note');
     await page.getByLabel('Attachment name').fill('Coast sketch');
@@ -353,6 +357,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await openAttachments.click();
     await expect(attachment).toBeVisible();
     await info.attach('post-attachments', { body: await page.screenshot(), contentType: 'image/png' });
+    if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
     await page.getByLabel('Attachment name').fill('Field notes');
     const payload = Buffer.from('Notes from the coast.\n');

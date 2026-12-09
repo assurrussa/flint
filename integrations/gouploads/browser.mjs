@@ -46,7 +46,7 @@ try {
   assert.ok(await save.isDisabled())
   await page.locator('#field-photo').setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: png })
   try {
-    await page.getByText('File ready to save', { exact: true }).waitFor({timeout: parts ? 60_000 : 12_000})
+    await page.getByText('Uploaded, not yet attached', { exact: true }).waitFor({timeout: parts ? 60_000 : 12_000})
   } catch (error) {
     console.error((await page.locator('body').innerText()).slice(-1600))
     console.error(await page.locator('.flint-field').last().evaluate(node => node.outerHTML))

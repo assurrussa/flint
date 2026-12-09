@@ -59,6 +59,9 @@
   padding: .75rem;
   pointer-events: auto;
 }
+/* A saved-state toast must not trap the pointer above the next form action. */
+.flint-notification[data-type="success"] { pointer-events: none; }
+.flint-notification[data-type="success"] :is(button, a, summary) { pointer-events: auto; }
 .flint-notification[data-type="info"] { --flint-notification-accent: light-dark(#0e6295, #78d7ff); }
 .flint-notification[data-type="warning"] { --flint-notification-accent: var(--flint-warning); }
 .flint-notification[data-type="error"] { --flint-notification-accent: var(--flint-danger); }
