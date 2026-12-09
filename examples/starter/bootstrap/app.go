@@ -168,7 +168,7 @@ func starterOptions(env *config.Env, video *ProductVideo) laravel.Options {
 	}
 	if demoMessages {
 		options.Migrations = append(slices.Clone(options.Migrations),
-			migrations.DemoMessage(), migrations.DemoMessageSeedKey(), migrations.DemoMessageVideo(),
+			migrations.DemoMessage(), migrations.DemoMessageSeedKey(), migrations.DemoMessageVideo(), migrations.DemoMessageAttachments(),
 		)
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.DemoMessage)
 	}

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test('formats, saves and reopens a message, with private images and only a text summary in the grid', async ({ page }) => {
+test('formats, saves and reopens a message, with private images and only a text summary in the grid', async ({ page }, info) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const email = 'messages-owner@example.test';
   const password = 'starter-formatted-messages';
@@ -109,4 +110,46 @@ test('formats, saves and reopens a message, with private images and only a text 
   await expect(row).toContainText('Hello world safe text');
   await row.getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(message).toContainText('safe text');
+
+  await test.step('attach, preview, download and detach a separate file from a saved post', async () => {
+    const openAttachments = page.getByRole('link', { name: 'Attachments', exact: true });
+    await expect(openAttachments).toHaveAttribute('href', /\/demo-message-attachments\?filter.post-id=\d+$/);
+    await subject.fill('Unsaved post title');
+    const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+    await openAttachments.click();
+    await discard.getByRole('button', { name: 'Cancel' }).click();
+    await expect(subject).toHaveValue('Unsaved post title');
+    await openAttachments.click();
+    await discard.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(page.getByRole('heading', { name: 'Post attachments' })).toBeVisible();
+    await page.getByRole('link', { name: 'Attach a file' }).click();
+    await expect(page.getByLabel('Post', { exact: true }).locator('option:checked')).toHaveText('Browser note');
+    await page.getByLabel('Attachment name').fill('Coast sketch');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aChQAAAAASUVORK5CYII=', 'base64');
+    await page.getByLabel('Attachment file').setInputFiles({ name: 'sketch.png', mimeType: 'image/png', buffer: png });
+    await save.click();
+    const attachment = page.getByRole('row').filter({ hasText: 'Coast sketch' });
+    await expect(attachment).toContainText('Browser note');
+    const download = attachment.getByRole('link', { name: 'Download' });
+    const downloaded = await page.request.get(await download.getAttribute('href'));
+    expect(downloaded.headers()['content-disposition']).toMatch(/^attachment/);
+    expect(await downloaded.body()).toEqual(png);
+    await attachment.getByRole('link', { name: 'Edit', exact: true }).click();
+    const preview = page.getByRole('link', { name: 'Preview image' });
+    const image = await page.request.get(await preview.getAttribute('href'));
+    expect(image.headers()['content-type']).toBe('image/png');
+    expect(await image.body()).toEqual(png);
+    await page.getByRole('link', { name: 'Back to post' }).click();
+    await expect(message).toContainText('safe text');
+    await expect(subject).toHaveValue('Browser note');
+    await openAttachments.click();
+    await expect(attachment).toBeVisible();
+    await info.attach('post-attachments', { body: await page.screenshot(), contentType: 'image/png' });
+    const oldURL = await download.getAttribute('href');
+    const dialog = page.getByRole('dialog', { name: 'Delete this record?' });
+    await attachment.getByRole('button', { name: 'Delete', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(attachment).toHaveCount(0);
+    expect((await page.request.get(oldURL)).status()).toBe(404);
+  });
 });

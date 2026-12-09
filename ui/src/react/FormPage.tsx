@@ -183,7 +183,14 @@ function Editor(props: FormProps) {
     <Shell {...props} title={title} active={resource.url}>
       <div className="flint-edit">
         <a className="flint-link-back" href={resource.url} onClick={editor.leave}>{localized(language, resource.title, resource.titles)}</a>
-        <header className="flint-heading"><h1>{title}</h1></header>
+        <header className="flint-heading">
+          <h1>{title}</h1>
+          {!!props.formLinks?.length && <div className="flint-actions">
+            {props.formLinks.map(link => <a key={link.url} className="flint-button flint-button-secondary" href={link.url}
+              target={link.newTab ? '_blank' : undefined} rel={link.newTab ? 'noopener' : undefined}
+              onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localized(language, link.title, link.titles)}</a>)}
+          </div>}
+        </header>
         <form ref={form} className="flint-panel flint-form" onSubmit={event => {
           event.preventDefault()
           if (props.submitUrl) void editor.submit('save')

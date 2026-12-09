@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 
+	"go.laravel.com/db"
+
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -19,7 +21,8 @@ func (s *store[T]) FileKey(ctx context.Context, id, fieldKey string) (string, er
 		if !field.field.Read || field.field.Key != fieldKey || field.field.Upload == nil {
 			continue
 		}
-		row, err := s.find(ctx, id, false)
+		// A recently detached or deleted file record must not be served from a stale replica.
+		row, err := s.find(db.Writer(ctx), id, false)
 		if err != nil {
 			return "", err
 		}
