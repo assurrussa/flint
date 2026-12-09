@@ -24,5 +24,9 @@ export function fileFieldHint(upload: FileFieldConfig, language: string) {
 }
 
 export const fileUploadStatusLabel: Record<UploadStep, string> = {
-  uploading: 'Uploading file', finalizing: 'Finalizing file', ready: 'File ready to save', failed: 'Upload failed',
+  uploading: 'Uploading file', finalizing: 'Finalizing file', ready: 'Uploaded, not yet attached', failed: 'Upload failed',
+}
+
+export const fileUploadDiscardLabel: Record<UploadStep, string> = {
+  uploading: 'Cancel upload', finalizing: 'Do not attach', ready: 'Do not attach', failed: 'Clear selection',
 }

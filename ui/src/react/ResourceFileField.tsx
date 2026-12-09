@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadStatusLabel } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
 import type { UploadStatus } from '../shared/tusUpload.ts'
 import { Icon } from './Icon.tsx'
@@ -45,6 +45,7 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
     {upload && <div className="flint-file-section">
       <div role="status" className="flint-file-progress" data-failed={upload.step === 'failed' ? '' : undefined}>
         <span>{t(fileUploadStatusLabel[upload.step])}</span>
+        {upload.step === 'ready' && <span className="flint-file-hint">{t('Save this record to attach the file.')}</span>}
         {upload.step === 'uploading' && <>
           <span aria-hidden="true">{Math.round(upload.percent)}%</span>
           <progress max={100} value={upload.percent} aria-label={t('Uploading file')} />
@@ -56,7 +57,7 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
           if (input.current) input.current.value = ''
           select()
           input.current?.focus()
-        }}>{t('Discard upload')}</button>
+        }}>{t(fileUploadDiscardLabel[upload.step])}</button>
       </div>
     </div>}
     {(current || removal) && <div className="flint-file-section">

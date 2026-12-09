@@ -1,4 +1,5 @@
 import { Extension, Node, type Editor, type JSONContent } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Command } from '@tiptap/pm/state'
 import { TextSelection } from '@tiptap/pm/state'
 import {
@@ -10,7 +11,20 @@ import type { richTextFormattingLabels } from './richTextFormattingLabels.ts'
 
 const cellAttrs = { colspan: 1, rowspan: 1, colwidth: null } as const
 const roles: Readonly<Record<string, string>> = { table: 'table', tableRow: 'row', tableCell: 'cell', tableHeader: 'header_cell' }
-const maxColumns = 12
+// Match the server's limits for the whole RichText document, not a table-only cap.
+const maxNodes = 1000
+const maxBytes = 32 * 1024
+
+function withinDocumentBudget(doc: ProseMirrorNode) {
+  let nodes = 1 // The document root counts as a node.
+  doc.descendants(node => { nodes += 1 + node.marks.length })
+  if (nodes > maxNodes) return false
+  // Go's JSON encoder also escapes these characters when saving the document.
+  const json = JSON.stringify(withoutTableDefaults(doc.toJSON())).replace(/[<>&\u2028\u2029]/g, char =>
+    '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'),
+  )
+  return new TextEncoder().encode(json).length <= maxBytes
+}
 
 function cell(name: 'tableCell' | 'tableHeader', tag: 'td' | 'th') {
   return Node.create({
@@ -77,18 +91,22 @@ function leaveTable(editor: Editor) {
   return true
 }
 
-function insertTable(editor: Editor, columns: number) {
+function insertTable(editor: Editor, rows: number, columns: number) {
   const { schema, selection, doc, tr } = editor.state
   const { table, tableRow, tableHeader, tableCell, paragraph } = schema.nodes
-  if (isInTable(editor.state) || editor.isActive('codeBlock')) return
+  if (isInTable(editor.state) || editor.isActive('codeBlock')) return false
+  if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(columns) || rows < 1 || columns < 1 ||
+    2 + rows + 2 * rows * columns > maxNodes) return false
   const at = selection.$to.depth ? selection.$to.after(1) : selection.to
-  const block = table.createChecked(null, [tableHeader, tableCell, tableCell].map(type =>
-    tableRow.createChecked(null, Array.from({ length: columns }, () => type.createChecked(null, paragraph.create()))),
-  ))
+  const block = table.createChecked(null, Array.from({ length: rows }, (_, row) => {
+    const type = row === 0 ? tableHeader : tableCell
+    return tableRow.createChecked(null, Array.from({ length: columns }, () => type.createChecked(null, paragraph.create())))
+  }))
   tr.insert(at, at === doc.content.size ? [block, paragraph.create()] : block)
+  if (!withinDocumentBudget(tr.doc)) return false
   tr.setSelection(TextSelection.create(tr.doc, at + 4))
   editor.view.dispatch(tr.scrollIntoView())
-  editor.commands.focus()
+  return true
 }
 
 // ProseMirror treats a header-only table as a header column on every edge.
@@ -135,26 +153,76 @@ export function richTextTablePicker(editor: () => Editor, labels: () => Labels) 
       button.className = 'flint-button flint-button-secondary'
       button.textContent = name
       button.disabled = disabled
-      button.addEventListener('click', () => { dialog.close(); if (current.isEditable) run() })
+      button.addEventListener('click', () => { if (current.isEditable) run() })
       actions.append(button)
     }
-    const command = (fn: Command) => () => {
-      if (fn(current.state, current.view.dispatch)) current.commands.focus()
+    const error = document.createElement('p')
+    error.className = 'flint-field-error'
+    error.setAttribute('role', 'status')
+    error.hidden = true
+    const showLimit = () => { error.textContent = names.limit; error.hidden = false }
+    const command = (fn: Command, grow = false) => () => {
+      fn(current.state, tr => {
+        if (grow && !withinDocumentBudget(tr.doc)) { showLimit(); return }
+        dialog.close()
+        current.view.dispatch(tr)
+        current.view.focus()
+      })
     }
+    const size = document.createElement('div')
+    let focusOnOpen: HTMLInputElement | undefined
     if (editable) {
       const rect = selectedRect(current.state)
-      action(names.addRow, command(addRowAfter))
-      action(names.addColumn, command(appendColumn), rect.map.width >= maxColumns)
+      action(names.addRow, command(addRowAfter, true))
+      action(names.addColumn, command(appendColumn, true))
       action(names.deleteRow, command(deleteRow), rect.bottom - rect.top === rect.map.height)
       action(names.deleteColumn, command(deleteColumn), rect.right - rect.left === rect.map.width)
       action(names.deleteTable, command(deleteTable))
     } else {
-      action(names.three, () => insertTable(current, 3))
-      action(names.four, () => insertTable(current, 4))
+      const fields = document.createElement('div')
+      fields.className = 'flint-richtext-table-size'
+      const dimension = (name: string) => {
+        const label = document.createElement('label')
+        label.textContent = name
+        const input = document.createElement('input')
+        input.type = 'number'
+        input.min = '1'
+        input.step = '1'
+        input.value = '3'
+        input.required = true
+        label.append(input)
+        fields.append(label)
+        return input
+      }
+      const rows = dimension(names.rows)
+      const columns = dimension(names.columns)
+      focusOnOpen = rows
+      const submit = document.createElement('button')
+      submit.type = 'button'
+      submit.className = 'flint-button'
+      submit.textContent = names.create
+      actions.append(submit)
+      size.addEventListener('input', () => { error.hidden = true })
+      const insert = () => {
+        if (!current.isEditable || !rows.reportValidity() || !columns.reportValidity()) return
+        if (insertTable(current, rows.valueAsNumber, columns.valueAsNumber)) {
+          dialog.close()
+          current.view.focus()
+        } else showLimit()
+      }
+      submit.addEventListener('click', insert)
+      fields.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        insert()
+      })
+      size.append(fields)
     }
-    action(names.close, () => trigger.focus())
-    dialog.replaceChildren(heading, actions)
+    action(names.close, () => { dialog.close(); trigger.focus() })
+    size.append(actions, error)
+    dialog.replaceChildren(heading, size)
     dialog.showModal()
+    focusOnOpen?.select()
   })
   return { trigger, dialog, update(hidden: boolean, disabled: boolean) {
     const current = editor()

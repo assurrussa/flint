@@ -64,7 +64,7 @@ try {
   await fileField.getByText('empty.mp4', { exact: true }).waitFor()
   await fileField.getByRole('button', { name: 'Retry upload' }).waitFor()
   if (captures) await fileField.screenshot({ path: join(captures, `${client}-${target}-error.png`) })
-  await fileField.getByRole('button', { name: 'Discard upload' }).click()
+  await fileField.getByRole('button', { name: 'Clear selection' }).click()
   assert.ok(await input.evaluate(element => element === document.activeElement && element.files.length === 0))
   const token = await page.locator('meta[name="csrf-token"]').getAttribute('content')
   if (seller) {
@@ -185,6 +185,11 @@ try {
     })
     assert.equal(rejected.status(), 404, 'The receipt crossed into a different Resource with the same record ID.')
   }
+  const ready = fileField.getByRole('status')
+  await ready.getByText('Uploaded, not yet attached', { exact: true }).waitFor()
+  await ready.getByText('Save this record to attach the file.', { exact: true }).waitFor()
+  assert.equal((await page.request.get(origin + edit.replace(/\/edit$/, '') + '/files/' + fieldKey)).status(), 404,
+    'A finalized TUS object must not be attached before Save.')
   if (photoEnabled) await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.waitForURL(origin + collection)
@@ -258,7 +263,7 @@ try {
   await fileField.getByText('invalid-replacement.mp4', { exact: true }).waitFor()
   await fileField.getByText('Saved file', { exact: true }).waitFor()
   await player.waitFor()
-  await fileField.getByRole('button', { name: 'Discard upload' }).click()
+  await fileField.getByRole('button', { name: 'Clear selection' }).click()
   await videoField.getByRole('button', { name: 'Remove file', exact: true }).click()
   await videoField.getByText('File will be removed when you save.').waitFor()
   assert.equal((await page.request.get(origin + link)).status(), 200)
@@ -276,7 +281,32 @@ try {
     assert.equal(await photoField.getByRole('img').count(), 0)
     assert.equal((await page.request.get(origin + photoLink)).status(), 404)
   }
-  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback and saved-file removal${restartToken ? ' after process replacement' : ''}.`)
+  // A completed upload is only a selection in the current form.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.locator('.flint-locale summary').click()
+  await page.getByRole('button', { name: 'Русский', exact: true }).click()
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const pendingFile = name => ({ name, mimeType: 'video/mp4', buffer: bytes })
+  const waitForPending = async name => {
+    await input.setInputFiles(pendingFile(name))
+    await ready.getByText('Файл загружен, но ещё не прикреплён', { exact: true }).waitFor()
+    await ready.getByText('Сохраните запись, чтобы прикрепить файл.', { exact: true }).waitFor()
+  }
+  await waitForPending('pending-discard.mp4')
+  await fileField.getByRole('button', { name: 'Не прикреплять', exact: true }).click()
+  assert.ok(await input.evaluate(element => element === document.activeElement && element.files.length === 0))
+  await ready.waitFor({ state: 'hidden' })
+  assert.equal((await page.request.get(origin + link)).status(), 404, 'Discard attached a pending file.')
+  await waitForPending('pending-leave.mp4')
+  await page.getByRole('link', { name: 'Отмена', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Отбросить изменения', exact: true }).click()
+  await page.waitForURL(origin + collection)
+  await page.goto(origin + edit)
+  await fileField.getByText('Файл не выбран', { exact: true }).waitFor()
+  assert.equal(await player.count(), 0)
+  assert.equal((await page.request.get(origin + link)).status(), 404, 'Leaving and reopening attached a pending file.')
+  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback, removal, and localized discard/reopen${restartToken ? ' after process replacement' : ''}.`)
 } finally {
   await browser.close()
 }

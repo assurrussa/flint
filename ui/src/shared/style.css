@@ -798,6 +798,9 @@ button, input, textarea, select { font: inherit; }
 .flint-richtext .tiptap pre code { font-family: ui-monospace, monospace; font-size: .9em; }
 .flint-richtext-table-dialog h2 { margin: 0 0 .75rem; font-size: 1.05rem; }
 .flint-richtext-table-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.flint-richtext-table-size { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
+.flint-richtext-table-size label { display: grid; gap: .25rem; flex: 1 1 7rem; }
+.flint-richtext-table-size input { background: var(--flint-input-background); border: 1px solid var(--flint-input-border); border-radius: var(--flint-control-radius); color: var(--flint-ink); font: inherit; padding: .4rem .55rem; width: 100%; }
 @media (max-width: 430px) {
   .flint-richtext-tool { inline-size: 1.5rem; }
 }
