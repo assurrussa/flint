@@ -240,7 +240,11 @@ test('edits and restores a demo product using the full starter', async ({page}) 
     const photo = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQ0AAAAASUVORK5CYII=', 'base64'
     );
-    await page.getByLabel('Product photo', {exact: true}).setInputFiles({name: 'product.png', mimeType: 'image/png', buffer: photo});
+    const upload = page.getByLabel('Product photo', {exact: true});
+    const fileCard = page.locator('.flint-file-field').filter({has: upload});
+    await expect(fileCard).toContainText('JPEG, PNG, WebP · Up to 2 MiB');
+    await upload.setInputFiles({name: 'product.png', mimeType: 'image/png', buffer: photo});
+    await expect(fileCard).toContainText('product.png');
   } else {
     await expect(page.getByLabel('Product photo', {exact: true})).toHaveCount(0);
   }

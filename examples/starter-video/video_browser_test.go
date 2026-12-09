@@ -117,7 +117,7 @@ func runVideoBrowser(t *testing.T, client, playwright, origin, target, root stri
 	t.Helper()
 	fixture := writeVideoFixture(t, root)
 	command := exec.CommandContext(t.Context(), "node", "testdata/resume.mjs", playwright, origin, fixture, target)
-	command.Env = append(os.Environ(), "FLINT_VIDEO_TEST_PASSWORD="+browserPassword)
+	command.Env = append(os.Environ(), "FLINT_VIDEO_TEST_PASSWORD="+browserPassword, "FLINT_FILE_FIELD_CAPTURE_CLIENT="+client)
 	command.Env = append(command.Env, environment...)
 	data, err := command.CombinedOutput()
 	if err != nil {

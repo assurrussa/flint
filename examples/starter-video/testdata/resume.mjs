@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const [module, origin, fixture, target] = process.argv.slice(2)
@@ -13,6 +14,8 @@ const photoEnabled = !seller && !message && process.env.FLINT_TEST_STARTER_VIDEO
 const videoLabel = seller ? 'Seller clip' : message ? 'Message video' : 'Product video'
 const owner = 'video-owner@example.test'
 const password = process.env.FLINT_VIDEO_TEST_PASSWORD
+const captures = process.env.FLINT_FILE_FIELD_CAPTURE_DIR
+const client = process.env.FLINT_FILE_FIELD_CAPTURE_CLIENT
 const crossTarget = process.env.FLINT_VIDEO_TEST_CROSS_TARGET === 'true'
 // Desk Mat and the seeded post are both the first record in their own table.
 const recordLabel = seller ? 'Northwind Works' : message ? 'A morning by the coast' : (crossTarget ? 'Desk Mat' : 'Signal Lamp')
@@ -41,6 +44,18 @@ try {
   const edit = await row.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href')
   assert.ok(edit)
   await page.goto(origin + edit)
+  const input = page.getByLabel(videoLabel, { exact: true })
+  const fileField = page.locator('.flint-file-field').filter({ has: input })
+  await fileField.getByText('Choose file', { exact: true }).waitFor()
+  await fileField.getByText(seller ? 'MP4 · Up to 2 MiB' : 'MP4 · Up to 100 MiB', { exact: true }).waitFor()
+  assert.match(await input.getAttribute('aria-describedby'), /-file-hint/)
+  await input.setInputFiles({ name: 'empty.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(0) })
+  await fileField.getByRole('status').getByText('Upload failed').waitFor()
+  await fileField.getByText('empty.mp4', { exact: true }).waitFor()
+  await fileField.getByRole('button', { name: 'Retry upload' }).waitFor()
+  if (captures) await fileField.screenshot({ path: join(captures, `${client}-${target}-error.png`) })
+  await fileField.getByRole('button', { name: 'Discard upload' }).click()
+  assert.ok(await input.evaluate(element => element === document.activeElement && element.files.length === 0))
   const token = await page.locator('meta[name="csrf-token"]').getAttribute('content')
   if (seller) {
     const { props } = JSON.parse(await page.locator('script[data-page="app"]').textContent())
@@ -66,6 +81,9 @@ try {
     }
     try {
       uploadURL = route.request().url()
+      await fileField.getByRole('progressbar', { name: 'Uploading file' }).waitFor()
+      await fileField.getByText(basename(fixture), { exact: true }).waitFor()
+      if (captures) await fileField.screenshot({ path: join(captures, `${client}-${target}-progress.png`) })
       const saved = await route.fetch()
       assert.equal(saved.status(), 204)
       committedOffset = saved.headers()['upload-offset']
@@ -92,7 +110,12 @@ try {
     }
   }
   await page.route(`**${uploadPath}/**`, interrupt)
-  await page.getByLabel(videoLabel, { exact: true }).setInputFiles(fixture)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  assert.ok(await input.evaluate(element => element === document.activeElement && element.matches(':focus-visible')))
+  assert.equal(await fileField.locator('.flint-file-choice').evaluate(el => getComputedStyle(el).outlineStyle), 'solid')
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }), input.press('Space')])
+  await chooser.setFiles(fixture)
   await Promise.race([cut, page.waitForTimeout(restartToken ? 30000 : 12000).then(() => { throw Error('The first PATCH was not committed.') })])
   if (routeFailure) throw routeFailure
   const denied = await page.request.head(uploadURL, {
@@ -160,12 +183,24 @@ try {
   await page.goto(origin + edit)
   const player = page.locator('video[controls]')
   await player.waitFor()
+  await fileField.getByText('Saved file', { exact: true }).waitFor()
+  await fileField.getByText('Replace file', { exact: true }).waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   assert.equal(new URL(await player.getAttribute('src'), origin).href, origin + link)
   await player.evaluate(element => {
     element.muted = true
     return element.play()
   })
   await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0)
+  if (captures) await player.evaluate(element => element.pause())
+  if (captures) {
+    await fileField.screenshot({ path: join(captures, `${client}-${target}-mobile-light.png`) })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await fileField.screenshot({ path: join(captures, `${client}-${target}-desktop-dark.png`) })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ colorScheme: 'light' })
+  }
   if (photoEnabled) {
     const preview = page.getByRole('img', { name: 'Product photo', exact: true })
     await preview.waitFor()
@@ -208,6 +243,12 @@ try {
   const field = label => page.locator('.flint-field').filter({ has: page.getByLabel(label, { exact: true }) })
   const videoField = field(videoLabel)
   const photoField = field('Product photo')
+  await input.setInputFiles({ name: 'invalid-replacement.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(0) })
+  await fileField.getByRole('status').getByText('Upload failed').waitFor()
+  await fileField.getByText('invalid-replacement.mp4', { exact: true }).waitFor()
+  await fileField.getByText('Saved file', { exact: true }).waitFor()
+  await player.waitFor()
+  await fileField.getByRole('button', { name: 'Discard upload' }).click()
   await videoField.getByRole('button', { name: 'Remove file', exact: true }).click()
   await videoField.getByText('File will be removed when you save.').waitFor()
   assert.equal((await page.request.get(origin + link)).status(), 200)
