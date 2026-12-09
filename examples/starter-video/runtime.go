@@ -75,7 +75,7 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 		return nil, nil, err
 	}
 	guard := host.NewUploadHandlerWithPolicy(runtime.Uploader, runtime.Files, runtime.TusStore, host.NewSlogLogger(slog.Default()),
-		uploadActor, func(key string) string { return key }, host.UploadHandlerPolicy{
+		v.uploadActor, func(key string) string { return key }, host.UploadHandlerPolicy{
 			Authorize: v.authorizeVideo,
 			ResolveActor: func(_ context.Context, actor host.UploadContext) (int64, int64, error) {
 				return 0, actor.UserID, nil

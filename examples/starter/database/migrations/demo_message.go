@@ -27,3 +27,12 @@ func DemoMessageSeedKey() db.Migration {
 		})
 	}}
 }
+
+// DemoMessageVideo adds the optional upload example's stored file key.
+func DemoMessageVideo() db.Migration {
+	return db.Migration{Name: "2026_12_07_050010_add_demo_message_video_key", Run: func(ctx context.Context) error {
+		return schema.Alter(ctx, "demo_messages", func(table *schema.Blueprint) {
+			table.String("video_key").Nullable()
+		})
+	}}
+}

@@ -35,3 +35,29 @@ func TestVideoConnectionOnlyAdjustsMySQL(t *testing.T) {
 		})
 	}
 }
+
+func TestVideoTarget(t *testing.T) {
+	product, err := newVideo(config.NewEnv(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if product.endpoint != "/admin/product-media/tus" || product.options().DemoMessages {
+		t.Fatal("the default no longer targets products")
+	}
+
+	message, err := newVideo(config.NewEnv(map[string]string{
+		"FLINT_STARTER_VIDEO_TARGET": "messages", "FLINT_BASE_PATH": "/staff",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if message.endpoint != "/staff/message-media/tus" || !message.options().DemoMessages {
+		t.Fatal("the alternative target does not mount under the panel base path")
+	}
+	if message.target.entity == product.target.entity || message.target.actorNamespace == product.target.actorNamespace {
+		t.Fatal("message uploads must not reuse product bindings")
+	}
+	if _, err := newVideo(config.NewEnv(map[string]string{"FLINT_STARTER_VIDEO_TARGET": "other"})); err == nil {
+		t.Fatal("accepted an unknown target")
+	}
+}
