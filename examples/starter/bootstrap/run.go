@@ -22,7 +22,7 @@ func Run(env *config.Env) int {
 	switch {
 	case options.Env.Bool("FLINT_REALTIME", false):
 		err = runCategoryPilot(options)
-	case independentAuth(options.Env) && servesHTTP(os.Args[1:]):
+	case independentAuth(options.Env) && ServesHTTP(os.Args[1:]):
 		err = runIndependentStarter(options)
 	default:
 		laravel.Run(options)
@@ -30,7 +30,9 @@ func Run(env *config.Env) int {
 	return reportRunError(err)
 }
 
-func servesHTTP(args []string) bool {
+// ServesHTTP reports whether Laravel will run the HTTP server for these arguments.
+// The optional video starter uses the same command boundary for its finalizer.
+func ServesHTTP(args []string) bool {
 	for _, arg := range args {
 		if arg == "--help" || arg == "-help" || arg == "-h" {
 			return false

@@ -1,23 +1,28 @@
 package bootstrap
 
 import (
+	"go.laravel.com/config"
+
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
 )
 
-// ProductVideo supplies the optional example TUS field and its authenticated panel routes.
-type ProductVideo struct {
-	DemoMessages bool // Target the demo-message Resource instead of products.
-	Profile      resource.Upload
-	Transport    flint.Module
+const demoVideoProfile = "video"
+
+// DemoVideo is the application-wide resumable video profile and transport.
+type DemoVideo struct {
+	Profile   resource.Upload
+	Transport flint.Module
 }
 
-func (v *ProductVideo) enabled(photos, messages bool) bool {
-	if v == nil {
-		return false
+type demoResourceAvailability struct {
+	catalog, editableProducts, messages bool
+}
+
+func demoResources(env *config.Env, independent, access bool) demoResourceAvailability {
+	catalog := independent && env.Bool("FLINT_DEMO_CATALOG", true)
+	return demoResourceAvailability{
+		catalog: catalog, editableProducts: catalog && access,
+		messages: independent && access && env.Bool("FLINT_DEMO_MESSAGES", true),
 	}
-	if v.DemoMessages {
-		return messages
-	}
-	return photos
 }

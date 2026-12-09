@@ -25,6 +25,7 @@ var All = []db.Migration{
 	{Name: "2026_12_07_050007_add_demo_product_video", Run: addDemoProductVideo},
 	{Name: "2026_12_09_090000_add_demo_product_trash", Run: addDemoProductTrash},
 	{Name: "2026_12_09_090001_add_demo_seller_revision", Run: addDemoSellerRevision},
+	{Name: "2026_12_09_105000_add_demo_seller_clip", Run: addDemoSellerClip},
 }
 
 func createUsers(ctx context.Context) error {

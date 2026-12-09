@@ -7,40 +7,49 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
 func main() {
 	log.SetFlags(0)
-	if err := run(); err != nil {
+	env := config.ReadEnv(".")
+	video, err := optionalVideo(env)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if video == nil {
+		os.Exit(bootstrap.Run(env))
+	}
+	if err := runVideo(env, video); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run() (err error) {
-	env := config.ReadEnv(".")
-	video, err := newVideo(env)
-	if err != nil {
-		return err
+// The full starter enables video by default; false leaves the standard Laravel
+// bootstrap untouched and does not configure the upload module.
+func optionalVideo(env *config.Env) (*videoRuntime, error) {
+	enabled := env.Bool("FLINT_STARTER_VIDEO", true) && env.Bool("FLINT_INDEPENDENT_AUTH", true) && env.Bool("FLINT_ACCESS", true)
+	hasDemo := env.Bool("FLINT_DEMO_CATALOG", true) || env.Bool("FLINT_DEMO_MESSAGES", true)
+	if err := env.Err(); err != nil || !enabled || !hasDemo {
+		return nil, err
 	}
+	return newVideo(env)
+}
+
+func runVideo(env *config.Env, video *videoRuntime) (err error) {
 	options := video.starterOptions(env)
 	panel, ok := options.Packages[0].(*flint.Panel)
 	if !ok {
 		return errors.New("the starter panel is not registered")
 	}
 	video.panel = panel
-	// This opt-in example supports Laravel commands and the plain serve command.
-	// Other commands must not start a second server or upload worker.
-	if len(os.Args) > 1 && os.Args[1] != "serve" {
-		first := os.Args[1]
-		if strings.HasPrefix(first, "-") && first != "-h" && first != "--help" && first != "-help" {
-			return errors.New("put the Laravel command first, for example: starter-video serve")
-		}
+	// Only a serving process owns the upload finalizer.
+	if !bootstrap.ServesHTTP(os.Args[1:]) {
 		laravel.Run(options)
 		return nil
 	}

@@ -34,6 +34,7 @@ func (DemoProduct) Active(q *model.Builder[DemoProduct]) *model.Builder[DemoProd
 
 // DemoSeller is the owner of products in the example catalog.
 type DemoSeller struct {
+	ClipKey  *string
 	Revision int64
 	ID       int64
 	Name     string

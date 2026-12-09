@@ -11,8 +11,8 @@ import (
 func TestServesHTTPKeepsLaravelCommandSelection(t *testing.T) {
 	for _, test := range starterInvocations() {
 		t.Run(test.name, func(t *testing.T) {
-			if got := servesHTTP(test.args); got != test.want {
-				t.Fatalf("servesHTTP(%q) = %v, want %v", test.args, got, test.want)
+			if got := ServesHTTP(test.args); got != test.want {
+				t.Fatalf("ServesHTTP(%q) = %v, want %v", test.args, got, test.want)
 			}
 		})
 	}

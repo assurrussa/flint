@@ -51,25 +51,13 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target string) {
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
 	root := t.TempDir()
-	env := videoBrowserEnv(root, origin, client).With(map[string]string{"FLINT_STARTER_VIDEO_TARGET": target})
-	opts := browserVideoOptions(t, env)
-	setup := laraveltest.New(t, opts)
-	setup.Command("migrate --force").AssertSuccessful()
-	seeder := "demo-catalog"
-	if target == "messages" {
-		seeder = "demo-message"
-	}
-	setup.Command("db:seed " + seeder).AssertSuccessful()
-	for _, email := range []string{"video-owner@example.test", "other-video-owner@example.test"} {
-		setup.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", browserPassword),
-			laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()
-		setup.Command("flint:admin:owner " + email).AssertSuccessful()
-	}
+	env := videoBrowserEnv(root, origin, client)
+	seedVideoBrowser(t, env, target)
 	video, err := newVideo(env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts = video.starterOptions(env)
+	opts := video.starterOptions(env)
 	video.panel = videoPanel(t, opts)
 	app, err = laravel.New(opts)
 	if err != nil {
@@ -105,9 +93,32 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target string) {
 	})
 	server.Start()
 	t.Cleanup(server.Close)
+	runVideoBrowser(t, client, playwright, origin, target, root)
+}
+
+func seedVideoBrowser(t *testing.T, env *config.Env, target string) {
+	t.Helper()
+	setup := laraveltest.New(t, browserVideoOptions(t, env))
+	setup.Command("migrate --force").AssertSuccessful()
+	if target != "messages" {
+		setup.Command("db:seed demo-catalog --force").AssertSuccessful()
+	}
+	if target != "products" {
+		setup.Command("db:seed demo-message --force").AssertSuccessful()
+	}
+	for _, email := range []string{"video-owner@example.test", "other-video-owner@example.test"} {
+		setup.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", browserPassword),
+			laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()
+		setup.Command("flint:admin:owner " + email).AssertSuccessful()
+	}
+}
+
+func runVideoBrowser(t *testing.T, client, playwright, origin, target, root string, environment ...string) {
+	t.Helper()
 	fixture := writeVideoFixture(t, root)
 	command := exec.CommandContext(t.Context(), "node", "testdata/resume.mjs", playwright, origin, fixture, target)
 	command.Env = append(os.Environ(), "FLINT_VIDEO_TEST_PASSWORD="+browserPassword)
+	command.Env = append(command.Env, environment...)
 	data, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s browser: %v\n%s", client, err, data)
@@ -163,7 +174,7 @@ func writeVideoFixture(t *testing.T, root string) string {
 		t.Fatal(err)
 	}
 	// A valid MP4 free box supplies deterministic bytes beyond the first chunk.
-	size := 2*videoChunk + 32
+	size := videoChunk + videoChunk/2
 	var fixture bytes.Buffer
 	fixture.Write(video)
 	if err := binary.Write(&fixture, binary.BigEndian, uint32(size)); err != nil {

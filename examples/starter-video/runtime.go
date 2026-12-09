@@ -30,7 +30,7 @@ import (
 const videoJobs = "gouploads_jobs"
 
 func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
-	options := bootstrap.OptionsWithProductVideo(env, v.options())
+	options := bootstrap.OptionsWithDemoVideo(env, v.options())
 	configure := options.Configure
 	options.Configure = func(cfg *config.Config, env *config.Env) {
 		if configure != nil {
@@ -60,6 +60,9 @@ func configureVideoConnection(conn config.Connection) config.Connection {
 }
 
 func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error, error) {
+	if err := v.loadFields(); err != nil {
+		return nil, nil, err
+	}
 	writer := db.From(ctx).Writer()
 	stageRoot := filepath.Join(config.From(ctx).App.BasePath, "storage", "app", "video-spool")
 	cfg := host.StorageConfig{
@@ -70,10 +73,21 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	if err != nil {
 		return nil, nil, err
 	}
+	persistence.Storage, err = v.finalStorage(ctx, persistence.Storage)
+	if err != nil {
+		return nil, nil, err
+	}
 	runtime, worker, closeRuntime, err := openBackend(ctx, writer, cfg, persistence)
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := v.startTransport(runtime); err != nil {
+		return nil, nil, errors.Join(err, closeRuntime())
+	}
+	return worker, closeRuntime, nil
+}
+
+func (v *videoRuntime) startTransport(runtime *host.PersistentOriginalRuntime) error {
 	guard := host.NewUploadHandlerWithPolicy(runtime.Uploader, runtime.Files, runtime.TusStore, host.NewSlogLogger(slog.Default()),
 		v.uploadActor, func(key string) string { return key }, host.UploadHandlerPolicy{
 			Authorize: v.authorizeVideo,
@@ -85,11 +99,10 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	handler, err := host.NewStandardUploadHandler(guard, strings.TrimSuffix(v.endpoint, "/tus"),
 		host.StandardUploadHandlerConfig{BodyLimit: int(videoChunk)})
 	if err != nil {
-		_ = closeRuntime()
-		return nil, nil, err
+		return err
 	}
 	v.files, v.handler = runtime.Files, v.bridge.Transport(handler)
-	return worker, closeRuntime, nil
+	return nil
 }
 
 func openBackend(

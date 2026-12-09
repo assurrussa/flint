@@ -3,10 +3,12 @@ package flint
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/appearance"
 	"github.com/assurrussa/flint/internal/accesscheck"
@@ -141,6 +143,55 @@ func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resour
 		return resource.Record{}, err
 	}
 	return model.Form(ctx, id, resource.Update)
+}
+
+// AuthorizeResumableUpload resolves the installed field's upload settings
+// after applying the same record visibility and update policy as the edit form.
+// Call it with a verified panel principal for each transport operation.
+func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.UploadTarget) (resource.Upload, error) {
+	ctx, store, err := p.resourceOperation(ctx, target.Resource, p.operationContext)
+	if errors.Is(err, ErrOperationUnavailable) {
+		return resource.Upload{}, resource.ErrNotFound
+	}
+	if err != nil {
+		return resource.Upload{}, err
+	}
+	if target.RecordID == "" {
+		return resource.Upload{}, resource.ErrNotFound
+	}
+	for _, field := range store.Definition().Fields {
+		if field.Key != target.Field || !field.Update || field.Upload == nil || field.Upload.Mode != resource.TUS {
+			continue
+		}
+		if err := store.AuthorizeUploadRow(db.From(ctx).Writer().Context(ctx), target.RecordID); err != nil {
+			return resource.Upload{}, err
+		}
+		settings := *field.Upload
+		settings.MediaTypes = slices.Clone(settings.MediaTypes)
+		return settings, nil
+	}
+	return resource.Upload{}, resource.ErrNotFound
+}
+
+// ResumableUploadFields returns the server-side declarations for editable TUS
+// fields after the panel has been registered. No record data is returned.
+func (p *Panel) ResumableUploadFields() []resource.ResumableUploadField {
+	operations := p.operations.Load()
+	if operations == nil {
+		return nil
+	}
+	var fields []resource.ResumableUploadField
+	for key, store := range operations.resources {
+		for _, field := range store.Definition().Fields {
+			if !field.Update || field.Upload == nil || field.Upload.Mode != resource.TUS {
+				continue
+			}
+			settings := *field.Upload
+			settings.MediaTypes = slices.Clone(settings.MediaTypes)
+			fields = append(fields, resource.ResumableUploadField{Resource: key, Field: field.Key, Settings: settings})
+		}
+	}
+	return fields
 }
 
 // UpdateRecord applies the supplied fields to a registered model. It applies
