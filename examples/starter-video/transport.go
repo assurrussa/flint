@@ -39,6 +39,7 @@ type videoRuntime struct {
 	files         host.FileRepository
 	handler       http.Handler
 	queueSnapshot func(context.Context) (flint.QueueSnapshot, error)
+	live          *uploadRealtime
 }
 
 func newVideo(env *config.Env) (*videoRuntime, error) {
@@ -89,7 +90,7 @@ func slotType(target resource.UploadTarget) host.ObjectType {
 func (v *videoRuntime) loadFields() error {
 	v.targets = make(map[host.ObjectType]resource.ResumableUploadField)
 	for _, field := range v.panel.ResumableUploadFields() {
-		if b, ok := field.Settings.Resumable.(*bridge.Bridge); !ok || b != v.bridge {
+		if other, ok := field.Settings.Resumable.(*videoRuntime); !ok || other != v {
 			continue
 		}
 		target := resource.UploadTarget{Resource: field.Resource, Field: field.Field}
@@ -116,9 +117,10 @@ func (v *videoRuntime) options() bootstrap.DemoVideo {
 		v.handler.ServeHTTP(w, r)
 	}))
 	return bootstrap.DemoVideo{
+		Live: v.live != nil,
 		Profile: resource.Upload{
 			Directory: videoPrefix, Preview: "video", Mode: resource.TUS, MediaTypes: []string{videoMIME},
-			MaxBytes: videoLimit, Resumable: v.bridge,
+			MaxBytes: videoLimit, Resumable: v,
 		},
 		Transport: flint.Module{ID: "starter.video", Routes: []flint.Route{
 			{Method: http.MethodOptions, Path: videoRoute, Handler: serve},
@@ -139,12 +141,16 @@ func (v *videoRuntime) settings(ctx context.Context, kind host.ObjectType, id st
 }
 
 func (v *videoRuntime) uploadActor(ctx context.Context, metadata map[string]string) (host.UploadContext, error) {
-	p, present := flint.PrincipalFrom(ctx)
-	if !present || p.Namespace != "flint-admin" {
+	p, _ := flint.PrincipalFrom(ctx)
+	return uploadActor(p, metadata)
+}
+
+func uploadActor(p flint.Principal, metadata map[string]string) (host.UploadContext, error) {
+	if p.Namespace != "flint-admin" {
 		return host.UploadContext{}, resource.ErrForbidden
 	}
 	actor, err := strconv.ParseInt(p.Subject, 10, 64)
-	if err != nil || actor <= 0 {
+	if err != nil || actor <= 0 || strconv.FormatInt(actor, 10) != p.Subject {
 		return host.UploadContext{}, resource.ErrForbidden
 	}
 	user := host.UserID(uuid.NewSHA1(uuid.NameSpaceURL, []byte("flint-starter/admin/"+p.Subject)))

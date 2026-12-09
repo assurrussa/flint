@@ -1,6 +1,9 @@
 import { Upload } from 'tus-js-client'
 import type { TusClient } from './contracts.ts'
 import { csrfOperation } from './csrf.ts'
+import { panelURL } from './panelPath.ts'
+import { receiptWake } from './tusWake.ts'
+import { watchUploadHints } from './tusRealtime.ts'
 
 export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
 export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string }
@@ -122,6 +125,13 @@ export async function uploadTus(
   if (!result.ok) throw new Error('The upload could not be finalized.')
   const data = await result.json() as { file?: { id?: unknown } }
   const receipt = receiptID(data.file?.id)
-  await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal)
-  return receipt
+  const wake = receiptWake(wait)
+  const live = config.live
+  const stopWatching = live ? watchUploadHints(base, live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation) : undefined
+  try {
+    await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal, live ? wake.pause : wait)
+    return receipt
+  } finally {
+    stopWatching?.()
+  }
 }

@@ -31,7 +31,7 @@ func TestCategoryBrowserOrigin(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.address, func(t *testing.T) {
 			t.Parallel()
-			got, err := categoryBrowserOrigin(tc.address)
+			got, err := RealtimeBrowserOrigin(tc.address)
 			if tc.origin == "" {
 				if !errors.Is(err, errCategoryOrigin) {
 					t.Fatalf("expected an invalid origin error, got %q and %v", got, err)

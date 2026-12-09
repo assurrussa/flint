@@ -187,6 +187,7 @@ test-starter-uploads:
 
 test-starter-video:
 	@test -n "$${FLINT_PLAYWRIGHT_PACKAGE:-}" || { printf '%s\n' 'Set FLINT_PLAYWRIGHT_PACKAGE to Playwright index.mjs.' >&2; exit 1; }
+	$(MAKE) starter-assets
 	cd examples/starter-video && $(GO) test -race -count=1 -v .
 
 test-datagrid:
