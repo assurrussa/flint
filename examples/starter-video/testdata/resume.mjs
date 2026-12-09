@@ -195,6 +195,22 @@ try {
   await page.waitForURL(origin + collection)
   const link = edit.replace(/\/edit$/, '') + '/files/' + fieldKey
   const photoLink = edit.replace(/\/edit$/, '') + '/files/photo'
+  await row.getByRole('button', { name: 'View', exact: true }).click()
+  const detail = page.getByRole('dialog', { name: 'View record' })
+  const detailPlayer = detail.locator('video[controls]')
+  await detailPlayer.waitFor()
+  assert.equal(new URL(await detailPlayer.getAttribute('src'), origin).href, origin + link)
+  await detailPlayer.evaluate(element => {
+    element.muted = true
+    return element.play()
+  })
+  await page.waitForFunction(() => document.querySelector('.flint-record-detail video')?.currentTime > 0)
+  if (photoEnabled) {
+    const detailPhoto = detail.getByRole('img', { name: 'Product photo' })
+    await detailPhoto.waitFor()
+    assert.equal(new URL(await detailPhoto.getAttribute('src'), origin).href, origin + photoLink)
+  }
+  await detail.getByRole('button', { name: 'Close', exact: true }).click()
   await page.goto(origin + edit)
   const player = page.locator('video[controls]')
   await player.waitFor()

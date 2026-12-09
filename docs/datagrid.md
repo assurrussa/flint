@@ -340,6 +340,13 @@ locations for this record. Use a bounded list for the picker and keep stable
 IDs resolvable even after they disappear from the recent list. For a picker
 without upload, existing `fields.WithRichTextImages(source)` still works.
 
+The same attachment binding powers the record's read-only **View** dialog,
+without an extra host setting. It loads the related files only
+when opened, using the declared Laravel relation and the current read
+policies of both resources. Readers do not need edit access. Photos and
+videos open inline; other files are downloads. The editor's own media lookup
+still requires edit access.
+
 Flint checks document structure and verifies each submitted image/video ID and
 its kind against the record. The browser gets private panel URLs, not disk
 names or object keys. Removing a placement does not detach the file. A newly

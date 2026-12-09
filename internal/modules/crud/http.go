@@ -25,11 +25,12 @@ const (
 )
 
 type resourceHandler struct {
-	resource   laravelmodel.Compiled
-	resources  map[string]laravelmodel.Compiled
-	base       string
-	fileFields []resource.Field
-	hasTUS     bool
+	resource     laravelmodel.Compiled
+	resources    map[string]laravelmodel.Compiled
+	base         string
+	fileFields   []resource.Field
+	detailFields []resource.Field
+	hasTUS       bool
 }
 
 func (h resourceHandler) index(r *web.Request) *web.Response {
@@ -62,6 +63,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
 		query.Filters,
 	)
+	if h.hasDetailAttachments(r) {
+		props["detailAttachments"] = true
+	}
 	if query.Sort.Key != "" {
 		props["sort"] = query.Sort
 	}
