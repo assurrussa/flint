@@ -167,7 +167,7 @@ PYTHON
         printf '%s\n' 'Flint accepted an incompatible v3 bundle.' >&2
         exit 1
     fi
-    grep -F "expected $client client contract 4, got \"$client\" contract 3" "$temporary/v3.log"
+    grep -F "expected $client client contract 5, got \"$client\" contract 3" "$temporary/v3.log"
 
     FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"

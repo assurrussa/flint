@@ -12,7 +12,7 @@
   <meta name="referrer" content="{{.Data.guestReferrer}}">
   <title>{{.Data.guestTitle}} · {{$appearance.Name}}</title>
   <meta name="flint-guest-url" content="{{.Data.guestURL}}">
-  {{.Data.guestHead}}
+  {{template "flint-guest-head" .Data}}
   {{else}}
   <meta name="csrf-token" content="{{csrfToken}}">
   <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
@@ -27,5 +27,314 @@
   <script type="module" src="{{vendorAsset "flint" "app.js"}}"></script>
   {{.Head}}
 </head>
-<body{{if $guest}} class="auth-page flint-guest-document"{{end}}>{{.Body}}{{if $guest}}<div id="flint-guest-content">{{.Data.guestContent}}</div>{{end}}</body>
+{{/* Native guest form data stays in this private document, not the Inertia page. */}}
+<body{{if $guest}} class="auth-page flint-guest-document"{{end}}>{{.Body}}{{if $guest}}<div id="flint-guest-content">{{if eq .Data.guestScreen "login"}}{{template "flint-guest-login" .Data.guestForm}}
+{{else if eq .Data.guestScreen "setup"}}{{template "flint-guest-setup" .Data.guestForm}}
+{{else if eq .Data.guestScreen "invitation"}}{{template "flint-guest-invitation" .Data.guestForm}}
+{{else}}{{template "flint-guest-security" .Data.guestForm}}{{end}}</div>{{end}}</body>
 </html>
+
+{{define "flint-auth-notice"}}
+{{$t := shared "flintTranslate"}}
+{{with shared "flintGuestAuthNotice"}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}
+{{end}}
+{{define "flint-auth-brand"}}{{$appearance := shared "flintAppearance"}}
+<div class="auth-brand">
+  {{if or $appearance.LogoLightURL $appearance.LogoDarkURL}}
+    <img class="brand-logo brand-logo-light" src="{{or $appearance.LogoLightURL $appearance.LogoDarkURL}}" alt="">
+    <img class="brand-logo brand-logo-dark" src="{{or $appearance.LogoDarkURL $appearance.LogoLightURL}}" alt="">
+  {{else if $appearance.LogoURL}}<img class="brand-logo" src="{{$appearance.LogoURL}}" alt="">
+  {{else}}<span class="auth-brand__mark" aria-hidden="true">{{printf "%.1s" $appearance.Name}}</span>{{end}}
+  <span>{{$appearance.Name}}</span>
+</div>
+{{end}}
+{{define "flint-auth-icon"}}
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {{if eq . "language"}}<path d="M2 5h12M8 2v3m3 0c0 5-3 8-8 11m1-8c2 3 4 5 7 7m2 5 5-12 5 12m-8-4h6"/>
+  {{else if eq . "light"}}<path d="M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM12 2v1m0 18v1M2 12h1m18 0h1M5 5l.7.7m12.6 12.6.7.7M5 19l.7-.7M18.3 5.7 19 5"/>
+  {{else if eq . "dark"}}<path d="M20.8 14a9 9 0 0 1-10.9-10.8A9 9 0 1 0 20.8 14Z"/>
+  {{else if eq . "check"}}<path d="m5 12 5 5L19 7"/>
+  {{else if eq . "mail"}}<path d="M3 5h18v14H3zM3 6l9 7 9-7"/>
+  {{else if eq . "lock"}}<path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4m-4 4v2"/>
+  {{else}}<path d="M3 4h18v12H3zM8 20h8m-4-4v4"/>{{end}}
+</svg>
+{{end}}
+{{define "flint-auth-switch-query" -}}
+  {{- with or .attempt .SSOAttempt}}&amp;attempt={{.}}{{end -}}
+  {{- if .SSOFresh}}&amp;fresh=1{{end -}}
+  {{- with .SSOLinkIntent}}&amp;linkIntent={{.}}{{end -}}
+{{- end}}
+{{define "flint-auth-utilities"}}
+{{$t := shared "flintTranslate"}}{{$appearance := shared "flintAppearance"}}
+{{$mode := "System"}}{{$nextMode := "light"}}{{$nextLabel := "Light"}}
+{{if eq $appearance.Mode "light"}}{{$mode = "Light"}}{{$nextMode = "dark"}}{{$nextLabel = "Dark"}}
+{{else if eq $appearance.Mode "dark"}}{{$mode = "Dark"}}{{$nextMode = "system"}}{{$nextLabel = "System"}}{{end}}
+{{$themeLabel := printf "%s · %s → %s" (call $t "Theme") (call $t $mode) (call $t $nextLabel)}}
+<nav class="auth-utilities" aria-label="{{call $t "Interface"}}">
+  <details class="flint-header-control flint-locale">
+    <summary title="{{call $t "Language"}}">
+      {{template "flint-auth-icon" "language"}}
+      <span class="flint-sr-only">{{call $t "Language"}} </span><span>{{if eq $appearance.Locale "ru"}}RU{{else}}EN{{end}}</span>
+    </summary>
+    <div class="flint-header-menu flint-locale-menu">
+      <a href="?lang=en{{template "flint-auth-switch-query" .}}" lang="en"{{if eq $appearance.Locale "en"}} aria-current="true"{{end}}>
+        English{{if eq $appearance.Locale "en"}}{{template "flint-auth-icon" "check"}}{{end}}
+      </a>
+      <a href="?lang=ru{{template "flint-auth-switch-query" .}}" lang="ru"{{if eq $appearance.Locale "ru"}} aria-current="true"{{end}}>
+        Русский{{if eq $appearance.Locale "ru"}}{{template "flint-auth-icon" "check"}}{{end}}
+      </a>
+    </div>
+  </details>
+  <a class="flint-icon-button" href="?theme={{$nextMode}}{{template "flint-auth-switch-query" .}}"
+     aria-label="{{$themeLabel}}" title="{{$themeLabel}}">
+    {{template "flint-auth-icon" $appearance.Mode}}
+  </a>
+</nav>
+{{end}}
+
+{{define "flint-guest-csrf"}}{{with shared "flintGuestCSRF"}}<input type="hidden" name="_token" value="{{.}}" autocomplete="off">{{end}}{{end}}
+
+{{define "flint-guest-head"}}
+{{$appearance := shared "flintAppearance"}}
+{{with .guestSessionBinding}}
+<meta name="flint-session-binding" content="{{.}}">
+<meta name="flint-base-path" content="{{shared "flintBasePath"}}">
+<script src="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/csrf-native.js"{{if shared "flintHistoryFormResponse"}} data-flint-history-form-response{{end}}></script>
+{{end}}
+<link rel="icon" href="{{$appearance.FaviconURL}}" type="image/x-icon">
+<link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
+{{with $appearance.Style}}<style>:root { {{.}} }</style>{{end}}
+{{end}}
+
+{{define "flint-guest-login"}}
+{{$t := shared "flintTranslate"}}
+  {{template "flint-auth-utilities" .}}
+  <main class="auth-frame" aria-labelledby="auth-title">
+    <header class="auth-heading">
+      {{template "flint-auth-brand" .}}
+      <h1 id="auth-title">{{call $t "Sign in to your account"}}</h1>
+      <p>{{call $t "Sign in to the administration panel."}}</p>
+    </header>
+    <div class="auth-card">
+      {{template "flint-auth-notice" .}}
+      {{with .message}}<p class="auth-notice" role="alert">{{call $t .}}</p>{{end}}
+      {{if .ssoURL}}
+      <div class="auth-provider">
+        {{if .ssoCSRF}}
+        <form method="post" action="{{.ssoAction}}">
+          {{template "flint-guest-csrf"}}
+          <input type="hidden" name="csrf" value="{{.ssoCSRF}}">
+          <input type="hidden" name="flow" value="{{.ssoFlow}}">
+          {{with .attempt}}<input type="hidden" name="attempt" value="{{.}}">{{end}}
+          <button class="auth-button auth-button--sso" type="submit">{{call $t "Sign in with SSO"}}</button>
+        </form>
+        {{else}}
+        <a class="auth-button auth-button--sso" href="{{.ssoURL}}">{{call $t "Sign in with SSO"}}</a>
+        {{end}}
+      </div>
+      {{end}}
+      <form class="auth-form" method="post" action="{{.loginURL}}">
+        {{template "flint-guest-csrf"}}
+        {{with .attempt}}<input type="hidden" name="attempt" value="{{.}}">{{end}}
+        <label>
+          {{call $t "Email"}}
+          <span class="auth-input-icon">
+            {{template "flint-auth-icon" "mail"}}
+            <input required name="email" type="email" autocomplete="username" maxlength="254" placeholder="admin@example.com">
+          </span>
+        </label>
+        <label>
+          {{call $t "Password"}}
+          <span class="auth-input-icon">
+            {{template "flint-auth-icon" "lock"}}
+            <input required name="password" type="password" autocomplete="current-password" placeholder="{{call $t "Enter your password"}}">
+          </span>
+        </label>
+        <div class="auth-options">
+          <label class="auth-checkbox"><input type="checkbox" name="remember" value="1"> {{call $t "Remember me"}}</label>
+          {{if .mailEnabled}}<a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/auth/forgot">{{call $t "Forgot your password?"}}</a>{{end}}
+        </div>
+        <button class="auth-button auth-button--login" type="submit">
+          {{template "flint-auth-icon" "lock"}}{{call $t "Sign in to your account"}}
+        </button>
+      </form>
+      {{if or .recoveryAvailable .setupAvailable}}
+      <div class="auth-links">
+        {{if .recoveryAvailable}}<a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/auth/recover">{{call $t "Recover administrator access"}}</a>{{end}}
+        {{if .setupAvailable}}<a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/auth/register">{{call $t "Set up the first administrator"}}</a>{{end}}
+      </div>
+      {{end}}
+    </div>
+  </main>
+{{end}}
+
+{{define "flint-guest-setup"}}
+{{$t := shared "flintTranslate"}}
+  {{template "flint-auth-utilities" .}}
+  <main class="auth-frame" aria-labelledby="auth-title">
+    <header class="auth-heading">{{template "flint-auth-brand" .}}
+      <h1 id="auth-title">{{call $t "Set up the first administrator"}}</h1>
+    </header>
+    <div class="auth-card">
+    {{template "flint-auth-notice" .}}
+    {{with .message}}<p class="auth-notice" role="alert">{{call $t .}}</p>{{end}}
+    <form class="auth-form" method="post" action="{{.setupURL}}">
+      {{template "flint-guest-csrf"}}
+      <label>{{call $t "Email"}} <input required name="email" type="email" autocomplete="username" maxlength="254"></label>
+      <label>{{call $t "Password"}} <input required name="password" type="password" autocomplete="new-password" minlength="12"></label>
+      <label>{{call $t "Repeat password"}} <input required name="confirmation" type="password" autocomplete="new-password" minlength="12"></label>
+      <label>{{call $t "Setup token"}} <input required name="token" type="password" autocomplete="off" minlength="64" maxlength="64"></label>
+      <button class="auth-button" type="submit">{{call $t "Create administrator"}}</button>
+    </form>
+    <div class="auth-links"><a href="{{.loginURL}}">{{call $t "Return to sign in"}}</a></div>
+    </div>
+  </main>
+{{end}}
+
+{{define "flint-guest-invitation"}}
+{{$t := shared "flintTranslate"}}
+{{$title := "Accept administrator invitation"}}
+  <main class="auth-frame" aria-labelledby="auth-title">
+    <header class="auth-heading">{{template "flint-auth-brand" .}}
+      <h1 id="auth-title">{{call $t $title}}</h1>
+    </header>
+    <div class="auth-card">
+      {{template "flint-auth-notice" .}}
+      {{with .feedback}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}
+      <form class="auth-form" method="post" action="{{.action}}">
+        {{template "flint-guest-csrf"}}
+        <label id="invitation-proof-label" {{if .proof}}hidden{{end}}>
+          {{call $t "Invitation code"}} <input id="invitation-proof" name="proof" required value="{{.proof}}" maxlength="64" autocomplete="off" spellcheck="false">
+        </label>
+        <label>{{call $t "Password"}} <input required name="password" type="password" autocomplete="new-password" minlength="12"></label>
+        <label>{{call $t "Repeat password"}} <input required name="confirmation" type="password" autocomplete="new-password" minlength="12"></label>
+        <button class="auth-button" type="submit">{{call $t "Set password"}}</button>
+      </form>
+      <div class="auth-links"><a href="{{.back}}">{{call $t "Return to sign in"}}</a></div>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const proof = new URLSearchParams(location.hash.slice(1)).get('proof');
+      if (!proof) return;
+      history.replaceState(null, '', location.pathname + location.search);
+      if (!/^[a-f0-9]{64}$/.test(proof)) return;
+      document.getElementById('invitation-proof').value = proof;
+      document.getElementById('invitation-proof-label').hidden = true;
+    })();
+  </script>
+{{end}}
+
+{{define "flint-guest-security"}}
+{{$t := shared "flintTranslate"}}
+{{if or .Forgot .Recover .SSO}}{{template "flint-auth-utilities" .}}{{end}}
+<main class="auth-frame{{if .Codes}} auth-frame--wide{{end}}" aria-labelledby="auth-title">
+  <header class="auth-heading">{{template "flint-auth-brand" .}}
+    <h1 id="auth-title">{{call $t .Title}}</h1>
+  </header>
+  <div class="auth-card">
+  {{template "flint-auth-notice" .}}
+  {{with .Message}}<p class="auth-notice" role="status">{{call $t .}}</p>{{end}}
+  {{if .SSODenied}}
+    <p>{{call $t "AuthHub needs to verify a second factor before you can sign in to Flint."}}</p>
+    <div class="auth-links">
+      <a href="{{.SSOSettings}}">{{call $t "Set up two-step verification in AuthHub"}}</a>
+      <a href="{{.SSORetryURL}}">{{call $t "Start a fresh AuthHub sign-in"}}</a>
+    </div>
+  {{end}}
+  {{if .SSO}}
+    <form class="auth-form" method="post" action="{{.Action}}">{{template "flint-guest-csrf"}}
+      <input type="hidden" name="csrf" value="{{.SSOCSRF}}">
+      {{with .SSOAttempt}}<input type="hidden" name="attempt" value="{{.}}">{{end}}
+      {{if .SSOFresh}}<input type="hidden" name="fresh" value="1">{{end}}
+      {{with .SSOLinkIntent}}<input type="hidden" name="linkIntent" value="{{.}}">{{end}}
+      <button class="auth-button auth-button--sso" type="submit">{{if .SSOLinkIntent}}{{call $t "Link AuthHub account"}}{{else}}{{call $t "Continue to AuthHub"}}{{end}}</button>
+    </form>
+  {{end}}
+  {{if .Factor}}
+    {{if .SelectFactor}}
+    <form class="auth-form" method="post" action="{{.Action}}">{{template "flint-guest-csrf"}}
+      <label>{{call $t "Verification method"}} <select name="kind"><option value="totp">{{call $t "Authenticator app"}}</option>{{if .ShowEmail}}<option value="email">{{call $t "Email"}}</option>{{end}}</select></label>
+      <button class="auth-button" name="action" value="setup">{{call $t "Continue"}}</button>
+    </form>
+    {{else}}
+      {{with .SetupQR}}
+      <div class="auth-qr">
+        <p>{{call $t "Scan this QR code with your authenticator app."}}</p>
+        <img class="setup-qr" src="{{.}}" alt="{{call $t "QR code for your authenticator app"}}">
+      </div>
+      {{end}}
+      {{with .Secret}}
+      <p>{{call $t "Enter this setup key in your authenticator and choose a time-based code."}}</p>
+      <div class="auth-key"><code>{{.}}</code></div>
+      {{end}}
+      {{if .RecoveryOnly}}<p>{{call $t "Email verification is unavailable. Use a saved recovery code to sign in."}}</p>{{end}}
+      {{if .EmailCode}}
+      <form class="auth-form" method="post" action="{{.Action}}">{{template "flint-guest-csrf"}}
+        <button class="auth-button auth-button--secondary" name="action" value="send">{{call $t "Send a new email code"}}</button>
+      </form>
+      {{end}}
+      <form class="auth-form" method="post" action="{{.Action}}">{{template "flint-guest-csrf"}}
+        <label>{{if .RecoveryOnly}}{{call $t "Recovery code"}}{{else if eq .Mode "login"}}{{call $t "Verification or recovery code"}}{{else}}{{call $t "Verification code"}}{{end}} <input name="code" required autocomplete="one-time-code" maxlength="32"></label>
+        <button class="auth-button" name="action" value="confirm">{{call $t "Verify"}}</button>
+      </form>
+    {{end}}
+  {{end}}
+  {{if .Codes}}
+    <p>{{call $t "Store these codes privately. Each works once."}}</p>
+    <ul class="auth-codes">{{range .Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
+  {{end}}
+  {{if .Forgot}}
+    <form class="auth-form" method="post" action="{{.Action}}">{{template "flint-guest-csrf"}}
+      <label>{{call $t "Email"}} <input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+      <button class="auth-button">{{call $t "Send reset link"}}</button>
+    </form>
+  {{end}}
+  {{if and (not .Reset) .ManualCodeURL}}
+    <div class="auth-links"><a href="{{.ManualCodeURL}}">{{call $t "Enter a reset code"}}</a></div>
+  {{end}}
+  {{if .Reset}}
+    <form class="auth-form" method="post" action="{{.Action}}">{{template "flint-guest-csrf"}}
+      <label id="reset-token-label" {{if .HasResetToken}}hidden{{end}}>
+        {{call $t "Reset code"}} <input id="reset-token" name="token" maxlength="52" autocomplete="one-time-code" spellcheck="false" {{if not .HasResetToken}}required{{end}}>
+      </label>
+      <label>{{call $t "New password"}} <input type="password" name="password" minlength="12" required autocomplete="new-password"></label>
+      <label>{{call $t "Confirm password"}} <input type="password" name="confirm" minlength="12" required autocomplete="new-password"></label>
+      <button class="auth-button">{{call $t "Save new password"}}</button>
+    </form>
+    <div class="auth-links">
+      {{with .ManualCodeURL}}<a id="reset-manual-entry" href="{{.}}" {{if not $.HasResetToken}}hidden{{end}}>{{call $t "Enter a reset code"}}</a>{{end}}
+      <a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/auth/forgot">{{call $t "Request a reset link"}}</a>
+    </div>
+    {{if .ManualCodeURL}}
+    <script>
+      (() => {
+        const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+        if (!token) return;
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        const input = document.getElementById('reset-token');
+        if (token.length !== input.maxLength) return;
+        input.value = token;
+        document.getElementById('reset-token-label').hidden = true;
+        document.getElementById('reset-manual-entry').hidden = false;
+      })();
+    </script>
+    {{end}}
+  {{end}}
+  {{if .Recover}}
+    <form class="auth-form" method="post" action="{{.Action}}">{{template "flint-guest-csrf"}}
+      <label>{{call $t "Administrator email"}} <input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+      <label>{{call $t "Owner recovery token"}} <input name="token" type="password" required maxlength="64" autocomplete="off"></label>
+      <button class="auth-button">{{call $t "Set up a replacement factor"}}</button>
+    </form>
+  {{end}}
+  {{if .Continue}}<div class="auth-links"><a class="auth-button" href="{{.Continue}}">{{call $t "Continue"}}</a></div>{{end}}
+  {{if .Login}}
+    <div class="auth-links"><a href="{{if ne (shared "flintBasePath") "/"}}{{shared "flintBasePath"}}{{end}}/login">{{call $t "Back to sign in"}}</a></div>
+  {{else if not .Continue}}
+    <div class="auth-links"><a href="{{shared "flintBasePath"}}">{{call $t "Back to Flint"}}</a></div>
+  {{end}}
+  </div>
+</main>
+{{end}}

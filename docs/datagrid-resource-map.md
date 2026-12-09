@@ -22,7 +22,7 @@ transaction hook. See [DataGrid acceptance](datagrid.md#resource-acceptance)
 for the expected behavior in React and Vue.
 
 The built-in administrator directory selects the DataGrid page only when
-the loaded SDK advertises it. Existing client-contract 4 bundles keep the
+the loaded SDK advertises it. Clients that declare only the base directory page keep the
 original read-only directory and its complete list of live accounts until they are rebuilt. The current
 page searches and paginates on the server; permissions and assigned scopes
 are unchanged. Search treats SQL wildcard characters as ordinary text. Case folding follows

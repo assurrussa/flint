@@ -437,6 +437,24 @@ test('independent login, account settings and the public project brand', async (
       await second.close();
     }
   });
+
+  await test.step('change the password from the Inertia security screen', async () => {
+    await page.goto('/admin/auth/account?section=security');
+    const change = page.getByRole('region', { name: 'Change password' });
+    const updated = 'replacement-starter-password';
+    await change.getByLabel('Current password').fill(password);
+    await change.getByLabel('New password').fill(updated);
+    await change.getByLabel('Confirm password').fill(updated);
+    const submitted = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/admin/auth/account' && response.request().method() === 'POST');
+    await change.getByRole('button', { name: 'Change password' }).click();
+    expect((await submitted).status()).toBe(303);
+    await expect(page).toHaveURL(/\/admin\/login(?:[?#]|$)/);
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(updated);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  });
 });
 
 async function checkDraftHistory(page) {

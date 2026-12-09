@@ -17,7 +17,7 @@ func TestAdministratorDirectoryNegotiatesAdditivePageContract(t *testing.T) {
 		page      string
 		mutations int
 	}{
-		{"existing contract 4", clientBundle{pages: []string{accessAdministratorsPage}}, accessAdministratorsPage, 0},
+		{"base directory only", clientBundle{pages: []string{accessAdministratorsPage}}, accessAdministratorsPage, 0},
 		{
 			name:   "new directory page",
 			bundle: clientBundle{pages: []string{accessAdministratorsPage, accessAdministratorGridPage}},
