@@ -9,9 +9,26 @@ const formats = [
 
 type Translate = (key: string) => string
 
+function cropMime(original: string, allowed: readonly string[]) {
+  // Canvas falls back to PNG for unsupported encoders. Check the returned
+  // MIME before offering crop, using a one-pixel probe rather than the photo.
+  const encoders = ['image/png', 'image/jpeg', 'image/webp']
+  const candidates = [original, ...encoders].filter(type => encoders.includes(type) && allowed.includes(type))
+  if (!candidates.length) return undefined
+  try {
+    const probe = document.createElement('canvas')
+    probe.width = probe.height = 1
+    return candidates.find(type => probe.toDataURL(type).startsWith('data:' + type + ';'))
+  } catch { return undefined }
+}
+
 // Browser crop is optional: the original choice returns the exact selected File.
-export function prepareRichTextPhoto(file: File, t: Translate, signal?: AbortSignal): Promise<File | null> {
+export function prepareRichTextPhoto(
+  file: File, allowedTypes: readonly string[], t: Translate, signal?: AbortSignal,
+): Promise<File | null> {
   if (signal?.aborted) return Promise.resolve(null)
+  const mime = cropMime(file.type, allowedTypes)
+  const originalOnly = () => t('Cropping is unavailable for the allowed image formats. You can upload the original.')
   return new Promise(resolve => {
     const dialog = document.createElement('dialog')
     dialog.className = 'flint-photo-crop'
@@ -26,7 +43,8 @@ export function prepareRichTextPhoto(file: File, t: Translate, signal?: AbortSig
     const select = document.createElement('select')
     formatLabel.append(t('Image size'), select)
     select.add(new Option(t('Original, no cropping'), 'original'))
-    for (const [index, format] of formats.entries()) {
+    select.disabled = !mime
+    for (const [index, format] of mime ? formats.entries() : []) {
       select.add(new Option(t(format.label) + ' (' + format.width + ' × ' + format.height + ')', String(index)))
     }
     const positionLabel = document.createElement('label')
@@ -37,6 +55,7 @@ export function prepareRichTextPhoto(file: File, t: Translate, signal?: AbortSig
     positionLabel.hidden = true
     const status = document.createElement('p')
     status.setAttribute('role', 'status')
+    if (!mime) status.textContent = originalOnly()
     const footer = document.createElement('footer')
     const cancel = document.createElement('button')
     cancel.type = 'button'
@@ -62,7 +81,7 @@ export function prepareRichTextPhoto(file: File, t: Translate, signal?: AbortSig
       dialog.remove()
       resolve(result)
     }
-    const chosen = () => select.value === 'original' ? undefined : formats[Number(select.value)]
+    const chosen = () => !mime || select.value === 'original' ? undefined : formats[Number(select.value)]
     const rect = (format: typeof formats[number]) => photoCropBox(
       source.naturalWidth, source.naturalHeight, format.width, format.height, Number(position.value) / 100,
     )
@@ -87,7 +106,7 @@ export function prepareRichTextPhoto(file: File, t: Translate, signal?: AbortSig
       try {
         const box = paint(preview, true)
         preview.hidden = false
-        status.textContent = box.width + ' × ' + box.height
+        status.textContent = mime ? box.width + ' × ' + box.height : originalOnly()
         if (format) {
           const horizontal = source.naturalWidth > box.cropWidth
           const vertical = source.naturalHeight > box.cropHeight
@@ -112,7 +131,7 @@ export function prepareRichTextPhoto(file: File, t: Translate, signal?: AbortSig
         stop()
         return
       }
-      if (!ready || busy) return
+      if (!mime || !ready || busy) return
       busy = true
       select.disabled = position.disabled = true
       refresh()
@@ -125,10 +144,9 @@ export function prepareRichTextPhoto(file: File, t: Translate, signal?: AbortSig
       try {
         const canvas = document.createElement('canvas')
         paint(canvas, false)
-        const mime = ['image/jpeg', 'image/webp'].includes(file.type) ? file.type : 'image/png'
         canvas.toBlob(blob => {
           if (!dialog.open) return
-          if (!blob) { fail(); return }
+          if (!blob || blob.type !== mime) { fail(); return }
           const suffix = blob.type === 'image/jpeg' ? '.jpg' : blob.type === 'image/webp' ? '.webp' : '.png'
           result = new File([blob], file.name.replace(/\.[^.]+$/, '') + suffix, { type: blob.type })
           stop()
