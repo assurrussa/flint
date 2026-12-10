@@ -94,6 +94,12 @@ linters:
             - github.com/assurrussa/gossoclient
             - github.com/redis/go-redis/v9
             - github.com/boombuler/barcode
+            - github.com/assurrussa/gouploads
+            - github.com/assurrussa/laravel-go-uploads
+            - github.com/assurrussa/outbox
+            - github.com/google/uuid$
+            - github.com/jackc/pgx/v5/stdlib$
+            - github.com/pressly/goose/v3$
         preview-boundary-test:
           files:
             - "**/role_preview_boundary_test.go"
@@ -220,23 +226,6 @@ linters:
       - legacy
       - std-error-handling
     rules:
-      # The nested video example is the explicit integration boundary.
-      # Do not allow these optional dependencies in the Flint panel or starter.
-      - path: '^examples/starter-video/(processing(_status)?|realtime|runtime|storage(_test)?|transport)\.go$'
-        linters:
-          - depguard
-        text: >-
-          import 'github[.]com/(assurrussa/(gouploads/(host|backends/sqluploads)|laravel-go-uploads/(drivers/gouploads|integrations/mediaresizer)|outbox/(backends/pgsql(/(migrator|runtime))?|outbox(/logger)?))|google/uuid)' is not allowed
-      - path: '^integrations/gouploads/(bridge|laravel(_test)?|transport(_test)?|browser_test|native_browser_test|s3_browser_test)\.go$'
-        linters:
-          - depguard
-        text: >-
-          import 'github[.]com/assurrussa/(gouploads/host|laravel-go-uploads/drivers/(gouploads|outbox))' is not allowed
-      - path: '^integrations/gouploads/(native_browser_test|s3_browser_test)\.go$'
-        linters:
-          - depguard
-        text: >-
-          import 'github[.]com/(assurrussa/(gouploads/backends/sqluploads|outbox/(backends/pgsql(/(migrator|runtime|migrations|repositories/(jobsfailedrepo|jobsrepo)|storage(/(pgsqlinit|transaction)?)?))?|outbox(/logger)?))|jackc/pgx/v5/stdlib|pressly/goose/v3)' is not allowed
       - path: '_test\.go$'
         linters:
           - goconst
