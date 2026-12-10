@@ -62,6 +62,20 @@ func TestAdministratorInvitationHTTP(t *testing.T) {
 	}
 }
 
+func startInvitationTestAccess(t *testing.T, ctx context.Context, panel *flint.Panel) {
+	t.Helper()
+	if err := panel.StartAccess(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+
+	ready, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := panel.WaitAccessReady(ready); err != nil {
+		t.Fatalf("invitation fixture access did not become ready: %v (last load error: %s)", err, panel.AccessStatus().LastError)
+	}
+}
+
 func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	t.Helper()
 	mailbox := make(accountRecoveryMailbox, 8)
@@ -87,13 +101,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	app.Command("migrate --force").AssertSuccessful()
 	app.Command("flint:admin:create "+recoveryEmail, laraveltest.Answer("Administrator password", recoveryPassword),
 		laraveltest.Answer("Repeat the administrator password", recoveryPassword)).AssertSuccessful()
-	if err := panel.StartAccess(app.Context()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(panel.StopAccess)
-	if err := panel.WaitAccessReady(app.Context()); err != nil {
-		t.Fatal(err)
-	}
+	startInvitationTestAccess(t, app.Context(), panel)
 	client := app.Client.WithoutRedirects()
 	sendAdminCookieRequest(t, client, http.MethodGet, inviteSettings, nil).
 		AssertRedirect(inviteLogin + "?return_to=" + url.QueryEscape(inviteSettings))
