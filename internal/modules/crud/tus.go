@@ -27,7 +27,8 @@ type tusStatusResponse struct {
 
 type tusOptions struct {
 	resource.TusClient
-	StatusURL string `json:"statusUrl"`
+	StatusURL        string `json:"statusUrl"`
+	ProcessingStatus bool   `json:"processingStatus,omitempty"`
 }
 
 func (h resourceHandler) tusField(key string) *resource.Upload {
@@ -65,7 +66,9 @@ func (h resourceHandler) putTusProps(r *web.Request, props inertia.Props, id str
 		}
 		target := panelweb.MutationURL(r, h.recordURL(r, id)+"/files/"+url.PathEscape(field.Key)+"/tus-status")
 		if target != "" {
-			options[field.Key] = tusOptions{TusClient: config, StatusURL: target}
+			// A disabled processing strategy must not hide existing results.
+			_, processing := field.Upload.Resumable.(resource.UploadProcessing)
+			options[field.Key] = tusOptions{TusClient: config, StatusURL: target, ProcessingStatus: processing}
 		}
 	}
 	props["tusUploads"] = options
