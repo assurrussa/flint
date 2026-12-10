@@ -5,7 +5,7 @@ import { beginProgress, confirmAction, notifyServer, readNotification } from './
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
-import { uploadTus, type UploadStatus } from './tusUpload.ts'
+import { watchMediaProcessing, uploadTus, type MediaProcessingStatus, type UploadStatus } from './tusUpload.ts'
 
 type Mutation = 'save' | 'delete'
 
@@ -17,6 +17,7 @@ interface Conflict {
 export interface EditorState {
   files: Record<string, File>
   tus: Record<string, UploadStatus>
+  savedProcessing: Record<string, MediaProcessingStatus>
   values: Values
   changed: Values
   errors: Record<string, string>
@@ -207,10 +208,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   let edited: Values = {}
-  let state: EditorState = { files: {}, tus: {}, values: initial, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
+  let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: initial, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
   let confirming = false
   const subscribers = new Set<() => void>()
-  const uploads = new Map<string, { file: File, controller: AbortController }>()
+  let savedWatch: AbortController | undefined
+  const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
 
   function show(patch: Partial<EditorState>) {
     state = { ...state, ...patch }
@@ -234,7 +236,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (removal) set(field.key, removal === 'staged' ? initial[field.key] ?? null : null)
   }
 
-  function setFile(key: string, value?: File) {
+  function setFile(key: string, value?: File, processing = false) {
     const field = fields.find(field => field.key === key)?.upload
     if (field?.mode === 'tus') {
       uploads.get(key)?.controller.abort()
@@ -249,7 +251,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       if (!config || !props.submitUrl) return
       if (state.changed[key] === null) set(key, initial[key] ?? null)
       const controller = new AbortController()
-      uploads.set(key, { file: value, controller })
+      uploads.set(key, { file: value, controller, processing })
       const update = (status: UploadStatus) => {
         if (!controller.signal.aborted) show({ tus: { ...state.tus, [key]: status } })
       }
@@ -258,8 +260,13 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         update({ name: value.name, step: 'failed', percent: 0 })
         return
       }
-      void uploadTus(value, props.submitUrl + '#' + key, config, controller.signal, update).then(
-        receipt => update({ name: value.name, step: 'ready', percent: 100, receipt }),
+      void uploadTus(value, props.submitUrl + '#' + key, config, controller.signal, update, processing).then(
+        receipt => {
+          const ready: UploadStatus = { name: value.name, step: 'ready', percent: 100, receipt }
+          update(ready)
+          if (processing && config.processingMetadata) void watchMediaProcessing(config, controller.signal,
+            status => update({ ...ready, processing: status }), receipt)
+        },
         () => update({ name: value.name, step: 'failed', percent: state.tus[key]?.percent ?? 0 }),
       )
       return
@@ -273,7 +280,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function retryFile(key: string) {
-    setFile(key, uploads.get(key)?.file)
+    const previous = uploads.get(key)
+    if (previous) setFile(key, previous.file, previous.processing)
   }
 
   async function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault' | 'currentTarget'>, destination = props.resource.url) {
@@ -396,10 +404,25 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     getState: () => state,
     subscribe(subscriber: () => void) {
       subscribers.add(subscriber)
+      if (!savedWatch && typeof window !== 'undefined') {
+        const controller = new AbortController()
+        savedWatch = controller
+        for (const [key, config] of Object.entries(props.tusUploads ?? {})) {
+          if (initial[key] && config.processingStatus) {
+            void watchMediaProcessing(config, controller.signal,
+              status => show({ savedProcessing: { ...state.savedProcessing, [key]: status } }))
+          }
+        }
+      }
       return () => {
         subscribers.delete(subscriber)
         // React can immediately re-subscribe; only abort for a genuine unmount.
-        queueMicrotask(() => { if (!subscribers.size) uploads.forEach(upload => upload.controller.abort()) })
+        queueMicrotask(() => {
+          if (subscribers.size) return
+          uploads.forEach(upload => upload.controller.abort())
+          savedWatch?.abort()
+          savedWatch = undefined
+        })
       }
     },
   }

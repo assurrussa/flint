@@ -1,4 +1,4 @@
-package gouploads
+package gouploads //nolint:testpackage // Uses the bridge suite’s shared private browser fixture.
 
 import (
 	"context"
@@ -68,6 +68,7 @@ func TestBrowserResumesTUS(t *testing.T) {
 			t.Cleanup(server.Close)
 			run, stop := context.WithTimeout(t.Context(), 70*time.Second)
 			defer stop()
+			//nolint:gosec // Fixed executable and repository script; fixtures are arguments, not shell source.
 			cmd := exec.CommandContext(run, "node", "browser.mjs", playwright, server.URL, string(variant))
 			output, err := cmd.CombinedOutput()
 			if err != nil {
@@ -179,7 +180,8 @@ func startBrowserAppOnDB(
 		},
 		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
 	}, flint.Dashboard(), flint.Sidebar(), flint.CRUD(flint.Model(flint.Resource[browserProduct]{
-		Key: "products", Title: "Products", UploadDirectory: files.directory, Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Key: "products", Title: "Products", UploadDirectory: files.directory,
+		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Editable()),
 			fields.FileFromProfile("photo", "Photo", "resumable-image"),

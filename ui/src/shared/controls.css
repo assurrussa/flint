@@ -213,6 +213,7 @@
   outline-offset: 2px;
 }
 .flint-file-choice[data-disabled] { color: var(--flint-muted); opacity: .75; }
+.flint-file-processing { display: flex; align-items: center; gap: .5rem; }
 .flint-file-section { display: grid; gap: .45rem; padding: .65rem .75rem; border-top: 1px solid var(--flint-border); }
 .flint-file-field .flint-file-preview { width: min(100%, 27rem); border-radius: var(--flint-control-radius); }
 .flint-file-field :is(img, video).flint-file-preview { max-height: 17rem; object-fit: contain; }

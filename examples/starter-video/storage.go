@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/assurrussa/gouploads/host"
@@ -24,9 +25,10 @@ type videoStorage struct {
 type videoDestination struct {
 	prefix  string
 	storage *laraveluploads.FinalDisk
+	disk    *storage.Disk
 }
 
-func (v *videoRuntime) finalStorage(ctx context.Context, fallback host.Storage) (host.Storage, error) {
+func (v *videoRuntime) finalStorage(ctx context.Context, fallback host.Storage) (*videoStorage, error) {
 	files := &videoStorage{Storage: fallback, finals: make(map[host.ObjectType]videoDestination, len(v.targets))}
 	cfg := config.From(ctx).Filesystems
 	for id, field := range v.targets {
@@ -47,11 +49,12 @@ func (v *videoRuntime) finalStorage(ctx context.Context, fallback host.Storage) 
 		prefix := field.Settings.Directory
 		// The finalizer includes a unique field marker in every key. Older
 		// completed uploads can still be served with their existing disk keys.
-		final, err := laraveluploads.NewFinalDisk(fallback, storage.From(ctx).Disk(name), prefix)
+		disk := storage.From(ctx).Disk(name)
+		final, err := laraveluploads.NewFinalDisk(fallback, disk, prefix)
 		if err != nil {
 			return nil, fmt.Errorf("%s.%s: %w", field.Resource, field.Field, err)
 		}
-		files.finals[id] = videoDestination{prefix: prefix, storage: final}
+		files.finals[id] = videoDestination{prefix: prefix, storage: final, disk: disk}
 	}
 	return files, nil
 }
@@ -97,6 +100,24 @@ func (s *videoStorage) DeleteBatch(ctx context.Context, keys []string) error {
 		}
 	}
 	return nil
+}
+
+// originalForResize resolves a committed GoUploads original to the field's
+// private Laravel disk. It deliberately never falls back to the TUS spool
+// and never accepts a URL from a job payload.
+func (s *videoStorage) originalForResize(file host.File) (*storage.Disk, string, bool) {
+	final, ok := s.finals[file.ObjectType]
+	if !ok || file.ID <= 0 || file.DeletedAt.Valid || file.BlockCause != nil ||
+		!file.IsUploadCompleted() || file.ObjectID.Int64() <= 0 {
+		return nil, "", false
+	}
+	main := file.GetData().Presets["main"]
+	prefix := path.Join(final.prefix, file.ObjectType.String(), strconv.FormatInt(file.ObjectID.Int64(), 10))
+	remainder, ok := strings.CutPrefix(main.RelativePath, prefix+"/")
+	if !ok || main.Size <= 0 || !fs.ValidPath(remainder) || strings.Count(remainder, "/") != 1 {
+		return nil, "", false
+	}
+	return final.disk, main.RelativePath, true
 }
 
 func (v *videoRuntime) matchesFinal(file host.File) bool {

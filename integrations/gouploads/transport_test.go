@@ -1,4 +1,4 @@
-package gouploads
+package gouploads //nolint:testpackage // Shares its private validation strategy with the browser fixture.
 
 import (
 	"bytes"
@@ -21,6 +21,44 @@ import (
 
 	"github.com/assurrussa/flint/resource"
 )
+
+func TestTransportAcceptsOnlyConfiguredStrategies(t *testing.T) {
+	cases := []struct {
+		name     string
+		allowed  []string
+		strategy string
+		status   int
+	}{
+		{name: "default without alternatives", strategy: "original", status: http.StatusNoContent},
+		{name: "not enabled", strategy: "thumb", status: http.StatusBadRequest},
+		{name: "default with alternatives", allowed: []string{"thumb", "poster"}, strategy: "original", status: http.StatusNoContent},
+		{name: "first alternative", allowed: []string{"thumb", "poster"}, strategy: "thumb", status: http.StatusNoContent},
+		{name: "second alternative", allowed: []string{"thumb", "poster"}, strategy: "poster", status: http.StatusNoContent},
+		{name: "not an exact match", allowed: []string{"thumb", "poster"}, strategy: "poster-other", status: http.StatusBadRequest},
+		{name: "empty", allowed: []string{""}, status: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			const endpoint = "/uploads/tus"
+			bridge, err := New(Config{
+				Endpoint: endpoint, ChunkSize: 32, Strategy: "original",
+				FileType: host.FileTypeImage, AllowedStrategies: tc.allowed,
+				ResolveSlot:  func(context.Context, resource.UploadTarget) (Binding, error) { return Binding{}, nil },
+				LookupFile:   func(context.Context, int64) (host.File, error) { return host.File{}, nil },
+				MatchStorage: func(host.File) bool { return true },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			transport := bridge.Transport(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			meta := encodeMetadata(map[string]string{"context": tc.strategy, "file_type": "image", "skip_resize": "true"})
+			got := tusRequest(t, transport, 1)(http.MethodPost, endpoint, nil, map[string]string{"Upload-Metadata": meta})
+			assertStatus(t, got, tc.status)
+		})
+	}
+}
 
 func TestRealGoUploadsTUSResumesAndAttachesOnlyReadyFile(t *testing.T) {
 	// Real GoUploads transport and durable local protocol store. The worker
@@ -111,7 +149,9 @@ func TestRealGoUploadsTUSResumesAndAttachesOnlyReadyFile(t *testing.T) {
 	done := send(http.MethodPost, location+"/complete", nil, nil)
 	assertStatus(t, done, http.StatusAccepted)
 	var handoff struct {
-		File struct{ ID string } `json:"file"`
+		File struct {
+			ID string `json:"id"`
+		} `json:"file"`
 	}
 	if err := json.Unmarshal(done.Body.Bytes(), &handoff); err != nil || handoff.File.ID == "" {
 		t.Fatalf("invalid JSON handoff: %s", done.Body)
@@ -126,7 +166,9 @@ func TestRealGoUploadsTUSResumesAndAttachesOnlyReadyFile(t *testing.T) {
 	worker.file.Data.Presets = map[host.PresetName]host.FilePreset{
 		"main": {RelativePath: "product-photos/object.png", Size: int64(len(png))},
 	}
-	if _, err := bridge.Resolve(t.Context(), resource.UploadTarget{Resource: "products", RecordID: "7", Field: "other"}, handoff.File.ID); !errors.Is(err, resource.ErrNotFound) {
+	otherField := target
+	otherField.Field = "other"
+	if _, err := bridge.Resolve(t.Context(), otherField, handoff.File.ID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("cross-field attachment: %v", err)
 	}
 	result, err := bridge.Resolve(t.Context(), target, handoff.File.ID)
@@ -137,7 +179,9 @@ func TestRealGoUploadsTUSResumesAndAttachesOnlyReadyFile(t *testing.T) {
 
 type actorKey struct{}
 
-func tusRequest(t *testing.T, server http.Handler, actor int64) func(string, string, []byte, map[string]string) *httptest.ResponseRecorder {
+func tusRequest(
+	t *testing.T, server http.Handler, actor int64,
+) func(string, string, []byte, map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	return func(method, path string, body []byte, headers map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(context.WithValue(t.Context(), actorKey{}, actor), method, path, bytes.NewReader(body))
@@ -159,7 +203,7 @@ func assertStatus(t *testing.T, response *httptest.ResponseRecorder, status int)
 }
 
 func encodeMetadata(meta map[string]string) string {
-	var values []string
+	values := make([]string, 0, len(meta))
 	for _, key := range slices.Sorted(maps.Keys(meta)) {
 		values = append(values, fmt.Sprintf("%s %s", key, base64.StdEncoding.EncodeToString([]byte(meta[key]))))
 	}
@@ -174,7 +218,9 @@ func (s imageStrategy) GetConfig(context.Context, host.UploadContext) *host.File
 	if limit == 0 {
 		limit = 1024
 	}
-	return &host.FileUploadConfig{AllowedExtensions: []string{".png"}, AllowedMimeTypes: map[string][]string{".png": {"image/png"}}, MaxFileSize: limit}
+	return &host.FileUploadConfig{
+		AllowedExtensions: []string{".png"}, AllowedMimeTypes: map[string][]string{".png": {"image/png"}}, MaxFileSize: limit,
+	}
 }
 
 func (imageStrategy) GetAfterJobs(context.Context, host.UploadContext) ([]host.FileEventAfterJob, error) {
@@ -190,7 +236,9 @@ type pendingUploader struct {
 	uuid  host.UserID
 }
 
-func (u *pendingUploader) UploadReader(_ context.Context, req host.ReaderRequest, input host.ReaderUploadInput) (host.File, error) {
+func (u *pendingUploader) UploadReader(
+	_ context.Context, req host.ReaderRequest, input host.ReaderUploadInput,
+) (host.File, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.req = req

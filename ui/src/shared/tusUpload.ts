@@ -6,7 +6,8 @@ import { receiptWake } from './tusWake.ts'
 import { watchUploadHints } from './tusRealtime.ts'
 
 export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
-export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string }
+export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string }
+export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string, processing?: MediaProcessingStatus }
 
 const waits = [0, 500, 1_000, 2_000, 3_000, 4_000]
 const statusDelays = [1_000, 1_000, 1_000, 1_000, 2_000, 4_000, 8_000, 10_000]
@@ -70,20 +71,31 @@ function receiptID(value: unknown) {
   return receipt
 }
 
+export function tusUploadChoice(config: TusClient, processing: boolean) {
+  const options = processing ? config.processingMetadata : undefined
+  return {
+    metadata: { ...config.metadata, ...options },
+    // The original-only path keeps its existing fingerprint. The optional
+    // mode must not resume a session created using a different choice.
+    identity: options ? Object.entries(options).sort(([a], [b]) => a.localeCompare(b)) : undefined,
+  }
+}
+
 export async function uploadTus(
-  file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void,
+  file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing = false,
 ) {
   signal.throwIfAborted()
   const base = new URL(window.location.href)
   const endpoint = tusPath(base, config.endpoint, config.endpoint, true)
   const statusURL = new URL(config.statusUrl, base)
   if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) throw new Error('Invalid upload status URL.')
+  const choice = tusUploadChoice(config, processing)
   const client = new Upload(file, {
     endpoint: endpoint.href,
-    metadata: { ...config.metadata, filename: file.name, filetype: file.type },
+    metadata: { ...choice.metadata, filename: file.name, filetype: file.type },
     chunkSize: config.chunkSize,
     retryDelays: waits,
-    fingerprint: async () => JSON.stringify(['flint-tus', target, endpoint.href, file.name, file.size, file.lastModified]),
+    fingerprint: async () => JSON.stringify(['flint-tus', target, endpoint.href, file.name, file.size, file.lastModified, ...(choice.identity ? [choice.identity] : [])]),
     onProgress(bytes, total) {
       if (!signal.aborted) show({ name: file.name, step: 'uploading', percent: Math.floor(100 * bytes / total) })
     },
@@ -133,5 +145,50 @@ export async function uploadTus(
     return receipt
   } finally {
     stopWatching?.()
+  }
+}
+
+// The socket carries only an invalidation hint. The authorized read supplies
+// the status, and a quiet socket never disables polling.
+export async function watchMediaProcessing(
+  config: TusClient, signal: AbortSignal, show: (status: MediaProcessingStatus) => void, receipt?: string,
+) {
+  if (signal.aborted) return
+  const base = new URL(window.location.href)
+  const statusURL = new URL(config.statusUrl, base)
+  if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) return
+  const wake = receiptWake(wait)
+  const stop = config.live ? watchUploadHints(base, config.live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation) : undefined
+  try {
+    let delay = 1000
+    while (!signal.aborted) {
+      const response = await post(statusURL.href, signal, receipt ? { receipt } : {}).catch(() => undefined)
+      if (signal.aborted) return
+      if (!response || response.status === 429 || response.status >= 500) {
+        await wake.pause(signal, delay)
+        delay = Math.min(delay * 2, 10_000)
+        continue
+      }
+      if (!response.ok) return
+      const { processing, copyUrl } = await response.json() as { processing?: unknown, copyUrl?: unknown }
+      if (signal.aborted) return
+      if (processing !== 'pending' && processing !== 'ready' && processing !== 'failed') return
+      const bundle: MediaProcessingStatus = { state: processing }
+      if (!receipt && processing === 'ready' && typeof copyUrl === 'string') {
+        const copy = new URL(copyUrl, base)
+        if (copy.origin === base.origin && !copy.username && !copy.password && !copy.hash &&
+          copy.pathname === statusURL.pathname.replace(/\/tus-status$/, '') && copy.search === '?variant=processed') {
+          bundle.copyUrl = copy.pathname + copy.search
+        }
+      }
+      show(bundle)
+      if (processing !== 'pending') return
+      await wake.pause(signal, delay)
+      delay = Math.min(delay * 2, 10_000)
+    }
+  } catch {
+    // Leaving the editor is normal. A failed status read never blocks Save.
+  } finally {
+    stop?.()
   }
 }

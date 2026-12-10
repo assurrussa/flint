@@ -2,6 +2,7 @@ package crud
 
 import (
 	"encoding/json"
+	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
@@ -134,9 +135,23 @@ func (h resourceHandler) file(r *web.Request) *web.Response {
 			return h.resourceError(r, err)
 		}
 
+		processed := r.URL.Query().Has("variant")
+		if processed {
+			if r.URL.Query().Get("variant") != "processed" {
+				return web.Abort(http.StatusNotFound)
+			}
+			derivative, err := h.processingResult(r, field.Upload, h.uploadTarget(r.PathValue("id"), field.Key), key)
+			if err != nil {
+				return h.resourceError(r, err)
+			}
+			if derivative.State != resource.ProcessingReady {
+				return web.Abort(http.StatusNotFound)
+			}
+			key = derivative.Key
+		}
 		disk := fileDisk(r, field.Upload)
 		var response *web.Response
-		if field.Upload.Preview == "" {
+		if processed || field.Upload.Preview == "" {
 			response = web.DiskDownload(disk, key, "")
 		} else {
 			response = web.DiskFile(disk, key)
@@ -144,6 +159,24 @@ func (h resourceHandler) file(r *web.Request) *web.Response {
 		return response.WithHeader("Cache-Control", "private, no-store")
 	}
 	return web.Abort(http.StatusNotFound)
+}
+
+func (h resourceHandler) processingResult(
+	r *web.Request, settings *resource.Upload, target resource.UploadTarget, original string,
+) (resource.ProcessingResult, error) {
+	processor, ok := settings.Resumable.(resource.UploadProcessing)
+	if !ok {
+		return resource.ProcessingResult{}, nil
+	}
+	result, err := processor.Processing(r, target, original)
+	if err != nil {
+		return resource.ProcessingResult{}, err
+	}
+	if result.State == resource.ProcessingReady && (!fs.ValidPath(result.Key) || result.Key == original ||
+		strings.Contains(result.Key, "\\") || !strings.HasPrefix(result.Key, settings.Directory+"/")) {
+		return resource.ProcessingResult{}, resource.ErrNotFound
+	}
+	return result, nil
 }
 
 func applyFilenameDefault(mutation *resource.Mutation, target, filename string) {

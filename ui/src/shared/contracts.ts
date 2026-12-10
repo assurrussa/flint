@@ -197,6 +197,8 @@ export interface TusClient {
   metadata?: Record<string, string>
   statusUrl: string
   live?: TusLive
+  processingMetadata?: Record<string, string>
+  processingStatus?: boolean
 }
 
 export interface RichTextImageOption {

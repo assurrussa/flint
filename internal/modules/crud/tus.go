@@ -19,9 +19,16 @@ import (
 
 var receiptPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
+type tusStatusResponse struct {
+	Ready      bool   `json:"ready"`
+	Processing string `json:"processing,omitempty"`
+	CopyURL    string `json:"copyUrl,omitempty"`
+}
+
 type tusOptions struct {
 	resource.TusClient
-	StatusURL string `json:"statusUrl"`
+	StatusURL        string `json:"statusUrl"`
+	ProcessingStatus bool   `json:"processingStatus,omitempty"`
 }
 
 func (h resourceHandler) tusField(key string) *resource.Upload {
@@ -59,7 +66,9 @@ func (h resourceHandler) putTusProps(r *web.Request, props inertia.Props, id str
 		}
 		target := panelweb.MutationURL(r, h.recordURL(r, id)+"/files/"+url.PathEscape(field.Key)+"/tus-status")
 		if target != "" {
-			options[field.Key] = tusOptions{TusClient: config, StatusURL: target}
+			// A disabled processing strategy must not hide existing results.
+			_, processing := field.Upload.Resumable.(resource.UploadProcessing)
+			options[field.Key] = tusOptions{TusClient: config, StatusURL: target, ProcessingStatus: processing}
 		}
 	}
 	props["tusUploads"] = options
@@ -149,13 +158,35 @@ func (h resourceHandler) tusStatus(r *web.Request) *web.Response {
 	if invalid != nil {
 		return invalid
 	}
-	_, err = resolveCompleted(r, settings, h.uploadTarget(record.ID, field), input.Receipt)
+	target := h.uploadTarget(record.ID, field)
+	var original string
+	if input.Receipt == "" {
+		if _, ok := settings.Resumable.(resource.UploadProcessing); !ok {
+			return web.Abort(http.StatusNotFound)
+		}
+		original, err = h.resource.FileKey(r, record.ID, field)
+	} else {
+		original, err = resolveCompleted(r, settings, target, input.Receipt)
+	}
 	switch {
 	case errors.Is(err, resource.ErrUploadPending):
-		return web.JSON(map[string]bool{"ready": false}).WithStatus(http.StatusAccepted).WithHeader("Cache-Control", "no-store")
+		return web.JSON(tusStatusResponse{}).WithStatus(http.StatusAccepted).WithHeader("Cache-Control", "no-store")
 	case err != nil:
 		return h.resourceError(r, err)
-	default:
-		return web.JSON(map[string]bool{"ready": true}).WithHeader("Cache-Control", "no-store")
 	}
+	body := tusStatusResponse{Ready: true}
+	result, err := h.processingResult(r, settings, target, original)
+	if err != nil {
+		// The separate derivative must not make an otherwise valid original
+		// impossible to attach. A saved-file status read can report the error.
+		if input.Receipt == "" {
+			return h.resourceError(r, err)
+		}
+	} else {
+		body.Processing = result.State
+		if result.State == resource.ProcessingReady && input.Receipt == "" {
+			body.CopyURL = h.recordURL(r, record.ID) + "/files/" + url.PathEscape(field) + "?variant=processed"
+		}
+	}
+	return web.JSON(body).WithHeader("Cache-Control", "no-store")
 }
