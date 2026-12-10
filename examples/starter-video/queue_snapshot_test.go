@@ -37,6 +37,9 @@ func verifyVideoOutboxSnapshot(t *testing.T, env *config.Env) {
 		t.Fatal(err)
 	}
 	opts := video.starterOptions(env)
+	if video.panel != videoPanel(t, opts) {
+		t.Fatal("video runtime must use the panel registered with Laravel")
+	}
 	setup := laraveltest.New(t, opts)
 	setup.Command("migrate --force").AssertSuccessful()
 	app, err := laravel.New(opts)
