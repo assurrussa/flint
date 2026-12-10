@@ -52,3 +52,31 @@ func TestVideoTransport(t *testing.T) {
 		t.Fatal("storage binding must distinguish resources and fields even when row IDs match")
 	}
 }
+
+func TestConfiguredVideoProcessing(t *testing.T) {
+	if opt, err := configuredVideoProcessing(config.NewEnv(nil)); err != nil || opt != nil {
+		t.Fatalf("the default must stay original-only: %v, %v", opt, err)
+	}
+	for _, tt := range []struct {
+		name, endpoint, field string
+		want                  bool
+	}{
+		{name: "local", endpoint: "http://127.0.0.1:8080/jobs", field: "demo-products.video", want: true},
+		{name: "container", endpoint: "http://media-resizer:8080/jobs", field: "demo-sellers.clip", want: true},
+		{name: "tls", endpoint: "https://processor.example.test/jobs", field: "demo-products.video", want: true},
+		{name: "public insecure", endpoint: "http://processor.example.test/jobs", field: "demo-products.video"},
+		{name: "credential in URL", endpoint: "https://user@processor.example.test/jobs", field: "demo-products.video"},
+		{name: "missing field", endpoint: "https://processor.example.test/jobs"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			opt, err := configuredVideoProcessing(config.NewEnv(map[string]string{
+				"FLINT_VIDEO_PROCESSING": "true", "FLINT_VIDEO_RESIZER_URL": tt.endpoint,
+				"FLINT_VIDEO_RESIZER_TOKEN": "fixture-token", "FLINT_VIDEO_PROCESSING_NAMESPACE": "fixture",
+				"FLINT_VIDEO_PROCESSING_FIELDS": tt.field,
+			}))
+			if (err == nil) != tt.want || tt.want && opt == nil {
+				t.Fatalf("unexpected configuration result: %v", err)
+			}
+		})
+	}
+}

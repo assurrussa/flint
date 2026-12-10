@@ -42,7 +42,11 @@ func optionalVideo(env *config.Env) (*videoRuntime, error) {
 	if err := env.Err(); err != nil || !enabled || !hasDemo {
 		return nil, err
 	}
-	video, err := newVideo(env)
+	processing, err := configuredVideoProcessing(env)
+	if err != nil {
+		return nil, err
+	}
+	video, err := newVideoWithProcessing(env, processing)
 	if err == nil && live {
 		video.live = new(uploadRealtime)
 	}

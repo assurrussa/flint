@@ -211,6 +211,13 @@ func (p *uploadRealtime) Publish(ctx context.Context, actor host.UserID, event h
 	if actor.IsZero() || event == nil || event.EventName() != "files.upload.status" {
 		return nil
 	}
+	return p.wake(ctx, actor)
+}
+
+func (p *uploadRealtime) wake(ctx context.Context, actor host.UserID) error {
+	if p == nil || actor.IsZero() {
+		return nil
+	}
 	gateway := p.runningGateway()
 	if gateway == nil {
 		return nil
@@ -221,8 +228,18 @@ func (p *uploadRealtime) Publish(ctx context.Context, actor host.UserID, event h
 
 func (v *videoRuntime) Prepare(ctx context.Context, target resource.UploadTarget) (resource.TusClient, error) {
 	client, err := v.bridge.Prepare(ctx, target)
-	if err != nil || v.live == nil {
+	if err != nil {
 		return client, err
+	}
+	if v.processing != nil && v.processing.allows(slotType(target)) {
+		strategy, err := v.processing.strategy()
+		if err != nil {
+			return resource.TusClient{}, err
+		}
+		client.ProcessingMetadata = map[string]string{"context": strategy}
+	}
+	if v.live == nil {
+		return client, nil
 	}
 	actor, err := v.uploadActor(ctx, nil)
 	if err != nil {

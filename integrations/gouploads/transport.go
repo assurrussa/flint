@@ -80,7 +80,8 @@ func (b *Bridge) allowedMetadata(values []string) bool {
 		seen[key] = string(value)
 	}
 
-	return seen["context"] == b.config.Strategy &&
+	strategy := seen["context"]
+	return (strategy == b.config.Strategy || strategy != "" && strategy == b.config.AlternateStrategy) &&
 		seen["file_type"] == host.GetFileType(b.config.FileType) && seen["skip_resize"] == "true"
 }
 

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/assurrussa/outbox/outbox"
+	outboxtypes "github.com/assurrussa/outbox/shared/types"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
@@ -69,5 +72,21 @@ func verifyVideoOutboxSnapshot(t *testing.T, env *config.Env) {
 	if snapshot.Ready == nil || *snapshot.Ready != 2 || snapshot.Active == nil || *snapshot.Active != 0 ||
 		!snapshot.OldestEligibleAt.Equal(oldest) {
 		t.Fatalf("unexpected Outbox stats: %+v", snapshot)
+	}
+	ticket := resizePollTicket{resizeTicket: resizeTicket{
+		FileID: 1, Job: outboxtypes.NewJobID(), IdempotencyKey: "fixture-resizer-job", Profile: "output", MediaType: "video",
+	}, ReadyAt: now, Deadline: now.Add(time.Hour)}
+	for range 2 {
+		if err := enqueueResizePoll(ctx, worker, ticket); err != nil {
+			t.Fatalf("store or replay resize continuation: %v", err)
+		}
+	}
+	snapshot, err = video.readQueueSnapshot(ctx)
+	if err != nil || snapshot.Ready == nil || *snapshot.Ready != 3 {
+		t.Fatalf("expected exactly one queued continuation, got %+v: %v", snapshot, err)
+	}
+	ticket.Job = outboxtypes.NewJobID()
+	if err := enqueueResizePoll(ctx, worker, ticket); !errors.Is(err, outbox.ErrIdempotencyConflict) {
+		t.Fatalf("changed remote job must not replace the first continuation: %v", err)
 	}
 }

@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/assurrussa/flint v0.0.0
 	github.com/assurrussa/flint/integrations/gouploads v0.0.0
+	github.com/assurrussa/gologger v0.1.0
 	github.com/assurrussa/gouploads v0.16.0
 	github.com/assurrussa/gouploads/backends v0.1.0
 	github.com/assurrussa/gowebsocket v0.4.0
@@ -20,7 +21,6 @@ require (
 	github.com/Masterminds/squirrel v1.5.4 // indirect
 	github.com/assurrussa/gocache v0.2.2 // indirect
 	github.com/assurrussa/godi v0.11.1 // indirect
-	github.com/assurrussa/gologger v0.1.0 // indirect
 	github.com/assurrussa/gonotify v0.7.1 // indirect
 	github.com/assurrussa/gossoclient v0.7.0 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect

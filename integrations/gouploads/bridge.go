@@ -27,12 +27,16 @@ type Binding struct {
 // Config connects pre-existing host authentication, upload policy and storage.
 // The configured endpoint must use a dedicated, guarded GoUploads route.
 type Config struct {
-	Endpoint    string
-	ChunkSize   int64
-	Strategy    string
-	FileType    host.FileType
-	ResolveSlot func(context.Context, resource.UploadTarget) (Binding, error)
-	LookupFile  func(context.Context, int64) (host.File, error)
+	Endpoint  string
+	ChunkSize int64
+	Strategy  string
+	// AlternateStrategy is an optional exact TUS context accepted by Transport.
+	// Register it with GoUploads and enforce its own policy there. Prepare
+	// always returns Strategy as the default.
+	AlternateStrategy string
+	FileType          host.FileType
+	ResolveSlot       func(context.Context, resource.UploadTarget) (Binding, error)
+	LookupFile        func(context.Context, int64) (host.File, error)
 	// MatchStorage is authoritative, typically comparing the configured
 	// runtime's provider/bucket mapping with the field's Laravel disk.
 	MatchStorage func(host.File) bool
