@@ -153,7 +153,7 @@ export async function uploadTus(
 export async function watchMediaProcessing(
   config: TusClient, signal: AbortSignal, show: (status: MediaProcessingStatus) => void, receipt?: string,
 ) {
-  if (!config.processingMetadata || signal.aborted) return
+  if (signal.aborted) return
   const base = new URL(window.location.href)
   const statusURL = new URL(config.statusUrl, base)
   if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) return
