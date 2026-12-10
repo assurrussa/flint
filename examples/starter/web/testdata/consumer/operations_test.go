@@ -69,7 +69,9 @@ func TestConsumerProjectAppearance(t *testing.T) {
 	}
 }
 
-func openConsumer(t *testing.T, panel *flint.Panel, migrations []db.Migration) *laraveltest.Client {
+func openConsumer(
+	t *testing.T, panel *flint.Panel, migrations []db.Migration, options ...laraveltest.Option,
+) *laraveltest.Client {
 	t.Helper()
 
 	client := laraveltest.New(t, laravel.Options{
@@ -84,7 +86,7 @@ func openConsumer(t *testing.T, panel *flint.Panel, migrations []db.Migration) *
 		Packages:   []laravel.Package{panel},
 		Drivers:    []db.Driver{sqlite.Driver},
 		Migrations: migrations,
-	})
+	}, options...)
 	client.Command("migrate --force").AssertSuccessful()
 
 	return client

@@ -1,12 +1,46 @@
 package bootstrap //nolint:testpackage // The command selector is an internal starter detail.
 
 import (
+	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/crypt"
+	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint/locks"
 )
+
+func TestStarterRuntimeWithEarlierHostPackage(t *testing.T) {
+	args, logger := os.Args, slog.Default()
+	writer, flags := log.Writer(), log.Flags()
+	t.Cleanup(func() {
+		os.Args = args
+		slog.SetDefault(logger)
+		log.SetOutput(writer)
+		log.SetFlags(flags)
+	})
+	root := t.TempDir()
+	options, panel := Build(config.NewEnv(map[string]string{
+		"APP_BASE_PATH": root, "APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
+		"DATABASE_URL": "sqlite:" + filepath.Join(root, "starter.sqlite"),
+	}), DemoVideo{})
+	options.Packages = append([]laravel.Package{locks.Package{}}, options.Packages...)
+	client := laraveltest.New(t, options)
+	client.Command("migrate --force").AssertSuccessful()
+
+	// Let the real Laravel runner return after it opens the migrated database.
+	os.Args = []string{args[0], "migrate:status", "--quiet"}
+	if err := runIndependentStarter(options, panel); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestServesHTTPKeepsLaravelCommandSelection(t *testing.T) {
 	for _, test := range starterInvocations() {

@@ -35,7 +35,7 @@ const (
 )
 
 type (
-	// Module contributes routes, navigation, settings, migrations and client components.
+	// Module contributes resources, routes, navigation, settings, migrations and client components.
 	Module = panelweb.Module
 	// Route declares a method and path relative to the panel.
 	Route = panelweb.Route

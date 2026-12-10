@@ -64,6 +64,7 @@ PY
 
 cd "$consumer"
 cp "$workspace"/examples/starter/web/testdata/consumer/*_test.go .
+cp -R "$workspace/examples/starter/web/testdata/consumer/extensions" .
 cat > flint_contract.go <<'GO'
 package main
 

@@ -31,9 +31,10 @@ import (
 const videoJobs = "gouploads_jobs"
 
 func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
-	options := bootstrap.OptionsWithDemoVideo(env, v.options(), flint.QueueSnapshotSource{
+	options, panel := bootstrap.Build(env, v.options(), flint.QueueSnapshotSource{
 		Backend: "Outbox", Title: "Upload finalization", Read: v.readQueueSnapshot,
 	})
+	v.panel = panel
 	configure := options.Configure
 	options.Configure = func(cfg *config.Config, env *config.Env) {
 		if configure != nil {
@@ -51,7 +52,7 @@ func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
 		}
 	}
 	if v.live != nil {
-		v.live.wire(&options)
+		v.live.wire(&options, panel)
 	}
 	return options
 }

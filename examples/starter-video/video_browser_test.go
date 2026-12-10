@@ -23,8 +23,6 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
-
-	"github.com/assurrussa/flint"
 )
 
 const browserPassword = "local fixture video password"
@@ -95,7 +93,6 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		t.Fatal(err)
 	}
 	opts := video.starterOptions(env)
-	video.panel = videoPanel(t, opts)
 	app, err = laravel.New(opts)
 	if err != nil {
 		t.Fatal(err)
@@ -234,18 +231,7 @@ func browserVideoOptions(t *testing.T, env *config.Env) laravel.Options {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := v.starterOptions(env)
-	v.panel = videoPanel(t, opts)
-	return opts
-}
-
-func videoPanel(t *testing.T, opts laravel.Options) *flint.Panel {
-	t.Helper()
-	panel, ok := opts.Packages[0].(*flint.Panel)
-	if !ok {
-		t.Fatal("missing Flint panel")
-	}
-	return panel
+	return v.starterOptions(env)
 }
 
 func videoBrowserEnv(root, origin, client string) *config.Env {

@@ -14,6 +14,46 @@ A host registers Flint once with Laravel and passes the features it wants to `Ne
 
 Disabling a module is a configuration change at startup, not dynamic code unloading. Disabled features do not publish their routes or navigation. Their tables are not removed. The standard React/Vue bundles can include components the current panel does not use.
 
+## Extending Flint and Laravel
+
+**For a model-backed list or form**, return a Flint module from your Go package.
+Keep the model declaration with its scope and write policy. A suppliers
+package can return its existing `flint.Model` registration in `Module.Resources`.
+
+```go
+func Module() flint.Module {
+    return flint.Module{
+        ID:        "catalog.suppliers",
+        Resources: []flint.Registration{supplierResource()},
+    }
+}
+```
+
+The host selects the modules and installs CRUD once.
+
+```go
+panel := flint.NewWithModules(config, suppliers.Module(), flint.CRUD(), invoices.Module())
+```
+
+Both resources use the built-in React or Vue screens. The host can also pass
+its own registrations to `flint.CRUD(...)`. Each resource key must be unique
+across the panel. Removing a contributor and restarting removes access to its
+resources through panel routes and Go operations. Its stored records survive.
+
+**For a custom screen**, declare its route in a Flint module. Import `Shell`
+from `@assurrussa/flint-react` or `@assurrussa/flint-vue`. For a standalone
+grid, import `DataGrid` from the same SDK's `/datagrid` entry point. The host
+registers the page with `flintBuild` from `/build` and supplies the resulting
+Vite build through `Config.ClientFS`. Follow [Add an admin page](custom-pages.md)
+for a working list and detail page in each client.
+
+**For a Laravel service or driver**, install a `laravel.Package` in the host's
+`laravel.Options.Packages`. In its `Register` method, use the Laravel registrar
+for the subsystem you extend. For example, [NotifyHub](../notifyhub/channel.go)
+adds a notification channel with `NotificationChannels`. The host can use it
+wherever it sends Laravel notifications. Independent account security mail has
+its own [delivery configuration](admin-auth.md#configure-mail-and-authhub).
+
 ## Add a page
 
 For the complete setup, including the Vite registry and React or Vue shell,

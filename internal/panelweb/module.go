@@ -49,12 +49,14 @@ type Module struct {
 	Slots      []Slot
 	Settings   []Setting
 	Migrations []db.Migration
-	Validate   func() error
-	Share      func(*web.Request, *PanelState) error
+	// Resources adds model registrations to the panel's installed CRUD module.
+	Resources []Registration
+	Validate  func() error
+	Share     func(*web.Request, *PanelState) error
 	// ShareReadOnly opts an existing Share callback into read-only role requests.
 	// It must use the bound access decision and must not expose personal actions.
 	ShareReadOnly bool
-	resources     []Registration
+	providesCRUD  bool
 	extendRoutes  RouteExtension
 
 	projectAppearance *project.Service

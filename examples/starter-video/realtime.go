@@ -43,8 +43,8 @@ type uploadRealtime struct {
 	closed  bool
 }
 
-func (p *uploadRealtime) wire(opts *laravel.Options) {
-	p.panel, _ = opts.Packages[0].(*flint.Panel)
+func (p *uploadRealtime) wire(opts *laravel.Options, panel *flint.Panel) {
+	p.panel = panel
 	opts.Env = opts.Env.With(map[string]string{
 		"BROADCAST_CONNECTION": "reverb",
 		"REVERB_APP_ID":        opts.Env.String("REVERB_APP_ID", "starter"),

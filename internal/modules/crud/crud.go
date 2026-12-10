@@ -21,38 +21,57 @@ const (
 
 // New installs the listed model-backed resource registrations.
 func New(registrations ...panelweb.Registration) panelweb.Module {
-	module := panelweb.Module{ID: "flint.crud", Pages: []string{indexPage, formComponent}}
-	panelweb.SetModuleResources(&module, slices.Clone(registrations))
-	return module
+	return panelweb.NewCRUDModule(registrations, indexPage, formComponent)
 }
 
-// CompileWithResources validates the registrations and returns the installed routes and their stores.
-func CompileWithResources(
-	module panelweb.Module, checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload,
-) (panelweb.Module, map[string]laravelmodel.Compiled, error) {
-	registrations := panelweb.ModuleResources(module)
-	if len(registrations) == 0 {
-		return module, nil, nil
+// InstallResources installs routes on the CRUD module in the provided slice.
+// Each handler and the panel's direct operations share the same resource catalogue.
+func InstallResources(
+	modules []panelweb.Module, checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload,
+) (map[string]laravelmodel.Compiled, error) {
+	provider := slices.IndexFunc(modules, panelweb.ProvidesCRUD)
+	if provider >= 0 {
+		modules[provider] = panelweb.CloneModule(modules[provider])
 	}
-	module = panelweb.CloneModule(module)
-	resources := make(map[string]laravelmodel.Compiled, len(registrations))
-	for order, registration := range registrations {
-		compiled, err := panelweb.CompileRegistration(registration, profiles)
-		if err != nil {
-			return panelweb.Module{}, nil, err
+	resources := make(map[string]laravelmodel.Compiled)
+	for i, owner := range modules {
+		if i != provider && panelweb.ProvidesCRUD(owner) {
+			return nil, fmt.Errorf("duplicate CRUD provider %q: install flint.CRUD() once", owner.ID)
 		}
-		definition := compiled.Definition()
-		if err := checkResource(definition, checkComponents, resources); err != nil {
-			return panelweb.Module{}, nil, err
+		if len(owner.Resources) == 0 {
+			continue
 		}
-		resources[definition.Key] = compiled
-		installResource(&module, compiled, definition, order, resources)
+		if provider < 0 {
+			return nil, fmt.Errorf("module %q declares resources and requires flint.crud (install flint.CRUD())", owner.ID)
+		}
+		for _, registration := range owner.Resources {
+			if err := installRegistration(&modules[provider], registration, resources, checkComponents, profiles); err != nil {
+				return nil, fmt.Errorf("module %q: %w", owner.ID, err)
+			}
+		}
 	}
-
 	if err := validateRichTextUploads(resources); err != nil {
-		return panelweb.Module{}, nil, err
+		return nil, err
 	}
-	return module, resources, nil
+	return resources, nil
+}
+
+func installRegistration(
+	module *panelweb.Module, registration panelweb.Registration, resources map[string]laravelmodel.Compiled,
+	checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload,
+) error {
+	compiled, err := panelweb.CompileRegistration(registration, profiles)
+	if err != nil {
+		return err
+	}
+	definition := compiled.Definition()
+	if err := checkResource(definition, checkComponents, resources); err != nil {
+		return err
+	}
+	order := len(resources)
+	resources[definition.Key] = compiled
+	installResource(module, compiled, definition, order, resources)
+	return nil
 }
 
 func checkResource(
