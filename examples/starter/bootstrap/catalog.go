@@ -40,16 +40,17 @@ func independentDemoCatalog(
 		panel.UploadProfiles[demoVideoProfile] = video.Profile
 		modules = append(modules, video.Transport)
 	}
-	var registrations []flint.Registration
+	modules = append(modules, flint.CRUD())
 	if surfaces.catalog {
-		registrations = demoCatalog(editable, photoUploads, editable && hasVideo)
+		modules = append(modules, flint.Module{
+			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo),
+		})
 	}
 	if surfaces.messages {
 		attachments := demoAttachmentAccess{panel: currentPanel}
-		registrations = append(registrations, demoMessageResource(hasVideo, attachments), attachments.registration())
-		modules = append(modules, attachments.links())
+		modules = append(modules, attachments.module(hasVideo))
 	}
-	return append(modules, flint.CRUD(registrations...)), photoUploads
+	return modules, photoUploads
 }
 
 func demoCatalog(editable, photoUploads, video bool) []flint.Registration {

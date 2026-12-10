@@ -57,12 +57,13 @@ func TestDormantPermissionsSurviveRoleEdit(t *testing.T) {
 func (f dormantAccessFixture) testFeatureCycle(t *testing.T) {
 	t.Helper()
 
-	active, first := f.start(t, true)
+	features := dormantFeatureModules()
+	active, first := f.start(t, features...)
 	generation := f.grantRole(t, active, first)
 	f.checkActiveGrants(t, first.Context(), active)
 	active.StopAccess()
 
-	disabled, second := f.start(t, false)
+	disabled, second := f.start(t, flint.CRUD())
 	operator := flint.WithPrincipal(second.Context(), f.operator)
 	for _, permission := range []string{flint.AppearanceUpdate, f.crudUpdate} {
 		if err := disabled.CheckAccess(operator, permission); !errors.Is(err, flint.ErrOperationUnavailable) {
@@ -95,16 +96,17 @@ func (f dormantAccessFixture) testFeatureCycle(t *testing.T) {
 	}
 	disabled.StopAccess()
 
-	reactivated, third := f.start(t, true)
+	reactivated, third := f.start(t, features...)
 	f.checkActiveGrants(t, third.Context(), reactivated)
 }
 
 func TestDormantPermissionsRejectNewKeysAndRequireExplicitRemoval(t *testing.T) {
 	setup := newDormantAccessFixture(t)
-	active, first := setup.start(t, true)
+	features := dormantFeatureModules()
+	active, first := setup.start(t, features...)
 	generation := setup.grantRole(t, active, first)
 	active.StopAccess()
-	disabled, second := setup.start(t, false)
+	disabled, second := setup.start(t)
 	before := setup.readCatalogue(t, second.Context(), disabled)
 	verifyInvalidDormantEdits(t, second, generation)
 	if after := setup.readCatalogue(t, second.Context(), disabled); !reflect.DeepEqual(after, before) {
@@ -122,7 +124,7 @@ func TestDormantPermissionsRejectNewKeysAndRequireExplicitRemoval(t *testing.T) 
 	}
 	disabled.StopAccess()
 
-	reactivated, third := setup.start(t, true)
+	reactivated, third := setup.start(t, features...)
 	operator := flint.WithPrincipal(third.Context(), setup.operator)
 	if err := reactivated.CheckAccess(operator, flint.AppearanceUpdate); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("explicitly removed permission returned on re-enable: %v", err)
@@ -177,7 +179,7 @@ func verifyInvalidDormantEdits(t *testing.T, client *laraveltest.Client, generat
 
 func TestDormantPermissionsDoNotReturnAfterConcurrentRevoke(t *testing.T) {
 	setup := newDormantAccessFixture(t)
-	active, first := setup.start(t, true)
+	active, first := setup.start(t, dormantFeatureModules()...)
 	generation := setup.grantRole(t, active, first)
 	active.StopAccess()
 	store := rbacsql.New(dormantAccessPrefix, db.From(first.Context()))
@@ -194,7 +196,7 @@ func TestDormantPermissionsDoNotReturnAfterConcurrentRevoke(t *testing.T) {
 			return err
 		},
 	}
-	disabled, second := setup.start(t, false)
+	disabled, second := setup.start(t)
 	change := flint.AccessChange{ExpectedGeneration: generation, Operation: flint.AccessPutRole, Role: flint.AccessRole{
 		ID: dormantRoleID, Name: "Stale editor", Permissions: []string{dormantReportsRead},
 	}}
@@ -239,7 +241,14 @@ func newDormantAccessFixture(t *testing.T) dormantAccessFixture {
 	}
 }
 
-func (f dormantAccessFixture) start(t *testing.T, features bool) (*flint.Panel, *laraveltest.Client) {
+func dormantFeatureModules() []flint.Module {
+	return []flint.Module{
+		flint.ProjectAppearance(nil), flint.CRUD(),
+		{ID: "demo.tasks", Resources: []flint.Registration{scopedAccessRegistration()}},
+	}
+}
+
+func (f dormantAccessFixture) start(t *testing.T, features ...flint.Module) (*flint.Panel, *laraveltest.Client) {
 	t.Helper()
 	cfg := flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return f.manager, true, nil },
@@ -255,10 +264,7 @@ func (f dormantAccessFixture) start(t *testing.T, features bool) (*flint.Panel, 
 			},
 		},
 	}
-	modules := []flint.Module{flint.Access()}
-	if features {
-		modules = append(modules, flint.ProjectAppearance(nil), flint.CRUD(scopedAccessRegistration()))
-	}
+	modules := append([]flint.Module{flint.Access()}, features...)
 	panel := flint.NewWithModules(cfg, modules...)
 	f.options.Packages = []laravel.Package{panel}
 	client := laraveltest.New(t, f.options)

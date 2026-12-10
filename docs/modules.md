@@ -39,6 +39,11 @@ Both resources use the built-in React or Vue screens. The host can also pass
 its own registrations to `flint.CRUD(...)`. Each resource key must be unique
 across the panel. Removing a contributor and restarting removes access to its
 resources through panel routes and Go operations. Its stored records survive.
+If an enabled RichText field uses an attachment resource from that contributor,
+also remove the field's attachment binding or disable the module that declares
+the field. Flint checks these references at startup.
+The [independent starter](../examples/starter/bootstrap/catalog.go) uses one
+CRUD module for its optional product catalogue and posts with attachments.
 
 **For a custom screen**, declare its route in a Flint module. Import `Shell`
 from `@assurrussa/flint-react` or `@assurrussa/flint-vue`. For a standalone

@@ -26,7 +26,7 @@ func TestRichTextAttachmentAcrossModules(t *testing.T) {
 		{name: "attachment declared first", modules: []flint.Module{attachments, crud, messages}},
 		{
 			name: "attachment missing", modules: []flint.Module{messages, crud},
-			wantErr: `resource "demo-messages" field "body": invalid RichText attachment resource`,
+			wantErr: `resource "demo-messages" field "body" requires RichText attachment resource "demo-message-attachments"`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

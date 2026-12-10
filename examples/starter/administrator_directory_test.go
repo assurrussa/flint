@@ -13,7 +13,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
@@ -38,11 +37,11 @@ func TestAdministratorDirectoryFiltersAndPaginatesOnTheServer(t *testing.T) {
 
 func exerciseAdministratorDirectory(t *testing.T, dsn string) {
 	t.Helper()
-	options := bootstrap.Options(config.NewEnv(map[string]string{
+	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
 		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_BASE_PATH": "/panel",
 		"FLINT_INDEPENDENT_AUTH": "true", "FLINT_ACCESS": "true", "FLINT_ACCESS_DIRECTORY": "true",
-	}))
+	}), bootstrap.DemoVideo{})
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("flint:admin:create "+independentEmail,
@@ -60,10 +59,6 @@ func exerciseAdministratorDirectory(t *testing.T, dsn string) {
 		}
 	}
 
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		t.Fatal("starter did not register its Flint panel")
-	}
 	browser := openStarterBrowser(t, options, panel)
 	const path = "/panel/access/administrators"
 	browser.get(path+"?page=2").wantStatus(t, http.StatusFound)
