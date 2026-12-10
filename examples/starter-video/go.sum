@@ -18,10 +18,10 @@ github.com/assurrussa/gouploads/backends v0.2.0 h1:ACyTUbHDWzZws3WyeXrLrr3naQa6t
 github.com/assurrussa/gouploads/backends v0.2.0/go.mod h1:8xCfNroQvioS2YvVzxVasKQv6vj9VWFKvlB2uHh0Uv0=
 github.com/assurrussa/gowebsocket v0.4.0 h1:tyTyOwHVCU2WPS/KLHuzobbgAPpBFwK1mwIHRRDkg+4=
 github.com/assurrussa/gowebsocket v0.4.0/go.mod h1:X+YR0u92I4g66KrtZEqZOAZtQ89+joxWXHcxdR6VwfI=
-github.com/assurrussa/laravel-go-uploads v0.1.1-0.20261210191216-8cc9c5e0fc39 h1:YmAhp3oP6/fak3L4ILCGoBYoj9m5EBiJ9SSTnRV/z5o=
-github.com/assurrussa/laravel-go-uploads v0.1.1-0.20261210191216-8cc9c5e0fc39/go.mod h1:qx/aiyzfFFidBPVOCqetIsPA3SD/ckE9vHjFWc6LaY0=
-github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.0.0-20261210191216-8cc9c5e0fc39 h1:jVSWMnNW6NuA8VqKplSAxDS1GqncA1eF1vG1z8yFQmQ=
-github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.0.0-20261210191216-8cc9c5e0fc39/go.mod h1:vt4PbLl9USQEOwRkO3vhxy9fJPzh6INCWw1J6urnGNk=
+github.com/assurrussa/laravel-go-uploads v0.2.0 h1:JojGqr44InGdVEGuBqZ6mmm6By3X5g/WULxkFKv/69s=
+github.com/assurrussa/laravel-go-uploads v0.2.0/go.mod h1:qx/aiyzfFFidBPVOCqetIsPA3SD/ckE9vHjFWc6LaY0=
+github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.0 h1:+xR0vDg5sj3A0moAebFk9U3mO0Tt/qnBV89FTPhaI4s=
+github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.0/go.mod h1:vt4PbLl9USQEOwRkO3vhxy9fJPzh6INCWw1J6urnGNk=
 github.com/assurrussa/locker v0.1.0 h1:5DA98bBzXXjCbELdjnhOMOLtLdsqgGJU+rV3s+qblqw=
 github.com/assurrussa/locker v0.1.0/go.mod h1:W/af6TUahZTGwuidWk+tGY10UWtHXWFUyqFTV1HHizI=
 github.com/assurrussa/outbox v0.17.0 h1:dDptnwDBs+G501MeWZOnpB8HvbvCvZgPWsOi/DiLZL0=

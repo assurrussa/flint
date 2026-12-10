@@ -8,8 +8,8 @@ require (
 	github.com/assurrussa/gouploads v0.17.0
 	github.com/assurrussa/gouploads/backends v0.2.0
 	github.com/assurrussa/gowebsocket v0.4.0
-	github.com/assurrussa/laravel-go-uploads v0.1.1-0.20261210191216-8cc9c5e0fc39
-	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.0.0-20261210191216-8cc9c5e0fc39
+	github.com/assurrussa/laravel-go-uploads v0.2.0
+	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.0
 	github.com/assurrussa/outbox v0.17.0
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2
 	github.com/google/uuid v1.6.0
