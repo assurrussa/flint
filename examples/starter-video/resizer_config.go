@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -46,11 +48,12 @@ func configuredVideoProcessing(env *config.Env) (*videoProcessing, error) {
 		}
 		targets[slotType(resource.UploadTarget{Resource: res, Field: key})] = struct{}{}
 	}
-	httpClient := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
-	client, err := clientresizer.New(clientresizer.NewOptions(httpClient, endpoint, endpoint, gologger.Discard(),
-		clientresizer.WithVideoResizerToken(token), clientresizer.WithArtifactClient(httpClient)))
+	api := &http.Client{Timeout: 15 * time.Second, CheckRedirect: rejectResizeRedirect}
+	artifacts := &http.Client{
+		Timeout: 90 * time.Second, CheckRedirect: rejectResizeRedirect, Transport: resizeArtifactTransport{},
+	}
+	client, err := clientresizer.New(clientresizer.NewOptions(api, endpoint, endpoint, gologger.Discard(),
+		clientresizer.WithVideoResizerToken(token), clientresizer.WithArtifactClient(artifacts)))
 	if err != nil {
 		return nil, errors.New("cannot configure starter Media Resizer client")
 	}
@@ -78,4 +81,50 @@ func trustedProcessor(u *url.URL) bool {
 		return ip.IsLoopback() || ip.IsPrivate()
 	}
 	return host != "" && (!strings.Contains(host, ".") || strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".localhost"))
+}
+
+func rejectResizeRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
+const resizeArtifactIdle = 15 * time.Second
+
+// Bound time without transfer progress as well as total download time. A slow
+// but active body must not share the job API's short request deadline.
+type resizeArtifactTransport struct{}
+
+func (resizeArtifactTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithCancelCause(req.Context())
+	timer := time.AfterFunc(resizeArtifactIdle, func() { cancel(context.DeadlineExceeded) })
+	closeStream := func() {
+		timer.Stop()
+		cancel(nil)
+	}
+	resp, err := http.DefaultTransport.RoundTrip(req.WithContext(ctx))
+	if err != nil {
+		closeStream()
+		return nil, err
+	}
+	timer.Reset(resizeArtifactIdle)
+	resp.Body = &resizeArtifactBody{ReadCloser: resp.Body, idle: timer, stop: closeStream}
+	return resp, nil
+}
+
+type resizeArtifactBody struct {
+	io.ReadCloser
+	idle *time.Timer
+	stop func()
+}
+
+func (b *resizeArtifactBody) Read(buf []byte) (int, error) {
+	n, err := b.ReadCloser.Read(buf)
+	if n > 0 && err == nil {
+		b.idle.Reset(resizeArtifactIdle)
+	}
+	return n, err
+}
+
+func (b *resizeArtifactBody) Close() error {
+	b.stop()
+	return b.ReadCloser.Close()
 }

@@ -116,7 +116,9 @@ The access token is never sent to the browser. The processor and disk paths
 are host configuration, not options supplied by an editor. The starter reads
 the existing upload metadata and Outbox jobs for status; there is no second
 queue or status table. The private WebSocket only refreshes that status sooner.
-The page also checks it when no socket event arrives.
+The page also checks it when no socket event arrives. An active compressed-copy
+transfer can take up to 90 seconds; if no bytes arrive for 15 seconds, the
+worker releases the attempt for retry without changing the saved original.
 
 ## Enable MP4 in the Dokploy starter
 

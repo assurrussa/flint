@@ -21,6 +21,7 @@ import (
 	"github.com/assurrussa/gouploads/host"
 	outboxtypes "github.com/assurrussa/outbox/shared/types"
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 
 	"github.com/assurrussa/flint"
@@ -29,6 +30,10 @@ import (
 
 func TestTUSSelectsMediaProcessing(t *testing.T) {
 	verifyTUSSelectsMediaProcessing(t, "", "", "")
+}
+
+func TestStalledArtifactLetsNextUploadFinish(t *testing.T) {
+	verifyTUSSelectsMediaProcessing(t, "", "", "stalled")
 }
 
 func TestBrowserSelectsMediaProcessing(t *testing.T) {
@@ -92,6 +97,12 @@ func verifyTUSSelectsMediaProcessing(t *testing.T, clientName, playwright, liveM
 	root := t.TempDir()
 	var app *laravel.App
 	real := liveMode == "real"
+	stalled := liveMode == "stalled"
+	artifactStarted := make(chan struct{}, 1)
+	presetName := "output"
+	if stalled {
+		presetName = "compressed"
+	}
 	live := liveMode == "delivered" || liveMode == "dropped"
 	gate := &uploadFixtureGate{token: crypt.GenerateKey(crypt.AES256CBC), released: make(chan struct{})}
 	starter := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -173,10 +184,21 @@ func verifyTUSSelectsMediaProcessing(t *testing.T, clientName, playwright, liveM
 			}
 			_ = json.NewEncoder(w).Encode(clientresizer.JobResponse{
 				JobID: remoteID, IdempotencyKey: *identity.Load(), Status: status,
-				Artifacts: []clientresizer.JobArtifact{{Preset: "output", URL: "http://" + r.Host + "/artifact", Size: int64(len(output))}},
+				Artifacts: []clientresizer.JobArtifact{{Preset: presetName, URL: "http://" + r.Host + "/artifact", Size: int64(len(output))}},
 			})
 		case r.Method == http.MethodGet && r.URL.Path == "/artifact":
 			w.Header().Set("Content-Type", "video/mp4")
+			if stalled {
+				w.Header().Set("Content-Length", strconv.Itoa(len(output)))
+				_, _ = w.Write(output[:16])
+				_ = http.NewResponseController(w).Flush()
+				select {
+				case artifactStarted <- struct{}{}:
+				default:
+				}
+				<-r.Context().Done()
+				return
+			}
 			_, _ = w.Write(output)
 		default:
 			http.NotFound(w, r)
@@ -189,8 +211,19 @@ func verifyTUSSelectsMediaProcessing(t *testing.T, clientName, playwright, liveM
 	}
 	processing := &videoProcessing{
 		namespace: "flint-transport-fixture", slots: map[host.ObjectType]struct{}{slotType(product): {}},
-		profile: sendresizefile.Preset{Name: "output", Format: "mp4", Width: 32, Height: 24},
+		profile: sendresizefile.Preset{Name: presetName, Format: "mp4", Width: 32, Height: 24},
 		client:  client, maximumBytes: 1 << 20, window: time.Minute,
+	}
+	if stalled {
+		configured, err := configuredVideoProcessing(config.NewEnv(map[string]string{
+			"FLINT_VIDEO_PROCESSING": "true", "FLINT_VIDEO_RESIZER_URL": remote.URL + "/jobs",
+			"FLINT_VIDEO_RESIZER_TOKEN": "fixture", "FLINT_VIDEO_PROCESSING_NAMESPACE": "flint-transport-fixture",
+			"FLINT_VIDEO_PROCESSING_FIELDS": "demo-products.video",
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		processing = configured
 	}
 	version, err := processing.strategy()
 	if err != nil {
@@ -317,7 +350,11 @@ func verifyTUSSelectsMediaProcessing(t *testing.T, clientName, playwright, liveM
 	resizing := upload(version)
 	await := func(fn func() bool) {
 		t.Helper()
-		deadline := time.Now().Add(10 * time.Second)
+		timeout := 10 * time.Second
+		if stalled {
+			timeout += 10 * time.Second
+		}
+		deadline := time.Now().Add(timeout)
 		for !fn() {
 			if time.Now().After(deadline) {
 				t.Fatal("timed out waiting for upload worker")
@@ -349,6 +386,22 @@ func verifyTUSSelectsMediaProcessing(t *testing.T, clientName, playwright, liveM
 		t.Fatalf("expected a pending job without a copy URL: %+v", got)
 	}
 	release.Store(true)
+	if stalled {
+		select {
+		case <-artifactStarted:
+		case <-time.After(5 * time.Second):
+			t.Fatal("worker never opened the stalled derivative")
+		}
+		next := upload(videoStrategy)
+		await(func() bool {
+			original, err := video.Resolve(ctx, product, next)
+			return err == nil && original.Size == int64(len(sample))
+		})
+		if got := state(resizing); got.State == "ready" || got.Key != "" {
+			t.Fatalf("partial copy was exposed: %+v", got)
+		}
+		return
+	}
 	lookup := func(receipt string) *host.File {
 		t.Helper()
 		id, _ := strconv.ParseInt(receipt, 10, 64)

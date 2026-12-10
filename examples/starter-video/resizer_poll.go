@@ -44,7 +44,10 @@ type resizePoll struct {
 
 func (*resizePoll) Name() string { return resizePollJob }
 
-// Handle does one bounded GET; a queued or running job releases its lease
+// Leave room for the bounded artifact transfer plus the Laravel disk write.
+func (*resizePoll) ExecutionTimeout() time.Duration { return 2 * time.Minute }
+
+// Handle does one bounded status GET; a queued or running job releases its lease
 // without consuming a retry. The upload worker can continue finalizing other
 // files while the external processor works.
 func (p *resizePoll) Handle(ctx context.Context, payload string) error {
