@@ -14,7 +14,6 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/models"
 )
@@ -36,10 +35,10 @@ func TestStarterDemoCatalogDatabases(t *testing.T) {
 
 func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	t.Helper()
-	options := bootstrap.Options(config.NewEnv(map[string]string{
+	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
 		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_INDEPENDENT_AUTH": "true",
-	}))
+	}), bootstrap.DemoVideo{})
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("migrate --force").AssertSuccessful()
@@ -49,10 +48,6 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 		laraveltest.Answer("Administrator password", independentSecret),
 		laraveltest.Answer("Repeat the administrator password", independentSecret),
 	).AssertSuccessful()
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		t.Fatal("starter did not register its Flint panel")
-	}
 	browser := openStarterBrowser(t, options, panel)
 	browser.get("/admin/demo-products").wantRedirect(t, adminLoginPath+"?return_to=%2Fadmin%2Fdemo-products")
 	browser.loginAdmin("")

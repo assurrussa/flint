@@ -236,8 +236,9 @@ connection. An unavailable association is not projected, and an update that
 omits the field preserves the stored reference. A nullable field can be
 cleared explicitly. Use the current React or Vue client for the selector.
 
-This does not add relationship sorting, filtering, bulk assignment, or a
-remote search picker. Use a scoped small reference catalogue for this control.
+Use the default selector for a small reference catalogue. For a larger catalogue,
+enable `SearchChoicesBy` so users can find authorized records beyond the initial
+50 choices. Configure list sorting and filtering separately from the form selector.
 
 ### Format the list value of an existing field
 

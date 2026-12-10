@@ -52,10 +52,10 @@ func databaseConsumer(t *testing.T, dialect string) *laraveltest.Client {
 func databaseOptions(t *testing.T, dialect string) laravel.Options {
 	t.Helper()
 
-	return databaseOptionsWithSession(t, dialect, "memory")
+	return bootstrap.Options(databaseEnv(t, dialect, "memory"))
 }
 
-func databaseOptionsWithSession(t *testing.T, dialect, driver string) laravel.Options {
+func databaseEnv(t *testing.T, dialect, driver string) *config.Env {
 	t.Helper()
 
 	databaseURL := "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite")
@@ -67,7 +67,7 @@ func databaseOptionsWithSession(t *testing.T, dialect, driver string) laravel.Op
 		}
 	}
 
-	return bootstrap.Options(config.NewEnv(map[string]string{
+	return config.NewEnv(map[string]string{
 		"APP_KEY":                   crypt.GenerateKey(crypt.AES256CBC),
 		"APP_ENV":                   "testing",
 		"APP_URL":                   "http://example.com",
@@ -76,11 +76,11 @@ func databaseOptionsWithSession(t *testing.T, dialect, driver string) laravel.Op
 		"FLINT_INDEPENDENT_AUTH":    "false",
 		"FLINT_TEST_AUDIT_FAILURE":  "true",
 		"FLINT_TEST_EXTRA_RESOURCE": "true",
-	}))
+	})
 }
 
 func TestCookieSessionUsesJSONResourceActions(t *testing.T) {
-	client := laraveltest.New(t, databaseOptionsWithSession(t, "sqlite", "cookie"))
+	client := laraveltest.New(t, bootstrap.Options(databaseEnv(t, "sqlite", "cookie")))
 	client.Command("migrate --force").AssertSuccessful()
 	fixture := newFixture(t, client)
 	fixture.client.Get(categoriesURL+"/create").AssertOK().AssertProp("nativeForms", false)

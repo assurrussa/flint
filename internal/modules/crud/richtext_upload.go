@@ -32,7 +32,14 @@ func validateRichTextUploads(resources map[string]laravelmodel.Compiled) error {
 	for key, compiled := range resources {
 		for _, field := range compiled.Definition().Fields {
 			binding := field.RichTextUpload
-			if binding != nil && attachmentUpload(compiled, resources[binding.Resource], binding) == nil {
+			if binding == nil {
+				continue
+			}
+			target := resources[binding.Resource]
+			if target == nil {
+				return fmt.Errorf("resource %q field %q requires RichText attachment resource %q", key, field.Key, binding.Resource)
+			}
+			if attachmentUpload(compiled, target, binding) == nil {
 				return fmt.Errorf("resource %q field %q: invalid RichText attachment resource, parent or file field", key, field.Key)
 			}
 		}

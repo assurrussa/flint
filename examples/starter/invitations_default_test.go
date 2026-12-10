@@ -10,7 +10,6 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
@@ -38,16 +37,12 @@ func TestStarterInvitationsFollowMailConfiguration(t *testing.T) {
 					env[key] = value
 				}
 			}
-			options := bootstrap.Options(config.NewEnv(env))
+			options, panel := bootstrap.Build(config.NewEnv(env), bootstrap.DemoVideo{})
 			app := laraveltest.New(t, options)
 			app.Command("migrate --force").AssertSuccessful()
 			app.Command("flint:admin:create "+independentEmail,
 				laraveltest.Answer("Administrator password", independentSecret),
 				laraveltest.Answer("Repeat the administrator password", independentSecret)).AssertSuccessful()
-			panel, ok := options.Packages[0].(*flint.Panel)
-			if !ok {
-				t.Fatal("missing Flint panel")
-			}
 			browser := openStarterBrowser(t, options, panel)
 			browser.loginAdmin("")
 			directory := browser.get("/admin/access/administrators")

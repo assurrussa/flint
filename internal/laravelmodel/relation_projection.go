@@ -98,9 +98,9 @@ func (p relationProjection) text(row reflect.Value) string {
 	for i := 0; i < models.Len(); i++ {
 		if name := p.valueText(models.Index(i)); name != "" {
 			if text.Len() > 0 {
-				text.WriteString(", ")
+				_, _ = text.WriteString(", ")
 			}
-			text.WriteString(name)
+			_, _ = text.WriteString(name)
 		}
 	}
 	return text.String()

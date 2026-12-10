@@ -15,10 +15,22 @@ import (
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
+	"github.com/assurrussa/flint/locks"
 	"github.com/assurrussa/flint/resource"
 )
 
 const architectureLocaleURL = "/admin/locale"
+
+func replaceStarterPanel(t *testing.T, options *laravel.Options, replacement *flint.Panel) {
+	t.Helper()
+	for index, pkg := range options.Packages {
+		if _, ok := pkg.(*flint.Panel); ok {
+			options.Packages[index] = replacement
+			return
+		}
+	}
+	t.Fatal("starter did not register its Flint panel")
+}
 
 func TestCustomTablePrefixDatabaseMatrix(t *testing.T) {
 	const prefix = "staff_"
@@ -27,8 +39,8 @@ func TestCustomTablePrefixDatabaseMatrix(t *testing.T) {
 		t.Run(dialect, func(t *testing.T) {
 			options := databaseOptions(t, dialect)
 			options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": prefix})
-			options.Packages[0] = flint.NewWithModules(flint.Config{Authorize: policies.Panel},
-				flint.ProjectAppearance(policies.ProjectAppearance), flint.PersonalTheme(), flint.Locale())
+			replaceStarterPanel(t, &options, flint.NewWithModules(flint.Config{Authorize: policies.Panel},
+				flint.ProjectAppearance(policies.ProjectAppearance), flint.PersonalTheme(), flint.Locale()))
 
 			var client *laraveltest.Client
 			if dialect == "sqlite" {
@@ -64,12 +76,16 @@ func TestCustomTablePrefixDatabaseMatrix(t *testing.T) {
 
 func TestTablePrefixConfigOverridesEnvironment(t *testing.T) {
 	options := databaseOptions(t, "sqlite")
+	options.Packages = append([]laravel.Package{locks.Package{}}, options.Packages...)
 	options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": "environment_"})
-	options.Packages[0] = flint.NewWithModules(
+	replaceStarterPanel(t, &options, flint.NewWithModules(
 		flint.Config{Authorize: policies.Panel, TablePrefix: "configured_"},
 		flint.Locale(),
-	)
+	))
 	client := laraveltest.New(t, options)
+	if locks.From(client.Context()) == nil {
+		t.Fatal("expected the host locks package to remain registered")
+	}
 	client.Command("migrate --force").AssertSuccessful()
 	assertTable(t, client, "configured_user_locale", true)
 	assertTable(t, client, "environment_user_locale", false)
@@ -91,7 +107,7 @@ func TestTablePrefixValidationWithoutStorageModules(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			options := databaseOptions(t, "sqlite")
 			options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": scenario.prefix})
-			options.Packages[0] = flint.NewWithModules(flint.Config{Authorize: policies.Panel})
+			replaceStarterPanel(t, &options, flint.NewWithModules(flint.Config{Authorize: policies.Panel}))
 			_, err := laravel.Migrations(options)
 			if scenario.want == "" {
 				if err != nil {
@@ -111,7 +127,7 @@ func TestPrincipalKeepsLegacyPreferencesIsolated(t *testing.T) {
 	options := databaseOptions(t, "sqlite")
 	modules := make([]flint.Module, 0, 3)
 	modules = append(modules, flint.PersonalTheme(), flint.Locale())
-	options.Packages[0] = flint.NewWithModules(flint.Config{Authorize: policies.Panel}, modules...)
+	replaceStarterPanel(t, &options, flint.NewWithModules(flint.Config{Authorize: policies.Panel}, modules...))
 	legacy := laraveltest.New(t, options)
 	legacy.Command("migrate --force").AssertSuccessful()
 
@@ -142,7 +158,7 @@ func TestPrincipalKeepsLegacyPreferencesIsolated(t *testing.T) {
 			return flint.ProfileIdentity{Name: principal.Namespace}, nil
 		},
 	})
-	options.Packages[0] = flint.NewWithModules(config, append(modules, profile)...)
+	replaceStarterPanel(t, &options, flint.NewWithModules(config, append(modules, profile)...))
 	configured := laraveltest.New(t, options).ActingAs(account)
 	staff := configured.WithHeader("X-Test-Namespace", "staff")
 	editor := configured.WithHeader("X-Test-Namespace", "editor")

@@ -37,7 +37,7 @@ func TestProjectAppearanceOperations(t *testing.T) {
 			if dialect == "sqlite" {
 				options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": "shared_"})
 			}
-			options.Packages[0] = panel
+			replaceStarterPanel(t, &options, panel)
 			client := laraveltest.New(t, options)
 			client.Command("migrate --force").AssertSuccessful()
 			ctx := client.Context()
@@ -79,7 +79,7 @@ func TestProjectAppearanceConflictsWithMySQLTransactionSnapshot(t *testing.T) {
 	options := databaseOptions(t, "mysql")
 	allow := func(context.Context, flint.Principal) error { return nil }
 	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: allow}, flint.ProjectAppearanceWithPolicy(allow))
-	options.Packages[0] = panel
+	replaceStarterPanel(t, &options, panel)
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()
 	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "starter-test", Subject: "owner"})

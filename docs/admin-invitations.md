@@ -49,11 +49,16 @@ after commit is not atomic with that commit.
 
 The test fixture processes acceptance, early revocation and expiry through
 Laravel's real database queue and workflow store, with a second application
-instance on the same database. It does not send real notifications or modify
-administrator accounts. Use separate disposable PostgreSQL/MySQL databases for
-`FLINT_TEST_INVITE_WORKFLOW_{POSTGRES,MYSQL}_URL` (standalone workflow) and
-`FLINT_TEST_INVITE_{POSTGRES,MYSQL}_URL` (panel). Both suites create Laravel's
-queue and workflow tables. SQLite uses separate temporary database files.
+instance on the same database. It uses test accounts and captures notifications
+without delivering them. Give each suite a separate disposable PostgreSQL or
+MySQL database. SQLite uses separate temporary database files.
+
+- `FLINT_TEST_INVITE_WORKFLOW_{POSTGRES,MYSQL}_URL` runs the standalone workflow tests.
+- `FLINT_TEST_INVITE_{POSTGRES,MYSQL}_URL` runs the panel HTTP invitation tests.
+- `FLINT_TEST_INVITE_DUPLICATE_{POSTGRES,MYSQL}_URL` tests duplicate workflow runs.
+
+These suites each create Laravel's queue and workflow tables. Separate Flint
+table prefixes still share Laravel's migration journal within one database.
 
 ## Independent Flint panel
 

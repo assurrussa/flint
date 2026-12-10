@@ -51,15 +51,17 @@ func independentAuth(env *config.Env) bool {
 
 // Options builds the same application for local use and for integration tests.
 func Options(env *config.Env) laravel.Options {
-	return starterOptions(env, DemoVideo{}, nil)
+	return OptionsWithDemoVideo(env, DemoVideo{})
 }
 
 // OptionsWithDemoVideo installs the example's authenticated TUS modules.
 func OptionsWithDemoVideo(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapshotSource) laravel.Options {
-	return starterOptions(env, video, queueSnapshots)
+	options, _ := Build(env, video, queueSnapshots...)
+	return options
 }
 
-func starterOptions(env *config.Env, video DemoVideo, queueSnapshots []flint.QueueSnapshotSource) laravel.Options {
+// Build returns the application options and the panel whose runtime the HTTP process owns.
+func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapshotSource) (laravel.Options, *flint.Panel) {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
 	site, signIn, signOut := "/", "/login", "/logout"
@@ -192,7 +194,7 @@ func starterOptions(env *config.Env, video DemoVideo, queueSnapshots []flint.Que
 	if pilot != nil {
 		wireCategoryPilot(&options, pilot, appPanel, panel.IndependentAuth || legacyPolicies)
 	}
-	return options
+	return options, appPanel
 }
 
 func categoryLiveEnv(env *config.Env) *config.Env {

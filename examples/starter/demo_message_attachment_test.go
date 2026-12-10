@@ -18,7 +18,6 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
@@ -46,11 +45,11 @@ func TestDemoPostAttachments(t *testing.T) {
 
 func checkDemoPostAttachments(t *testing.T, dsn string) {
 	t.Helper()
-	options := bootstrap.Options(config.NewEnv(map[string]string{
+	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 		"APP_BASE_PATH": t.TempDir(), "APP_ENV": "testing", "APP_URL": "http://127.0.0.1",
 		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "BCRYPT_ROUNDS": "4", "FLINT_DEMO_MESSAGES": "true",
 		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_INDEPENDENT_AUTH": "true",
-	}))
+	}), bootstrap.DemoVideo{})
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()
 	app.Command("migrate --force").AssertSuccessful()
@@ -60,10 +59,6 @@ func checkDemoPostAttachments(t *testing.T, dsn string) {
 		app.Command("flint:admin:create "+email,
 			laraveltest.Answer("Administrator password", independentSecret),
 			laraveltest.Answer("Repeat the administrator password", independentSecret)).AssertSuccessful()
-	}
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		t.Fatal("missing Flint panel")
 	}
 	owner := openStarterBrowser(t, options, panel)
 	owner.loginAdmin("")
