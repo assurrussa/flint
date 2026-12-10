@@ -116,6 +116,9 @@ same behavior. Cleanup resumes when the application restarts. Backups and
 prior database log records follow the database's retention policy. Operations
 requiring email are unavailable while mail is disabled.
 
+For security mail, `authmail.Laravel` reads the application's mail settings and
+constructs the named transport directly. This keeps one-time codes out of logs
+even when the host registers a logging mailer under the same name.
 Choose the built-in Laravel Resend or SES transport through `authmail.Laravel`,
 or configure `authmail.NotifyHub` with a gateway that accepts
 `POST /v1/notifications`. Set `NOTIFYHUB_URL` to the gateway origin or its

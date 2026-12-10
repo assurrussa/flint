@@ -128,7 +128,7 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 		if json.Unmarshal(props[richTextText], &node.Text) != nil || node.Text == "" {
 			return node, errRichText
 		}
-		words.WriteString(node.Text)
+		_, _ = words.WriteString(node.Text)
 	}
 	for _, spec := range []struct {
 		key   string
@@ -153,7 +153,7 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 	}
 	switch node.Type {
 	case richTextParagraph, richTextHeading, richTextHardBreak, richTextCodeBlock:
-		words.WriteByte(' ')
+		_ = words.WriteByte(' ')
 	}
 	return node, nil
 }

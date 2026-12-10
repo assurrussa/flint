@@ -31,14 +31,15 @@ type MailData struct {
 	ValidMinutes                                         int
 }
 
-type mailAction struct {
+// MailAction holds the values passed to Laravel's mail button template.
+type MailAction struct {
 	Label, URL, Align string
 	Secondary         bool
 }
 
 // PrimaryAction supplies the native Laravel button with the private action URL.
-func (d MailData) PrimaryAction(label string) mailAction {
-	return mailAction{Label: label, URL: d.Link}
+func (d MailData) PrimaryAction(label string) MailAction {
+	return MailAction{Label: label, URL: d.Link}
 }
 
 // WithRenderedBody supplies a legacy layout with the already-rendered body

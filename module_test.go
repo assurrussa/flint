@@ -102,11 +102,24 @@ func protectedNavigation() (menu, report flint.Module) {
 }
 
 func TestModuleValidation(t *testing.T) {
+	tasks := scopedAccessRegistration()
+	firstTasks := flint.Module{ID: "host.first", Resources: []flint.Registration{tasks}}
+	secondTasks := flint.Module{ID: "host.second", Resources: []flint.Registration{tasks}}
 	cases := []struct {
 		name    string
 		modules []flint.Module
 		want    string
 	}{
+		{name: "contributor without CRUD", modules: []flint.Module{firstTasks}, want: "flint.crud"},
+		{name: "second CRUD provider", modules: []flint.Module{flint.CRUD(), flint.CRUD()}, want: "duplicate CRUD provider"},
+		{
+			name: "duplicate contributed key", modules: []flint.Module{firstTasks, flint.CRUD(), secondTasks},
+			want: `duplicate resource "tasks"`,
+		},
+		{
+			name: "duplicate direct key", modules: []flint.Module{flint.CRUD(tasks), firstTasks},
+			want: `duplicate resource "tasks"`,
+		},
 		{name: "second root route", modules: []flint.Module{{ID: "host.root", Routes: []flint.Route{{
 			Method: http.MethodGet, Path: "/", Handler: testRoute,
 		}}}}, want: "reserved route"},

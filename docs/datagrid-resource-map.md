@@ -12,7 +12,7 @@ the same DataGrid for a resource index or a standalone page with its own source.
 | Filters | `ModelOptions.Filters`, with typed `crud.Scope` and `crud.Toggle` callbacks for custom conditions, or `fields.ToggleFilter` for an existing boolean field. | Filter predicates are applied on the server without widening the resource's scope. |
 | Search | `SearchColumns` on the standalone Laravel model adapter. | The adapter uses an explicit allowlist. Global, full-text and relationship search are separate capabilities. |
 | Row actions | `datagrid.Action[T].Visible` controls the actions sent for each row. | CRUD supplies Edit and Delete according to server policy. A general resource action registry is not yet implemented. Every action handler still checks authorization. |
-| Relationships | [Laravel Go model relationships](https://laravel.com/go/docs/model-relationships) and explicit model loading. | Flint Resources can opt into a scoped native belongs-to selector and batched labels; collection relations and remote search remain separate. |
+| Relationships | [Laravel Go model relationships](https://laravel.com/go/docs/model-relationships) and explicit model loading. | A scoped native belongs-to selector supports batched labels and opt-in server-side search with `fields.SearchChoicesBy`. See [native belongs-to fields](datagrid.md#native-belongs-to-fields). |
 | Authorization | `ModelOptions.Scope` and `Authorize`. | The server scopes records and enforces operation-specific policies. UI visibility never grants write access. |
 | Resource lifecycle | Native model loading, page state, host navigation and transactional `AfterWrite`. | Additional page-size and post-write navigation options can be added to resources when needed. |
 

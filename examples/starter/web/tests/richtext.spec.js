@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+const endOfDocument = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
+
 test('formats, saves and reopens a message, with private images and only a text summary in the grid', async ({ page }, info) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -43,7 +45,7 @@ test('formats, saves and reopens a message, with private images and only a text 
   await expect(subject).toHaveValue('Coastal field notes');
   const insertImage = page.getByRole('button', { name: 'Insert image', exact: true });
   for (const label of ['Coastal landscape', 'Coastal details']) {
-    await seedBody.press('Control+End');
+    await seedBody.press(endOfDocument);
     await insertImage.click();
     await page.getByRole('dialog', { name: 'Insert image' }).getByRole('button', { name: label }).click();
     await expect(seedBody.getByRole('img', { name: label })).toBeVisible();
@@ -97,12 +99,12 @@ test('formats, saves and reopens a message, with private images and only a text 
   expect(layout.pageFits).toBe(true);
   await message.fill('Hello world');
   await expect(counts).toHaveText('Words: 2 · Characters: 11');
-  await message.press('Control+a');
+  await message.press('ControlOrMeta+a');
   await page.getByRole('button', { name: 'Bold', exact: true }).click();
   await expect(message.locator('strong')).toHaveText('Hello world');
-  await message.press('Control+z');
+  await message.press('ControlOrMeta+z');
   await expect(message.locator('strong')).toHaveCount(0);
-  await message.press('Control+Shift+z');
+  await message.press('ControlOrMeta+Shift+z');
   await expect(message.locator('strong')).toHaveText('Hello world');
   await save.click();
   const row = page.getByRole('row').filter({ hasText: 'Browser note' });
@@ -130,7 +132,7 @@ test('formats, saves and reopens a message, with private images and only a text 
   await expect(message).toContainText('safe text');
 
   await test.step('formats a heading and lists, supports history, and reloads the saved body', async () => {
-    await message.press('Control+End');
+    await message.press(endOfDocument);
     await message.press('Enter');
     await page.keyboard.insertText('Packing notes');
     const heading = toolbar.getByRole('button', { name: 'Heading', exact: true });
@@ -217,7 +219,7 @@ test('formats, saves and reopens a message, with private images and only a text 
   });
 
   await test.step('edits a four-column table and preserves literal multiline code', async () => {
-    await message.press('Control+End');
+    await message.press(endOfDocument);
     await toolbar.getByRole('button', { name: 'Insert table', exact: true }).click();
     const insert = page.getByRole('dialog', { name: 'Insert table' });
     await insert.getByRole('spinbutton', { name: 'Columns' }).fill('4');
@@ -248,7 +250,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(table.getByRole('row')).toHaveCount(3);
     await table.getByRole('cell').first().click();
     await page.keyboard.insertText('Notebook');
-    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     expect(await message.evaluate(node => window.getSelection().anchorNode?.parentElement?.closest('table') === null &&
       node.contains(window.getSelection().anchorNode))).toBe(true);
 
@@ -262,7 +264,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     const code = message.locator('pre code');
     await expect.poll(() => code.textContent()).toBe(literal);
     await expect(code.locator('em')).toHaveCount(0);
-    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     await page.keyboard.insertText('Back to normal text.');
     await expect(message.locator(':scope > p').last()).toHaveText('Back to normal text.');
     await toolbar.getByRole('button', { name: 'Insert table', exact: true }).click();

@@ -3,6 +3,7 @@ package panelweb
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
@@ -28,6 +29,9 @@ func CompileRegistration(registration Registration, profiles map[string]resource
 	return compiled, nil
 }
 
-func ModuleResources(module Module) []Registration { return module.resources }
+// NewCRUDModule declares the module that serves resource pages for the panel.
+func NewCRUDModule(registrations []Registration, pages ...string) Module {
+	return Module{ID: "flint.crud", Pages: pages, Resources: slices.Clone(registrations), providesCRUD: true}
+}
 
-func SetModuleResources(module *Module, resources []Registration) { module.resources = resources }
+func ProvidesCRUD(module Module) bool { return module.providesCRUD }

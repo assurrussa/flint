@@ -26,7 +26,7 @@ func CloneModule(module Module) Module {
 		module.Settings[i].Titles = maps.Clone(setting.Titles)
 	}
 	module.Migrations = slices.Clone(module.Migrations)
-	module.resources = slices.Clone(module.resources)
+	module.Resources = slices.Clone(module.Resources)
 
 	return module
 }

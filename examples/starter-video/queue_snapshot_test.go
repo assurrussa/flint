@@ -37,7 +37,6 @@ func verifyVideoOutboxSnapshot(t *testing.T, env *config.Env) {
 		t.Fatal(err)
 	}
 	opts := video.starterOptions(env)
-	video.panel = videoPanel(t, opts)
 	setup := laraveltest.New(t, opts)
 	setup.Command("migrate --force").AssertSuccessful()
 	app, err := laravel.New(opts)
