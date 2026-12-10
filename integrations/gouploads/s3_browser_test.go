@@ -1,8 +1,8 @@
-package gouploads
+package gouploads //nolint:testpackage // Keeps the S3 checks on the shared private bridge browser fixture.
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -45,7 +45,9 @@ func TestBrowserResumesTUSOnS3(t *testing.T) {
 	if playwright == "" || dsn == "" || endpoint == "" {
 		t.Skip("requires Playwright, a disposable GoUploads PostgreSQL database and a private S3-compatible bucket")
 	}
-	bucket, key, secret := os.Getenv("FLINT_TUS_S3_TEST_BUCKET"), os.Getenv("FLINT_TUS_S3_TEST_KEY"), os.Getenv("FLINT_TUS_S3_TEST_SECRET")
+	bucket := os.Getenv("FLINT_TUS_S3_TEST_BUCKET")
+	key := os.Getenv("FLINT_TUS_S3_TEST_KEY")
+	secret := os.Getenv("FLINT_TUS_S3_TEST_SECRET")
 	if bucket == "" || key == "" || secret == "" {
 		t.Fatal("set the disposable S3 fixture bucket, key and secret")
 	}
@@ -84,6 +86,7 @@ func TestBrowserResumesTUSOnS3(t *testing.T) {
 			t.Cleanup(server.Close)
 			run, stop := context.WithTimeout(t.Context(), 90*time.Second)
 			defer stop()
+			//nolint:gosec // Fixed executable and repository script; fixtures are arguments, not shell source.
 			output, err := exec.CommandContext(run, "node", "browser.mjs", playwright, server.URL, string(variant), "s3").CombinedOutput()
 			if err != nil {
 				t.Fatalf("browser acceptance: %s (%v)", output, err)
@@ -106,23 +109,7 @@ func newS3BrowserTransport(t *testing.T, dsn string, cfg host.StorageConfig) (*B
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	sqlDB := stdlib.OpenDBFromPool(db.DB().(outboxstorage.DBPgxEnginePool).Pool())
-	defer func() { _ = sqlDB.Close() }()
-	filesMigrations, err := host.MigrationsFS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for table, migrations := range map[string]fs.FS{
-		"flint_outbox_fixture_migrations": outboxmigrations.FS, "flint_upload_fixture_migrations": filesMigrations,
-	} {
-		provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations, goose.WithTableName(table))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := provider.Up(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
+	migrateS3BrowserFixture(t, ctx, db.DB())
 
 	tx := transaction.New(db.DB())
 	jobs := jobsrepo.Must(jobsrepo.NewOptions(db))
@@ -154,7 +141,7 @@ func newS3BrowserTransport(t *testing.T, dsn string, cfg host.StorageConfig) (*B
 		if started.Load() {
 			select {
 			case err := <-done:
-				if err != nil && err != context.Canceled {
+				if err != nil && !errors.Is(err, context.Canceled) {
 					t.Errorf("outbox worker: %v", err)
 				}
 			case <-time.After(5 * time.Second):
@@ -192,7 +179,7 @@ func newS3BrowserTransport(t *testing.T, dsn string, cfg host.StorageConfig) (*B
 		}, func(path string) string { return path }, host.UploadHandlerPolicy{
 			Authorize: func(_ context.Context, context host.UploadContext, _ string, file host.File) error {
 				if context.UserID != actor || file.ObjectType != entity || file.ObjectID.Int64() != id {
-					return fmt.Errorf("upload fixture target denied")
+					return errors.New("upload fixture target denied")
 				}
 				return nil
 			},
@@ -206,4 +193,29 @@ func newS3BrowserTransport(t *testing.T, dsn string, cfg host.StorageConfig) (*B
 		t.Fatal(err)
 	}
 	return bridge, bridge.Transport(transport)
+}
+
+func migrateS3BrowserFixture(t *testing.T, ctx context.Context, engine outboxstorage.DBEngine) {
+	t.Helper()
+	pool, ok := engine.(outboxstorage.DBPgxEnginePool)
+	if !ok {
+		t.Fatal("S3 browser fixture requires the PostgreSQL pool")
+	}
+	sqlDB := stdlib.OpenDBFromPool(pool.Pool())
+	defer func() { _ = sqlDB.Close() }()
+	filesMigrations, err := host.MigrationsFS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for table, migrations := range map[string]fs.FS{
+		"flint_outbox_fixture_migrations": outboxmigrations.FS, "flint_upload_fixture_migrations": filesMigrations,
+	} {
+		provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations, goose.WithTableName(table))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := provider.Up(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

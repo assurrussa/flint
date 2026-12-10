@@ -32,7 +32,7 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 	t.Helper()
 	const origin = "http://127.0.0.1:8010"
 	const email, password = "editor@example.test", "local-resource-example-password"
-	provider := &testResumable{}
+	provider := &testResumable{allowNew: true}
 	config := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), ui, datagrid.Pagination{})
 	config.Packages = []laravel.Package{flint.NewWithModules(
 		flint.Config{
@@ -70,8 +70,10 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 			t.Fatal(err)
 		}
 	}
-	if err := storage.Put(app.Context(), "photos/test.png", []byte("test")); err != nil {
-		t.Fatal(err)
+	for key, content := range map[string]string{"photos/test.png": "test", "photos/processed.png": "copy"} {
+		if err := storage.Put(app.Context(), key, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	client := app.Client.WithoutRedirects().WithIP("127.0.0.1")
@@ -89,7 +91,8 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 	const receipt = `{"receipt":"receipt-1"}`
 	const mutation = `{"revision":"1","uploads":{"photo":"receipt-1"}}`
 	page := browser.get(t, t.Context(), edit).AssertOK().
-		AssertProp("tusUploads.photo.endpoint", "/uploads/tus").AssertProp("tusUploads.photo.statusUrl", status)
+		AssertProp("tusUploads.photo.endpoint", "/uploads/tus").AssertProp("tusUploads.photo.statusUrl", status).
+		AssertProp("tusUploads.photo.processingMetadata.context", "compress")
 	browser.token = page.Request.Session().Token()
 	browser.get(t, t.Context(), "/admin/products/create").AssertOK().AssertPropMissing("tusUploads")
 
@@ -108,6 +111,13 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 	if err != nil || record.PhotoKey == nil || *record.PhotoKey != "photos/test.png" || record.Revision != 2 {
 		t.Fatalf("expected only finalized attachment: %#v, %v", record, err)
 	}
+	provider.allowNew = false
+	browser.get(t, t.Context(), edit).AssertOK().
+		AssertPropMissing("tusUploads.photo.processingMetadata").AssertProp("tusUploads.photo.processingStatus", true)
+	const copyURL = item + "/files/photo?variant=processed"
+	browser.request(t, t.Context(), http.MethodPost, status, "{}").AssertOK().
+		AssertJSONPath("processing", "ready").AssertJSONPath("copyUrl", copyURL)
+	browser.get(t, t.Context(), copyURL).AssertOK()
 	browser.request(t, t.Context(), http.MethodPatch, item, `{"revision":"2","values":{"photo":null}}`).AssertOK()
 	record, err = model.Query[models.Product]().Find(app.Context(), 1)
 	if err != nil || record.PhotoKey != nil || record.Revision != 3 {
@@ -119,10 +129,26 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 	}
 }
 
-type testResumable struct{ ready bool }
+type testResumable struct{ ready, allowNew bool }
 
-func (*testResumable) Prepare(context.Context, resource.UploadTarget) (resource.TusClient, error) {
-	return resource.TusClient{Endpoint: "/uploads/tus", ChunkSize: 32}, nil
+func (p *testResumable) Prepare(context.Context, resource.UploadTarget) (resource.TusClient, error) {
+	client := resource.TusClient{Endpoint: "/uploads/tus", ChunkSize: 32}
+	if p.allowNew {
+		client.ProcessingMetadata = map[string]string{"context": "compress"}
+	}
+	return client, nil
+}
+
+func (p *testResumable) Processing(
+	_ context.Context, target resource.UploadTarget, original string,
+) (resource.ProcessingResult, error) {
+	if target.Resource != "products" || target.Field != "photo" {
+		return resource.ProcessingResult{}, resource.ErrNotFound
+	}
+	if p.ready && original == "photos/test.png" {
+		return resource.ProcessingResult{State: resource.ProcessingReady, Key: "photos/processed.png"}, nil
+	}
+	return resource.ProcessingResult{}, nil
 }
 
 func (p *testResumable) Resolve(

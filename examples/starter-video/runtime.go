@@ -28,7 +28,10 @@ import (
 	bridge "github.com/assurrussa/flint/integrations/gouploads"
 )
 
-const videoJobs = "gouploads_jobs"
+const (
+	videoJobs  = "gouploads_jobs"
+	videoFiles = "gouploads_files"
+)
 
 func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
 	options, panel := bootstrap.Build(env, v.options(), flint.QueueSnapshotSource{
@@ -80,10 +83,11 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	if err != nil {
 		return nil, nil, err
 	}
-	persistence.Storage, err = v.finalStorage(ctx, persistence.Storage)
+	final, err := v.finalStorage(ctx, persistence.Storage)
 	if err != nil {
 		return nil, nil, err
 	}
+	persistence.Storage = final
 	var events host.EventPublisher
 	if v.live != nil {
 		events = v.live
@@ -92,9 +96,15 @@ func (v *videoRuntime) start(ctx context.Context) (*outbox.Service, func() error
 	if err != nil {
 		return nil, nil, err
 	}
+	if v.processing != nil {
+		if err := v.processing.register(runtime, worker, final, v.live); err != nil {
+			return nil, nil, errors.Join(err, closeRuntime())
+		}
+	}
 	if err := v.startTransport(runtime); err != nil {
 		return nil, nil, errors.Join(err, closeRuntime())
 	}
+	v.writer, v.final = writer, final
 	v.queueSnapshot = func(ctx context.Context) (flint.QueueSnapshot, error) { return readOutboxStats(ctx, worker) }
 	return worker, closeRuntime, nil
 }
@@ -129,6 +139,9 @@ func (v *videoRuntime) startTransport(runtime *host.PersistentOriginalRuntime) e
 			},
 		})
 	guard.RegisterStrategy(videoStrategy, mp4Strategy{runtime: v})
+	if v.processing != nil {
+		guard.RegisterStrategy(v.processing.strategy, mp4Strategy{runtime: v, processing: true})
+	}
 	handler, err := host.NewStandardUploadHandler(guard, strings.TrimSuffix(v.endpoint, "/tus"),
 		host.StandardUploadHandlerConfig{BodyLimit: int(videoChunk)})
 	if err != nil {

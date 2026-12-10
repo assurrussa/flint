@@ -6,7 +6,7 @@ import registeredFields from 'virtual:flint-fields'
 import type { EditorValue, Field, FieldChoice, FormProps, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formFields } from '../shared/editor.ts'
 import type { EditorState, FileRemoval } from '../shared/editor.ts'
-import type { UploadStatus } from '../shared/tusUpload.ts'
+import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
@@ -17,7 +17,7 @@ import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, choices, searchUrl, images, mediaUpload, value, error, disabled, onChange, onFile, selectedFile, upload, onRetry, removal, toggleRemoval }: {
+function EditorField({ field, choices, searchUrl, images, mediaUpload, value, error, disabled, onChange, onFile, selectedFile, upload, savedProcessing, onRetry, removal, canProcess, toggleRemoval }: {
   field: Field
   choices?: FieldChoice[]
   searchUrl?: string
@@ -27,9 +27,11 @@ function EditorField({ field, choices, searchUrl, images, mediaUpload, value, er
   error?: string
   disabled: boolean
   onChange: (value: EditorValue) => void
-  onFile: (value?: File) => void
+  onFile: (value?: File, processing?: boolean) => void
+  canProcess?: boolean
   selectedFile?: string
   upload?: UploadStatus
+  savedProcessing?: MediaProcessingStatus
   onRetry: () => void
   removal?: FileRemoval
   toggleRemoval: () => void
@@ -54,7 +56,7 @@ function EditorField({ field, choices, searchUrl, images, mediaUpload, value, er
       <label htmlFor={id} id={`${id}-label`}>{localized(language, field.label, field.labels)}</label>
       {field.upload ? <ResourceFileField id={id} label={localized(language, field.label, field.labels)} config={field.upload}
         required={field.required} errorId={errorID} disabled={disabled} current={typeof value === 'string' ? value : undefined}
-        selected={selectedFile} upload={upload} removal={removal} select={onFile} retry={onRetry} toggleRemoval={toggleRemoval} />
+        selected={selectedFile} upload={upload} savedProcessing={savedProcessing} removal={removal} canProcess={canProcess} select={onFile} retry={onRetry} toggleRemoval={toggleRemoval} />
         : Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : field.kind === 'richtext'
@@ -175,7 +177,7 @@ function Editor(props: FormProps) {
             <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} mediaUpload={props.richTextUploads?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
               error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl || (field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
               removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
-              selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} onFile={file => editor.setFile(field.key, file)} />
+              selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} savedProcessing={state.savedProcessing[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} canProcess={!!props.tusUploads?.[field.key]?.processingMetadata} onFile={(file, processing) => editor.setFile(field.key, file, processing)} />
           ))}
           <ConflictNotice fields={resource.fields} state={state} apply={trigger => {
             if (state.conflict?.operation === 'delete') void editor.remove(true, trigger)

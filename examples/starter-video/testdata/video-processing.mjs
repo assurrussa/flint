@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+
+const [module, origin] = process.argv.slice(2)
+const { chromium } = await import(pathToFileURL(module).href)
+const browser = await chromium.launch({ args: ['--no-sandbox'] })
+const mode = process.env.FLINT_TEST_PROCESSING_SOCKET
+const real = mode === 'real'
+const fail = mode === 'failed'
+const socketMode = ['dropped', 'delivered'].includes(mode) ? mode : ''
+const deadline = (promise, message) => {
+  let timer
+  return Promise.race([promise, new Promise((_, fail) => {
+    timer = setTimeout(() => fail(new Error(message)), 12000)
+  })]).finally(() => clearTimeout(timer))
+}
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  if (socketMode === 'dropped') {
+    await page.addInitScript(() => {
+      const Native = window.WebSocket
+      window.WebSocket = class extends Native {
+        constructor(...args) {
+          super(...args)
+          this.addEventListener('message', event => {
+            try {
+              if (JSON.parse(event.data).event === 'UploadUpdated') {
+                window.__flintDiscardedHint = true
+                event.stopImmediatePropagation()
+              }
+            } catch {}
+          })
+        }
+      }
+    })
+  }
+  await page.goto(origin + '/admin/login?lang=en')
+  await page.getByLabel('Email', { exact: true }).fill('video-owner@example.test')
+  await page.getByLabel('Password', { exact: true }).fill(process.env.FLINT_VIDEO_TEST_PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(origin + '/admin')
+  await page.goto(origin + '/admin/demo-sellers')
+  const seller = page.getByRole('row').filter({ hasText: 'Northwind Works' })
+  await seller.getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Seller clip', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('checkbox', { name: 'Create a compressed copy' }).count(), 0)
+  await page.goto(origin + '/admin/demo-products')
+  const product = page.getByRole('row').filter({ has: page.getByText('Desk Mat', { exact: true }) })
+  await product.getByRole('link', { name: 'Edit', exact: true }).click()
+  const file = page.getByLabel('Product video', { exact: true })
+  const field = page.locator('.flint-file-field').filter({ has: file })
+  const choose = field.getByRole('checkbox', { name: 'Create a compressed copy' })
+  await choose.waitFor()
+  assert.equal(await choose.isChecked(), false)
+  const clip = {
+    name: 'sample.mp4', mimeType: 'video/mp4',
+    buffer: Buffer.from(readFileSync(new URL('./clip.mp4.b64', import.meta.url), 'utf8').trim(), 'base64'),
+  }
+  const metadataContext = request => {
+    const pair = request.headers()['upload-metadata'].split(',').find(entry => entry.trim().startsWith('context '))
+    return Buffer.from(pair.trim().split(' ')[1], 'base64').toString('utf8')
+  }
+  const chooseUpload = async () => {
+    const sent = page.waitForRequest(request => request.method() === 'POST' && request.url() === origin + '/admin/media/tus')
+    await file.setInputFiles(clip)
+    const request = await sent
+    await field.getByText('Save this record to attach the file.').waitFor()
+    return metadataContext(request)
+  }
+  assert.equal(await chooseUpload(), 'starter-video')
+  assert.equal(await choose.isDisabled(), true)
+  await field.getByRole('button', { name: 'Do not attach' }).click()
+  await choose.check()
+  const strategy = await chooseUpload()
+  assert.match(strategy, /^starter-video-process-/)
+  // The original can be attached even while the derivative is being made.
+  const edit = page.url()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.waitForURL(origin + '/admin/demo-products')
+  const subscribed = Promise.withResolvers()
+  const hinted = Promise.withResolvers()
+  if (socketMode) page.on('websocket', socket => {
+    socket.on('framereceived', ({ payload }) => {
+      let event
+      try { event = JSON.parse(payload.toString()) } catch { return }
+      if (!event.channel?.startsWith('private-flint-upload.')) return
+      if (event.event === 'pusher_internal:subscription_succeeded') subscribed.resolve()
+      if (event.event === 'UploadUpdated') hinted.resolve(event)
+    })
+  })
+  await page.goto(edit)
+  await field.locator('video').waitFor()
+  const original = await field.locator('video').getAttribute('src')
+  assert.ok(original)
+  if (!real) {
+    await field.getByText('Preparing compressed copy', { exact: true }).waitFor()
+    const before = await page.request.get(origin + original + '?variant=processed')
+    assert.equal(before.status(), 404)
+    if (socketMode) await deadline(subscribed.promise, 'Private processing status subscription did not complete')
+    const release = await page.request.post(origin + '/__flint-video-fixture/release', {
+      headers: { 'X-Fixture-Release': process.env.FLINT_TEST_UPLOAD_RELEASE_TOKEN },
+    })
+    assert.equal(release.status(), 204)
+    if (socketMode) {
+      const event = await deadline(hinted.promise, 'No private completion hint was sent')
+      assert.deepEqual(JSON.parse(event.data), {})
+      assert.equal(await page.evaluate(() => !!window.__flintDiscardedHint), socketMode === 'dropped')
+    }
+  }
+  if (fail) {
+    const failed = field.getByText('Compression failed; original kept', { exact: true })
+    await failed.waitFor()
+    assert.equal(await field.getByRole('link', { name: 'Download compressed copy' }).count(), 0)
+    const originalResponse = await page.request.get(origin + original)
+    assert.equal(originalResponse.status(), 200)
+    assert.deepEqual(await originalResponse.body(), clip.buffer)
+    await page.reload()
+    await failed.waitFor()
+  } else {
+    await field.getByText('Compressed copy ready', { exact: true }).waitFor()
+    const download = field.getByRole('link', { name: 'Download compressed copy' })
+    const copy = await download.getAttribute('href')
+    assert.equal(copy, original + '?variant=processed')
+    const response = await page.request.get(origin + copy)
+    assert.equal(response.status(), 200)
+    assert.match(response.headers()['content-disposition'], /^attachment/)
+    const copyBytes = await response.body()
+    if (real) {
+      assert.equal(copyBytes.subarray(4, 8).toString('ascii'), 'ftyp')
+      assert.notDeepEqual(copyBytes, clip.buffer)
+    } else {
+      assert.deepEqual(copyBytes, Buffer.concat([clip.buffer, Buffer.from([0, 0, 0, 8, 102, 114, 101, 101])]))
+    }
+    const originalResponse = await page.request.get(origin + original)
+    assert.equal(originalResponse.status(), 200)
+    assert.deepEqual(await originalResponse.body(), clip.buffer)
+    await page.reload()
+    await download.waitFor()
+    const guest = await browser.newContext()
+    try {
+      const blocked = await guest.request.get(origin + copy, { maxRedirects: 0 })
+      assert.ok([302, 303, 401, 403, 404].includes(blocked.status()))
+    } finally { await guest.close() }
+  }
+} finally {
+  await browser.close()
+}

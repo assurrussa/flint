@@ -165,3 +165,26 @@ test('saved file removal is an explicit null, can be undone, and never accompani
   await editor.submit('save')
   assert.deepEqual(requests, [{ values: { photo: null }, revision: '1' }])
 })
+
+test('a saved compressed copy remains visible when new processing is disabled', async t => {
+  const fileURL = resource.url + '/1/files/video'
+  const copyUrl = fileURL + '?variant=processed'
+  const requests = mockRequest(t, [{ status: 200, body: { ready: true, processing: 'ready', copyUrl } }])
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: 'https://example.test' + resource.url + '/1/edit' } } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+
+  const editor = createEditor({
+    resource, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { id: '1', values: { video: fileURL, plain: fileURL } },
+    tusUploads: {
+      video: { endpoint: '/tus', chunkSize: 1024, statusUrl: fileURL + '/tus-status', processingStatus: true },
+      plain: { endpoint: '/tus', chunkSize: 1024, statusUrl: resource.url + '/1/files/plain/tus-status' },
+    },
+  }, () => {})
+  const unsubscribe = editor.subscribe(() => {})
+  t.after(unsubscribe)
+
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(requests, [{}])
+  assert.deepEqual(editor.getState().savedProcessing, { video: { state: 'ready', copyUrl } })
+})

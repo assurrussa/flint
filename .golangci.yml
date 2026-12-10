@@ -94,6 +94,12 @@ linters:
             - github.com/assurrussa/gossoclient
             - github.com/redis/go-redis/v9
             - github.com/boombuler/barcode
+            - github.com/assurrussa/gouploads
+            - github.com/assurrussa/laravel-go-uploads
+            - github.com/assurrussa/outbox
+            - github.com/google/uuid$
+            - github.com/jackc/pgx/v5/stdlib$
+            - github.com/pressly/goose/v3$
         preview-boundary-test:
           files:
             - "**/role_preview_boundary_test.go"
@@ -240,7 +246,7 @@ formatters:
       sections:
         - standard
         - default
-        - localmodule
+        - prefix(github.com/assurrussa/flint)
       custom-order: true
   exclusions:
     generated: lax

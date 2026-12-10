@@ -5,10 +5,11 @@ go 1.27.4
 require (
 	github.com/assurrussa/flint v0.0.0
 	github.com/assurrussa/flint/integrations/gouploads v0.0.0
-	github.com/assurrussa/gouploads v0.16.0
-	github.com/assurrussa/gouploads/backends v0.1.0
+	github.com/assurrussa/gouploads v0.17.0
+	github.com/assurrussa/gouploads/backends v0.2.0
 	github.com/assurrussa/gowebsocket v0.4.0
-	github.com/assurrussa/laravel-go-uploads v0.1.0
+	github.com/assurrussa/laravel-go-uploads v0.2.0
+	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.0
 	github.com/assurrussa/outbox v0.17.0
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2
 	github.com/google/uuid v1.6.0
@@ -20,7 +21,6 @@ require (
 	github.com/Masterminds/squirrel v1.5.4 // indirect
 	github.com/assurrussa/gocache v0.2.2 // indirect
 	github.com/assurrussa/godi v0.11.1 // indirect
-	github.com/assurrussa/gologger v0.1.0 // indirect
 	github.com/assurrussa/gonotify v0.7.1 // indirect
 	github.com/assurrussa/gossoclient v0.7.0 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
@@ -43,7 +43,6 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/fasthttp/websocket v1.5.12 // indirect
-	github.com/fatih/color v1.19.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/georgysavva/scany/v2 v2.1.4 // indirect
 	github.com/gertd/go-pluralize v0.2.1 // indirect
