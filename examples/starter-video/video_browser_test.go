@@ -337,16 +337,19 @@ func writeVideoFixture(t *testing.T, root string) string {
 	}
 	// A valid MP4 free box supplies deterministic bytes beyond the first chunk.
 	size := videoChunk + videoChunk/2
-	var fixture bytes.Buffer
-	fixture.Write(video)
-	if err := binary.Write(&fixture, binary.BigEndian, uint32(size)); err != nil {
+	fixture := make([]byte, 0, len(video)+size)
+	fixture = append(fixture, video...)
+	fixture = binary.BigEndian.AppendUint32(fixture, uint32(size))
+	fixture = append(fixture, "free"...)
+	fixture = append(fixture, make([]byte, size-8)...)
+	dir, err := os.OpenRoot(root)
+	if err != nil {
 		t.Fatal(err)
 	}
-	fixture.WriteString("free")
-	fixture.Write(make([]byte, size-8))
-	path := filepath.Join(root, "fixture-"+strconv.Itoa(size)+".mp4")
-	if err := os.WriteFile(path, fixture.Bytes(), 0o600); err != nil {
+	defer func() { _ = dir.Close() }()
+	name := "fixture-" + strconv.Itoa(size) + ".mp4"
+	if err := dir.WriteFile(name, fixture, 0o600); err != nil {
 		t.Fatal(fmt.Errorf("write video fixture: %w", err))
 	}
-	return path
+	return filepath.Join(root, name)
 }
