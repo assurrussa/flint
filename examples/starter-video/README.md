@@ -40,8 +40,9 @@ namespaced upload tables on the Laravel writer. It does not replace Laravel's
 queue worker. For PostgreSQL, put worker-relevant session settings in the writer
 DSN, not in Laravel connection initialization statements. For MySQL, this
 full starter sets READ COMMITTED on its Laravel connection as required
-for GoUploads finalization. It does not change the server default. There is no transcoding,
-draft product creation, or automatic deletion of replaced videos.
+for GoUploads finalization. It does not change the server default. Transcoding is
+off by default. This example does not create draft products or automatically
+delete replaced videos.
 
 ## Try video on a saved demo post
 
@@ -82,6 +83,45 @@ a ready state. The authenticated receipt answers whether the file is ready to
 attach. If the socket is disabled, interrupted or loses a hint, the form
 continues checking the receipt. This does not start video transcoding or
 introduce a notification history.
+
+## Try optional video processing locally
+
+The starter can send an explicitly selected video to an existing Media Resizer.
+Select **Create a compressed copy** before choosing the file. The original
+finalizes first and is the file saved on the record. A separate private MP4 is
+written on the same Laravel disk. After saving, the field shows the processing
+status and links to the compressed copy when it is ready. A failure leaves the
+original available. The link still requires access to the saved record.
+Leave the box unchecked for an original-only upload. PHP applications and the
+lightweight starter do not use this option.
+
+Configure a private Media Resizer instance with durable job admission and source
+access to the starter's signed URLs (or the configured private S3 endpoint).
+The option is off by default and is not forwarded by the example Dokploy stack.
+The [optional Media Resizer module](https://github.com/assurrussa/laravel-go-uploads/tree/main/integrations/mediaresizer)
+registers processing on the existing GoUploads finalizer. The starter keeps
+field and disk policy, authorized delivery and status display.
+
+```sh
+export FLINT_VIDEO_PROCESSING=true
+export FLINT_VIDEO_RESIZER_URL=http://media-resizer:8080/jobs
+export FLINT_VIDEO_PROCESSING_NAMESPACE=flint-local
+export FLINT_VIDEO_PROCESSING_FIELDS=demo-products.video,demo-messages.video
+# Supply FLINT_VIDEO_RESIZER_TOKEN from the environment, not source control.
+```
+
+Fields are named `resource.field`; a new field needs no new route or worker.
+Width, height and maximum derivative bytes are configurable with
+`FLINT_VIDEO_PROCESSING_WIDTH`, `FLINT_VIDEO_PROCESSING_HEIGHT` and
+`FLINT_VIDEO_PROCESSING_MAX_BYTES`. Use a unique stable namespace per instance.
+Drain queued work before changing or disabling processor configuration.
+The access token is never sent to the browser. The processor and disk paths
+are host configuration, not options supplied by an editor. The starter reads
+the existing upload metadata and Outbox jobs for status; there is no second
+queue or status table. The private WebSocket only refreshes that status sooner.
+The page also checks it when no socket event arrives. An active compressed-copy
+transfer can take up to 90 seconds; if no bytes arrive for 15 seconds, the
+worker releases the attempt for retry without changing the saved original.
 
 ## Enable MP4 in the Dokploy starter
 
@@ -166,3 +206,21 @@ With video, independent Flint login and queue monitoring enabled, **Queues**
 shows **Outbox / Upload finalization** alongside Laravel Queue. It reads the
 existing worker’s Outbox statistics, without starting another worker or adding
 controls to the Outbox rows. Turning off video leaves the native queue monitor.
+
+### Verify a real Media Resizer
+
+Set `FLINT_PLAYWRIGHT_PACKAGE`, `FLINT_TEST_MEDIA_RESIZER_URL` (loopback
+service origin or jobs endpoint) and `FLINT_TEST_MEDIA_RESIZER_TOKEN` for
+a disposable processor with durable admission. Run from this directory:
+
+```sh
+go test -race -count=1 -v -run '^TestBrowserRealMediaProcessing$' .
+```
+
+The test uses the same starter and worker as the original-only scenarios.
+It checks both React and Vue, including opt-in, unchanged original bytes,
+the private MP4 derivative, reopening and guest denial. For PostgreSQL or
+MySQL and a private S3-compatible bucket, use the fixture variables above
+and one browser subtest per fresh disposable database and bucket, e.g.
+`-run '^TestBrowserRealMediaProcessing$/^react$'`. Keep both storage and
+processor endpoints on loopback. Do not use production data or credentials.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -80,7 +81,8 @@ func (b *Bridge) allowedMetadata(values []string) bool {
 		seen[key] = string(value)
 	}
 
-	return seen["context"] == b.config.Strategy &&
+	strategy := seen["context"]
+	return (strategy == b.config.Strategy || strategy != "" && slices.Contains(b.config.AllowedStrategies, strategy)) &&
 		seen["file_type"] == host.GetFileType(b.config.FileType) && seen["skip_resize"] == "true"
 }
 
@@ -110,7 +112,12 @@ func complete(w http.ResponseWriter, r *http.Request, next http.Handler) {
 		http.Error(w, "Upload finalization response is invalid.", http.StatusBadGateway)
 		return
 	}
+	handoff, err := json.Marshal(map[string]map[string]string{"file": {"id": strconv.FormatInt(payload.File.ID, 10)}})
+	if err != nil {
+		http.Error(w, "Upload finalization response is invalid.", http.StatusBadGateway)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(map[string]any{"file": map[string]string{"id": strconv.FormatInt(payload.File.ID, 10)}})
+	_, _ = w.Write(append(handoff, '\n'))
 }

@@ -48,10 +48,10 @@ function apply(event: MouseEvent) {
         <p v-if="message" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
         <EditorField v-for="field in formFields(props)" :key="field.key" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
                      :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || !submitUrl || (field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
-                     :removal="editor.fileRemovalState(field)"
+                     :removal="editor.fileRemovalState(field)" :can-process="!!tusUploads?.[field.key]?.processingMetadata"
                      @toggle-removal="editor.toggleFileRemoval(field)"
-                     :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" @retry="editor.retryFile(field.key)"
-                     @update:model-value="editor.set(field.key, $event)" @file="editor.setFile(field.key, $event)" />
+                     :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" :saved-processing="state.savedProcessing[field.key]" @retry="editor.retryFile(field.key)"
+                     @update:model-value="editor.set(field.key, $event)" @file="(file, processing) => editor.setFile(field.key, file, processing)" />
         <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
         <div class="flint-actions">
           <button v-if="submitUrl" class="flint-button" type="submit" :disabled="state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">

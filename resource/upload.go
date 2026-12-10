@@ -52,6 +52,9 @@ type TusClient struct {
 	ChunkSize int64             `json:"chunkSize"`
 	Metadata  map[string]string `json:"metadata,omitempty"`
 	Live      *TusLive          `json:"live,omitempty"`
+	// ProcessingMetadata opts into a host-configured background job. The
+	// default upload still finalizes and attaches the original.
+	ProcessingMetadata map[string]string `json:"processingMetadata,omitempty"`
 }
 
 // TusLive configures an optional private invalidation channel. Channel omits
@@ -81,4 +84,23 @@ var ErrUploadPending = errors.New("upload is still finalizing")
 type ResumableUpload interface {
 	Prepare(ctx context.Context, target UploadTarget) (TusClient, error)
 	Resolve(ctx context.Context, target UploadTarget, receipt string) (CompletedUpload, error)
+}
+
+// UploadProcessing reads a background result for an already authorized,
+// server-resolved original key. The key must never come from request input.
+type UploadProcessing interface {
+	Processing(ctx context.Context, target UploadTarget, original string) (ProcessingResult, error)
+}
+
+const (
+	ProcessingPending = "pending"
+	ProcessingReady   = "ready"
+	ProcessingFailed  = "failed"
+)
+
+// ProcessingResult may be empty when no processing is known for the original.
+// Key is populated only for a finalized private copy on the original's disk.
+type ProcessingResult struct {
+	State string
+	Key   string
 }

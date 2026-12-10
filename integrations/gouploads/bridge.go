@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,12 +28,16 @@ type Binding struct {
 // Config connects pre-existing host authentication, upload policy and storage.
 // The configured endpoint must use a dedicated, guarded GoUploads route.
 type Config struct {
-	Endpoint    string
-	ChunkSize   int64
-	Strategy    string
-	FileType    host.FileType
-	ResolveSlot func(context.Context, resource.UploadTarget) (Binding, error)
-	LookupFile  func(context.Context, int64) (host.File, error)
+	Endpoint  string
+	ChunkSize int64
+	Strategy  string
+	// AllowedStrategies adds exact TUS contexts accepted by Transport.
+	// Strategy remains the default and is always accepted. Register each
+	// alternative with GoUploads and enforce its own policy there.
+	AllowedStrategies []string
+	FileType          host.FileType
+	ResolveSlot       func(context.Context, resource.UploadTarget) (Binding, error)
+	LookupFile        func(context.Context, int64) (host.File, error)
 	// MatchStorage is authoritative, typically comparing the configured
 	// runtime's provider/bucket mapping with the field's Laravel disk.
 	MatchStorage func(host.File) bool
@@ -48,9 +53,11 @@ func New(config Config) (*Bridge, error) {
 		endpoint.Path != config.Endpoint || strings.Contains(endpoint.Path, "\\") ||
 		config.ChunkSize <= 0 || config.Strategy == "" ||
 		config.ResolveSlot == nil || config.LookupFile == nil || config.MatchStorage == nil {
-		return nil, errors.New("GoUploads bridge requires a local TUS endpoint, strategy, chunk size, slot policy, file lookup and disk binding")
+		return nil, errors.New("GoUploads bridge requires a local TUS endpoint, strategy, chunk size, " +
+			"slot policy, file lookup and disk binding")
 	}
 
+	config.AllowedStrategies = slices.Clone(config.AllowedStrategies)
 	return &Bridge{config: config}, nil
 }
 
