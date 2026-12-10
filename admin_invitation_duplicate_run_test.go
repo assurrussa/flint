@@ -31,8 +31,8 @@ func TestDuplicateInvitationRunsDoNotDuplicateDeliveryOrAccount(t *testing.T) {
 		env    string
 	}{
 		{name: "SQLite"},
-		{"PostgreSQL", postgres.Driver, "FLINT_TEST_INVITE_POSTGRES_URL"},
-		{"MySQL", mysql.Driver, "FLINT_TEST_INVITE_MYSQL_URL"},
+		{"PostgreSQL", postgres.Driver, "FLINT_TEST_INVITE_DUPLICATE_POSTGRES_URL"},
+		{"MySQL", mysql.Driver, "FLINT_TEST_INVITE_DUPLICATE_MYSQL_URL"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			dsn := os.Getenv(fixture.env)
@@ -70,13 +70,7 @@ func checkDuplicateInvitationRuns(t *testing.T, driver db.Driver, dsn string) {
 	app.Command("flint:admin:create "+recoveryEmail, laraveltest.Answer("Administrator password", recoveryPassword),
 		laraveltest.Answer("Repeat the administrator password", recoveryPassword)).AssertSuccessful()
 	ctx := app.Context()
-	if err := panel.StartAccess(ctx); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(panel.StopAccess)
-	if err := panel.WaitAccessReady(ctx); err != nil {
-		t.Fatal(err)
-	}
+	startInvitationTestAccess(t, ctx, panel)
 	owner, err := db.SelectOne[int64](ctx, "SELECT id FROM dupe_invite_admin_accounts WHERE email = ?", recoveryEmail)
 	if err != nil {
 		t.Fatal(err)

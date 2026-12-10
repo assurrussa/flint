@@ -11,7 +11,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
@@ -51,11 +50,6 @@ func optionalVideo(env *config.Env) (*videoRuntime, error) {
 
 func runVideo(env *config.Env, video *videoRuntime) (err error) {
 	options := video.starterOptions(env)
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		return errors.New("the starter panel is not registered")
-	}
-	video.panel = panel
 	// Only a serving process owns the upload finalizer.
 	if !bootstrap.ServesHTTP(os.Args[1:]) {
 		laravel.Run(options)
@@ -76,7 +70,7 @@ func runVideo(env *config.Env, video *videoRuntime) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, closeRuntime()) }()
-	return panel.RunServerRuntime(ctx, func(ctx context.Context) error {
+	return video.panel.RunServerRuntime(ctx, func(ctx context.Context) error {
 		workerCtx, stop := context.WithCancel(ctx)
 		done := make(chan error, 1)
 		go func() {

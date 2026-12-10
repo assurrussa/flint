@@ -12,7 +12,6 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 )
@@ -33,17 +32,13 @@ func TestStarterMonitorDefaults(t *testing.T) {
 				env["FLINT_QUEUE_MONITOR"], env["FLINT_WORKFLOW_MONITOR"] = "false", "false"
 				want = http.StatusNotFound
 			}
-			options := bootstrap.Options(config.NewEnv(env))
+			options, panel := bootstrap.Build(config.NewEnv(env), bootstrap.DemoVideo{})
 			setup := laraveltest.New(t, options)
 			setup.Command("migrate --force").AssertSuccessful()
 			setup.Command("flint:admin:create "+independentEmail,
 				laraveltest.Answer("Administrator password", independentSecret),
 				laraveltest.Answer("Repeat the administrator password", independentSecret),
 			).AssertSuccessful()
-			panel, ok := options.Packages[0].(*flint.Panel)
-			if !ok {
-				t.Fatal("starter did not register its Flint panel")
-			}
 			browser := openStarterBrowser(t, options, panel)
 			browser.loginAdmin("")
 			queues, workflows := browser.get("/admin/queues"), browser.get("/admin/workflows")
@@ -64,7 +59,7 @@ func TestStarterMonitorDemoSeeder(t *testing.T) {
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"), "SESSION_DRIVER": "cookie",
 		"FLINT_MONITOR_DEMO": "true",
 	}
-	options := bootstrap.Options(config.NewEnv(env))
+	options, panel := bootstrap.Build(config.NewEnv(env), bootstrap.DemoVideo{})
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("flint:admin:create "+independentEmail,
@@ -77,10 +72,6 @@ func TestStarterMonitorDemoSeeder(t *testing.T) {
 	counts, supported, err := queue.From(setup.Context()).Sizes(setup.Context(), "database", seeders.MonitorQueue)
 	if err != nil || !supported || counts.Pending != 3 || counts.Delayed != 2 {
 		t.Fatalf("want exactly 3 pending and 2 delayed demo jobs after rerun: %v %v %v", counts, supported, err)
-	}
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		t.Fatal("starter did not register its Flint panel")
 	}
 	browser := openStarterBrowser(t, options, panel)
 	browser.loginAdmin("")

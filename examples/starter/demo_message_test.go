@@ -17,7 +17,6 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
@@ -40,11 +39,11 @@ func TestStarterFormattedMessages(t *testing.T) {
 
 func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	t.Helper()
-	options := bootstrap.Options(config.NewEnv(map[string]string{
+	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 		"APP_BASE_PATH": t.TempDir(), "APP_ENV": "testing", "APP_URL": "http://127.0.0.1",
 		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "BCRYPT_ROUNDS": "4",
 		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_INDEPENDENT_AUTH": "true",
-	}))
+	}), bootstrap.DemoVideo{})
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()
 	app.Command("migrate --force").AssertSuccessful()
@@ -56,10 +55,6 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	app.Command("flint:admin:create "+independentEmail,
 		laraveltest.Answer("Administrator password", independentSecret),
 		laraveltest.Answer("Repeat the administrator password", independentSecret)).AssertSuccessful()
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		t.Fatal("missing Flint panel")
-	}
 	browser := openStarterBrowser(t, options, panel)
 	const messages = "/admin/demo-messages"
 	browser.get(messages).wantRedirect(t, adminLoginPath+"?return_to=%2Fadmin%2Fdemo-messages")

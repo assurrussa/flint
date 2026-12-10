@@ -17,13 +17,13 @@ import (
 // Run executes Laravel's commands and closes the optional embedded gateway
 // before closing the database it uses to renew protected subscriptions.
 func Run(env *config.Env) int {
-	options := Options(env)
+	options, panel := Build(env, DemoVideo{})
 	var err error
 	switch {
 	case options.Env.Bool("FLINT_REALTIME", false):
 		err = runCategoryPilot(options)
 	case independentAuth(options.Env) && ServesHTTP(os.Args[1:]):
-		err = runIndependentStarter(options)
+		err = runIndependentStarter(options, panel)
 	default:
 		laravel.Run(options)
 	}
@@ -68,17 +68,13 @@ func reportRunError(err error) int {
 	return code
 }
 
-func runIndependentStarter(options laravel.Options) (err error) {
+func runIndependentStarter(options laravel.Options, panel *flint.Panel) (err error) {
 	app, err := laravel.New(options)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, app.Close()) }()
 
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		return errors.New("flint: panel package is missing from the starter")
-	}
 	return panel.RunServerRuntime(app.Context(context.Background()), app.Run)
 }
 

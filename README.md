@@ -130,6 +130,10 @@ Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or unde
 
 Use `NewWithModules` when the host chooses which features to install. Without modules, the authenticated `/admin` page and Flint's error page are available with Ocean styling.
 
+A feature package can supply its own models and policies through `Module.Resources`.
+Install `flint.CRUD()` once to serve the resources from all enabled modules.
+See [Extending Flint and Laravel](docs/modules.md#extending-flint-and-laravel) for the resource, custom page and driver entry points.
+
 ```go
 flint.NewWithModules(
     flint.Config{Authorize: policies.Panel},

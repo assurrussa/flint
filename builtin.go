@@ -21,7 +21,8 @@ import (
 // Dashboard supplies the standard landing page and its resource links.
 func Dashboard() Module { return dashboard.New() }
 
-// CRUD installs the listed model-backed resource registrations.
+// CRUD serves its model registrations and the Resources contributed by other
+// modules. Install it once per panel when using model-backed resources.
 func CRUD(registrations ...Registration) Module { return admincrud.New(registrations...) }
 
 // Sidebar adds the navigation drawer and desktop sidebar.

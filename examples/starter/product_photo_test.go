@@ -22,7 +22,6 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/models"
 )
@@ -58,7 +57,7 @@ func checkStarterProductPhotos(t *testing.T, dsn string) {
 			env[key] = value
 		}
 	}
-	options := bootstrap.Options(config.NewEnv(env))
+	options, panel := bootstrap.Build(config.NewEnv(env), bootstrap.DemoVideo{})
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()
 	app.Command("migrate --force").AssertSuccessful()
@@ -68,10 +67,6 @@ func checkStarterProductPhotos(t *testing.T, dsn string) {
 		app.Command("flint:admin:create "+email,
 			laraveltest.Answer("Administrator password", independentSecret),
 			laraveltest.Answer("Repeat the administrator password", independentSecret)).AssertSuccessful()
-	}
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		t.Fatal("missing Flint panel")
 	}
 	owner := openStarterBrowser(t, options, panel)
 	owner.loginAdmin("")

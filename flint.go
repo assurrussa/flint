@@ -86,6 +86,8 @@ type Config struct {
 	LoginURL  string
 	HomeURL   string
 	Authorize func(*web.Request) error
+	// Resources configures the CRUD module installed by New.
+	// With NewWithModules, use Module.Resources or pass registrations to CRUD.
 	Resources []Registration
 	// UploadProfiles supplies shared settings for fields.FileFromProfile.
 	// An unspecified disk still uses the host application's default Laravel disk.
@@ -404,7 +406,7 @@ func (p *Panel) validate() error {
 	}
 
 	if !p.legacy && len(p.config.Resources) != 0 {
-		return errors.New("flint: pass resource registrations to the CRUD module with NewWithModules")
+		return errors.New("flint: NewWithModules requires registrations in Module.Resources or flint.CRUD(...)")
 	}
 
 	return nil
@@ -415,18 +417,18 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	if preferences := p.config.Notifications; preferences != nil {
 		modules = append(modules, preferences.module(p.config.BasePath))
 	}
-	operations := &panelOperations{resources: make(map[string]laravelmodel.Compiled)}
+	operations := &panelOperations{}
 	for _, module := range p.modules {
-		resolved, resources, err := admincrud.CompileWithResources(module, bundle.checkComponents, p.config.UploadProfiles)
-		if err != nil {
-			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
-		}
-		modules = append(modules, withAdministratorGrid(resolved, bundle))
-		maps.Copy(operations.resources, resources)
-		if service, ok := panelweb.ProjectAppearanceService(resolved); ok {
+		modules = append(modules, withAdministratorGrid(module, bundle))
+		if service, ok := panelweb.ProjectAppearanceService(module); ok {
 			operations.appearance = &service
 		}
 	}
+	resources, err := admincrud.InstallResources(modules, bundle.checkComponents, p.config.UploadProfiles)
+	if err != nil {
+		return nil, fmt.Errorf("flint: %w", err)
+	}
+	operations.resources = resources
 	if invitation != nil {
 		modules = append(modules, invitation.module(modules))
 	}
