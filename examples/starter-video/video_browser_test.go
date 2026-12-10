@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,7 +42,7 @@ func testVideoAfterSignIn(t *testing.T, target string) {
 		t.Skip("set FLINT_PLAYWRIGHT_PACKAGE to the test Playwright module")
 	}
 	for _, client := range []string{"react", "vue"} {
-		t.Run(client, func(t *testing.T) { checkVideoAfterSignIn(t, client, playwright, target, "") })
+		t.Run(client, func(t *testing.T) { checkVideoAfterSignIn(t, client, playwright, target, "", nil) })
 	}
 }
 
@@ -52,13 +54,66 @@ func TestUploadRealtimeAfterSignIn(t *testing.T) {
 	for _, client := range []string{"react", "vue"} {
 		for _, mode := range []string{"delivered", "lost-hint"} {
 			t.Run(client+"/"+mode, func(t *testing.T) {
-				checkVideoAfterSignIn(t, client, playwright, "products", mode)
+				checkVideoAfterSignIn(t, client, playwright, "products", mode, nil)
 			})
 		}
 	}
 }
 
-func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode string) {
+type browserMediaProcessor struct {
+	endpoint string
+	token    string
+}
+
+func (processor *browserMediaProcessor) configure(env *config.Env) *config.Env {
+	if processor == nil {
+		return env
+	}
+	return env.With(map[string]string{
+		"FLINT_VIDEO_PROCESSING": "true", "FLINT_VIDEO_PROCESSING_FIELDS": "demo-products.video",
+		"FLINT_VIDEO_PROCESSING_NAMESPACE": "flint-acceptance-" + crypt.GenerateKey(crypt.AES256CBC),
+		"FLINT_VIDEO_RESIZER_URL":          processor.endpoint, "FLINT_VIDEO_RESIZER_TOKEN": processor.token,
+		"FLINT_VIDEO_PROCESSING_WIDTH": "32", "FLINT_VIDEO_PROCESSING_HEIGHT": "24",
+	})
+}
+
+func TestBrowserRealMediaProcessing(t *testing.T) {
+	playwright := os.Getenv("FLINT_PLAYWRIGHT_PACKAGE")
+	endpoint := os.Getenv("FLINT_TEST_MEDIA_RESIZER_URL")
+	token := os.Getenv("FLINT_TEST_MEDIA_RESIZER_TOKEN")
+	if playwright == "" || endpoint == "" || token == "" {
+		t.Skip("requires Playwright and a disposable local Media Resizer with a test token")
+	}
+	u := videoFixtureLoopbackURL(t, endpoint)
+	if u.Path == "" || u.Path == "/" {
+		u.Path = "/jobs"
+	}
+	if os.Getenv("FLINT_TEST_STARTER_VIDEO_FILESYSTEM_DISK") == "s3" {
+		videoFixtureLoopbackURL(t, os.Getenv("FLINT_TEST_STARTER_VIDEO_AWS_ENDPOINT"))
+	}
+	if dsn := os.Getenv("FLINT_TEST_STARTER_VIDEO_DATABASE_URL"); dsn != "" && !strings.HasPrefix(dsn, "sqlite:") {
+		videoFixtureLoopbackURL(t, dsn)
+	}
+	processor := &browserMediaProcessor{endpoint: u.String(), token: token}
+	for _, client := range []string{"react", "vue"} {
+		t.Run(client, func(t *testing.T) { checkVideoAfterSignIn(t, client, playwright, "products", "", processor) })
+	}
+}
+
+func videoFixtureLoopbackURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		t.Fatal("real media acceptance requires loopback fixture URLs")
+	}
+	host := u.Hostname()
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		t.Fatal("real media acceptance requires loopback fixture URLs")
+	}
+	return u
+}
+
+func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode string, processor *browserMediaProcessor) {
 	t.Helper()
 	var app *laravel.App
 	var gate *uploadFixtureGate
@@ -82,7 +137,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
 	root := t.TempDir()
-	env := videoBrowserEnv(root, origin, client)
+	env := processor.configure(videoBrowserEnv(root, origin, client))
 	if liveMode != "" {
 		linkUploadLiveAssets(t, root)
 		env = env.With(map[string]string{
@@ -142,6 +197,11 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	})
 	server.Start()
 	t.Cleanup(server.Close)
+	if processor != nil {
+		runVideoBrowserScript(t, "testdata/video-processing.mjs", client, playwright, origin, target, root,
+			"FLINT_TEST_PROCESSING_SOCKET=real")
+		return
+	}
 	if gate == nil {
 		runVideoBrowser(t, client, playwright, origin, target, root)
 		return
@@ -217,6 +277,7 @@ func runVideoBrowser(t *testing.T, client, playwright, origin, target, root stri
 func runVideoBrowserScript(t *testing.T, script, client, playwright, origin, target, root string, environment ...string) {
 	t.Helper()
 	fixture := writeVideoFixture(t, root)
+	//nolint:gosec // Fixed Node invocation of the repository fixture; fixture inputs are passed as arguments.
 	command := exec.CommandContext(t.Context(), "node", script, playwright, origin, fixture, target)
 	command.Env = append(os.Environ(), "FLINT_VIDEO_TEST_PASSWORD="+browserPassword, "FLINT_FILE_FIELD_CAPTURE_CLIENT="+client)
 	command.Env = append(command.Env, environment...)

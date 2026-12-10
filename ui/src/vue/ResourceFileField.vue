@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
-import type { UploadStatus } from '../shared/tusUpload.ts'
+import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
@@ -17,11 +17,15 @@ const props = defineProps<{
   current?: string
   selected?: string
   upload?: UploadStatus
+  savedProcessing?: MediaProcessingStatus
   removal?: FileRemoval
+  canProcess?: boolean
 }>()
-const emit = defineEmits<{ select: [value?: File], retry: [], 'toggle-removal': [] }>()
+const emit = defineEmits<{ select: [value?: File, processing?: boolean], retry: [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
 const input = ref<HTMLInputElement>()
+const processing = ref(false)
+const background = computed(() => props.upload ? props.upload.processing : props.savedProcessing)
 const name = computed(() => props.upload?.name || props.selected)
 const hint = computed(() => {
   const { formats, limit } = fileFieldHint(props.config, locale.value.language)
@@ -31,7 +35,7 @@ const hintID = computed(() => hint.value ? props.id + '-file-hint' : undefined)
 const describedBy = computed(() => [hintID.value, props.errorId].filter(Boolean).join(' ') || undefined)
 
 function select(event: Event) {
-  if (event.currentTarget instanceof HTMLInputElement) emit('select', event.currentTarget.files?.[0])
+  if (event.currentTarget instanceof HTMLInputElement) emit('select', event.currentTarget.files?.[0], processing.value && props.canProcess)
 }
 
 function discard() {
@@ -55,6 +59,13 @@ function discard() {
                :aria-invalid="!!errorId" :aria-required="required" :aria-describedby="describedBy" @change="select">
       </span>
     </div>
+    <div v-if="canProcess" class="flint-file-section">
+      <label class="flint-file-processing">
+        <input v-model="processing" type="checkbox" :disabled="disabled || !!upload">
+        {{ t('Create a compressed copy') }}
+      </label>
+      <span class="flint-file-hint">{{ t('Your original is kept and can be saved before processing finishes.') }}</span>
+    </div>
     <div v-if="upload" class="flint-file-section">
       <div role="status" class="flint-file-progress" :data-failed="upload.step === 'failed' ? '' : undefined">
         <span>{{ t(fileUploadStatusLabel[upload.step]) }}</span>
@@ -68,6 +79,10 @@ function discard() {
         <button v-if="upload.step === 'failed'" type="button" class="flint-clear" :disabled="disabled" @click="emit('retry')">{{ t('Retry upload') }}</button>
         <button type="button" class="flint-clear" :disabled="disabled" @click="discard">{{ t(fileUploadDiscardLabel[upload.step]) }}</button>
       </div>
+    </div>
+    <div v-if="background" class="flint-file-section">
+      <span role="status">{{ t(mediaProcessingLabel[background.state]) }}</span>
+      <a v-if="background.copyUrl" class="flint-file-download" :href="background.copyUrl">{{ t('Download compressed copy') }}</a>
     </div>
     <div v-if="current || removal" class="flint-file-section">
       <template v-if="current">

@@ -14,6 +14,7 @@ import (
 	"github.com/assurrussa/gouploads/host"
 	"github.com/google/uuid"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
@@ -40,9 +41,16 @@ type videoRuntime struct {
 	handler       http.Handler
 	queueSnapshot func(context.Context) (flint.QueueSnapshot, error)
 	live          *uploadRealtime
+	processing    *videoProcessing
+	writer        *db.DB
+	final         *videoStorage
 }
 
 func newVideo(env *config.Env) (*videoRuntime, error) {
+	return newVideoWithProcessing(env, nil)
+}
+
+func newVideoWithProcessing(env *config.Env, processing *videoProcessing) (*videoRuntime, error) {
 	base := env.String("FLINT_BASE_PATH", "/admin")
 	if base == "" {
 		base = "/admin"
@@ -50,10 +58,15 @@ func newVideo(env *config.Env) (*videoRuntime, error) {
 	if !strings.HasPrefix(base, "/") || strings.HasPrefix(base, "//") || path.Clean(base) != base {
 		return nil, errors.New("starter video requires a canonical Flint base path")
 	}
-	v := &videoRuntime{endpoint: strings.TrimRight(base, "/") + videoRoute}
+	v := &videoRuntime{endpoint: strings.TrimRight(base, "/") + videoRoute, processing: processing}
+	var allowed []string
+	if processing != nil {
+		allowed = []string{processing.strategy}
+	}
 	var err error
 	v.bridge, err = bridge.New(bridge.Config{
 		Endpoint: v.endpoint, ChunkSize: videoChunk, Strategy: videoStrategy, FileType: host.FileTypeVideo,
+		AllowedStrategies: allowed,
 		ResolveSlot: func(ctx context.Context, target resource.UploadTarget) (bridge.Binding, error) {
 			kind := slotType(target)
 			if _, err := v.settings(ctx, kind, target.RecordID); err != nil {
@@ -105,6 +118,13 @@ func (v *videoRuntime) loadFields() error {
 		}
 		v.targets[kind] = field
 	}
+	if v.processing != nil {
+		for kind := range v.processing.slots {
+			if _, configured := v.targets[kind]; !configured {
+				return errors.New("a starter processing field is not an installed TUS video field")
+			}
+		}
+	}
 	return nil
 }
 
@@ -153,8 +173,11 @@ func uploadActor(p flint.Principal, metadata map[string]string) (host.UploadCont
 	if err != nil || actor <= 0 || strconv.FormatInt(actor, 10) != p.Subject {
 		return host.UploadContext{}, resource.ErrForbidden
 	}
-	user := host.UserID(uuid.NewSHA1(uuid.NameSpaceURL, []byte("flint-starter/admin/"+p.Subject)))
-	return host.UploadContext{UserID: actor, UserUUID: user, Metadata: metadata}, nil
+	return host.UploadContext{UserID: actor, UserUUID: uploadActorID(actor), Metadata: metadata}, nil
+}
+
+func uploadActorID(id int64) host.UserID {
+	return host.UserID(uuid.NewSHA1(uuid.NameSpaceURL, []byte("flint-starter/admin/"+strconv.FormatInt(id, 10))))
 }
 
 func (v *videoRuntime) authorizeVideo(ctx context.Context, _ host.UploadContext, _ string, file host.File) error {
@@ -162,7 +185,10 @@ func (v *videoRuntime) authorizeVideo(ctx context.Context, _ host.UploadContext,
 	return err
 }
 
-type mp4Strategy struct{ runtime *videoRuntime }
+type mp4Strategy struct {
+	runtime    *videoRuntime
+	processing bool
+}
 
 func (s mp4Strategy) CanUpload(ctx context.Context, actor host.UploadContext) error {
 	_, err := s.settings(ctx, actor)
@@ -187,9 +213,20 @@ func (s mp4Strategy) GetConfig(ctx context.Context, actor host.UploadContext) *h
 }
 
 func (s mp4Strategy) settings(ctx context.Context, actor host.UploadContext) (resource.Upload, error) {
-	return s.runtime.settings(ctx, host.ObjectType(actor.Metadata["entity_type"]), actor.Metadata["entity_id"])
+	kind := host.ObjectType(actor.Metadata["entity_type"])
+	field, err := s.runtime.settings(ctx, kind, actor.Metadata["entity_id"])
+	if err != nil {
+		return resource.Upload{}, err
+	}
+	if s.processing && !s.runtime.processing.allows(kind) {
+		return resource.Upload{}, resource.ErrForbidden
+	}
+	return field, nil
 }
 
-func (mp4Strategy) GetAfterJobs(context.Context, host.UploadContext) ([]host.FileEventAfterJob, error) {
-	return nil, nil
+func (s mp4Strategy) GetAfterJobs(_ context.Context, actor host.UploadContext) ([]host.FileEventAfterJob, error) {
+	if !s.processing {
+		return nil, nil
+	}
+	return []host.FileEventAfterJob{s.runtime.processing.pipeline.AfterJob(actor.UserUUID)}, nil
 }

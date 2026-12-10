@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { waitForTusReceipt } from '../src/shared/tusUpload.ts'
+import { tusUploadChoice, waitForTusReceipt } from '../src/shared/tusUpload.ts'
 
 test('a long pending TUS receipt stays pending at a capped cadence until the server confirms it', async () => {
   const { signal } = new AbortController()
@@ -50,4 +50,22 @@ test('permission, not-found, server and unconfirmed responses do not mark a TUS 
     /The upload is not available/)
     assert.equal(reads, 1)
   }
+})
+
+
+test('processing is opt-in and resumes only an upload with the same server-selected metadata', () => {
+  const config = {
+    endpoint: '/admin/media/tus', chunkSize: 64, statusUrl: '/admin/status',
+    metadata: { context: 'original', entity_type: 'flint_product' },
+    processingMetadata: { context: 'processor-v1' },
+  }
+  assert.deepEqual(tusUploadChoice(config, false), { metadata: config.metadata, identity: undefined })
+  assert.deepEqual(tusUploadChoice(config, true), {
+    metadata: { ...config.metadata, context: 'processor-v1' },
+    identity: [['context', 'processor-v1']],
+  })
+  assert.deepEqual(tusUploadChoice({ ...config, processingMetadata: undefined }, true), tusUploadChoice(config, false))
+  assert.notDeepEqual(tusUploadChoice({ ...config, processingMetadata: { context: 'processor-v2' } }, true).identity,
+    tusUploadChoice(config, true).identity)
+  assert.equal(config.metadata.context, 'original')
 })

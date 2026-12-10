@@ -1,5 +1,5 @@
 import type { Field } from './contracts.ts'
-import type { UploadStep } from './tusUpload.ts'
+import type { MediaProcessingStatus, UploadStep } from './tusUpload.ts'
 
 export type FileFieldConfig = NonNullable<Field['upload']>
 
@@ -29,4 +29,8 @@ export const fileUploadStatusLabel: Record<UploadStep, string> = {
 
 export const fileUploadDiscardLabel: Record<UploadStep, string> = {
   uploading: 'Cancel upload', finalizing: 'Do not attach', ready: 'Do not attach', failed: 'Clear selection',
+}
+
+export const mediaProcessingLabel: Record<MediaProcessingStatus['state'], string> = {
+  pending: 'Preparing compressed copy', ready: 'Compressed copy ready', failed: 'Compression failed; original kept',
 }
