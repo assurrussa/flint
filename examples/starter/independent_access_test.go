@@ -10,7 +10,6 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
@@ -29,22 +28,18 @@ func TestIndependentStarterAccess(t *testing.T) {
 					t.Skip("set " + tc.env + " to a disposable empty database")
 				}
 			}
-			options := bootstrap.Options(config.NewEnv(map[string]string{
+			options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 				"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
 				"DATABASE_URL": url, "SESSION_DRIVER": "cookie",
 				"FLINT_INDEPENDENT_AUTH": "true", "FLINT_ACCESS": "true",
 				"FLINT_ACCESS_DIRECTORY": "false", "FLINT_ROLE_PREVIEW": "false",
-			}))
+			}), bootstrap.DemoVideo{})
 			setup := laraveltest.New(t, options)
 			setup.Command("migrate --force").AssertSuccessful()
 			setup.Command("flint:admin:create "+independentEmail,
 				laraveltest.Answer("Administrator password", independentSecret),
 				laraveltest.Answer("Repeat the administrator password", independentSecret),
 			).AssertSuccessful()
-			panel, ok := options.Packages[0].(*flint.Panel)
-			if !ok {
-				t.Fatal("starter did not register its Flint panel")
-			}
 			browser := openStarterBrowser(t, options, panel)
 			browser.get("/admin/access").wantRedirect(t, adminLoginPath+"?return_to=%2Fadmin%2Faccess")
 			browser.loginAdmin("")

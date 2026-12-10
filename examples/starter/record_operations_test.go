@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/resource"
 )
@@ -26,11 +27,7 @@ func TestStarterRecordOperationSharesTeamWithWeb(t *testing.T) {
 func checkRecordOperations(t *testing.T, dialect string) {
 	t.Helper()
 	// Each caller uses the ordinary starter configuration and the same compiled resource.
-	options := databaseOptions(t, dialect)
-	panel, ok := options.Packages[0].(*flint.Panel)
-	if !ok {
-		t.Fatal("starter did not install Flint")
-	}
+	options, panel := bootstrap.Build(databaseEnv(t, dialect, "memory"), bootstrap.DemoVideo{})
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()
 	fixture := newFixture(t, client)

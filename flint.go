@@ -86,6 +86,8 @@ type Config struct {
 	LoginURL  string
 	HomeURL   string
 	Authorize func(*web.Request) error
+	// Resources configures the CRUD module installed by New.
+	// With NewWithModules, use Module.Resources or pass registrations to CRUD.
 	Resources []Registration
 	// UploadProfiles supplies shared settings for fields.FileFromProfile.
 	// An unspecified disk still uses the host application's default Laravel disk.
@@ -404,7 +406,7 @@ func (p *Panel) validate() error {
 	}
 
 	if !p.legacy && len(p.config.Resources) != 0 {
-		return errors.New("flint: pass resource registrations to the CRUD module with NewWithModules")
+		return errors.New("flint: NewWithModules requires registrations in Module.Resources or flint.CRUD(...)")
 	}
 
 	return nil

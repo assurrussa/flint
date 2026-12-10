@@ -182,7 +182,7 @@ func TestLegacyPanelPreset(t *testing.T) {
 func TestModuleCompatibilityConfiguration(t *testing.T) {
 	cfg := panelConfig()
 	cfg.Resources = []flint.Registration{{}}
-	assertStartupError(t, flint.NewWithModules(cfg), "pass resource registrations to the CRUD module")
+	assertStartupError(t, flint.NewWithModules(cfg), "Module.Resources or flint.CRUD(...)")
 	cfg.Resources = nil
 	assertStartupError(t, flint.New(cfg), "at least one resource is required")
 	cfg.ClientFS = testClient(3)
