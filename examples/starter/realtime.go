@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/assurrussa/gouploads/host"
 	"github.com/google/uuid"
 	laravel "go.laravel.com"
+	"go.laravel.com/broadcast"
 	"go.laravel.com/view"
 	"go.laravel.com/web"
 
@@ -94,13 +96,21 @@ func (p *uploadRealtime) wake(ctx context.Context, actor host.UserID) error {
 	if p == nil || actor.IsZero() {
 		return nil
 	}
-	return p.gateway.Publish(ctx, "private-"+uploadLivePrefix+actor.String(), uploadLiveEvent)
+	return p.gateway.Publish(ctx, broadcast.Private(uploadLivePrefix+actor.String()), uploadLiveEvent)
 }
 
 func (p *uploadRealtime) liveIntent(ctx context.Context, actor host.UserID) *resource.TusLive {
+	client := view.VendorAsset(ctx, "starter", "upload-live.js")
+	if origin := p.gateway.ExternalOrigin(); origin != "" {
+		separator := "?"
+		if strings.Contains(client, "?") {
+			separator = "&"
+		}
+		client += separator + "gateway=" + url.QueryEscape(origin)
+	}
 	return &resource.TusLive{
 		Key: p.gateway.Key(), Channel: uploadLivePrefix + actor.String(), AuthURL: p.authURL(),
-		ClientURL: view.VendorAsset(ctx, "starter", "upload-live.js"),
+		ClientURL: client,
 	}
 }
 

@@ -68,31 +68,63 @@ runtime requires an existing record with a positive numeric ID.
 
 ## Receive upload status over WebSocket
 
-Set `FLINT_REALTIME=true`. The starter uses one embedded GoWebSocket gateway
-and derives its signing key from Laravel's `APP_KEY`. In independent Flint
-mode it sends upload status changes to the private channel. The host-login
-category demo uses the same gateway implementation with its own channel and
-access policy. The public `REVERB_APP_ID` and `REVERB_APP_KEY` default to
+Set `FLINT_REALTIME=true` and build the starter web assets. The flag defaults
+to false and applies to the web process. Independent Flint mode uses a private
+channel for upload status. The host-login category demo uses the same gateway
+with its own channel and access policy. `FLINT_UPLOAD_REALTIME` remains an
+alias for enabling upload updates.
+
+The embedded gateway is the default. Serve WebSocket upgrades under `/app/`
+on the browser-facing `APP_URL` origin, with WSS behind HTTPS. The gateway
+derives its signing key from Laravel's `APP_KEY` unless you set
+`REVERB_APP_SECRET`. The public `REVERB_APP_ID` and `REVERB_APP_KEY` default to
 `starter` and `starter-live`.
 
-Use the normal browser-facing `APP_URL` and serve WebSocket upgrades on
-`/app/` at the same origin, including WSS behind HTTPS. The old
-`FLINT_UPLOAD_REALTIME` flag remains a compatibility alias for upload updates.
-An explicitly configured `REVERB_APP_SECRET` still overrides the embedded
-signing key.
-
-Build the normal starter web assets before running locally. The flag defaults
-to false in local and Dokploy configuration and is passed only to the web
-process. An authenticated, per-user channel carries a hint, not a file or
-a ready state. The authenticated receipt answers whether the file is ready to
-attach. If the socket is disabled, interrupted or loses a hint, the form
-continues checking the receipt. This does not start video transcoding or
-introduce a notification history.
+The private channel signals that the browser should check its authenticated
+upload receipt. If the socket is disabled, interrupted or loses a hint, the
+form continues checking the receipt over HTTP.
 
 The upload form shows the connection while checking finalization or compression.
 The Insert video dialog shows it while open. **WebSocket connected** means the
 private channel accepted the subscription. **Checking status over HTTP** means
 the browser is polling the same authorized receipt.
+
+### Use a separate GoWebSockets process
+
+In independent Flint mode, configure the web process to use an existing
+protected GoWebSockets gateway.
+
+```dotenv
+FLINT_REALTIME=true
+FLINT_UPLOAD_REALTIME_EXTERNAL=true
+REVERB_SCHEME=https
+REVERB_HOST=socket.example.test
+REVERB_PORT=443
+FLINT_UPLOAD_REALTIME_CONTROL_URL=https://socket-control.internal.example.test
+```
+
+The browser and Laravel publisher both use the Reverb-compatible public
+endpoint. Use HTTPS for remote endpoints. HTTP is available for local loopback
+tests. Set `REVERB_APP_ID`, `REVERB_APP_KEY` and an explicit
+`REVERB_APP_SECRET` to match the protected gateway app.
+
+Allow the starter's `APP_URL` on the gateway and set its `authorizerOrigin` to
+reach Flint's `POST /_gowebsocket/v1/apps/{appID}/authorize` route. Give the
+gateway separate random `controlToken` and `authorizerToken` credentials,
+distinct from the app secret. Supply them to Flint as
+`FLINT_UPLOAD_REALTIME_CONTROL_TOKEN` and `FLINT_UPLOAD_REALTIME_AUTH_TOKEN`,
+respectively. Restrict the authorization route and the gateway control endpoint
+to the corresponding services through private ingress. Browser subscription
+authorization stays on the Flint origin and service tokens stay server-side.
+See the [protected GoWebSockets configuration](https://github.com/assurrussa/gowebsocket/tree/master/cmd/gowebsocket#connect-a-host-that-can-revoke-protected-subscriptions).
+The Dokploy compose file passes these settings to the admin web process.
+
+To exercise the same upload form against a separate process locally, build
+the Starter web assets, set `FLINT_PLAYWRIGHT_PACKAGE` and point
+`FLINT_TEST_UPLOAD_GATEWAY_BIN` at the standalone GoWebSockets executable.
+Run `go test -run '^TestExternalUploadRealtimeAfterSignIn$' .` from
+`examples/starter`. The browser tests check delivery, HTTP fallback and
+session revocation on React and Vue.
 
 ## Connect Media Resizer
 

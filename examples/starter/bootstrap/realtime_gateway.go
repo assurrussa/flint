@@ -14,6 +14,7 @@ import (
 
 	"github.com/assurrussa/gowebsocket/pusher"
 	laravel "go.laravel.com"
+	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -25,11 +26,13 @@ const reverbDriver = "reverb"
 
 var reverbPublicKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
-// RealtimeGateway owns the starter's embedded WebSocket server. Its channels
-// supply the access checks for the authentication mode selected by the host.
+// RealtimeGateway wires the starter's protected channels to an embedded or
+// standalone server. The host's authentication mode supplies the access checks.
 type RealtimeGateway struct {
-	app    *laravel.App
-	config pusher.Config
+	app      *laravel.App
+	key      string
+	config   pusher.Config
+	external *externalUploadGateway
 
 	mu     sync.Mutex
 	server *pusher.Server
@@ -39,14 +42,25 @@ type RealtimeGateway struct {
 // Wire installs the gateway once, with the channel and session policy for the
 // active starter mode. The independent panel session uses its own cookie path.
 func (g *RealtimeGateway) Wire(options *laravel.Options, cfg realtime.Config, pattern string, independent bool) {
-	options.Env = RealtimeEnv(options.Env)
-	configure := options.Configure
-	options.Configure = func(app *config.Config, env *config.Env) {
-		if configure != nil {
-			configure(app, env)
+	env := options.Env
+	external := independent && env.Bool("FLINT_UPLOAD_REALTIME_EXTERNAL", false)
+	connection := reverbDriver
+	if external {
+		connection = env.String("BROADCAST_CONNECTION", reverbDriver)
+	} else {
+		configure := options.Configure
+		options.Configure = func(app *config.Config, env *config.Env) {
+			if configure != nil {
+				configure(app, env)
+			}
+			configureRealtimeSecret(app)
 		}
-		configureRealtimeSecret(app)
 	}
+	options.Env = env.With(map[string]string{
+		"BROADCAST_CONNECTION": connection,
+		"REVERB_APP_ID":        env.String("REVERB_APP_ID", "starter"),
+		"REVERB_APP_KEY":       env.String("REVERB_APP_KEY", "starter-live"),
+	})
 	var module *realtime.Module
 	register := options.Register
 	options.Register = func(r *laravel.Registrar) error {
@@ -56,7 +70,7 @@ func (g *RealtimeGateway) Wire(options *laravel.Options, cfg realtime.Config, pa
 			}
 		}
 		var err error
-		module, err = g.boot(r.Config(), cfg)
+		module, err = g.boot(r.Config(), r.Env(), cfg, external)
 		return err
 	}
 	services := options.Services
@@ -82,8 +96,12 @@ func (g *RealtimeGateway) Wire(options *laravel.Options, cfg realtime.Config, pa
 		if bare != nil {
 			bare(router, app)
 		}
-		// After hijacking the WebSocket owns its connection.
-		router.Handle("GET /app/{key}", http.HandlerFunc(g.connect)).Timeout(0)
+		if g.external == nil {
+			// After hijacking the WebSocket owns its connection.
+			router.Handle("GET /app/{key}", http.HandlerFunc(g.connect)).Timeout(0)
+		} else {
+			router.Handle("POST "+g.external.authorizePath, g.external.authorize)
+		}
 		if independent {
 			channels := &routing.Channels{}
 			registerPrivate(channels)
@@ -106,8 +124,13 @@ func configureRealtimeSecret(cfg *config.Config) {
 	cfg.Broadcasting.Connections[name] = connection
 }
 
-func (g *RealtimeGateway) boot(cfg *config.Config, channel realtime.Config) (*realtime.Module, error) {
+func (g *RealtimeGateway) boot(
+	cfg *config.Config, env *config.Env, channel realtime.Config, external bool,
+) (*realtime.Module, error) {
 	connection := cfg.Broadcasting.Connections[cfg.Broadcasting.Connection]
+	if external && connection.Secret == "" {
+		return nil, errors.New("flint starter external upload realtime requires REVERB_APP_SECRET")
+	}
 	if connection.Driver != reverbDriver || connection.Secret == "" || connection.Secret == connection.Key {
 		return nil, errors.New("flint starter realtime requires Reverb and an application signing key")
 	}
@@ -126,6 +149,11 @@ func (g *RealtimeGateway) boot(cfg *config.Config, channel realtime.Config) (*re
 	if err != nil {
 		return nil, err
 	}
+	g.key = connection.Key
+	if external {
+		g.external, err = newExternalUploadGateway(env, connection, origin, module)
+		return module, err
+	}
 	g.config = pusher.Config{
 		AllowedOrigins: []string{origin}, RefreshInterval: 500 * time.Millisecond,
 		Apps: []pusher.App{{
@@ -139,16 +167,29 @@ func (g *RealtimeGateway) boot(cfg *config.Config, channel realtime.Config) (*re
 }
 
 // Key is the public connection key after Laravel registers the application.
-func (g *RealtimeGateway) Key() string { return g.config.Apps[0].Key }
+func (g *RealtimeGateway) Key() string { return g.key }
+
+// ExternalOrigin is the browser endpoint in standalone mode.
+func (g *RealtimeGateway) ExternalOrigin() string {
+	if g.external == nil {
+		return ""
+	}
+	return g.external.publicOrigin
+}
 
 // Publish sends an invalidation hint for a protected channel. Readers fetch
 // the actual resource through its ordinary authenticated HTTP route.
-func (g *RealtimeGateway) Publish(ctx context.Context, channel, event string) error {
+func (g *RealtimeGateway) Publish(ctx context.Context, channel broadcast.Channel, event string) error {
+	if g.external != nil {
+		ctx, cancel := context.WithTimeout(g.app.Context(ctx), 2*time.Second)
+		defer cancel()
+		return broadcast.SendNow(ctx, channel, event, struct{}{})
+	}
 	server := g.running()
 	if server == nil {
 		return nil
 	}
-	return server.Publish(ctx, g.config.Apps[0].ID, []string{channel}, pusher.Event{Name: event, Data: "{}"}, "")
+	return server.Publish(ctx, g.config.Apps[0].ID, []string{channel.String()}, pusher.Event{Name: event, Data: "{}"}, "")
 }
 
 func (g *RealtimeGateway) connect(w http.ResponseWriter, r *http.Request) {
@@ -182,7 +223,10 @@ func (g *RealtimeGateway) running() *pusher.Server {
 	return g.server
 }
 
-func (g *RealtimeGateway) register(_ context.Context, binding realtime.Binding) error {
+func (g *RealtimeGateway) register(ctx context.Context, binding realtime.Binding) error {
+	if g.external != nil {
+		return g.external.control.Register(ctx, binding)
+	}
 	server := g.running()
 	if server == nil {
 		return pusher.ErrUnknownSocket

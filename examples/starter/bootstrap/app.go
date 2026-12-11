@@ -214,15 +214,6 @@ func build(
 	return options, appPanel
 }
 
-// RealtimeEnv applies the default settings for the starter's embedded gateway.
-func RealtimeEnv(env *config.Env) *config.Env {
-	return env.With(map[string]string{
-		"BROADCAST_CONNECTION": reverbDriver,
-		"REVERB_APP_ID":        env.String("REVERB_APP_ID", "starter"),
-		"REVERB_APP_KEY":       env.String("REVERB_APP_KEY", "starter-live"),
-	})
-}
-
 func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel *flint.Panel, unsupportedAuth bool) {
 	pilot.panel = panel
 	register := options.Register
