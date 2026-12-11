@@ -1,4 +1,4 @@
-package main
+package gouploads //nolint:testpackage // Exercises the private Laravel disk adapter.
 
 import (
 	"errors"
@@ -40,12 +40,13 @@ func TestVideoFinalStorageUsesFieldLocation(t *testing.T) {
 	}
 	target := resource.UploadTarget{Resource: "sellers", Field: "clip"}
 	kind := slotType(target)
-	runtime := &videoRuntime{targets: map[host.ObjectType]resource.ResumableUploadField{
-		kind: {
+	runtime := &moduleRuntime{
+		owner: NewModule(Options{LegacyStarter: true}),
+		targets: map[host.ObjectType]resource.ResumableUploadField{kind: {
 			Resource: target.Resource, Field: target.Field,
 			Settings: resource.Upload{Directory: "media/sellers", Disk: "alternate"},
-		},
-	}}
+		}},
+	}
 	final, err := runtime.finalStorage(ctx, staging)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +54,7 @@ func TestVideoFinalStorageUsesFieldLocation(t *testing.T) {
 	const content = "example"
 	suffix := kind.String() + "/1/1ee1f9cc-77a1-4a50-8c20-05b0635f040f"
 	saved, err := final.SavePersist(ctx, host.SaveFileInput{
-		Dir: videoPrefix + "/" + suffix, FileName: "main.mp4", Reader: strings.NewReader(content), Size: int64(len(content)),
+		Dir: runtime.owner.prefix() + "/" + suffix, FileName: "main.mp4", Reader: strings.NewReader(content), Size: int64(len(content)),
 		MimeType: "video/mp4",
 	})
 	if err != nil || saved.RelativePath != "media/sellers/"+suffix+"/main.mp4" {

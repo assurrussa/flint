@@ -43,12 +43,13 @@ type richTextNode struct {
 }
 
 type richTextAttrs struct {
-	Level int    `json:"level,omitempty"`
-	ID    string `json:"id,omitempty"`
-	Alt   string `json:"alt,omitempty"`
+	Level   int    `json:"level,omitempty"`
+	ID      string `json:"id,omitempty"`
+	Alt     string `json:"alt,omitempty"`
+	Variant string `json:"variant,omitempty"`
 }
 
-func readRichTextImage(raw json.RawMessage) (*richTextAttrs, error) {
+func readRichTextImage(raw json.RawMessage, video bool) (*richTextAttrs, error) {
 	var values map[string]json.RawMessage
 	var attrs richTextAttrs
 	if err := json.Unmarshal(raw, &values); err != nil {
@@ -59,6 +60,13 @@ func readRichTextImage(raw json.RawMessage) (*richTextAttrs, error) {
 		case "id":
 			if json.Unmarshal(value, &attrs.ID) != nil || !resource.ValidRichTextImageID(attrs.ID) {
 				return nil, errRichText
+			}
+		case "variant":
+			if !video || json.Unmarshal(value, &attrs.Variant) != nil || (attrs.Variant != "original" && attrs.Variant != "compressed") {
+				return nil, errRichText
+			}
+			if attrs.Variant == "original" {
+				attrs.Variant = ""
 			}
 		case "alt":
 			if bytes.Equal(bytes.TrimSpace(value), []byte("null")) ||
@@ -170,7 +178,7 @@ func (shape richTextNodeShape) validContent(node richTextNode) bool {
 func (shape richTextNodeShape) readAttrs(node *richTextNode, raw json.RawMessage) error {
 	switch {
 	case shape.image:
-		attrs, err := readRichTextImage(raw)
+		attrs, err := readRichTextImage(raw, node.Type == richTextVideo)
 		node.Attrs = attrs
 		return err
 	case shape.heading:
@@ -246,11 +254,9 @@ func validateRichTextField(field resource.Field) error {
 	if field.RichTextMedia != nil && field.RichTextImages == nil {
 		return errors.New("rich text media lookup requires a picker source")
 	}
-	if field.RichTextImages != nil && (field.Kind != resource.RichText || !field.Read || !field.Update) {
+	if (field.RichTextImages != nil || field.RichTextUpload != nil) &&
+		(field.Kind != resource.RichText || !field.Read || !field.Update) {
 		return errors.New("rich text images require an editable rich text field")
-	}
-	if field.RichTextUpload != nil && (field.RichTextImages == nil || field.RichTextMedia == nil) {
-		return errors.New("rich text upload requires a picker and an attachment lookup")
 	}
 	if field.RichTextPreset != "" && (field.Kind != resource.RichText ||
 		(field.RichTextPreset != resource.RichTextCompact && field.RichTextPreset != resource.RichTextArticle)) {

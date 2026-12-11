@@ -30,12 +30,13 @@ func (contributedClip) TableName() string { return "contributed_clips" }
 
 func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 	const key, field = "partner-clips", "media"
+	root := t.TempDir()
 	want := resource.UploadTarget{Resource: key, RecordID: "1", Field: field}
 	env := config.NewEnv(map[string]string{
 		"FLINT_BASE_PATH": "/panel", "FLINT_VIDEO_PROCESSING": "true",
 		"FLINT_VIDEO_RESIZER_URL":   "http://127.0.0.1:12345/jobs",
 		"FLINT_VIDEO_RESIZER_TOKEN": "fixture-token", "FLINT_VIDEO_PROCESSING_NAMESPACE": "module-test",
-		"FLINT_VIDEO_PROCESSING_FIELDS": key + "." + field,
+		"APP_BASE_PATH": root,
 	})
 	processor, err := configuredVideoProcessing(env)
 	if err != nil {
@@ -63,6 +64,7 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 			},
 		})},
 	}
+	video.externalWorker = true
 	transport := video.options()
 	profile := transport.Profile
 	profile.MaxBytes, profile.Directory = 2<<20, "partner-media"
@@ -75,8 +77,11 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
 		UploadProfiles:     map[string]resource.Upload{"partner": profile},
 	}, module, transport.Transport, flint.CRUD())
-	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{video.panel}, Drivers: []db.Driver{sqlite.Driver}},
-		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "module.sqlite")}))
+	options := laravel.Options{Packages: []laravel.Package{video.panel}, Drivers: []db.Driver{sqlite.Driver}}
+	client := laraveltest.New(t, options, laraveltest.Env(map[string]string{
+		"APP_BASE_PATH": root, "DATABASE_URL": "sqlite:" + filepath.Join(root, "module.sqlite"), "SESSION_DRIVER": "memory",
+	}))
+	client.Command("migrate --force").AssertSuccessful()
 	ctx := client.Context()
 	const table = "CREATE TABLE contributed_clips (id BIGINT PRIMARY KEY, stored_key TEXT, revision BIGINT NOT NULL DEFAULT 1)"
 	if _, err := db.Exec(ctx, table); err != nil {
@@ -85,24 +90,27 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 	if _, err := db.Exec(ctx, "INSERT INTO contributed_clips (id) VALUES (1)"); err != nil {
 		t.Fatal(err)
 	}
-	if err := video.loadFields(); err != nil {
+	err = video.panel.RunServerRuntime(ctx, func(ctx context.Context) error {
+		owner := flint.WithPrincipal(ctx, flint.Principal{Namespace: "flint-admin", Subject: "1"})
+		intent, err := profile.Resumable.Prepare(owner, want)
+		if err != nil || intent.Endpoint != "/panel/media/tus" || intent.Metadata["context"] != "starter-video" ||
+			intent.ProcessingMetadata["context"] != processor.Strategy() {
+			t.Fatalf("contributed upload did not use shared original and processing intent: %+v, %v", intent, err)
+		}
+		settings, err := video.panel.AuthorizeResumableUpload(owner, want)
+		if err != nil || settings.Directory != "partner-media" || settings.MaxBytes != 2<<20 {
+			t.Fatalf("contributed field policy was not preserved: %+v, %v", settings, err)
+		}
+		denied := flint.WithPrincipal(ctx, flint.Principal{Namespace: "flint-admin", Subject: "2"})
+		if _, err := profile.Resumable.Prepare(denied, want); !errors.Is(err, resource.ErrForbidden) {
+			t.Fatalf("read-only actor could prepare upload: %v", err)
+		}
+		client.WithHeader("X-Test-Actor", "1").Get("/panel/partner-clips/1/edit").AssertOK().
+			AssertInertia("Flint/Resources/Form")
+		client.WithHeader("X-Test-Actor", "1").GetJSON("/panel/partner-clips/media/tus").AssertStatus(http.StatusNotFound)
+		return nil
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	owner := flint.WithPrincipal(ctx, flint.Principal{Namespace: "flint-admin", Subject: "1"})
-	intent, err := video.Prepare(owner, want)
-	if err != nil || intent.Endpoint != "/panel/media/tus" || intent.Metadata["context"] != videoStrategy ||
-		intent.ProcessingMetadata["context"] != processor.strategy {
-		t.Fatalf("contributed upload did not use shared original and processing intent: %+v, %v", intent, err)
-	}
-	settings, err := video.settings(owner, slotType(want), want.RecordID)
-	if err != nil || settings.Directory != "partner-media" || settings.MaxBytes != 2<<20 {
-		t.Fatalf("contributed field policy was not preserved: %+v, %v", settings, err)
-	}
-	denied := flint.WithPrincipal(ctx, flint.Principal{Namespace: "flint-admin", Subject: "2"})
-	if _, err := video.Prepare(denied, want); !errors.Is(err, resource.ErrForbidden) {
-		t.Fatalf("read-only actor could prepare upload: %v", err)
-	}
-	client.WithHeader("X-Test-Actor", "1").Get("/panel/partner-clips/1/edit").AssertOK().
-		AssertInertia("Flint/Resources/Form")
-	client.WithHeader("X-Test-Actor", "1").GetJSON("/panel/partner-clips/media/tus").AssertStatus(http.StatusNotFound)
 }

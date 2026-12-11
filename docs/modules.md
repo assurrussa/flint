@@ -4,6 +4,7 @@ A host registers Flint once with Laravel and passes the features it wants to `Ne
 
 | Option | Installs or requires |
 | --- | --- |
+| `StandardModules()` | Dashboard, CRUD, sidebar, breadcrumbs and search. The host supplies authentication and panel admission |
 | `NewWithModules(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
 | Dashboard, CRUD, Sidebar, Search, Breadcrumbs, Version | Selected routes, navigation, components or model registrations. The host owns its model schema |
 | PersonalTheme, Locale, ProjectAppearance | Independent controls and their own Laravel migrations |
@@ -13,6 +14,18 @@ A host registers Flint once with Laravel and passes the features it wants to `Ne
 | NotificationPreferencesConfig | Stored settings and native Laravel delivery resolution; Headless omits the built-in page. A mail or Telegram transport is always separate |
 
 Disabling a module is a configuration change at startup, not dynamic code unloading. Disabled features do not publish their routes or navigation. Their tables are not removed. The standard React/Vue bundles can include components the current panel does not use.
+
+Use the standard modules in an existing Laravel application:
+
+```go
+modules := append(flint.StandardModules(), catalog.Module())
+panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: policies.Staff}, modules...)
+return panel.Run(options)
+```
+
+The same constructor accepts individually selected modules. Add
+[resumable uploads](../integrations/gouploads) through an optional module
+and declare fields on the resources that accept them.
 
 ## Extending Flint and Laravel
 
@@ -107,7 +120,10 @@ For the single-replica Dokploy starter, auto-migration is enabled by default and
 
 ## Optional server services
 
-Laravel package registration and CLI commands do not start Flint workers. For a server with RBAC or independent admin accounts, the host may opt into the optional wrapper after migrating:
+Laravel package registration and ordinary CLI commands do not start Flint workers.
+Use `panel.Run(options)` to dispatch normal Laravel commands and start the
+configured Flint services during the native HTTP lifecycle. For an application
+that calls `app.Serve` directly, wrap its serving function after migrating:
 
 ```go
 // Construct app with laravel.New(options) and defer app.Close() in the host.

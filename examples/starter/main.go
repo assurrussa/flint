@@ -2,13 +2,10 @@
 package main
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"log"
 	"os"
 
-	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
@@ -52,48 +49,7 @@ func optionalVideo(env *config.Env) (*videoRuntime, error) {
 	return video, err
 }
 
-func runVideo(env *config.Env, video *videoRuntime) (err error) {
+func runVideo(env *config.Env, video *videoRuntime) error {
 	options := video.starterOptions(env)
-	// Only a serving process owns the upload finalizer.
-	if !bootstrap.ServesHTTP(os.Args[1:]) {
-		laravel.Run(options)
-		return nil
-	}
-	app, err := laravel.New(options)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, app.Close()) }()
-	if video.live != nil {
-		defer func() { err = errors.Join(err, video.live.close()) }()
-	}
-	ctx, cancel := context.WithCancel(app.Context(context.Background()))
-	defer cancel()
-	worker, closeRuntime, err := video.start(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, closeRuntime()) }()
-	return video.panel.RunServerRuntime(ctx, func(ctx context.Context) error {
-		workerCtx, stop := context.WithCancel(ctx)
-		done := make(chan error, 1)
-		go func() {
-			runErr := worker.Run(workerCtx)
-			if runErr == nil && workerCtx.Err() == nil {
-				runErr = errors.New("worker stopped unexpectedly")
-			}
-			done <- runErr
-			cancel()
-		}()
-		serveErr := app.Run(ctx)
-		stop()
-		workerErr := <-done
-		if errors.Is(workerErr, context.Canceled) {
-			workerErr = nil
-		}
-		if workerErr != nil {
-			workerErr = fmt.Errorf("starter video finalizer: %w", workerErr)
-		}
-		return errors.Join(serveErr, workerErr)
-	})
+	return video.panel.Run(options)
 }

@@ -1,4 +1,8 @@
 import type { RichTextImageOption, RichTextUpload } from './contracts.ts'
+import { uploadTus, type UploadStatus } from './tusUpload.ts'
+import { watchUploadHints } from './tusRealtime.ts'
+import { csrfOperation } from './csrf.ts'
+import { panelURL } from './panelPath.ts'
 import { requestJSON } from './request.ts'
 
 // Keep this transport on the eager side of the editor boundary. The lazy
@@ -34,4 +38,37 @@ export async function uploadRichTextMedia(config: RichTextUpload, file: File) {
     // Creating the attachment succeeded. Never retry an already successful POST.
   }
   return { uploaded: true as const }
+}
+
+export const richTextVideoActions = {
+  upload(file: File, config: RichTextUpload, signal: AbortSignal, progress: (status: UploadStatus) => void, compressed: boolean) {
+    const video = config.video!
+    if (file.size <= 0 || file.size > video.maxBytes) throw new Error('File exceeds the upload limit.')
+    return uploadTus(file, config.choicesUrl, video, signal, progress, compressed)
+  },
+  async choices(url: string, signal: AbortSignal): Promise<{
+    items: RichTextImageOption[], pending?: Array<{receipt: string, name: string}>, unavailable?: string,
+  }> {
+    const response = await fetch(sameOrigin(url), {
+      headers: { Accept: 'application/json' }, redirect: 'manual', cache: 'no-store', signal,
+    })
+    if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 419)
+      return { items: [], unavailable: 'Your session expired. Sign in again before retrying.' }
+    if (response.status === 403) return { items: [], unavailable: 'Access denied.' }
+    if (response.status === 404) return { items: [], unavailable: 'The record is no longer available.' }
+    if (!response.ok) throw new Error('Attachments unavailable.')
+    return await response.json()
+  },
+  async retry(url: string) {
+    const result = await requestJSON(sameOrigin(url), 'POST', {})
+    if (!result.response.ok) throw new Error('Retry failed.')
+  },
+  async confirm(config: RichTextUpload, receipt: string) {
+    const result = await requestJSON<{id: string}>(sameOrigin(config.video!.confirmUrl), 'POST', { receipt })
+    if (!result.response.ok || !result.data.id) throw new Error('Confirmation failed.')
+  },
+  watch(config: RichTextUpload, signal: AbortSignal, refresh: () => void) {
+    const live = config.video?.live
+    if (live) return watchUploadHints(new URL(window.location.href), live, panelURL('/broadcasting/auth'), signal, refresh, csrfOperation)
+  },
 }

@@ -44,7 +44,10 @@ type Config struct {
 }
 
 // Bridge implements resource.ResumableUpload using a GoUploads repository.
-type Bridge struct{ config Config }
+type Bridge struct {
+	config       Config
+	legacyPrefix func(context.Context, string, int64) (string, error)
+}
 
 func New(config Config) (*Bridge, error) {
 	endpoint, err := url.ParseRequestURI(config.Endpoint)

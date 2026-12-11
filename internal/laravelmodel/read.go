@@ -181,6 +181,13 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 
 		return s.formChoices(ctx, s.scoped(ctx), operation, reflect.Value{}, resource.Record{Values: map[string]any{}})
 	case resource.Update:
+		for _, field := range s.fields {
+			if field.field.RichTextImages != nil {
+				// Authorize the parent and project its private media from the same primary.
+				ctx = db.Writer(ctx)
+				break
+			}
+		}
 		builder := s.trashScope(s.scoped(ctx), false)
 		row, err := s.findOn(ctx, builder, id, false, true)
 		if err != nil {

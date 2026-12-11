@@ -191,6 +191,12 @@ export interface TusLive {
   clientUrl: string
 }
 
+export interface PendingUpload {
+  receipt: string
+  name: string
+  expiresAt: string
+}
+
 export interface TusClient {
   endpoint: string
   chunkSize: number
@@ -199,6 +205,7 @@ export interface TusClient {
   live?: TusLive
   processingMetadata?: Record<string, string>
   processingStatus?: boolean
+  pending?: PendingUpload
 }
 
 export interface RichTextImageOption {
@@ -206,9 +213,13 @@ export interface RichTextImageOption {
   label: string
   url: string
   kind?: 'video'
+  processing?: 'pending' | 'ready' | 'failed' | 'unavailable'
+  variant?: 'compressed'
+  retryUrl?: string
 }
 
 export interface RichTextUpload {
+  video?: TusClient & { confirmUrl: string, maxBytes: number }
   createUrl: string
   choicesUrl: string
   fileField: string
@@ -221,6 +232,7 @@ export interface RichTextUpload {
 export interface FormProps extends ShellProps {
   formLinks?: Array<NavigationLink & { newTab?: boolean }>
   richTextImages?: Record<string, RichTextImageOption[]>
+  richTextVideoChoices?: Record<string, string>
   richTextUploads?: Record<string, RichTextUpload>
   tusUploads?: Record<string, TusClient>
   nativeForms?: boolean

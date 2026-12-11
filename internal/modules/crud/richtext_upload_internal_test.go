@@ -2,6 +2,8 @@ package crud
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -20,6 +22,8 @@ type attachmentProjectionResource struct {
 	model       reflect.Type
 	relation    reflect.Type
 	denyListing bool
+	denyCreate  bool
+	processing  error
 }
 
 func (r attachmentProjectionResource) Definition() resource.Descriptor {
@@ -33,10 +37,66 @@ func (r attachmentProjectionResource) HasCreateRelation(key string, target refle
 }
 
 func (r attachmentProjectionResource) Authorize(_ context.Context, op resource.Operation) error {
-	if r.denyListing && op == resource.List {
+	if r.denyListing && op == resource.List || r.denyCreate && op == resource.Create {
 		return resource.ErrForbidden
 	}
 	return nil
+}
+
+func (r attachmentProjectionResource) AuthorizeUploadRow(context.Context, string) error { return nil }
+
+func (r attachmentProjectionResource) RichTextImageOptions(context.Context, string, string) ([]resource.RichTextImage, error) {
+	return []resource.RichTextImage{{ID: "attachment-1", Label: "Clip", Kind: resource.RichTextVideo}}, nil
+}
+
+func (r attachmentProjectionResource) ProcessedRichTextVideo(
+	context.Context, resource.UploadTarget, resource.RichTextImage,
+) (resource.ProcessingResult, error) {
+	return resource.ProcessingResult{State: resource.ProcessingReady}, r.processing
+}
+
+type projectionVideoProvider struct{ resource.RichTextVideoUpload }
+
+func TestRichTextVideoReaderCanChooseReadyCopyWithoutAttachmentCreate(t *testing.T) {
+	field := resource.Field{Key: "body", Read: true, Update: true, RichTextUpload: &resource.RichTextAttachmentUpload{
+		Resource: "attachments", ParentField: "post", FileField: "file", IDPrefix: "attachment-",
+	}}
+	source := attachmentProjectionResource{model: reflect.TypeFor[struct{ Title string }](), fields: []resource.Field{field}}
+	target := attachmentProjectionResource{relation: source.model, denyCreate: true, fields: []resource.Field{{
+		Key: "file", Create: true, Read: true,
+		Upload: &resource.Upload{Mode: resource.Multipart, MediaTypes: []string{"video/mp4"}, InlineVideo: projectionVideoProvider{}},
+	}}}
+	resources := map[string]laravelmodel.Compiled{"posts": source, "attachments": target}
+	handler := resourceHandler{resource: source, base: "/posts", resources: resources}
+	r := &web.Request{Request: httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/posts/42/edit", nil)}
+	r.SetPathValue("id", "42")
+	r.SetPathValue("field", "body")
+	record := resource.Record{ID: "42", RichTextImages: map[string][]resource.RichTextImage{"body": nil}}
+	props := inertia.Props{"submitUrl": "/admin/posts/42"}
+	handler.putRichTextImages(r, props, record)
+	if err := handler.putRichTextUploads(r, props, record); err != nil {
+		t.Fatal(err)
+	}
+	if props["richTextVideoChoices"] == nil || props["richTextUploads"] != nil {
+		t.Fatalf("edit form did not separate read and create: %v", props)
+	}
+	slot := handler.uploadTarget("42", "body")
+	if err := AuthorizeRichTextVideo(r, resources, slot, field); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("upload admission = %v", err)
+	}
+	for _, expected := range []string{resource.ProcessingReady, "unavailable"} {
+		response := handler.richTextImageOptions(r)
+		var data struct {
+			Items   []richTextImageOption `json:"items"`
+			Pending json.RawMessage       `json:"pending"`
+		}
+		if err := json.Unmarshal(response.Body, &data); err != nil || response.Status != http.StatusOK ||
+			len(data.Pending) != 0 || len(data.Items) != 1 || data.Items[0].Processing != expected || data.Items[0].RetryURL != "" {
+			t.Fatalf("read-only video choices = %s, %v", response.Body, err)
+		}
+		source.processing = errors.New("status unavailable")
+		handler.resource = source
+	}
 }
 
 func TestRichTextUploadRequiresAttachmentReadAndMatchingParent(t *testing.T) {
@@ -56,14 +116,18 @@ func TestRichTextUploadRequiresAttachmentReadAndMatchingParent(t *testing.T) {
 	request := &web.Request{Request: httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/posts/42/edit", nil)}
 
 	visible := inertia.Props{}
-	handler.putRichTextUploads(request, visible, record)
+	if err := handler.putRichTextUploads(request, visible, record); err != nil {
+		t.Fatal(err)
+	}
 	if visible["richTextUploads"] == nil {
 		t.Fatal("editor did not offer an upload with read and create permissions")
 	}
 	target.denyListing = true
 	resources["attachments"] = target
 	hidden := inertia.Props{}
-	handler.putRichTextUploads(request, hidden, record)
+	if err := handler.putRichTextUploads(request, hidden, record); err != nil {
+		t.Fatal(err)
+	}
 	if hidden["richTextUploads"] != nil {
 		t.Fatal("create-only attachment access exposed an upload that cannot be inserted")
 	}

@@ -46,8 +46,12 @@ delete replaced videos.
 ## Try video on a saved demo post
 
 **Demo messages** has a separate **Message video** field on the same
-starter. The video is a field on the saved record, not an inline node in its
-formatted body. No per-resource flag or route is required.
+starter. The standalone field is available while editing the saved record. The
+same TUS endpoint handles videos added to the RichText editor. Once the
+server receives every byte, the upload can finish after the editor closes.
+Reopen the post to see its video attachments and choose where to place a
+ready original or compressed copy. The publication body changes when the
+author saves it.
 
 Open **Demo messages → A morning by the coast → Edit**. Select an MP4, wait
 for processing, save and reopen the same record to play it. The named seeder
@@ -103,11 +107,18 @@ field and disk policy, authorized delivery and status display.
 export FLINT_VIDEO_PROCESSING=true
 export FLINT_VIDEO_RESIZER_URL=http://media-resizer:8080/jobs
 export FLINT_VIDEO_PROCESSING_NAMESPACE=flint-local
-export FLINT_VIDEO_PROCESSING_FIELDS=demo-products.video,demo-messages.video
-# Supply FLINT_VIDEO_RESIZER_TOKEN from the environment, not source control.
+# Supply FLINT_VIDEO_RESIZER_TOKEN from the environment.
+# Set FLINT_VIDEO_WEBHOOK_SECRET to the same secret as the Media Resizer webhook.
+# Set FLINT_VIDEO_PROCESSING_BASE_URL if APP_URL is unreachable from the resizer.
 ```
 
-Fields are named `resource.field`; a new field needs no new route or worker.
+Enable processing once for the installed upload module. It advertises
+copy creation for its video fields; each author chooses it per upload.
+The former `FLINT_VIDEO_PROCESSING_FIELDS` setting is obsolete. With processing
+enabled, authors can request a copy on every field that uses the video module.
+With the webhook secret configured, a signed completion notification wakes
+the worker. A low-frequency server check recovers lost callbacks. The
+browser only reads Flint's status while the page is open.
 Width, height and maximum derivative bytes are configurable with
 `FLINT_VIDEO_PROCESSING_WIDTH`, `FLINT_VIDEO_PROCESSING_HEIGHT` and
 `FLINT_VIDEO_PROCESSING_MAX_BYTES`. Use a unique stable namespace per instance.
@@ -128,8 +139,9 @@ Video is enabled by default in the full Dokploy starter. To disable it, set
 environment. No video-specific image build is needed. The opt-out removes TUS
 routes and the video field and stops the GoUploads finalizer; it does not delete
 files or upload metadata. The same `flint-starter` executable runs migrations, web and
-Laravel `queue:work` with the same module configuration. Only the web process
-starts the GoUploads finalizer, and it does not start when video is disabled.
+Laravel `queue:work` with the same module configuration. The web process
+starts the GoUploads finalizer by default. An explicit upload worker can
+consume the queue instead.
 The same starter enables MP4 by default for independent local development.
 The Flint library and `examples/minimal` do not depend on GoUploads.
 
@@ -137,11 +149,17 @@ The Flint library and `examples/minimal` do not depend on GoUploads.
   Disabling product photos does not disable video. Run the relevant starter
   seeder if its sample record does not exist. Finish pending uploads before
   changing a field's disk or directory, or changing the base path.
-- Keep exactly **one admin replica**, with the old process stopped before the
-  new one starts. Do not move it to a node without its named volumes. Keep
-  `video_spool` even when the final disk is S3: it holds unfinished upload
-  bytes. PostgreSQL holds upload metadata and finalization jobs; keep its
-  volume, the application key, and the persistent disk through replacements.
+- Keep the admin and its upload worker on one VPS. Mount the same persistent
+  `video_spool` through process replacement, including when the final disk is S3.
+  Preserve the database, Laravel application key and final disk. For an explicit
+  worker process, set `FLINT_UPLOAD_EXTERNAL_WORKER=true` and run
+  `flint-starter flint:uploads:work` with the same config and mounts.
+  In Dokploy this command needs its own service. The default `queue:work`
+  service runs Laravel jobs.
+- The starter reclaims expired uncommitted private originals from new
+  original-only sessions. The 30-day deadline applies to ready replacements
+  and video awaiting inline confirmation. Saved files and media sent for
+  compression follow the host's retention policy.
 - For private local storage, keep `FILESYSTEM_DISK=local` and the
   `demo_product_videos` volume, which stores the default final video directory.
   For private S3, set `FILESYSTEM_DISK=s3`, `AWS_BUCKET`, the region and

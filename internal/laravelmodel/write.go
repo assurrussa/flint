@@ -67,7 +67,7 @@ func (s *store[T]) UpdateWithOutcome(
 ) (resource.UpdateOutcome, error) {
 	return s.update(ctx, id, mutation.Revision, func() (map[string]any, error) {
 		return s.validate(resource.Update, mutation)
-	})
+	}, mutation)
 }
 
 func (s *store[T]) UpdateRecord(
@@ -75,14 +75,24 @@ func (s *store[T]) UpdateRecord(
 ) (resource.UpdateOutcome, error) {
 	return s.update(ctx, id, command.Revision, func() (map[string]any, error) {
 		return validateValues(s.fields, resource.Update, command.Values, binding.decodeValue)
-	})
+	}, resource.Mutation{})
 }
 
 func (s *store[T]) update(
-	ctx context.Context, id, revision string, validate func() (map[string]any, error),
+	ctx context.Context, id, revision string, validate func() (map[string]any, error), mutation resource.Mutation,
 ) (resource.UpdateOutcome, error) {
+	operations := s.updateOperations()
+	if len(mutation.StoredFiles) != 0 && len(mutation.Uploads) != 0 {
+		write := operations.Write
+		operations.Write = func(ctx context.Context, row *T, changes map[string]any, revision int64) error {
+			if err := s.claimReplacements(ctx, id, mutation, changes); err != nil {
+				return err
+			}
+			return write(ctx, row, changes, revision)
+		}
+	}
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.UpdateOutcome, error) {
-		return recordupdate.Run(ctx, s.updateOperations(), id, revision, func() (map[string]any, error) {
+		return recordupdate.Run(ctx, operations, id, revision, func() (map[string]any, error) {
 			changes, err := validate()
 			if err != nil {
 				return nil, err
@@ -90,6 +100,31 @@ func (s *store[T]) update(
 			return changes, s.validateRelations(ctx, changes)
 		})
 	})
+}
+
+func (s *store[T]) claimReplacements(ctx context.Context, id string, mutation resource.Mutation, changes map[string]any) error {
+	for _, compiled := range s.fields {
+		field := compiled.field
+		receipt, key := mutation.Uploads[field.Key], mutation.StoredFiles[field.Key]
+		if field.Upload == nil || key == "" || receipt == "" || changes[field.Column] == nil {
+			continue
+		}
+		tracker, ok := field.Upload.Resumable.(resource.UploadReplacementTracking)
+		if !ok {
+			continue
+		}
+		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
+			return err
+		}
+		target := resource.UploadTarget{Resource: s.descriptor.Key, RecordID: id, Field: field.Key}
+		if err := tracker.ClaimReplacement(ctx, target, receipt, key); err != nil {
+			if errors.Is(err, resource.ErrNotFound) || errors.Is(err, resource.ErrForbidden) {
+				return &resource.ValidationError{Fields: map[string]string{field.Key: "The upload is not ready to attach."}}
+			}
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *store[T]) updateOperations() recordupdate.Store[T] {

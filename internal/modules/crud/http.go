@@ -274,7 +274,9 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	putChoices(props, record, h.recordURL(r, record.ID)+"/edit")
 	h.putRichTextImages(r, props, record)
 	if props["submitUrl"] != nil {
-		h.putRichTextUploads(r, props, record)
+		if err := h.putRichTextUploads(r, props, record); err != nil {
+			return h.resourceError(r, err)
+		}
 		if err := h.putTusProps(r, props, record.ID); err != nil {
 			return h.resourceError(r, err)
 		}

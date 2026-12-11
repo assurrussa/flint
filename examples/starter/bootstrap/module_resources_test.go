@@ -14,7 +14,7 @@ import (
 
 func TestRichTextAttachmentAcrossModules(t *testing.T) {
 	access := demoAttachmentAccess{}
-	messages := flint.Module{ID: "demo.messages", Resources: []flint.Registration{demoMessageResource(false, access)}}
+	messages := flint.Module{ID: "demo.messages", Resources: []flint.Registration{demoMessageResource(false)}}
 	attachments := flint.Module{ID: "demo.attachments", Resources: []flint.Registration{access.registration()}}
 	crud := flint.CRUD()
 	for _, tc := range []struct {

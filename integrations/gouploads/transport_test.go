@@ -3,6 +3,7 @@ package gouploads //nolint:testpackage // Shares its private validation strategy
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -54,7 +55,8 @@ func TestTransportAcceptsOnlyConfiguredStrategies(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			meta := encodeMetadata(map[string]string{"context": tc.strategy, "file_type": "image", "skip_resize": "true"})
-			got := tusRequest(t, transport, 1)(http.MethodPost, endpoint, nil, map[string]string{"Upload-Metadata": meta})
+			headers := map[string]string{"Upload-Metadata": meta, "Upload-Length": "1"}
+			got := tusRequest(t, transport, 1)(http.MethodPost, endpoint, nil, headers)
 			assertStatus(t, got, tc.status)
 		})
 	}
@@ -82,6 +84,9 @@ func TestRealGoUploadsTUSResumesAndAttachesOnlyReadyFile(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	bridge.legacyPrefix = func(ctx context.Context, id string, offset int64) (string, error) {
+		return legacyUploadPrefix(ctx, store, local.Local.Root, id, offset)
 	}
 
 	uploads := host.NewUploadHandlerWithPolicy(worker, nil, store, host.NewSlogLogger(nil), func(
@@ -129,6 +134,9 @@ func TestRealGoUploadsTUSResumesAndAttachesOnlyReadyFile(t *testing.T) {
 	assertStatus(t, send(http.MethodPost, conf.Endpoint, nil, headers), http.StatusBadRequest)
 	delete(metadata, "replace_file_id")
 	headers["Upload-Metadata"] = encodeMetadata(metadata)
+	headers["Upload-Defer-Length"] = "1"
+	assertStatus(t, send(http.MethodPost, conf.Endpoint, nil, headers), http.StatusBadRequest)
+	delete(headers, "Upload-Defer-Length")
 
 	start := send(http.MethodPost, conf.Endpoint, nil, headers)
 	assertStatus(t, start, http.StatusCreated)
@@ -138,14 +146,44 @@ func TestRealGoUploadsTUSResumesAndAttachesOnlyReadyFile(t *testing.T) {
 	patchHeaders := map[string]string{"Content-Type": "application/offset+octet-stream", "Upload-Offset": "0"}
 	first := send(http.MethodPatch, location, png[:firstChunk], patchHeaders)
 	assertStatus(t, first, http.StatusNoContent)
-	assertStatus(t, tusRequest(t, server, 0)(http.MethodHead, location, nil, nil), http.StatusUnauthorized)
-	resume := send(http.MethodHead, location, nil, nil)
+	prefixRequest := map[string]string{legacyPrefixHeader: "1"}
+	unauthorized := tusRequest(t, server, 0)(http.MethodHead, location, nil, prefixRequest)
+	assertStatus(t, unauthorized, http.StatusUnauthorized)
+	if unauthorized.Header().Get(legacyPrefixHeader) != "" {
+		t.Fatal("unauthorized request received a stored prefix digest")
+	}
+	resume := send(http.MethodHead, location, nil, prefixRequest)
 	assertStatus(t, resume, http.StatusOK)
 	if resume.Header().Get("Upload-Offset") != strconv.Itoa(firstChunk) {
 		t.Fatalf("expected saved offset after interrupted upload: %v", resume.Header())
 	}
+	blockHash := sha256.Sum256(png[:firstChunk])
+	if got, want := resume.Header().Get(legacyPrefixHeader), fmt.Sprintf("%x", sha256.Sum256(blockHash[:])); got != want {
+		t.Fatalf("legacy prefix digest = %q, want %q", got, want)
+	}
 	patchHeaders["Upload-Offset"] = resume.Header().Get("Upload-Offset")
-	assertStatus(t, send(http.MethodPatch, location, png[firstChunk:], patchHeaders), http.StatusNoContent)
+	assertStatus(t, send(http.MethodPatch, location, png[firstChunk:], patchHeaders), http.StatusRequestEntityTooLarge)
+	unknownLength := httptest.NewRequestWithContext(context.WithValue(t.Context(), actorKey{}, actor), http.MethodPatch,
+		location, bytes.NewReader(png[firstChunk:]))
+	unknownLength.ContentLength = -1
+	unknownLength.Header.Set("Tus-Resumable", "1.0.0")
+	for key, value := range patchHeaders {
+		unknownLength.Header.Set(key, value)
+	}
+	unbounded := httptest.NewRecorder()
+	server.ServeHTTP(unbounded, unknownLength)
+	if unbounded.Code < 400 {
+		t.Fatalf("oversized chunk without Content-Length was accepted: %d", unbounded.Code)
+	}
+	for offset := firstChunk; offset < len(png); offset += firstChunk {
+		patchHeaders["Upload-Offset"] = strconv.Itoa(offset)
+		chunk := png[offset:min(offset+firstChunk, len(png))]
+		if len(chunk) < firstChunk {
+			pastEnd := append(bytes.Clone(chunk), 0)
+			assertStatus(t, send(http.MethodPatch, location, pastEnd, patchHeaders), http.StatusRequestEntityTooLarge)
+		}
+		assertStatus(t, send(http.MethodPatch, location, chunk, patchHeaders), http.StatusNoContent)
+	}
 	done := send(http.MethodPost, location+"/complete", nil, nil)
 	assertStatus(t, done, http.StatusAccepted)
 	var handoff struct {

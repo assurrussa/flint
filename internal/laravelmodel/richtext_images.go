@@ -3,6 +3,7 @@ package laravelmodel
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"path"
 	"reflect"
 	"slices"
@@ -11,13 +12,15 @@ import (
 	"unicode/utf8"
 
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/resource"
 )
 
 type richTextMediaRef struct {
-	id   string
-	kind resource.RichTextMediaKind
+	compressed bool
+	id         string
+	kind       resource.RichTextMediaKind
 }
 
 func richTextMediaRefs(doc richTextNode) []richTextMediaRef {
@@ -27,7 +30,9 @@ func richTextMediaRefs(doc richTextNode) []richTextMediaRef {
 		case richTextImage:
 			refs = append(refs, richTextMediaRef{id: node.Attrs.ID})
 		case richTextVideo:
-			refs = append(refs, richTextMediaRef{id: node.Attrs.ID, kind: resource.RichTextVideo})
+			refs = append(refs, richTextMediaRef{
+				id: node.Attrs.ID, kind: resource.RichTextVideo, compressed: node.Attrs.Variant == "compressed",
+			})
 		}
 	}
 	return refs
@@ -204,10 +209,38 @@ func (s *store[T]) validateRichTextImages(ctx context.Context, row *T, changes m
 				return err
 			}
 		}
+		if err := s.validateVideoVariants(ctx, s.richTextMediaTarget(b.field, recordID), refs, items); err != nil {
+			return err
+		}
 		if !allowedRichTextMedia(refs, items) {
 			return &resource.ValidationError{Fields: map[string]string{
 				b.field.Key: "A media attachment is not available for this record.",
 			}}
+		}
+	}
+	return nil
+}
+
+func (s *store[T]) validateVideoVariants(
+	ctx context.Context, slot resource.UploadTarget, refs []richTextMediaRef, items []resource.RichTextImage,
+) error {
+	// Resolve each selected copy once even when the document embeds it repeatedly.
+	selected := make(map[string]bool)
+	for _, ref := range refs {
+		if ref.compressed {
+			selected[ref.id] = true
+		}
+	}
+	for _, item := range items {
+		if !selected[item.ID] {
+			continue
+		}
+		result, err := s.ProcessedRichTextVideo(ctx, slot, item)
+		if err != nil {
+			return err
+		}
+		if result.State != resource.ProcessingReady {
+			return &resource.ValidationError{Fields: map[string]string{slot.Field: "The compressed video is not ready to insert."}}
 		}
 	}
 	return nil
@@ -250,6 +283,7 @@ func (s *store[T]) richTextMediaReadField(ctx context.Context, recordID, key str
 func (s *store[T]) RichTextImageOptions(
 	ctx context.Context, recordID, key string,
 ) ([]resource.RichTextImage, error) {
+	ctx = db.Writer(ctx)
 	field, err := s.richTextMediaReadField(ctx, recordID, key)
 	if err != nil {
 		return nil, err
@@ -260,6 +294,7 @@ func (s *store[T]) RichTextImageOptions(
 // RichTextImage uses the same scoped update and list policy as form image
 // options without rebuilding relation choices or other fields' image sets.
 func (s *store[T]) RichTextImage(ctx context.Context, recordID, key, imageID string) (resource.RichTextImage, error) {
+	ctx = db.Writer(ctx)
 	field, err := s.richTextMediaReadField(ctx, recordID, key)
 	if err != nil {
 		return resource.RichTextImage{}, err
@@ -281,4 +316,39 @@ func (s *store[T]) RichTextImage(ctx context.Context, recordID, key, imageID str
 		}
 	}
 	return resource.RichTextImage{}, resource.ErrNotFound
+}
+
+// BindRichTextVideo links a compiled attachment declaration during catalogue installation.
+func (s *store[T]) BindRichTextVideo(field string, upload resource.Upload) {
+	if s.inlineVideos == nil {
+		s.inlineVideos = make(map[string]resource.Upload)
+	}
+	s.inlineVideos[field] = upload
+}
+
+// ProcessedRichTextVideo resolves a derivative of a server-authorized attachment.
+func (s *store[T]) ProcessedRichTextVideo(
+	ctx context.Context, slot resource.UploadTarget, item resource.RichTextImage,
+) (resource.ProcessingResult, error) {
+	upload, ok := s.inlineVideos[slot.Field]
+	processor, has := upload.InlineVideo.(resource.UploadProcessing)
+	if !ok || !has || item.Kind != resource.RichTextVideo || !strings.HasPrefix(item.Key, upload.Directory+"/") {
+		return resource.ProcessingResult{}, nil
+	}
+	disk := upload.Disk
+	if disk == "" {
+		disk = config.From(ctx).Filesystems.Default
+	}
+	if item.Disk != disk {
+		return resource.ProcessingResult{}, nil
+	}
+	result, err := processor.Processing(ctx, slot, item.Key)
+	if err != nil {
+		return resource.ProcessingResult{}, err
+	}
+	if result.State == resource.ProcessingReady && (result.Key == item.Key || !fs.ValidPath(result.Key) ||
+		!strings.HasPrefix(result.Key, upload.Directory+"/") || resource.RichTextMediaMIME(result.Key) != "video/mp4") {
+		return resource.ProcessingResult{}, resource.ErrNotFound
+	}
+	return result, nil
 }

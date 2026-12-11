@@ -3,6 +3,7 @@ package resource
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // UploadMode selects how the browser transfers a field's file.
@@ -18,6 +19,10 @@ const (
 // Upload configures a file field. Disk and Directory are trusted host settings,
 // never accepted from a browser. The model stores the disk-relative object key.
 type Upload struct {
+	// InlineVideoProfile selects the TUS provider for videos created through a RichText attachment binding.
+	// Other content still uses this file field's ordinary multipart create route.
+	InlineVideoProfile string              `json:"-"`
+	InlineVideo        RichTextVideoUpload `json:"-"`
 	// Resumable is an optional server-side bridge. It is required for TUS.
 	Resumable ResumableUpload `json:"-"`
 	// Preview selects inline image, video or audio rendering. Empty downloads.
@@ -41,6 +46,7 @@ type UploadTarget struct {
 // ResumableUploadField describes an installed TUS field without binding it to
 // a particular record. The settings are only for server-side integrations.
 type ResumableUploadField struct {
+	Inline   bool
 	Resource string
 	Field    string
 	Settings Upload
@@ -86,10 +92,31 @@ type ResumableUpload interface {
 	Resolve(ctx context.Context, target UploadTarget, receipt string) (CompletedUpload, error)
 }
 
+// PendingReplacement is a ready upload the current author can select on the
+// edit form before saving the record.
+type PendingReplacement struct {
+	Receipt   string    `json:"receipt"`
+	Name      string    `json:"name"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// UploadReplacementTracking is optional bookkeeping for replacements in a
+// model-backed resource. The claim runs in the same Laravel writer transaction
+// as the authorized, revision-checked record update.
+type UploadReplacementTracking interface {
+	PendingReplacement(ctx context.Context, target UploadTarget) (PendingReplacement, error)
+	ClaimReplacement(ctx context.Context, target UploadTarget, receipt, key string) error
+}
+
 // UploadProcessing reads a background result for an already authorized,
 // server-resolved original key. The key must never come from request input.
 type UploadProcessing interface {
 	Processing(ctx context.Context, target UploadTarget, original string) (ProcessingResult, error)
+}
+
+// UploadProcessingRetry restarts an explicitly failed derivative of an authorized original file.
+type UploadProcessingRetry interface {
+	RetryProcessing(ctx context.Context, target UploadTarget, original string) error
 }
 
 const (

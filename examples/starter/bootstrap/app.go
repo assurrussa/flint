@@ -115,6 +115,7 @@ func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapsh
 		env, &panel, modules, video, surfaces, func() *flint.Panel { return appPanel },
 	)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
+		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
 		const customSidebarID = "starter.sidebar"
 		modules = append(modules, flint.Module{
 			ID:    customSidebarID,
@@ -125,11 +126,12 @@ func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapsh
 				return nil
 			},
 		})
-	} else {
-		modules = append(modules, flint.Sidebar())
 	}
 
 	modules, monitorWorkflows, monitorDemo := monitoringModules(env, panel, modules, queueSnapshots)
+	if pilot != nil {
+		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.serverRuntime})
+	}
 	appPanel = flint.NewWithModules(panel, modules...)
 	options := laravel.Options{
 		Env:      env,
@@ -235,10 +237,8 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 }
 
 func independentModules(access, directory, preview bool) []flint.Module {
-	modules := []flint.Module{
-		flint.Dashboard(), flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearanceWithPolicy(nil),
-		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
-	}
+	modules := append(flint.StandardModules(), flint.Locale(), flint.PersonalTheme(),
+		flint.ProjectAppearanceWithPolicy(nil), flint.Version(), flint.Settings())
 	if access && directory {
 		modules = append(modules, flint.AccessWithAdministrators())
 	} else if access {
@@ -267,13 +267,12 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 	if legacyPolicies {
 		appearanceModule = flint.ProjectAppearance(policies.ProjectAppearance)
 	}
-	return []flint.Module{
-		flint.Dashboard(), flint.CRUD(registrations...), appearanceModule,
-		flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
+	return append(flint.StandardModules(),
+		flint.Module{ID: "starter.host-resources", Resources: registrations},
+		appearanceModule, flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
 			Identity: profileIdentity, LogoutURL: signOut,
-		}),
-		flint.Breadcrumbs(), flint.Version(), flint.Settings(),
-	}
+		}), flint.Version(), flint.Settings(),
+	)
 }
 
 var errExampleAudit = errors.New("example audit participant rejected the transaction")

@@ -166,6 +166,45 @@ test('saved file removal is an explicit null, can be undone, and never accompani
   assert.deepEqual(requests, [{ values: { photo: null }, revision: '1' }])
 })
 
+test('a recovered upload is attached only after explicit selection and versioned save', async t => {
+  const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }])
+  const field: FormProps['resource']['fields'][number] = {
+    key: 'video', label: 'Video', kind: 'text', read: true, create: false, update: true,
+    nullable: true, required: false, filter: false, sortable: false,
+    upload: { mode: 'tus', mediaTypes: ['video/mp4'], maxBytes: 4096, preview: 'video' },
+  }
+  const pending = { receipt: 'receipt-123', name: 'replacement.mp4', expiresAt: new Date(Date.now() + 86400000).toISOString() }
+  const props: FormProps = {
+    mode: 'edit', resource: { ...resource, fields: [field] }, submitUrl: resource.url + '/1',
+    record: { id: '1', revision: '2', values: { video: '/saved/original' } },
+    tusUploads: { video: { endpoint: '/tus', statusUrl: '/status', chunkSize: 100, pending } },
+  }
+  const editor = createEditor(props, () => {})
+  assert.deepEqual(editor.pendingUpload('video'), pending)
+  await editor.submit('save')
+  assert.deepEqual(requests, [])
+  editor.toggleFileRemoval(field)
+  editor.adoptPendingUpload('video')
+  assert.deepEqual(editor.getState().changed, {})
+  assert.equal(editor.getState().values.video, '/saved/original')
+  assert.equal(editor.pendingUpload('video'), undefined)
+  editor.setFile('video')
+  await editor.submit('save')
+  assert.deepEqual(requests, [])
+  editor.adoptPendingUpload('video')
+  await editor.submit('save')
+  assert.deepEqual(requests, [{ values: {}, revision: '2', uploads: { video: 'receipt-123' } }])
+
+  const readOnly = createEditor({ ...props, submitUrl: undefined }, () => {})
+  readOnly.adoptPendingUpload('video')
+  assert.deepEqual(readOnly.getState().tus, {})
+  pending.expiresAt = new Date(0).toISOString()
+  const expired = createEditor(props, () => {})
+  assert.equal(expired.pendingUpload('video'), undefined)
+  expired.adoptPendingUpload('video')
+  assert.deepEqual(expired.getState().tus, {})
+})
+
 test('a saved compressed copy remains visible when new processing is disabled', async t => {
   const fileURL = resource.url + '/1/files/video'
   const copyUrl = fileURL + '?variant=processed'

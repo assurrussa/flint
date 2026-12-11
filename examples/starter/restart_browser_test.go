@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -82,8 +83,14 @@ func TestVideoAcrossProcessRestart(t *testing.T) {
 func checkVideoAcrossProcessRestart(t *testing.T, binary, playwright, target, client string) {
 	t.Helper()
 	backend := reserveVideoBackend(t)
+	peer := reserveVideoBackend(t)
+	for peer.Host == backend.Host {
+		peer = reserveVideoBackend(t)
+	}
+	var upstream atomic.Pointer[url.URL]
+	upstream.Store(backend)
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
-		r.SetURL(backend)
+		r.SetURL(upstream.Load())
 		r.Out.Host = r.In.Host
 		r.SetXForwarded()
 	}}
@@ -95,7 +102,7 @@ func checkVideoAcrossProcessRestart(t *testing.T, binary, playwright, target, cl
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = log.Close() })
-	var processes restartableVideoProcess
+	var processes, replacement restartableVideoProcess
 	var mu sync.Mutex
 	var replacements int
 	const restartRoute = "/__flint-video-fixture/restart"
@@ -110,14 +117,13 @@ func checkVideoAcrossProcessRestart(t *testing.T, binary, playwright, target, cl
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		if err := processes.stop(); err != nil {
+		if err := replacement.start(r.Context()); err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 			return
 		}
-		if err := processes.start(r.Context()); err != nil {
-			http.Error(w, err.Error(), http.StatusServiceUnavailable)
-			return
-		}
+		// Both processes still run their HTTP and finalizer runtime against the
+		// same writer and spool while the browser resumes on the other port.
+		upstream.Store(peer)
 		replacements++
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -135,10 +141,14 @@ func checkVideoAcrossProcessRestart(t *testing.T, binary, playwright, target, cl
 		binary: binary, root: root, env: videoProcessEnv(env),
 		backend: backend, publicHost: server.Listener.Addr().String(), log: log,
 	}
+	replacement = restartableVideoProcess{
+		binary: binary, root: root, env: videoProcessEnv(env.With(map[string]string{"SERVER_PORT": peer.Port()})),
+		backend: peer, publicHost: server.Listener.Addr().String(), log: log,
+	}
 	t.Cleanup(func() {
 		mu.Lock()
 		defer mu.Unlock()
-		if err := processes.stop(); err != nil {
+		if err := errors.Join(replacement.stop(), processes.stop()); err != nil {
 			t.Error(err)
 		}
 		if t.Failed() {

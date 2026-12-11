@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
+import type { PendingUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
-export function ResourceFileField({ id, label, config, required, errorId, disabled, current, selected, upload, savedProcessing, removal, canProcess, select, retry, toggleRemoval }: {
+export function ResourceFileField({ id, label, config, required, errorId, disabled, current, selected, upload, pending, adopt, savedProcessing, removal, canProcess, select, retry, toggleRemoval }: {
   id: string
   label: string
   config: FileFieldConfig
@@ -16,6 +17,8 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
   current?: string
   selected?: string
   upload?: UploadStatus
+  pending?: PendingUpload
+  adopt: () => void
   savedProcessing?: MediaProcessingStatus
   removal?: FileRemoval
   canProcess?: boolean
@@ -46,6 +49,11 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
           onChange={event => select(event.currentTarget.files?.[0], processing && canProcess)} />
       </span>
     </div>
+    {pending && <div className="flint-file-section">
+      <span>{t('Prepared file')} · {pending.name}</span>
+      <span className="flint-file-hint">{t('Available until')} <time dateTime={pending.expiresAt}>{pendingUploadExpiry(pending.expiresAt, language)}</time></span>
+      <div className="flint-file-actions"><button type="button" className="flint-clear" disabled={disabled} onClick={adopt}>{t('Use this file')}</button></div>
+    </div>}
     {canProcess && <div className="flint-file-section">
       <label className="flint-file-processing">
         <input type="checkbox" checked={processing} disabled={disabled || !!upload}
