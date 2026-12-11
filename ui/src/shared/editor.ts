@@ -43,8 +43,9 @@ interface Result extends FailureDetails {
   record?: RecordData
 }
 
-export function formFields({ mode, resource }: FormProps) {
-  return resource.fields.filter(field => mode === 'create' ? field.create : field.update)
+export function formFields({ mode, resource, fileProcessing }: FormProps, showSavedFiles = false) {
+  return resource.fields.filter(field => mode === 'create' ? field.create
+    : field.update || showSavedFiles && field.read && !!field.upload && !!fileProcessing?.[field.key])
 }
 
 export function changedValues(initial: Values, edited: Values) {
@@ -74,12 +75,14 @@ export function editorUploadsReady(state: EditorState) {
 
 export type FileRemoval = 'available' | 'staged'
 
-export function formPayload(values: Values, revision?: string, files?: Record<string, File>, uploads?: Record<string, string>) {
+export function formPayload(values: Values, revision?: string, files?: Record<string, File>, uploads?: Record<string, string>, processFiles?: string[]) {
   const mutation = { values, revision, ...(uploads && Object.keys(uploads).length > 0 ? { uploads } : {}) }
   if (!files || Object.keys(files).length === 0) return mutation
   const form = new FormData()
   form.append('mutation', JSON.stringify(mutation))
   for (const [key, file] of Object.entries(files)) form.append('files[' + key + ']', file)
+  const choices = processFiles?.filter(key => Object.hasOwn(files, key))
+  if (choices?.length) form.append('processFiles', JSON.stringify(choices))
   return form
 }
 
@@ -120,6 +123,7 @@ type FormRequest = {
   revision?: string
   files?: Record<string, File>
   uploads?: Record<string, string>
+  processFiles?: string[]
   ownsPage: () => boolean
   beforeUpdate: () => void
 }
@@ -162,7 +166,7 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
     }
     router.visit(form.url, {
       method: form.method,
-      data: formPayload(form.values, form.revision, form.files, form.uploads),
+      data: formPayload(form.values, form.revision, form.files, form.uploads, form.processFiles),
       headers: {
         'X-Flint-Form': '1', 'X-Flint-Form-Id': formId,
         'X-Flint-Locale': currentLocale.getState().language,
@@ -213,6 +217,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   const subscribers = new Set<() => void>()
   let savedWatch: AbortController | undefined
   const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
+  const multipartProcessing = new Set<string>()
 
   function show(patch: Partial<EditorState>) {
     state = { ...state, ...patch }
@@ -226,7 +231,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function fileRemovalState(field: Field): FileRemoval | undefined {
     const original = initial[field.key]
-    if (!field.upload || field.required || props.mode !== 'edit' || !baseRevision ||
+    if (!field.upload || !field.update || field.required || props.mode !== 'edit' || !baseRevision ||
         typeof original !== 'string' || !original || state.files[field.key] || state.tus[field.key]) return
     return state.changed[field.key] === null ? 'staged' : 'available'
   }
@@ -276,12 +281,39 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       if (state.changed[key] === null) set(key, initial[key] ?? null)
       files[key] = value
     } else delete files[key]
+    if (value && processing && field?.processingMode === 'manual') multipartProcessing.add(key)
+    else multipartProcessing.delete(key)
     show({ files })
   }
 
   function retryFile(key: string) {
     const previous = uploads.get(key)
     if (previous) setFile(key, previous.file, previous.processing)
+  }
+
+  function setSavedProcessing(key: string, status: MediaProcessingStatus) {
+    show({ savedProcessing: { ...state.savedProcessing, [key]: status } })
+  }
+
+  async function retrySavedProcessing(key: string) {
+    const config = props.fileProcessing?.[key]
+    const previous = state.savedProcessing[key]
+    const signal = savedWatch?.signal
+    if (!config?.retryUrl || previous?.state !== 'failed' || !previous.retryable || !signal || signal.aborted ||
+        state.busy || state.files[key] || state.tus[key] || state.changed[key] === null) return
+    setSavedProcessing(key, { state: 'pending' })
+    const result = await requestJSON(config.retryUrl, 'POST', {}).catch(() => undefined)
+    if (signal.aborted) return
+    const status = result?.response.status
+    if (status !== 202) {
+      setSavedProcessing(key, previous)
+      if (status !== 409) {
+        notifyServer(rejectionNotice(status ?? 0, result?.response.headers))
+        return
+      }
+    }
+    void watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, signal,
+      status => setSavedProcessing(key, status))
   }
 
   function pendingUpload(key: string) {
@@ -362,13 +394,16 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const native = props.nativeForms && router
       const submitted = deleting ? {} : values
       const files = deleting ? undefined : state.files
+      const processFiles = deleting ? undefined : [...multipartProcessing]
       const uploads = deleting ? undefined : Object.fromEntries(
         Object.entries(state.tus).flatMap(([key, value]) => value.receipt ? [[key, value.receipt]] : []),
       )
       let acceptedVisit = false
       const outcome = await (native
-        ? visitForm(native, { url, method, values: submitted, revision, files, uploads, ownsPage, beforeUpdate: () => { acceptedVisit = ownsPage() } })
-        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads)).then(({ response, data }) => ({ status: response.status, data }))
+        ? visitForm(native, { url, method, values: submitted, revision, files, uploads, processFiles, ownsPage,
+          beforeUpdate: () => { acceptedVisit = ownsPage() } })
+        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles))
+          .then(({ response, data }) => ({ status: response.status, data }))
       ).catch(() => undefined)
       const status = outcome?.status ?? 0
       const data = outcome?.data ?? {}
@@ -415,6 +450,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     fileRemovalState,
     toggleFileRemoval,
     retryFile,
+    retrySavedProcessing,
     pendingUpload,
     adoptPendingUpload,
     submit,
@@ -426,10 +462,14 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       if (!savedWatch && typeof window !== 'undefined') {
         const controller = new AbortController()
         savedWatch = controller
+        for (const [key, config] of Object.entries(props.fileProcessing ?? {})) {
+          void watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, controller.signal,
+            status => setSavedProcessing(key, status))
+        }
         for (const [key, config] of Object.entries(props.tusUploads ?? {})) {
-          if (initial[key] && config.processingStatus) {
+          if (!props.fileProcessing?.[key] && initial[key] && config.processingStatus) {
             void watchMediaProcessing(config, controller.signal,
-              status => show({ savedProcessing: { ...state.savedProcessing, [key]: status } }))
+              status => setSavedProcessing(key, status))
           }
         }
       }

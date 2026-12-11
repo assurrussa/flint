@@ -1,18 +1,14 @@
-package main
+package bootstrap
 
 import (
-	"context"
 	"errors"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
-	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/realtime"
 )
 
@@ -54,7 +50,7 @@ func newExternalUploadGateway(
 }
 
 func externalUploadOrigin(value, appOrigin string) (string, error) {
-	origin, err := bootstrap.RealtimeBrowserOrigin(value)
+	origin, err := RealtimeBrowserOrigin(value)
 	if err != nil {
 		return "", errors.New("starter external upload realtime requires a valid Laravel Reverb origin")
 	}
@@ -70,10 +66,4 @@ func externalUploadOrigin(value, appOrigin string) (string, error) {
 		return "", errors.New("starter external upload realtime requires HTTPS except on local HTTP loopback")
 	}
 	return origin, nil
-}
-
-func publishExternalUploadHint(ctx context.Context, channel string) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	return broadcast.SendNow(ctx, broadcast.Private(channel), uploadLiveEvent, struct{}{})
 }

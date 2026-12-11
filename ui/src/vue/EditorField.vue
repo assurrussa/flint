@@ -23,6 +23,7 @@ const props = defineProps<{
   modelValue?: EditorValue
   error?: string
   disabled: boolean
+  readOnlyFile: boolean
   selectedFile?: string
   upload?: UploadStatus
   pending?: PendingUpload
@@ -30,6 +31,7 @@ const props = defineProps<{
   removal?: FileRemoval
   canProcess?: boolean
   processingRequired?: boolean
+  retryProcessing?: () => void
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File, processing?: boolean], 'retry': [], 'adopt': [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
@@ -65,14 +67,16 @@ function update(event: Event) {
 </script>
 
 <template>
-  <div class="flint-field" :data-field-invalid="error ? '' : undefined">
-    <label :for="id" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</label>
+  <div class="flint-field" :data-field-invalid="error ? '' : undefined" :role="readOnlyFile ? 'group' : undefined" :aria-labelledby="readOnlyFile ? id + '-label' : undefined">
+    <span v-if="readOnlyFile" class="flint-field-label" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</span>
+    <label v-else :for="id" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</label>
     <ResourceFileField v-if="field.upload" :id="id" :label="localized(locale.language, field.label, field.labels)"
-                       :config="field.upload" :required="field.required" :error-id="errorID" :disabled="disabled"
+                       :config="field.upload" :required="field.required" :error-id="errorID" :disabled="disabled" :read-only="readOnlyFile"
                        :current="typeof modelValue === 'string' ? modelValue : undefined" :selected="selectedFile"
                        :pending="pending" @adopt="emit('adopt')"
                        :upload="upload" :saved-processing="savedProcessing" :removal="removal" :can-process="canProcess"
-                       :processing-required="processingRequired" @select="(file, processing) => emit('file', file, processing)" @retry="emit('retry')"
+                       :processing-required="processingRequired" :retry-processing="retryProcessing"
+                       @select="(file, processing) => emit('file', file, processing)" @retry="emit('retry')"
                        @toggle-removal="emit('toggle-removal')" />
     <component v-else-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"

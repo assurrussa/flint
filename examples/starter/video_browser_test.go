@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -70,11 +69,22 @@ type browserMediaProcessor struct {
 	endpoint string
 	token    string
 	secret   string
+	managed  bool
 }
 
 func (processor *browserMediaProcessor) configure(env *config.Env) *config.Env {
 	if processor == nil {
 		return env
+	}
+	if processor.managed {
+		values := map[string]string{
+			"FLINT_MEDIA_RESIZER_URL":   processor.endpoint,
+			"FLINT_MEDIA_RESIZER_TOKEN": processor.token,
+		}
+		if os.Getenv("FLINT_TEST_PROCESSING_ALL") == "true" {
+			values["FLINT_VIDEO_PROCESSING_ALL"] = "true"
+		}
+		return env.With(values)
 	}
 	return env.With(map[string]string{
 		"FLINT_VIDEO_PROCESSING": "true", "FLINT_VIDEO_WEBHOOK_SECRET": processor.secret,
@@ -104,6 +114,7 @@ func TestBrowserRealMediaProcessing(t *testing.T) {
 	}
 	processor := &browserMediaProcessor{
 		endpoint: u.String(), token: token, secret: os.Getenv("FLINT_TEST_MEDIA_RESIZER_WEBHOOK_SECRET"),
+		managed: os.Getenv("FLINT_TEST_MANAGED_MEDIA") == "true",
 	}
 	for _, client := range []string{"react", "vue"} {
 		t.Run(client, func(t *testing.T) { checkVideoAfterSignIn(t, client, playwright, "products", "", processor) })
@@ -126,44 +137,21 @@ func videoFixtureLoopbackURL(t *testing.T, raw string) *url.URL {
 func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode string, processor *browserMediaProcessor) {
 	t.Helper()
 	var app *laravel.App
+	var video *videoRuntime
 	var gate *uploadFixtureGate
 	webhookSeen := make(chan struct{}, 1)
-	if liveMode != "" {
+	managed := processor != nil && processor.managed
+	if liveMode != "" || managed {
 		gate = &uploadFixtureGate{token: crypt.GenerateKey(crypt.AES256CBC), released: make(chan struct{})}
 	}
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if gate != nil && gate.handle(w, r) {
-			return
-		}
+	serve := func(w http.ResponseWriter, r *http.Request) {
 		if liveMode == "external/revoked" && r.URL.Path == "/__flint-video-fixture/publish-hint" {
-			if r.Method != http.MethodPost || r.Header.Get("X-Fixture-Release") != gate.token {
-				http.NotFound(w, r)
-				return
-			}
-			payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 512))
-			values, parseErr := url.ParseQuery(string(payload))
-			channel := values.Get("channel")
-			if err != nil || parseErr != nil || !strings.HasPrefix(channel, uploadLivePrefix) {
-				http.Error(w, "invalid fixture channel", http.StatusBadRequest)
-				return
-			}
-			if err := publishExternalUploadHint(app.Context(r.Context()), channel); err != nil {
-				t.Errorf("publish fixture hint: %v", err)
-				http.Error(w, "fixture publish failed", http.StatusBadGateway)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
+			publishRevocationFixtureHint(t, w, r, gate.token, video.live)
 			return
 		}
 		app.ServeHTTP(w, r)
-		if processor != nil && processor.secret != "" && r.Method == http.MethodPost &&
-			strings.HasPrefix(r.URL.Path, "/_flint/media-processing/webhook/") && r.Header.Get("X-Signature") != "" {
-			select {
-			case webhookSeen <- struct{}{}:
-			default:
-			}
-		}
-	}))
+	}
+	server := httptest.NewUnstartedServer(browserVideoHandler(serve, gate, processor, webhookSeen))
 	if gate != nil {
 		server.Config.ErrorLog = log.New(uploadFixtureLog(func(line []byte) (int, error) {
 			if bytes.Contains(line, []byte("hijacked connection")) || bytes.Contains(line, []byte("panic serving")) {
@@ -179,7 +167,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	if liveMode != "" {
 		linkUploadLiveAssets(t, root)
 		env = env.With(map[string]string{
-			"FLINT_UPLOAD_REALTIME": "true", "REVERB_APP_SECRET": crypt.GenerateKey(crypt.AES256CBC),
+			"FLINT_REALTIME": "true", "REVERB_APP_SECRET": "",
 		})
 	}
 	var gatewayOrigin string
@@ -195,7 +183,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	if err != nil {
 		t.Fatal(err)
 	}
-	video.externalWorker = gate != nil
+	video.externalWorker = liveMode != ""
 	opts := video.starterOptions(env)
 	app, err = laravel.New(opts)
 	if err != nil {
@@ -224,21 +212,16 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		stop()
 		waitVideoRuntime(t, done)
 	})
-	if gate != nil {
+	if liveMode != "" {
 		startGatedVideoWorker(t, env, gate.released, video.live)
 	}
 	server.Start()
 	t.Cleanup(server.Close)
+	if managed {
+		t.Cleanup(gate.release)
+	}
 	if processor != nil {
-		runVideoBrowserScript(t, "testdata/video-processing.mjs", client, playwright, origin, target, root,
-			"FLINT_TEST_PROCESSING_SOCKET=real")
-		if processor.secret != "" {
-			select {
-			case <-webhookSeen:
-			case <-time.After(5 * time.Second):
-				t.Fatal("Media Resizer did not deliver a signed completion webhook")
-			}
-		}
+		processor.runBrowser(t, client, playwright, origin, target, root, gate, webhookSeen)
 		return
 	}
 	if gate == nil {
@@ -251,6 +234,59 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"),
 		"FLINT_TEST_UPLOAD_GATEWAY_URL="+gatewayOrigin,
 		"FLINT_TEST_UPLOAD_REVOKE="+strconv.FormatBool(strings.HasSuffix(liveMode, "/revoked")))
+}
+
+func browserVideoHandler(
+	serve http.HandlerFunc, gate *uploadFixtureGate, processor *browserMediaProcessor, webhookSeen chan<- struct{},
+) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if gate != nil && gate.handle(w, r) {
+			return
+		}
+		if processor != nil && processor.managed && strings.HasPrefix(r.URL.Path, "/_flint/media-processing/source/") {
+			select {
+			case <-gate.released:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		serve(w, r)
+		if processor != nil && processor.isExpectedWebhook(r) {
+			select {
+			case webhookSeen <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
+
+func (processor *browserMediaProcessor) runBrowser(
+	t *testing.T, client, playwright, origin, target, root string, gate *uploadFixtureGate, webhookSeen <-chan struct{},
+) {
+	t.Helper()
+	options := []string{"FLINT_TEST_PROCESSING_SOCKET=real", "FLINT_TEST_MANAGED_MEDIA=" + strconv.FormatBool(processor.managed)}
+	if processor.managed {
+		options = append(options, "FLINT_TEST_UPLOAD_RELEASE_TOKEN="+gate.token)
+	}
+	runVideoBrowserScript(t, "testdata/video-processing.mjs", client, playwright, origin, target, root, options...)
+	if processor.managed || processor.secret != "" {
+		select {
+		case <-webhookSeen:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Media Resizer did not deliver the expected completion webhook")
+		}
+	}
+}
+
+func (processor *browserMediaProcessor) isExpectedWebhook(r *http.Request) bool {
+	if r.Method != http.MethodPost || !strings.HasPrefix(r.URL.Path, "/_flint/media-processing/webhook/") {
+		return false
+	}
+	signed := r.Header.Get("X-Signature") != ""
+	if processor.managed {
+		return !signed && r.URL.Query().Get("proof") != ""
+	}
+	return processor.secret != "" && signed
 }
 
 func linkUploadLiveAssets(t *testing.T, root string) {
@@ -281,6 +317,8 @@ type uploadFixtureGate struct {
 	once     sync.Once
 }
 
+func (g *uploadFixtureGate) release() { g.once.Do(func() { close(g.released) }) }
+
 func (g *uploadFixtureGate) handle(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path != "/__flint-video-fixture/release" {
 		return false
@@ -289,7 +327,7 @@ func (g *uploadFixtureGate) handle(w http.ResponseWriter, r *http.Request) bool 
 		http.NotFound(w, r)
 		return true
 	}
-	g.once.Do(func() { close(g.released) })
+	g.release()
 	w.WriteHeader(http.StatusNoContent)
 	return true
 }

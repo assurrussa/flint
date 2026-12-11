@@ -40,12 +40,11 @@ func validateRichTextUploads(resources map[string]laravelmodel.Compiled) error {
 			if target == nil {
 				return fmt.Errorf("resource %q field %q requires RichText attachment resource %q", key, field.Key, binding.Resource)
 			}
-			if settings := RichTextVideoSettings(resources, compiled, field); settings != nil {
-				compiled.BindRichTextVideo(field.Key, *settings)
-			}
-			if attachmentUpload(compiled, target, binding) == nil {
+			upload := attachmentUpload(compiled, target, binding)
+			if upload == nil {
 				return fmt.Errorf("resource %q field %q: invalid RichText attachment resource, parent or file field", key, field.Key)
 			}
+			compiled.BindRichTextVideo(field.Key, *upload)
 			if field.RichTextMedia == nil {
 				compiled.BindRichTextAttachmentResource(field.Key, target)
 			}

@@ -82,8 +82,8 @@ export function IndexPage(props: ListProps) {
     setImage({ src, alt })
     imageDialog.current?.showModal()
   }
-  function previewImage(label: string) {
-    return { label: t('Open image: {name}', { name: label }), open: openImage }
+  function previewImage(label: string, fullSize?: string) {
+    return { label: t('Open image: {name}', { name: label }), open: (src: string, alt: string) => openImage(fullSize || src, alt) }
   }
 
   function filter(event: FormEvent<HTMLFormElement>) {
@@ -130,11 +130,12 @@ export function IndexPage(props: ListProps) {
             if (column.image) return <GridImage value={value} display={column.image} alt={column.label} preview={previewImage(column.label)} />
             const file = row.fileInfo?.[column.key]
             const source = file ? recordMediaSource(value) : ''
+            const primary = recordFilePreviewURL(source, 'primary')
             if (file && source) return <div className="flint-list-file-preview">
-              {file.preview === 'image' && <GridImage value={recordFilePreviewURL(source)} display="image" alt={column.label} preview={previewImage(column.label)} />}
+              {file.preview === 'image' && <GridImage value={recordFilePreviewURL(source)} display="image" alt={column.label} preview={previewImage(column.label, primary)} />}
               <div>
                 <div className="flint-list-file-links">
-                  {file.preview && <a href={recordFilePreviewURL(source)} target="_blank" rel="noopener">{t('Open file')}</a>}
+                  {file.preview && <a href={primary} target="_blank" rel="noopener">{t('Open file')}</a>}
                   <a href={source} download>{t('Download')}</a>
                 </div>
                 {file.mime && <small className="flint-file-meta">{file.mime}</small>}
@@ -309,7 +310,7 @@ export function IndexPage(props: ListProps) {
                     {preview === 'video' && <video src={previewSource} controls playsInline preload="metadata" aria-label={label} />}
                     {preview === 'audio' && <audio src={source} controls preload="metadata" aria-label={label} />}
                     {media?.preview === 'image' ? <GridImage value={previewSource} display="image"
-                      alt={label} detail preview={previewImage(label)} />
+                      alt={label} detail preview={previewImage(label, recordFilePreviewURL(source, 'primary'))} />
                       : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
                     <a href={source} download>{t('Download')}</a>
                   </div> : display(value, language)}

@@ -22,18 +22,19 @@ import (
 )
 
 type moduleRuntime struct {
-	owner   *Uploads
-	panel   *flint.Panel
-	writer  *db.DB
-	targets map[host.ObjectType]resource.ResumableUploadField
-	files   host.FileRepository
-	worker  *outbox.Service
-	cleaner *host.CleanTusUseCase
-	managed managedFileStore
-	spool   host.TusStore
-	final   *videoStorage
-	handler http.Handler
-	bridge  *Bridge
+	owner         *Uploads
+	panel         *flint.Panel
+	writer        *db.DB
+	targets       map[host.ObjectType]resource.ResumableUploadField
+	managedVideos bool
+	files         host.FileRepository
+	worker        *outbox.Service
+	cleaner       *host.CleanTusUseCase
+	managed       managedFileStore
+	spool         host.TusStore
+	final         *videoStorage
+	handler       http.Handler
+	bridge        *Bridge
 }
 
 func (u *Uploads) serve(ctx context.Context, serve func(context.Context) error) error {
@@ -181,6 +182,7 @@ func (v *moduleRuntime) loadFields() error {
 			return errors.New("gouploads: duplicate field binding")
 		}
 		v.targets[kind] = field
+		v.managedVideos = v.managedVideos || managedVideoField(field.Settings)
 	}
 	return nil
 }
@@ -223,33 +225,37 @@ func (v *moduleRuntime) open(ctx context.Context) (func() error, error) {
 	}
 	if p := u.options.Processing; p != nil {
 		if err = p.RegisterJobs(ctx, ProcessingRuntime{
-			Worker: worker, Writer: v.writer, Files: v.files,
+			Panel: v.panel, Worker: worker, Writer: v.writer, Files: v.files,
 			OriginalDisk: v.final.originalForResize, ActorUUID: v.actorUUID,
+			Actor: func(ctx context.Context) (int64, error) {
+				actor, err := v.uploadActor(ctx, nil)
+				return actor.UserID, err
+			},
 		}); err != nil {
 			return nil, errors.Join(err, closeRuntime())
 		}
 	}
+	store := finishingStore{verifiedTusStore{native.TusStore}, worker, v}
 	if err := worker.RegisterJobs(
 		originalCompleted{runtime: v, name: inlineJob},
 		originalCompleted{runtime: v, name: replacementJob},
-		finishJob{runtime: v, store: verifiedTusStore{native.TusStore}, uploader: native.Uploader},
+		finishJob{runtime: v, store: store, uploader: native.Uploader},
 	); err != nil {
 		return nil, errors.Join(err, closeRuntime())
 	}
-	if err := v.startTransport(native, root); err != nil {
+	if err := v.startTransport(native, root, store); err != nil {
 		return nil, errors.Join(err, closeRuntime())
 	}
 	return closeRuntime, nil
 }
 
-func (v *moduleRuntime) startTransport(runtime *host.PersistentOriginalRuntime, spool string) error {
+func (v *moduleRuntime) startTransport(runtime *host.PersistentOriginalRuntime, spool string, store finishingStore) error {
 	u := v.owner
 	endpoint := v.panel.URL(tusRoute)
 	cfg := Config{
 		Endpoint: endpoint, ChunkSize: u.options.ChunkSize, Strategy: u.strategy(), FileType: host.FileTypeVideo,
 		ResolveSlot: v.binding, LookupFile: v.files.GetByID, MatchStorage: v.matchesFinal,
 	}
-	store := finishingStore{verifiedTusStore{runtime.TusStore}, v.worker, v}
 	policy := host.UploadHandlerPolicy{
 		Authorize:    v.authorize,
 		ResolveActor: func(_ context.Context, actor host.UploadContext) (int64, int64, error) { return 0, actor.UserID, nil },
@@ -257,7 +263,7 @@ func (v *moduleRuntime) startTransport(runtime *host.PersistentOriginalRuntime, 
 	guard := host.NewUploadHandlerWithPolicy(runtime.Uploader, runtime.Files, store,
 		host.NewSlogLogger(slog.Default()), v.uploadActor, func(key string) string { return key }, policy)
 	guard.RegisterStrategy(cfg.Strategy, videoStrategy{runtime: v})
-	if p := u.options.Processing; p != nil {
+	if p := u.legacyProcessor(); p != nil {
 		cfg.AllowedStrategies = []string{p.Strategy()}
 		guard.RegisterStrategy(p.Strategy(), videoStrategy{runtime: v, processing: true})
 	}
@@ -266,6 +272,7 @@ func (v *moduleRuntime) startTransport(runtime *host.PersistentOriginalRuntime, 
 	if err != nil {
 		return err
 	}
+	v.bridge.acceptProcessingChoice = true
 	v.bridge.legacyPrefix = func(ctx context.Context, id string, offset int64) (string, error) {
 		return legacyUploadPrefix(ctx, runtime.TusStore, spool, id, offset)
 	}

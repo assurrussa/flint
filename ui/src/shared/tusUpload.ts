@@ -6,7 +6,7 @@ import { receiptWake } from './tusWake.ts'
 import { watchUploadHints, type UploadUpdates } from './tusRealtime.ts'
 
 export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
-export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string, updates?: UploadUpdates }
+export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string, retryable?: boolean, updates?: UploadUpdates }
 export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string, processing?: MediaProcessingStatus, updates?: UploadUpdates }
 
 const waits = [0, 500, 1_000, 2_000, 3_000, 4_000]
@@ -90,12 +90,16 @@ function receiptID(value: unknown) {
   return receipt
 }
 
+function processingIdentity(options?: Record<string, string>) {
+  return options ? Object.entries(options).sort(([a], [b]) => a.localeCompare(b)) : undefined
+}
+
 export function tusUploadChoice(config: TusClient, processing: boolean) {
   const options = processing || config.processingRequired ? config.processingMetadata : undefined
   return {
     metadata: { ...config.metadata, ...options },
     // Compression and original-only uploads have distinct resumable sessions.
-    identity: options ? Object.entries(options).sort(([a], [b]) => a.localeCompare(b)) : undefined,
+    identity: processingIdentity(options),
   }
 }
 
@@ -132,8 +136,12 @@ export async function uploadTus(
   if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) throw new Error('Invalid upload status URL.')
   const choice = tusUploadChoice(config, processing)
   const digest = await uploadFingerprint(file, signal)
+  const identities = [choice.identity]
+  if (choice.identity && config.processingResumeMetadata) {
+    identities.push(processingIdentity(config.processingResumeMetadata))
+  }
   // Changing policy must not force an already-admitted original to start over.
-  const identities = config.processingRequired && choice.identity ? [choice.identity, undefined] : [choice.identity]
+  if (config.processingRequired && choice.identity) identities.push(undefined)
   const fingerprints = identities.map(identity =>
     JSON.stringify(['flint-tus-sha256-blocks-v1', target, endpoint.href, file.name, file.size, digest, identity]))
   const legacyFingerprints = identities.map(identity =>
@@ -239,7 +247,8 @@ export async function uploadTus(
 // The socket carries only an invalidation hint. The authorized read supplies
 // the status, and a quiet socket never disables polling.
 export async function watchMediaProcessing(
-  config: TusClient, signal: AbortSignal, show: (status: MediaProcessingStatus) => void, receipt?: string,
+  config: Pick<TusClient, 'statusUrl' | 'live'>,
+  signal: AbortSignal, show: (status: MediaProcessingStatus) => void, receipt?: string,
 ) {
   if (signal.aborted) return
   const base = new URL(window.location.href)
@@ -264,14 +273,15 @@ export async function watchMediaProcessing(
         continue
       }
       if (!response.ok) return
-      const { processing, copyUrl } = await response.json() as { processing?: unknown, copyUrl?: unknown }
+      const { processing, copyUrl, retryable } = await response.json() as { processing?: unknown, copyUrl?: unknown, retryable?: unknown }
       if (signal.aborted) return
       if (processing !== 'pending' && processing !== 'ready' && processing !== 'failed') return
       const bundle: MediaProcessingStatus = { state: processing }
+      if (!receipt && processing === 'failed' && retryable === true) bundle.retryable = true
       if (!receipt && processing === 'ready' && typeof copyUrl === 'string') {
         const copy = new URL(copyUrl, base)
         if (copy.origin === base.origin && !copy.username && !copy.password && !copy.hash &&
-          copy.pathname === statusURL.pathname.replace(/\/tus-status$/, '') && copy.search === '?variant=processed') {
+          copy.pathname === statusURL.pathname.replace(/\/(?:tus|processing)-status$/, '') && copy.search === '?variant=processed') {
           bundle.copyUrl = copy.pathname + copy.search
         }
       }

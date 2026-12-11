@@ -151,6 +151,7 @@ func installResource(
 			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/files/{field}", Handler: h.file,
 		})
 	}
+	installFileProcessingRoutes(module, h, path)
 	installRichTextVideoRoutes(module, h, path, definition)
 
 	if readRichTextImages {

@@ -28,6 +28,12 @@ type Upload struct {
 	InlineVideo        RichTextVideoUpload `json:"-"`
 	// Resumable is an optional server-side bridge. It is required for TUS.
 	Resumable ResumableUpload `json:"-"`
+	// Processing optionally admits a stored file for background processing after it is attached to a record.
+	Processing FileProcessor `json:"-"`
+	// SavedRenditions keeps already published variants readable with processing disabled.
+	SavedRenditions RenditionLookup `json:"-"`
+	// ProcessingMode is the form's projection of the installed multipart profile.
+	ProcessingMode string `json:"processingMode,omitempty"`
 	// Preview selects inline image, video, audio or mixed media rendering. Empty downloads.
 	Preview    string     `json:"preview,omitempty"`
 	Mode       UploadMode `json:"mode"`
@@ -64,6 +70,9 @@ type TusClient struct {
 	// ProcessingMetadata opts into a host-configured background job. The
 	// default upload still finalizes and attaches the original.
 	ProcessingMetadata map[string]string `json:"processingMetadata,omitempty"`
+	// ProcessingResumeMetadata identifies an earlier selection when resuming.
+	// The browser never includes it in a new upload request.
+	ProcessingResumeMetadata map[string]string `json:"processingResumeMetadata,omitempty"`
 	// ProcessingRequired tells the editor that new sessions queue a copy automatically.
 	ProcessingRequired bool `json:"processingRequired,omitempty"`
 }
@@ -82,6 +91,49 @@ type CompletedUpload struct {
 	Key       string
 	MediaType string
 	Size      int64
+	// Process records an explicit choice admitted with this upload session.
+	Process bool
+}
+
+// CommittedFile contains the trusted disk reference installed by a resource write.
+// Process is a preference and never overrides the installed field profile.
+type CommittedFile struct {
+	Target    UploadTarget
+	Disk, Key string
+	Process   bool
+	Resumable bool
+}
+
+// FileProcessor is an optional profile attached to a file field. Admit runs in
+// the same writer transaction as the authorized model write. Lookup takes the
+// already authorized current storage key and optionally selects a named variant.
+type FileProcessor interface {
+	Admit(ctx context.Context, file CommittedFile) error
+	Lookup(ctx context.Context, target UploadTarget, current, variant string) (ProcessingResult, error)
+}
+
+// RenditionLookup resolves a published rendition for an authorized file.
+type RenditionLookup func(ctx context.Context, target UploadTarget, current, variant string) (ProcessingResult, error)
+
+// LookupRendition reads a result for an already authorized current file key.
+func (u Upload) LookupRendition(ctx context.Context, target UploadTarget, current, variant string) (ProcessingResult, error) {
+	if u.Processing != nil {
+		return u.Processing.Lookup(ctx, target, current, variant)
+	}
+	if u.SavedRenditions != nil {
+		return u.SavedRenditions(ctx, target, current, variant)
+	}
+	return ProcessingResult{}, nil
+}
+
+// FileProcessingMode describes the processing options an installed profile permits.
+type FileProcessingMode interface {
+	Automatic() bool
+}
+
+// FileProcessingRetry enqueues a fresh attempt for an authorized saved file.
+type FileProcessingRetry interface {
+	RetryFile(ctx context.Context, target UploadTarget, current string) error
 }
 
 // ErrUploadPending means the provider accepted the bytes but has not yet

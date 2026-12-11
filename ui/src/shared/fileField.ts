@@ -42,3 +42,7 @@ export const fileUploadDiscardLabel: Record<UploadStep, string> = {
 export const mediaProcessingLabel: Record<MediaProcessingStatus['state'], string> = {
   pending: 'Preparing compressed copy', ready: 'Compressed copy ready', failed: 'Compression failed; original kept',
 }
+
+export const savedFileProcessingLabel: Record<MediaProcessingStatus['state'], string> = {
+  pending: 'Processing file', ready: 'Processed file ready', failed: 'Processing failed; original kept',
+}

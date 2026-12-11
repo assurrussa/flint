@@ -49,7 +49,7 @@ function action(label: string, select: () => void) {
 
 function preview(option: RichTextImageOption, alt: string) {
   const src = new URL(sameOrigin(option.url))
-  if (option.variant === 'compressed') src.searchParams.set('variant', 'compressed')
+  if (option.variant) src.searchParams.set('variant', option.variant)
   if (option.kind === 'video') {
     const player = document.createElement('video')
     player.src = src.href
@@ -234,7 +234,8 @@ export function imageExtension(controls: () => ImageControls, refresh: Set<() =>
           if (shownVariant !== current.attrs.variant || shownID !== current.attrs.id || shownURL !== option?.url || shownAlt !== alt) {
             const fallback = () => document.createTextNode(unavailable)
             if (option) {
-              const image = preview({ ...option, variant: current.attrs.variant === 'compressed' ? 'compressed' : undefined }, alt)
+              const variant = current.attrs.variant === 'compressed' || current.attrs.variant === 'primary' ? current.attrs.variant : undefined
+              const image = preview({ ...option, variant }, alt)
               image.addEventListener('error', () => image.replaceWith(fallback()), { once: true })
               imageArea.replaceChildren(image)
             } else {

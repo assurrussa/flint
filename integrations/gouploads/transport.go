@@ -112,9 +112,13 @@ func (b *Bridge) collectionRequest(w http.ResponseWriter, r *http.Request, next 
 			http.Error(w, "A fixed positive upload length is required.", http.StatusBadRequest)
 			return
 		}
-		if !b.allowedMetadata(r.Header.Values("Upload-Metadata")) {
+		process, valid := b.acceptedMetadata(r.Header.Values("Upload-Metadata"))
+		if !valid {
 			http.Error(w, "Invalid upload metadata.", http.StatusBadRequest)
 			return
+		}
+		if process {
+			r = r.WithContext(context.WithValue(r.Context(), processingChoiceKey{}, true))
 		}
 		next.ServeHTTP(w, r)
 	default:
@@ -122,31 +126,36 @@ func (b *Bridge) collectionRequest(w http.ResponseWriter, r *http.Request, next 
 	}
 }
 
-func (b *Bridge) allowedMetadata(values []string) bool {
+func (b *Bridge) acceptedMetadata(values []string) (process, valid bool) {
 	if len(values) != 1 || len(values[0]) > 4096 {
-		return false
+		return false, false
 	}
 	seen := make(map[string]string)
 	for item := range strings.SplitSeq(values[0], ",") {
 		key, wire, _ := strings.Cut(strings.TrimSpace(item), " ")
 		switch key {
 		case "entity_type", "entity_id", "context", "filename", "filetype", "file_type", "skip_resize":
+		case processingChoiceMetadata:
+			if !b.acceptProcessingChoice {
+				return false, false
+			}
 		default:
-			return false
+			return false, false
 		}
 		if _, duplicate := seen[key]; duplicate {
-			return false
+			return false, false
 		}
 		value, err := base64.StdEncoding.DecodeString(wire)
-		if err != nil {
-			return false
+		if err != nil || key == processingChoiceMetadata && string(value) != processingSelected {
+			return false, false
 		}
 		seen[key] = string(value)
 	}
 
 	strategy := seen["context"]
-	return (strategy == b.config.Strategy || strategy != "" && slices.Contains(b.config.AllowedStrategies, strategy)) &&
-		seen["file_type"] == host.GetFileType(b.config.FileType) && seen["skip_resize"] == "true"
+	return seen[processingChoiceMetadata] == processingSelected,
+		(strategy == b.config.Strategy || strategy != "" && slices.Contains(b.config.AllowedStrategies, strategy)) &&
+			seen["file_type"] == host.GetFileType(b.config.FileType) && seen["skip_resize"] == "true"
 }
 
 type completionResponse struct {
