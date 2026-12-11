@@ -4,12 +4,14 @@ import Pusher from 'pusher-js'
 // The authenticated Flint form owns the HTTP receipt and channel auth request.
 // This adapter only connects the host's existing native Echo transport.
 export function connectUploadHints({ base, key, channel, authorize, notify, report }) {
+  const configured = new URL(import.meta.url).searchParams.get('gateway')
+  const gateway = configured ? new URL(configured) : base
   const client = new Pusher(key, {
     cluster: 'mt1',
-    wsHost: base.hostname,
-    wsPort: Number(base.port || '80'),
-    wssPort: Number(base.port || '443'),
-    forceTLS: base.protocol === 'https:',
+    wsHost: gateway.hostname,
+    wsPort: Number(gateway.port || '80'),
+    wssPort: Number(gateway.port || '443'),
+    forceTLS: gateway.protocol === 'https:',
     enabledTransports: ['ws', 'wss'],
     disableStats: true,
     channelAuthorization: {

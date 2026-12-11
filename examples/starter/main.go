@@ -44,9 +44,9 @@ func optionalVideo(env *config.Env) (*videoRuntime, error) {
 	}
 	video, err := newVideoWithProcessing(env, processing)
 	if err == nil && live {
-		video.live = new(uploadRealtime)
+		video.live = &uploadRealtime{external: env.Bool("FLINT_UPLOAD_REALTIME_EXTERNAL", false)}
 	}
-	return video, err
+	return video, errors.Join(err, env.Err())
 }
 
 func runVideo(env *config.Env, video *videoRuntime) error {
