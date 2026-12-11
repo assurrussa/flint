@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -39,6 +40,9 @@ type uploadRealtime struct {
 	module *realtime.Module
 	config pusher.Config
 
+	external bool
+	remote   *externalUploadGateway
+
 	mu      sync.Mutex
 	gateway *pusher.Server
 	closed  bool
@@ -46,13 +50,17 @@ type uploadRealtime struct {
 
 func (p *uploadRealtime) wire(opts *laravel.Options, panel *flint.Panel) {
 	p.panel = panel
+	connection := opts.Env.String("BROADCAST_CONNECTION", "reverb")
 	opts.Env = bootstrap.RealtimeEnv(opts.Env)
+	if p.external {
+		opts.Env = opts.Env.With(map[string]string{"BROADCAST_CONNECTION": connection})
+	}
 	baseRegister := opts.Register
 	opts.Register = func(r *laravel.Registrar) error {
 		if err := baseRegister(r); err != nil {
 			return err
 		}
-		return p.boot(r.Config())
+		return p.boot(r.Config(), opts.Env)
 	}
 	baseServices := opts.Services
 	opts.Services = func(env *config.Env, app *laravel.App) any {
@@ -68,17 +76,21 @@ func (p *uploadRealtime) wire(opts *laravel.Options, panel *flint.Panel) {
 		channels := &routing.Channels{}
 		p.module.RegisterPrivate(channels, uploadLivePattern)
 		// A successful WebSocket upgrade owns the connection after hijacking.
-		router.Handle("GET /app/{key}", http.HandlerFunc(p.connect)).Timeout(0)
+		if p.remote == nil {
+			router.Handle("GET /app/{key}", http.HandlerFunc(p.connect)).Timeout(0)
+		} else {
+			router.Handle("POST "+p.remote.authorizePath, p.remote.authorize)
+		}
 		router.Middleware(web.MiddlewareFunc(p.panel.IndependentSessionMiddleware)).
 			Post(p.authURL(), channels.Authorize)
 	}
 }
 
-func (p *uploadRealtime) boot(cfg *config.Config) error {
+func (p *uploadRealtime) boot(cfg *config.Config, env *config.Env) error {
 	connection := cfg.Broadcasting.Connections[cfg.Broadcasting.Connection]
 	if connection.Driver != "reverb" || !uploadPublicKey.MatchString(connection.Key) ||
 		connection.Secret == "" || connection.Secret == connection.Key {
-		return errors.New("starter upload realtime requires Reverb with a valid public key and separate app secret")
+		return errors.New("starter upload realtime needs a Reverb driver, valid public key and separate app secret")
 	}
 	origin, err := bootstrap.RealtimeBrowserOrigin(cfg.App.URL)
 	if err != nil {
@@ -94,6 +106,12 @@ func (p *uploadRealtime) boot(cfg *config.Config) error {
 		return err
 	}
 	p.module = module
+	if p.external {
+		p.remote, err = newExternalUploadGateway(env, connection, origin, module)
+		if err != nil {
+			return err
+		}
+	}
 	p.config = pusher.Config{
 		AllowedOrigins: []string{origin}, RefreshInterval: 500 * time.Millisecond,
 		Apps: []pusher.App{{
@@ -190,7 +208,10 @@ func (p *uploadRealtime) close(ctx context.Context) error {
 	return gateway.Shutdown(ctx)
 }
 
-func (p *uploadRealtime) register(_ context.Context, binding realtime.Binding) error {
+func (p *uploadRealtime) register(ctx context.Context, binding realtime.Binding) error {
+	if p.remote != nil {
+		return p.remote.control.Register(ctx, binding)
+	}
 	gateway := p.runningGateway()
 	if gateway == nil {
 		return pusher.ErrUnknownSocket
@@ -215,18 +236,30 @@ func (p *uploadRealtime) wake(ctx context.Context, actor host.UserID) error {
 	if p == nil || actor.IsZero() {
 		return nil
 	}
+	channel := uploadLivePrefix + actor.String()
+	if p.remote != nil {
+		return publishExternalUploadHint(p.app.Context(ctx), channel)
+	}
 	gateway := p.runningGateway()
 	if gateway == nil {
 		return nil
 	}
-	return gateway.Publish(ctx, p.config.Apps[0].ID, []string{"private-" + uploadLivePrefix + actor.String()},
+	return gateway.Publish(ctx, p.config.Apps[0].ID, []string{"private-" + channel},
 		pusher.Event{Name: uploadLiveEvent, Data: "{}"}, "")
 }
 
 func (p *uploadRealtime) liveIntent(ctx context.Context, actor host.UserID) *resource.TusLive {
+	client := view.VendorAsset(ctx, "starter", "upload-live.js")
+	if p.remote != nil {
+		separator := "?"
+		if strings.Contains(client, "?") {
+			separator = "&"
+		}
+		client += separator + "gateway=" + url.QueryEscape(p.remote.publicOrigin)
+	}
 	return &resource.TusLive{
 		Key: p.config.Apps[0].Key, Channel: uploadLivePrefix + actor.String(), AuthURL: p.authURL(),
-		ClientURL: view.VendorAsset(ctx, "starter", "upload-live.js"),
+		ClientURL: client,
 	}
 }
 

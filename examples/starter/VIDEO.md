@@ -91,6 +91,48 @@ The Insert video dialog shows it while open. **WebSocket connected** means the
 private channel accepted the subscription. **Checking status over HTTP** means
 the browser is polling the same authorized receipt.
 
+### Use a separate GoWebSockets process
+
+The embedded gateway is still the default when realtime is enabled. To use an
+existing standalone GoWebSockets gateway instead, keep
+`FLINT_UPLOAD_REALTIME=true` and set:
+
+```dotenv
+FLINT_UPLOAD_REALTIME_EXTERNAL=true
+BROADCAST_CONNECTION=reverb
+REVERB_SCHEME=https
+REVERB_HOST=socket.example.test
+REVERB_PORT=443
+FLINT_UPLOAD_REALTIME_CONTROL_URL=https://socket-control.internal.example.test
+```
+
+Laravel sends the private hint to the Reverb-compatible public endpoint, and
+the same Echo connector uses that endpoint in the browser. Set
+`REVERB_APP_ID`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` to match the gateway
+app. Use an HTTPS endpoint reachable by both the browser and Flint; HTTP is
+only allowed for local loopback tests. Do not point this protected mode at a
+stock Reverb service: the Pusher transport is compatible, but the protected
+binding and authorizer endpoints are GoWebSockets functionality.
+
+On the gateway, allow the Starter's browser `APP_URL` as an origin. Configure
+a protected app using the [standalone gateway configuration](https://github.com/assurrussa/gowebsocket/tree/master/cmd/gowebsocket#connect-a-host-that-can-revoke-protected-subscriptions).
+Set its `controlToken` and `authorizerToken` to separate random service
+credentials and provide the same values to the Starter as
+`FLINT_UPLOAD_REALTIME_CONTROL_TOKEN` and `FLINT_UPLOAD_REALTIME_AUTH_TOKEN`
+respectively. Do not reuse the app secret. The gateway's `authorizerOrigin`
+must reach the Starter's `POST /_gowebsocket/v1/apps/{appID}/authorize` route.
+Keep that route and the gateway control endpoint on private ingress, restricted
+to the corresponding services. The browser still posts subscription
+authorization to the same Flint origin, and no service token is sent to it.
+If you run the Starter in a container, pass these variables to the web process.
+
+To exercise the same upload form against a separate process locally, build
+the Starter web assets, set `FLINT_PLAYWRIGHT_PACKAGE` and point
+`FLINT_TEST_UPLOAD_GATEWAY_BIN` at the standalone GoWebSockets executable.
+Run `go test -run '^TestExternalUploadRealtimeAfterSignIn$' ./` from
+`examples/starter`. The browser tests check delivery, HTTP fallback and
+session revocation on React and Vue.
+
 ## Try optional video processing locally
 
 The starter can send an explicitly selected video to an existing Media Resizer.
