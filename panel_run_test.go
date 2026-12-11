@@ -42,6 +42,9 @@ func TestStandardModulesAndRunCommand(t *testing.T) {
 	options.Packages = []laravel.Package{panel} // Existing registrations may select their own order.
 	for _, args := range [][]string{{"migrate", "--force"}, {"serve", "--help"}} {
 		err := panel.run(t.Context(), options, func(app *laravel.App, ctx context.Context) error {
+			if From(app.Context(ctx)) != panel {
+				t.Fatal("commands must resolve the installed panel from the Laravel application")
+			}
 			return app.Call(ctx, console.New(nil, io.Discard, io.Discard), args...)
 		})
 		if err != nil {

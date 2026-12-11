@@ -1,6 +1,68 @@
 package laravelmodel
 
-import "github.com/assurrussa/flint/resource"
+import (
+	"context"
+	"reflect"
+	"strings"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+func (s *store[T]) validateModel(ctx context.Context, op resource.Operation, row T) error {
+	check := s.options.ValidateCreate
+	if op == resource.Update {
+		check = s.options.ValidateUpdate
+	}
+	if check == nil {
+		return nil
+	}
+	failed, err := check(ctx, row)
+	if err != nil || len(failed) == 0 {
+		return err
+	}
+	problems := make(map[string]string)
+	for path, messages := range failed.All() {
+		key := s.validationKey(op, path)
+		if key == "" || len(messages) == 0 {
+			problems["_form"] = "Check the submitted values."
+			continue
+		}
+		if _, exists := problems[key]; !exists {
+			problems[key] = messages[0]
+		}
+	}
+	return &resource.ValidationError{Fields: problems}
+}
+
+// A rule may target a form DTO or the model directly. Only expose validation
+// messages that map back to fields writable in this particular form.
+func (s *store[T]) validationKey(op resource.Operation, path string) string {
+	key := ""
+	for _, field := range s.fields {
+		if !field.writable(op) {
+			continue
+		}
+		if field.field.Key == path {
+			return path
+		}
+		if field.field.Column == path || field.matchesValidationPath(reflect.TypeFor[T](), path) {
+			key = field.field.Key
+		}
+	}
+	return key
+}
+
+func (b binding) matchesValidationPath(model reflect.Type, path string) bool {
+	if len(b.index) != 1 {
+		return false
+	}
+	field := model.Field(b.index[0])
+	name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+	if name == "" {
+		name = field.Name
+	}
+	return name != "-" && name == path
+}
 
 type fieldProblem struct {
 	code    string

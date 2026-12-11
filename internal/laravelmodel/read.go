@@ -112,29 +112,45 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 		if err != nil {
 			return nil, err
 		}
-		for _, related := range s.relations {
-			record.Values[related.field.field.Key] = related.label(row)
-		}
-		for _, field := range s.fields {
-			if field.projection != nil {
-				record.Values[field.field.Key] = field.projection.text(reflect.ValueOf(row))
-			}
-			if field.field.Kind == resource.RichText && field.field.Read {
-				if raw, ok := record.Values[field.field.Key].(string); ok {
-					record.Values[field.field.Key] = richTextSummary(raw)
-				}
-			}
-			if field.choices != nil && field.field.Read {
-				record.Values[field.field.Key] = field.choiceDisplay(record.Values[field.field.Key])
+		if record.CanUpdate && s.HasActions() {
+			record.Actions, err = s.availableActions(ctx, row)
+			if err != nil {
+				return nil, err
 			}
 		}
-		for _, formatter := range s.listText {
-			record.Values[formatter.key] = formatter.format(row)
-		}
+		s.formatListValues(row, record.Values)
 		out = append(out, record)
 	}
 
 	return out, nil
+}
+
+func (s *store[T]) formatListValues(row T, values map[string]any) {
+	for _, related := range s.relations {
+		values[related.field.field.Key] = related.label(row)
+	}
+	for _, field := range s.fields {
+		key := field.field.Key
+		if field.projection != nil {
+			values[key] = field.projection.text(reflect.ValueOf(row))
+		}
+		if field.field.Kind == resource.RichText && field.field.Read {
+			if raw, ok := values[key].(string); ok {
+				values[key] = richTextSummary(raw)
+			}
+		}
+		if field.choices != nil && field.field.Read {
+			values[key] = field.choiceDisplay(values[key])
+		}
+	}
+	for _, formatter := range s.listText {
+		values[formatter.key] = formatter.format(row)
+	}
+	for _, field := range s.fields {
+		if field.field.HideOnIndex && field.field.HideOnDetail {
+			delete(values, field.field.Key)
+		}
+	}
 }
 
 func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashed bool) (*model.Builder[T], error) {

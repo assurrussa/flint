@@ -126,6 +126,10 @@ test('formats, saves and reopens a message, with private images and only a text 
   });
   await expect(message).toContainText('safe text');
   await expect(message.locator('img')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.getByRole('dialog', { name: 'Navigation' }).getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(message).toContainText('safe text');
   await save.click();
   await expect(row).toContainText('Hello world safe text');
   await row.getByRole('link', { name: 'Edit', exact: true }).click();
@@ -325,9 +329,19 @@ test('formats, saves and reopens a message, with private images and only a text 
     if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
     await expect(page.getByLabel('Post', { exact: true }).locator('option:checked')).toHaveText('Browser note');
-    await page.getByLabel('File name', { exact: true }).fill('Coast sketch');
+    await page.getByLabel('File name', { exact: true }).click();
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aChQAAAAASUVORK5CYII=', 'base64');
     await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'sketch.png', mimeType: 'image/png', buffer: png });
+    // The list's title action opens a new document. Back must go through
+    // the browser's native beforeunload prompt, even for a file-only draft.
+    const leaving = page.waitForEvent('dialog').then(async prompt => {
+      expect(prompt.type()).toBe('beforeunload');
+      await prompt.dismiss();
+    });
+    await page.evaluate(() => history.back());
+    await leaving;
+    await expect(page.getByLabel('File', { exact: true })).toHaveValue(/sketch\.png$/);
+    await page.getByLabel('File name', { exact: true }).fill('Coast sketch');
     await save.click();
     const attachment = page.getByRole('row').filter({ hasText: 'Coast sketch' });
     await expect(attachment).toContainText('Browser note');

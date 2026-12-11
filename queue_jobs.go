@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/modules/monitor"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
@@ -27,7 +27,6 @@ const (
 	queueDatabaseDriver = "database"
 	queueJobsPath       = queueMonitorPath + "/{target}/jobs"
 	queueJobLimit       = 50
-	queueDelayedKey     = "Delayed"
 	nativeWakeJob       = "laravel.workflow.advance"
 )
 
@@ -121,17 +120,12 @@ func (row queueJobRecord) wake() (e wakeEnvelope, valid, standalone bool) {
 func (row queueJobRecord) status(now time.Time) string {
 	switch {
 	case row.ReservedAt != nil && row.ReservedAt.After(now.Add(-queue.Lease)):
-		return "Reserved"
+		return monitor.Reserved
 	case row.ReservedAt == nil && row.AvailableAt.After(now):
-		return queueDelayedKey
+		return monitor.Delayed
 	default:
-		return queuePendingKey
+		return monitor.Pending
 	}
-}
-
-type queueJobAction struct {
-	URL          string `json:"url"`
-	Confirmation string `json:"confirmation"`
 }
 
 func (s queueJobSource) visibleRun(
@@ -191,80 +185,52 @@ func queueJobsPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
 	path := PanelURL(r, queueMonitorPath+"/"+r.PathValue("target")+"/jobs")
-	screen := monitorScreen{
-		Title: monitorCell{Text: t.Title}, Description: "Queued tasks",
-		Columns: []string{"Job ID", "Task", monitorStatusKey, "Eligible from", "Attempts", "Workflow", "Actions"},
-		Empty:   "No queued tasks",
-		Rows:    make([][]monitorCell, 0, len(rows)), Links: []monitorCell{{Key: queuesKey, URL: PanelURL(r, queueMonitorPath)}},
-	}
+	var next string
 	if len(rows) > queueJobLimit {
 		rows = rows[:queueJobLimit]
-		next := path + "?after=" + strconv.FormatInt(rows[len(rows)-1].ID, 10)
-		screen.Links = append(screen.Links, monitorCell{Key: "Next page", URL: next})
+		next = path + "?after=" + strconv.FormatInt(rows[len(rows)-1].ID, 10)
 	}
 	owner := invitationOwner(r) == nil
 	now := date.Now(ctx)
 	lang := panelweb.NoticeLocale(r)
+	text := func(key string) string { return authText(lang, key) }
+	jobs := make([]monitor.QueueJob, 0, len(rows))
 	for _, row := range rows {
-		typ, linked, action := s.jobCells(r.WithContext(ctx), t, row, path, owner)
-		status := row.status(now)
-		available := monitorCell{Time: row.AvailableAt.UTC().Format(time.RFC3339), LocalTime: true}
-		if status == queueDelayedKey {
-			available.Note = &monitorCell{Text: queueEligibilityDelay(lang, row.AvailableAt.Sub(now))}
+		job := s.visibleJob(r.WithContext(ctx), t, row, path, owner)
+		job.Status = row.status(now)
+		if job.Status == monitor.Delayed {
+			job.Delay = monitor.EligibilityDelay(row.AvailableAt.Sub(now), text)
 		}
-		screen.Rows = append(screen.Rows, []monitorCell{
-			monitorNumber(row.ID), typ,
-			{Key: status},
-			available,
-			monitorNumber(int64(row.Attempts)), linked, action,
-		})
+		jobs = append(jobs, job)
 	}
-	return renderMonitor(queueJobsPageName, screen)
+	return monitor.RenderQueueJobs(t.Title, PanelURL(r, queueMonitorPath), next, jobs)
 }
 
-func queueEligibilityDelay(lang string, delay time.Duration) string {
-	minutes := int64(delay / time.Minute)
-	switch {
-	case minutes == 0:
-		return authText(lang, "In less than a minute")
-	case minutes < 60:
-		return fmt.Sprintf(authText(lang, "In %d min"), minutes)
-	default:
-		return fmt.Sprintf(authText(lang, "In %d h %02d min"), minutes/60, minutes%60)
-	}
-}
-
-func (s queueJobSource) jobCells(
+func (s queueJobSource) visibleJob(
 	r *web.Request, t QueueMonitorTarget, row queueJobRecord, path string, owner bool,
-) (typ, linked, action monitorCell) {
-	ctx := r.Context()
-	typ.Key = "Application task"
+) monitor.QueueJob {
+	job := monitor.QueueJob{ID: row.ID, AvailableAt: row.AvailableAt, Attempts: row.Attempts}
 	e, wake, standalone := row.wake()
 	if !wake {
-		return typ, linked, action
+		return job
 	}
-	typ.Key = "Workflow wake-up"
+	job.Wake = true
+	ctx := r.Context()
 	run, title, visible, err := s.visibleRun(ctx, t, e.Data.RunID)
-	if err != nil {
-		linked.Key = "Workflow status unavailable"
-	}
 	if !visible {
-		return typ, linked, action
+		job.WorkflowUnavailable = err != nil
+		return job
 	}
-	linked = monitorCell{
-		Text: title, URL: PanelURL(r, workflowMonitorPath+"/"+e.Data.RunID),
-		Note: &monitorCell{Key: monitorStatus(string(run.Status)).Key},
-	}
-	if !s.removable(ctx, row, run, standalone) {
-		return typ, linked, action
-	}
-	typ.Note = &monitorCell{Key: "The workflow has finished; this wake-up does no work."}
-	if owner {
-		action = monitorCell{Key: "Remove queued wake-up", Remove: &queueJobAction{
+	job.WorkflowTitle = title
+	job.WorkflowURL = PanelURL(r, workflowMonitorPath+"/"+e.Data.RunID)
+	job.WorkflowStatus = string(run.Status)
+	job.Obsolete = s.removable(ctx, row, run, standalone)
+	if job.Obsolete && owner {
+		job.Remove = &monitor.JobAction{
 			URL: path + "/" + strconv.FormatInt(row.ID, 10) + "/remove", Confirmation: e.ID,
-		}}
+		}
 	}
-	return typ, linked, action
+	return job
 }
 
 func removeQueueJob(r *web.Request, targets []QueueMonitorTarget) *web.Response {

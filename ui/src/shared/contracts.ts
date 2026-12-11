@@ -17,6 +17,8 @@ export interface Field {
   labels?: Localized
   kind: 'text' | 'textarea' | 'boolean' | 'integer' | string
   read: boolean
+  hideOnIndex?: boolean
+  hideOnDetail?: boolean
   create: boolean
   update: boolean
   nullable: boolean
@@ -99,6 +101,8 @@ export type SettingsSection = 'interface' | 'appearance'
 export interface SettingItem {
   id: string
   group: SettingsSection | 'security'
+  project?: boolean
+  settingsPage?: boolean
   title: string
   titles?: Localized
   component?: string
@@ -129,7 +133,12 @@ export interface ShellProps {
   slots?: Record<string, { id: string }[]>
   slotProps?: Record<string, Record<string, unknown>>
   settingsItems?: SettingItem[]
+  settingsFormActions?: string[]
   settingsSection?: SettingsSection
+}
+
+export interface InfoProps extends ShellProps {
+  info: { title: string, body: string, back?: NavigationLink }
 }
 
 export interface SlotProps extends ShellProps {
@@ -150,6 +159,7 @@ export interface RecordData {
 }
 
 export interface ListRecord extends RecordData {
+  rowActions?: BulkUpdateAction[]
   values: Record<string, FieldValue>
   fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video' }>
   editUrl?: string

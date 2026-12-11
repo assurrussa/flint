@@ -61,7 +61,7 @@ func (c *NotificationPreferencesConfig) module(base string) Module {
 	module.Settings = []Setting{{
 		ID: notificationDestination, Group: SettingSecurity,
 		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
-		Order: 60, URL: panelweb.URL(base, notificationPath), Authorize: identity,
+		Order: 60, URL: panelweb.URL(base, notificationPath), Authorize: identity, SettingsPage: true,
 	}}
 	return module
 }
@@ -148,11 +148,13 @@ func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
 	}
 	items, _ := panelweb.RequestSettings(r)
 	back, backLabel := settingsReturn(r)
+	testURL := PanelURL(r, notificationPath+"/test")
 	return inertia.Render(notificationPreferencesPage, inertia.Props{
-		settingsItemsProp: items,
+		settingsItemsProp:     items,
+		"settingsFormActions": []string{testURL},
 		"notificationPreferences": map[string]any{
 			"rows": rows, "action": PanelURL(r, notificationPath),
-			"testAction": PanelURL(r, notificationPath+"/test"), "canTest": telegram,
+			"testAction": testURL, "canTest": telegram,
 			"back": back, "backLabel": backLabel,
 		},
 	}).WithHeader("Cache-Control", "private, no-store")

@@ -75,6 +75,8 @@ test('owner opens the configured invitation form from the directory', async ({ p
   await page.goto('/admin/access/administrators');
   const invite = page.getByRole('link', { name: 'Invite administrator', exact: true });
   await expect(invite).toHaveAttribute('href', '/admin/settings/admin-invitations');
+  const access = page.locator('#flint-sidebar').getByRole('group', { name: 'Access', exact: true });
+  await expect(access.getByRole('link', { name: 'Invite an administrator' })).toHaveAttribute('href', '/admin/settings/admin-invitations');
   await invite.click();
   await expect(page.getByRole('heading', { name: 'Invite an administrator' })).toBeVisible();
   const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
@@ -305,6 +307,18 @@ test('independent login, account settings and the public project brand', async (
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
   await nav.getByRole('link', { name: 'Project appearance' }).click();
+
+  await test.step('account and security remain within the same settings draft', async () => {
+    const palette = page.getByRole('radio', { name: 'Emerald', exact: true });
+    await palette.check();
+    for (const name of ['Account', 'Security', 'Project appearance']) {
+      const link = nav.getByRole('link', { name, exact: true });
+      await link.click();
+      await expect(link).toHaveAttribute('aria-current', 'page');
+    }
+    await expect(palette).toBeChecked();
+    await page.getByRole('radio', { name: 'Ocean', exact: true }).check();
+  });
 
   await test.step('cancel or confirm history revalidation with a dirty settings draft', async () => {
     await checkDraftHistory(page);

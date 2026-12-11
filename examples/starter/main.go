@@ -30,22 +30,24 @@ func savedStarterMedia() bootstrap.DemoVideo {
 	return bootstrap.DemoVideo{SavedRenditions: mediaresizer.SavedRenditions}
 }
 
-// The full starter enables video by default; false leaves the standard Laravel
-// bootstrap untouched and does not configure the upload module.
+// The starter owns a single upload worker. Managed photos can use the worker
+// even when the application has no resumable video fields.
 func optionalVideo(env *config.Env) (*videoRuntime, error) {
-	enabled := env.Bool("FLINT_STARTER_VIDEO", true) && env.Bool("FLINT_INDEPENDENT_AUTH", true) && env.Bool("FLINT_ACCESS", true)
-	live := env.Bool("FLINT_REALTIME", false)
-	legacyLive := env.Bool("FLINT_UPLOAD_REALTIME", false)
-	hasDemo := env.Bool("FLINT_DEMO_CATALOG", true) || env.Bool("FLINT_DEMO_MESSAGES", true)
-	if err := env.Err(); err != nil || !enabled || !hasDemo {
+	enabled := env.Bool("FLINT_INDEPENDENT_AUTH", true) && env.Bool("FLINT_ACCESS", true)
+	catalog, messages := env.Bool("FLINT_DEMO_CATALOG", true), env.Bool("FLINT_DEMO_MESSAGES", true)
+	videoEnabled := env.Bool("FLINT_STARTER_VIDEO", true) && (catalog || messages)
+	photos := messages || catalog && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", true)
+	if err := env.Err(); err != nil || !enabled || !videoEnabled && !photos {
 		return nil, err
 	}
 	processing, err := configuredVideoProcessing(env)
-	if err != nil {
+	if err != nil || !videoEnabled && processing == nil {
 		return nil, err
 	}
+	live := env.Bool("FLINT_REALTIME", false)
+	legacyLive := env.Bool("FLINT_UPLOAD_REALTIME", false)
 	video, err := newVideoWithProcessing(env, processing)
-	if err == nil && (live || legacyLive) {
+	if err == nil && videoEnabled && (live || legacyLive) {
 		video.live = new(uploadRealtime)
 	}
 	return video, err

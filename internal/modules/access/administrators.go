@@ -1,7 +1,6 @@
 package access
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -98,13 +97,7 @@ func readLegacyAdministrators(r *web.Request) *web.Response {
 	if err != nil {
 		return accessResponseError(r, err)
 	}
-	directory, ok := ops.(interface {
-		ListLocalAdministratorAccounts(ctx context.Context) ([]DirectoryAccount, error)
-	})
-	if !ok {
-		return web.Abort(http.StatusServiceUnavailable)
-	}
-	accounts, err := directory.ListLocalAdministratorAccounts(r.Context())
+	accounts, err := listLocalAdministratorAccounts(r.Context())
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -145,14 +138,6 @@ func readAdministrators(r *web.Request) *web.Response {
 	access, err := ops.ReadAccess(r.Context())
 	if err != nil {
 		return accessResponseError(r, err)
-	}
-	directory, ok := ops.(interface {
-		PageLocalAdministratorAccounts(
-			ctx context.Context, search string, trashed bool, page pagination.Page,
-		) (*pagination.Paginator[DirectoryAccount], error)
-	})
-	if !ok {
-		return web.Abort(http.StatusServiceUnavailable)
 	}
 	ctx := r.Context()
 	principal, authenticated := panel.PrincipalFrom(ctx)
@@ -197,7 +182,7 @@ func readAdministrators(r *web.Request) *web.Response {
 	}
 	pageURL := panelweb.ListPageURL(view.URL, resource.Query{Filters: filters}, 0)
 	requestedPage := pagination.Page{Number: page, Size: DirectoryPageSize, URL: pageURL}
-	accounts, err := directory.PageLocalAdministratorAccounts(r.Context(), search, trashed, requestedPage)
+	accounts, err := pageLocalAdministratorAccounts(ctx, search, trashed, requestedPage)
 	if err != nil {
 		return web.Fail(err)
 	}

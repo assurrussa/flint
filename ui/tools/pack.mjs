@@ -19,6 +19,8 @@ try {
       filter: source => !source.endsWith('/entry.ts'),
     })
     await cp(join(root, 'src', 'shared'), join(stage, 'shared'), { recursive: true })
+    await mkdir(join(stage, 'native'))
+    await copyFile(join(root, 'src', 'native', 'session-history.js'), join(stage, 'native', 'session-history.js'))
     await cp(join(root, 'src', 'datagrid'), join(stage, 'datagrid'), {
       recursive: true,
       filter: source => !source.endsWith('/' + (client === 'react' ? 'vue' : 'react')),

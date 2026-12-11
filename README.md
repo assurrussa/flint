@@ -132,7 +132,9 @@ Use `NewWithModules` when the host chooses which features to install. Without mo
 
 A feature package can supply its own models and policies through `Module.Resources`.
 Install `flint.CRUD()` once to serve the resources from all enabled modules.
-See [Extending Flint and Laravel](docs/modules.md#extending-flint-and-laravel) for the resource, custom page and driver entry points.
+Try the [Laravel model and forms](examples/laravel-resource), [optional About module](examples/minimal)
+or [Laravel cache driver](examples/laravel-driver). The [module guide](docs/modules.md#extending-flint-and-laravel)
+shows how to combine them and add authorized settings.
 
 ```go
 flint.NewWithModules(
@@ -258,7 +260,7 @@ func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resour
 
 Pass strings for text fields, Booleans for Boolean fields, and signed Go integers for integer fields. An omitted key leaves the field unchanged. A `nil` value clears a nullable, nonrequired field. Zero values such as `false`, `0`, and `""` are explicit edits. Flint validates these values against the resource definition and returns the resulting record and `Changed`. Integer fields in the returned record use decimal strings, so send native Go integers when making a new patch.
 
-For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Put validation that must run for every transport in the model's shared `Update` callback.
+For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `ModelOptions.ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](docs/datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
 
 Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
 
@@ -356,7 +358,11 @@ formatting rules that `make fmt-check` verifies.
 
 `make check` runs the Go suite (including the minimal example and SQLite),
 format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
-clean consumer that installs the packaged module and both SDKs. The consumer
+clean consumer that installs the packaged module and both SDKs. Go tests,
+vet and lint cover the root, starter, GoUploads and Media Resizer modules.
+Two further clean builds each require a single integration to check that
+its declared dependencies work without the checkout's local replacements.
+The consumer
 checks the independent guest Inertia screen and its private initialization boundary, and verifies
 that a custom bundle without `Flint/Guest` is rejected only when independent
 authentication is enabled. The gate also compares the generated bundles, SDK

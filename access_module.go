@@ -5,18 +5,14 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/db"
 	"go.laravel.com/event"
-	"go.laravel.com/pagination"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	accessmodule "github.com/assurrussa/flint/internal/modules/access"
 	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
@@ -35,35 +31,6 @@ type accessOperations struct{ *Panel }
 
 func (ops accessOperations) AssignablePermissions() []string {
 	return ops.accessAssignablePermissions()
-}
-
-func (ops accessOperations) ListLocalAdministratorAccounts(ctx context.Context) ([]accessmodule.DirectoryAccount, error) {
-	return localAdministratorQuery(ctx).WhereNull("deleted_at").OrderBy("id").Get[accessmodule.DirectoryAccount](ctx)
-}
-
-func localAdministratorQuery(ctx context.Context) *db.Query {
-	return db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
-		Select("id", "email", "display_name")
-}
-
-func (ops accessOperations) PageLocalAdministratorAccounts(
-	ctx context.Context, search string, trashed bool, page pagination.Page,
-) (*pagination.Paginator[accessmodule.DirectoryAccount], error) {
-	query := localAdministratorQuery(ctx).Reselect("id", "email", "display_name", "security_version")
-	if trashed {
-		query = query.WhereNotNull("deleted_at")
-	} else {
-		query = query.WhereNull("deleted_at")
-	}
-	if search != "" {
-		// A person searches for an email/name substring, not a LIKE pattern.
-		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(search) + "%"
-		query = query.WhereGroup(func(q *db.Query) *db.Query {
-			return q.WhereRaw("lower(email) like lower(?) escape '!'", pattern).
-				OrWhereRaw("lower(display_name) like lower(?) escape '!'", pattern)
-		})
-	}
-	return query.OrderBy("id").Paginate[accessmodule.DirectoryAccount](ctx, page)
 }
 
 // AdministratorInvitationLink projects only what the existing invitation

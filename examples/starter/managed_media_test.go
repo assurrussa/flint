@@ -14,6 +14,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,10 +23,13 @@ import (
 	"testing"
 	"time"
 
+	laraveloutbox "github.com/assurrussa/laravel-go-uploads/drivers/outbox"
 	"github.com/assurrussa/outbox/outbox"
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/schema"
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
@@ -317,12 +322,18 @@ func startManagedMedia(t *testing.T, processorURL, token string) (*laravel.App, 
 
 func startManagedMediaForClient(t *testing.T, processorURL, token, client string) (*laravel.App, managedTestBrowser) {
 	t.Helper()
+	return startManagedUploads(t, processorURL, token, client, true)
+}
+
+func startManagedUploads(t *testing.T, processorURL, token, client string, video bool) (*laravel.App, managedTestBrowser) {
+	t.Helper()
 	var app *laravel.App
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { app.ServeHTTP(w, r) }))
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
 	env := videoBrowserEnv(t.TempDir(), origin, client).With(map[string]string{
 		"FLINT_MEDIA_RESIZER_URL": processorURL, "FLINT_MEDIA_RESIZER_TOKEN": token,
+		"FLINT_STARTER_VIDEO": strconv.FormatBool(video),
 	})
 	seedVideoBrowser(t, env, "all")
 	runtime, err := optionalVideo(env)
@@ -354,6 +365,12 @@ func startManagedPanelRuntime(ctx context.Context, t *testing.T, panel *flint.Pa
 	select {
 	case <-ready:
 		t.Cleanup(func() { cancel(); waitVideoRuntime(t, done) })
+		// The server callback can run before the first access snapshot is loaded.
+		deadline, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		if err := panel.WaitAccessReady(deadline); err != nil {
+			t.Fatalf("no access snapshot at startup: %v", err)
+		}
 	case err := <-done:
 		cancel()
 		t.Fatalf("runtime did not start: %v", err)
@@ -410,6 +427,40 @@ func TestStarterManagedImagesWithTokenOnly(t *testing.T) {
 	checkManagedProductPhoto(t, ctx, browser, processor)
 	checkManagedEditorPhoto(t, ctx, browser, processor)
 	checkManagedFailedPhoto(t, ctx, browser, processor)
+}
+
+func TestStarterManagedImagesWithoutTUS(t *testing.T) {
+	processor := newManagedTestProcessor(t)
+	defer processor.releaseDisplay()
+	engine := httptest.NewServer(http.HandlerFunc(processor.handler))
+	t.Cleanup(engine.Close)
+	app, browser := startManagedUploads(t, engine.URL+"/jobs", processor.token, "", false)
+	ctx := app.Context(t.Context())
+	browser.request(ctx, t, http.MethodOptions, "/admin/media/tus", nil, "", "", http.StatusNotFound)
+	if _, err := os.Stat(filepath.Join(config.From(ctx).App.BasePath, "storage", "app", "video-spool")); !os.IsNotExist(err) {
+		t.Fatalf("photo worker must leave the TUS spool untouched: %v", err)
+	}
+	if exists, err := schema.HasTable(ctx, videoFiles); err != nil || exists {
+		t.Fatalf("photo worker installed TUS file persistence: %t, %v", exists, err)
+	}
+	// A previous deployment may have accepted the last chunk of a video.
+	// A photo-only worker must leave its finalization ticket for TUS.
+	producer, err := laraveloutbox.NewProducer(db.From(ctx).Writer(), videoJobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const finish = "flint.gouploads.finish"
+	if err := db.Transaction(ctx, func(ctx context.Context) error {
+		_, err := producer.Put(ctx, finish, "{}", time.Now().UTC())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	checkManagedProductPhoto(t, ctx, browser, processor)
+	checkManagedEditorPhoto(t, ctx, browser, processor)
+	if pending, err := db.Table(videoJobs).WhereEq("name", finish).Exists(ctx); err != nil || !pending {
+		t.Fatalf("photo worker consumed a video finalization ticket: %v", err)
+	}
 }
 
 const managedProductsPath = "/admin/demo-products"

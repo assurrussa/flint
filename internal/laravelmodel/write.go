@@ -49,6 +49,9 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 				return resource.Record{}, err
 			}
 		}
+		if err := s.validateModel(ctx, resource.Create, row); err != nil {
+			return resource.Record{}, err
+		}
 		if err := create(ctx, &row); err != nil {
 			return resource.Record{}, err
 		}
@@ -106,7 +109,7 @@ func (s *store[T]) update(
 		}
 	}
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.UpdateOutcome, error) {
-		return recordupdate.Run(ctx, operations, id, revision, func() (map[string]any, error) {
+		return recordupdate.Run(ctx, operations, id, revision, func(T) (map[string]any, error) {
 			changes, err := validate()
 			if err != nil {
 				return nil, err
@@ -170,10 +173,15 @@ func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]a
 	if err := s.validateRichTextImages(ctx, row, changes); err != nil {
 		return err
 	}
-	if accesscheck.From(ctx) != nil && s.options.AccessScopes != nil {
+	if s.options.ValidateUpdate != nil || (accesscheck.From(ctx) != nil && s.options.AccessScopes != nil) {
 		candidate := *row
 		s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update, true)
-		if err := s.checkAccess(ctx, resource.Update, &candidate); err != nil {
+		if s.options.AccessScopes != nil {
+			if err := s.checkAccess(ctx, resource.Update, &candidate); err != nil {
+				return err
+			}
+		}
+		if err := s.validateModel(ctx, resource.Update, candidate); err != nil {
 			return err
 		}
 	}

@@ -194,6 +194,36 @@ func TestSettingsHostContributions(t *testing.T) {
 	}
 }
 
+func TestProjectSettingUsesPanelDestinationPolicy(t *testing.T) {
+	const target = "/admin/review"
+	checks := 0
+	review := flint.Module{
+		ID: "catalog.review",
+		Routes: []flint.Route{(flint.Route{
+			Method: http.MethodGet, Path: "/review", Page: "Host/Report",
+			Authorize: func(r *web.Request) error {
+				checks++
+				if r.Header.Get("X-Test-Role") == "owner" {
+					return nil
+				}
+				return resource.ErrForbidden
+			},
+		}).WithNavigation(flint.Navigation{ID: "catalog.review", Title: "Review", Hidden: true})},
+		Settings: []flint.Setting{{
+			ID: "catalog.review", Group: flint.SettingProject, Title: "Review", URL: target,
+		}},
+	}
+	client := newSettingsClient(t, review, flint.Settings())
+	client.WithoutRedirects().Get(hubPath).AssertStatus(http.StatusNotFound)
+	client.Get(profileURL).AssertOK().AssertPropMissing("profile.settingsUrl")
+	client.Get(target).AssertStatus(http.StatusForbidden)
+	checks = 0
+	client.WithHeader("X-Test-Role", "owner").WithoutRedirects().Get(hubPath).AssertRedirect(target)
+	if checks != 1 {
+		t.Fatalf("expected one shared navigation decision, got %d", checks)
+	}
+}
+
 func TestSettingsValidation(t *testing.T) {
 	component := func(id, renderer string) flint.Setting {
 		return flint.Setting{ID: id, Title: "Control", Group: flint.SettingInterface, Component: renderer}

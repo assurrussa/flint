@@ -87,6 +87,7 @@ type Route struct {
 	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
 	// The handler and its callbacks must not write or redirect to a live action.
 	ReadOnlyView bool
+	binary       bool
 	navigation   *Navigation
 	prepare      func(*web.Request, func(string) string) (*web.Request, *web.Response)
 }
@@ -175,6 +176,8 @@ const (
 	SettingAppearance SettingGroup = "appearance"
 	// SettingSecurity groups links to account security managed by the host.
 	SettingSecurity SettingGroup = "security"
+	// SettingProject groups links to module settings shared across the project.
+	SettingProject SettingGroup = "project"
 )
 
 // Setting contributes a component or a local host link to Settings.
@@ -184,25 +187,30 @@ const (
 // URL is an absolute path on the host. Authorize limits visibility only. The
 // host is also responsible for enforcing access to its pages and mutations.
 type Setting struct {
-	ID           string
-	Group        SettingGroup
-	Title        string
-	Titles       map[string]string
-	Order        int
-	Component    string
-	URL          string
+	ID        string
+	Group     SettingGroup
+	Title     string
+	Titles    map[string]string
+	Order     int
+	Component string
+	URL       string
+	// SettingsPage keeps the appearance draft across visits to this Inertia
+	// settings screen. Leave false for a link to a resource or host page.
+	SettingsPage bool
 	Authorize    func(*web.Request) error
 	ShowReadOnly bool
 }
 
 type SettingItem struct {
-	ID        string            `json:"id"`
-	Group     SettingGroup      `json:"group"`
-	Title     string            `json:"title"`
-	Titles    map[string]string `json:"titles,omitempty"`
-	Component string            `json:"component,omitempty"`
-	URL       string            `json:"url,omitempty"`
-	Inertia   bool              `json:"inertia,omitzero"`
+	ID           string            `json:"id"`
+	Group        SettingGroup      `json:"group"`
+	Title        string            `json:"title"`
+	Titles       map[string]string `json:"titles,omitempty"`
+	Component    string            `json:"component,omitempty"`
+	URL          string            `json:"url,omitempty"`
+	Inertia      bool              `json:"inertia,omitzero"`
+	Project      bool              `json:"project,omitzero"`
+	SettingsPage bool              `json:"settingsPage,omitzero"`
 }
 
 // RuntimeState is the authorized data shared by the registry and built-in modules.

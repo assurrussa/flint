@@ -123,7 +123,7 @@ func FeedbackMessages(language string) map[string]*Notification {
 	} {
 		messages[message] = localizedNotice(language, "error", message)
 	}
-	for _, message := range []string{deletedStaleList, bulkTrashedStaleList} {
+	for _, message := range []string{deletedStaleList, bulkTrashedStaleList, "Record updated. Could not refresh the list."} {
 		messages[message] = localizedNotice(language, "warning", message)
 	}
 	return messages
@@ -142,9 +142,10 @@ func translatedNotice(message string) string {
 
 var russianNotices = map[string]string{
 	"Success": "Успешно", "Information": "Информация", "Warning": "Внимание", "Error": "Ошибка",
-	"Data refreshed.":                                       "Данные обновлены.",
-	"Record created.":                                       "Запись создана.",
-	"Record updated.":                                       "Запись обновлена.",
+	"Data refreshed.": "Данные обновлены.",
+	"Record created.": "Запись создана.",
+	"Record updated.": "Запись обновлена.",
+	"Record updated. Could not refresh the list.": "Запись обновлена. Не удалось обновить список.",
 	"Record deleted.":                                       "Запись удалена.",
 	"Record moved to trash.":                                "Запись перемещена в корзину.",
 	"Restored records: {count}.":                            "Восстановлено записей: {count}.",

@@ -7,11 +7,11 @@ the same DataGrid for a resource index or a standalone page with its own source.
 | --- | --- | --- |
 | Resource registration | `flint.Model` with a typed `flint.Resource[T]`, installed through `flint.CRUD`. | The resource gets an index, a row view and CRUD forms without separate client pages. Define scope and policy explicitly. |
 | Field declarations | `fields.Text`, `fields.Textarea`, `fields.Boolean`, `fields.Integer`. | These helpers emit the existing field contract. Fields are read-only unless declared `Editable()`; editing a field does not grant permission to write. |
-| Validation | `Required()` for the built-in check; Laravel Go validation and domain callbacks for other rules. | Separate rule declarations for create and update are not yet exposed by the helpers. |
-| Presentation and sorting | Existing field visibility flags, `Filterable()`, and `Sortable()` for server-ordered resource lists. | Separate field visibility for the index and detail view is not yet implemented. |
+| Validation | `fields.Required()`, `ModelOptions.ValidateCreate` and `ValidateUpdate`. | Run Laravel Go rules on the candidate model before a write. |
+| Presentation and sorting | `fields.HideOnIndex()`, `HideOnDetail()`, `Filterable()` and `Sortable()`. | The table and detail can show different subsets of the readable fields. |
 | Filters | `ModelOptions.Filters`, with typed `crud.Scope` and `crud.Toggle` callbacks for custom conditions, or `fields.ToggleFilter` for an existing boolean field. | Filter predicates are applied on the server without widening the resource's scope. |
 | Search | `SearchColumns` on the standalone Laravel model adapter. | The adapter uses an explicit allowlist. Global, full-text and relationship search are separate capabilities. |
-| Row actions | `datagrid.Action[T].Visible` controls the actions sent for each row. | CRUD supplies Edit and Delete according to server policy. A general resource action registry is not yet implemented. Every action handler still checks authorization. |
+| Row actions | `resource.Action[T]` declares a named update on a versioned resource. A standalone grid uses `datagrid.Action[T].Visible`. | The resource checks update permission and the action policy again on the locked record. Standalone handlers enforce their own policies. |
 | Relationships | [Laravel Go model relationships](https://laravel.com/go/docs/model-relationships) and explicit model loading. | A scoped native belongs-to selector supports batched labels and opt-in server-side search with `fields.SearchChoicesBy`. See [native belongs-to fields](datagrid.md#native-belongs-to-fields). |
 | Authorization | `ModelOptions.Scope` and `Authorize`. | The server scopes records and enforces operation-specific policies. UI visibility never grants write access. |
 | Resource lifecycle | Native model loading, page state, host navigation and transactional `AfterWrite`. | Additional page-size and post-write navigation options can be added to resources when needed. |
@@ -27,6 +27,65 @@ original read-only directory and its complete list of live accounts until they a
 page searches and paginates on the server; permissions and assigned scopes
 are unchanged. Search treats SQL wildcard characters as ordinary text. Case folding follows
 the database; bare SQLite does not fold non-ASCII names.
+
+## Validate a resource and add a row action
+
+A resource can use the application's [Laravel Go validation rules](https://laravel.com/go/docs/validation#validating-data-without-a-request)
+without replacing the model writer. In an existing article resource, use a rule
+for the title at creation and an additional rule when publishing.
+
+```go
+options.ValidateCreate = func(ctx context.Context, article Article) (validation.Errors, error) {
+    return validation.Validate(ctx, &article, rule.Field(&article.Title, rule.Required, rule.Max(150)))
+}
+options.ValidateUpdate = func(ctx context.Context, article Article) (validation.Errors, error) {
+    return validation.Validate(ctx, &article,
+        rule.Field(&article.Title, rule.Required, rule.Max(150)),
+        rule.Field(&article.Summary, rule.When(article.Published, rule.Required)),
+    )
+}
+
+definition.Actions = []resource.Action[Article]{{
+    Key: "publish", Label: "Publish",
+    Authorize: func(ctx context.Context, article Article) error {
+        if article.Published {
+            return resource.ErrForbidden
+        }
+        return policies.Publish(ctx, article)
+    },
+    Changes: func(context.Context, Article) (map[string]any, error) {
+        return map[string]any{"published": true}, nil
+    },
+}}
+```
+
+Import `go.laravel.com/validation`, `go.laravel.com/validation/rule` and
+`github.com/assurrussa/flint/resource`. A validation error can identify an
+editable field by its public key, mapped column, or the JSON name of a direct
+model field (its Go name by default). Each hook runs in the write transaction. The
+update hook sees the full candidate including existing values for omitted fields.
+Flint returns the first message for each editable field and a form error for
+unknown keys. A failure to run validation aborts the transaction.
+
+The publish example requires an editable boolean `published`, a revision column
+and the standard model writer. The action supplies values by public field key.
+The client sends only the displayed revision. Use the same update policy that
+guards the underlying fields in an ordinary edit. The action policy restricts
+the shortcut itself. Place domain rules that apply to every write in the
+model or validation hook. Keep callbacks free of side effects and use
+`AfterWrite` for transactional work.
+
+From a trusted host handler with a verified principal, use
+`flint.From(ctx).RunRecordAction(ctx, "articles", id, "publish", revision)`.
+This follows the same scope, update policy, action policy and version check
+as the browser. Use `errors.As` with `*resource.ValidationError` to inspect
+the same field messages as the HTTP 422 response.
+
+Use `fields.HideOnIndex()` on a long description to show it only in the detail,
+or `fields.HideOnDetail()` on a short table-only label. The index and detail
+share their response data. These options control presentation. Set `Read` to
+false to exclude a field from the read projection. Rebuild custom clients
+with the current SDK to display these controls.
 
 ## Laravel Go model lifecycle
 

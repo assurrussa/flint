@@ -111,6 +111,13 @@ func (h resourceHandler) indexRows(
 		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: fileInfo}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
+			for _, action := range record.Actions {
+				target := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/actions/"+action.Key)
+				if target != "" {
+					row.Actions = append(row.Actions, panelweb.BulkUpdateAction{URL: target, Label: action.Label, Labels: action.Labels})
+					row.Revision = record.Revision
+				}
+			}
 			if withBulkUpdate && record.Revision != "" {
 				row.Revision = record.Revision
 				hasUpdate = true
@@ -388,6 +395,23 @@ func (h resourceHandler) restore(r *web.Request) *web.Response {
 func (h resourceHandler) restoreMany(r *web.Request) *web.Response {
 	return h.transitionTrashMany(r, h.resource.RestoreMany,
 		"The selection changed. No records were restored.", "Restored records: {count}.")
+}
+
+func (h resourceHandler) runAction(r *web.Request) *web.Response {
+	command, invalid := panelweb.ReadJSON[struct {
+		Revision string `json:"revision"`
+	}](r)
+	if invalid != nil {
+		return invalid
+	}
+	changed, err := h.resource.RunAction(r, r.PathValue("id"), r.PathValue("action"), command.Revision)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	if !changed {
+		return mutationSuccess(r, h.collectionURL(r), "")
+	}
+	return mutationSuccess(r, h.collectionURL(r), "Record updated.")
 }
 
 func (h resourceHandler) trashMany(r *web.Request) *web.Response {
