@@ -8,6 +8,8 @@ const review = panel + '/change-approvals';
 test('external module composition: replace landing, extend Settings, approve a scoped record', async ({ page, browser, baseURL }) => {
   test.skip(process.env.FLINT_TEST_MODULE_COMPOSITION !== '1', 'Requires the generated external starter consumer');
 
+  expect((await page.request.get('/healthz')).status()).toBe(204);
+
   await page.goto(review);
   await expect(page).toHaveURL(/\/login$/);
   await signIn(page);

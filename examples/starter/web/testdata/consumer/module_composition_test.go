@@ -41,6 +41,7 @@ func checkCompositionHTTP(t *testing.T, dsn string) {
 	client := laraveltest.New(t, host)
 	client.Command("migrate --force").AssertSuccessful()
 	client.Command("db:seed --force").AssertSuccessful()
+	client.Get("/healthz").AssertStatus(http.StatusNoContent)
 	ctx := client.Context()
 	foreign := models.Category{TeamID: 2, Name: "Confidential locked change", Locked: true, Revision: 1}
 	if err := model.Create(ctx, &foreign); err != nil {

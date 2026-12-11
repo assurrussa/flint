@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 
 	"example.test/flint-consumer/bootstrap"
 	"example.test/flint-consumer/models"
@@ -26,27 +25,17 @@ const (
 // This consumer uses the existing starter's Laravel users, routes, schema
 // and login. The panel is assembled entirely through Flint's public API.
 func compositionOptions(env *config.Env) (laravel.Options, *flint.Panel) {
-	host := bootstrap.Options(env.With(map[string]string{
+	return bootstrap.BuildWithModules(env.With(map[string]string{
 		"FLINT_BASE_PATH": compositionBase, "FLINT_INDEPENDENT_AUTH": "false",
-	}))
-	modules := flint.StandardModules()
-	for i, mod := range modules {
-		if mod.ID == flint.Dashboard().ID {
-			modules[i] = catalogDashboard()
+	}), func([]flint.Module) []flint.Module {
+		modules := flint.StandardModules()
+		for i, mod := range modules {
+			if mod.ID == flint.Dashboard().ID {
+				modules[i] = catalogDashboard()
+			}
 		}
-	}
-	modules = append(modules, flint.Settings(), flint.PersonalTheme(), catalogSecurityLink(), reviewModule())
-	cfg := flint.Config{
-		BasePath: compositionBase, LoginURL: "/login", HomeURL: "/",
-		Client: flint.Client(env.String("FLINT_CLIENT", "")), AuthorizePrincipal: policies.PanelPrincipal,
-	}
-	if directory := env.String("FLINT_CLIENT_DIR", ""); directory != "" {
-		cfg.ClientFS = os.DirFS(directory)
-	}
-	panel := flint.NewWithModules(cfg, modules...)
-	host.Packages = []laravel.Package{panel}
-
-	return host, panel
+		return append(modules, flint.Settings(), flint.PersonalTheme(), catalogSecurityLink(), reviewModule())
+	})
 }
 
 func catalogDashboard() flint.Module {
