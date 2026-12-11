@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -134,6 +135,26 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		if gate != nil && gate.handle(w, r) {
 			return
 		}
+		if liveMode == "external/revoked" && r.URL.Path == "/__flint-video-fixture/publish-hint" {
+			if r.Method != http.MethodPost || r.Header.Get("X-Fixture-Release") != gate.token {
+				http.NotFound(w, r)
+				return
+			}
+			payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 512))
+			values, parseErr := url.ParseQuery(string(payload))
+			channel := values.Get("channel")
+			if err != nil || parseErr != nil || !strings.HasPrefix(channel, uploadLivePrefix) {
+				http.Error(w, "invalid fixture channel", http.StatusBadRequest)
+				return
+			}
+			if err := publishExternalUploadHint(app.Context(r.Context()), channel); err != nil {
+				t.Errorf("publish fixture hint: %v", err)
+				http.Error(w, "fixture publish failed", http.StatusBadGateway)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		app.ServeHTTP(w, r)
 		if processor != nil && processor.secret != "" && r.Method == http.MethodPost &&
 			strings.HasPrefix(r.URL.Path, "/_flint/media-processing/webhook/") && r.Header.Get("X-Signature") != "" {
@@ -160,6 +181,10 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		env = env.With(map[string]string{
 			"FLINT_UPLOAD_REALTIME": "true", "REVERB_APP_SECRET": crypt.GenerateKey(crypt.AES256CBC),
 		})
+	}
+	var gatewayOrigin string
+	if strings.HasPrefix(liveMode, "external/") {
+		env, gatewayOrigin = launchUploadGateway(t, env, origin)
 	}
 	seedTarget := target
 	if processor != nil {
@@ -222,8 +247,10 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	}
 	runVideoBrowserScript(t, "testdata/upload-realtime.mjs", client, playwright, origin, target, root,
 		"FLINT_TEST_UPLOAD_RELEASE_TOKEN="+gate.token,
-		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(liveMode == "lost-hint"),
-		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"))
+		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(strings.HasSuffix(liveMode, "lost-hint")),
+		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"),
+		"FLINT_TEST_UPLOAD_GATEWAY_URL="+gatewayOrigin,
+		"FLINT_TEST_UPLOAD_REVOKE="+strconv.FormatBool(strings.HasSuffix(liveMode, "/revoked")))
 }
 
 func linkUploadLiveAssets(t *testing.T, root string) {
