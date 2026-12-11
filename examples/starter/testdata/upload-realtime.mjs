@@ -10,6 +10,8 @@ const name = messages ? 'A morning by the coast' : 'Signal Lamp'
 const label = messages ? 'Message video' : 'Product video'
 const dropHint = process.env.FLINT_TEST_UPLOAD_DROP_HINT === 'true'
 const rejectAuth = process.env.FLINT_TEST_UPLOAD_REJECT_AUTH === 'true'
+const gateway = process.env.FLINT_TEST_UPLOAD_GATEWAY_URL || origin
+const revoke = process.env.FLINT_TEST_UPLOAD_REVOKE === 'true'
 const releaseToken = process.env.FLINT_TEST_UPLOAD_RELEASE_TOKEN
 assert.ok(releaseToken, 'The isolated worker release fixture is required.')
 
@@ -58,7 +60,8 @@ const browser = await chromium.launch({ args: ['--no-sandbox'] })
 const journal = []
 const trace = line => journal.push(line)
 try {
-  const page = await browser.newPage()
+  const context = await browser.newContext()
+  const page = await context.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror', error => trace(error.message))
   page.on('response', response => {
@@ -111,6 +114,11 @@ async function checkFileUpload(page, payload, edit) {
   const channelName = 'private-' + live.channel
   const statusPath = new URL(statusUrl, origin).href
   assert.equal(live.authUrl, '/admin/broadcasting/auth')
+  if (gateway !== origin) {
+    const privatePath = '/_gowebsocket/v1/apps/starter/authorize'
+    assert.equal((await page.request.post(origin + privatePath, { data: {} })).status(), 401)
+    assert.equal((await page.request.get(new URL('/app/' + live.key, origin).href)).status(), 404)
+  }
   if (rejectAuth) await page.route(new URL(live.authUrl, origin).href, route => route.fulfill({ status: 403 }))
   const connector = new URL(live.clientUrl, origin)
   assert.equal(connector.pathname, '/vendor/starter/upload-live.js')
@@ -120,8 +128,13 @@ async function checkFileUpload(page, payload, edit) {
   assert.match(await connectorAsset.text(), /connectUploadHints/, 'The built starter asset lost its module export.')
   const subscribed = Promise.withResolvers()
   const published = Promise.withResolvers()
+  const closed = Promise.withResolvers()
+  const socketOrigins = new Set()
   page.on('websocket', socket => {
-    trace('Socket: ' + new URL(socket.url()).pathname)
+    const endpoint = new URL(socket.url())
+    socketOrigins.add(endpoint.host)
+    trace('Socket: ' + endpoint.host + endpoint.pathname)
+    socket.on('close', () => closed.resolve())
     socket.on('socketerror', error => trace('Socket error: ' + error))
     socket.on('framesent', ({ payload }) => {
       try { trace('Socket sent: ' + JSON.parse(payload.toString()).event) } catch { /* not JSON */ }
@@ -149,6 +162,28 @@ async function checkFileUpload(page, payload, edit) {
   if (!rejectAuth) await deadline(subscribed.promise, 'Private socket subscription did not complete.')
   const updates = field.getByText(rejectAuth ? 'Checking status over HTTP' : 'WebSocket connected', { exact: true })
   await updates.waitFor()
+  assert.deepEqual([...socketOrigins], [new URL(gateway).host], 'Browser used a different gateway than configured.')
+  if (revoke) {
+    // Keep this tab polling the already observed pending response, so HTTP
+    // expiry cannot make the page close the socket before the gateway does.
+    await page.route(statusPath, route => route.fulfill({ response: pendingResponse }))
+    const logout = await page.context().newPage()
+    try {
+      await logout.goto(origin + '/admin')
+      await logout.locator('.flint-account summary').click()
+      await logout.getByRole('button', { name: 'Sign out' }).click()
+      await logout.waitForURL(origin + '/admin/login')
+      await deadline(closed.promise, 'The external gateway kept a revoked socket open.')
+      const original = pendingResponse.request()
+      const headers = Object.fromEntries(Object.entries(original.headers()).filter(([name]) =>
+        ['content-type', 'accept', 'x-csrf-token', 'x-xsrf-token'].includes(name)))
+      const response = await page.request.post(statusPath, { headers, data: original.postData(), maxRedirects: 0 })
+      assert.ok([302, 303, 401, 403, 419].includes(response.status()),
+        `An expired session must not read upload status (HTTP ${response.status()}).`)
+      console.log('PASS external gateway closed the socket after native logout; the HTTP receipt is denied.')
+      return
+    } finally { await logout.close() }
+  }
   const ready = page.waitForResponse(response => response.url() === statusPath && response.status() === 200)
   trace('Private subscription confirmed, releasing worker')
   const release = await page.request.post(origin + '/__flint-video-fixture/release', {

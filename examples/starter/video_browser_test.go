@@ -161,6 +161,10 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 			"FLINT_UPLOAD_REALTIME": "true", "REVERB_APP_SECRET": crypt.GenerateKey(crypt.AES256CBC),
 		})
 	}
+	var gatewayOrigin string
+	if strings.HasPrefix(liveMode, "external/") {
+		env, gatewayOrigin = launchUploadGateway(t, env, origin)
+	}
 	seedTarget := target
 	if processor != nil {
 		seedTarget = "all"
@@ -222,8 +226,10 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	}
 	runVideoBrowserScript(t, "testdata/upload-realtime.mjs", client, playwright, origin, target, root,
 		"FLINT_TEST_UPLOAD_RELEASE_TOKEN="+gate.token,
-		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(liveMode == "lost-hint"),
-		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"))
+		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(strings.HasSuffix(liveMode, "lost-hint")),
+		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"),
+		"FLINT_TEST_UPLOAD_GATEWAY_URL="+gatewayOrigin,
+		"FLINT_TEST_UPLOAD_REVOKE="+strconv.FormatBool(strings.HasSuffix(liveMode, "/revoked")))
 }
 
 func linkUploadLiveAssets(t *testing.T, root string) {
