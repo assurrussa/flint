@@ -21,7 +21,7 @@ require (
 	github.com/assurrussa/gonotify v0.7.1 // indirect
 	github.com/assurrussa/gossoclient v0.7.0 // indirect
 	github.com/assurrussa/gouploads/backends v0.2.0 // indirect
-	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211110615-de2a89d8c8a4 // indirect
+	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211115151-28c8501743ff // indirect
 	github.com/assurrussa/locker v0.1.0 // indirect
 	github.com/assurrussa/outbox v0.17.0 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
