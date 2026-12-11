@@ -87,6 +87,21 @@ try {
       }
     })
   }
+  if (revoke) {
+    await page.addInitScript(gatewayHost => {
+      const NativeWebSocket = window.WebSocket
+      window.WebSocket = class extends NativeWebSocket {
+        constructor(...args) {
+          super(...args)
+          const endpoint = new URL(this.url)
+          if (endpoint.host !== gatewayHost || !endpoint.pathname.startsWith('/app/')) return
+          // Keep a reference to the original connection, not a reconnect.
+          if (window.__uploadRevocationSocket) return
+          window.__uploadRevocationSocket = this
+        }
+      }
+    }, new URL(gateway).host)
+  }
   await page.goto(origin + '/admin/login?lang=en')
   await page.getByLabel('Email', { exact: true }).fill('video-owner@example.test')
   await page.getByLabel('Password', { exact: true }).fill(process.env.FLINT_VIDEO_TEST_PASSWORD)
@@ -128,13 +143,15 @@ async function checkFileUpload(page, payload, edit) {
   assert.match(await connectorAsset.text(), /connectUploadHints/, 'The built starter asset lost its module export.')
   const subscribed = Promise.withResolvers()
   const published = Promise.withResolvers()
-  const closed = Promise.withResolvers()
+  const pong = Promise.withResolvers()
+  let probeSocket
+  let awaitingPong = false
+  let uploadHints = 0
   const socketOrigins = new Set()
   page.on('websocket', socket => {
     const endpoint = new URL(socket.url())
     socketOrigins.add(endpoint.host)
     trace('Socket: ' + endpoint.host + endpoint.pathname)
-    socket.on('close', () => closed.resolve())
     socket.on('socketerror', error => trace('Socket error: ' + error))
     socket.on('framesent', ({ payload }) => {
       try { trace('Socket sent: ' + JSON.parse(payload.toString()).event) } catch { /* not JSON */ }
@@ -143,8 +160,15 @@ async function checkFileUpload(page, payload, edit) {
       let envelope
       try { envelope = JSON.parse(payload.toString()) } catch { return }
       trace('Socket received: ' + envelope.event)
-      if (envelope.event === 'pusher_internal:subscription_succeeded' && envelope.channel === channelName) subscribed.resolve()
-      if (envelope.event === 'UploadUpdated' && envelope.channel === channelName) published.resolve(envelope)
+      if (envelope.event === 'pusher_internal:subscription_succeeded' && envelope.channel === channelName) {
+        probeSocket ??= socket
+        subscribed.resolve()
+      }
+      if (envelope.event === 'pusher:pong' && socket === probeSocket && awaitingPong) pong.resolve()
+      if (envelope.event === 'UploadUpdated' && envelope.channel === channelName) {
+        uploadHints++
+        published.resolve(envelope)
+      }
     })
   })
 
@@ -156,7 +180,8 @@ async function checkFileUpload(page, payload, edit) {
   const [pendingResponse, authorization] = await Promise.all([pending, grant, input.setInputFiles(fixture)])
   trace('Pending receipt and channel authorization received')
   assert.equal(pendingResponse.status(), 202)
-  await field.getByRole('status').getByText('Finalizing file', { exact: true }).waitFor()
+  const finalizing = field.getByRole('status').getByText('Finalizing file', { exact: true })
+  await finalizing.waitFor()
   trace('Finalization status rendered')
   assert.equal(authorization.status(), rejectAuth ? 403 : 200, 'Unexpected private channel authorization result.')
   if (!rejectAuth) await deadline(subscribed.promise, 'Private socket subscription did not complete.')
@@ -165,22 +190,55 @@ async function checkFileUpload(page, payload, edit) {
   assert.deepEqual([...socketOrigins], [new URL(gateway).host], 'Browser used a different gateway than configured.')
   if (revoke) {
     // Keep this tab polling the already observed pending response, so HTTP
-    // expiry cannot make the page close the socket before the gateway does.
-    await page.route(statusPath, route => route.fulfill({ response: pendingResponse }))
+    // expiry cannot make the page close the socket and hide failed revocation.
+    const original = pendingResponse.request()
+    const headers = Object.fromEntries(Object.entries(original.headers()).filter(([name]) =>
+      ['content-type', 'accept', 'x-csrf-token', 'x-xsrf-token'].includes(name)))
+    const readReceipt = () => page.request.post(statusPath, { headers, data: original.postData(), maxRedirects: 0 })
+    // APIRequestContext returns an APIResponse that route.fulfill can replay.
+    const held = await readReceipt()
+    assert.equal(held.status(), 202)
+    const replayedPoll = page.waitForResponse(response =>
+      response.url() === statusPath && response.headers()['x-flint-fixture-replay'] === 'pending')
+    await page.route(statusPath, route => route.fulfill({
+      response: held,
+      headers: { ...held.headers(), 'x-flint-fixture-replay': 'pending' },
+    }))
+    assert.equal((await replayedPoll).status(), 202, 'The held receipt must still be pending.')
+    await finalizing.waitFor()
+    const publish = async () => {
+      const response = await page.request.post(origin + '/__flint-video-fixture/publish-hint', {
+        headers: { 'X-Fixture-Release': releaseToken },
+        data: new URLSearchParams({ channel: live.channel }).toString(),
+      })
+      assert.equal(response.status(), 204, 'The standalone gateway did not accept the fixture hint.')
+    }
+    await publish()
+    await deadline(published.promise, 'The original subscription did not receive the pre-logout hint.')
+    assert.equal(uploadHints, 1)
     const logout = await page.context().newPage()
     try {
       await logout.goto(origin + '/admin')
       await logout.locator('.flint-account summary').click()
+      assert.equal(await page.evaluate(() => window.__uploadRevocationSocket?.readyState === WebSocket.OPEN), true,
+        'The original socket must still be open immediately before signing out.')
       await logout.getByRole('button', { name: 'Sign out' }).click()
       await logout.waitForURL(origin + '/admin/login')
-      await deadline(closed.promise, 'The external gateway kept a revoked socket open.')
-      const original = pendingResponse.request()
-      const headers = Object.fromEntries(Object.entries(original.headers()).filter(([name]) =>
-        ['content-type', 'accept', 'x-csrf-token', 'x-xsrf-token'].includes(name)))
-      const response = await page.request.post(statusPath, { headers, data: original.postData(), maxRedirects: 0 })
+      const response = await readReceipt()
       assert.ok([302, 303, 401, 403, 419].includes(response.status()),
         `An expired session must not read upload status (HTTP ${response.status()}).`)
-      console.log('PASS external gateway closed the socket after native logout; the HTTP receipt is denied.')
+      await publish()
+      // Protected access is checked on delivery. A definitive denial removes
+      // the subscription, not the underlying Pusher connection.
+      await new Promise(resolve => setTimeout(resolve, 2500))
+      awaitingPong = true
+      await page.evaluate(() => window.__uploadRevocationSocket.send(JSON.stringify({ event: 'pusher:ping', data: {} })))
+      await deadline(pong.promise, 'The original gateway connection did not answer ping after logout.')
+      assert.equal(await page.evaluate(() => window.__uploadRevocationSocket?.readyState === WebSocket.OPEN), true,
+        'The original socket closed; a disconnected client cannot prove revocation.')
+      await finalizing.waitFor()
+      assert.equal(uploadHints, 1, 'The gateway delivered a private hint after logout.')
+      console.log('PASS external gateway withheld the private hint after native logout; the original socket stayed open and the HTTP receipt was denied.')
       return
     } finally { await logout.close() }
   }

@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -132,6 +133,26 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if gate != nil && gate.handle(w, r) {
+			return
+		}
+		if liveMode == "external/revoked" && r.URL.Path == "/__flint-video-fixture/publish-hint" {
+			if r.Method != http.MethodPost || r.Header.Get("X-Fixture-Release") != gate.token {
+				http.NotFound(w, r)
+				return
+			}
+			payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 512))
+			values, parseErr := url.ParseQuery(string(payload))
+			channel := values.Get("channel")
+			if err != nil || parseErr != nil || !strings.HasPrefix(channel, uploadLivePrefix) {
+				http.Error(w, "invalid fixture channel", http.StatusBadRequest)
+				return
+			}
+			if err := publishExternalUploadHint(app.Context(r.Context()), channel); err != nil {
+				t.Errorf("publish fixture hint: %v", err)
+				http.Error(w, "fixture publish failed", http.StatusBadGateway)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		app.ServeHTTP(w, r)
