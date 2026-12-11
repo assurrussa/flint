@@ -13,7 +13,10 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-const flintPath = "github.com/assurrussa/flint"
+const (
+	flintPath   = "github.com/assurrussa/flint"
+	starterPath = flintPath + "/examples/starter"
+)
 
 // The starter container supplies this metadata when building without Go VCS stamps.
 var sourceRevision, sourceBranchBase64 string
@@ -45,7 +48,7 @@ func Development(info *debug.BuildInfo) Source {
 		return Source{}
 	}
 	pseudoRevision, _ := module.PseudoVersionRev(installed.Version)
-	if info.Main.Path != flintPath {
+	if info.Main.Path != flintPath && info.Main.Path != starterPath {
 		return Source{Revision: shortRevision(pseudoRevision)}
 	}
 

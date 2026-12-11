@@ -110,7 +110,7 @@ Authentication, CSRF and object-level policies remain the host's
 responsibility. The browser fixture has a synthetic loopback credential and
 is not production authentication guidance.
 
-For the real panel login and form, use the [product video starter](../../examples/starter-video/README.md).
+For the real panel login and form, use the [starter video guide](../../examples/starter/VIDEO.md).
 It uses the same Resource profiles and private Laravel disk for an ordinary
 photo and a resumable MP4. The photo does not need GoUploads; only the MP4
 uses the bridge, a persistent spool and the finalization worker.

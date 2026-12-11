@@ -5,6 +5,7 @@ NPM ?= npm
 GOLANGCI_LINT_VERSION ?= v2.15.0
 GOLANGCI_LINT_DIR := .cache/tools/golangci-lint/$(GOLANGCI_LINT_VERSION)
 GOLANGCI_LINT ?= $(or $(wildcard $(GOLANGCI_LINT_DIR)/golangci-lint),golangci-lint)
+GOLANGCI_LINT_CMD = $(if $(findstring /,$(GOLANGCI_LINT)),$(abspath $(GOLANGCI_LINT)),$(GOLANGCI_LINT))
 GO_PACKAGES := ./...
 # The formatter skips testdata directories unless their contents are passed explicitly.
 GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*)
@@ -98,15 +99,19 @@ ui-check-generated:
 
 test:
 	$(GO) test $(GO_PACKAGES)
+	$(GO) -C examples/starter test $(GO_PACKAGES)
 
 vet:
 	$(GO) vet $(GO_PACKAGES)
+	$(GO) -C examples/starter vet $(GO_PACKAGES)
 
 tidy:
 	$(GO) mod tidy
+	$(GO) -C examples/starter mod tidy
 
 generate:
 	$(GO) generate $(GO_PACKAGES)
+	$(GO) -C examples/starter generate $(GO_PACKAGES)
 
 fmt:
 	$(GOLANGCI_LINT) fmt $(GO_FORMAT_PATHS)
@@ -119,9 +124,11 @@ fmt-check:
 
 lint:
 	$(GOLANGCI_LINT) run -v --timeout=5m $(GO_PACKAGES)
+	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --timeout=5m $(GO_PACKAGES)
 
 lint-fix:
 	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
+	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --fix --timeout=5m $(GO_PACKAGES)
 
 # The test servers use their own temporary SQLite databases, not the demo .env writer.
 test-browser:
@@ -158,6 +165,7 @@ test-integration-db:
 	  done; \
 	  test "$$missing" -eq 0
 	$(GO) test -count=1 -p=1 $(GO_PACKAGES)
+	$(GO) -C examples/starter test -count=1 -p=1 $(GO_PACKAGES)
 
 # Keep the DataGrid-specific fixtures separate from the base SQL suite list.
 .PHONY: check-datagrid-sql-fixtures
@@ -181,7 +189,7 @@ test-echo:
 test-notifications:
 	$(BROWSER_NOTIFICATIONS)
 
-# Separate module: no upload runtime or dependency is added to the default starter.
+# The transport adapter is tested separately from the full starter.
 test-starter-uploads:
 	@test -n "$${FLINT_PLAYWRIGHT_PACKAGE:-}" || { printf '%s\n' 'Set FLINT_PLAYWRIGHT_PACKAGE to Playwright index.mjs.' >&2; exit 1; }
 	cd integrations/gouploads && $(GO) test -count=1 -v -run '^TestBrowserResumesLaravelUploads$$' .
@@ -189,7 +197,7 @@ test-starter-uploads:
 test-starter-video:
 	@test -n "$${FLINT_PLAYWRIGHT_PACKAGE:-}" || { printf '%s\n' 'Set FLINT_PLAYWRIGHT_PACKAGE to Playwright index.mjs.' >&2; exit 1; }
 	$(MAKE) starter-assets
-	cd examples/starter-video && $(GO) test -race -count=1 -v .
+	cd examples/starter && $(GO) test -race -count=1 -v .
 
 test-datagrid:
 	node ui/tools/test-datagrid-browser.mjs
@@ -211,7 +219,7 @@ check-common:
 	  trap 'rm -rf "$$fixture"' EXIT; \
 	  trap 'exit 130' INT; trap 'exit 143' TERM; \
 	  $(NPM) --prefix examples/starter/web run build; \
-	  $(GO) build -o "$$fixture/starter" ./examples/starter; \
+	  $(GO) -C examples/starter build -o "$$fixture/starter" .; \
 	  export FLINT_TEST_STARTER_BIN="$$fixture/starter" FLINT_TEST_BROWSER_ASSETS_READY=1; \
 	  $(BROWSER_STANDARD); \
 	  $(BROWSER_ACCOUNTS); \

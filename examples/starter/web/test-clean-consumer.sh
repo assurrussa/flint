@@ -51,6 +51,20 @@ shutil.copytree(
     ignore=shutil.ignore_patterns("node_modules", "dist", "flint-ui", "playwright-report", "test-results",
                                  "storage", ".env", "starter.sqlite*", "*_test.go"),
 )
+# Exercise the handoff without importing optional demo integrations. The fixture
+# embeds the public module exactly as a host app would.
+for path in consumer.glob("*.go"):
+    path.unlink()
+(consumer / "main.go").write_text("""package main
+
+import (
+    "os"
+    "go.laravel.com/config"
+    "github.com/assurrussa/flint/examples/starter/bootstrap"
+)
+
+func main() { os.Exit(bootstrap.Run(config.ReadEnv("."))) }
+""", encoding="utf-8")
 original = f"{module}/examples/starter"
 for path in consumer.rglob("*.go"):
     path.write_text(path.read_text(encoding="utf-8").replace(original, "example.test/flint-consumer"), encoding="utf-8")

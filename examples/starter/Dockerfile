@@ -34,7 +34,7 @@ RUN --mount=type=bind,source=.,target=/src \
     && buildversion=github.com/assurrussa/flint/internal/buildversion \
     && export CGO_ENABLED=0 GOWORK=off \
     && flags="-X $buildversion.sourceRevision=$revision -X $buildversion.sourceBranchBase64=$branch" \
-    && go -C examples/starter-video build -buildvcs=false -mod=readonly -trimpath -ldflags "$flags" \
+    && go -C examples/starter build -buildvcs=false -mod=readonly -trimpath -ldflags "$flags" \
         -o /out/bin/flint-starter .
 
 FROM alpine:3.24

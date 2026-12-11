@@ -391,7 +391,7 @@ permission rules. Old and unattached objects are not deleted automatically.
 Multipart is the default. To enable resumable upload for a field on an
 existing row, opt in to `resource.TUS` and supply a host provider. See the
 [optional GoUploads bridge](../integrations/gouploads/README.md).
-The [video starter](../examples/starter-video/README.md) runs both modes
+The [unified starter](../examples/starter/VIDEO.md) runs both modes
 in one Products form. Choose multipart for ordinary images, audio or
 documents, and configure TUS on specific fields that need resumption.
 With TUS, a pending worker response stays **Finalizing file** while the edit
