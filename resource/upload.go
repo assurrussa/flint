@@ -16,6 +16,9 @@ const (
 	TUS UploadMode = "tus"
 )
 
+// PreviewMedia enables inline previews for supported raster images and videos on a mixed file field.
+const PreviewMedia = "media"
+
 // Upload configures a file field. Disk and Directory are trusted host settings,
 // never accepted from a browser. The model stores the disk-relative object key.
 type Upload struct {
@@ -25,7 +28,7 @@ type Upload struct {
 	InlineVideo        RichTextVideoUpload `json:"-"`
 	// Resumable is an optional server-side bridge. It is required for TUS.
 	Resumable ResumableUpload `json:"-"`
-	// Preview selects inline image, video or audio rendering. Empty downloads.
+	// Preview selects inline image, video, audio or mixed media rendering. Empty downloads.
 	Preview    string     `json:"preview,omitempty"`
 	Mode       UploadMode `json:"mode"`
 	MediaTypes []string   `json:"mediaTypes"`
@@ -61,6 +64,8 @@ type TusClient struct {
 	// ProcessingMetadata opts into a host-configured background job. The
 	// default upload still finalizes and attaches the original.
 	ProcessingMetadata map[string]string `json:"processingMetadata,omitempty"`
+	// ProcessingRequired tells the editor that new sessions queue a copy automatically.
+	ProcessingRequired bool `json:"processingRequired,omitempty"`
 }
 
 // TusLive configures an optional private invalidation channel. Channel omits
@@ -90,6 +95,12 @@ var ErrUploadPending = errors.New("upload is still finalizing")
 type ResumableUpload interface {
 	Prepare(ctx context.Context, target UploadTarget) (TusClient, error)
 	Resolve(ctx context.Context, target UploadTarget, receipt string) (CompletedUpload, error)
+}
+
+// VideoProcessingPolicy reserves new attachment videos for a resumable provider
+// when it requires processing. The same field can still accept other files.
+type VideoProcessingPolicy interface {
+	RequiresVideoProcessing() bool
 }
 
 // PendingReplacement is a ready upload the current author can select on the

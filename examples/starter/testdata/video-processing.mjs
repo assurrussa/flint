@@ -7,6 +7,7 @@ const { chromium } = await import(pathToFileURL(module).href)
 const browser = await chromium.launch({ args: ['--no-sandbox'] })
 const mode = process.env.FLINT_TEST_PROCESSING_SOCKET
 const real = mode === 'real'
+const automatic = real && process.env.FLINT_TEST_PROCESSING_ALL === 'true'
 const fail = mode === 'failed'
 const socketMode = ['dropped', 'delivered'].includes(mode) ? mode : ''
 const deadline = (promise, message) => {
@@ -44,15 +45,22 @@ try {
   const seller = page.getByRole('row').filter({ hasText: 'Northwind Works' })
   await seller.getByRole('link', { name: 'Edit', exact: true }).click()
   await page.getByLabel('Seller clip', { exact: true }).waitFor()
-  await page.getByRole('checkbox', { name: 'Create a compressed copy' }).waitFor()
+  const automaticNotice = 'New MP4 uploads automatically get a compressed copy.'
+  if (automatic) await page.getByText(automaticNotice, { exact: true }).waitFor()
+  else await page.getByRole('checkbox', { name: 'Create a compressed copy' }).waitFor()
   await page.goto(origin + '/admin/demo-products')
   const product = page.getByRole('row').filter({ has: page.getByText('Desk Mat', { exact: true }) })
   await product.getByRole('link', { name: 'Edit', exact: true }).click()
   const file = page.getByLabel('Product video', { exact: true })
   const field = page.locator('.flint-file-field').filter({ has: file })
   const choose = field.getByRole('checkbox', { name: 'Create a compressed copy' })
-  await choose.waitFor()
-  assert.equal(await choose.isChecked(), false)
+  if (automatic) {
+    await field.getByText(automaticNotice, { exact: true }).waitFor()
+    assert.equal(await choose.count(), 0)
+  } else {
+    await choose.waitFor()
+    assert.equal(await choose.isChecked(), false)
+  }
   const clip = {
     name: 'sample.mp4', mimeType: 'video/mp4',
     buffer: Buffer.from(readFileSync(new URL('./clip.mp4.b64', import.meta.url), 'utf8').trim(), 'base64'),
@@ -68,10 +76,12 @@ try {
     await field.getByText('Save this record to attach the file.').waitFor()
     return metadataContext(request)
   }
-  assert.equal(await chooseUpload(), 'starter-video')
-  assert.equal(await choose.isDisabled(), true)
-  await field.getByRole('button', { name: 'Do not attach' }).click()
-  await choose.check()
+  if (!automatic) {
+    assert.equal(await chooseUpload(), 'starter-video')
+    assert.equal(await choose.isDisabled(), true)
+    await field.getByRole('button', { name: 'Do not attach' }).click()
+    await choose.check()
+  }
   const strategy = await chooseUpload()
   assert.match(strategy, /^starter-video-process-/)
   // The original can be attached even while the derivative is being made.
@@ -154,7 +164,12 @@ try {
     await editor.press('Enter')
     await page.getByRole('button', { name: 'Insert video', exact: true }).click()
     const picker = page.getByRole('dialog', { name: 'Insert video' })
-    await picker.getByRole('checkbox', { name: 'Create a compressed copy' }).check()
+    const compress = picker.getByRole('checkbox', { name: 'Create a compressed copy' })
+    if (automatic) {
+      await picker.getByText(automaticNotice, { exact: true }).waitFor()
+      assert.equal(await compress.isVisible(), false)
+    } else await compress.check()
+    assert.equal(await picker.locator('input[type=file]').isVisible(), false)
     await picker.locator('input[type=file]').setInputFiles(clip)
     await picker.getByRole('button', { name: 'Insert compressed copy', exact: true }).click()
     const player = editor.locator('video').last()

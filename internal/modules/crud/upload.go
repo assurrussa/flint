@@ -2,11 +2,13 @@ package crud
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -96,7 +98,7 @@ func (h resourceHandler) checkUploads(
 		}
 		if _, duplicate := mutation.Values[key]; duplicate || len(uploads) != 1 || uploads[0] == nil {
 			problems[key] = "Choose one file to upload."
-		} else if err := resourcefiles.Validate(uploads[0], field.MaxBytes, field.MediaTypes); err != nil {
+		} else if err := resourcefiles.Validate(uploads[0], field); err != nil {
 			problems[key] = err.Error()
 		}
 	}
@@ -104,6 +106,23 @@ func (h resourceHandler) checkUploads(
 		return nil, h.resourceError(r, &resource.ValidationError{Fields: problems})
 	}
 	return settings, nil
+}
+
+func (h resourceHandler) formDescriptor() resource.Descriptor {
+	descriptor := h.resource.Definition()
+	descriptor.Fields = slices.Clone(descriptor.Fields)
+	for i, field := range descriptor.Fields {
+		if field.Upload == nil || field.Upload.Mode != resource.Multipart {
+			continue
+		}
+		mediaTypes := resourcefiles.MultipartMediaTypes(field.Upload)
+		if len(mediaTypes) < len(field.Upload.MediaTypes) {
+			upload := *field.Upload
+			upload.MediaTypes = mediaTypes
+			descriptor.Fields[i].Upload = &upload
+		}
+	}
+	return descriptor
 }
 
 func fileDisk(r *web.Request, field *resource.Upload) *storage.Disk {
@@ -114,14 +133,27 @@ func fileDisk(r *web.Request, field *resource.Upload) *storage.Disk {
 	return disk
 }
 
-func (h resourceHandler) fileLinks(r *web.Request, record *resource.Record) {
+func (h resourceHandler) fileLinks(r *web.Request, record *resource.Record) map[string]panelweb.ResourceFileInfo {
+	var files map[string]panelweb.ResourceFileInfo
 	for _, field := range h.fileFields {
-		if field.Upload != nil {
-			if key, ok := record.Values[field.Key].(string); ok && key != "" {
-				record.Values[field.Key] = h.recordURL(r, record.ID) + "/files/" + url.PathEscape(field.Key)
+		key, ok := record.Values[field.Key].(string)
+		if field.Upload == nil || !ok || key == "" {
+			continue
+		}
+		record.Values[field.Key] = h.recordURL(r, record.ID) + "/files/" + url.PathEscape(field.Key)
+		if field.Upload.Preview == resource.PreviewMedia {
+			if files == nil {
+				files = make(map[string]panelweb.ResourceFileInfo)
 			}
+			media := resource.RichTextMediaMIME(key)
+			kind, _, _ := strings.Cut(media, "/")
+			if media == "" {
+				media, _, _ = strings.Cut(mime.TypeByExtension(path.Ext(key)), ";")
+			}
+			files[field.Key] = panelweb.ResourceFileInfo{MIME: media, Preview: kind}
 		}
 	}
+	return files
 }
 
 func (h resourceHandler) file(r *web.Request) *web.Response {
@@ -135,11 +167,14 @@ func (h resourceHandler) file(r *web.Request) *web.Response {
 			return h.resourceError(r, err)
 		}
 
-		processed := r.URL.Query().Has("variant")
-		if processed {
-			if r.URL.Query().Get("variant") != "processed" {
-				return web.Abort(http.StatusNotFound)
-			}
+		query := r.URL.Query()
+		variant := query.Get("variant")
+		media := resource.RichTextMediaMIME(key)
+		disk := fileDisk(r, field.Upload)
+		switch {
+		case variant == "metadata" && field.Upload.Preview == resource.PreviewMedia:
+			return fileMetadata(r, disk, key)
+		case variant == "processed":
 			derivative, err := h.processingResult(r, field.Upload, h.uploadTarget(r.PathValue("id"), field.Key), key)
 			if err != nil {
 				return h.resourceError(r, err)
@@ -148,17 +183,38 @@ func (h resourceHandler) file(r *web.Request) *web.Response {
 				return web.Abort(http.StatusNotFound)
 			}
 			key = derivative.Key
+		case variant == "preview":
+			if field.Upload.Preview != resource.PreviewMedia || media == "" {
+				return web.Abort(http.StatusNotFound)
+			}
+		case query.Has("variant"):
+			return web.Abort(http.StatusNotFound)
 		}
-		disk := fileDisk(r, field.Upload)
 		var response *web.Response
-		if processed || field.Upload.Preview == "" {
+		switch {
+		case variant == "preview":
+			response = web.DiskFile(disk, key).
+				WithHeader("Content-Type", media).WithHeader("Content-Disposition", "inline").
+				WithHeader("X-Content-Type-Options", "nosniff")
+		case variant == "processed", field.Upload.Preview == "", field.Upload.Preview == resource.PreviewMedia:
 			response = web.DiskDownload(disk, key, "")
-		} else {
+		default:
 			response = web.DiskFile(disk, key)
 		}
 		return response.WithHeader("Cache-Control", "private, no-store")
 	}
 	return web.Abort(http.StatusNotFound)
+}
+
+func fileMetadata(r *web.Request, disk *storage.Disk, key string) *web.Response {
+	metadata, err := disk.Stat(r.Context(), key)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrInvalid) {
+		return web.Abort(http.StatusNotFound)
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(map[string]int64{"size": metadata.Size}).WithHeader("Cache-Control", "private, no-store")
 }
 
 func (h resourceHandler) processingResult(

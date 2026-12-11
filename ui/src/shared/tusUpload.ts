@@ -3,11 +3,11 @@ import type { TusClient } from './contracts.ts'
 import { csrfOperation } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
 import { receiptWake } from './tusWake.ts'
-import { watchUploadHints } from './tusRealtime.ts'
+import { watchUploadHints, type UploadUpdates } from './tusRealtime.ts'
 
 export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
-export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string }
-export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string, processing?: MediaProcessingStatus }
+export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string, updates?: UploadUpdates }
+export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string, processing?: MediaProcessingStatus, updates?: UploadUpdates }
 
 const waits = [0, 500, 1_000, 2_000, 3_000, 4_000]
 const statusDelays = [1_000, 1_000, 1_000, 1_000, 2_000, 4_000, 8_000, 10_000]
@@ -91,7 +91,7 @@ function receiptID(value: unknown) {
 }
 
 export function tusUploadChoice(config: TusClient, processing: boolean) {
-  const options = processing ? config.processingMetadata : undefined
+  const options = processing || config.processingRequired ? config.processingMetadata : undefined
   return {
     metadata: { ...config.metadata, ...options },
     // Compression and original-only uploads have distinct resumable sessions.
@@ -132,25 +132,33 @@ export async function uploadTus(
   if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) throw new Error('Invalid upload status URL.')
   const choice = tusUploadChoice(config, processing)
   const digest = await uploadFingerprint(file, signal)
-  const fingerprint = JSON.stringify(['flint-tus-sha256-blocks-v1', target, endpoint.href, file.name, file.size, digest, choice.identity])
-  const legacyFingerprint = JSON.stringify(['flint-tus', target, endpoint.href, file.name, file.size, file.lastModified, ...(choice.identity ? [choice.identity] : [])])
+  // Changing policy must not force an already-admitted original to start over.
+  const identities = config.processingRequired && choice.identity ? [choice.identity, undefined] : [choice.identity]
+  const fingerprints = identities.map(identity =>
+    JSON.stringify(['flint-tus-sha256-blocks-v1', target, endpoint.href, file.name, file.size, digest, identity]))
+  const legacyFingerprints = identities.map(identity =>
+    JSON.stringify(['flint-tus', target, endpoint.href, file.name, file.size, file.lastModified, ...(identity ? [identity] : [])]))
   const urlStorage = defaultOptions.urlStorage
-  async function findPrevious(key: string) {
-    return (await urlStorage.findUploadsByFingerprint(key)).find(upload => {
-      if (!upload.uploadUrl) return false
-      try { tusPath(base, upload.uploadUrl, config.endpoint); return true } catch { return false }
+  async function findPrevious(keys: string[]) {
+    const stored = await Promise.all(keys.map(key => urlStorage.findUploadsByFingerprint(key)))
+    return stored.flatMap(uploads => {
+      const found = uploads.find(upload => {
+        if (!upload.uploadUrl) return false
+        try { tusPath(base, upload.uploadUrl, config.endpoint); return true } catch { return false }
+      })
+      return found ? [found] : []
     })
   }
-  const previous = await findPrevious(fingerprint)
-  const legacy = previous ? undefined : await findPrevious(legacyFingerprint)
+  const previous = await findPrevious(fingerprints)
+  const [legacy] = previous.length ? [] : await findPrevious(legacyFingerprints)
   const legacyURL = legacy?.uploadUrl ? tusPath(base, legacy.uploadUrl, config.endpoint).href : undefined
-  let legacyMismatch = false
-  const createClient = () => new Upload(file, {
+  let tryNext = false
+  const createClient = (fallbackFrom?: (typeof previous)[number]) => new Upload(file, {
     endpoint: endpoint.href,
     metadata: { ...choice.metadata, filename: file.name, filetype: file.type },
     chunkSize: config.chunkSize,
     retryDelays: waits,
-    fingerprint: async () => fingerprint,
+    fingerprint: async () => fingerprints[0]!,
     onProgress(bytes, total) {
       if (!signal.aborted) show({ name: file.name, step: 'uploading', percent: Math.floor(100 * bytes / total) })
     },
@@ -163,31 +171,47 @@ export async function uploadTus(
       if (request.getMethod() === 'HEAD' && url.href === legacyURL) request.setHeader(prefixHeader, '1')
     },
     async onAfterResponse(request, response) {
-      if (request.getHeader(prefixHeader) !== '1' || Math.floor(response.getStatus() / 100) !== 2) return
+      const status = response.getStatus()
+      if (fallbackFrom && request.getMethod() === 'HEAD' && (status === 404 || status === 410)) {
+        // tus-js-client otherwise creates a fresh upload after this HEAD.
+        // Try the other stored strategy before starting from byte zero.
+        await urlStorage.removeUpload(fallbackFrom.urlStorageKey).catch(() => {})
+        tryNext = true
+        throw new Error('The saved upload is no longer available.')
+      }
+      if (request.getHeader(prefixHeader) !== '1' || Math.floor(status / 100) !== 2) return
       // Check the offset in the HEAD used by tus-js-client before it sends
       // any PATCH. If another tab advances it, TUS rejects the stale offset.
       if (await matchesUploadPrefix(file, response.getHeader('Upload-Offset'), response.getHeader('Upload-Length'),
         response.getHeader(prefixHeader), signal)) return
-      legacyMismatch = true
+      tryNext = true
       throw new Error('The selected file does not match the saved upload.')
     },
     onShouldRetry(error) {
       const status = error.originalResponse?.getStatus()
-      return !legacyMismatch && !signal.aborted && (!status || status === 409 || status === 423 || status === 429 || status >= 500)
+      return !tryNext && !signal.aborted && (!status || status === 409 || status === 423 || status === 429 || status >= 500)
     },
   })
-  let client = createClient()
-  const resumable = previous ?? legacy
-  if (resumable) client.resumeFromPreviousUpload(resumable)
-  try {
+
+  async function send() {
+    const candidates = previous.length ? previous : [legacy]
+    for (const [index, candidate] of candidates.entries()) {
+      const client = createClient(index < candidates.length - 1 ? candidate : undefined)
+      if (candidate) client.resumeFromPreviousUpload(candidate)
+      try {
+        await sendTusChunks(client, signal)
+        return client
+      } catch (err) {
+        if (!tryNext) throw err
+        tryNext = false
+      }
+    }
+    const client = createClient()
     await sendTusChunks(client, signal)
-  } catch (err) {
-    if (!legacyMismatch) throw err
-    legacyMismatch = false
-    client = createClient()
-    await sendTusChunks(client, signal)
+    return client
   }
 
+  const client = await send()
   signal.throwIfAborted()
   if (!client.url) throw new Error('Missing upload location.')
   show({ name: file.name, step: 'finalizing', percent: 100 })
@@ -198,10 +222,11 @@ export async function uploadTus(
   const receipt = receiptID(data.file?.id)
   const wake = receiptWake(wait)
   const live = config.live
-  const stopWatching = live ? watchUploadHints(base, live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation) : undefined
+  const stopWatching = live ? watchUploadHints(base, live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation,
+    updates => show({ name: file.name, step: 'finalizing', percent: 100, updates })) : undefined
   try {
     await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal, live ? wake.pause : wait)
-    for (const key of [fingerprint, legacyFingerprint]) {
+    for (const key of [...fingerprints, ...legacyFingerprints]) {
       await urlStorage.findUploadsByFingerprint(key).then(uploads => Promise.all(uploads.filter(upload => upload.uploadUrl === client.url)
         .map(upload => urlStorage.removeUpload(upload.urlStorageKey)))).catch(() => {})
     }
@@ -221,7 +246,13 @@ export async function watchMediaProcessing(
   const statusURL = new URL(config.statusUrl, base)
   if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) return
   const wake = receiptWake(wait)
-  const stop = config.live ? watchUploadHints(base, config.live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation) : undefined
+  let updates: UploadUpdates | undefined
+  let pending = false
+  const stop = config.live ? watchUploadHints(base, config.live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation,
+    state => {
+      updates = state
+      if (pending) show({ state: 'pending', updates })
+    }) : undefined
   try {
     let delay = 1000
     while (!signal.aborted) {
@@ -244,8 +275,9 @@ export async function watchMediaProcessing(
           bundle.copyUrl = copy.pathname + copy.search
         }
       }
-      show(bundle)
-      if (processing !== 'pending') return
+      pending = processing === 'pending'
+      show(pending && updates ? { ...bundle, updates } : bundle)
+      if (!pending) return
       await wake.pause(signal, delay)
       delay = Math.min(delay * 2, 10_000)
     }
@@ -253,5 +285,6 @@ export async function watchMediaProcessing(
     // Leaving the editor is normal. A failed status read never blocks Save.
   } finally {
     stop?.()
+    if (pending && updates && !signal.aborted) show({ state: 'pending' })
   }
 }

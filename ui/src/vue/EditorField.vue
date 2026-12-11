@@ -29,6 +29,7 @@ const props = defineProps<{
   savedProcessing?: MediaProcessingStatus
   removal?: FileRemoval
   canProcess?: boolean
+  processingRequired?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File, processing?: boolean], 'retry': [], 'adopt': [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
@@ -70,7 +71,8 @@ function update(event: Event) {
                        :config="field.upload" :required="field.required" :error-id="errorID" :disabled="disabled"
                        :current="typeof modelValue === 'string' ? modelValue : undefined" :selected="selectedFile"
                        :pending="pending" @adopt="emit('adopt')"
-                       :upload="upload" :saved-processing="savedProcessing" :removal="removal" :can-process="canProcess" @select="(file, processing) => emit('file', file, processing)" @retry="emit('retry')"
+                       :upload="upload" :saved-processing="savedProcessing" :removal="removal" :can-process="canProcess"
+                       :processing-required="processingRequired" @select="(file, processing) => emit('file', file, processing)" @retry="emit('retry')"
                        @toggle-removal="emit('toggle-removal')" />
     <component v-else-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"

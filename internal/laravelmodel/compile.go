@@ -407,7 +407,7 @@ func normalizeUpload(field *resource.Field) error {
 		return errors.New("a file field requires a writable string and cannot be searched, filtered or sorted")
 	}
 	switch settings.Preview {
-	case "", "image", "audio", "video":
+	case "", "image", "audio", "video", resource.PreviewMedia:
 	default:
 		return errors.New("unsupported file preview")
 	}
@@ -422,7 +422,8 @@ func normalizeUpload(field *resource.Field) error {
 		if err != nil || kind != value || len(params) != 0 || !strings.Contains(kind, "/") || strings.Contains(kind, "*") {
 			return fmt.Errorf("invalid file media type %q", value)
 		}
-		if settings.Preview != "" && (!strings.HasPrefix(kind, settings.Preview+"/") || kind == "image/svg+xml") {
+		if settings.Preview != "" && settings.Preview != resource.PreviewMedia &&
+			(!strings.HasPrefix(kind, settings.Preview+"/") || kind == "image/svg+xml") {
 			return fmt.Errorf("file media type %q does not support the requested preview", value)
 		}
 	}

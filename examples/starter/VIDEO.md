@@ -74,8 +74,9 @@ and configure a separate random `REVERB_APP_SECRET`. The public
 `REVERB_APP_ID` and `REVERB_APP_KEY` default to `starter` and `starter-live`.
 Use the normal browser-facing `APP_URL` and serve WebSocket upgrades on
 `/app/` at the same origin (including WSS behind HTTPS). No second Reverb
-service or upload worker is needed. This mode uses independent Flint auth;
-the separate category example uses host authentication.
+service or upload worker is needed. Use independent Flint auth and keep
+`FLINT_REALTIME=false` for uploads. The category example uses host
+authentication and runs separately.
 
 Build the normal starter web assets before running locally. The flag defaults
 to false in local and Dokploy configuration and is passed only to the web
@@ -84,6 +85,11 @@ a ready state. The authenticated receipt answers whether the file is ready to
 attach. If the socket is disabled, interrupted or loses a hint, the form
 continues checking the receipt. This does not start video transcoding or
 introduce a notification history.
+
+The upload form shows the connection while checking finalization or compression.
+The Insert video dialog shows it while open. **WebSocket connected** means the
+private channel accepted the subscription. **Checking status over HTTP** means
+the browser is polling the same authorized receipt.
 
 ## Try optional video processing locally
 
@@ -96,8 +102,10 @@ original available. The link still requires access to the saved record.
 Leave the box unchecked for an original-only upload. PHP applications and the
 lightweight starter do not use this option.
 
-Configure a private Media Resizer instance with durable job admission and source
-access to the starter's signed URLs (or the configured private S3 endpoint).
+Configure a private Media Resizer instance with `MEDIA_ADMISSION_ENABLED=true`
+and make the starter's signed source URLs reachable from that instance. Create
+an API token in Media Resizer's **API Access** section and keep its identity
+stable for job admission.
 The option is off by default. The Dokploy stack forwards the settings only to the admin process.
 The [optional Media Resizer module](https://github.com/assurrussa/laravel-go-uploads/tree/main/integrations/mediaresizer)
 registers processing on the existing GoUploads finalizer. The starter keeps
@@ -108,14 +116,20 @@ export FLINT_VIDEO_PROCESSING=true
 export FLINT_VIDEO_RESIZER_URL=http://media-resizer:8080/jobs
 export FLINT_VIDEO_PROCESSING_NAMESPACE=flint-local
 # Supply FLINT_VIDEO_RESIZER_TOKEN from the environment.
-# Set FLINT_VIDEO_WEBHOOK_SECRET to the same secret as the Media Resizer webhook.
+# Set FLINT_VIDEO_WEBHOOK_SECRET to the same value as MEDIA_WEBHOOK_SECRET on Media Resizer.
 # Set FLINT_VIDEO_PROCESSING_BASE_URL if APP_URL is unreachable from the resizer.
+# Set FLINT_VIDEO_PROCESSING_ALL=true to create a copy for every new MP4 upload.
 ```
 
 Enable processing once for the installed upload module. It advertises
 copy creation for its video fields; each author chooses it per upload.
 The former `FLINT_VIDEO_PROCESSING_FIELDS` setting is obsolete. With processing
 enabled, authors can request a copy on every field that uses the video module.
+With `FLINT_VIDEO_PROCESSING_ALL=true`, the server schedules compression for
+every new resumable MP4 upload and shows that choice in the form. Uploads
+already in progress retain their chosen mode. For new videos linked to RichText,
+use the MP4 uploader in the editor. Existing WebM attachments remain playable.
+The original is still the saved file.
 With the webhook secret configured, a signed completion notification wakes
 the worker. A low-frequency server check recovers lost callbacks. The
 browser only reads Flint's status while the page is open.
@@ -170,6 +184,18 @@ The Flint library and `examples/minimal` do not depend on GoUploads.
 - Keep HTTPS in front of the admin, and forward TUS `OPTIONS`, `POST`,
   `HEAD` and `PATCH` to it without caching. An MP4 can be up to 100 MiB,
   transferred in 1 MiB chunks.
+
+Products store the photo and video keys in `demo_products.photo_key` and
+`demo_products.video_key`. Removing or replacing a saved file changes the key
+when the form is saved. Moving the product to the trash hides its file routes
+until restore. Previously saved objects follow host retention.
+
+The **Files** resource uses the separate `demo_message_attachments` table. Each
+row belongs to a single publication through `post_id` and points to one private
+file. The list shows the format and a direct file action. Open a row to see its
+size from the protected file response. Removing a file from the publication's
+text, detaching the file row, and removing the underlying bytes are separate
+operations.
 
 To confirm a deployment, upload an MP4 into a saved record and interrupt a
 transfer. Stop and replace the admin container without deleting volumes. Open

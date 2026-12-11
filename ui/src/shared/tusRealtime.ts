@@ -1,6 +1,14 @@
 import type { TusLive } from './contracts.ts'
 import type { csrfOperation } from './csrf.ts'
 
+export type UploadUpdates = 'connecting' | 'websocket' | 'http'
+
+export const uploadUpdatesLabel: Record<UploadUpdates, string> = {
+  connecting: 'Connecting to WebSocket…',
+  websocket: 'WebSocket connected',
+  http: 'Checking status over HTTP',
+}
+
 function sameOriginPath(base: URL, path: string) {
   if (typeof path !== 'string' || (!path.startsWith('/') && !/^https?:\/\//i.test(path)) ||
       path.startsWith('//') || path.includes('\\')) return
@@ -21,13 +29,29 @@ export function uploadHintURLs(base: URL, live: TusLive, authPath: string) {
 
 export function watchUploadHints(
   base: URL, live: TusLive, authPath: string, signal: AbortSignal, notify: () => void, authorize: typeof csrfOperation,
+  onUpdates?: (updates: UploadUpdates) => void,
 ) {
+  if (signal.aborted) return () => {}
   const urls = uploadHintURLs(base, live, authPath)
-  if (!urls || signal.aborted) return () => {}
+  if (!urls) {
+    onUpdates?.('http')
+    return () => {}
+  }
   const { auth, client } = urls
   const lifetime = new AbortController()
   const active = AbortSignal.any([signal, lifetime.signal])
   let disconnect: (() => void) | undefined
+  let updates: UploadUpdates | undefined
+
+  function report(next: UploadUpdates) {
+    if (active.aborted || next === updates) return
+    updates = next
+    onUpdates?.(next)
+  }
+
+  // Polling already works while the connector loads. Older host connectors
+  // do not report connection transitions, so keep this as their fallback.
+  report('http')
 
   async function authorizeChannel(socketId: string, channelName: string) {
     if (active.aborted || channelName !== 'private-' + live.channel) throw new Error('Invalid upload subscription.')
@@ -55,9 +79,10 @@ export function watchUploadHints(
     const close = connectUploadHints({
       base, key: live.key, channel: live.channel, authorize: authorizeChannel,
       notify: () => { if (!active.aborted) notify() },
+      report,
     })
     if (typeof close === 'function') disconnect = close
-  }).catch(() => { /* receipt polling still works without this transport */ })
+  }).catch(() => report('http'))
 
   return () => { lifetime.abort(); disconnect?.() }
 }

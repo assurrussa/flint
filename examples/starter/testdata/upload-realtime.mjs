@@ -9,6 +9,7 @@ const collection = messages ? '/admin/demo-messages' : '/admin/demo-products'
 const name = messages ? 'A morning by the coast' : 'Signal Lamp'
 const label = messages ? 'Message video' : 'Product video'
 const dropHint = process.env.FLINT_TEST_UPLOAD_DROP_HINT === 'true'
+const rejectAuth = process.env.FLINT_TEST_UPLOAD_REJECT_AUTH === 'true'
 const releaseToken = process.env.FLINT_TEST_UPLOAD_RELEASE_TOKEN
 assert.ok(releaseToken, 'The isolated worker release fixture is required.')
 
@@ -20,6 +21,37 @@ async function deadline(promise, label) {
       new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error(label)), 15000) }),
     ])
   } finally { clearTimeout(timeout) }
+}
+
+async function checkPicker(page, payload) {
+  const upload = Object.values(payload.props.richTextUploads)[0]
+  const choices = new URL(upload.choicesUrl, origin).href
+  const connector = new URL(upload.video.live.clientUrl, origin)
+  const trigger = page.getByRole('button', { name: 'Insert video', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Insert video', exact: true })
+  const updates = dialog.locator('[data-upload-updates]')
+
+  await trigger.click()
+  await dialog.getByText('WebSocket connected', { exact: true }).waitFor()
+  await page.route(choices, route => route.fulfill({ status: 401 }))
+  await dialog.getByText('Your session expired. Sign in again before retrying.', { exact: true }).waitFor()
+  assert.equal(await updates.count(), 0, 'The expired picker still claims to receive updates.')
+  await page.unroute(choices)
+  await page.reload()
+
+  // A host can still use the connector contract that only sent invalidation hints.
+  const native = new URL(connector)
+  native.searchParams.set('compatibility-fixture', 'true')
+  await page.route(connector.href, route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `import { connectUploadHints as connect } from ${JSON.stringify(native.href)}
+      export function connectUploadHints({ report, ...options }) { return connect(options) }`,
+  }))
+  const grant = page.waitForResponse(response => new URL(response.url()).pathname === upload.video.live.authUrl)
+  await trigger.click()
+  assert.equal((await grant).status(), 200)
+  await dialog.getByText('Checking status over HTTP', { exact: true }).waitFor()
+  console.log('PASS picker: cleared connection status on expiry and legacy connector stayed on HTTP status.')
 }
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] })
@@ -63,12 +95,23 @@ try {
   assert.ok(edit)
   await page.goto(origin + edit)
   const payload = JSON.parse(await page.locator('script[data-page="app"]').textContent())
+  if (messages) await checkPicker(page, payload)
+  else await checkFileUpload(page, payload, edit)
+} catch (error) {
+  console.error(journal.join('\n'))
+  throw error
+} finally {
+  await browser.close()
+}
+
+async function checkFileUpload(page, payload, edit) {
   const { live, statusUrl } = payload.props.tusUploads.video
   assert.ok(live, 'Starter video did not offer private upload hints.')
   assert.match(live.channel, /^flint-upload\.[0-9a-f-]+$/)
   const channelName = 'private-' + live.channel
   const statusPath = new URL(statusUrl, origin).href
   assert.equal(live.authUrl, '/admin/broadcasting/auth')
+  if (rejectAuth) await page.route(new URL(live.authUrl, origin).href, route => route.fulfill({ status: 403 }))
   const connector = new URL(live.clientUrl, origin)
   assert.equal(connector.pathname, '/vendor/starter/upload-live.js')
   trace('Reading native connector asset')
@@ -102,18 +145,22 @@ try {
   assert.equal(pendingResponse.status(), 202)
   await field.getByRole('status').getByText('Finalizing file', { exact: true }).waitFor()
   trace('Finalization status rendered')
-  assert.equal(authorization.status(), 200, 'Native private channel authorization failed.')
-  await deadline(subscribed.promise, 'Private socket subscription did not complete.')
+  assert.equal(authorization.status(), rejectAuth ? 403 : 200, 'Unexpected private channel authorization result.')
+  if (!rejectAuth) await deadline(subscribed.promise, 'Private socket subscription did not complete.')
+  const updates = field.getByText(rejectAuth ? 'Checking status over HTTP' : 'WebSocket connected', { exact: true })
+  await updates.waitFor()
   const ready = page.waitForResponse(response => response.url() === statusPath && response.status() === 200)
   trace('Private subscription confirmed, releasing worker')
   const release = await page.request.post(origin + '/__flint-video-fixture/release', {
     headers: { 'X-Fixture-Release': releaseToken },
   })
   assert.ok(release.ok(), 'The finalization worker was not released.')
-  trace('Worker released, waiting for socket')
-  const signal = await deadline(published.promise, 'The finalizer did not publish a socket hint.')
-  assert.deepEqual(JSON.parse(signal.data), {}, 'The hint should not carry file data.')
-  trace('UploadUpdated received')
+  if (!rejectAuth) {
+    trace('Worker released, waiting for socket')
+    const signal = await deadline(published.promise, 'The finalizer did not publish a socket hint.')
+    assert.deepEqual(JSON.parse(signal.data), {}, 'The hint should not carry file data.')
+    trace('UploadUpdated received')
+  }
   assert.equal((await ready).status(), 200)
   trace('Authoritative receipt ready')
   assert.equal(await page.evaluate(() => (window.__droppedUploadHints || 0) > 0), dropHint)
@@ -124,10 +171,5 @@ try {
   const attached = await page.request.get(link.href)
   assert.ok(attached.ok(), 'The confirmed receipt did not attach the video.')
   assert.deepEqual(await attached.body(), await readFile(fixture))
-  console.log(`PASS ${dropHint ? 'missed' : 'delivered'} hint: private socket, authenticated readiness, exact attached bytes.`)
-} catch (error) {
-  console.error(journal.join('\n'))
-  throw error
-} finally {
-  await browser.close()
+  console.log(`PASS ${rejectAuth ? 'rejected subscription' : dropHint ? 'missed hint' : 'delivered hint'}: indicated transport, authenticated readiness, exact attached bytes.`)
 }
