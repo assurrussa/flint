@@ -1,4 +1,4 @@
-module github.com/assurrussa/flint/examples/starter-video
+module github.com/assurrussa/flint/examples/starter
 
 go 1.27.4
 
@@ -23,6 +23,7 @@ require (
 	github.com/assurrussa/godi v0.11.1 // indirect
 	github.com/assurrussa/gonotify v0.7.1 // indirect
 	github.com/assurrussa/gossoclient v0.7.0 // indirect
+	github.com/assurrussa/locker v0.1.0 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/sqlite v0.17.2 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.41.11 // indirect

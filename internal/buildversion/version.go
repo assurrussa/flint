@@ -15,7 +15,7 @@ import (
 
 const flintPath = "github.com/assurrussa/flint"
 
-// The starter container supplies this metadata when building without Go VCS stamps.
+// Builds can explicitly supply the Flint source metadata at link time.
 var sourceRevision, sourceBranchBase64 string
 
 // Source identifies the source checkout used for a development build.
@@ -45,28 +45,30 @@ func Development(info *debug.BuildInfo) Source {
 		return Source{}
 	}
 	pseudoRevision, _ := module.PseudoVersionRev(installed.Version)
+	modified := setting(info, "vcs.modified") == "true"
+	if revision := shortRevision(sourceRevision); revision != "" {
+		branch, err := base64.StdEncoding.DecodeString(sourceBranchBase64)
+		if err != nil {
+			branch = nil
+		}
+		return Source{Revision: revision, Branch: cleanBranch(string(branch)), Modified: modified}
+	}
 	if info.Main.Path != flintPath {
 		return Source{Revision: shortRevision(pseudoRevision)}
 	}
-
-	revision := shortRevision(cmp.Or(sourceRevision, setting(info, "vcs.revision"), pseudoRevision))
+	revision := shortRevision(cmp.Or(setting(info, "vcs.revision"), pseudoRevision))
 	if revision == "" {
 		return Source{}
 	}
-	var branch string
-	if sourceRevision != "" {
-		decoded, err := base64.StdEncoding.DecodeString(sourceBranchBase64)
-		if err == nil {
-			branch = string(decoded)
-		}
-	} else {
-		branch = os.Getenv("FLINT_SOURCE_BRANCH")
-	}
+	return Source{Revision: revision, Branch: cleanBranch(os.Getenv("FLINT_SOURCE_BRANCH")), Modified: modified}
+}
+
+func cleanBranch(branch string) string {
 	branch = strings.TrimSpace(branch)
 	if len(branch) > 255 || strings.ContainsFunc(branch, unicode.IsControl) {
-		branch = ""
+		return ""
 	}
-	return Source{Revision: revision, Branch: branch, Modified: setting(info, "vcs.modified") == "true"}
+	return branch
 }
 
 func installedFlint(info *debug.BuildInfo) *debug.Module {

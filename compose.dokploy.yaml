@@ -1,4 +1,5 @@
-# Both processes use the same source, Dockerfile and runtime configuration.
+# Build the starter once. The queue worker runs the same local image.
+x-starter-image: &starter-image ${COMPOSE_PROJECT_NAME}-flint-starter
 x-starter-build: &starter-build
   context: .
   dockerfile: examples/starter/Dockerfile
@@ -77,6 +78,8 @@ services:
       retries: 12
 
   admin:
+    image: *starter-image
+    pull_policy: build
     build: *starter-build
     restart: unless-stopped
     depends_on:
@@ -89,6 +92,11 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-dokploy-traefik}
       FLINT_AUTO_MIGRATE: ${FLINT_AUTO_MIGRATE:-true}
       FLINT_UPLOAD_REALTIME: ${FLINT_UPLOAD_REALTIME:-false}
+      FLINT_VIDEO_PROCESSING: ${FLINT_VIDEO_PROCESSING:-false}
+      FLINT_VIDEO_RESIZER_URL: ${FLINT_VIDEO_RESIZER_URL:-}
+      FLINT_VIDEO_RESIZER_TOKEN: ${FLINT_VIDEO_RESIZER_TOKEN:-}
+      FLINT_VIDEO_PROCESSING_NAMESPACE: ${FLINT_VIDEO_PROCESSING_NAMESPACE:-}
+      FLINT_VIDEO_PROCESSING_FIELDS: ${FLINT_VIDEO_PROCESSING_FIELDS:-}
       REVERB_APP_ID: ${REVERB_APP_ID:-starter}
       REVERB_APP_KEY: ${REVERB_APP_KEY:-starter-live}
       REVERB_APP_SECRET: ${REVERB_APP_SECRET:-}
@@ -119,7 +127,8 @@ services:
       traefik.docker.network: dokploy-network
 
   worker:
-    build: *starter-build
+    image: *starter-image
+    pull_policy: never
     command: ["queue:work"]
     restart: unless-stopped
     stop_grace_period: 1m
