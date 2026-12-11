@@ -94,7 +94,7 @@ export function videoAttachmentPicker(
             choose(option, state.items)
           }
           const row = document.createElement('div')
-          row.append(button(item.label, () => select(item)))
+          row.append(button(item.label, () => select(item.managed ? { ...item, variant: 'primary' } : item)))
           if (item.processing === 'ready') {
             row.append(button(t('Insert compressed copy'), () => select({ ...item, variant: 'compressed' })))
           } else if (item.processing) {

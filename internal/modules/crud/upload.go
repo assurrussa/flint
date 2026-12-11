@@ -32,8 +32,9 @@ func (h resourceHandler) readFormMutation(r *web.Request, operation resource.Ope
 	}
 	var zero resource.Mutation
 	var form struct {
-		Mutation string                   `json:"mutation"`
-		Files    map[string][]*web.Upload `json:"files"`
+		Mutation     string                   `json:"mutation"`
+		Files        map[string][]*web.Upload `json:"files"`
+		ProcessFiles string                   `json:"processFiles"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		return zero, panelweb.CodedResponseError(r, http.StatusBadRequest, "invalid_request", "Invalid panel request.")
@@ -44,13 +45,20 @@ func (h resourceHandler) readFormMutation(r *web.Request, operation resource.Ope
 	}
 	var receiptFailure *web.Response
 	mutation, receiptFailure = h.resolveReceipts(r, operation, mutation)
-	if receiptFailure != nil || len(form.Files) == 0 {
+	if receiptFailure != nil || len(form.Files) == 0 && form.ProcessFiles == "" {
 		return mutation, receiptFailure
 	}
 
 	settings, invalid := h.checkUploads(r, operation, mutation, form.Files)
 	if invalid != nil {
 		return zero, invalid
+	}
+	mutation.ProcessMultipartFiles, invalid = h.multipartProcessingChoices(r, form.ProcessFiles, settings, form.Files)
+	if invalid != nil {
+		return zero, invalid
+	}
+	if len(form.Files) == 0 {
+		return mutation, nil
 	}
 	if mutation.StoredFiles == nil {
 		mutation.StoredFiles = make(map[string]string, len(form.Files))
@@ -77,6 +85,38 @@ func (h resourceHandler) readFormMutation(r *web.Request, operation resource.Ope
 		mutation.StoredFiles[key] = path
 	}
 	return mutation, nil
+}
+
+func multipartProcessingMode(settings *resource.Upload) string {
+	if settings == nil || settings.Processing == nil {
+		return ""
+	}
+	if mode, ok := settings.Processing.(resource.FileProcessingMode); ok && mode.Automatic() {
+		return "automatic"
+	}
+	return "manual"
+}
+
+func (h resourceHandler) multipartProcessingChoices(
+	r *web.Request, raw string, settings map[string]*resource.Upload, files map[string][]*web.Upload,
+) (map[string]bool, *web.Response) {
+	if raw == "" {
+		return nil, nil
+	}
+	requested, invalid := panelweb.ReadJSONBody[[]string](r, strings.NewReader(raw))
+	if invalid != nil {
+		return nil, invalid
+	}
+	choices := make(map[string]bool, len(requested))
+	for _, key := range requested {
+		if choices[key] || len(files[key]) != 1 || multipartProcessingMode(settings[key]) != "manual" {
+			return nil, h.resourceError(r, &resource.ValidationError{Fields: map[string]string{
+				"_form": "The request contains an invalid file processing choice.",
+			}})
+		}
+		choices[key] = true
+	}
+	return choices, nil
 }
 
 func (h resourceHandler) checkUploads(
@@ -116,9 +156,11 @@ func (h resourceHandler) formDescriptor() resource.Descriptor {
 			continue
 		}
 		mediaTypes := resourcefiles.MultipartMediaTypes(field.Upload)
-		if len(mediaTypes) < len(field.Upload.MediaTypes) {
+		mode := multipartProcessingMode(field.Upload)
+		if len(mediaTypes) < len(field.Upload.MediaTypes) || mode != field.Upload.ProcessingMode {
 			upload := *field.Upload
 			upload.MediaTypes = mediaTypes
+			upload.ProcessingMode = mode
 			descriptor.Fields[i].Upload = &upload
 		}
 	}
@@ -187,6 +229,13 @@ func (h resourceHandler) file(r *web.Request) *web.Response {
 			if field.Upload.Preview != resource.PreviewMedia || media == "" {
 				return web.Abort(http.StatusNotFound)
 			}
+			preview, err := h.managedResult(r, field.Upload, h.uploadTarget(r.PathValue("id"), field.Key), key, "preview")
+			if err != nil {
+				return h.resourceError(r, err)
+			}
+			if preview.State == resource.ProcessingReady {
+				key, media = preview.Key, resource.RichTextMediaMIME(preview.Key)
+			}
 		case query.Has("variant"):
 			return web.Abort(http.StatusNotFound)
 		}
@@ -220,6 +269,9 @@ func fileMetadata(r *web.Request, disk *storage.Disk, key string) *web.Response 
 func (h resourceHandler) processingResult(
 	r *web.Request, settings *resource.Upload, target resource.UploadTarget, original string,
 ) (resource.ProcessingResult, error) {
+	if result, err := h.managedResult(r, settings, target, original, ""); err != nil || result.State != "" {
+		return result, err
+	}
 	processor, ok := settings.Resumable.(resource.UploadProcessing)
 	if !ok {
 		return resource.ProcessingResult{}, nil
@@ -233,6 +285,18 @@ func (h resourceHandler) processingResult(
 		return resource.ProcessingResult{}, resource.ErrNotFound
 	}
 	return result, nil
+}
+
+func (h resourceHandler) managedResult(
+	r *web.Request, settings *resource.Upload, target resource.UploadTarget, current, variant string,
+) (resource.ProcessingResult, error) {
+	result, err := settings.LookupRendition(r, target, current, variant)
+	if result.State == resource.ProcessingReady && (!fs.ValidPath(result.Key) ||
+		strings.Contains(result.Key, "\\") || path.Dir(result.Key) != path.Dir(current) ||
+		resource.RichTextMediaMIME(result.Key) == "") {
+		return resource.ProcessingResult{}, resource.ErrNotFound
+	}
+	return result, err
 }
 
 func applyFilenameDefault(mutation *resource.Mutation, target, filename string) {

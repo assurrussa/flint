@@ -63,11 +63,13 @@ type Processor interface {
 
 // ProcessingRuntime exposes the services that belong to this upload installation.
 type ProcessingRuntime struct {
+	Panel        *flint.Panel
 	Files        host.FileRepository
 	Worker       *outbox.Service
 	Writer       *db.DB
 	OriginalDisk func(host.File) (*storage.Disk, string, bool)
 	ActorUUID    func(int64) host.UserID
+	Actor        func(context.Context) (int64, error)
 }
 
 // Uploads owns a local TUS transport and its finalization worker.
@@ -112,20 +114,30 @@ func (u *Uploads) validate() error {
 		u.options.CleanupInterval <= 0 || u.options.PendingTTL <= 0 {
 		return errors.New("gouploads: invalid TUS chunk size or cleanup settings")
 	}
-	if u.options.ProcessAllVideos && u.options.Processing == nil {
-		return errors.New("gouploads: automatic video processing requires a processor")
-	}
 	if p := u.options.Processing; p != nil {
 		value := reflect.ValueOf(p)
 		nilable := []reflect.Kind{reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan}
 		if slices.Contains(nilable, value.Kind()) && value.IsNil() {
 			return errors.New("gouploads: processing requires an initialized processor")
 		}
-		if p.Strategy() == "" || p.Strategy() == u.strategy() {
+		if legacy := u.legacyProcessor(); legacy != nil && (legacy.Strategy() == "" || legacy.Strategy() == u.strategy()) {
 			return errors.New("gouploads: processing requires a distinct upload strategy")
 		}
 	}
+	if u.options.ProcessAllVideos && u.legacyProcessor() == nil {
+		return errors.New("gouploads: automatic video processing requires a legacy processor")
+	}
 	return nil
+}
+
+// A processor may register the new profile worker without exposing the legacy
+// upload strategy. Existing Processor implementations still opt in implicitly.
+func (u *Uploads) legacyProcessor() Processor {
+	p := u.options.Processing
+	if settings, ok := p.(interface{ LegacyStrategy() bool }); ok && !settings.LegacyStrategy() {
+		return nil
+	}
+	return p
 }
 
 func (u *Uploads) prefix() string {
@@ -152,7 +164,10 @@ func (u *Uploads) Video() resource.Upload {
 }
 
 // RequiresVideoProcessing routes new attachment videos through the processor.
-func (u *Uploads) RequiresVideoProcessing() bool { return u.options.ProcessAllVideos }
+func (u *Uploads) RequiresVideoProcessing() bool {
+	v := u.active.Load()
+	return u.options.ProcessAllVideos && (v == nil || !v.managedVideos)
+}
 
 // Module declares routes relative to the panel base and starts its runtime only
 // in a serving process. File targets are discovered from installed resources.
@@ -170,7 +185,7 @@ func (u *Uploads) Module() flint.Module {
 		Package: pkg,
 		ID:      "flint.gouploads", Validate: u.validate, ServerRuntime: u.serve,
 		Migrations: append([]db.Migration{
-			backendMigration(), mappingMigration(), replacementMigration(), managedOriginalMigration(),
+			backendMigration(), mappingMigration(), replacementMigration(), managedOriginalMigration(), processingChoiceMigration(),
 		}, inlineMigrations()...),
 		Routes: []flint.Route{
 			{Method: http.MethodOptions, Path: tusRoute, Handler: serve},
@@ -208,7 +223,14 @@ func (u *Uploads) Prepare(ctx context.Context, target resource.UploadTarget) (re
 	if err != nil {
 		return client, err
 	}
-	if p := u.options.Processing; p != nil {
+	field := v.targets[v.slotType(target)]
+	if managedVideoField(field.Settings) {
+		client.ProcessingMetadata = map[string]string{processingChoiceMetadata: processingSelected}
+		client.ProcessingRequired = automaticProcessing(field.Settings)
+		if p := u.legacyProcessor(); p != nil {
+			client.ProcessingResumeMetadata = map[string]string{metadataContext: p.Strategy()}
+		}
+	} else if p := u.legacyProcessor(); !v.managedVideos && p != nil {
 		client.ProcessingMetadata = map[string]string{metadataContext: p.Strategy()}
 		client.ProcessingRequired = u.RequiresVideoProcessing()
 	}
@@ -229,8 +251,18 @@ func (u *Uploads) Resolve(ctx context.Context, target resource.UploadTarget, rec
 		return resource.CompletedUpload{}, err
 	}
 	ready, err := v.bridge.Resolve(ctx, target, receipt)
-	if err != nil || v.targets[v.slotType(target)].Inline {
+	if err != nil {
 		return ready, err
+	}
+	field := v.targets[v.slotType(target)]
+	if managedVideoField(field.Settings) {
+		ready.Process, err = v.resolveProcessingChoice(ctx, receipt)
+		if err != nil {
+			return resource.CompletedUpload{}, err
+		}
+	}
+	if field.Inline {
+		return ready, nil
 	}
 	// The browser can observe committed storage before its ready job runs.
 	// Make the replacement discoverable before showing Ready on the form.

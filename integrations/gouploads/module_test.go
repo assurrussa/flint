@@ -35,11 +35,20 @@ import (
 //go:embed testdata/clip.mp4.b64
 var clipBase64 string
 
+const lessonTableSQL = "CREATE TABLE lessons (id VARCHAR(96) PRIMARY KEY, source TEXT, revision INTEGER NOT NULL DEFAULT 1)"
+
 type hostLesson struct {
 	ID       string
 	Source   *string
 	Revision int64
 }
+
+type lessonProcessing struct {
+	resource.FileProcessor
+	automatic bool
+}
+
+func (p lessonProcessing) Automatic() bool { return p.automatic }
 
 func (hostLesson) TableName() string { return "lessons" }
 
@@ -62,13 +71,12 @@ func TestModuleResumesExternalResourceAndFinalizesAfterLastPatch(t *testing.T) {
 	}
 	var sessionPath string
 	for phase := range 3 {
-		uploads, panel, client := newUploadHost(t, dir, dsn, disk, principal, phase == 2, gouploads.Options{})
+		uploads, panel, client := newUploadHost(t, dir, dsn, disk, principal, phase == 2, gouploads.Options{}, lessonProcessing{})
 		ctx := client.Context()
 		if phase == 0 {
 			client.Command("list").AssertSuccessful().AssertOutputContains("flint:uploads:work")
 			client.Command("migrate --force").AssertSuccessful()
-			const lessons = "CREATE TABLE lessons (id VARCHAR(96) PRIMARY KEY, source TEXT, revision INTEGER NOT NULL DEFAULT 1)"
-			if _, err := db.Exec(ctx, lessons); err != nil {
+			if _, err := db.Exec(ctx, lessonTableSQL); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := db.Exec(ctx, "INSERT INTO lessons(id) VALUES (?)", record); err != nil {
@@ -84,6 +92,10 @@ func TestModuleResumesExternalResourceAndFinalizesAfterLastPatch(t *testing.T) {
 			switch phase {
 			case 0:
 				desc.Metadata["filename"] = "lesson.mp4"
+				if desc.ProcessingRequired || desc.ProcessingMetadata["flint_media_process"] != "true" {
+					t.Fatalf("managed file choice not advertised: %+v", desc)
+				}
+				desc.Metadata["flint_media_process"] = "true"
 				create := client.WithHeader("Upload-Length", strconv.Itoa(len(clip))).
 					WithHeader("Upload-Metadata", moduleMetadata(desc.Metadata)).Post(desc.Endpoint, nil)
 				create.AssertStatus(http.StatusCreated)
@@ -111,13 +123,97 @@ func TestModuleResumesExternalResourceAndFinalizesAfterLastPatch(t *testing.T) {
 	}
 }
 
+func TestManagedTUSChoiceSurvivesHTTPCompletionWithoutWorker(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		processor resource.FileProcessor
+		choice    bool
+		want      bool
+	}{
+		{name: "unconfigured field", choice: true},
+		{name: "manual omitted", processor: lessonProcessing{}},
+		{name: "manual selected", processor: lessonProcessing{}, choice: true, want: true},
+		{name: "automatic", processor: lessonProcessing{automatic: true}, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			principal := flint.Principal{Namespace: "customers", Subject: "uploader"}
+			options := gouploads.Options{}
+			uploads, panel, client := newUploadHost(t, dir, "sqlite:"+filepath.Join(dir, "app.sqlite"),
+				config.LocalDisk{Root: filepath.Join(dir, "media")}, principal, false, options, tc.processor)
+			client.Command("migrate --force").AssertSuccessful()
+			ctx := client.Context()
+			if _, err := db.Exec(ctx, lessonTableSQL); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(ctx, "INSERT INTO lessons(id) VALUES (?)", "course"); err != nil {
+				t.Fatal(err)
+			}
+			if err := panel.RunServerRuntime(ctx, func(ctx context.Context) error {
+				actor := flint.WithPrincipal(ctx, principal)
+				slot := resource.UploadTarget{Resource: "lessons", Field: "video", RecordID: "course"}
+				session := uploadProcessingFixture(t, actor, uploads, client, slot, tc.choice)
+				for range 2 {
+					client.Post(session+"/complete", nil).AssertStatus(http.StatusAccepted).AssertJSONPath("file.id", "1")
+				}
+				// Native finalization acknowledges the file ID before its
+				// durable worker confirms readiness. The choice must already
+				// be recoverable from that exact ID without the worker.
+				const choices = "flint_gouploads_processing_choices"
+				const finalizations = "gouploads_finalizations"
+				count, err := db.Table(choices).Join(finalizations, choices+".finalization_key", "=", finalizations+".finalization_key").
+					WhereEq(finalizations+".file_id", 1).Count(ctx)
+				if err != nil || count > 1 || (count == 1) != tc.want {
+					t.Fatalf("unexpected persisted choices: %d, %v", count, err)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func uploadProcessingFixture(
+	t *testing.T, actor context.Context, uploads *gouploads.Uploads, client *laraveltest.Client,
+	slot resource.UploadTarget, selectCopy bool,
+) string {
+	t.Helper()
+	desc, err := uploads.Prepare(actor, slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clip, err := base64.StdEncoding.DecodeString(strings.TrimSpace(clipBase64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc.Metadata["filename"] = "lesson.mp4"
+	if selectCopy {
+		desc.Metadata["flint_media_process"] = "true"
+	}
+	created := client.WithHeader("Upload-Length", strconv.Itoa(len(clip))).
+		WithHeader("Upload-Metadata", moduleMetadata(desc.Metadata)).Post(desc.Endpoint, nil)
+	created.AssertStatus(http.StatusCreated)
+	location, err := url.Parse(created.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.WithHeader("Upload-Offset", "0").PatchBody(location.Path, "application/offset+octet-stream", clip).
+		AssertStatus(http.StatusNoContent)
+	return location.Path
+}
+
 func newUploadHost(
 	t *testing.T, dir, dsn string, disk config.Disk, principal flint.Principal, worker bool, options gouploads.Options,
+	processors ...resource.FileProcessor,
 ) (*gouploads.Uploads, *flint.Panel, *laraveltest.Client) {
 	t.Helper()
 	options.SpoolDirectory, options.ExternalWorker = filepath.Join(dir, "spool"), !worker
 	uploads := gouploads.NewModule(options)
 	profile := uploads.Video()
+	if len(processors) > 0 {
+		profile.Processing = processors[0]
+	}
 	profile.Disk, profile.Directory, profile.MaxBytes = "lessons", "course-videos", 4096
 	panel := flint.NewWithModules(flint.Config{
 		BasePath: "/staff", AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
@@ -164,6 +260,9 @@ func verifyFinalTransfer(
 	done, err := uploads.Resolve(actor, slot, "1")
 	if err != nil {
 		t.Fatalf("fresh replacement did not resolve: %v", err)
+	}
+	if !done.Process {
+		t.Fatal("chosen processing did not survive worker finalization and restart")
 	}
 	raw, err := storage.From(actor).Disk("lessons").Get(actor, done.Key)
 	if err != nil || !bytes.Equal(raw, clip) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"time"
 
 	"go.laravel.com/config"
 	"go.laravel.com/console"
@@ -31,9 +30,7 @@ func reportRunError(err error) int {
 	return code
 }
 
-func (p *categoryLivePilot) serverRuntime(ctx context.Context, serve func(context.Context) error) error {
+func (g *RealtimeGateway) serverRuntime(ctx context.Context, serve func(context.Context) error) error {
 	runErr := serve(ctx)
-	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	return errors.Join(runErr, p.shutdown(stop))
+	return errors.Join(runErr, g.Close(ctx))
 }

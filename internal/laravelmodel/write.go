@@ -52,6 +52,11 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 		if err := create(ctx, &row); err != nil {
 			return resource.Record{}, err
 		}
+		if len(mutation.StoredFiles) != 0 {
+			if err := s.admitFiles(ctx, row, mutation); err != nil {
+				return resource.Record{}, err
+			}
+		}
 
 		return s.after(ctx, resource.Create, row)
 	})
@@ -82,6 +87,15 @@ func (s *store[T]) update(
 	ctx context.Context, id, revision string, validate func() (map[string]any, error), mutation resource.Mutation,
 ) (resource.UpdateOutcome, error) {
 	operations := s.updateOperations()
+	if len(mutation.StoredFiles) != 0 {
+		after := operations.AfterWrite
+		operations.AfterWrite = func(ctx context.Context, row T) (resource.Record, error) {
+			if err := s.admitFiles(ctx, row, mutation); err != nil {
+				return resource.Record{}, err
+			}
+			return after(ctx, row)
+		}
+	}
 	if len(mutation.StoredFiles) != 0 && len(mutation.Uploads) != 0 {
 		write := operations.Write
 		operations.Write = func(ctx context.Context, row *T, changes map[string]any, revision int64) error {

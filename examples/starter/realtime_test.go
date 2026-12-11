@@ -33,24 +33,20 @@ func TestUploadRealtimeUsesCanonicalActorChannel(t *testing.T) {
 	}
 }
 
-func TestUploadRealtimeOptInIsSeparateFromCategoryMode(t *testing.T) {
+func TestUploadRealtimeUsesSharedOptIn(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		realtime map[string]string
 		live     bool
-		refuse   bool
 	}{
 		{name: "default"},
-		{name: "enabled", realtime: map[string]string{"FLINT_UPLOAD_REALTIME": "true"}, live: true},
-		{name: "exclusive", realtime: map[string]string{"FLINT_UPLOAD_REALTIME": "true", "FLINT_REALTIME": "true"}, refuse: true},
+		{name: "enabled", realtime: map[string]string{"FLINT_REALTIME": "true"}, live: true},
+		{name: "legacy alias", realtime: map[string]string{"FLINT_UPLOAD_REALTIME": "true"}, live: true},
+		{name: "both flags", realtime: map[string]string{"FLINT_UPLOAD_REALTIME": "true", "FLINT_REALTIME": "true"}, live: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			video, err := optionalVideo(config.NewEnv(tc.realtime))
-			if tc.refuse {
-				if err == nil {
-					t.Fatal("enabled two gateways")
-				}
-			} else if err != nil || video == nil || (video.live != nil) != tc.live {
+			if err != nil || video == nil || (video.live != nil) != tc.live {
 				t.Fatalf("unexpected upload realtime setting: %v", err)
 			}
 		})

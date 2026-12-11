@@ -1,10 +1,25 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { defaultOptions } from 'tus-js-client'
 import type { HttpRequest } from 'tus-js-client'
 import { uploadFingerprint, uploadTus } from '../src/shared/tusUpload.ts'
 
-test('automatic processing resumes the original session after the preferred session expires', async t => {
+const scenarios = [
+  {
+    name: 'automatic processing resumes the original after the preferred session expires',
+    automatic: true, previousIdentity: null, resumeMetadata: undefined,
+  },
+  {
+    name: 'opted-in processing resumes an upload admitted by the legacy strategy',
+    automatic: false, previousIdentity: [['context', 'compress']], resumeMetadata: { context: 'compress' },
+  },
+]
+
+for (const scenario of scenarios) {
+  test(scenario.name, t => verifyResume(t, scenario))
+}
+
+async function verifyResume(t: TestContext, scenario: (typeof scenarios)[number]) {
   const origin = 'https://flint.test'
   const endpoint = '/admin/media/tus'
   const statusUrl = '/admin/media/tus-status'
@@ -13,15 +28,16 @@ test('automatic processing resumes the original session after the preferred sess
   const digest = await uploadFingerprint(file, signal)
   const config = {
     endpoint, statusUrl, chunkSize: 32, metadata: { context: 'original' },
-    processingMetadata: { context: 'compress' }, processingRequired: true,
+    processingMetadata: { flint_media_process: 'true' }, processingRequired: scenario.automatic,
+    processingResumeMetadata: scenario.resumeMetadata,
   }
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: origin + '/admin/articles/1/edit' } } })
   t.after(() => Reflect.deleteProperty(globalThis, 'window'))
   const storageKey = (identity: string[][] | null) =>
     JSON.stringify(['flint-tus-sha256-blocks-v1', 'article:1', origin + endpoint, file.name, file.size, digest, identity])
   const uploads = new Map([
-    [storageKey([['context', 'compress']]), 'expired'],
-    [storageKey(null), 'original'],
+    [storageKey([['flint_media_process', 'true']]), 'expired'],
+    [storageKey(scenario.previousIdentity), 'original'],
   ])
   t.mock.method(defaultOptions.urlStorage, 'findUploadsByFingerprint', async key => {
     const id = uploads.get(key)
@@ -69,8 +85,8 @@ test('automatic processing resumes the original session after the preferred sess
     return Response.json({ ready: true })
   })
 
-  assert.equal(await uploadTus(file, 'article:1', config, signal, () => {}), 'original')
+  assert.equal(await uploadTus(file, 'article:1', config, signal, () => {}, !scenario.automatic), 'original')
   assert.deepEqual(requests, [`HEAD ${endpoint}/expired`, `HEAD ${endpoint}/original`, `PATCH ${endpoint}/original`])
   assert.equal(fetchStatus.mock.callCount(), 2)
   assert.deepEqual(remove.mock.calls.map(call => call.arguments[0]), ['expired', 'original'])
-})
+}

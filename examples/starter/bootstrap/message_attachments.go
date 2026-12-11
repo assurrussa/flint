@@ -39,13 +39,19 @@ const (
 type demoAttachmentAccess struct {
 	inlineVideo bool
 	panel       func() *flint.Panel
+	processing  resource.FileProcessor
+	renditions  resource.RenditionLookup
 }
 
 func (a demoAttachmentAccess) registration() flint.Registration {
 	file := fields.File("file", "File", resource.Upload{
 		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20, FilenameField: attachmentLabelField,
-		Preview:    resource.PreviewMedia,
-		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP, demoVideoMP4, demoVideoWebM},
+		Processing:      a.processing,
+		SavedRenditions: a.renditions,
+		Preview:         resource.PreviewMedia,
+		MediaTypes: []string{
+			"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP, demoVideoMP4, demoVideoWebM,
+		},
 	}, fields.Column("file_key"), fields.Required(), fields.Labels(map[string]string{"ru": "Файл"}))
 	if a.inlineVideo {
 		file.Upload.InlineVideoProfile = demoVideoProfile

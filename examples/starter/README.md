@@ -278,7 +278,7 @@ The container embeds the source revision and detects the branch from a symbolic 
 
 ## Watch a category live
 
-Enable the pilot with `FLINT_REALTIME=true` and `FLINT_INDEPENDENT_AUTH=false`, and set `REVERB_APP_SECRET` to a separate random server secret. The pilot uses the starter's regular host login and database sessions. Build the host assets and run `go run . migrate` with the pilot enabled before starting the application. The embedded gateway uses `gowebsocket v0.4.0` and the application's origin from `APP_URL`.
+Enable the starter's WebSocket gateway with `FLINT_REALTIME=true`. With the regular host login (`FLINT_INDEPENDENT_AUTH=false`), the category pilot uses the host's database sessions. With independent Flint sign-in, the same gateway carries upload status hints for the enabled upload module. The gateway signs private channel subscriptions using the existing `APP_KEY`. Existing `REVERB_APP_SECRET` overrides still work. Build the host assets and run `go run . migrate` before starting the application. The gateway uses the application's origin from `APP_URL`.
 
 Open `/categories/1/live` for the seeded **Office** category. Open the same page in another tab and edit the category at `/admin/categories`. After a committed edit, the private channel signals the live views to read the record again. The state API checks the current session, panel access, and team on every read. Background reads leave the session's idle deadline in place. The gateway renews subscriptions against these same sources within the pilot's five-second access window. If Laravel reports a CSRF token mismatch during channel authorization, use **Reload page** to get a fresh CSRF token.
 

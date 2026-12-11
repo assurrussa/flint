@@ -17,7 +17,7 @@ import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, mediaUpload, value, error, disabled, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, removal, canProcess, processingRequired, toggleRemoval }: {
+function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, mediaUpload, value, error, disabled, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
   field: Field
   choices?: FieldChoice[]
   searchUrl?: string
@@ -37,6 +37,7 @@ function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, media
   onAdopt: () => void
   savedProcessing?: MediaProcessingStatus
   onRetry: () => void
+  retryProcessing?: () => void
   removal?: FileRemoval
   toggleRemoval: () => void
 }) {
@@ -60,7 +61,7 @@ function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, media
       <label htmlFor={id} id={`${id}-label`}>{localized(language, field.label, field.labels)}</label>
       {field.upload ? <ResourceFileField id={id} label={localized(language, field.label, field.labels)} config={field.upload}
         required={field.required} errorId={errorID} disabled={disabled} current={typeof value === 'string' ? value : undefined}
-        selected={selectedFile} upload={upload} pending={pending} adopt={onAdopt} savedProcessing={savedProcessing} removal={removal} canProcess={canProcess} processingRequired={processingRequired} select={onFile} retry={onRetry} toggleRemoval={toggleRemoval} />
+        selected={selectedFile} upload={upload} pending={pending} adopt={onAdopt} savedProcessing={savedProcessing} removal={removal} canProcess={canProcess} processingRequired={processingRequired} select={onFile} retry={onRetry} retryProcessing={retryProcessing} toggleRemoval={toggleRemoval} />
         : Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : field.kind === 'richtext'
@@ -183,6 +184,7 @@ function Editor(props: FormProps) {
               removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
               pending={editor.pendingUpload(field.key)} onAdopt={() => editor.adoptPendingUpload(field.key)}
               processingRequired={props.tusUploads?.[field.key]?.processingRequired}
+              retryProcessing={props.fileProcessing?.[field.key]?.retryUrl ? () => void editor.retrySavedProcessing(field.key) : undefined}
               selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} savedProcessing={state.savedProcessing[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} canProcess={!!props.tusUploads?.[field.key]?.processingMetadata} onFile={(file, processing) => editor.setFile(field.key, file, processing)} />
           ))}
           <ConflictNotice fields={resource.fields} state={state} apply={trigger => {

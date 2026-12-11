@@ -18,6 +18,7 @@ type richTextImageOption struct {
 	RetryURL   string                     `json:"retryUrl,omitempty"`
 	Processing string                     `json:"processing,omitempty"`
 	Kind       resource.RichTextMediaKind `json:"kind,omitempty"`
+	Managed    bool                       `json:"managed,omitempty"`
 }
 
 func (h resourceHandler) putRichTextImages(r *web.Request, props inertia.Props, record resource.Record) {
@@ -46,7 +47,7 @@ func (h resourceHandler) richTextMediaOptions(
 	base := h.recordURL(r, id) + "/richtext-images/" + url.PathEscape(field)
 	for _, media := range items {
 		options = append(options, richTextImageOption{
-			ID: media.ID, Label: media.Label, URL: base + "/" + url.PathEscape(media.ID), Kind: media.Kind,
+			ID: media.ID, Label: media.Label, URL: base + "/" + url.PathEscape(media.ID), Kind: media.Kind, Managed: media.Managed,
 		})
 	}
 	return options
@@ -87,8 +88,9 @@ func (h resourceHandler) richTextImageOptions(r *web.Request) *web.Response {
 		if result.State == resource.ProcessingFailed {
 			declaration, video := richTextVideoField(h.resources, slot)
 			if video != nil {
-				_, retry := video.InlineVideo.(resource.UploadProcessingRetry)
-				if retry && AuthorizeRichTextVideo(r, h.resources, slot, declaration) == nil {
+				_, legacy := video.InlineVideo.(resource.UploadProcessingRetry)
+				_, managed := video.Processing.(resource.FileProcessingRetry)
+				if (managed || legacy) && AuthorizeRichTextVideo(r, h.resources, slot, declaration) == nil {
 					options[i].RetryURL = options[i].URL + "/retry"
 				}
 			}
@@ -116,7 +118,7 @@ func (h resourceHandler) richTextImage(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	if variant := r.URL.Query().Get("variant"); variant != "" {
+	if variant := r.URL.Query().Get("variant"); variant != "" && variant != "primary" {
 		if variant != "compressed" {
 			return web.Abort(http.StatusNotFound)
 		}

@@ -303,6 +303,8 @@ const russian: Record<string, string> = {
   'Create a compressed copy': 'Сделать сжатую копию',
   'Upload MP4 through the text editor.': 'Загрузите MP4 через текстовый редактор.',
   'New MP4 uploads automatically get a compressed copy.': 'Для новых MP4 автоматически создаётся сжатая копия.',
+  'New files are processed automatically.': 'Новые файлы обрабатываются автоматически.',
+  'The file can be saved before processing finishes.': 'Файл можно сохранить до конца обработки.',
   'Your original is kept and can be saved before processing finishes.': 'Оригинал сохранится. Запись можно сохранить до конца обработки.',
   'Up to': 'До',
   'Undo removal': 'Отменить удаление',

@@ -31,6 +31,10 @@ func independentDemoCatalog(
 	photoUploads := editable && env.Bool("FLINT_DEMO_PRODUCT_UPLOADS", true)
 	if photoUploads {
 		panel.UploadProfiles = demoUploadProfiles()
+		image := panel.UploadProfiles["image"]
+		image.Processing = video.PhotoProcessing
+		image.SavedRenditions = video.SavedRenditions
+		panel.UploadProfiles["image"] = image
 	}
 	hasVideo := video.Profile.Resumable != nil
 	if hasVideo {
@@ -47,7 +51,9 @@ func independentDemoCatalog(
 	}
 	if surfaces.messages {
 		_, inline := video.Profile.Resumable.(resource.RichTextVideoUpload)
-		attachments := demoAttachmentAccess{panel: currentPanel, inlineVideo: inline}
+		attachments := demoAttachmentAccess{
+			panel: currentPanel, inlineVideo: inline, processing: video.AttachmentProcessing, renditions: video.SavedRenditions,
+		}
 		modules = append(modules, attachments.module(hasVideo))
 	}
 	return modules, photoUploads
