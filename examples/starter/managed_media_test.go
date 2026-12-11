@@ -27,6 +27,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/integrations/mediaresizer"
@@ -311,11 +312,16 @@ func managedPNG(t *testing.T, side int, red uint8) []byte {
 
 func startManagedMedia(t *testing.T, processorURL, token string) (*laravel.App, managedTestBrowser) {
 	t.Helper()
+	return startManagedMediaForClient(t, processorURL, token, "")
+}
+
+func startManagedMediaForClient(t *testing.T, processorURL, token, client string) (*laravel.App, managedTestBrowser) {
+	t.Helper()
 	var app *laravel.App
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { app.ServeHTTP(w, r) }))
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
-	env := videoBrowserEnv(t.TempDir(), origin, "").With(map[string]string{
+	env := videoBrowserEnv(t.TempDir(), origin, client).With(map[string]string{
 		"FLINT_MEDIA_RESIZER_URL": processorURL, "FLINT_MEDIA_RESIZER_TOKEN": token,
 	})
 	seedVideoBrowser(t, env, "all")
@@ -328,11 +334,18 @@ func startManagedMedia(t *testing.T, processorURL, token string) (*laravel.App, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = app.Close() })
-	ctx, cancel := context.WithCancel(app.Context(t.Context()))
+	ctx := app.Context(t.Context())
+	startManagedPanelRuntime(ctx, t, runtime.panel)
+	return app, signInManagedBrowser(t, ctx, server, origin)
+}
+
+func startManagedPanelRuntime(ctx context.Context, t *testing.T, panel *flint.Panel) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(ctx)
 	ready := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- runtime.panel.RunServerRuntime(ctx, func(ctx context.Context) error {
+		done <- panel.RunServerRuntime(ctx, func(ctx context.Context) error {
 			close(ready)
 			<-ctx.Done()
 			return nil
@@ -348,6 +361,10 @@ func startManagedMedia(t *testing.T, processorURL, token string) (*laravel.App, 
 		cancel()
 		t.Fatal("runtime did not become ready")
 	}
+}
+
+func signInManagedBrowser(t *testing.T, ctx context.Context, server *httptest.Server, origin string) managedTestBrowser {
+	t.Helper()
 	server.Start()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -364,7 +381,7 @@ func startManagedMedia(t *testing.T, processorURL, token string) (*laravel.App, 
 	}
 	browser.request(ctx, t, http.MethodPost, "/admin/login", strings.NewReader(login.Encode()),
 		"application/x-www-form-urlencoded", "", http.StatusSeeOther)
-	return app, browser
+	return browser
 }
 
 func waitManagedMedia(t *testing.T, reason string, done func() bool) {
@@ -492,6 +509,8 @@ func checkManagedEditorPhoto(t *testing.T, ctx context.Context, browser managedT
 	managedImageBytes(ctx, t, browser, primaryURL, processor.artifacts["display"])
 	thumbnail := fmt.Sprintf("/admin/demo-message-attachments/%d/files/file?variant=preview", row.ID)
 	managedImageBytes(ctx, t, browser, thumbnail, processor.artifacts["preview"])
+	fullSize := fmt.Sprintf("/admin/demo-message-attachments/%d/files/file?variant=primary", row.ID)
+	managedImageBytes(ctx, t, browser, fullSize, processor.artifacts["display"])
 	public.request(ctx, t, http.MethodGet, job.input.Source.URL, nil, "", "", http.StatusNotFound)
 	other := models.DemoMessage{Subject: "Unrelated managed image scope", Body: savedPost.Body, Revision: 1}
 	if err := model.Create(ctx, &other); err != nil {
@@ -527,6 +546,11 @@ func checkManagedFailedPhoto(t *testing.T, ctx context.Context, browser managedT
 	}
 	browser.request(ctx, t, http.MethodPost, link+"/processing-retry", strings.NewReader("{}"),
 		"application/json", csrf, http.StatusAccepted)
+	status = browser.request(ctx, t, http.MethodPost, link+"/processing-status", strings.NewReader("{}"),
+		"application/json", csrf, http.StatusOK)
+	if !bytes.Contains(status, []byte(`"processing":"pending"`)) {
+		t.Fatalf("accepted retry did not expose its durable pending state: %s", status)
+	}
 	retried := processor.nextJob(t, browser.origin)
 	if retried.input.ID == job.input.ID {
 		t.Fatal("retry must create a fresh Media Resizer attempt")

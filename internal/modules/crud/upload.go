@@ -209,50 +209,60 @@ func (h resourceHandler) file(r *web.Request) *web.Response {
 			return h.resourceError(r, err)
 		}
 
-		query := r.URL.Query()
-		variant := query.Get("variant")
-		media := resource.RichTextMediaMIME(key)
-		disk := fileDisk(r, field.Upload)
-		switch {
-		case variant == "metadata" && field.Upload.Preview == resource.PreviewMedia:
-			return fileMetadata(r, disk, key)
-		case variant == "processed":
-			derivative, err := h.processingResult(r, field.Upload, h.uploadTarget(r.PathValue("id"), field.Key), key)
-			if err != nil {
-				return h.resourceError(r, err)
-			}
-			if derivative.State != resource.ProcessingReady {
-				return web.Abort(http.StatusNotFound)
-			}
-			key = derivative.Key
-		case variant == "preview":
-			if field.Upload.Preview != resource.PreviewMedia || media == "" {
-				return web.Abort(http.StatusNotFound)
-			}
-			preview, err := h.managedResult(r, field.Upload, h.uploadTarget(r.PathValue("id"), field.Key), key, "preview")
-			if err != nil {
-				return h.resourceError(r, err)
-			}
-			if preview.State == resource.ProcessingReady {
-				key, media = preview.Key, resource.RichTextMediaMIME(preview.Key)
-			}
-		case query.Has("variant"):
-			return web.Abort(http.StatusNotFound)
-		}
-		var response *web.Response
-		switch {
-		case variant == "preview":
-			response = web.DiskFile(disk, key).
-				WithHeader("Content-Type", media).WithHeader("Content-Disposition", "inline").
-				WithHeader("X-Content-Type-Options", "nosniff")
-		case variant == "processed", field.Upload.Preview == "", field.Upload.Preview == resource.PreviewMedia:
-			response = web.DiskDownload(disk, key, "")
-		default:
-			response = web.DiskFile(disk, key)
-		}
-		return response.WithHeader("Cache-Control", "private, no-store")
+		return h.serveStoredFile(r, field, key)
 	}
 	return web.Abort(http.StatusNotFound)
+}
+
+const primaryFileVariant = "primary"
+
+func (h resourceHandler) serveStoredFile(r *web.Request, field resource.Field, key string) *web.Response {
+	query := r.URL.Query()
+	variant := query.Get("variant")
+	media := resource.RichTextMediaMIME(key)
+	disk := fileDisk(r, field.Upload)
+	switch {
+	case variant == "metadata" && field.Upload.Preview == resource.PreviewMedia:
+		return fileMetadata(r, disk, key)
+	case variant == "processed":
+		derivative, err := h.processingResult(r, field.Upload, h.uploadTarget(r.PathValue("id"), field.Key), key)
+		if err != nil {
+			return h.resourceError(r, err)
+		}
+		if derivative.State != resource.ProcessingReady {
+			return web.Abort(http.StatusNotFound)
+		}
+		key = derivative.Key
+	case variant == "preview":
+		if field.Upload.Preview != resource.PreviewMedia || media == "" {
+			return web.Abort(http.StatusNotFound)
+		}
+		preview, err := h.managedResult(r, field.Upload, h.uploadTarget(r.PathValue("id"), field.Key), key, "preview")
+		if err != nil {
+			return h.resourceError(r, err)
+		}
+		if preview.State == resource.ProcessingReady {
+			key, media = preview.Key, resource.RichTextMediaMIME(preview.Key)
+		}
+	case variant == primaryFileVariant:
+		if field.Upload.Preview != resource.PreviewMedia || media == "" {
+			return web.Abort(http.StatusNotFound)
+		}
+	case query.Has("variant"):
+		return web.Abort(http.StatusNotFound)
+	}
+	var response *web.Response
+	switch {
+	case variant == "preview", variant == primaryFileVariant:
+		response = web.DiskFile(disk, key).
+			WithHeader("Content-Type", media).WithHeader("Content-Disposition", "inline").
+			WithHeader("X-Content-Type-Options", "nosniff")
+	case variant == "processed", field.Upload.Preview == "", field.Upload.Preview == resource.PreviewMedia:
+		response = web.DiskDownload(disk, key, "")
+	default:
+		response = web.DiskFile(disk, key)
+	}
+	return response.WithHeader("Cache-Control", "private, no-store")
 }
 
 func fileMetadata(r *web.Request, disk *storage.Disk, key string) *web.Response {
@@ -272,6 +282,12 @@ func (h resourceHandler) processingResult(
 	if result, err := h.managedResult(r, settings, target, original, ""); err != nil || result.State != "" {
 		return result, err
 	}
+	return legacyProcessingResult(r, settings, target, original)
+}
+
+func legacyProcessingResult(
+	r *web.Request, settings *resource.Upload, target resource.UploadTarget, original string,
+) (resource.ProcessingResult, error) {
 	processor, ok := settings.Resumable.(resource.UploadProcessing)
 	if !ok {
 		return resource.ProcessingResult{}, nil

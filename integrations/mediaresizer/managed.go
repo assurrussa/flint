@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -186,6 +187,10 @@ func (s managedStorage) row(ctx context.Context, id int64) (managedFile, error) 
 	return s.query(ctx).WhereEq("id", id).First[managedFile](ctx)
 }
 
+func (s managedStorage) lockRow(ctx context.Context, id int64) (managedFile, error) {
+	return s.query(ctx).WhereEq("id", id).LockForUpdate().First[managedFile](ctx)
+}
+
 func managedOriginal(file managedFile, err error) (host.File, error) {
 	if db.IsNotFound(err) {
 		return host.File{}, nil
@@ -212,7 +217,7 @@ func (s managedStorage) GetByID(ctx context.Context, id int64) (host.File, error
 }
 
 func (s managedStorage) GetByIDForUpdate(ctx context.Context, id int64) (host.File, error) {
-	return managedOriginal(s.query(ctx).WhereEq("id", id).LockForUpdate().First[managedFile](ctx))
+	return managedOriginal(s.lockRow(ctx, id))
 }
 
 func (s managedStorage) Update(ctx context.Context, id int64, file host.File) error {
@@ -249,7 +254,10 @@ func (p *Processor) managedJobs(ctx context.Context, rt gouploads.ProcessingRunt
 		storage: managedStorage{writer: rt.Writer}, stage: stage, actor: rt.Actor, panel: rt.Panel,
 		byName: make(map[string]*media.Pipeline), byVersion: make(map[string]*media.Pipeline), definitions: make(map[string]string),
 	}
-	if err := rt.Worker.RegisterJobs(removeOriginal{storage: m.storage, panel: rt.Panel}); err != nil {
+	if err := rt.Worker.RegisterJobs(
+		removeOriginal{storage: m.storage, panel: rt.Panel},
+		removePartialRenditions{storage: m.storage},
+	); err != nil {
 		return nil, nil, err
 	}
 	profiles := make([]*media.Pipeline, 0, len(p.config.Profiles))
@@ -328,6 +336,7 @@ func (p *Processor) buildManagedProfile(
 		BeforeReady: func(ctx context.Context, file host.File, result media.ReadyResult) error {
 			return p.readyManaged(ctx, m, file, result)
 		},
+		BeforeDiscard: m.stageDiscard,
 		OnReady: func(ctx context.Context, file host.File) {
 			if p.config.OnReady == nil || file.UserID == nil {
 				return
@@ -423,8 +432,12 @@ func privateDisk(ctx context.Context, name string) (*storage.Disk, error) {
 		if !disk.Public {
 			return storage.From(ctx).Disk(name), nil
 		}
-	case config.S3Disk, config.CloudDisk:
+	case config.S3Disk:
 		return storage.From(ctx).Disk(name), nil
+	case config.CloudDisk:
+		if disk.URL == "" {
+			return storage.From(ctx).Disk(name), nil
+		}
 	}
 	return nil, errors.New("media processing requires a private Laravel disk")
 }
@@ -525,7 +538,10 @@ func (p fieldProcessor) RetryFile(ctx context.Context, target resource.UploadTar
 	return pipeline.RetryNotification(ctx, file, key)
 }
 
-const removeOriginalJob = "flint.media.remove_original"
+const (
+	removeOriginalJob          = "flint.media.remove_original"
+	removePartialRenditionsJob = "flint.media.remove_partial_renditions"
+)
 
 func (p *Processor) readyManaged(ctx context.Context, m *managedRuntime, file host.File, result media.ReadyResult) error {
 	row, err := m.storage.row(ctx, file.ID)
@@ -627,6 +643,71 @@ func reclaimUnusedRenditions(ctx context.Context, row managedFile) error {
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+type partialRenditions struct {
+	FileID int64    `json:"fileId"`
+	Keys   []string `json:"keys"`
+}
+
+func (m *managedRuntime) stageDiscard(ctx context.Context, file host.File, keys []string) error {
+	payload, err := json.Marshal(partialRenditions{FileID: file.ID, Keys: keys})
+	if err != nil {
+		return err
+	}
+	_, err = m.stage.Put(ctx, removePartialRenditionsJob, string(payload), time.Now().UTC())
+	return err
+}
+
+type removePartialRenditions struct {
+	outbox.DefaultJob
+	storage managedStorage
+}
+
+func (removePartialRenditions) Name() string { return removePartialRenditionsJob }
+
+func (j removePartialRenditions) Handle(ctx context.Context, payload string) error {
+	var partial partialRenditions
+	if err := json.Unmarshal([]byte(payload), &partial); err != nil || partial.FileID <= 0 || len(partial.Keys) == 0 {
+		return outbox.Permanent(errors.New("invalid partial media cleanup payload"))
+	}
+	return j.storage.RunInTx(ctx, func(ctx context.Context) error {
+		row, err := j.storage.lockRow(ctx, partial.FileID)
+		if db.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// A restored record may already be processing again. The retry reserves
+		// its paths under this same lock before writing to the private disk.
+		return deleteUnreservedRenditions(ctx, row, partial.Keys)
+	})
+}
+
+func deleteUnreservedRenditions(ctx context.Context, row managedFile, keys []string) error {
+	var data host.FileData
+	if err := json.Unmarshal([]byte(row.Data), &data); err != nil {
+		return err
+	}
+	reserved := make(map[string]bool, len(data.Presets)+2)
+	reserved[row.Original], reserved[row.Current] = true, true
+	for _, preset := range data.Presets {
+		reserved[preset.RelativePath] = true
+	}
+	disk, err := privateDisk(ctx, row.Disk)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if reserved[key] || !fs.ValidPath(key) || key == "." || strings.Contains(key, "\\") || path.Dir(key) != path.Dir(row.Original) {
+			continue
+		}
+		if err := disk.Delete(ctx, key); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
 		}
 	}
 	return nil

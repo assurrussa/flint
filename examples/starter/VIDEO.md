@@ -129,7 +129,8 @@ Each version is stored separately on the same private disk. The default
 `KeepOriginal=false` promotes the primary version after all configured output
 has been saved. The worker removes the source after the new key is committed.
 If processing fails or the artifact expires, the uploaded source stays
-available for playback and retry. With `KeepOriginal=true`, the field keeps
+available for playback and retry. Use the edit form for the product or file
+to retry a failed job. With `KeepOriginal=true`, the field keeps
 the original and stores the resized versions alongside it. Existing saved
 links and older uploads retain their behavior.
 

@@ -12,7 +12,12 @@ import (
 // Run executes Laravel's commands and closes the optional embedded gateway
 // before closing the database it uses to renew protected subscriptions.
 func Run(env *config.Env) int {
-	options, panel := Build(env, DemoVideo{})
+	return RunWithDemoVideo(env, DemoVideo{})
+}
+
+// RunWithDemoVideo executes the starter with the supplied media bindings.
+func RunWithDemoVideo(env *config.Env, video DemoVideo) int {
+	options, panel := Build(env, video)
 	return reportRunError(panel.Run(options))
 }
 

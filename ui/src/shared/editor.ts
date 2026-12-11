@@ -43,8 +43,9 @@ interface Result extends FailureDetails {
   record?: RecordData
 }
 
-export function formFields({ mode, resource }: FormProps) {
-  return resource.fields.filter(field => mode === 'create' ? field.create : field.update)
+export function formFields({ mode, resource, fileProcessing }: FormProps, showSavedFiles = false) {
+  return resource.fields.filter(field => mode === 'create' ? field.create
+    : field.update || showSavedFiles && field.read && !!field.upload && !!fileProcessing?.[field.key])
 }
 
 export function changedValues(initial: Values, edited: Values) {
@@ -230,7 +231,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function fileRemovalState(field: Field): FileRemoval | undefined {
     const original = initial[field.key]
-    if (!field.upload || field.required || props.mode !== 'edit' || !baseRevision ||
+    if (!field.upload || !field.update || field.required || props.mode !== 'edit' || !baseRevision ||
         typeof original !== 'string' || !original || state.files[field.key] || state.tus[field.key]) return
     return state.changed[field.key] === null ? 'staged' : 'available'
   }
@@ -298,17 +299,20 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const config = props.fileProcessing?.[key]
     const previous = state.savedProcessing[key]
     const signal = savedWatch?.signal
-    if (!config?.retryUrl || previous?.state !== 'failed' || !signal || signal.aborted ||
+    if (!config?.retryUrl || previous?.state !== 'failed' || !previous.retryable || !signal || signal.aborted ||
         state.busy || state.files[key] || state.tus[key] || state.changed[key] === null) return
     setSavedProcessing(key, { state: 'pending' })
     const result = await requestJSON(config.retryUrl, 'POST', {}).catch(() => undefined)
     if (signal.aborted) return
-    if (result?.response.status !== 202) {
+    const status = result?.response.status
+    if (status !== 202) {
       setSavedProcessing(key, previous)
-      notifyServer(rejectionNotice(result?.response.status ?? 0, result?.response.headers))
-      return
+      if (status !== 409) {
+        notifyServer(rejectionNotice(status ?? 0, result?.response.headers))
+        return
+      }
     }
-    void watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live, awaitingRetry: true }, signal,
+    void watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, signal,
       status => setSavedProcessing(key, status))
   }
 

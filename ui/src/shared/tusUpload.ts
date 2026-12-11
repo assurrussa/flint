@@ -6,7 +6,7 @@ import { receiptWake } from './tusWake.ts'
 import { watchUploadHints, type UploadUpdates } from './tusRealtime.ts'
 
 export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
-export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string, updates?: UploadUpdates }
+export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string, retryable?: boolean, updates?: UploadUpdates }
 export type UploadStatus = { name: string, step: UploadStep, percent: number, receipt?: string, processing?: MediaProcessingStatus, updates?: UploadUpdates }
 
 const waits = [0, 500, 1_000, 2_000, 3_000, 4_000]
@@ -247,7 +247,7 @@ export async function uploadTus(
 // The socket carries only an invalidation hint. The authorized read supplies
 // the status, and a quiet socket never disables polling.
 export async function watchMediaProcessing(
-  config: Pick<TusClient, 'statusUrl' | 'live'> & { awaitingRetry?: boolean },
+  config: Pick<TusClient, 'statusUrl' | 'live'>,
   signal: AbortSignal, show: (status: MediaProcessingStatus) => void, receipt?: string,
 ) {
   if (signal.aborted) return
@@ -257,7 +257,6 @@ export async function watchMediaProcessing(
   const wake = receiptWake(wait)
   let updates: UploadUpdates | undefined
   let pending = false
-  let retryUntil = config.awaitingRetry ? Date.now() + 10_000 : 0
   const stop = config.live ? watchUploadHints(base, config.live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation,
     state => {
       updates = state
@@ -274,15 +273,11 @@ export async function watchMediaProcessing(
         continue
       }
       if (!response.ok) return
-      const { processing, copyUrl } = await response.json() as { processing?: unknown, copyUrl?: unknown }
+      const { processing, copyUrl, retryable } = await response.json() as { processing?: unknown, copyUrl?: unknown, retryable?: unknown }
       if (signal.aborted) return
       if (processing !== 'pending' && processing !== 'ready' && processing !== 'failed') return
-      if (processing !== 'failed') retryUntil = 0
-      // The retry POST queues a worker. Until it claims the retry, the old
-      // attempt can still be the last failed state visible to this request.
-      const retryStartsIn = processing === 'failed' ? retryUntil - Date.now() : 0
-      const waitingForRetry = retryStartsIn > 0
-      const bundle: MediaProcessingStatus = { state: waitingForRetry ? 'pending' : processing }
+      const bundle: MediaProcessingStatus = { state: processing }
+      if (!receipt && processing === 'failed' && retryable === true) bundle.retryable = true
       if (!receipt && processing === 'ready' && typeof copyUrl === 'string') {
         const copy = new URL(copyUrl, base)
         if (copy.origin === base.origin && !copy.username && !copy.password && !copy.hash &&
@@ -290,10 +285,10 @@ export async function watchMediaProcessing(
           bundle.copyUrl = copy.pathname + copy.search
         }
       }
-      pending = bundle.state === 'pending'
+      pending = processing === 'pending'
       show(pending && updates ? { ...bundle, updates } : bundle)
       if (!pending) return
-      await wake.pause(signal, waitingForRetry ? Math.min(delay, retryStartsIn) : delay)
+      await wake.pause(signal, delay)
       delay = Math.min(delay * 2, 10_000)
     }
   } catch {

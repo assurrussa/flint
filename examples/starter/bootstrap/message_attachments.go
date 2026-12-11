@@ -69,10 +69,11 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		},
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessageAttachment]{
-		Scope:     demoAttachmentScope,
-		Create:    createDemoMessageAttachment,
-		Delete:    detachDemoMessageAttachment,
-		Authorize: a.authorizeMessageAttachment,
+		Scope:      demoAttachmentScope,
+		MediaScope: activeDemoAttachments,
+		Create:     createDemoMessageAttachment,
+		Delete:     detachDemoMessageAttachment,
+		Authorize:  a.authorizeMessageAttachment,
 		Filters: []crud.Option[models.DemoMessageAttachment]{crud.WithFilters(
 			crud.Scope(attachmentPostKey, "Post ID", filterAttachmentPost).WithLabels(map[string]string{"ru": "ID публикации"}),
 		)},
@@ -145,6 +146,10 @@ func filterAttachmentPost(
 func demoAttachmentScope(
 	_ context.Context, query *model.Builder[models.DemoMessageAttachment],
 ) *model.Builder[models.DemoMessageAttachment] {
+	return activeDemoAttachments(query)
+}
+
+func activeDemoAttachments(query *model.Builder[models.DemoMessageAttachment]) *model.Builder[models.DemoMessageAttachment] {
 	return query.WhereHas(attachmentPostField, activeDemoPosts)
 }
 

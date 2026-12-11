@@ -22,6 +22,8 @@ github.com/assurrussa/laravel-go-uploads v0.2.0 h1:JojGqr44InGdVEGuBqZ6mmm6By3X5
 github.com/assurrussa/laravel-go-uploads v0.2.0/go.mod h1:qx/aiyzfFFidBPVOCqetIsPA3SD/ckE9vHjFWc6LaY0=
 github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211182807-933e89ce19c7 h1:nnDJRYJ/B4d2XYkRNDjhw9LDf8jSXW3FqoZhK+BW7Zo=
 github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211182807-933e89ce19c7/go.mod h1:vt4PbLl9USQEOwRkO3vhxy9fJPzh6INCWw1J6urnGNk=
+github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697 h1:KhrP8Vq3Z3BUVobIW54Sw2QRQ73qmb/J9xs40XGC1Rw=
+github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697/go.mod h1:vt4PbLl9USQEOwRkO3vhxy9fJPzh6INCWw1J6urnGNk=
 github.com/assurrussa/locker v0.1.0 h1:5DA98bBzXXjCbELdjnhOMOLtLdsqgGJU+rV3s+qblqw=
 github.com/assurrussa/locker v0.1.0/go.mod h1:W/af6TUahZTGwuidWk+tGY10UWtHXWFUyqFTV1HHizI=
 github.com/assurrussa/outbox v0.17.0 h1:dDptnwDBs+G501MeWZOnpB8HvbvCvZgPWsOi/DiLZL0=

@@ -31,10 +31,10 @@ export function recordMediaSource(value: FieldValue | undefined): string {
   } catch { return '' }
 }
 
-export function recordFilePreviewURL(source: string): string {
+export function recordFilePreviewURL(source: string, variant: 'preview' | 'primary' = 'preview'): string {
   if (!source) return ''
   const url = new URL(source, window.location.href)
-  url.searchParams.set('variant', 'preview')
+  url.searchParams.set('variant', variant)
   return url.pathname + url.search
 }
 

@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/integrations/mediaresizer"
 )
 
 func main() {
@@ -18,11 +19,15 @@ func main() {
 		log.Fatal(err)
 	}
 	if video == nil {
-		os.Exit(bootstrap.Run(env))
+		os.Exit(bootstrap.RunWithDemoVideo(env, savedStarterMedia()))
 	}
 	if err := runVideo(env, video); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func savedStarterMedia() bootstrap.DemoVideo {
+	return bootstrap.DemoVideo{SavedRenditions: mediaresizer.SavedRenditions}
 }
 
 // The full starter enables video by default; false leaves the standard Laravel

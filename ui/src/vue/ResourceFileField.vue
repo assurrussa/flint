@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import type { PendingUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadUsesEditor, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadUsesEditor, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry, savedFileProcessingLabel } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
 import { uploadUpdatesLabel } from '../shared/tusRealtime.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
@@ -16,6 +16,7 @@ const props = defineProps<{
   required?: boolean
   errorId?: string
   disabled: boolean
+  readOnly?: boolean
   current?: string
   selected?: string
   upload?: UploadStatus
@@ -33,7 +34,7 @@ const processing = ref(false)
 const background = computed(() => props.upload ? props.upload.processing : props.savedProcessing)
 const name = computed(() => props.upload?.name || props.selected)
 const editorOnly = computed(() => fileUploadUsesEditor(props.config))
-const offersProcessing = computed(() => !editorOnly.value && (props.canProcess || !!props.config.processingMode))
+const offersProcessing = computed(() => !props.readOnly && !editorOnly.value && (props.canProcess || !!props.config.processingMode))
 const automatic = computed(() => props.processingRequired || props.config.processingMode === 'automatic')
 const hint = computed(() => {
   if (editorOnly.value) return t('Upload MP4 through the text editor.')
@@ -63,7 +64,7 @@ function discard() {
 
 <template>
   <div class="flint-file-field">
-    <div class="flint-file-picker">
+    <div v-if="!readOnly" class="flint-file-picker">
       <span class="flint-file-picker-icon"><Icon name="upload" /></span>
       <div class="flint-file-details">
         <span class="flint-file-name">{{ name || t(current ? 'Saved file' : 'No file selected') }}</span>
@@ -105,12 +106,12 @@ function discard() {
     </div>
     <div v-if="background" class="flint-file-section">
       <div role="status" class="flint-file-progress">
-        <span>{{ t(mediaProcessingLabel[background.state]) }}</span>
+        <span>{{ t((readOnly ? savedFileProcessingLabel : mediaProcessingLabel)[background.state]) }}</span>
         <span v-if="background.updates" class="flint-file-hint" :data-upload-updates="background.updates">{{ t(uploadUpdatesLabel[background.updates]) }}</span>
       </div>
-      <a v-if="background.copyUrl" class="flint-file-download" :href="background.copyUrl">{{ t('Download compressed copy') }}</a>
-      <button v-if="!upload && !selected && removal !== 'staged' && background.state === 'failed' && retryProcessing"
-        type="button" class="flint-clear" :disabled="disabled" @click="retryProcessing()">{{ t('Retry compressed copy') }}</button>
+      <a v-if="background.copyUrl" class="flint-file-download" :href="background.copyUrl">{{ t(readOnly ? 'Download processed file' : 'Download compressed copy') }}</a>
+      <button v-if="!upload && !selected && removal !== 'staged' && background.retryable && retryProcessing"
+        type="button" class="flint-clear" :disabled="disabled" @click="retryProcessing()">{{ t(readOnly ? 'Retry processing' : 'Retry compressed copy') }}</button>
     </div>
     <div v-if="current || removal" class="flint-file-section">
       <template v-if="current">
