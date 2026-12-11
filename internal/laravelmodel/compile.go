@@ -66,7 +66,7 @@ type Compiled interface {
 	BindRichTextAttachmentResource(field string, target Compiled)
 	ProcessedRichTextVideo(
 		ctx context.Context, slot resource.UploadTarget, item resource.RichTextImage,
-	) (resource.ProcessingResult, error)
+	) (result resource.ProcessingResult, managed bool, err error)
 	HasCreateRelation(key string, target reflect.Type) bool
 	AuthorizeUploadRow(ctx context.Context, id string) error
 	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
