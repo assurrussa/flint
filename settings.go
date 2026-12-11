@@ -22,6 +22,7 @@ const (
 	SettingInterface  = panelweb.SettingInterface
 	SettingAppearance = panelweb.SettingAppearance
 	SettingSecurity   = panelweb.SettingSecurity
+	SettingProject    = panelweb.SettingProject
 )
 
 // Setting contributes a component or local host link to Settings.
@@ -120,7 +121,7 @@ func validateSetting(item Setting, basePath string) error {
 		if item.Component == "" || item.URL != "" {
 			return fmt.Errorf("%s requires a component without a URL", item.Group)
 		}
-	case SettingSecurity:
+	case SettingSecurity, SettingProject:
 		if item.Component != "" || !localSettingsURL(item.URL, basePath) {
 			return fmt.Errorf("%s requires a local host URL without a component", item.Group)
 		}
@@ -159,42 +160,54 @@ func (reg *registry) setAppearanceSettingsDestination(hub Navigation, route regi
 	}
 }
 
-func (reg *registry) visibleSettings(r *web.Request) []panelweb.SettingItem {
-	if len(reg.settings) == 0 {
-		return nil
-	}
+func (reg *registry) visibleSettings(r *web.Request, destinations map[string]NavigationItem) []panelweb.SettingItem {
 	var items []panelweb.SettingItem
-	route := reg.navRoutes[panelweb.AppearancePath]
-	canViewAppearance := destinationAllowed(reg.navByID[route.Destination], r, route)
 	presentation := panelweb.CurrentPresentation(r.Context())
 	for _, setting := range reg.settings {
 		if presentation.Setting != nil && !presentation.Setting(setting) {
 			continue
 		}
-		if setting.Group == SettingAppearance && !canViewAppearance {
+		href := settingLink(r, setting)
+		route := reg.settingsRoute(r, href)
+		if !reg.settingAllowed(r, route, destinations) || setting.Authorize != nil && setting.Authorize(r) != nil {
 			continue
 		}
-		if setting.Authorize == nil || setting.Authorize(r) == nil {
-			href := settingLink(r, setting)
-			items = append(items, panelweb.SettingItem{
-				ID: setting.ID, Group: setting.Group, Title: setting.Title, Titles: setting.Titles,
-				Component: setting.Component, URL: href, Inertia: reg.inertiaSettingsLink(setting.Group, href),
-			})
+		// Existing SDKs display local links under the security group. Preserve
+		// that wire format while letting current clients place project links.
+		group := setting.Group
+		if group == SettingProject {
+			group = SettingSecurity
 		}
+		inertia := group == SettingSecurity && route.Page != ""
+		items = append(items, panelweb.SettingItem{
+			ID: setting.ID, Group: group, Title: setting.Title, Titles: setting.Titles,
+			Component: setting.Component, URL: href, Inertia: inertia, SettingsPage: inertia && setting.SettingsPage,
+			Project: setting.Group == SettingProject,
+		})
 	}
 
 	return items
 }
 
-// Only an exact registered panel page uses an Inertia visit. Host URLs and
-// native fallback documents remain ordinary links.
-func (reg *registry) inertiaSettingsLink(group SettingGroup, href string) bool {
-	if group != panelweb.SettingSecurity {
-		return false
+// Resolve static panel destinations under this request's mount. Host paths
+// and dynamic resource links still need their own setting policy.
+func (reg *registry) settingsRoute(r *web.Request, href string) registeredRoute {
+	pathname, _, _ := strings.Cut(href, "?")
+	pathname, _, _ = strings.Cut(pathname, "#")
+	base := panelweb.BasePath(r.Context())
+	route := reg.navRoutes[strings.TrimPrefix(pathname, strings.TrimSuffix(base, "/"))]
+	if route.Path == "" || panelweb.URL(base, route.Path) != pathname {
+		return registeredRoute{}
 	}
-	relative := strings.TrimPrefix(href, strings.TrimSuffix(reg.basePath, "/"))
-	route := reg.navRoutes[relative]
-	return route.Page != "" && panelweb.URL(reg.basePath, route.Path) == href
+	return route
+}
+
+func (reg *registry) settingAllowed(r *web.Request, route registeredRoute, destinations map[string]NavigationItem) bool {
+	if route.Destination != "" && reg.navByID[route.Destination].Path == route.Path {
+		_, allowed := destinations[route.Destination]
+		return allowed
+	}
+	return destinationAllowed(reg.navByID[route.Destination], r, route)
 }
 
 func hasSettingID(items []panelweb.SettingItem, id string) bool {
@@ -207,8 +220,8 @@ func settingLink(r *web.Request, setting Setting) string {
 		return PanelURL(r, panelweb.AppearancePath)
 	case panelweb.SettingInterface:
 		return PanelURL(r, panelweb.InterfacePath)
-	case panelweb.SettingSecurity:
+	case panelweb.SettingSecurity, panelweb.SettingProject:
 		return setting.URL
 	}
-	return setting.URL
+	return ""
 }

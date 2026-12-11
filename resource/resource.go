@@ -73,13 +73,16 @@ type Field struct {
 	Component      string              `json:"component,omitempty"`
 	Display        string              `json:"display,omitempty"`
 	Read           bool                `json:"read"`
-	Create         bool                `json:"create"`
-	Update         bool                `json:"update"`
-	Filter         bool                `json:"filter"`
-	Sortable       bool                `json:"sortable,omitempty"`
-	Required       bool                `json:"required"`
-	Nullable       bool                `json:"nullable"`
-	Column         string              `json:"-"`
+	// HideOnIndex and HideOnDetail change presentation only. Read controls disclosure.
+	HideOnIndex  bool   `json:"hideOnIndex,omitempty"`
+	HideOnDetail bool   `json:"hideOnDetail,omitempty"`
+	Create       bool   `json:"create"`
+	Update       bool   `json:"update"`
+	Filter       bool   `json:"filter"`
+	Sortable     bool   `json:"sortable,omitempty"`
+	Required     bool   `json:"required"`
+	Nullable     bool   `json:"nullable"`
+	Column       string `json:"-"`
 
 	// RichTextUpload reuses an attachment resource; only the authorized form receives its actions.
 	RichTextUpload *RichTextAttachmentUpload `json:"-"`
@@ -135,6 +138,8 @@ type Definition[T any] struct {
 	BulkTrash bool
 	// BulkUpdates opts a versioned resource into named, server-declared batch updates.
 	BulkUpdates []BulkUpdate
+	// Actions offers scoped, versioned updates computed on the server for a single row.
+	Actions []Action[T]
 	// CompactActions groups a resource's row actions in a popover.
 	CompactActions bool
 	// OverflowActions explicitly selects which allowed actions go into the row
@@ -164,6 +169,25 @@ type BulkUpdate struct {
 	Label  string
 	Labels map[string]string
 	Values map[string]any
+}
+
+// Action describes a named update on a versioned row. Authorize runs when listing
+// and again under the row lock, in addition to the normal update policy. Changes
+// returns public editable field keys and values for the standard model writer.
+// Both callbacks must be side-effect free. Use AfterWrite for transactional work.
+type Action[T any] struct {
+	Key       string
+	Label     string
+	Labels    map[string]string
+	Authorize func(context.Context, T) error
+	Changes   func(context.Context, T) (map[string]any, error)
+}
+
+// AvailableAction contains the public metadata of an authorized action.
+type AvailableAction struct {
+	Key    string
+	Label  string
+	Labels map[string]string
 }
 
 // RevisionedID identifies an existing versioned row for an explicit batch action.
@@ -222,6 +246,7 @@ type Choice struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	Actions           []AvailableAction          `json:"-"`
 	RichTextImages    map[string][]RichTextImage `json:"-"`
 	Choices           map[string][]Choice        `json:"-"`
 	SearchableChoices []string                   `json:"-"`

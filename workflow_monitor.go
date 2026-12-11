@@ -15,21 +15,22 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/modules/monitor"
 	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
 const (
-	workflowSummaryView = "summary"
-	workflowSummaryKey  = "Workflow summary"
-	WorkflowsView       = "workflows:view"
-	WorkflowsErrorsView = "workflows:errors:view"
-	workflowMonitorID   = "flint.workflows"
-	workflowMonitorPath = "/workflows"
-	workflowRunPath     = workflowMonitorPath + "/{id}"
-	workflowWindowDay   = "24h"
-	workflowWindowWeek  = "7d"
+	workflowSummaryView     = "summary"
+	workflowMonitorPageName = monitor.WorkflowsPage
+	WorkflowsView           = "workflows:view"
+	WorkflowsErrorsView     = "workflows:errors:view"
+	workflowMonitorID       = "flint.workflows"
+	workflowMonitorPath     = "/workflows"
+	workflowRunPath         = workflowMonitorPath + "/{id}"
+	workflowWindowDay       = monitor.WindowDay
+	workflowWindowWeek      = monitor.WindowWeek
 )
 
 // WorkflowMonitorScenario describes an explicitly visible workflow type.
@@ -101,7 +102,7 @@ func shareWorkflowSummaryNavigation(r *web.Request, state *PanelState) error {
 	parent.URL = PanelURL(r, workflowMonitorPath)
 	panelweb.StateData(state).Back = *parent
 	state.Props["breadcrumbs"] = append(crumbs, NavigationItem{
-		ID: workflowMonitorID + ".summary", Title: workflowSummaryKey,
+		ID: workflowMonitorID + ".summary", Title: monitor.WorkflowSummaryTitle,
 		Titles: map[string]string{"ru": "Статистика сценариев"},
 	})
 	return nil
@@ -139,18 +140,7 @@ func workflowListPage(r *web.Request, cfg WorkflowMonitorConfig) *web.Response {
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
-	for i := range runs {
-		runs[i].Path = PanelURL(r, workflowMonitorPath+"/"+url.PathEscape(runs[i].ID))
-	}
-	screen := workflowScreen(runs)
-	if scenario != "" {
-		screen.Title = monitorCell{Text: cfg.Scenarios[scenario].Title}
-		screen.Links = append(screen.Links, monitorCell{Key: monitorAllWorkflowsKey, URL: PanelURL(r, workflowMonitorPath)})
-	}
-	if summary {
-		screen.Links = append(screen.Links, monitorCell{Key: workflowSummaryKey, URL: workflowSummaryURL(r, workflowWindowDay)})
-	}
-	return renderMonitor(workflowMonitorPageName, screen)
+	return monitor.RenderWorkflows(PanelURL(r, workflowMonitorPath), cfg.Scenarios[scenario].Title, runs, summary)
 }
 
 func workflowSummaryEnabled(ctx context.Context, cfg WorkflowMonitorConfig, store workflow.Store) bool {
@@ -160,10 +150,6 @@ func workflowSummaryEnabled(ctx context.Context, cfg WorkflowMonitorConfig, stor
 	_, native := store.(*workflow.DatabaseStore)
 	selected := config.From(ctx).Workflow.Store
 	return native && (selected == "" || selected == queueDatabaseDriver)
-}
-
-func workflowSummaryURL(r *web.Request, window string) string {
-	return PanelURL(r, workflowMonitorPath) + "?view=summary&window=" + url.QueryEscape(window)
 }
 
 func workflowSummaryPage(r *web.Request, cfg WorkflowMonitorConfig, enabled bool) *web.Response {
@@ -195,7 +181,7 @@ func workflowSummaryPage(r *web.Request, cfg WorkflowMonitorConfig, enabled bool
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
-	return renderMonitor(workflowMonitorPageName, workflowSummaryScreen(r, rows, window))
+	return monitor.RenderWorkflowSummary(PanelURL(r, workflowMonitorPath), rows, window)
 }
 
 func workflowDetailPage(r *web.Request, cfg WorkflowMonitorConfig, diagnostics bool) *web.Response {
@@ -214,7 +200,7 @@ func workflowDetailPage(r *web.Request, cfg WorkflowMonitorConfig, diagnostics b
 	if !diagnostics && workflowPermission(r.Context(), WorkflowsErrorsView) == nil {
 		run.DiagnosticPath = run.Path + "/diagnostics"
 	}
-	return renderMonitor(workflowMonitorPageName, workflowRunScreen(r, run, diagnostics))
+	return monitor.RenderWorkflowRun(PanelURL(r, workflowMonitorPath), run, diagnostics)
 }
 
 func cloneWorkflowVisibility(cfg WorkflowMonitorConfig) WorkflowMonitorConfig {

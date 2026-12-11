@@ -53,11 +53,13 @@ func TestQueueJobsUseLaravelDefaultRegardlessOfRequestDatabase(t *testing.T) {
 	reader.Get(queueSnapshotPath).AssertOK().AssertInertia("Flint/Monitor/Queues").
 		AssertProp("monitor.rows.0.1.text", "2").AssertPropMissing("monitor.snapshots")
 	reader.Get(queueSnapshotPath+"/0/jobs").AssertOK().AssertInertia("Flint/Monitor/QueueJobs").
+		AssertProp("monitor.links.0.url", queueSnapshotPath).
 		AssertProp("monitor.rows.0.1.key", "Application task").
 		AssertProp("monitor.rows.0.3.localTime", true).
 		AssertPropMissing("monitor.rows.0.3.note").
 		AssertProp("monitor.rows.2.2.key", "Delayed").
 		AssertSee("In ")
+	reader.WithHeader("X-Test-Russian", "1").Get(queueSnapshotPath + "/0/jobs").AssertOK().AssertSee("Через ")
 }
 
 func TestQueueMonitorDatabases(t *testing.T) {
@@ -89,6 +91,7 @@ func checkQueueMonitor(t *testing.T, app *laraveltest.Client) {
 		AssertOK().AssertHeader("Cache-Control", "private, no-store").
 		AssertJSONPath("component", "Flint/Monitor/Queues").
 		AssertJSONPath("props.monitor.rows.0.0.text", "Visible jobs").
+		AssertJSONPath("props.monitor.rows.0.0.url", queueSnapshotPath+"/0/jobs").
 		AssertJSONPath("props.monitor.rows.0.1.text", "2").
 		AssertJSONPath("props.monitor.rows.0.2.text", "1").
 		AssertJSONPath("props.monitor.rows.0.3.text", "1").
@@ -142,14 +145,18 @@ func queueMonitorApp(
 			return nil
 		},
 	}
+	// Both outbox readers reuse one counter, including on a failed read.
+	var ready int64
 	sources := []flint.QueueSnapshotSource{
 		{Backend: "Outbox", Title: "Email delivery", Read: func(context.Context) (flint.QueueSnapshot, error) {
-			ready, active := int64(4), int64(0)
-			return flint.QueueSnapshot{Ready: &ready, Active: &active, OldestEligibleAt: time.Date(2026, 1, 3, 4, 5, 6, 0, time.UTC)}, nil
+			ready = 4
+			return flint.QueueSnapshot{
+				Ready: &ready, Active: new(int64(0)), OldestEligibleAt: time.Date(2026, 1, 3, 4, 5, 6, 0, time.UTC),
+			}, nil
 		}},
 		{Backend: "Outbox", Title: "Unavailable fixture", Read: func(context.Context) (flint.QueueSnapshot, error) {
-			partial := int64(999)
-			return flint.QueueSnapshot{Ready: &partial}, errors.New("private-snapshot-error")
+			ready = 999
+			return flint.QueueSnapshot{Ready: &ready}, errors.New("private-snapshot-error")
 		}},
 		{Backend: "Other", Title: "Only active known", Read: func(context.Context) (flint.QueueSnapshot, error) {
 			active := int64(1)

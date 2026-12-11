@@ -40,7 +40,8 @@ function FilterControl({ filter, value }: { filter: Filter, value: string }) {
 
 export function IndexPage(props: ListProps) {
   const { resource, rows = [], filters = {}, pageSize, total } = props
-  const columns = resource.fields.filter(field => field.read)
+  const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
+  const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
   const filterFields = resourceFilters(resource).filter(field => field.kind !== 'search')
   const searchField = resourceSearch(resource)
   const searchValue = searchField ? filters[searchField.key] ?? '' : ''
@@ -59,11 +60,11 @@ export function IndexPage(props: ListProps) {
   useEffect(() => {
     if (Detail || !viewed?.fileInfo) return
     const request = new AbortController()
-    void loadRecordFileSizes(viewed, request.signal).then(sizes => {
+    void loadRecordFileSizes(viewed, request.signal, resource.fields).then(sizes => {
       if (!request.signal.aborted) setFileSizes({ row: viewed, sizes })
     })
     return () => request.abort()
-  }, [Detail, viewed])
+  }, [Detail, viewed, resource.fields])
   const [attachments, setAttachments] = useState<RecordAttachments | null>(null)
   const attachmentsLink = viewed && !Detail && props.detailAttachments ? recordAttachmentsURL(resource.url, viewed.id) : ''
   useEffect(() => {
@@ -156,7 +157,7 @@ export function IndexPage(props: ListProps) {
               : selected.filter(item => item.id !== row.id).map(row => row.id))} /> : undefined}
           renderActions={row => {
             return <div className="flint-list-actions">
-              {rowActionGroups(resource, row, columns.length > 0).map(({ overflow, actions: kinds }) => {
+              {rowActionGroups(resource, row, detailFields.length > 0 || !!props.detailAttachments).map(({ overflow, actions: kinds }) => {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
                     : resource.softDelete ? 'Move to trash' : 'Delete')
@@ -172,7 +173,13 @@ export function IndexPage(props: ListProps) {
                       else void actions.confirmRemove(props, row, rowActionTrigger(event.currentTarget))
                     }}>{content}</button>
                 })
-                return overflow ? <RowActions key="overflow" label={t('Row actions')}>{buttons}</RowActions>
+                return overflow ? <RowActions key="overflow" label={t('Row actions')}>
+                  {row.rowActions?.map(action => <button key={action.url} type="button" className="flint-list-action"
+                    disabled={blocked} onClick={() => void actions.runAction(props, row, action)}>
+                    {localized(language, action.label, action.labels)}
+                  </button>)}
+                  {buttons}
+                </RowActions>
                   : <Fragment key="inline">{buttons}</Fragment>
               })}
             </div>
@@ -292,9 +299,9 @@ export function IndexPage(props: ListProps) {
           <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
                   onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </header>
-        {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, columns)} /> :
+        {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, detailFields)} /> :
           <dl>
-            {columns.map(field => {
+            {detailFields.map(field => {
               const label = localized(language, field.label, field.labels)
               const value = viewed.values[field.key]
               const source = field.upload ? recordMediaSource(value) : ''

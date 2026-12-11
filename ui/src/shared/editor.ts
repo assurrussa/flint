@@ -1,7 +1,8 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
 import type { EditorValue, Field, FailureDetails, FormProps, RecordData, Values } from './contracts.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
-import { beginProgress, confirmAction, notifyServer, readNotification } from './feedback.ts'
+import { guardEditor } from './editorGuard.ts'
+import { beginProgress, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
@@ -201,7 +202,7 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
   })
 }
 
-export function createEditor(props: FormProps, navigate: (location: string) => void, router?: FormRouter) {
+export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>) {
   const initial: Values = { ...props.record?.values }
   const baseRevision = props.record?.revision
   const fields = formFields(props)
@@ -214,13 +215,26 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   let edited: Values = {}
   let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: initial, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
   let confirming = false
+  let committed = false
+  let releaseGuard: (() => void) | undefined
   const subscribers = new Set<() => void>()
   let savedWatch: AbortController | undefined
   const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
   const multipartProcessing = new Set<string>()
 
+  function syncGuard() {
+    // Empty create forms may be submitted, but have no draft to discard.
+    if (router?.on && subscribers.size && !committed && editorHasChanges('edit', state)) {
+      releaseGuard ??= guardEditor(router)
+    } else {
+      releaseGuard?.()
+      releaseGuard = undefined
+    }
+  }
+
   function show(patch: Partial<EditorState>) {
     state = { ...state, ...patch }
+    syncGuard()
     for (const subscriber of subscribers) subscriber()
   }
 
@@ -333,30 +347,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     show({ tus: { ...state.tus, [key]: { name: pending.name, receipt: pending.receipt, step: 'ready', percent: 100 } } })
   }
 
-  async function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault' | 'currentTarget'>, destination = props.resource.url) {
+  function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault'>, destination = props.resource.url) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
-    if (confirming) return
-    if (Object.keys(state.changed).length === 0 && Object.keys(state.files).length === 0 && Object.keys(state.tus).length === 0) {
-      navigate(destination)
-      return
-    }
-
-    const source = window.location.href
-    const { language } = currentLocale.getState()
-    confirming = true
-    try {
-      const discard = await confirmAction({
-        title: translate(language, 'Discard unsaved changes?'),
-        confirmLabel: translate(language, 'Discard changes'),
-        cancelLabel: translate(language, 'Cancel'),
-        danger: true,
-        trigger: event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined,
-      })
-      if (discard && subscribers.size > 0 && window.location.href === source) navigate(destination)
-    } finally {
-      confirming = false
-    }
+    if (!confirming) navigate(destination)
   }
 
   async function remove(compare = false, trigger?: HTMLElement) {
@@ -410,6 +404,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
       const ok = status >= 200 && status < 300
       if (ok && (native || data.location)) {
+        committed = true
+        syncGuard()
         notifyServer(data.notification)
         if (!native && data.location && ownsPage()) navigate(data.location)
         return
@@ -459,6 +455,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     getState: () => state,
     subscribe(subscriber: () => void) {
       subscribers.add(subscriber)
+      syncGuard()
       if (!savedWatch && typeof window !== 'undefined') {
         const controller = new AbortController()
         savedWatch = controller
@@ -475,6 +472,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       }
       return () => {
         subscribers.delete(subscriber)
+        syncGuard()
         // React can immediately re-subscribe; only abort for a genuine unmount.
         queueMicrotask(() => {
           if (subscribers.size) return

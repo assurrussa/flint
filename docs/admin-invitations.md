@@ -62,9 +62,10 @@ table prefixes still share Laravel's migration journal within one database.
 
 ## Independent Flint panel
 
-The full starter exposes **Invite administrator** above the **Administrators**
-table and **Settings → Administrator invitations** only to installation owners
-when explicit opt-in is enabled. When invitations are disabled, the owners see
+When invitations are enabled, installation owners can use **Invite administrator**
+above the **Administrators** table or **Settings → Project settings →
+Administrator invitations**. With the directory installed the form also appears
+in the **Access** group. When invitations are disabled, the owners see
 an explanation above the live directory instead of a broken link. The recipient receives an
 email valid for 24 hours, sets a password and returns to the ordinary sign-in
 page. Accepting does not start a session, assign a role or skip configured MFA.

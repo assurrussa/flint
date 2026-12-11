@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
+	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/datagrid"
@@ -33,6 +34,7 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 	const origin = "http://127.0.0.1:8010"
 	const email, password = "editor@example.test", "local-resource-example-password"
 	provider := &testResumable{allowNew: true}
+	var pages int
 	config := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), ui, datagrid.Pagination{})
 	config.Packages = []laravel.Package{flint.NewWithModules(
 		flint.Config{
@@ -44,6 +46,13 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 				},
 			},
 		}, flint.Dashboard(), flint.Sidebar(),
+		flint.Module{ID: "test.shell", Share: func(r *web.Request, _ *flint.PanelState) error {
+			if strings.Contains(r.URL.Path, "/files/photo") && r.Method == http.MethodGet {
+				return errors.New("file downloads cannot depend on a shell service")
+			}
+			pages++
+			return nil
+		}},
 		flint.CRUD(flint.Model(flint.Resource[models.Product]{
 			Key: "products", Title: "Products", UploadDirectory: "photos", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{
@@ -117,7 +126,17 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 	const copyURL = item + "/files/photo?variant=processed"
 	browser.request(t, t.Context(), http.MethodPost, status, "{}").AssertOK().
 		AssertJSONPath("processing", "ready").AssertJSONPath("copyUrl", copyURL)
+	before := pages
 	browser.get(t, t.Context(), copyURL).AssertOK()
+	partial := httptest.NewRequestWithContext(t.Context(), http.MethodGet, origin+copyURL, nil)
+	for _, cookie := range browser.cookies {
+		partial.AddCookie(cookie)
+	}
+	partial.Header.Set("Range", "bytes=0-1")
+	client.Do(partial).AssertStatus(http.StatusPartialContent)
+	if before == 0 || pages != before {
+		t.Fatalf("share calls before/after file reads = %d/%d", before, pages)
+	}
 	browser.request(t, t.Context(), http.MethodPatch, item, `{"revision":"2","values":{"photo":null}}`).AssertOK()
 	record, err = model.Query[models.Product]().Find(app.Context(), 1)
 	if err != nil || record.PhotoKey != nil || record.Revision != 3 {

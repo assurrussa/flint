@@ -97,7 +97,7 @@ func installResource(
 	path := "/" + definition.Key
 	h := resourceHandler{resource: compiled, resources: resources, base: path}
 	for _, field := range definition.Fields {
-		if field.Read && field.RichTextUpload != nil {
+		if field.Read && !field.HideOnDetail && field.RichTextUpload != nil {
 			h.detailFields = append(h.detailFields, field)
 		}
 		if field.Upload != nil {
@@ -147,29 +147,24 @@ func installResource(
 		})
 	}
 	if readFiles {
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/files/{field}", Handler: h.file,
-		})
+		module.Routes = append(module.Routes, panelweb.FileRoute(path+"/{id}/files/{field}", h.file, true))
 	}
 	installFileProcessingRoutes(module, h, path)
 	installRichTextVideoRoutes(module, h, path, definition)
 
 	if readRichTextImages {
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}/{image}", Handler: h.richTextImage,
-		}, panelweb.Route{
-			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}", Handler: h.richTextImageOptions,
-		})
+		module.Routes = append(module.Routes,
+			panelweb.FileRoute(path+"/{id}/richtext-images/{field}/{image}", h.richTextImage, false),
+			panelweb.Route{
+				Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}", Handler: h.richTextImageOptions,
+			})
 	}
 	if len(h.detailFields) != 0 {
 		module.Routes = append(module.Routes,
 			panelweb.Route{
 				Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/detail-attachments", Handler: h.detailAttachments,
 			},
-			panelweb.Route{
-				Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/detail-attachments/{field}/{attachment}",
-				Handler: h.detailAttachment,
-			},
+			panelweb.FileRoute(path+"/{id}/detail-attachments/{field}/{attachment}", h.detailAttachment, true),
 		)
 	}
 	if createChoices {
@@ -180,19 +175,29 @@ func installResource(
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/choices", Handler: h.editChoices})
 	}
-	if definition.BulkTrash && compiled.Pagination().Style != datagrid.LoadMore {
+	h.installListActions(module, definition)
+}
+
+func (h resourceHandler) installListActions(module *panelweb.Module, definition resource.Descriptor) {
+	path := h.base
+	if definition.BulkTrash && h.resource.Pagination().Style != datagrid.LoadMore {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPost, Path: path + "/bulk-trash", Handler: h.trashMany,
 		})
 	}
-	if definition.BulkRestore && compiled.Pagination().Style != datagrid.LoadMore {
+	if definition.BulkRestore && h.resource.Pagination().Style != datagrid.LoadMore {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPost, Path: path + "/bulk-restore", Handler: h.restoreMany,
 		})
 	}
-	if len(compiled.BulkUpdates()) != 0 {
+	if len(h.resource.BulkUpdates()) != 0 {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPost, Path: path + "/bulk-update/{action}", Handler: h.updateMany,
+		})
+	}
+	if h.resource.HasActions() {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: path + "/{id}/actions/{action}", Handler: h.runAction,
 		})
 	}
 	if definition.SoftDelete {

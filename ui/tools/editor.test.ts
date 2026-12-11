@@ -8,6 +8,57 @@ const resource: FormProps['resource'] = {
   key: 'categories', title: 'Categories', url: '/admin/categories', fields: [], canCreate: true,
 }
 
+test('only a mounted draft guards reload and Inertia navigation, including files and restored uploads', t => {
+  const tab = new EventTarget()
+  for (const [name, value] of [['window', tab], ['document', new EventTarget()]] as const) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+  let listeners = 0
+  const router = {
+    on(name: string) {
+      assert.equal(name, 'before')
+      listeners++
+      return () => { listeners-- }
+    },
+    visit() {},
+  }
+  function expectGuard(active: boolean) {
+    assert.equal(listeners, Number(active))
+    assert.equal(tab.dispatchEvent(new Event('beforeunload', { cancelable: true })), !active)
+  }
+
+  const create = createEditor({ resource, mode: 'create', submitUrl: resource.url }, () => {}, router)
+  const unmount = create.subscribe(() => {})
+  expectGuard(false)
+  create.setFile('photo', new File(['image'], 'photo.png'))
+  expectGuard(true)
+  create.setFile('photo')
+  expectGuard(false)
+  create.set('name', 'One')
+  create.set('name', 'Two')
+  expectGuard(true)
+  unmount()
+  expectGuard(false)
+
+  const pending = { receipt: 'receipt', name: 'clip.mp4', expiresAt: new Date(Date.now() + 60000).toISOString() }
+  const edit = createEditor({
+    resource, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { id: '1', revision: '2', values: { name: 'Saved' } },
+    tusUploads: { video: { endpoint: '/tus', statusUrl: '/status', chunkSize: 100, pending } },
+  }, () => {}, router)
+  const close = edit.subscribe(() => {})
+  expectGuard(false)
+  edit.adoptPendingUpload('video')
+  expectGuard(true)
+  close()
+  expectGuard(false)
+})
+
 function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Array<{ status: number, body: object }>) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => null } })

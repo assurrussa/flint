@@ -190,28 +190,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = app.Close() })
-	ctx, stop := context.WithCancel(app.Context(t.Context()))
-	t.Cleanup(stop)
-	ready := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		done <- video.panel.RunServerRuntime(ctx, func(ctx context.Context) error {
-			close(ready)
-			<-ctx.Done()
-			return nil
-		})
-	}()
-	select {
-	case <-ready:
-	case err := <-done:
-		t.Fatalf("video runtime did not start: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("video runtime did not become ready")
-	}
-	t.Cleanup(func() {
-		stop()
-		waitVideoRuntime(t, done)
-	})
+	startManagedPanelRuntime(app.Context(t.Context()), t, video.panel)
 	if liveMode != "" {
 		startGatedVideoWorker(t, env, gate.released, video.live)
 	}

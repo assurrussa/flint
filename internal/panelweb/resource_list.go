@@ -34,6 +34,7 @@ type ResourceFileInfo struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
+	Actions    []BulkUpdateAction          `json:"rowActions,omitempty"`
 	ID         string                      `json:"id"`
 	Values     map[string]any              `json:"values"`
 	FileInfo   map[string]ResourceFileInfo `json:"fileInfo,omitempty"`

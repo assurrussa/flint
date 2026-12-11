@@ -1,21 +1,27 @@
 (() => {
+  if (typeof document === 'undefined') return;
   const binding = document.querySelector('meta[name="flint-session-binding"]')?.content;
-  if (!binding) return;
-
   const script = document.currentScript;
-  const scope = new URL('./', script.src).pathname;
-  const formResponse = script.hasAttribute('data-flint-history-form-response');
-  const session = 'flint:history-session:' + scope;
-  try {
-    if (sessionStorage.getItem(session) !== binding) {
-      // Inertia core 3.8.0 keeps both values in tab storage. Rotation must
-      // precede Inertia initialization, including on native login documents.
-      sessionStorage.removeItem('historyKey');
-      sessionStorage.removeItem('historyIv');
-      sessionStorage.setItem(session, binding);
+  // The independent session installs this script synchronously before Inertia.
+  // Host login uses the module import only for same-document draft decisions.
+  if (script ? !binding : binding) return;
+  const base = document.querySelector('meta[name="flint-base-path"]')?.content;
+  if (!script && !base) return;
+  const scope = script ? new URL('./', script.src).pathname : base.replace(/\/$/, '') + '/';
+  const formResponse = script?.hasAttribute('data-flint-history-form-response');
+  if (binding) {
+    const session = 'flint:history-session:' + scope;
+    try {
+      if (sessionStorage.getItem(session) !== binding) {
+        // Inertia core 3.8.0 keeps both values in tab storage. Rotation must
+        // precede Inertia initialization, including on native login documents.
+        sessionStorage.removeItem('historyKey');
+        sessionStorage.removeItem('historyIv');
+        sessionStorage.setItem(session, binding);
+      }
+    } catch {
+      // History revalidates even when the browser blocks storage.
     }
-  } catch {
-    // History revalidates even when the browser blocks storage.
   }
 
   const root = document.documentElement;
@@ -30,7 +36,7 @@
   const history = window.history;
   const positionKey = 'flintHistoryPosition';
   let position = 0;
-  if (!navigation && history && script.hasAttribute('data-flint-history-app')) {
+  if (!navigation && history && (!script || script.hasAttribute('data-flint-history-app'))) {
     // Compatibility for browsers without the Navigation API. Add a position
     // only to Inertia's state; host and non-Inertia state are left untouched.
     for (const [method, step] of [['pushState', 1], ['replaceState', 0]]) {
@@ -129,22 +135,33 @@
   window.addEventListener('popstate', event => {
     const path = window.location.pathname;
     if (path !== scope.slice(0, -1) && !path.startsWith(scope)) return;
-    event.stopImmediatePropagation();
+    if (binding) event.stopImmediatePropagation();
     const destination = currentEntry(event);
     const source = navigation ? from : position;
     from = undefined;
     if (destination !== undefined) {
       position = destination;
       if (pending) {
+        if (!binding) {
+          if (pending.proceed && destination === pending.destination) {
+            pending = undefined;
+            return; // Let Inertia handle the accepted host traversal.
+          }
+          event.stopImmediatePropagation();
+        }
         handlePending(pending, destination);
         return;
       }
       if (source !== undefined && source !== destination) {
         let confirm;
         window.dispatchEvent(new CustomEvent('flint:history-revalidate', {
-          detail: { defer: callback => { confirm = callback; } },
+          detail: {
+            destination: binding ? undefined : window.location.href,
+            defer: callback => { confirm = callback; },
+          },
         }));
         if (confirm) {
+          if (!binding) event.stopImmediatePropagation();
           pending = { source, destination, confirm, url: window.location.href, retries: 0 };
           handlePending(pending, destination);
           return;
@@ -152,8 +169,9 @@
       }
     }
     pending = undefined;
-    revalidate();
+    if (binding) revalidate();
   }, true);
+  if (!binding) return;
   window.addEventListener('pagehide', event => {
     if (event.persisted) concealDocument();
   });

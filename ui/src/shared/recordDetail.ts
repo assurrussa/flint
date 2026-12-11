@@ -7,7 +7,7 @@ export interface RecordDetailProps {
 }
 
 export function recordDetailProps(row: ListRecord, fields: readonly Field[]): RecordDetailProps {
-  return { id: row.id, values: Object.fromEntries(fields.filter(field => field.read)
+  return { id: row.id, values: Object.fromEntries(fields.filter(field => field.read && !field.hideOnDetail)
     .filter(field => Object.hasOwn(row.values, field.key))
     .map(field => [field.key, row.values[field.key]])) }
 }
@@ -39,8 +39,9 @@ export function recordFilePreviewURL(source: string, variant: 'preview' | 'prima
 }
 
 // Read sizes only when the record is open, using the same protected file route.
-export async function loadRecordFileSizes(row: ListRecord, signal: AbortSignal): Promise<Record<string, number>> {
+export async function loadRecordFileSizes(row: ListRecord, signal: AbortSignal, fields?: readonly Field[]): Promise<Record<string, number>> {
   const sizes = await Promise.all(Object.keys(row.fileInfo ?? {}).map(async key => {
+    if (fields && !fields.some(field => field.key === key && field.read && !field.hideOnDetail)) return null
     const source = recordMediaSource(row.values[key])
     if (!source) return null
     try {

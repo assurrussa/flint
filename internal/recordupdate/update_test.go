@@ -44,7 +44,7 @@ func TestScopedUpdateSequence(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			var calls []string
 			port := testStore(&calls, scenario.lock, scenario.authorize)
-			outcome, err := recordupdate.Run(t.Context(), port, "id", scenario.expected, func() (map[string]any, error) {
+			outcome, err := recordupdate.Run(t.Context(), port, "id", scenario.expected, func(bool) (map[string]any, error) {
 				calls = append(calls, "validate")
 				return maps.Clone(scenario.values), nil
 			})

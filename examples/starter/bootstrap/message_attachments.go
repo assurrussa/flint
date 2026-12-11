@@ -38,7 +38,6 @@ const (
 
 type demoAttachmentAccess struct {
 	inlineVideo bool
-	panel       func() *flint.Panel
 	processing  resource.FileProcessor
 	renditions  resource.RenditionLookup
 }
@@ -186,10 +185,7 @@ func (a demoAttachmentAccess) authorizeMessageAttachment(
 }
 
 func (a demoAttachmentAccess) checkDemoResource(ctx context.Context, key string, operation resource.Operation) error {
-	if panel := a.panel(); panel != nil {
-		return panel.CheckAccess(ctx, flint.ResourcePermission(key, operation))
-	}
-	return resource.ErrForbidden
+	return flint.From(ctx).CheckAccess(ctx, flint.ResourcePermission(key, operation))
 }
 
 func (a demoAttachmentAccess) module(video bool) flint.Module {

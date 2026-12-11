@@ -101,6 +101,49 @@ test('sorts Category on the server and retains the selection through filters and
   await expect(row(page, 'Restricted')).toHaveCount(0);
 });
 
+test('a CRUD draft survives cancelled menu, breadcrumb, reload and history exits', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  await page.getByRole('link', { name: 'New record' }).click();
+  const name = field(page, 'Name');
+  await name.fill('Unsaved category');
+  const url = page.url();
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  for (const link of [
+    page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }),
+    page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Categories', exact: true }),
+    page.getByRole('link', { name: 'Back to application' }),
+  ]) {
+    await link.click();
+    await discard.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page).toHaveURL(url);
+    await expect(name).toHaveValue('Unsaved category');
+  }
+  const kept = page.waitForEvent('dialog').then(async prompt => {
+    expect(prompt.type()).toBe('beforeunload');
+    await prompt.dismiss();
+  });
+  await page.evaluate(() => window.location.reload());
+  await kept;
+  await expect(name).toHaveValue('Unsaved category');
+
+  await page.evaluate(() => history.back());
+  await expect(discard).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await page.keyboard.press('Escape');
+  await expect(discard).toBeHidden();
+  await expect(name).toHaveValue('Unsaved category');
+  await page.evaluate(() => history.back());
+  await discard.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+  await page.getByRole('link', { name: 'New record' }).click();
+  await expect(name).toHaveValue('');
+  await name.fill('Another draft');
+  await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
+  await discard.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+});
+
 test('creates, edits, and deletes with validation and revision recovery', async ({ page, browser, baseURL }) => {
   await signIn(page);
   await page.goto(categoriesURL);
@@ -226,8 +269,16 @@ test('external SDK renders custom sidebar, field, and appearance setting', async
   await customField.fill('Consumer description');
   await expect(customField).toHaveValue('Consumer description');
 
-  await page.locator('.flint-account summary').click();
-  await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
+  const account = page.locator('.flint-account');
+  const settingsLink = account.getByRole('link', { name: 'Settings', exact: true });
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await account.locator('summary').click();
+  await settingsLink.click();
+  await discard.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(customField).toHaveValue('Consumer description');
+  if (!await settingsLink.isVisible()) await account.locator('summary').click();
+  await settingsLink.click();
+  await discard.getByRole('button', { name: 'Discard changes' }).click();
   await expect(page).toHaveURL(/\/admin\/settings\/interface$/);
   const settings = page.getByRole('navigation', { name: 'Settings' });
   await settings.getByRole('link', { name: 'Project appearance' }).click();

@@ -16,7 +16,8 @@ const demoVideoProfile = "video"
 // UploadLivePermission authorizes only the example's per-actor upload signal.
 const UploadLivePermission = "starter.upload.live"
 
-// DemoVideo is the application-wide resumable video profile and transport.
+// DemoVideo binds the optional upload worker and field profiles. The worker
+// can process multipart photos without a resumable video profile.
 type DemoVideo struct {
 	Profile                               resource.Upload
 	Transport                             flint.Module

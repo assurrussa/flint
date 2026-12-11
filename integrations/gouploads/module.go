@@ -45,6 +45,9 @@ type Options struct {
 	Events        host.EventPublisher
 	Live          func(context.Context, host.UserID) *resource.TusLive
 	Processing    Processor
+	// ProcessingOnly runs a profile processor on the same outbox without
+	// installing TUS routes, staging files, or consuming finalization jobs.
+	ProcessingOnly bool
 	// ProcessAllVideos selects the processor for every new video session.
 	// Previously admitted sessions keep their stored upload strategy.
 	ProcessAllVideos bool
@@ -127,6 +130,9 @@ func (u *Uploads) validate() error {
 	if u.options.ProcessAllVideos && u.legacyProcessor() == nil {
 		return errors.New("gouploads: automatic video processing requires a legacy processor")
 	}
+	if u.options.ProcessingOnly && (u.options.Processing == nil || u.legacyProcessor() != nil) {
+		return errors.New("gouploads: processing without TUS requires a profile processor without a legacy strategy")
+	}
 	return nil
 }
 
@@ -172,6 +178,13 @@ func (u *Uploads) RequiresVideoProcessing() bool {
 // Module declares routes relative to the panel base and starts its runtime only
 // in a serving process. File targets are discovered from installed resources.
 func (u *Uploads) Module() flint.Module {
+	module := flint.Module{
+		ID: "flint.gouploads", Package: uploadPackage{uploads: u}, Validate: u.validate, ServerRuntime: u.serve,
+	}
+	if u.options.ProcessingOnly {
+		module.Migrations = []db.Migration{processingJobsMigration(), mappingMigration()}
+		return module
+	}
 	serve := web.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := u.active.Load()
 		if v == nil {
@@ -180,25 +193,21 @@ func (u *Uploads) Module() flint.Module {
 		}
 		v.handler.ServeHTTP(w, r)
 	}))
-	pkg := uploadPackage{uploads: u}
-	return flint.Module{
-		Package: pkg,
-		ID:      "flint.gouploads", Validate: u.validate, ServerRuntime: u.serve,
-		Migrations: append([]db.Migration{
-			backendMigration(), mappingMigration(), replacementMigration(), managedOriginalMigration(), processingChoiceMigration(),
-		}, inlineMigrations()...),
-		Routes: []flint.Route{
-			{Method: http.MethodOptions, Path: tusRoute, Handler: serve},
-			{Method: http.MethodPost, Path: tusRoute, Handler: serve},
-			{Method: http.MethodHead, Path: tusRoute + "/{upload}", Handler: serve},
-			{Method: http.MethodPatch, Path: tusRoute + "/{upload}", Handler: serve},
-			{Method: http.MethodPost, Path: tusRoute + "/{upload}/complete", Handler: serve},
-		},
+	module.Migrations = append([]db.Migration{
+		backendMigration(), mappingMigration(), replacementMigration(), managedOriginalMigration(), processingChoiceMigration(),
+	}, inlineMigrations()...)
+	module.Routes = []flint.Route{
+		{Method: http.MethodOptions, Path: tusRoute, Handler: serve},
+		{Method: http.MethodPost, Path: tusRoute, Handler: serve},
+		{Method: http.MethodHead, Path: tusRoute + "/{upload}", Handler: serve},
+		{Method: http.MethodPatch, Path: tusRoute + "/{upload}", Handler: serve},
+		{Method: http.MethodPost, Path: tusRoute + "/{upload}/complete", Handler: serve},
 	}
+	return module
 }
 
 func (u *Uploads) runtime() (*moduleRuntime, error) {
-	if v := u.active.Load(); v != nil {
+	if v := u.active.Load(); v != nil && !u.options.ProcessingOnly {
 		return v, nil
 	}
 	return nil, resource.ErrNotFound
@@ -206,9 +215,9 @@ func (u *Uploads) runtime() (*moduleRuntime, error) {
 
 // QueueSnapshot reads durable finalization and processing job counts.
 func (u *Uploads) QueueSnapshot(ctx context.Context) (flint.QueueSnapshot, error) {
-	v, err := u.runtime()
-	if err != nil {
-		return flint.QueueSnapshot{}, err
+	v := u.active.Load()
+	if v == nil {
+		return flint.QueueSnapshot{}, resource.ErrNotFound
 	}
 	return readOutboxStats(ctx, v.worker)
 }

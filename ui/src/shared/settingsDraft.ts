@@ -4,13 +4,18 @@ import type { router as inertiaRouter } from '@inertiajs/core'
 import { createProjectEditor, type ProjectAppearance } from './appearance.ts'
 import { confirmAction } from './feedback.ts'
 import { currentLocale, translate } from './locale.ts'
+import type { ShellProps } from './contracts.ts'
+import { guardEditor } from './editorGuard.ts'
 
 let editor: ReturnType<typeof createProjectEditor> | undefined
 let unsubscribe: (() => void) | undefined
 
-function warnBeforeUnload(event: BeforeUnloadEvent) {
-  event.preventDefault()
-  event.returnValue = true
+let startGuard: (() => () => void) | undefined
+let releaseGuard: (() => void) | undefined
+
+function stopGuard() {
+  releaseGuard?.()
+  releaseGuard = undefined
 }
 
 export function settingsDraft(project: ProjectAppearance) {
@@ -18,8 +23,8 @@ export function settingsDraft(project: ProjectAppearance) {
     const draft = createProjectEditor(project)
     editor = draft
     unsubscribe = draft.subscribe(() => {
-      if (draft.getState().dirty) window.addEventListener('beforeunload', warnBeforeUnload)
-      else window.removeEventListener('beforeunload', warnBeforeUnload)
+      if (draft.getState().dirty) releaseGuard ??= startGuard?.()
+      else stopGuard()
     })
   }
   return editor
@@ -28,16 +33,9 @@ export function settingsDraft(project: ProjectAppearance) {
 function discardDraft() {
   unsubscribe?.()
   unsubscribe = undefined
-  window.removeEventListener('beforeunload', warnBeforeUnload)
+  stopGuard()
   editor?.discard()
   editor = undefined
-}
-
-function inSettings(path: string) {
-  return [
-    '/settings', '/settings/interface', '/settings/appearance', '/settings/notifications',
-    '/auth/account', '/settings/admin-invitations', '/settings/admin-invitations/recovery',
-  ].some(section => path === panelURL(section))
 }
 
 export async function reloadSettingsDraft() {
@@ -54,21 +52,57 @@ async function confirmDiscard(label: string) {
     confirmLabel: translate(language, label),
     danger: true,
   })
-  if (!confirmed || draft !== editor || source !== window.location.href) return false
-  discardDraft()
-  return true
+  // A host can still cancel the resumed visit or the request can fail.
+  // Keep the mounted editor and its guard until the page actually changes.
+  return confirmed && draft === editor && source === window.location.href
 }
 
 async function confirmExit(resume: () => void, label = 'Leave page') {
-  if (!editor?.getState().dirty || await confirmDiscard(label)) resume()
+  if (editor?.getState().dirty) {
+    if (!await confirmDiscard(label)) return
+    // This path is specific to native document changes. Avoid a second
+    // beforeunload dialog without detaching the mounted editor.
+    editor?.discard()
+  }
+  resume()
 }
 
-export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on' | 'reload' | 'visit'>) {
-  window.addEventListener('flint:history-revalidate', event => {
-    if (editor?.getState().dirty) {
-      (event as CustomEvent<{ defer: (confirm: () => Promise<boolean>) => void }>).detail.defer(() => confirmDiscard('Leave page'))
+type PageProps = ShellProps & Record<string, unknown>
+
+function localPaths(urls: (string | undefined)[]) {
+  const paths = new Set<string>()
+  for (const value of urls) {
+    if (!value) continue
+    const url = new URL(value, window.location.origin)
+    if (url.origin === window.location.origin) paths.add(url.pathname)
+  }
+  return paths
+}
+
+export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on' | 'reload' | 'visit'>, initial: PageProps) {
+  let paths = new Set<string>()
+  let formActions = new Set<string>()
+  function receive(props: PageProps, path: string) {
+    formActions = localPaths(props.settingsFormActions ?? [])
+    if (props.settingsItems) {
+      const hub = props.profile?.settingsUrl ?? props.navigation?.find(item => item.id === 'flint.settings')?.url
+      const links = props.settingsItems.filter(item => item.group !== 'security' || item.settingsPage)
+      paths = localPaths([path, hub, props.profile?.accountUrl, props.profile?.securityUrl, ...links.map(item => item.url)])
+    } else if (!paths.has(path)) {
+      paths.clear()
+      discardDraft()
     }
-  })
+  }
+  receive(initial, window.location.pathname)
+  startGuard = () => {
+    // Standalone ProjectAppearance has no settings hub or settingsItems.
+    paths.add(window.location.pathname)
+    return guardEditor(router, {
+      keep: (url, method) => url.origin === window.location.origin &&
+        (paths.has(url.pathname) || (method === 'post' && formActions.has(url.pathname))),
+      confirm: () => confirmDiscard('Leave page'),
+    })
+  }
   let pendingSaveOnExit = false
   router.on('before', event => {
     if (event.defaultPrevented) return
@@ -77,12 +111,9 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
     const sameOrigin = url.origin === window.location.origin
     const base = panelURL()
     const panelDestination = sameOrigin && (base === '/' || url.pathname === base || url.pathname.startsWith(base + '/'))
-    const destinationIsSettings = sameOrigin && inSettings(url.pathname)
-    const sameSettingsForm = method === 'post' && url.origin === window.location.origin && (
-      (window.location.pathname === panelURL('/settings/notifications') && url.pathname === panelURL('/settings/notifications/test')) ||
-      (window.location.pathname === panelURL('/settings/admin-invitations') && url.pathname === panelURL('/settings/admin-invitations/resend'))
-    )
-    if (sameSettingsForm || destinationIsSettings === inSettings(window.location.pathname)) return
+    const destinationIsSettings = sameOrigin && paths.has(url.pathname)
+    const sameSettingsForm = method === 'post' && sameOrigin && formActions.has(url.pathname)
+    if (sameSettingsForm || destinationIsSettings === paths.has(window.location.pathname)) return
     if (prefetch) return false
     if (!panelDestination && method === 'get') {
       void confirmExit(() => {
@@ -91,28 +122,13 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
       })
       return false
     }
-    if (editor?.getState().dirty) {
-      void confirmExit(() => router.visit(url, visit))
-      return false
-    }
   })
-  document.addEventListener('click', event => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    if (!editor?.getState().dirty || !(event.target instanceof Element)) return
-    const link = event.target.closest<HTMLAnchorElement>('a[data-flint-exit]')
-    if (!link) return
-    event.preventDefault()
-    void confirmExit(() => window.location.assign(link.href))
-  })
-  document.addEventListener('submit', event => {
-    const form = event.target
-    if (event.defaultPrevented || !editor?.getState().dirty || !(form instanceof HTMLFormElement) || !form.hasAttribute('data-flint-exit')) return
-    event.preventDefault()
-    void confirmExit(() => form.requestSubmit(event.submitter))
-  })
-  router.on('navigate', event => {
-    if (!inSettings(new URL(event.detail.page.url, window.location.origin).pathname)) discardDraft()
-  })
+  function receivePage({ props, url }: { props: PageProps, url: string }) {
+    receive(props, new URL(url, window.location.origin).pathname)
+  }
+  router.on('navigate', event => receivePage(event.detail.page))
+  // Inertia skips navigate for a successful replacement of a history entry.
+  router.on('success', event => receivePage(event.detail.page))
   window.addEventListener('pagehide', event => {
     if (!event.persisted) {
       discardDraft()
@@ -122,7 +138,7 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
     if (!pendingSaveOnExit) editor?.discard()
   })
   window.addEventListener('pageshow', event => {
-    if (!event.persisted || !inSettings(window.location.pathname)) return
+    if (!event.persisted || !paths.has(window.location.pathname)) return
     if (pendingSaveOnExit) {
       discardDraft()
       window.location.reload()
