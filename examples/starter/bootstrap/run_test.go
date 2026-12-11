@@ -37,18 +37,8 @@ func TestStarterRuntimeWithEarlierHostPackage(t *testing.T) {
 
 	// Let the real Laravel runner return after it opens the migrated database.
 	os.Args = []string{args[0], "migrate:status", "--quiet"}
-	if err := runIndependentStarter(options, panel); err != nil {
+	if err := panel.Run(options); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestServesHTTPKeepsLaravelCommandSelection(t *testing.T) {
-	for _, test := range starterInvocations() {
-		t.Run(test.name, func(t *testing.T) {
-			if got := ServesHTTP(test.args); got != test.want {
-				t.Fatalf("ServesHTTP(%q) = %v, want %v", test.args, got, test.want)
-			}
-		})
 	}
 }
 

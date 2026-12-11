@@ -3,12 +3,13 @@ module github.com/assurrussa/flint/integrations/gouploads
 go 1.27.4
 
 require (
-	github.com/assurrussa/flint v0.0.0
-	github.com/assurrussa/gouploads v0.17.0
+	github.com/assurrussa/flint v0.0.0-20261211110941-85d76a28e64c
+	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/gouploads/backends v0.2.0
 	github.com/assurrussa/laravel-go-uploads v0.2.0
 	github.com/assurrussa/outbox v0.17.0
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2
+	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/pressly/goose/v3 v3.27.1
 	go.laravel.com v0.3.0
@@ -50,7 +51,7 @@ require (
 	github.com/gofiber/fiber/v3 v3.5.0 // indirect
 	github.com/gofiber/schema v1.8.3 // indirect
 	github.com/gofiber/utils/v2 v2.5.3 // indirect
-	github.com/google/uuid v1.6.0 // indirect
+	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect

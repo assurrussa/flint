@@ -119,7 +119,7 @@ test('crops and inserts photos and playable videos in the same saved message', a
   })).toEqual([51, 102, 153, 255]);
   await expect(page).toHaveURL(postURL);
 
-  const video = Buffer.from((await readFile(new URL('../../../starter-video/testdata/clip.mp4.b64', import.meta.url), 'utf8')).trim(), 'base64');
+  const video = Buffer.from((await readFile(new URL('../../testdata/clip.mp4.b64', import.meta.url), 'utf8')).trim(), 'base64');
   await editor.press('Control+End');
   await editor.press('Enter');
   await editor.pressSequentially('After the video');
@@ -129,6 +129,11 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await videoDialog.locator('input[type=file]').setInputFiles({
     name: 'inline-video.mp4', mimeType: 'video/mp4', buffer: video,
   });
+  await expect(videoDialog.getByRole('status')).toContainText('Upload finished', { timeout: 60_000 });
+  await videoDialog.getByRole('button', { name: 'Close' }).click();
+  await expect(editor.locator('video')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Insert video', exact: true }).click();
+  await videoDialog.getByRole('button', {name: 'inline-video.mp4', exact: true}).click({timeout: 60_000});
   const player = editor.locator('video');
   await expect(player).toBeVisible();
   await expect(page).toHaveURL(postURL);
@@ -172,6 +177,37 @@ test('crops and inserts photos and playable videos in the same saved message', a
   expect((await page.request.get(videoURL)).ok()).toBe(true);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page).toHaveURL(/\/demo-messages$/);
+
+  const interrupted = await page.context().newPage();
+  await interrupted.goto(postURL);
+  await interrupted.getByRole('button', {name: 'Insert video', exact: true}).click();
+  // The final PATCH succeeds; the browser never POSTs complete or confirms an attachment.
+  await interrupted.route('**/tus/*/complete', route => route.abort());
+  const finalPatch = interrupted.waitForResponse(response =>
+    response.request().method() === 'PATCH' && response.status() === 204);
+  await interrupted.getByRole('dialog', {name: 'Insert video'}).locator('input[type=file]').setInputFiles({
+    name: 'background-only.mp4', mimeType: 'application/octet-stream',
+    buffer: Buffer.concat([video, Buffer.from([0, 0, 0, 8, 102, 114, 101, 101])]),
+  });
+  await finalPatch;
+  await interrupted.close();
+  await page.goto(postURL);
+  await page.getByRole('button', {name: 'Insert video', exact: true}).click();
+  await expect(page.getByRole('dialog', {name: 'Insert video'}).getByRole('button', {name: 'background-only.mp4', exact: true}))
+    .toBeVisible({timeout: 30_000});
+  await expect(editor.locator('video')).toHaveCount(0);
+
+  await videoDialog.getByRole('button', { name: 'Close' }).click();
+  await page.clock.install();
+  let expiredReads = 0;
+  await page.route('**/richtext-images/body', async route => {
+    expiredReads++;
+    await route.fulfill({ status: 401 });
+  });
+  await page.getByRole('button', { name: 'Insert video', exact: true }).click();
+  await expect(videoDialog.getByRole('status')).toHaveText('Your session expired. Sign in again before retrying.');
+  await page.clock.runFor(20_000);
+  expect(expiredReads).toBe(1);
 });
 
 async function checkCropFormats(page, editHref) {

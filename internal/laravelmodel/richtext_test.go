@@ -206,3 +206,23 @@ func TestRichTextArticleDocumentCanonicalizesHeadingsAndQuotes(t *testing.T) {
 		}
 	}
 }
+
+func TestRichTextVideoVariantIsFixedPerPlacement(t *testing.T) {
+	video := `{"type":"doc","content":[{"type":"flintVideo","attrs":{"id":"attachment-1","variant":"compressed"}}]}`
+	normalized, _, err := canonicalRichText(video)
+	if err != nil || !strings.Contains(normalized, `"variant":"compressed"`) {
+		t.Fatalf("compressed variant lost: %s (%v)", normalized, err)
+	}
+	original := strings.Replace(video, "compressed", "original", 1)
+	normalized, _, err = canonicalRichText(original)
+	if err != nil || strings.Contains(normalized, "variant") {
+		t.Fatalf("original did not use legacy representation: %s (%v)", normalized, err)
+	}
+	for _, invalid := range []string{
+		strings.Replace(video, "flintVideo", "flintImage", 1), strings.Replace(video, "compressed", "pending", 1),
+	} {
+		if _, _, err := canonicalRichText(invalid); err == nil {
+			t.Fatal("invalid variant accepted")
+		}
+	}
+}

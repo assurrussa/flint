@@ -58,13 +58,18 @@ type Compiled interface {
 	resource.Compiled
 	Pagination() datagrid.Pagination
 	ModelType() reflect.Type
+	BindRichTextVideo(field string, upload resource.Upload)
+	BindRichTextAttachmentResource(field string, target Compiled)
+	ProcessedRichTextVideo(
+		ctx context.Context, slot resource.UploadTarget, item resource.RichTextImage,
+	) (resource.ProcessingResult, error)
 	HasCreateRelation(key string, target reflect.Type) bool
 	AuthorizeUploadRow(ctx context.Context, id string) error
 	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
 	FileKey(ctx context.Context, id, key string) (string, error)
 	AuthorizeDetailRow(ctx context.Context, id string) error
 	DetailAttachments(
-		ctx context.Context, parentID string, binding resource.RichTextAttachmentUpload, id string,
+		ctx context.Context, parentID string, binding resource.RichTextAttachmentUpload, id string, limit int,
 	) ([]DetailAttachment, error)
 	RichTextImage(ctx context.Context, id, field, image string) (resource.RichTextImage, error)
 	RichTextImageOptions(ctx context.Context, id, field string) ([]resource.RichTextImage, error)
@@ -88,6 +93,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	inlineVideos       map[string]resource.Upload
 	pagination         datagrid.Pagination
 	descriptor         resource.Descriptor
 	fields             []binding
@@ -145,7 +151,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	fields, err := compileFields[T](withRelationFields(def.Fields, options.Relations), columns, key, revision)
+	fields, err := compileFields[T](withRelationFields(def.Fields, options.Relations, columns), columns, key, revision)
 	if err != nil {
 		return nil, err
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"go.laravel.com/db"
@@ -35,7 +34,7 @@ type relationBinding[T any] struct {
 }
 
 // BelongsTo declares a readable resource field for the foreign key of
-// a Laravel belongs_to association targeting the related model's int64 ID.
+// a Laravel belongs_to association targeting the related model's int64 or string ID.
 // Scope must only add WHERE predicates to the supplied builder. The same
 // grouped predicates constrain labels, form choices and assignments.
 func BelongsTo[T, R any](
@@ -71,7 +70,7 @@ func bindBelongsTo[T, R any](
 	}()
 	if scope == nil || label == nil || !relationField(field) {
 		return relationBinding[T]{}, fmt.Errorf(
-			"relation %q requires a readable int64 field without a custom renderer, filter or sort", name,
+			"relation %q requires a readable integer or string key without a custom renderer, filter or sort", name,
 		)
 	}
 	fk, err := associationField[T, R](name)
@@ -116,8 +115,9 @@ func bindBelongsTo[T, R any](
 
 func relationField(f binding) bool {
 	field := f.field
-	return field.Kind == resource.Integer && f.scalarType().Kind() == reflect.Int64 &&
-		field.Read && !field.Filter && !field.Sortable && field.ToggleFilter.Kind == "" && field.Component == "" &&
+	key := f.scalarType().Kind()
+	supported := field.Kind == resource.Integer && key == reflect.Int64 || field.Kind == resource.Text && key == reflect.String
+	return supported && field.Read && !field.Filter && !field.Sortable && field.ToggleFilter.Kind == "" && field.Component == "" &&
 		len(f.index) == 1
 }
 
@@ -148,27 +148,30 @@ func associationKey[T, R any](name string, f binding) (binding, error) {
 	if err != nil {
 		return binding{}, err
 	}
-	if key.typ.Kind() != reflect.Int64 {
-		return binding{}, fmt.Errorf("relation %q requires an int64 related ID", name)
+	if key.typ.Kind() != f.scalarType().Kind() {
+		return binding{}, fmt.Errorf("relation %q requires a foreign key matching the related ID type", name)
 	}
 	// Laravel resolves the native association keys. A nonzero probe confirms
 	// that it writes the declared resource column from the related primary key.
-	const probeID = 941
 	var child T
 	var related R
-	reflect.ValueOf(&related).Elem().FieldByIndex(key.index).SetInt(probeID)
+	probe := reflect.ValueOf(&related).Elem().FieldByIndex(key.index)
+	if probe.Kind() == reflect.String {
+		probe.SetString("flint-relation-probe")
+	} else {
+		probe.SetInt(941)
+	}
+	expected, _ := relationID(probe)
 	model.Associate(&child, name, &related)
-	if id, held := relationID(reflect.ValueOf(child).FieldByIndex(f.index)); !held || id != probeID {
+	if id, held := relationID(reflect.ValueOf(child).FieldByIndex(f.index)); !held || id != expected {
 		return binding{}, fmt.Errorf("relation %q does not link field %q to the related ID", name, f.field.Key)
 	}
 	return key, nil
 }
 
 func (r relatedModel[R]) choice(model R) resource.Choice {
-	return resource.Choice{
-		Value: strconv.FormatInt(reflect.ValueOf(model).FieldByIndex(r.key.index).Int(), 10),
-		Label: r.label(model),
-	}
+	id, _ := relationID(reflect.ValueOf(model).FieldByIndex(r.key.index))
+	return resource.Choice{Value: fmt.Sprint(id), Label: r.label(model)}
 }
 
 func (r relatedModel[R]) choiceQuery(ctx context.Context, conn *db.DB) (*model.Builder[R], error) {
@@ -189,7 +192,7 @@ func (r relatedModel[R]) choices(ctx context.Context, conn *db.DB, current refle
 		return nil, false, err
 	}
 	id, held := relationID(current)
-	value := strconv.FormatInt(id, 10)
+	value := fmt.Sprint(id)
 	items := make([]resource.Choice, 0, len(rows)+1)
 	found := false
 	for _, row := range rows {
@@ -289,27 +292,29 @@ func (r relatedModel[R]) predicates(ctx context.Context) (func(*model.Builder[R]
 	return group, nil
 }
 
-func relationID(value reflect.Value) (int64, bool) {
+func relationID(value reflect.Value) (any, bool) {
+	value = reflect.Indirect(value)
 	if !value.IsValid() {
-		return 0, false
+		return nil, false
 	}
-	if value.Kind() == reflect.Pointer {
-		if value.IsNil() {
-			return 0, false
-		}
-		value = value.Elem()
+	if value.Kind() == reflect.String {
+		return value.String(), true
 	}
 	return value.Int(), true
 }
 
-func withRelationFields[T any](fields []resource.Field, relations []Relation[T]) []resource.Field {
+func withRelationFields[T any](fields []resource.Field, relations []Relation[T], columns map[string]binding) []resource.Field {
 	if len(relations) == 0 {
 		return fields
 	}
 	result := make([]resource.Field, 0, len(fields)+len(relations))
 	result = append(result, fields...)
 	for _, relation := range relations {
-		result = append(result, relation.field)
+		field := relation.field
+		if column, ok := columns[field.Column]; ok && column.scalarType().Kind() == reflect.String {
+			field.Kind = resource.Text
+		}
+		result = append(result, field)
 	}
 	return result
 }

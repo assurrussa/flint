@@ -21,12 +21,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/assurrussa/gouploads/host"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	bridge "github.com/assurrussa/flint/integrations/gouploads"
 )
 
 const browserPassword = "local fixture video password"
@@ -63,6 +65,7 @@ func TestUploadRealtimeAfterSignIn(t *testing.T) {
 type browserMediaProcessor struct {
 	endpoint string
 	token    string
+	secret   string
 }
 
 func (processor *browserMediaProcessor) configure(env *config.Env) *config.Env {
@@ -70,7 +73,7 @@ func (processor *browserMediaProcessor) configure(env *config.Env) *config.Env {
 		return env
 	}
 	return env.With(map[string]string{
-		"FLINT_VIDEO_PROCESSING": "true", "FLINT_VIDEO_PROCESSING_FIELDS": "demo-products.video",
+		"FLINT_VIDEO_PROCESSING": "true", "FLINT_VIDEO_WEBHOOK_SECRET": processor.secret,
 		"FLINT_VIDEO_PROCESSING_NAMESPACE": "flint-acceptance-" + crypt.GenerateKey(crypt.AES256CBC),
 		"FLINT_VIDEO_RESIZER_URL":          processor.endpoint, "FLINT_VIDEO_RESIZER_TOKEN": processor.token,
 		"FLINT_VIDEO_PROCESSING_WIDTH": "32", "FLINT_VIDEO_PROCESSING_HEIGHT": "24",
@@ -94,7 +97,9 @@ func TestBrowserRealMediaProcessing(t *testing.T) {
 	if dsn := os.Getenv("FLINT_TEST_STARTER_VIDEO_DATABASE_URL"); dsn != "" && !strings.HasPrefix(dsn, "sqlite:") {
 		videoFixtureLoopbackURL(t, dsn)
 	}
-	processor := &browserMediaProcessor{endpoint: u.String(), token: token}
+	processor := &browserMediaProcessor{
+		endpoint: u.String(), token: token, secret: os.Getenv("FLINT_TEST_MEDIA_RESIZER_WEBHOOK_SECRET"),
+	}
 	for _, client := range []string{"react", "vue"} {
 		t.Run(client, func(t *testing.T) { checkVideoAfterSignIn(t, client, playwright, "products", "", processor) })
 	}
@@ -117,6 +122,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	t.Helper()
 	var app *laravel.App
 	var gate *uploadFixtureGate
+	webhookSeen := make(chan struct{}, 1)
 	if liveMode != "" {
 		gate = &uploadFixtureGate{token: crypt.GenerateKey(crypt.AES256CBC), released: make(chan struct{})}
 	}
@@ -125,6 +131,13 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 			return
 		}
 		app.ServeHTTP(w, r)
+		if processor != nil && processor.secret != "" && r.Method == http.MethodPost &&
+			strings.HasPrefix(r.URL.Path, "/_flint/media-processing/webhook/") && r.Header.Get("X-Signature") != "" {
+			select {
+			case webhookSeen <- struct{}{}:
+			default:
+			}
+		}
 	}))
 	if gate != nil {
 		server.Config.ErrorLog = log.New(uploadFixtureLog(func(line []byte) (int, error) {
@@ -144,62 +157,59 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 			"FLINT_UPLOAD_REALTIME": "true", "REVERB_APP_SECRET": crypt.GenerateKey(crypt.AES256CBC),
 		})
 	}
-	seedVideoBrowser(t, env, target)
+	seedTarget := target
+	if processor != nil {
+		seedTarget = "all"
+	}
+	seedVideoBrowser(t, env, seedTarget)
 	video, err := optionalVideo(env)
 	if err != nil {
 		t.Fatal(err)
 	}
+	video.externalWorker = gate != nil
 	opts := video.starterOptions(env)
 	app, err = laravel.New(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = app.Close() })
-	if video.live != nil {
-		t.Cleanup(func() { _ = video.live.close() })
-	}
 	ctx, stop := context.WithCancel(app.Context(t.Context()))
-	if err := video.panel.StartAccess(ctx); err != nil {
-		stop()
-		t.Fatal(err)
-	}
-	t.Cleanup(video.panel.StopAccess)
 	t.Cleanup(stop)
-	worker, closeRuntime, err := video.start(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ready := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		if gate != nil {
-			select {
-			case <-gate.released:
-			case <-ctx.Done():
-				done <- ctx.Err()
-				return
-			}
-		}
-		done <- worker.Run(ctx)
+		done <- video.panel.RunServerRuntime(ctx, func(ctx context.Context) error {
+			close(ready)
+			<-ctx.Done()
+			return nil
+		})
 	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("video runtime did not start: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("video runtime did not become ready")
+	}
 	t.Cleanup(func() {
 		stop()
-		select {
-		case err := <-done:
-			if err != nil && !errors.Is(err, context.Canceled) {
-				t.Error(err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Error("video worker did not stop")
-		}
-		if err := closeRuntime(); err != nil {
-			t.Error(err)
-		}
+		waitVideoRuntime(t, done)
 	})
+	if gate != nil {
+		startGatedVideoWorker(t, env, gate.released, video.live)
+	}
 	server.Start()
 	t.Cleanup(server.Close)
 	if processor != nil {
 		runVideoBrowserScript(t, "testdata/video-processing.mjs", client, playwright, origin, target, root,
 			"FLINT_TEST_PROCESSING_SOCKET=real")
+		if processor.secret != "" {
+			select {
+			case <-webhookSeen:
+			case <-time.After(5 * time.Second):
+				t.Fatal("Media Resizer did not deliver a signed completion webhook")
+			}
+		}
 		return
 	}
 	if gate == nil {
@@ -252,6 +262,49 @@ func (g *uploadFixtureGate) handle(w http.ResponseWriter, r *http.Request) bool 
 	return true
 }
 
+func waitVideoRuntime(t *testing.T, done <-chan error) {
+	t.Helper()
+	select {
+	case err := <-done:
+		if err != nil && !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("video runtime did not stop")
+	}
+}
+
+func startGatedVideoWorker(t *testing.T, env *config.Env, gate <-chan struct{}, events host.EventPublisher) {
+	t.Helper()
+	// Gate consumption while retaining the fixture's real in-process gateway.
+	// The transport can accept chunks throughout the browser reconnect.
+	worker := &videoRuntime{
+		integration: bridge.NewModule(bridge.Options{LegacyStarter: true, Events: events}),
+	}
+	opts := worker.starterOptions(env)
+	app, err := laravel.New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(app.Context(t.Context()))
+	done := make(chan error, 1)
+	go func() {
+		select {
+		case <-ctx.Done():
+			done <- ctx.Err()
+		case <-gate:
+			done <- worker.integration.RunWorker(ctx, worker.panel)
+		}
+	}()
+	t.Cleanup(func() {
+		stop()
+		waitVideoRuntime(t, done)
+		if err := app.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 func seedVideoBrowser(t *testing.T, env *config.Env, target string) {
 	t.Helper()
 	setup := laraveltest.New(t, browserVideoOptions(t, env))
@@ -290,9 +343,9 @@ func runVideoBrowserScript(t *testing.T, script, client, playwright, origin, tar
 
 func browserVideoOptions(t *testing.T, env *config.Env) laravel.Options {
 	t.Helper()
-	v, err := newVideo(env)
-	if err != nil {
-		t.Fatal(err)
+	v, err := optionalVideo(env)
+	if err != nil || v == nil {
+		t.Fatalf("starter upload configuration: %v", err)
 	}
 	return v.starterOptions(env)
 }

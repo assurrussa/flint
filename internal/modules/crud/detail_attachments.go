@@ -40,7 +40,7 @@ func (h resourceHandler) detailAttachments(r *web.Request) *web.Response {
 	for _, field := range h.detailFields {
 		binding := field.RichTextUpload
 		target := h.resources[binding.Resource]
-		found, err := target.DetailAttachments(r, parentID, *binding, "")
+		found, err := target.DetailAttachments(r, parentID, *binding, "", 0)
 		switch {
 		case errors.Is(err, resource.ErrForbidden), errors.Is(err, resource.ErrNotFound):
 			continue
@@ -83,7 +83,7 @@ func (h resourceHandler) detailAttachment(r *web.Request) *web.Response {
 		}
 		binding := field.RichTextUpload
 		target := h.resources[binding.Resource]
-		items, err := target.DetailAttachments(r, parentID, *binding, id)
+		items, err := target.DetailAttachments(r, parentID, *binding, id, 1)
 		if err != nil {
 			return h.resourceError(r, err)
 		}

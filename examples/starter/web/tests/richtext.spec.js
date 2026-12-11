@@ -450,7 +450,7 @@ test('formats, saves and reopens a message, with private images and only a text 
 
   await test.step('selects versioned message rows and trashes them as one action', async () => {
     await page.goto('/admin/demo-messages');
-    await expect(page.getByRole('columnheader', { name: 'ID' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible();
     for (const record of [row, seeded]) {
       const editPath = await record.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href');
       const id = editPath.match(/\/(\d+)\/edit$/)[1];

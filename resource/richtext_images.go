@@ -3,8 +3,10 @@ package resource
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -42,12 +44,35 @@ func ValidRichTextImageID(id string) bool { return richTextImageID.MatchString(i
 // Its file field remains the sole source of disk, format and size rules.
 type RichTextAttachmentUpload struct {
 	Resource, ParentField, FileField, IDPrefix string
+	// BackgroundCreate allows server-side creation after checking the current actor and resource policies.
+	// Leave it disabled for policies or create hooks that need a live browser request.
+	BackgroundCreate bool
+}
+
+// RichTextVideoUpload adds atomic attachment creation to a resumable provider.
+// CommitAttachment invokes create inside the same database transaction that records
+// its result. Replaying a receipt must return the original attachment ID.
+type RichTextVideoUpload interface {
+	ResumableUpload
+	CommitAttachment(
+		ctx context.Context, target UploadTarget, receipt string, create func(context.Context, string) (string, error),
+	) (string, error)
+	PendingAttachments(ctx context.Context, target UploadTarget) ([]PendingAttachment, error)
+}
+
+// PendingAttachment is a completed upload awaiting the uploader's confirmation.
+type PendingAttachment struct {
+	Receipt string `json:"receipt"`
+	Name    string `json:"name"`
 }
 
 var richTextMediaTypes = map[string]string{
 	".gif": "image/gif", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 	".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm",
 }
+
+// RichTextMediaExtensions returns the file extensions supported by the editor preview.
+func RichTextMediaExtensions() []string { return slices.Sorted(maps.Keys(richTextMediaTypes)) }
 
 // RichTextMediaMIME reports the supported player MIME for a trusted storage key.
 // This classifies a stored object name; Laravel verifies upload content on admission.

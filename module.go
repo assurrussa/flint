@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -161,6 +162,9 @@ func orderModules(modules []Module) ([]Module, error) {
 
 func (reg *registry) add(module Module) error {
 	reg.modules[module.ID] = true
+	if pkg := reflect.ValueOf(module.Package); (pkg.Kind() == reflect.Pointer || pkg.Kind() == reflect.Func) && pkg.IsNil() {
+		return fmt.Errorf("flint: module %s has a nil Laravel package", module.ID)
+	}
 	if module.Validate != nil {
 		if err := module.Validate(); err != nil {
 			return err

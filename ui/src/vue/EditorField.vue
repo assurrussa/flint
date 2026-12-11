@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
-import type { EditorValue, Field, FieldChoice, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import { entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
@@ -18,17 +18,19 @@ const props = defineProps<{
   choices?: FieldChoice[]
   searchUrl?: string
   images?: RichTextImageOption[]
+  videoChoicesUrl?: string
   mediaUpload?: RichTextUpload
   modelValue?: EditorValue
   error?: string
   disabled: boolean
   selectedFile?: string
   upload?: UploadStatus
+  pending?: PendingUpload
   savedProcessing?: MediaProcessingStatus
   removal?: FileRemoval
   canProcess?: boolean
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File, processing?: boolean], 'retry': [], 'toggle-removal': [] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File, processing?: boolean], 'retry': [], 'adopt': [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
 const customFields = registeredFields as Record<string, Component>
 const options = computed(() => props.choices)
@@ -67,13 +69,14 @@ function update(event: Event) {
     <ResourceFileField v-if="field.upload" :id="id" :label="localized(locale.language, field.label, field.labels)"
                        :config="field.upload" :required="field.required" :error-id="errorID" :disabled="disabled"
                        :current="typeof modelValue === 'string' ? modelValue : undefined" :selected="selectedFile"
+                       :pending="pending" @adopt="emit('adopt')"
                        :upload="upload" :saved-processing="savedProcessing" :removal="removal" :can-process="canProcess" @select="(file, processing) => emit('file', file, processing)" @retry="emit('retry')"
                        @toggle-removal="emit('toggle-removal')" />
     <component v-else-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
     <RichTextField v-else-if="field.kind === 'richtext'" :id="id"
-                   :images="images" :media-upload="mediaUpload" :preset="field.richTextPreset" :value="typeof scalarValue === 'string' ? scalarValue : null"
+                   :images="images" :video-choices-url="videoChoicesUrl" :media-upload="mediaUpload" :preset="field.richTextPreset" :value="typeof scalarValue === 'string' ? scalarValue : null"
                    :disabled="disabled" :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />
     <ChoicePicker v-else-if="searchUrl" :id="id" :url="searchUrl" :choices="choices ?? []" :value="modelValue"
                   :required="!!field.required" :nullable="!!field.nullable" :disabled="disabled" :error-id="errorID"

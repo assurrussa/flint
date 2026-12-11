@@ -25,6 +25,62 @@ type imageArticle struct {
 	Body string
 }
 
+func TestRichTextMediaReadsCurrentParentOnWriter(t *testing.T) {
+	dir := t.TempDir()
+	replicaURL := "sqlite://" + filepath.Join(dir, "replica.sqlite")
+	writerURL := "sqlite://" + filepath.Join(dir, "writer.sqlite")
+	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
+		laraveltest.Env(map[string]string{"DATABASE_URL": writerURL}))
+	for _, dsn := range []string{writerURL, replicaURL} {
+		connection, err := db.Open(db.Config{URL: dsn}, sqlite.Driver)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = connection.Close() })
+		ctx := connection.Context(client.Context())
+		if _, err := db.Exec(ctx, "CREATE TABLE image_articles (id INTEGER PRIMARY KEY, body TEXT)"); err != nil {
+			t.Fatal(err)
+		}
+		if dsn == replicaURL {
+			if _, err := db.Exec(ctx, "INSERT INTO image_articles (id, body) VALUES (1, '')"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	split, err := db.Open(db.Config{URL: writerURL, ReadHosts: []string{replicaURL}}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = split.Close() })
+	ctx := split.Context(client.Context())
+	if _, err := model.Query[imageArticle]().Find(ctx, 1); err != nil {
+		t.Fatalf("stale reader should still contain this parent: %v", err)
+	}
+	source := func(context.Context, resource.UploadTarget) ([]resource.RichTextImage, error) {
+		t.Fatal("media source called after parent removal")
+		return nil, nil
+	}
+	compiled, err := laravelmodel.Compile(resource.Definition[imageArticle]{
+		Key: "articles", Title: "Articles", Concurrency: resource.Concurrency{LastWriteWins: true},
+		Fields: []resource.Field{fields.RichText("body", "Body", fields.Editable(), fields.WithRichTextImages(source))},
+	}, laravelmodel.Options[imageArticle]{
+		Scope:     func(_ context.Context, q *model.Builder[imageArticle]) *model.Builder[imageArticle] { return q },
+		Authorize: func(context.Context, resource.Operation, *imageArticle) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := compiled.Form(ctx, "1", resource.Update); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("edit form for removed parent = %v", err)
+	}
+	if _, err := compiled.RichTextImageOptions(ctx, "1", "body"); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("picker for removed parent = %v", err)
+	}
+	if _, err := compiled.RichTextImage(ctx, "1", "body", "photo"); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("private preview for removed parent = %v", err)
+	}
+}
+
 func TestRichTextImageHonorsHostListPolicy(t *testing.T) {
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "images.sqlite"),

@@ -10,8 +10,8 @@ github.com/assurrussa/godi v0.11.1 h1:ac/uoKntM+iOqBIV3uYIEwj+f7mKNOKZFmFfGXDOb8
 github.com/assurrussa/godi v0.11.1/go.mod h1:vwvJ7dQXzc9cyeRNMV1htWPReUkgbm7Na8HjjS4JB6Y=
 github.com/assurrussa/gonotify v0.7.1 h1:N2o/rdZ5avikeFV7+6DhiQtjmXQGvpHnaLDoEunZe0c=
 github.com/assurrussa/gonotify v0.7.1/go.mod h1:hj4xIAcuwtBGTDqnHlpQ/rbnhALMSOTgPMdgeicOXz4=
-github.com/assurrussa/gouploads v0.17.0 h1:Ve2UmiLeysIRLWP65LRuv32hFVUsu4vO/9cd1sQ/npw=
-github.com/assurrussa/gouploads v0.17.0/go.mod h1:7EX5RXRwB0tNYW9ueWL24tSP2K0AZ9x9MM0A2N0aEeo=
+github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec h1:AU+/2a9LE25gAnrjSTBbS/D/4mDSBwFpJY4tiRY0MF4=
+github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec/go.mod h1:7EX5RXRwB0tNYW9ueWL24tSP2K0AZ9x9MM0A2N0aEeo=
 github.com/assurrussa/gouploads/backends v0.2.0 h1:ACyTUbHDWzZws3WyeXrLrr3naQa6tk8NlyEnPjJHx7w=
 github.com/assurrussa/gouploads/backends v0.2.0/go.mod h1:8xCfNroQvioS2YvVzxVasKQv6vj9VWFKvlB2uHh0Uv0=
 github.com/assurrussa/laravel-go-uploads v0.2.0 h1:JojGqr44InGdVEGuBqZ6mmm6By3X5g/WULxkFKv/69s=

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import type { RichTextOptions, mountRichText } from '../shared/richText.ts'
-import { uploadRichTextMedia } from '../shared/richTextUpload.ts'
+import { richTextVideoActions, uploadRichTextMedia } from '../shared/richTextUpload.ts'
 import { richTextFormattingLabels } from '../shared/richTextFormattingLabels.ts'
 import { useLocale } from './locale.ts'
 
-const props = defineProps<Omit<RichTextOptions, 'labels' | 'change' | 'translate' | 'sendMedia'>>()
+const props = defineProps<Omit<RichTextOptions, 'labels' | 'change' | 'translate' | 'sendMedia' | 'videoActions'>>()
 const emit = defineEmits<{ change: [value: string] }>()
 const { t, locale } = useLocale()
 const root = ref<HTMLDivElement>()
@@ -17,7 +17,7 @@ function options(): RichTextOptions {
   const formatting = richTextFormattingLabels(locale.value.language)
   return {
     id: props.id, value: props.value, disabled: props.disabled, required: props.required, errorId: props.errorId,
-    images: props.images, mediaUpload: props.mediaUpload, preset: props.preset, translate: t, sendMedia: uploadRichTextMedia,
+    images: props.images, videoChoicesUrl: props.videoChoicesUrl, mediaUpload: props.mediaUpload, preset: props.preset, translate: t, sendMedia: uploadRichTextMedia, videoActions: richTextVideoActions,
     change: value => emit('change', value),
     labels: {
       ...formatting,

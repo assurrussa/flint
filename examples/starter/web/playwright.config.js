@@ -55,7 +55,11 @@ export default defineConfig({
       APP_URL: `http://${host}:${port}`,
       FLINT_TEST_PORT: String(port),
       FLINT_MONITOR_DEMO: monitoring ? 'true' : 'false',
-      ...(monitoring && { FLINT_BASE_PATH: process.env.FLINT_TEST_MONITOR_BASE ?? '/admin', QUEUE_CONNECTION: 'database', WORKFLOW_STORE: 'database', DB_QUEUE_CONNECTION: '', DB_WORKFLOW_CONNECTION: '' }),
+      ...(monitoring && {
+        FLINT_BASE_PATH: process.env.FLINT_TEST_MONITOR_BASE ?? '/admin',
+        FLINT_STARTER_VIDEO: 'false',
+        QUEUE_CONNECTION: 'database', WORKFLOW_STORE: 'database', DB_QUEUE_CONNECTION: '', DB_WORKFLOW_CONNECTION: '',
+      }),
       FLINT_CLIENT: client,
       FLINT_INDEPENDENT_AUTH: String(independent),
       FLINT_DEMO_MESSAGES: messages ? 'true' : 'false',

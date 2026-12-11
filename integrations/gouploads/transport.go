@@ -2,6 +2,7 @@ package gouploads
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -15,6 +16,15 @@ import (
 
 var uploadID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
+const (
+	fingerprintHeader  = "X-Flint-Upload-Fingerprint"
+	legacyPrefixHeader = "X-Flint-Upload-Prefix"
+)
+
+var fingerprintFormat = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+type uploadFingerprintKey struct{}
+
 // Transport exposes only the dedicated endpoint's TUS operations. It filters
 // metadata before GoUploads so clients cannot nominate an old file to delete.
 // Install inside the Laravel application's authentication/CSRF group and use
@@ -23,19 +33,12 @@ func (b *Bridge) Transport(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		prefix := b.config.Endpoint
 		w.Header().Set("Cache-Control", "private, no-store")
+		r, ok := fingerprintRequest(w, r)
+		if !ok {
+			return
+		}
 		if r.URL.Path == prefix {
-			switch r.Method {
-			case http.MethodOptions:
-				next.ServeHTTP(w, r)
-			case http.MethodPost:
-				if !b.allowedMetadata(r.Header.Values("Upload-Metadata")) {
-					http.Error(w, "Invalid upload metadata.", http.StatusBadRequest)
-					return
-				}
-				next.ServeHTTP(w, r)
-			default:
-				http.NotFound(w, r)
-			}
+			b.collectionRequest(w, r, next)
 			return
 		}
 		rest, ok := strings.CutPrefix(r.URL.Path, prefix+"/")
@@ -51,12 +54,72 @@ func (b *Bridge) Transport(next http.Handler) http.Handler {
 		switch {
 		case completion && r.Method == http.MethodPost:
 			complete(w, r, next)
+		case !completion && r.Method == http.MethodHead && b.legacyPrefix != nil && r.Header.Get(legacyPrefixHeader) == "1":
+			b.headWithLegacyPrefix(w, r, next, id)
 		case !completion && (r.Method == http.MethodHead || r.Method == http.MethodPatch):
+			if r.Method == http.MethodPatch {
+				if r.ContentLength > b.config.ChunkSize {
+					w.Header().Set("Tus-Resumable", "1.0.0")
+					http.Error(w, "Upload chunk is too large.", http.StatusRequestEntityTooLarge)
+					return
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, b.config.ChunkSize)
+			}
 			next.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
 	})
+}
+
+func (b *Bridge) headWithLegacyPrefix(w http.ResponseWriter, r *http.Request, next http.Handler, id string) {
+	header := w.Header()
+	captured := &completionResponse{Buffer: new(bytes.Buffer), header: header, status: http.StatusOK}
+	next.ServeHTTP(captured, r)
+	if captured.status == http.StatusOK || captured.status == http.StatusNoContent {
+		offset, err := strconv.ParseInt(header.Get("Upload-Offset"), 10, 64)
+		if err == nil && offset >= 0 {
+			if digest, err := b.legacyPrefix(r.Context(), id, offset); err == nil {
+				header.Set(legacyPrefixHeader, digest)
+			}
+		}
+	}
+	w.WriteHeader(captured.status)
+}
+
+func fingerprintRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+	values := r.Header.Values(fingerprintHeader)
+	if len(values) == 0 {
+		return r, true
+	}
+	if len(values) != 1 || !fingerprintFormat.MatchString(values[0]) {
+		w.Header().Set("Tus-Resumable", "1.0.0")
+		http.Error(w, "Invalid upload fingerprint.", http.StatusBadRequest)
+		return r, false
+	}
+	return r.WithContext(context.WithValue(r.Context(), uploadFingerprintKey{}, values[0])), true
+}
+
+func (b *Bridge) collectionRequest(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	switch r.Method {
+	case http.MethodOptions:
+		next.ServeHTTP(w, r)
+	case http.MethodPost:
+		length, err := strconv.ParseInt(r.Header.Get("Upload-Length"), 10, 64)
+		if err != nil || length <= 0 || len(r.Header.Values("Upload-Length")) != 1 ||
+			len(r.Header.Values("Upload-Defer-Length")) != 0 {
+			w.Header().Set("Tus-Resumable", "1.0.0")
+			http.Error(w, "A fixed positive upload length is required.", http.StatusBadRequest)
+			return
+		}
+		if !b.allowedMetadata(r.Header.Values("Upload-Metadata")) {
+			http.Error(w, "Invalid upload metadata.", http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	default:
+		http.NotFound(w, r)
+	}
 }
 
 func (b *Bridge) allowedMetadata(values []string) bool {

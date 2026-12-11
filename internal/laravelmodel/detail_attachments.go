@@ -33,13 +33,13 @@ func (s *store[T]) AuthorizeDetailRow(ctx context.Context, id string) error {
 // DetailAttachments uses the already compiled belongs-to binding and the normal
 // resource read rules. A single lookup does not depend on the displayed limit.
 func (s *store[T]) DetailAttachments(
-	ctx context.Context, parentID string, binding resource.RichTextAttachmentUpload, id string,
+	ctx context.Context, parentID string, binding resource.RichTextAttachmentUpload, id string, limit int,
 ) ([]DetailAttachment, error) {
+	ctx = db.Writer(ctx)
 	query, file, disk, err := s.detailAttachmentQuery(ctx, parentID, binding)
 	if err != nil {
 		return nil, err
 	}
-	ctx = db.Writer(ctx)
 	if id != "" {
 		row, err := s.findOn(ctx, query, id, false, false)
 		if err != nil {
@@ -50,6 +50,14 @@ func (s *store[T]) DetailAttachments(
 			return nil, err
 		}
 		return []DetailAttachment{item}, nil
+	}
+	if limit > 0 {
+		query = query.WhereGroup(func(q *model.Builder[T]) *model.Builder[T] {
+			for _, ext := range resource.RichTextMediaExtensions() {
+				q = q.OrWhereLike(file.field.Column, "%"+ext, false)
+			}
+			return q
+		}).Limit(limit)
 	}
 	rows, err := query.OrderByDesc(s.key.field.Column).Get(ctx)
 	if err != nil {
@@ -76,13 +84,21 @@ func (s *store[T]) detailAttachmentQuery(
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return nil, empty, "", err
 	}
-	id, err := strconv.ParseInt(parentID, 10, 64)
-	if err != nil {
-		return nil, empty, "", resource.ErrNotFound
-	}
 	for _, relation := range s.relations {
 		if relation.field.field.Key != options.ParentField {
 			continue
+		}
+		var id any = parentID
+		if relation.field.scalarType().Kind() == reflect.String {
+			if !textID.MatchString(parentID) {
+				return nil, empty, "", resource.ErrNotFound
+			}
+		} else {
+			integer, err := strconv.ParseInt(parentID, 10, 64)
+			if err != nil {
+				return nil, empty, "", resource.ErrNotFound
+			}
+			id = integer
 		}
 		for _, file := range s.fields {
 			if file.field.Key != options.FileField || !file.field.Read || file.field.Upload == nil {

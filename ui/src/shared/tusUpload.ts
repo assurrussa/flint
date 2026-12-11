@@ -1,4 +1,4 @@
-import { Upload } from 'tus-js-client'
+import { defaultOptions, Upload } from 'tus-js-client'
 import type { TusClient } from './contracts.ts'
 import { csrfOperation } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
@@ -11,6 +11,24 @@ export type UploadStatus = { name: string, step: UploadStep, percent: number, re
 
 const waits = [0, 500, 1_000, 2_000, 3_000, 4_000]
 const statusDelays = [1_000, 1_000, 1_000, 1_000, 2_000, 4_000, 8_000, 10_000]
+const prefixHeader = 'X-Flint-Upload-Prefix'
+
+// Hash every byte without allocating a second copy of a video. Block boundaries
+// are fixed and independent of TUS chunk size, which may vary by deployment.
+export async function uploadFingerprint(file: Blob, signal: AbortSignal) {
+  const crypto = globalThis.crypto?.subtle
+  if (!crypto) throw new Error('Resumable uploads require a secure browser context.')
+  const blockSize = 1 << 20
+  const blockHashes = new Uint8Array(32 * Math.ceil(file.size / blockSize))
+  for (let offset = 0; offset < file.size; offset += blockSize) {
+    signal.throwIfAborted()
+    const bytes = await file.slice(offset, offset + blockSize).arrayBuffer()
+    blockHashes.set(new Uint8Array(await crypto.digest('SHA-256', bytes)), 32 * offset / blockSize)
+  }
+  signal.throwIfAborted()
+  const digest = new Uint8Array(await crypto.digest('SHA-256', blockHashes))
+  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('')
+}
 
 export function tusPath(base: URL, value: string, collection: string, allowCollection = false) {
   const endpoint = new URL(collection, base)
@@ -51,10 +69,11 @@ export async function waitForTusReceipt(
   }
 }
 
-async function post(url: string, signal: AbortSignal, body?: unknown) {
+async function post(url: string, signal: AbortSignal, body?: unknown, fingerprint?: string) {
   const csrf = csrfOperation(url)
   const headers: Record<string, string> = { Accept: 'application/json', 'Tus-Resumable': '1.0.0' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (fingerprint) headers['X-Flint-Upload-Fingerprint'] = fingerprint
   const send = (credentials: Record<string, string>) => fetch(url, {
     method: 'POST', headers: { ...headers, ...credentials }, body: body === undefined ? undefined : JSON.stringify(body),
     signal, redirect: 'error', credentials: 'same-origin',
@@ -75,48 +94,21 @@ export function tusUploadChoice(config: TusClient, processing: boolean) {
   const options = processing ? config.processingMetadata : undefined
   return {
     metadata: { ...config.metadata, ...options },
-    // The original-only path keeps its existing fingerprint. The optional
-    // mode must not resume a session created using a different choice.
+    // Compression and original-only uploads have distinct resumable sessions.
     identity: options ? Object.entries(options).sort(([a], [b]) => a.localeCompare(b)) : undefined,
   }
 }
 
-export async function uploadTus(
-  file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing = false,
-) {
+export async function matchesUploadPrefix(file: Blob, offset: string | undefined, length: string | undefined, digest: string | undefined, signal: AbortSignal) {
+  const bytes = Number(offset)
+  return offset !== undefined && /^\d+$/.test(offset) && Number.isSafeInteger(bytes) &&
+    bytes <= file.size && length === String(file.size) && !!digest &&
+    await uploadFingerprint(file.slice(0, bytes), signal) === digest
+}
+
+function sendTusChunks(client: Upload, signal: AbortSignal) {
   signal.throwIfAborted()
-  const base = new URL(window.location.href)
-  const endpoint = tusPath(base, config.endpoint, config.endpoint, true)
-  const statusURL = new URL(config.statusUrl, base)
-  if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) throw new Error('Invalid upload status URL.')
-  const choice = tusUploadChoice(config, processing)
-  const client = new Upload(file, {
-    endpoint: endpoint.href,
-    metadata: { ...choice.metadata, filename: file.name, filetype: file.type },
-    chunkSize: config.chunkSize,
-    retryDelays: waits,
-    fingerprint: async () => JSON.stringify(['flint-tus', target, endpoint.href, file.name, file.size, file.lastModified, ...(choice.identity ? [choice.identity] : [])]),
-    onProgress(bytes, total) {
-      if (!signal.aborted) show({ name: file.name, step: 'uploading', percent: Math.floor(100 * bytes / total) })
-    },
-    onBeforeRequest(request) {
-      signal.throwIfAborted()
-      const url = tusPath(base, request.getURL(), config.endpoint, true)
-      const credentials = csrfOperation(url.href, request.getMethod())
-      for (const [key, value] of Object.entries(credentials.headers)) request.setHeader(key, value)
-    },
-    onShouldRetry(error) {
-      const status = error.originalResponse?.getStatus()
-      return !signal.aborted && (!status || status === 409 || status === 423 || status === 429 || status >= 500)
-    },
-  })
-  const previous = (await client.findPreviousUploads()).find(upload => {
-    if (!upload.uploadUrl) return false
-    try { tusPath(base, upload.uploadUrl, config.endpoint); return true } catch { return false }
-  })
-  if (previous) client.resumeFromPreviousUpload(previous)
-  signal.throwIfAborted()
-  await new Promise<void>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     function abort() { void client.abort().catch(() => {}); reject(signal.reason) }
     function done(err?: Error) {
       signal.removeEventListener('abort', abort)
@@ -128,12 +120,79 @@ export async function uploadTus(
     signal.addEventListener('abort', abort, { once: true })
     client.start()
   })
+}
+
+export async function uploadTus(
+  file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing = false,
+) {
+  signal.throwIfAborted()
+  const base = new URL(window.location.href)
+  const endpoint = tusPath(base, config.endpoint, config.endpoint, true)
+  const statusURL = new URL(config.statusUrl, base)
+  if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) throw new Error('Invalid upload status URL.')
+  const choice = tusUploadChoice(config, processing)
+  const digest = await uploadFingerprint(file, signal)
+  const fingerprint = JSON.stringify(['flint-tus-sha256-blocks-v1', target, endpoint.href, file.name, file.size, digest, choice.identity])
+  const legacyFingerprint = JSON.stringify(['flint-tus', target, endpoint.href, file.name, file.size, file.lastModified, ...(choice.identity ? [choice.identity] : [])])
+  const urlStorage = defaultOptions.urlStorage
+  async function findPrevious(key: string) {
+    return (await urlStorage.findUploadsByFingerprint(key)).find(upload => {
+      if (!upload.uploadUrl) return false
+      try { tusPath(base, upload.uploadUrl, config.endpoint); return true } catch { return false }
+    })
+  }
+  const previous = await findPrevious(fingerprint)
+  const legacy = previous ? undefined : await findPrevious(legacyFingerprint)
+  const legacyURL = legacy?.uploadUrl ? tusPath(base, legacy.uploadUrl, config.endpoint).href : undefined
+  let legacyMismatch = false
+  const createClient = () => new Upload(file, {
+    endpoint: endpoint.href,
+    metadata: { ...choice.metadata, filename: file.name, filetype: file.type },
+    chunkSize: config.chunkSize,
+    retryDelays: waits,
+    fingerprint: async () => fingerprint,
+    onProgress(bytes, total) {
+      if (!signal.aborted) show({ name: file.name, step: 'uploading', percent: Math.floor(100 * bytes / total) })
+    },
+    onBeforeRequest(request) {
+      signal.throwIfAborted()
+      const url = tusPath(base, request.getURL(), config.endpoint, true)
+      const credentials = csrfOperation(url.href, request.getMethod())
+      for (const [key, value] of Object.entries(credentials.headers)) request.setHeader(key, value)
+      request.setHeader('X-Flint-Upload-Fingerprint', digest)
+      if (request.getMethod() === 'HEAD' && url.href === legacyURL) request.setHeader(prefixHeader, '1')
+    },
+    async onAfterResponse(request, response) {
+      if (request.getHeader(prefixHeader) !== '1' || Math.floor(response.getStatus() / 100) !== 2) return
+      // Check the offset in the HEAD used by tus-js-client before it sends
+      // any PATCH. If another tab advances it, TUS rejects the stale offset.
+      if (await matchesUploadPrefix(file, response.getHeader('Upload-Offset'), response.getHeader('Upload-Length'),
+        response.getHeader(prefixHeader), signal)) return
+      legacyMismatch = true
+      throw new Error('The selected file does not match the saved upload.')
+    },
+    onShouldRetry(error) {
+      const status = error.originalResponse?.getStatus()
+      return !legacyMismatch && !signal.aborted && (!status || status === 409 || status === 423 || status === 429 || status >= 500)
+    },
+  })
+  let client = createClient()
+  const resumable = previous ?? legacy
+  if (resumable) client.resumeFromPreviousUpload(resumable)
+  try {
+    await sendTusChunks(client, signal)
+  } catch (err) {
+    if (!legacyMismatch) throw err
+    legacyMismatch = false
+    client = createClient()
+    await sendTusChunks(client, signal)
+  }
 
   signal.throwIfAborted()
   if (!client.url) throw new Error('Missing upload location.')
   show({ name: file.name, step: 'finalizing', percent: 100 })
   const completeURL = tusPath(base, client.url, config.endpoint).pathname.replace(/\/$/, '') + '/complete'
-  const result = await post(completeURL, signal)
+  const result = await post(completeURL, signal, undefined, digest)
   if (!result.ok) throw new Error('The upload could not be finalized.')
   const data = await result.json() as { file?: { id?: unknown } }
   const receipt = receiptID(data.file?.id)
@@ -142,6 +201,10 @@ export async function uploadTus(
   const stopWatching = live ? watchUploadHints(base, live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation) : undefined
   try {
     await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal, live ? wake.pause : wait)
+    for (const key of [fingerprint, legacyFingerprint]) {
+      await urlStorage.findUploadsByFingerprint(key).then(uploads => Promise.all(uploads.filter(upload => upload.uploadUrl === client.url)
+        .map(upload => urlStorage.removeUpload(upload.urlStorageKey)))).catch(() => {})
+    }
     return receipt
   } finally {
     stopWatching?.()

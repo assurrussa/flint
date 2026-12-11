@@ -210,6 +210,7 @@ test-datagrid:
 
 test-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh
+	sh examples/starter/web/test-upload-consumer.sh
 
 # Keep the browser modes sequential: they use the same local ports.
 check: test

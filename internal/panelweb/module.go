@@ -2,6 +2,9 @@
 package panelweb
 
 import (
+	"context"
+
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
@@ -51,8 +54,14 @@ type Module struct {
 	Migrations []db.Migration
 	// Resources adds model registrations to the panel's installed CRUD module.
 	Resources []Registration
-	Validate  func() error
-	Share     func(*web.Request, *PanelState) error
+	// Package registers this optional module's Laravel services and external routes.
+	Package  laravel.Package
+	Validate func() error
+	Share    func(*web.Request, *PanelState) error
+	// ServerRuntime starts this module's HTTP services, calls serve once when
+	// ready, and joins its workers before returning. The context ends when
+	// the host starts shutting down. Dependencies start first and stop last.
+	ServerRuntime func(ctx context.Context, serve func(context.Context) error) error
 	// ShareReadOnly opts an existing Share callback into read-only role requests.
 	// It must use the bound access decision and must not expose personal actions.
 	ShareReadOnly bool

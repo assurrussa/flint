@@ -37,7 +37,8 @@ const (
 )
 
 type demoAttachmentAccess struct {
-	panel func() *flint.Panel
+	inlineVideo bool
+	panel       func() *flint.Panel
 }
 
 func (a demoAttachmentAccess) registration() flint.Registration {
@@ -45,6 +46,9 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20, FilenameField: attachmentLabelField,
 		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP, demoVideoMP4, demoVideoWebM},
 	}, fields.Column("file_key"), fields.Required(), fields.Labels(map[string]string{"ru": "Файл вложения"}))
+	if a.inlineVideo {
+		file.Upload.InlineVideoProfile = demoVideoProfile
+	}
 	file.Update = false // An attachment is replaced by detaching it and adding another.
 	definition := flint.Resource[models.DemoMessageAttachment]{
 		Key: demoAttachmentKey, Title: "Post attachments",
@@ -178,7 +182,7 @@ func (a demoAttachmentAccess) checkDemoResource(ctx context.Context, key string,
 func (a demoAttachmentAccess) module(video bool) flint.Module {
 	return flint.Module{
 		ID: "starter.message-attachment-links", Requires: []string{"flint.crud"}, Share: a.shareAttachmentLinks,
-		Resources: []flint.Registration{demoMessageResource(video, a), a.registration()},
+		Resources: []flint.Registration{demoMessageResource(video), a.registration()},
 		Routes:    []flint.Route{{Method: http.MethodGet, Path: attachmentPreviewPath, Handler: a.previewMessageAttachment}},
 	}
 }
@@ -304,7 +308,7 @@ func attachmentImageMIME(key string) string {
 }
 
 func attachmentInlineMIME(key string) string {
-	if path.Dir(key) != attachmentDirectory {
+	if !strings.HasPrefix(key, attachmentDirectory+"/") {
 		return ""
 	}
 	return resource.RichTextMediaMIME(key)
