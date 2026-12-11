@@ -36,9 +36,14 @@ type finishingStore struct {
 }
 
 func (s finishingStore) Create(ctx context.Context, in host.TusCreateRequest) (host.TusSession, error) {
-	in.Metadata = maps.Clone(in.Metadata)
+	metadata := make(map[string]string, len(in.Metadata))
+	maps.Copy(metadata, in.Metadata)
+	in.Metadata = metadata
 	delete(in.Metadata, ownedDestination)
 	v := s.runtime
+	if v.owner.RequiresVideoProcessing() {
+		in.Metadata[metadataContext] = v.owner.options.Processing.Strategy()
+	}
 	if v.owner.options.OwnUnclaimedOriginals && in.Metadata[metadataContext] == v.owner.strategy() {
 		kind := host.ObjectType(in.Metadata["entity_type"])
 		if _, ok := v.targets[kind]; ok {

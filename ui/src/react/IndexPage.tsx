@@ -4,7 +4,7 @@ import { Fragment, type ComponentType, type FormEvent, useEffect, useRef, useSta
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
-import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import { Icon } from './Icon.tsx'
@@ -55,6 +55,15 @@ export function IndexPage(props: ListProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const backdrop = useRef(false)
   const Detail = slots[recordDetailSlot(resource.key)] as ComponentType<RecordDetailProps> | undefined
+  const [fileSizes, setFileSizes] = useState<{ row: ListRecord, sizes: Record<string, number> }>()
+  useEffect(() => {
+    if (Detail || !viewed?.fileInfo) return
+    const request = new AbortController()
+    void loadRecordFileSizes(viewed, request.signal).then(sizes => {
+      if (!request.signal.aborted) setFileSizes({ row: viewed, sizes })
+    })
+    return () => request.abort()
+  }, [Detail, viewed])
   const [attachments, setAttachments] = useState<RecordAttachments | null>(null)
   const attachmentsLink = viewed && !Detail && props.detailAttachments ? recordAttachmentsURL(resource.url, viewed.id) : ''
   useEffect(() => {
@@ -69,11 +78,12 @@ export function IndexPage(props: ListProps) {
   const gallery = attachments?.link === attachmentsLink ? attachments : null
   const imageDialog = useRef<HTMLDialogElement>(null)
   const [image, setImage] = useState<PreviewImage | null>(null)
+  function openImage(src: string, alt: string) {
+    setImage({ src, alt })
+    imageDialog.current?.showModal()
+  }
   function previewImage(label: string) {
-    return { label: t('Open image: {name}', { name: label }), open: (src: string, alt: string) => {
-      setImage({ src, alt })
-      imageDialog.current?.showModal()
-    } }
+    return { label: t('Open image: {name}', { name: label }), open: openImage }
   }
 
   function filter(event: FormEvent<HTMLFormElement>) {
@@ -118,6 +128,18 @@ export function IndexPage(props: ListProps) {
           renderCell={(row, column) => {
             const value = row.values[column.key]
             if (column.image) return <GridImage value={value} display={column.image} alt={column.label} preview={previewImage(column.label)} />
+            const file = row.fileInfo?.[column.key]
+            const source = file ? recordMediaSource(value) : ''
+            if (file && source) return <div className="flint-list-file-preview">
+              {file.preview === 'image' && <GridImage value={recordFilePreviewURL(source)} display="image" alt={column.label} preview={previewImage(column.label)} />}
+              <div>
+                <div className="flint-list-file-links">
+                  {file.preview && <a href={recordFilePreviewURL(source)} target="_blank" rel="noopener">{t('Open file')}</a>}
+                  <a href={source} download>{t('Download')}</a>
+                </div>
+                {file.mime && <small className="flint-file-meta">{file.mime}</small>}
+              </div>
+            </div>
             if (typeof value === 'string' && value && columns.some(field => field.key === column.key && field.upload))
               return <a href={value} download>{t('Download')}</a>
             return typeof value === 'boolean'
@@ -275,17 +297,25 @@ export function IndexPage(props: ListProps) {
               const label = localized(language, field.label, field.labels)
               const value = viewed.values[field.key]
               const source = field.upload ? recordMediaSource(value) : ''
-              const preview = field.upload?.preview
+              const media = viewed.fileInfo?.[field.key]
+              const preview = media?.preview ?? field.upload?.preview
+              const previewSource = media?.preview ? recordFilePreviewURL(source) : source
+              const size = fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined
               return <div key={field.key}>
                 <dt>{label}</dt>
                 <dd>{field.display ? <GridImage value={value} display={field.display}
                   alt={label} detail preview={previewImage(label)} />
                   : source ? <div className="flint-record-media">
-                    {preview === 'video' && <video src={source} controls playsInline preload="metadata" aria-label={label} />}
+                    {preview === 'video' && <video src={previewSource} controls playsInline preload="metadata" aria-label={label} />}
                     {preview === 'audio' && <audio src={source} controls preload="metadata" aria-label={label} />}
-                    {preview === 'image' && <img src={source} alt={label} loading="lazy" />}
+                    {media?.preview === 'image' ? <GridImage value={previewSource} display="image"
+                      alt={label} detail preview={previewImage(label)} />
+                      : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
                     <a href={source} download>{t('Download')}</a>
-                  </div> : display(value, language)}</dd>
+                  </div> : display(value, language)}
+                  {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
+                  {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
+                </dd>
               </div>
             })}
           </dl>
@@ -298,9 +328,13 @@ export function IndexPage(props: ListProps) {
             : <ul>{gallery.items.map(item => <li key={item.id}>
                 {item.kind === 'video' ? <video src={item.url} controls playsInline preload="none" aria-label={item.label} />
                   : item.kind === 'file' ? <a href={item.url} download>{item.label}</a>
-                  : <a href={item.url} target="_blank" rel="noopener" aria-label={t('Open image: {name}', { name: item.label })}>
+                  : item.openInNewTab === true ? <a href={item.url} target="_blank" rel="noopener"
+                    aria-label={t('Open image: {name}', { name: item.label })}>
                     <img src={item.url} alt={item.label} loading="lazy" />
-                  </a>}
+                  </a> : <button type="button" aria-haspopup="dialog" aria-label={t('Open image: {name}', { name: item.label })}
+                    onClick={() => openImage(item.url, item.label)}>
+                    <img src={item.url} alt={item.label} loading="lazy" />
+                  </button>}
                 {item.kind !== 'file' && <span>{item.label}</span>}
               </li>)}</ul>}
         </section>}

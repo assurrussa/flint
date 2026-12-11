@@ -65,6 +65,7 @@ test('processing is opt-in and resumes only an upload with the same server-selec
     identity: [['context', 'processor-v1']],
   })
   assert.deepEqual(tusUploadChoice({ ...config, processingMetadata: undefined }, true), tusUploadChoice(config, false))
+  assert.deepEqual(tusUploadChoice({ ...config, processingRequired: true }, false), tusUploadChoice(config, true))
   assert.notDeepEqual(tusUploadChoice({ ...config, processingMetadata: { context: 'processor-v2' } }, true).identity,
     tusUploadChoice(config, true).identity)
   assert.equal(config.metadata.context, 'original')

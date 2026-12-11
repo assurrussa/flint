@@ -45,6 +45,9 @@ type Options struct {
 	Events        host.EventPublisher
 	Live          func(context.Context, host.UserID) *resource.TusLive
 	Processing    Processor
+	// ProcessAllVideos selects the processor for every new video session.
+	// Previously admitted sessions keep their stored upload strategy.
+	ProcessAllVideos bool
 	// SavedProcessing reads a previously committed derivative even when a
 	// processor is disabled. The file and key have already been verified.
 	SavedProcessing func(host.File, string) resource.ProcessingResult
@@ -109,6 +112,9 @@ func (u *Uploads) validate() error {
 		u.options.CleanupInterval <= 0 || u.options.PendingTTL <= 0 {
 		return errors.New("gouploads: invalid TUS chunk size or cleanup settings")
 	}
+	if u.options.ProcessAllVideos && u.options.Processing == nil {
+		return errors.New("gouploads: automatic video processing requires a processor")
+	}
 	if p := u.options.Processing; p != nil {
 		value := reflect.ValueOf(p)
 		nilable := []reflect.Kind{reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan}
@@ -144,6 +150,9 @@ func (u *Uploads) Video() resource.Upload {
 		Directory: u.prefix(), MaxBytes: 100 << 20,
 	}
 }
+
+// RequiresVideoProcessing routes new attachment videos through the processor.
+func (u *Uploads) RequiresVideoProcessing() bool { return u.options.ProcessAllVideos }
 
 // Module declares routes relative to the panel base and starts its runtime only
 // in a serving process. File targets are discovered from installed resources.
@@ -201,6 +210,7 @@ func (u *Uploads) Prepare(ctx context.Context, target resource.UploadTarget) (re
 	}
 	if p := u.options.Processing; p != nil {
 		client.ProcessingMetadata = map[string]string{metadataContext: p.Strategy()}
+		client.ProcessingRequired = u.RequiresVideoProcessing()
 	}
 	if u.options.Live != nil {
 		actor, err := v.uploadActor(ctx, nil)

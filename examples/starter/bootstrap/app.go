@@ -82,7 +82,7 @@ func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapsh
 	if env.Bool("FLINT_REALTIME", false) {
 		pilot = new(categoryLivePilot)
 		panel.Access = categoryLiveAccess()
-		env = categoryLiveEnv(env)
+		env = RealtimeEnv(env)
 	}
 	if name := env.String("FLINT_CLIENT", ""); name != "" {
 		panel.Client = flint.Client(name)
@@ -199,7 +199,8 @@ func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapsh
 	return options, appPanel
 }
 
-func categoryLiveEnv(env *config.Env) *config.Env {
+// RealtimeEnv applies the common settings for the starter's embedded gateways.
+func RealtimeEnv(env *config.Env) *config.Env {
 	return env.With(map[string]string{
 		"BROADCAST_CONNECTION": "reverb",
 		"REVERB_APP_ID":        env.String("REVERB_APP_ID", "starter"),

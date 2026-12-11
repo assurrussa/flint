@@ -26,6 +26,10 @@ export function videoAttachmentPicker(
     choices.className = 'flint-richtext-choices'
     const status = document.createElement('p')
     status.setAttribute('role', 'status')
+    const connection = document.createElement('p')
+    connection.className = 'flint-file-hint'
+    connection.setAttribute('aria-live', 'polite')
+    const processingRequired = !!config?.video?.processingRequired
     const file = document.createElement('input')
     file.type = 'file'
     file.hidden = true
@@ -45,12 +49,20 @@ export function videoAttachmentPicker(
       file.accept = compress.checked ? 'video/mp4' : (config?.videoTypes ?? []).join(',')
     })
     const label = document.createElement('label')
+    label.className = 'flint-file-processing'
     label.append(compress, document.createTextNode(t('Create a compressed copy')))
-    label.hidden = !config?.video?.processingMetadata
+    const automatic = document.createElement('p')
+    automatic.textContent = t('New MP4 uploads automatically get a compressed copy.')
     const hint = document.createElement('p')
     hint.textContent = t('To resume an interrupted upload, select the same file again.')
-    if (config) uploader.append(upload, file, label, hint)
+    if (config) {
+      uploader.append(upload, file)
+      if (processingRequired) uploader.append(automatic)
+      else if (config.video?.processingMetadata) uploader.append(label)
+      uploader.append(hint)
+    }
     uploader.append(status)
+    if (config?.video?.live) uploader.append(connection)
     let active = false
     let signature: string | undefined
     let delay = 1_000
@@ -65,6 +77,7 @@ export function videoAttachmentPicker(
           choices.replaceChildren()
           status.textContent = t(state.unavailable)
           upload.disabled = compress.disabled = true
+          connection.remove()
           paint = undefined
           session.abort()
           return
@@ -131,7 +144,7 @@ export function videoAttachmentPicker(
       file.value = ''
       if (!config || !selected || transferring || controls().disabled || signal.aborted) return
       const mp4 = selected.type === 'video/mp4' || ((!selected.type || selected.type === 'application/octet-stream') && /\.mp4$/i.test(selected.name))
-      if (!mp4 && compress.checked) {
+      if (!mp4 && (compress.checked || processingRequired)) {
         message = t('Choose an MP4 file to create a compressed copy.')
         paint?.()
         return
@@ -166,7 +179,10 @@ export function videoAttachmentPicker(
       timer = window.setTimeout(() => void poll(), delay)
       delay = Math.min(delay * 2, 10_000)
     }
-    const stop = config && videoActions.watch(config, signal, () => void refresh())
+    const stop = config && videoActions.watch(config, signal, () => void refresh(), updates => {
+      connection.dataset.uploadUpdates = updates
+      connection.textContent = t(videoActions.updatesLabel[updates])
+    })
     signal.addEventListener('abort', () => { window.clearTimeout(timer); stop?.() }, { once: true })
     dialog.addEventListener('close', () => { session.abort(); paint = undefined }, { once: true })
     void poll()

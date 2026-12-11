@@ -196,7 +196,19 @@ func checkDemoAttachmentIsolation(
 		if response.body != data || !strings.HasPrefix(response.headers.Get("Content-Disposition"), "attachment") {
 			t.Fatal("protected attachment did not return exact bytes as a download")
 		}
+		metadata := owner.get(link + "?variant=metadata")
+		metadata.wantStatus(t, http.StatusOK)
+		if metadata.body != fmt.Sprintf(`{"size":%d}`, len(data)) || metadata.headers.Get("Cache-Control") != "private, no-store" {
+			t.Fatal("protected metadata did not return the private file size")
+		}
 	}
+	inline := owner.get(urlFor(rows[0].ID) + "/files/file?variant=preview")
+	inline.wantStatus(t, http.StatusOK)
+	if inline.body != image || inline.headers.Get("Content-Type") != "image/png" ||
+		inline.headers.Get("X-Content-Type-Options") != "nosniff" || inline.headers.Get("Cache-Control") != "private, no-store" {
+		t.Fatal("the Resource file route did not send the original safe image inline")
+	}
+	owner.get(urlFor(rows[1].ID)+"/files/file?variant=preview").wantStatus(t, http.StatusNotFound)
 	preview := owner.get(urlFor(rows[0].ID) + "/preview")
 	preview.wantStatus(t, http.StatusOK)
 	if preview.body != image || preview.headers.Get("Content-Type") != "image/png" ||
@@ -237,7 +249,9 @@ func checkTrashedDemoPostAttachments(
 	owner.get(parent+"/detail-attachments").wantStatus(t, http.StatusNotFound)
 	owner.get(fmt.Sprintf("%s/detail-attachments/body/%d", parent, record.ID)).wantStatus(t, http.StatusNotFound)
 	owner.get(base+"/edit").wantStatus(t, http.StatusNotFound)
-	owner.get(base+"/files/file").wantStatus(t, http.StatusNotFound)
+	for _, file := range demoFileVariantURLs(base) {
+		owner.get(file).wantStatus(t, http.StatusNotFound)
+	}
 	owner.get(base+"/preview").wantStatus(t, http.StatusNotFound)
 	hidden := owner.get(list)
 	hidden.wantStatus(t, http.StatusOK)
@@ -287,7 +301,9 @@ func checkDemoAttachmentAccess(
 		t.Fatal(err)
 	}
 	other.client = &copyClient
-	other.get(base+"/files/file").wantRedirect(t, adminLoginPath)
+	for _, file := range demoFileVariantURLs(base) {
+		other.get(file).wantRedirect(t, adminLoginPath)
+	}
 	other.get(base+"/preview").wantRedirect(t, adminLoginPath)
 	other.get(inline).wantRedirect(t, adminLoginPath)
 	gallery := post + "/detail-attachments"
@@ -298,7 +314,9 @@ func checkDemoAttachmentAccess(
 	other.postForm(adminLoginPath, url.Values{
 		"email": {otherAddress}, "password": {independentSecret}, "_token": {formToken(t, login.body)},
 	}).wantRedirect(t, "/admin")
-	other.get(base+"/files/file").wantStatus(t, http.StatusForbidden)
+	for _, file := range demoFileVariantURLs(base) {
+		other.get(file).wantStatus(t, http.StatusForbidden)
+	}
 	other.get(base+"/preview").wantStatus(t, http.StatusForbidden)
 	other.get(inline).wantStatus(t, http.StatusForbidden)
 	other.get(gallery).wantStatus(t, http.StatusForbidden)
@@ -320,12 +338,19 @@ func checkDemoAttachmentAccess(
 	owner.send(http.MethodPatch, post, stale, h).wantStatus(t, http.StatusConflict)
 	owner.get(inline).wantStatus(t, http.StatusNotFound)
 	owner.get(galleryImage).wantStatus(t, http.StatusNotFound)
-	owner.get(base+"/files/file").wantStatus(t, http.StatusNotFound)
+	for _, file := range demoFileVariantURLs(base) {
+		owner.get(file).wantStatus(t, http.StatusNotFound)
+	}
 	owner.get(base+"/preview").wantStatus(t, http.StatusNotFound)
 	saved, err := storage.From(app.Context()).Disk(seeders.DemoMessageMediaDisk).Get(app.Context(), record.FileKey)
 	if err != nil || string(saved) != image {
 		t.Fatalf("detach removed the underlying disk object: %v", err)
 	}
+}
+
+func demoFileVariantURLs(base string) [3]string {
+	file := base + "/files/file"
+	return [3]string{file, file + "?variant=preview", file + "?variant=metadata"}
 }
 
 func demoAttachmentUpload(t *testing.T, owner starterBrowser, csrf, mutation, contents string) starterResponse {

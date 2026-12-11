@@ -107,8 +107,8 @@ func (h resourceHandler) indexRows(
 ) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate, hasDelete bool) {
 	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
-		h.fileLinks(r, &record)
-		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values}
+		fileInfo := h.fileLinks(r, &record)
+		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: fileInfo}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 			if withBulkUpdate && record.Revision != "" {
@@ -245,7 +245,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		resourceProp: panelweb.ResourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r), CanCreate: true},
+		resourceProp: panelweb.ResourcePage{Descriptor: h.formDescriptor(), URL: h.collectionURL(r), CanCreate: true},
 		"mode":       "create",
 	}
 	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), h.collectionURL(r)))
@@ -262,7 +262,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 
 	h.fileLinks(r, &record)
 	props := inertia.Props{
-		resourceProp: panelweb.ResourcePage{Descriptor: h.resource.Definition(), URL: h.collectionURL(r)},
+		resourceProp: panelweb.ResourcePage{Descriptor: h.formDescriptor(), URL: h.collectionURL(r)},
 		recordProp:   record,
 		"mode":       "edit",
 	}

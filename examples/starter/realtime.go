@@ -46,11 +46,7 @@ type uploadRealtime struct {
 
 func (p *uploadRealtime) wire(opts *laravel.Options, panel *flint.Panel) {
 	p.panel = panel
-	opts.Env = opts.Env.With(map[string]string{
-		"BROADCAST_CONNECTION": "reverb",
-		"REVERB_APP_ID":        opts.Env.String("REVERB_APP_ID", "starter"),
-		"REVERB_APP_KEY":       opts.Env.String("REVERB_APP_KEY", "starter-live"),
-	})
+	opts.Env = bootstrap.RealtimeEnv(opts.Env)
 	baseRegister := opts.Register
 	opts.Register = func(r *laravel.Registrar) error {
 		if err := baseRegister(r); err != nil {

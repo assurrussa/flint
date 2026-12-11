@@ -2,8 +2,9 @@
 import { computed, ref } from 'vue'
 import type { PendingUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadUsesEditor, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
+import { uploadUpdatesLabel } from '../shared/tusRealtime.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -22,6 +23,7 @@ const props = defineProps<{
   savedProcessing?: MediaProcessingStatus
   removal?: FileRemoval
   canProcess?: boolean
+  processingRequired?: boolean
 }>()
 const emit = defineEmits<{ select: [value?: File, processing?: boolean], retry: [], adopt: [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
@@ -29,7 +31,9 @@ const input = ref<HTMLInputElement>()
 const processing = ref(false)
 const background = computed(() => props.upload ? props.upload.processing : props.savedProcessing)
 const name = computed(() => props.upload?.name || props.selected)
+const editorOnly = computed(() => fileUploadUsesEditor(props.config))
 const hint = computed(() => {
+  if (editorOnly.value) return t('Upload MP4 through the text editor.')
   const { formats, limit } = fileFieldHint(props.config, locale.value.language)
   return [formats, limit && t('Up to') + ' ' + limit].filter(Boolean).join(' · ')
 })
@@ -55,9 +59,9 @@ function discard() {
         <span class="flint-file-name">{{ name || t(current ? 'Saved file' : 'No file selected') }}</span>
         <span v-if="hint" :id="hintID" class="flint-file-hint">{{ hint }}</span>
       </div>
-      <span class="flint-file-choice" :data-disabled="disabled ? '' : undefined">
+      <span class="flint-file-choice" :data-disabled="disabled || editorOnly ? '' : undefined">
         <span aria-hidden="true">{{ t(name || current ? 'Replace file' : 'Choose file') }}</span>
-        <input :id="id" ref="input" type="file" :accept="config.mediaTypes.join(',')" :disabled="disabled"
+        <input :id="id" ref="input" type="file" :accept="config.mediaTypes.join(',')" :disabled="disabled || editorOnly"
                :aria-invalid="!!errorId" :aria-required="required" :aria-describedby="describedBy" @change="select">
       </span>
     </div>
@@ -67,7 +71,8 @@ function discard() {
       <div class="flint-file-actions"><button type="button" class="flint-clear" :disabled="disabled" @click="emit('adopt')">{{ t('Use this file') }}</button></div>
     </div>
     <div v-if="canProcess" class="flint-file-section">
-      <label class="flint-file-processing">
+      <span v-if="processingRequired">{{ t('New MP4 uploads automatically get a compressed copy.') }}</span>
+      <label v-else class="flint-file-processing">
         <input v-model="processing" type="checkbox" :disabled="disabled || !!upload">
         {{ t('Create a compressed copy') }}
       </label>
@@ -76,6 +81,7 @@ function discard() {
     <div v-if="upload" class="flint-file-section">
       <div role="status" class="flint-file-progress" :data-failed="upload.step === 'failed' ? '' : undefined">
         <span>{{ t(fileUploadStatusLabel[upload.step]) }}</span>
+        <span v-if="upload.updates" class="flint-file-hint" :data-upload-updates="upload.updates">{{ t(uploadUpdatesLabel[upload.updates]) }}</span>
         <span v-if="upload.step === 'ready'" class="flint-file-hint">{{ t('Save this record to attach the file.') }}</span>
         <template v-if="upload.step === 'uploading'">
           <span aria-hidden="true">{{ Math.round(upload.percent) }}%</span>
@@ -88,7 +94,10 @@ function discard() {
       </div>
     </div>
     <div v-if="background" class="flint-file-section">
-      <span role="status">{{ t(mediaProcessingLabel[background.state]) }}</span>
+      <div role="status" class="flint-file-progress">
+        <span>{{ t(mediaProcessingLabel[background.state]) }}</span>
+        <span v-if="background.updates" class="flint-file-hint" :data-upload-updates="background.updates">{{ t(uploadUpdatesLabel[background.updates]) }}</span>
+      </div>
       <a v-if="background.copyUrl" class="flint-file-download" :href="background.copyUrl">{{ t('Download compressed copy') }}</a>
     </div>
     <div v-if="current || removal" class="flint-file-section">
