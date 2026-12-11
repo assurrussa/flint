@@ -6,7 +6,7 @@ require (
 	github.com/assurrussa/flint v0.0.0-20261211110941-85d76a28e64c
 	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261211111053-e9a370cc7785
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
-	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211115151-28c8501743ff
+	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211115703-7eb4c13b5d0c
 	go.laravel.com v0.3.0
 )
 
