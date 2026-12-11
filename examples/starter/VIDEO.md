@@ -1,9 +1,8 @@
 # Flint Starter: resumable video
 
-This command builds the full Flint Starter used by Dokploy. It keeps the
-same Laravel application and independent administrator sessions, with MP4 fields
-on saved demo products and posts. The reusable Flint library and lightweight
-local starter do not import GoUploads.
+The same Flint Starter runs locally and on Dokploy. Its application module provides
+MP4 fields for saved records and optional WebSocket upload status. The reusable
+Flint library and the minimal embedding example do not depend on GoUploads.
 
 Run from this directory. Fill in a **private** Laravel disk and a persistent
 application directory for both the final local disk (if used) and the temporary
@@ -52,10 +51,8 @@ formatted body. No per-resource flag or route is required.
 
 Open **Demo messages → A morning by the coast → Edit**. Select an MP4, wait
 for processing, save and reopen the same record to play it. The named seeder
-does not overwrite changes to the post or its sample images. If you already
-use the ordinary starter, stop it and point this process at the same database,
-application path and app key before running the commands. Otherwise follow
-the setup above to create a local administrator on the video example's database.
+does not overwrite changes to the post or its sample images. Use the same
+starter account and database; video does not require a second application.
 
 Products, posts and sellers share one authenticated TUS endpoint and one
 finalizer. **Demo sellers → Northwind Works → Edit** uses the same video
@@ -97,7 +94,7 @@ lightweight starter do not use this option.
 
 Configure a private Media Resizer instance with durable job admission and source
 access to the starter's signed URLs (or the configured private S3 endpoint).
-The option is off by default and is not forwarded by the example Dokploy stack.
+The option is off by default. The Dokploy stack forwards the settings only to the admin process.
 The [optional Media Resizer module](https://github.com/assurrussa/laravel-go-uploads/tree/main/integrations/mediaresizer)
 registers processing on the existing GoUploads finalizer. The starter keeps
 field and disk policy, authorized delivery and status display.
@@ -125,7 +122,7 @@ worker releases the attempt for retry without changing the saved original.
 
 ## Enable MP4 in the Dokploy starter
 
-Keep the existing [Dokploy Compose starter](../starter/README.md#deploy-the-starter-on-dokploy).
+Keep the existing [Dokploy Compose starter](README.md#deploy-the-starter-on-dokploy).
 Video is enabled by default in the full Dokploy starter. To disable it, set
 `FLINT_STARTER_VIDEO=false` and recreate the services with the updated
 environment. No video-specific image build is needed. The opt-out removes TUS
@@ -133,8 +130,8 @@ routes and the video field and stops the GoUploads finalizer; it does not delete
 files or upload metadata. The same `flint-starter` executable runs migrations, web and
 Laravel `queue:work` with the same module configuration. Only the web process
 starts the GoUploads finalizer, and it does not start when video is disabled.
-The standalone video example also enables MP4 by default for local development; the
-lightweight `examples/starter` remains independent of GoUploads.
+The same starter enables MP4 by default for independent local development.
+The Flint library and `examples/minimal` do not depend on GoUploads.
 
 - Saved products, posts and sellers demonstrate resumable video by default.
   Disabling product photos does not disable video. Run the relevant starter
@@ -197,7 +194,7 @@ FLINT_STARTER_VIDEO_BINARY=/tmp/flint-starter \
   go test -race -v -count=1 -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$' .
 ```
 
-Run these commands from `examples/starter-video`; the same optional database
+Run these commands from `examples/starter`; the same optional database
 and S3 fixture variables apply. With PostgreSQL or MySQL, run one subtest at a
 time against a distinct empty database, for example
 `-run '^TestVideoAcrossProcessRestart/products/react$'`.
