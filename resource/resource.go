@@ -61,8 +61,16 @@ const (
 	RichTextArticle RichTextPreset = "article"
 )
 
+// InitialValue prepopulates a create form from a constant or a list filter.
+// It never supplies omitted values to a write.
+type InitialValue struct {
+	Value  any
+	Filter string
+}
+
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
+	Initial        *InitialValue       `json:"-"`
 	RichTextImages RichTextImageSource `json:"-"`
 	RichTextMedia  RichTextMediaLookup `json:"-"`
 	RichTextPreset RichTextPreset      `json:"richTextPreset,omitempty"`

@@ -52,6 +52,25 @@ export function pageURL(props: ListLocation) {
   return params.size ? `${props.resource.url}?${params}` : props.resource.url
 }
 
+export function formQuerySuffix({ formQuery, gridScroll }: Pick<ListProps, 'formQuery' | 'gridScroll'>, visibleSearch = globalThis.location?.search) {
+  if (!formQuery) return ''
+  if (!gridScroll || visibleSearch === undefined) return '?' + formQuery
+
+  // InfiniteScroll keeps the address of the first visible page while it appends batches.
+  const params = new URLSearchParams(formQuery)
+  const visible = new URLSearchParams(visibleSearch)
+  const position = ['page', 'cursor']
+  // Preserve the server's exact key order and escaping across form redirects.
+  if (position.every(key => params.get(key) === visible.get(key))) return '?' + formQuery
+  for (const key of position) {
+    params.delete(key)
+    const value = visible.get(key)
+    if (value) params.set(key, value)
+  }
+  params.sort()
+  return params.size ? '?' + params : ''
+}
+
 type ListRouter = Pick<Router, 'get' | 'reload'>
 type RefreshResult = { status: 'loaded' | 'failed' | 'cancelled', notification?: Notification, details?: FailureDetails }
 

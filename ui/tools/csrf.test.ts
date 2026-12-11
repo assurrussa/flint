@@ -131,7 +131,8 @@ test('JSON skips replay after an unmarked failure, network failure or lost page 
 test('Inertia waits for the rejected visit to finish and retains its form correlation on retry', async t => {
   const { token } = browser(t)
   const visits: NonNullable<Parameters<Router['visit']>[1]>[] = []
-  const visit: Router['visit'] = (_url, options) => {
+  const visit: Router['visit'] = (url, options) => {
+    assert.equal(url, '/admin/articles/1?filter.status=draft&page=2')
     assert.ok(options)
     visits.push(options)
     if (visits.length === 2) {
@@ -142,7 +143,7 @@ test('Inertia waits for the rejected visit to finish and retains its form correl
     }
   }
   const editor = createEditor({
-    mode: 'edit', submitUrl: '/admin/articles/1', nativeForms: true,
+    mode: 'edit', submitUrl: '/admin/articles/1', nativeForms: true, backUrl: '/admin/articles?filter.status=draft&page=2',
     resource: { key: 'articles', title: 'Articles', url: '/admin/articles', fields: [], canCreate: true },
     record: { id: '1', revision: '1', values: { name: 'Old' } },
   }, () => {}, { visit })

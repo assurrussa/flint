@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
+import { emptyRelationValue } from '../shared/choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import { entryValue } from '../shared/list.ts'
@@ -55,11 +56,12 @@ const multiValue = computed({
 const scalarValue = computed(() => Array.isArray(props.modelValue) ? null : props.modelValue ?? null)
 const customValue = computed(() => scalarValue.value)
 const staticSelect = computed(() => props.field.kind === 'select')
+const emptyValue = computed(() => options.value && !staticSelect.value ? emptyRelationValue(options.value) : '')
 
 function update(event: Event) {
   const input = event.currentTarget
   if (input instanceof HTMLSelectElement) {
-    emit('update:modelValue', input.value === (staticSelect.value ? '' : 'none') ? null : input.value)
+    emit('update:modelValue', input.value === emptyValue.value ? null : input.value)
   } else if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
     emit('update:modelValue', entryValue(props.field.kind, input))
   }
@@ -90,11 +92,11 @@ function update(event: Event) {
     <select v-else-if="options && field.kind === 'multiselect'" v-model="multiValue" v-bind="attributes" multiple>
       <option v-for="choice in options" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
     </select>
-    <select v-else-if="options" v-bind="attributes" :value="scalarValue === null && modelValue === null && !staticSelect ? 'none' : String(scalarValue ?? '')" @change="update">
+    <select v-else-if="options" v-bind="attributes" :value="modelValue === null ? emptyValue : String(scalarValue ?? '')" @change="update">
       <option value="" :disabled="!staticSelect || !field.nullable || field.required">
         {{ t(staticSelect && field.nullable && !field.required ? 'No selection' : 'Choose an option') }}
       </option>
-      <option v-if="!staticSelect && field.nullable && !field.required" value="none">{{ t('No selection') }}</option>
+      <option v-if="!staticSelect && field.nullable && !field.required" :value="emptyValue">{{ t('No selection') }}</option>
       <option v-for="choice in options" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
     </select>
     <input v-else-if="field.kind === 'boolean'" v-bind="attributes" type="checkbox" :checked="modelValue === true"

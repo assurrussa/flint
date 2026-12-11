@@ -155,6 +155,41 @@ page-specific restrictions, use `crud.Search` instead of field-based
 `WhereHas` callback. A regular `crud.Scope` can likewise define a named
 filter with additional conditions.
 
+## Create form suggestions
+
+Use `fields.Initial` to suggest an editable value when someone opens a new
+record. The [starter category](../examples/starter/bootstrap/app.go) starts
+with [**Enabled** checked](starter-category-create-react.png).
+
+```go
+fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Initial(true))
+fields.Select("size", "Size", sizes, fields.Editable(), fields.Initial("M"))
+fields.MultiSelect("sizes", "Available sizes", sizes, fields.Editable(),
+    fields.Initial([]string{"S", "M"}))
+```
+
+Text and Textarea accept strings, Boolean accepts booleans, and Integer
+accepts signed integers that fit the mapped column. Select takes a declared
+choice key and MultiSelect takes a slice of distinct keys. Flint checks the
+declaration when it registers the resource. Only fields writable on create
+can specify suggestions. Uploads, RichText and custom scalar decoders are
+unsupported.
+
+The form submits its displayed values, including a user's explicit `false`,
+`0` or cleared selection. An untouched suggestion does not mark the form as
+modified. Opening an edit form still reads the stored record. A direct create
+request that omits a field retains the application's usual validation and
+write behavior.
+
+For a native relation, use `fields.InitialFromFilter("post-id")` on the
+`flint.BelongsTo` declaration. The [starter attachment resource](../examples/starter/bootstrap/message_attachments.go)
+declares an integer `post-id` filter. Opening **Attach a file** from a filtered
+list [preselects the post](starter-attachment-create-vue.png). The named filter must
+exist and match the relation key's type. Only the declared filter supplies
+a candidate. The same scoped query supplies the choices and, when necessary,
+fetches the selected post beyond the first 50. An unavailable post is left
+unselected. The writer checks the chosen relation again on save.
+
 ## Resource acceptance
 
 The [resource map](datagrid-resource-map.md) describes the public API and
@@ -166,7 +201,7 @@ a conventional model-backed resource and a specialized resource.
 | --- | --- | --- |
 | Declare a resource | A typed model registration describes fields and checks policy/scope. | A short declaration for `Category` yields index, record view, and create/edit/delete UI without duplicating page or form code; hidden fields and denied operations stay hidden. |
 | Browse the resource | The standalone grid exposes sort and page events; its Laravel adapter handles scoped search, sorting, filters and counts. Model-backed resource lists also support opt-in field sorting before pagination. | The resource index and the standalone grid offer the same server-driven search, sort, filters and page-size choices without bypassing scope; navigation preserves query state. |
-| Change a model | Model resources support typed Laravel validation before create and update, transactional write hooks and optimistic concurrency. | Default values and field validation work in forms, domain hooks retain their transaction semantics, and a stale edit cannot silently overwrite a newer record. |
+| Change a model | Create forms support explicit initial values and scoped relation suggestions. Writes use typed Laravel validation, transactional hooks and optimistic concurrency. | Suggestions can be changed or cleared. Direct writes retain their omission semantics. A stale edit cannot silently overwrite a newer record. |
 | Show per-row commands | A standalone grid resolves actions from callbacks. Versioned resources using the native writer support server-defined updates in the row menu. | Both a normal resource and a specialized resource can attach custom commands. A denied action is absent in UI and rejected by its handler. |
 | Use relationships | Opt-in `flint.BelongsTo` binds a native Laravel Go association to an integer resource field. List display, forms and transactional assignment are supported; collection relations are separate. | A relationship selector and a related display column use the host model's relationship APIs. Related choices are scoped and page rendering does not issue one query per row. |
 | Use the grid alone | Standalone React and Vue examples run without Flint's shell or CRUD routes. A Laravel-model source is optional. | The same renderer works with a model or another source without registering a resource. Its Go core is removable without the panel or ORM. |
@@ -199,6 +234,26 @@ Flint renders the links returned by the server. `LoadMore` uses manual,
 forward-only Inertia `Scroll` with the original list URL preserved; refreshing
 returns the first loaded page at that URL. It does not require a custom append
 header. Use matching server and frontend SDK versions for the new modes.
+
+### Returning from a resource form
+
+The built-in React and Vue clients keep search, filters, sorting, page size
+and the current page or cursor when opening a create or edit form. Save,
+delete, Cancel and the resource breadcrumb load the current data for that
+selection. A validation error or revision conflict keeps the selection on
+the form. If the last row disappears, the client follows the paginator's
+reset link once. `LoadMore` returns to the visible list URL without replaying
+appended batches or restoring the scroll position.
+
+The server rebuilds the return link for the same resource under the panel
+prefix. A form opened directly without list parameters returns to the base
+list. An unreadable write result still leads to the panel home. A host that
+supplies its own create link can carry the same list query on that link.
+
+Rebuild custom clients with the matching SDK to use the optional
+`ListProps.formQuery`, `FormProps.backUrl` and `FormProps.initialValues`.
+Keep the base resource and upload URLs stable. The built-in editor adds
+the selection only to a form submission.
 
 ## Image and avatar fields
 
