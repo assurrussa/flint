@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { FormProps } from '../src/shared/contracts.ts'
-import { createEditor } from '../src/shared/editor.ts'
+import { createEditor, formFields } from '../src/shared/editor.ts'
 
 const resource: FormProps['resource'] = {
   key: 'categories', title: 'Categories', url: '/admin/categories', fields: [], canCreate: true,
@@ -17,7 +17,7 @@ function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Arra
   })
   const requests: unknown[] = []
   t.mock.method(globalThis, 'fetch', async (_: string, init: RequestInit) => {
-    requests.push(JSON.parse(String(init.body)))
+    requests.push(init.body instanceof FormData ? init.body : JSON.parse(String(init.body)))
     const reply = replies.shift()
     assert.ok(reply)
     return Response.json(reply.body, { status: reply.status })
@@ -166,6 +166,33 @@ test('saved file removal is an explicit null, can be undone, and never accompani
   assert.deepEqual(requests, [{ values: { photo: null }, revision: '1' }])
 })
 
+test('multipart submits manual processing only for selected files with that profile', async t => {
+  const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }])
+  const fields: FormProps['resource']['fields'] = ['photo', 'cleared', 'automatic', 'plain'].map(key => ({
+    key, label: key, kind: 'text', read: true, create: true, update: true,
+    nullable: true, required: false, filter: false,
+    upload: { mode: 'multipart', preview: 'image', mediaTypes: ['image/png'], maxBytes: 4096,
+      processingMode: key === 'automatic' ? 'automatic' : key === 'plain' ? undefined : 'manual' },
+  }))
+  const editor = createEditor({ resource: { ...resource, fields }, mode: 'create', submitUrl: resource.url }, () => {})
+  const file = new File(['image'], 'photo.png')
+  editor.setFile('photo', file)
+  editor.setFile('photo', file, true)
+  editor.setFile('cleared', file, true)
+  editor.setFile('cleared')
+  editor.setFile('automatic', file, true)
+  editor.setFile('plain', file, true)
+  await editor.submit('save')
+
+  const [body] = requests
+  assert.ok(body instanceof FormData)
+  assert.equal(body.get('processFiles'), '["photo"]')
+  assert.ok(body.get('files[photo]') instanceof File)
+  assert.ok(body.get('files[automatic]') instanceof File)
+  assert.ok(body.get('files[plain]') instanceof File)
+  assert.equal(body.get('files[cleared]'), null)
+})
+
 test('a recovered upload is attached only after explicit selection and versioned save', async t => {
   const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }])
   const field: FormProps['resource']['fields'][number] = {
@@ -226,4 +253,45 @@ test('a saved compressed copy remains visible when new processing is disabled', 
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(requests, [{}])
   assert.deepEqual(editor.getState().savedProcessing, { video: { state: 'ready', copyUrl } })
+})
+
+test('an immutable file can retry processing without becoming writable', { timeout: 5000 }, async t => {
+  const fileURL = resource.url + '/1/files/photo'
+  const copyUrl = fileURL + '?variant=processed'
+  const requests = mockRequest(t, [
+    { status: 200, body: { processing: 'failed', retryable: true } },
+    { status: 202, body: { accepted: true } },
+    { status: 200, body: { processing: 'pending' } },
+    { status: 200, body: { processing: 'ready', copyUrl } },
+  ])
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: 'https://example.test' + resource.url + '/1/edit' } } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+
+  const photo: FormProps['resource']['fields'][number] = {
+    key: 'photo', label: 'Photo', kind: 'text', read: true, create: true, update: false,
+    nullable: true, required: false, filter: false,
+    upload: { mode: 'multipart', mediaTypes: ['image/png'], maxBytes: 4096 },
+  }
+  const props: FormProps = {
+    resource: { ...resource, fields: [photo] }, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { id: '1', revision: '1', values: { photo: fileURL } },
+    fileProcessing: { photo: { statusUrl: fileURL + '/processing-status', retryUrl: fileURL + '/processing-retry' } },
+  }
+  const editor = createEditor(props, () => {})
+  assert.deepEqual(formFields(props), [])
+  assert.deepEqual(formFields(props, true), [photo])
+  assert.equal(editor.fileRemovalState(photo), undefined)
+  editor.toggleFileRemoval(photo)
+  assert.deepEqual(editor.getState().changed, {})
+  const ready = new Promise<void>(resolve => t.after(editor.subscribe(() => {
+    if (editor.getState().savedProcessing.photo?.state === 'ready') resolve()
+  })))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(editor.getState().savedProcessing, { photo: { state: 'failed', retryable: true } })
+  await editor.retrySavedProcessing('photo')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(editor.getState().savedProcessing, { photo: { state: 'pending' } })
+  await ready
+  assert.deepEqual(requests, [{}, {}, {}, {}])
+  assert.deepEqual(editor.getState().savedProcessing, { photo: { state: 'ready', copyUrl } })
 })

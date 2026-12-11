@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"time"
 
 	"go.laravel.com/config"
 	"go.laravel.com/console"
@@ -13,7 +12,12 @@ import (
 // Run executes Laravel's commands and closes the optional embedded gateway
 // before closing the database it uses to renew protected subscriptions.
 func Run(env *config.Env) int {
-	options, panel := Build(env, DemoVideo{})
+	return RunWithDemoVideo(env, DemoVideo{})
+}
+
+// RunWithDemoVideo executes the starter with the supplied media bindings.
+func RunWithDemoVideo(env *config.Env, video DemoVideo) int {
+	options, panel := Build(env, video)
 	return reportRunError(panel.Run(options))
 }
 
@@ -31,9 +35,7 @@ func reportRunError(err error) int {
 	return code
 }
 
-func (p *categoryLivePilot) serverRuntime(ctx context.Context, serve func(context.Context) error) error {
+func (g *RealtimeGateway) serverRuntime(ctx context.Context, serve func(context.Context) error) error {
 	runErr := serve(ctx)
-	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	return errors.Join(runErr, p.shutdown(stop))
+	return errors.Join(runErr, g.Close(ctx))
 }

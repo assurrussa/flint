@@ -272,6 +272,57 @@ func (p *Panel) ResumableUploadFields() []resource.ResumableUploadField {
 	return fields
 }
 
+// PromoteMediaFile switches an admitted upload to a ready rendition inside
+// the integration's writer transaction. This is a server-only maintenance API.
+func (p *Panel) PromoteMediaFile(ctx context.Context, target resource.UploadTarget, source, ready string) (bool, error) {
+	operations := p.operations.Load()
+	if operations == nil || operations.app != config.From(ctx) {
+		return false, ErrPanelNotRegistered
+	}
+	if !db.From(ctx).Within(ctx).InTransaction() {
+		return false, errors.New("flint: media promotion requires the host writer transaction")
+	}
+	store, ok := operations.resources[target.Resource].(interface {
+		PromoteMedia(ctx context.Context, target resource.UploadTarget, source, ready string) (bool, error)
+	})
+	if !ok {
+		return false, nil
+	}
+	return store.PromoteMedia(ctx, target, source, ready)
+}
+
+// ManagedMediaKey verifies the stored reference before an integration reclaims
+// a superseded source. It is for server-side storage maintenance only.
+func (p *Panel) ManagedMediaKey(ctx context.Context, target resource.UploadTarget) (string, error) {
+	operations := p.operations.Load()
+	if operations == nil || operations.app != config.From(ctx) {
+		return "", ErrPanelNotRegistered
+	}
+	store, ok := operations.resources[target.Resource].(interface {
+		ManagedMediaKey(ctx context.Context, target resource.UploadTarget) (string, error)
+	})
+	if !ok {
+		return "", resource.ErrNotFound
+	}
+	return store.ManagedMediaKey(ctx, target)
+}
+
+// ActiveMediaKey lets a server-side processor stop serving an original once the
+// resource has detached it or moved the record to the trash.
+func (p *Panel) ActiveMediaKey(ctx context.Context, target resource.UploadTarget) (string, error) {
+	operations := p.operations.Load()
+	if operations == nil || operations.app != config.From(ctx) {
+		return "", ErrPanelNotRegistered
+	}
+	store, ok := operations.resources[target.Resource].(interface {
+		ActiveMediaKey(ctx context.Context, target resource.UploadTarget) (string, error)
+	})
+	if !ok {
+		return "", resource.ErrNotFound
+	}
+	return store.ActiveMediaKey(ctx, target)
+}
+
 // UpdateRecord applies the supplied fields to a registered model. It applies
 // the same scope, edit policy, revision checks and transaction as the web panel.
 // A successful move can return an ID without values if the caller cannot read the destination.

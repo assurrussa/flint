@@ -7,6 +7,7 @@ const { chromium } = await import(pathToFileURL(module).href)
 const browser = await chromium.launch({ args: ['--no-sandbox'] })
 const mode = process.env.FLINT_TEST_PROCESSING_SOCKET
 const real = mode === 'real'
+const managed = real && process.env.FLINT_TEST_MANAGED_MEDIA === 'true'
 const automatic = real && process.env.FLINT_TEST_PROCESSING_ALL === 'true'
 const fail = mode === 'failed'
 const socketMode = ['dropped', 'delivered'].includes(mode) ? mode : ''
@@ -65,25 +66,29 @@ try {
     name: 'sample.mp4', mimeType: 'video/mp4',
     buffer: Buffer.from(readFileSync(new URL('./clip.mp4.b64', import.meta.url), 'utf8').trim(), 'base64'),
   }
-  const metadataContext = request => {
-    const pair = request.headers()['upload-metadata'].split(',').find(entry => entry.trim().startsWith('context '))
-    return Buffer.from(pair.trim().split(' ')[1], 'base64').toString('utf8')
-  }
   const chooseUpload = async () => {
     const sent = page.waitForRequest(request => request.method() === 'POST' && request.url() === origin + '/admin/media/tus')
     await file.setInputFiles(clip)
     const request = await sent
     await field.getByText('Save this record to attach the file.').waitFor()
-    return metadataContext(request)
+    return Object.fromEntries(request.headers()['upload-metadata'].split(',').map(entry => {
+      const [key, value = ''] = entry.trim().split(' ')
+      return [key, Buffer.from(value, 'base64').toString('utf8')]
+    }))
   }
   if (!automatic) {
-    assert.equal(await chooseUpload(), 'starter-video')
+    const original = await chooseUpload()
+    assert.equal(original.context, 'starter-video')
+    assert.equal(original.flint_media_process, undefined)
     assert.equal(await choose.isDisabled(), true)
     await field.getByRole('button', { name: 'Do not attach' }).click()
     await choose.check()
   }
-  const strategy = await chooseUpload()
-  assert.match(strategy, /^starter-video-process-/)
+  const processing = await chooseUpload()
+  if (managed) {
+    assert.equal(processing.context, 'starter-video')
+    assert.equal(processing.flint_media_process, 'true')
+  } else assert.match(processing.context, /^starter-video-process-/)
   // The original can be attached even while the derivative is being made.
   const edit = page.url()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -103,10 +108,20 @@ try {
   await field.locator('video').waitFor()
   const original = await field.locator('video').getAttribute('src')
   assert.ok(original)
-  if (!real) {
+  if (!real || managed) {
     await field.getByText('Preparing compressed copy', { exact: true }).waitFor()
     const before = await page.request.get(origin + original + '?variant=processed')
     assert.equal(before.status(), 404)
+    if (managed) {
+      const source = await page.request.get(origin + original)
+      assert.equal(source.status(), 200)
+      assert.deepEqual(await source.body(), clip.buffer)
+      await field.locator('video').evaluate(async video => {
+        video.muted = true
+        await video.play()
+        video.pause()
+      })
+    }
     if (socketMode) await deadline(subscribed.promise, 'Private processing status subscription did not complete')
     const release = await page.request.post(origin + '/__flint-video-fixture/release', {
       headers: { 'X-Fixture-Release': process.env.FLINT_TEST_UPLOAD_RELEASE_TOKEN },
@@ -142,9 +157,14 @@ try {
     } else {
       assert.deepEqual(copyBytes, Buffer.concat([clip.buffer, Buffer.from([0, 0, 0, 8, 102, 114, 101, 101])]))
     }
-    const originalResponse = await page.request.get(origin + original)
-    assert.equal(originalResponse.status(), 200)
-    assert.deepEqual(await originalResponse.body(), clip.buffer)
+    const currentResponse = await page.request.get(origin + original)
+    assert.equal(currentResponse.status(), 200)
+    assert.deepEqual(await currentResponse.body(), managed ? copyBytes : clip.buffer)
+    if (managed) {
+      const range = await page.request.get(origin + original, { headers: { Range: 'bytes=4-7' } })
+      assert.equal(range.status(), 206)
+      assert.equal((await range.body()).toString('ascii'), 'ftyp')
+    }
     await page.reload()
     await download.waitFor()
     const guest = await browser.newContext()
@@ -171,10 +191,14 @@ try {
     } else await compress.check()
     assert.equal(await picker.locator('input[type=file]').isVisible(), false)
     await picker.locator('input[type=file]').setInputFiles(clip)
-    await picker.getByRole('button', { name: 'Insert compressed copy', exact: true }).click()
+    const compressedChoice = picker.getByRole('button', { name: 'Insert compressed copy', exact: true })
+    if (managed) {
+      await compressedChoice.waitFor()
+      await picker.getByRole('button', { name: clip.name, exact: true }).click()
+    } else await compressedChoice.click()
     const player = editor.locator('video').last()
     const selected = new URL(await player.getAttribute('src'), origin)
-    assert.equal(selected.searchParams.get('variant'), 'compressed')
+    assert.equal(selected.searchParams.get('variant'), managed ? 'primary' : 'compressed')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.waitForURL(origin + '/admin/demo-messages')
     await page.goto(articleURL)
@@ -183,9 +207,11 @@ try {
     assert.equal(range.status(), 206)
     assert.equal((await range.body()).toString('ascii'), 'ftyp')
     selected.searchParams.delete('variant')
-    const originalResponse = await page.request.get(selected.href)
-    assert.equal(originalResponse.status(), 200)
-    assert.deepEqual(await originalResponse.body(), clip.buffer)
+    const currentResponse = await page.request.get(selected.href)
+    assert.equal(currentResponse.status(), 200)
+    const current = await currentResponse.body()
+    if (managed) assert.notDeepEqual(current, clip.buffer)
+    else assert.deepEqual(current, clip.buffer)
   }
 } finally {
   await browser.close()

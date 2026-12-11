@@ -62,7 +62,8 @@ func readRichTextImage(raw json.RawMessage, video bool) (*richTextAttrs, error) 
 				return nil, errRichText
 			}
 		case "variant":
-			if !video || json.Unmarshal(value, &attrs.Variant) != nil || (attrs.Variant != "original" && attrs.Variant != "compressed") {
+			if !video || json.Unmarshal(value, &attrs.Variant) != nil ||
+				(attrs.Variant != "original" && attrs.Variant != "primary" && attrs.Variant != "compressed") {
 				return nil, errRichText
 			}
 			if attrs.Variant == "original" {

@@ -26,7 +26,8 @@ export interface Field {
   component?: string
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
-  upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number }
+  upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number,
+    processingMode?: 'manual' | 'automatic' }
 }
 
 export interface Filter {
@@ -205,6 +206,7 @@ export interface TusClient {
   statusUrl: string
   live?: TusLive
   processingMetadata?: Record<string, string>
+  processingResumeMetadata?: Record<string, string>
   processingRequired?: boolean
   processingStatus?: boolean
   pending?: PendingUpload
@@ -216,7 +218,8 @@ export interface RichTextImageOption {
   url: string
   kind?: 'video'
   processing?: 'pending' | 'ready' | 'failed' | 'unavailable'
-  variant?: 'compressed'
+  variant?: 'primary' | 'compressed'
+  managed?: boolean
   retryUrl?: string
 }
 
@@ -237,6 +240,7 @@ export interface FormProps extends ShellProps {
   richTextVideoChoices?: Record<string, string>
   richTextUploads?: Record<string, RichTextUpload>
   tusUploads?: Record<string, TusClient>
+  fileProcessing?: Record<string, { statusUrl: string, retryUrl?: string }>
   nativeForms?: boolean
   resource: Resource
   mode: 'create' | 'edit'

@@ -33,6 +33,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/examples/starter/resources"
+	"github.com/assurrussa/flint/realtime"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -94,10 +95,9 @@ func build(
 	if video.Live && panel.IndependentAuth && panel.Access != nil {
 		configureUploadLiveAccess(panel.Access)
 	}
-	if env.Bool("FLINT_REALTIME", false) {
+	if env.Bool("FLINT_REALTIME", false) && !panel.IndependentAuth {
 		pilot = new(categoryLivePilot)
 		panel.Access = categoryLiveAccess()
-		env = RealtimeEnv(env)
 	}
 	if name := env.String("FLINT_CLIENT", ""); name != "" {
 		panel.Client = flint.Client(name)
@@ -145,7 +145,7 @@ func build(
 
 	modules, monitorWorkflows, monitorDemo := monitoringModules(env, panel, modules, queueSnapshots)
 	if pilot != nil {
-		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.serverRuntime})
+		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.gateway.serverRuntime})
 	}
 	appPanel = flint.NewWithModules(panel, compose(modules)...)
 	options := laravel.Options{
@@ -209,18 +209,9 @@ func build(
 		)
 	}
 	if pilot != nil {
-		wireCategoryPilot(&options, pilot, appPanel, panel.IndependentAuth || legacyPolicies)
+		wireCategoryPilot(&options, pilot, appPanel, legacyPolicies)
 	}
 	return options, appPanel
-}
-
-// RealtimeEnv applies the common settings for the starter's embedded gateways.
-func RealtimeEnv(env *config.Env) *config.Env {
-	return env.With(map[string]string{
-		"BROADCAST_CONNECTION": "reverb",
-		"REVERB_APP_ID":        env.String("REVERB_APP_ID", "starter"),
-		"REVERB_APP_KEY":       env.String("REVERB_APP_KEY", "starter-live"),
-	})
 }
 
 func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel *flint.Panel, unsupportedAuth bool) {
@@ -230,16 +221,15 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 		if unsupportedAuth {
 			return errors.New("FLINT_REALTIME requires the starter's host login and principal policy")
 		}
-		if err := register(registrar); err != nil {
-			return err
+		if registrar.Config().Session.Driver != databaseDriver {
+			return errors.New("flint starter realtime requires SESSION_DRIVER=database")
 		}
-		return pilot.boot(registrar.Config())
+		return register(registrar)
 	}
-	options.Services = func(_ *config.Env, app *laravel.App) any {
-		pilot.app = app
-		return pilot
-	}
-	options.Routes.Channels = pilot.channels
+	pilot.gateway.Wire(options, realtime.Config{
+		Panel: panel, Autonomous: true, MaxRevocationDelay: categoryAccessWindow,
+		Identity: liveIdentity, ReadSession: readLiveSession, Channel: liveChannel,
+	}, "category.{id}", false)
 	bare := options.Routes.Bare
 	options.Routes.Bare = func(route *routing.Router, cfg *config.Config) {
 		bare(route, cfg)

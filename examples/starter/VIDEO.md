@@ -1,8 +1,9 @@
-# Flint Starter: resumable video
+# Flint Starter media uploads
 
-The same Flint Starter runs locally and on Dokploy. Its application module provides
-MP4 fields for saved records and optional WebSocket upload status. The reusable
-Flint library and the minimal embedding example do not depend on GoUploads.
+The same Flint Starter runs locally and on Dokploy. Enable Media Resizer to
+resize photos and compress MP4 uploads. WebSocket status updates are optional.
+The reusable Flint library and the minimal embedding example do not depend on
+GoUploads.
 
 Run from this directory. Fill in a **private** Laravel disk and a persistent
 application directory for both the final local disk (if used) and the temporary
@@ -39,9 +40,9 @@ namespaced upload tables on the Laravel writer. It does not replace Laravel's
 queue worker. For PostgreSQL, put worker-relevant session settings in the writer
 DSN, not in Laravel connection initialization statements. For MySQL, this
 full starter sets READ COMMITTED on its Laravel connection as required
-for GoUploads finalization. It does not change the server default. Transcoding is
-off by default. This example does not create draft products or automatically
-delete replaced videos.
+for GoUploads finalization. It does not change the server default. The
+resumable fields accept saved records. Previously attached objects follow the
+host's retention policy.
 
 ## Try video on a saved demo post
 
@@ -49,12 +50,11 @@ delete replaced videos.
 starter. The standalone field is available while editing the saved record. The
 same TUS endpoint handles videos added to the RichText editor. Once the
 server receives every byte, the upload can finish after the editor closes.
-Reopen the post to see its video attachments and choose where to place a
-ready original or compressed copy. The publication body changes when the
-author saves it.
+Reopen the post to see its video attachments and choose where to insert a
+video. The publication body changes when the author saves it.
 
 Open **Demo messages → A morning by the coast → Edit**. Select an MP4, wait
-for processing, save and reopen the same record to play it. The named seeder
+for the upload to finish, save and reopen the same record to play it. The named seeder
 does not overwrite changes to the post or its sample images. Use the same
 starter account and database; video does not require a second application.
 
@@ -68,23 +68,21 @@ runtime requires an existing record with a positive numeric ID.
 
 ## Receive upload status over WebSocket
 
-The full starter can use its embedded GoWebSocket gateway to notify an open
-form after GoUploads commits a finished file. Set `FLINT_UPLOAD_REALTIME=true`
-and configure a separate random `REVERB_APP_SECRET`. The public
-`REVERB_APP_ID` and `REVERB_APP_KEY` default to `starter` and `starter-live`.
-Use the normal browser-facing `APP_URL` and serve WebSocket upgrades on
-`/app/` at the same origin (including WSS behind HTTPS). No second Reverb
-service or upload worker is needed. Use independent Flint auth and keep
-`FLINT_REALTIME=false` for uploads. The category example uses host
-authentication and runs separately.
+Set `FLINT_REALTIME=true` and build the starter web assets. The flag defaults
+to false and applies to the web process. Independent Flint mode uses a private
+channel for upload status. The host-login category demo uses the same gateway
+with its own channel and access policy. `FLINT_UPLOAD_REALTIME` remains an
+alias for enabling upload updates.
 
-Build the normal starter web assets before running locally. The flag defaults
-to false in local and Dokploy configuration and is passed only to the web
-process. An authenticated, per-user channel carries a hint, not a file or
-a ready state. The authenticated receipt answers whether the file is ready to
-attach. If the socket is disabled, interrupted or loses a hint, the form
-continues checking the receipt. This does not start video transcoding or
-introduce a notification history.
+The embedded gateway is the default. Serve WebSocket upgrades under `/app/`
+on the browser-facing `APP_URL` origin, with WSS behind HTTPS. The gateway
+derives its signing key from Laravel's `APP_KEY` unless you set
+`REVERB_APP_SECRET`. The public `REVERB_APP_ID` and `REVERB_APP_KEY` default to
+`starter` and `starter-live`.
+
+The private channel signals that the browser should check its authenticated
+upload receipt. If the socket is disabled, interrupted or loses a hint, the
+form continues checking the receipt over HTTP.
 
 The upload form shows the connection while checking finalization or compression.
 The Insert video dialog shows it while open. **WebSocket connected** means the
@@ -93,99 +91,85 @@ the browser is polling the same authorized receipt.
 
 ### Use a separate GoWebSockets process
 
-The embedded gateway is still the default when realtime is enabled. To use an
-existing standalone GoWebSockets gateway instead, keep
-`FLINT_UPLOAD_REALTIME=true` and set:
+In independent Flint mode, configure the web process to use an existing
+protected GoWebSockets gateway.
 
 ```dotenv
+FLINT_REALTIME=true
 FLINT_UPLOAD_REALTIME_EXTERNAL=true
-BROADCAST_CONNECTION=reverb
 REVERB_SCHEME=https
 REVERB_HOST=socket.example.test
 REVERB_PORT=443
 FLINT_UPLOAD_REALTIME_CONTROL_URL=https://socket-control.internal.example.test
 ```
 
-Laravel sends the private hint to the Reverb-compatible public endpoint, and
-the same Echo connector uses that endpoint in the browser. Set
-`REVERB_APP_ID`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` to match the gateway
-app. Use an HTTPS endpoint reachable by both the browser and Flint; HTTP is
-only allowed for local loopback tests. Do not point this protected mode at a
-stock Reverb service: the Pusher transport is compatible, but the protected
-binding and authorizer endpoints are GoWebSockets functionality.
+The browser and Laravel publisher both use the Reverb-compatible public
+endpoint. Use HTTPS for remote endpoints. HTTP is available for local loopback
+tests. Set `REVERB_APP_ID`, `REVERB_APP_KEY` and an explicit
+`REVERB_APP_SECRET` to match the protected gateway app.
 
-On the gateway, allow the Starter's browser `APP_URL` as an origin. Configure
-a protected app using the [standalone gateway configuration](https://github.com/assurrussa/gowebsocket/tree/master/cmd/gowebsocket#connect-a-host-that-can-revoke-protected-subscriptions).
-Set its `controlToken` and `authorizerToken` to separate random service
-credentials and provide the same values to the Starter as
-`FLINT_UPLOAD_REALTIME_CONTROL_TOKEN` and `FLINT_UPLOAD_REALTIME_AUTH_TOKEN`
-respectively. Do not reuse the app secret. The gateway's `authorizerOrigin`
-must reach the Starter's `POST /_gowebsocket/v1/apps/{appID}/authorize` route.
-Keep that route and the gateway control endpoint on private ingress, restricted
-to the corresponding services. The browser still posts subscription
-authorization to the same Flint origin, and no service token is sent to it.
-If you run the Starter in a container, pass these variables to the web process.
+Allow the starter's `APP_URL` on the gateway and set its `authorizerOrigin` to
+reach Flint's `POST /_gowebsocket/v1/apps/{appID}/authorize` route. Give the
+gateway separate random `controlToken` and `authorizerToken` credentials,
+distinct from the app secret. Supply them to Flint as
+`FLINT_UPLOAD_REALTIME_CONTROL_TOKEN` and `FLINT_UPLOAD_REALTIME_AUTH_TOKEN`,
+respectively. Restrict the authorization route and the gateway control endpoint
+to the corresponding services through private ingress. Browser subscription
+authorization stays on the Flint origin and service tokens stay server-side.
+See the [protected GoWebSockets configuration](https://github.com/assurrussa/gowebsocket/tree/master/cmd/gowebsocket#connect-a-host-that-can-revoke-protected-subscriptions).
+The Dokploy compose file passes these settings to the admin web process.
 
 To exercise the same upload form against a separate process locally, build
 the Starter web assets, set `FLINT_PLAYWRIGHT_PACKAGE` and point
 `FLINT_TEST_UPLOAD_GATEWAY_BIN` at the standalone GoWebSockets executable.
-Run `go test -run '^TestExternalUploadRealtimeAfterSignIn$' ./` from
+Run `go test -run '^TestExternalUploadRealtimeAfterSignIn$' .` from
 `examples/starter`. The browser tests check delivery, HTTP fallback and
 session revocation on React and Vue.
 
-## Try optional video processing locally
+## Connect Media Resizer
 
-The starter can send an explicitly selected video to an existing Media Resizer.
-Select **Create a compressed copy** before choosing the file. The original
-finalizes first and is the file saved on the record. A separate private MP4 is
-written on the same Laravel disk. After saving, the field shows the processing
-status and links to the compressed copy when it is ready. A failure leaves the
-original available. The link still requires access to the saved record.
-Leave the box unchecked for an original-only upload. PHP applications and the
-lightweight starter do not use this option.
-
-Configure a private Media Resizer instance with `MEDIA_ADMISSION_ENABLED=true`
-and make the starter's signed source URLs reachable from that instance. Create
-an API token in Media Resizer's **API Access** section and keep its identity
-stable for job admission.
-The option is off by default. The Dokploy stack forwards the settings only to the admin process.
-The [optional Media Resizer module](https://github.com/assurrussa/laravel-go-uploads/tree/main/integrations/mediaresizer)
-registers processing on the existing GoUploads finalizer. The starter keeps
-field and disk policy, authorized delivery and status display.
+Create an API token in Media Resizer's **API Access** section. The starter
+enables processing when both settings are present. The Dokploy stack forwards
+these settings to the admin process.
 
 ```sh
-export FLINT_VIDEO_PROCESSING=true
-export FLINT_VIDEO_RESIZER_URL=http://media-resizer:8080/jobs
-export FLINT_VIDEO_PROCESSING_NAMESPACE=flint-local
-# Supply FLINT_VIDEO_RESIZER_TOKEN from the environment.
-# Set FLINT_VIDEO_WEBHOOK_SECRET to the same value as MEDIA_WEBHOOK_SECRET on Media Resizer.
-# Set FLINT_VIDEO_PROCESSING_BASE_URL if APP_URL is unreachable from the resizer.
-# Set FLINT_VIDEO_PROCESSING_ALL=true to create a copy for every new MP4 upload.
+export FLINT_MEDIA_RESIZER_URL=https://media.example.test/jobs
+# Supply FLINT_MEDIA_RESIZER_TOKEN from the environment.
 ```
 
-Enable processing once for the installed upload module. It advertises
-copy creation for its video fields; each author chooses it per upload.
-The former `FLINT_VIDEO_PROCESSING_FIELDS` setting is obsolete. With processing
-enabled, authors can request a copy on every field that uses the video module.
-With `FLINT_VIDEO_PROCESSING_ALL=true`, the server schedules compression for
-every new resumable MP4 upload and shows that choice in the form. Uploads
-already in progress retain their chosen mode. For new videos linked to RichText,
-use the MP4 uploader in the editor. Existing WebM attachments remain playable.
-The original is still the saved file.
-With the webhook secret configured, a signed completion notification wakes
-the worker. A low-frequency server check recovers lost callbacks. The
-browser only reads Flint's status while the page is open.
-Width, height and maximum derivative bytes are configurable with
-`FLINT_VIDEO_PROCESSING_WIDTH`, `FLINT_VIDEO_PROCESSING_HEIGHT` and
-`FLINT_VIDEO_PROCESSING_MAX_BYTES`. Use a unique stable namespace per instance.
-Drain queued work before changing or disabling processor configuration.
-The access token is never sent to the browser. The processor and disk paths
-are host configuration, not options supplied by an editor. The starter reads
-the existing upload metadata and Outbox jobs for status; there is no second
-queue or status table. The private WebSocket only refreshes that status sooner.
-The page also checks it when no socket event arrives. An active compressed-copy
-transfer can take up to 90 seconds; if no bytes arrive for 15 seconds, the
-worker releases the attempt for retry without changing the saved original.
+Use a Media Resizer instance with durable admission available and an `APP_URL`
+that the instance can reach. Flint submits its source URL and
+`notify_webhook_url` for each job. The callback wakes a status check.
+Flint uses the token to confirm the job and fetch its result through the API.
+A scheduled check covers missed callbacks. The job identifier and callback
+address are generated by Flint. The browser only reads Flint's authorized
+status and file routes. Save results on the private Laravel disk before the
+Resizer artifact expires, normally after 24 hours.
+
+The starter declares reusable profiles in [processing.go](processing.go):
+
+- **Photo.** New photos automatically get PNG `preview` (320 × 320) and PNG
+  `display` (1280 × 1280), each fitting inside its size limit. `display` is
+  the main version.
+- **Video.** Select **Create a compressed copy** for an MP4 to produce a
+  `compressed` version. Leave the checkbox clear to keep the uploaded MP4
+  without processing. Configure the shared video profile as automatic when
+  its fields should compress every new MP4. Existing WebM attachments
+  remain playable.
+
+Each version is stored separately on the same private disk. The default
+`KeepOriginal=false` promotes the primary version after all configured output
+has been saved. The worker removes the source after the new key is committed.
+If processing fails or the artifact expires, the uploaded source stays
+available for playback and retry. Use the edit form for the product or file
+to retry a failed job. With `KeepOriginal=true`, the field keeps
+the original and stores the resized versions alongside it. Existing saved
+links and older uploads retain their behavior.
+
+`FLINT_VIDEO_PROCESSING_ALL` remains a transition alias for the starter's
+automatic video profile. Hosts upgrading a previously configured integration
+can keep the old variables until pending legacy jobs have drained. Use the
+new address and token variables for a fresh installation.
 
 ## Enable MP4 in the Dokploy starter
 
@@ -242,10 +226,10 @@ operations.
 To confirm a deployment, upload an MP4 into a saved record and interrupt a
 transfer. Stop and replace the admin container without deleting volumes. Open
 the same record as the same administrator and select the unchanged file. The
-upload should continue from the saved offset. After processing, save the form
-and reopen it to play the video. Remove the field's file and save again; the
-record URL stops serving it while the original object stays on the private
-disk. Repeat on S3 separately if that is the deployed final disk.
+upload should continue from the saved offset. Save the form and reopen it to
+play the video and check its processing status. Removing the attached file
+on save disables its record URL. The host's retention policy covers detached
+saved versions. Repeat on S3 separately if that is the deployed final disk.
 
 ## Verify
 
@@ -301,8 +285,8 @@ go test -race -count=1 -v -run '^TestBrowserRealMediaProcessing$' .
 ```
 
 The test uses the same starter and worker as the original-only scenarios.
-It checks both React and Vue, including opt-in, unchanged original bytes,
-the private MP4 derivative, reopening and guest denial. For PostgreSQL or
+It checks both React and Vue, including opt-in, the private MP4 result,
+reopening and guest denial. For PostgreSQL or
 MySQL and a private S3-compatible bucket, use the fixture variables above
 and one browser subtest per fresh disposable database and bucket, e.g.
 `-run '^TestBrowserRealMediaProcessing$/^react$'`. Keep both storage and

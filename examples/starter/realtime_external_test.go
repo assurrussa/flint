@@ -4,36 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 )
-
-func TestExternalUploadOrigin(t *testing.T) {
-	for _, tc := range []struct {
-		name, origin, app, want string
-	}{
-		{"remote TLS", "https://sockets.example.test:443", "https://flint.example.test", "https://sockets.example.test"},
-		{"local fixture", "http://127.0.0.1:5412", "http://localhost", "http://127.0.0.1:5412"},
-		{"remote HTTP", "http://sockets.example.test:8080", "http://localhost", ""},
-		{"mixed content", "http://127.0.0.1:5412", "https://flint.example.test", ""},
-		{"path", "https://sockets.example.test/pusher", "https://flint.example.test", ""},
-		{"userinfo", "https://user@sockets.example.test", "https://flint.example.test", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := externalUploadOrigin(tc.origin, tc.app)
-			if got != tc.want || (err != nil) != (tc.want == "") {
-				t.Fatalf("external origin = %q, %v; expected %q", got, err, tc.want)
-			}
-		})
-	}
-}
 
 func TestExternalUploadRealtimeAfterSignIn(t *testing.T) {
 	playwright, gateway := os.Getenv("FLINT_PLAYWRIGHT_PACKAGE"), os.Getenv("FLINT_TEST_UPLOAD_GATEWAY_BIN")
@@ -49,6 +34,27 @@ func TestExternalUploadRealtimeAfterSignIn(t *testing.T) {
 	}
 }
 
+func publishRevocationFixtureHint(t *testing.T, w http.ResponseWriter, r *http.Request, token string, live *uploadRealtime) {
+	t.Helper()
+	if r.Method != http.MethodPost || r.Header.Get("X-Fixture-Release") != token {
+		http.NotFound(w, r)
+		return
+	}
+	payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 512))
+	values, parseErr := url.ParseQuery(string(payload))
+	channel := values.Get("channel")
+	if err != nil || parseErr != nil || !strings.HasPrefix(channel, uploadLivePrefix) {
+		http.Error(w, "invalid fixture channel", http.StatusBadRequest)
+		return
+	}
+	if err := live.gateway.Publish(r.Context(), broadcast.Private(channel), uploadLiveEvent); err != nil {
+		t.Errorf("publish fixture hint: %v", err)
+		http.Error(w, "fixture publish failed", http.StatusBadGateway)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func launchUploadGateway(t *testing.T, env *config.Env, origin string) (*config.Env, string) {
 	t.Helper()
 	public, control := unusedLoopback(t), unusedLoopback(t)
@@ -56,12 +62,13 @@ func launchUploadGateway(t *testing.T, env *config.Env, origin string) (*config.
 	if err != nil {
 		t.Fatal(err)
 	}
+	appSecret := crypt.GenerateKey(crypt.AES256CBC)
 	controlToken, authorizerToken := crypt.GenerateKey(crypt.AES256CBC), crypt.GenerateKey(crypt.AES256CBC)
 	cfg, err := json.Marshal(map[string]any{
 		"public": map[string]string{"address": public}, "control": map[string]string{"address": control},
 		"allowedOrigins": []string{origin}, "allowMissingOrigin": true,
 		"apps": []map[string]string{{
-			"id": "starter", "key": "starter-live", "secret": env.String("REVERB_APP_SECRET", ""),
+			"id": "starter", "key": "starter-live", "secret": appSecret,
 			"controlToken": controlToken, "authorizerOrigin": origin, "authorizerToken": authorizerToken,
 		}},
 	})
@@ -101,7 +108,7 @@ func launchUploadGateway(t *testing.T, env *config.Env, origin string) (*config.
 	}
 	return env.With(map[string]string{
 		"FLINT_UPLOAD_REALTIME_EXTERNAL": "true", "BROADCAST_CONNECTION": "reverb",
-		"REVERB_APP_ID": "starter", "REVERB_APP_KEY": "starter-live",
+		"REVERB_APP_ID": "starter", "REVERB_APP_KEY": "starter-live", "REVERB_APP_SECRET": appSecret,
 		"REVERB_SCHEME": "http", "REVERB_HOST": "127.0.0.1", "REVERB_PORT": port,
 		"FLINT_UPLOAD_REALTIME_CONTROL_URL": "http://" + control, "FLINT_UPLOAD_REALTIME_CONTROL_TOKEN": controlToken,
 		"FLINT_UPLOAD_REALTIME_AUTH_TOKEN": authorizerToken,

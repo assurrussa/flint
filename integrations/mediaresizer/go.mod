@@ -6,7 +6,9 @@ require (
 	github.com/assurrussa/flint v0.0.0-20261211110941-85d76a28e64c
 	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261211111053-e9a370cc7785
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
-	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211115703-7eb4c13b5d0c
+	github.com/assurrussa/laravel-go-uploads v0.2.0
+	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697
+	github.com/assurrussa/outbox v0.17.0
 	go.laravel.com v0.3.0
 )
 
@@ -16,8 +18,6 @@ require (
 	github.com/assurrussa/gocache v0.2.2 // indirect
 	github.com/assurrussa/godi v0.11.1 // indirect
 	github.com/assurrussa/gouploads/backends v0.2.0 // indirect
-	github.com/assurrussa/laravel-go-uploads v0.2.0 // indirect
-	github.com/assurrussa/outbox v0.17.0 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/sqlite v0.17.2 // indirect

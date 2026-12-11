@@ -18,9 +18,11 @@ const UploadLivePermission = "starter.upload.live"
 
 // DemoVideo is the application-wide resumable video profile and transport.
 type DemoVideo struct {
-	Profile   resource.Upload
-	Transport flint.Module
-	Live      bool
+	Profile                               resource.Upload
+	Transport                             flint.Module
+	Live                                  bool
+	PhotoProcessing, AttachmentProcessing resource.FileProcessor
+	SavedRenditions                       resource.RenditionLookup
 }
 
 type demoResourceAvailability struct {
