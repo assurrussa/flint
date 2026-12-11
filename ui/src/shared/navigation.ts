@@ -113,9 +113,12 @@ export function handleDisclosure(details: HTMLDetailsElement) {
 
 export function groupedNavigation(links: NavigationLink[], headings: NavigationGroup[] = []) {
   const groups = new Map(headings.map(group => [group.id, { group, children: [] as NavigationLink[] }]))
+  const parents = new Map(links.map(link => [link.id, link.parent]))
   const result: ({ link: NavigationLink } | { group: NavigationGroup, children: NavigationLink[] })[] = []
   for (const link of links) {
-    const section = groups.get(link.parent ?? '')
+    // Keep the full breadcrumb ancestry while placing child pages under
+    // their parent's sidebar heading. Only authorized links are available.
+    const section = groups.get(link.parent ?? '') ?? groups.get(parents.get(link.parent) ?? '')
     if (!section) {
       result.push({ link })
       continue

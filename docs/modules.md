@@ -29,6 +29,17 @@ and declare fields on the resources that accept them.
 
 ## Extending Flint and Laravel
 
+Choose features and drivers when building the Laravel application. Within
+those features, staff can perform authorized operations and edit the settings
+their modules expose. Keep provider credentials and driver selection in
+Laravel configuration.
+
+| Try it | What to change | How to verify |
+| --- | --- | --- |
+| [Product resource](../examples/laravel-resource) | Declare fields, policy and model scope in the app | `go test ./examples/laravel-resource` |
+| [About module](../examples/minimal) | Add or remove a single Inertia page and its navigation | `make minimal-react`, then restart with `make minimal-vue EXTRA=0` |
+| [Named cache store](../examples/laravel-driver) | Register a Laravel driver, select it and switch stores with the same report page | `go test ./examples/laravel-driver` |
+
 **For a model-backed list or form**, return a Flint module from your Go package.
 Keep the model declaration with its scope and write policy. A suppliers
 package can return its existing `flint.Model` registration in `Module.Resources`.
@@ -71,6 +82,89 @@ for the subsystem you extend. For example, [NotifyHub](../notifyhub/channel.go)
 adds a notification channel with `NotificationChannels`. The host can use it
 wherever it sends Laravel notifications. Independent account security mail has
 its own [delivery configuration](admin-auth.md#configure-mail-and-authhub).
+
+### Choose where a package lives
+
+Use `options.Packages = append(options.Packages, reports.Cache{}, panel)`
+if other parts of the application use the store. When the service belongs
+only to the report module, use the following alternative at bootstrap.
+
+```go
+reportsPage := reports.Module(loadSummary)
+reportsPage.Package = reports.Cache{}
+panel := flint.NewWithModules(config, flint.Sidebar(), reportsPage)
+options.Packages = append(options.Packages, panel)
+```
+
+Use one registration site per service. Flint calls an installed module's
+`Package.Register` in module dependency order. Removing `reportsPage` also
+removes its registration, so select another `CACHE_STORE` at the same time.
+Use `panel.Run(options)` for optional HTTP services. The
+[runtime section](#optional-server-services) covers hosts that serve directly.
+
+From a Laravel request or an application context, `flint.From(ctx)` resolves
+the installed panel through `laravel.ServicesOf[*flint.Panel]`. This requires
+the package to be installed. It does not authenticate callers. Direct record
+operations require an admitted principal. The [attachment policy](../examples/starter/bootstrap/message_attachments.go)
+shows how to resolve the panel without a startup closure. Existing code using
+`PanelFromContext` in commands launched by `Panel.Run` and in `ServerRuntime`
+can keep using its optional lookup.
+
+### Laravel Go driver entry points
+
+The following registrations use the Laravel Go v0.3.0
+[package registrar](https://laravel.com/go/docs/packages). Register the
+implementation in Go and select its name in the application environment.
+
+| Application concern | Registration | Selection |
+| --- | --- | --- |
+| Cache, sessions and feature flags | `CacheStore`, `SessionStore`, `FeatureStore` | `CACHE_STORE`, `SESSION_DRIVER`, `FEATURE_STORE` |
+| Jobs and durable workflows | `QueueConnection`, `WorkflowStore` | `QUEUE_CONNECTION`, `WORKFLOW_STORE` |
+| Mail and notifications | `Mailer`, `NotificationChannels` | `MAIL_MAILER` or the channels selected by the notification |
+| Application search | `SearchEngine` | `SEARCH_ENGINE` |
+| Typed application service | `Services` | `laravel.ServicesOf[T](ctx)` |
+
+Laravel owns the filesystems. Reference a configured disk in a resource
+upload profile. Optional [resumable uploads](../integrations/gouploads)
+and [media processing](../integrations/mediaresizer) have their own Go
+modules. Ordinary notification channels and the independent login's
+explicitly selected [authentication mail sender](../authmail) serve different purposes.
+
+### Add a module setting
+
+Install `flint.Settings()` once. Add a link to a module's existing page
+using its configured panel prefix. Keep the resource and its link in the same
+module so disabling it removes both.
+
+```go
+review.Settings = []flint.Setting{{
+    ID: "catalog.review", Title: "Catalog access review",
+    Group: flint.SettingProject, URL: base + "/change-approvals",
+}}
+```
+
+Here `base` is the host's panel prefix without a trailing slash. A setting
+uses an absolute local path. For a static panel page Flint reuses the
+destination's navigation and route policies. A setting's `Authorize` can
+restrict visibility further. Supply it for host URLs and dynamic record
+links. The destination and every mutation still enforce their own policies. The
+[external consumer](../examples/starter/web/testdata/consumer/module_composition.go)
+includes the resource, policies and a versioned approval action under `/office`.
+Run `make test-consumer` to try both clients with an owner and an editor.
+
+Use `SettingSecurity` for personal links and `SettingProject` for shared
+module links. Use `SettingInterface` or `SettingAppearance` for registered
+controls inside the built-in sections. A link to an ordinary CRUD screen
+prompts before leaving an edited appearance. Set `SettingsPage: true` only
+for an Inertia screen that stays within the settings editor. It may supply
+`settingsFormActions` with the paths of POST actions that return to that
+screen. Native links still leave the document. Existing SDKs can render
+project links as ordinary settings links. Rebuild to see the separate groups.
+
+In the starter, an owner can open invitations from Access or Project settings.
+The same settings groups appear on [mobile in Vue](starter-settings-vue.png).
+
+![Invitations and personal and project settings in the React starter](starter-settings-react.png)
 
 ## Add a page
 

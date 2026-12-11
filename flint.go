@@ -130,6 +130,10 @@ type Registration = panelweb.Registration
 // Model registers a model-backed resource.
 func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
 	definition.Titles = maps.Clone(definition.Titles)
+	definition.Actions = slices.Clone(definition.Actions)
+	for i := range definition.Actions {
+		definition.Actions[i].Labels = maps.Clone(definition.Actions[i].Labels)
+	}
 	definition.Fields = slices.Clone(definition.Fields)
 	for i, field := range definition.Fields {
 		if field.UploadProfile != nil {
@@ -165,6 +169,13 @@ type Panel struct {
 }
 
 var _ laravel.Package = (*Panel)(nil)
+
+// From returns the panel registered with the Laravel application carrying ctx.
+// Like laravel.ServicesOf, it panics if the package was not installed. It does
+// not start server services or grant the caller any permissions.
+func From(ctx context.Context) *Panel {
+	return laravel.ServicesOf[*Panel](ctx)
+}
 
 // New prepares a panel with the compatibility set of built-in modules.
 func New(cfg Config) *Panel {
@@ -289,6 +300,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		}
 	}
 	handler.config.AdminSecurity.RegisterMailViews(registrar)
+	registrar.Services(p)
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)

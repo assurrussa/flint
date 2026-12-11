@@ -22,7 +22,6 @@ const (
 
 func independentDemoCatalog(
 	env *config.Env, panel *flint.Config, modules []flint.Module, video DemoVideo, surfaces demoResourceAvailability,
-	currentPanel func() *flint.Panel,
 ) ([]flint.Module, bool) {
 	if !surfaces.catalog && !surfaces.messages {
 		return modules, false
@@ -42,6 +41,8 @@ func independentDemoCatalog(
 			panel.UploadProfiles = make(map[string]resource.Upload)
 		}
 		panel.UploadProfiles[demoVideoProfile] = video.Profile
+	}
+	if video.Transport.ID != "" {
 		modules = append(modules, video.Transport)
 	}
 	if surfaces.catalog {
@@ -52,7 +53,7 @@ func independentDemoCatalog(
 	if surfaces.messages {
 		_, inline := video.Profile.Resumable.(resource.RichTextVideoUpload)
 		attachments := demoAttachmentAccess{
-			panel: currentPanel, inlineVideo: inline, processing: video.AttachmentProcessing, renditions: video.SavedRenditions,
+			inlineVideo: inline, processing: video.AttachmentProcessing, renditions: video.SavedRenditions,
 		}
 		modules = append(modules, attachments.module(hasVideo))
 	}

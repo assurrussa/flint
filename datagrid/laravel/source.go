@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strings"
 
-	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/internal/modelscope"
 )
 
 const (
@@ -179,63 +179,15 @@ func (o Options[T]) scope(ctx context.Context) (*model.Builder[T], error) {
 	// Extract the connection chosen by the native scope without executing it.
 	// WhereGroup then copies only the authorization predicates onto a clean
 	// builder. Grid reads never inherit eager loading or other builder state.
-	conn, err := scopeConnection(ctx, o.Key, base, builder)
+	conn, err := modelscope.Connection(ctx, o.Key, builder)
 	if err != nil {
 		return nil, err
 	}
 	base = base.On(conn)
 	predicates := base.WhereGroup(func(*model.Builder[T]) *model.Builder[T] { return scoped })
-	unscopedSQL, _, err := base.ToSQL(ctx)
-	if err != nil {
-		return nil, err
-	}
-	predicateSQL, _, err := predicates.ToSQL(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if predicateSQL == unscopedSQL {
-		return nil, ErrInvalidOptions
-	}
-	// Render using the host-selected dialect. Inspect both shapes because
-	// LimitPer is dormant until paging is added.
-	candidate := builder.On(conn)
-	if err := matchScopeSQL(ctx, predicateSQL, candidate); err != nil {
-		return nil, err
-	}
-	pagedSQL, _, err := predicates.Limit(1).Offset(1).ToSQL(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := matchScopeSQL(ctx, pagedSQL, candidate.Limit(1).Offset(1)); err != nil {
+	invalid := fmt.Errorf("%w: Scope must only add predicates and optionally select a connection", ErrInvalidOptions)
+	if err := modelscope.CheckPredicates(ctx, base, builder.On(conn), predicates, invalid); err != nil {
 		return nil, err
 	}
 	return predicates, nil
-}
-
-func scopeConnection[T any](ctx context.Context, key string, base, builder *model.Builder[T]) (*db.DB, error) {
-	var selected *db.DB
-	// Laravel exposes the effective connection to query fragments. This probe
-	// is used only with ToSQL; no SQL reaches the database.
-	probe := base.Select(key).WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
-		selected = conn
-		return group
-	})
-	if _, _, err := builder.WhereIn(key, probe).ToSQL(ctx); err != nil {
-		return nil, err
-	}
-	if selected == nil {
-		return nil, ErrInvalidOptions
-	}
-	return selected, nil
-}
-
-func matchScopeSQL[T any](ctx context.Context, want string, candidate *model.Builder[T]) error {
-	got, _, err := candidate.ToSQL(ctx)
-	if err != nil {
-		return err
-	}
-	if got != want {
-		return fmt.Errorf("%w: Scope must only add predicates and optionally select a connection", ErrInvalidOptions)
-	}
-	return nil
 }

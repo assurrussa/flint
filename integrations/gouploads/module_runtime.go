@@ -124,7 +124,9 @@ func (u *Uploads) run(ctx context.Context, panel *flint.Panel, serve func(contex
 		<-workerDone
 		return nil
 	})
-	run(func() error { return v.runCleanup(runCtx) })
+	if !u.options.ProcessingOnly {
+		run(func() error { return v.runCleanup(runCtx) })
+	}
 	if serve != nil {
 		run(func() error {
 			defer cancel()
@@ -169,6 +171,9 @@ func (v *moduleRuntime) loadFields() error {
 		if field.Settings.Resumable != v.owner {
 			continue
 		}
+		if v.owner.options.ProcessingOnly {
+			return errors.New("gouploads: a resumable field requires the TUS transport")
+		}
 		if len(field.Settings.MediaTypes) == 0 || field.Settings.MaxBytes <= 0 {
 			return fmt.Errorf("gouploads: %s.%s requires allowed media types and a byte limit", field.Resource, field.Field)
 		}
@@ -189,6 +194,17 @@ func (v *moduleRuntime) loadFields() error {
 
 func (v *moduleRuntime) open(ctx context.Context) (func() error, error) {
 	u := v.owner
+	if u.options.ProcessingOnly {
+		worker, closeWorker, err := openProcessingWorker(ctx, v.writer)
+		if err != nil {
+			return nil, err
+		}
+		v.worker = worker
+		if err := v.registerProcessing(ctx); err != nil {
+			return nil, errors.Join(err, closeWorker())
+		}
+		return closeWorker, nil
+	}
 	root := u.options.SpoolDirectory
 	if root == "" {
 		name := "flint-upload-spool"
@@ -223,17 +239,8 @@ func (v *moduleRuntime) open(ctx context.Context) (func() error, error) {
 			return nil, errors.Join(errors.New("gouploads: managed originals require transactional file persistence"), closeRuntime())
 		}
 	}
-	if p := u.options.Processing; p != nil {
-		if err = p.RegisterJobs(ctx, ProcessingRuntime{
-			Panel: v.panel, Worker: worker, Writer: v.writer, Files: v.files,
-			OriginalDisk: v.final.originalForResize, ActorUUID: v.actorUUID,
-			Actor: func(ctx context.Context) (int64, error) {
-				actor, err := v.uploadActor(ctx, nil)
-				return actor.UserID, err
-			},
-		}); err != nil {
-			return nil, errors.Join(err, closeRuntime())
-		}
+	if err := v.registerProcessing(ctx); err != nil {
+		return nil, errors.Join(err, closeRuntime())
 	}
 	store := finishingStore{verifiedTusStore{native.TusStore}, worker, v}
 	if err := worker.RegisterJobs(
@@ -247,6 +254,24 @@ func (v *moduleRuntime) open(ctx context.Context) (func() error, error) {
 		return nil, errors.Join(err, closeRuntime())
 	}
 	return closeRuntime, nil
+}
+
+func (v *moduleRuntime) registerProcessing(ctx context.Context) error {
+	p := v.owner.options.Processing
+	if p == nil {
+		return nil
+	}
+	runtime := ProcessingRuntime{
+		Panel: v.panel, Worker: v.worker, Writer: v.writer, Files: v.files, ActorUUID: v.actorUUID,
+		Actor: func(ctx context.Context) (int64, error) {
+			actor, err := v.uploadActor(ctx, nil)
+			return actor.UserID, err
+		},
+	}
+	if v.final != nil {
+		runtime.OriginalDisk = v.final.originalForResize
+	}
+	return p.RegisterJobs(ctx, runtime)
 }
 
 func (v *moduleRuntime) startTransport(runtime *host.PersistentOriginalRuntime, spool string, store finishingStore) error {

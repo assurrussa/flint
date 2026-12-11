@@ -8,7 +8,7 @@ const marker = 'flint:history-session:/staff/'
 type TestEvent = { persisted: boolean; stopImmediatePropagation: () => void }
 
 function launchDocument(binding: string, storage: Map<string, string>, opts: {
-  storageBlocked?: boolean; base?: string; formResponse?: boolean
+  storageBlocked?: boolean; base?: string; formResponse?: boolean; module?: boolean
 } = {}) {
   const { storageBlocked = false, base = '/staff' } = opts
   const handlers = new Map<string, { handle: (event: TestEvent) => void; capture: boolean }>()
@@ -22,14 +22,14 @@ function launchDocument(binding: string, storage: Map<string, string>, opts: {
   runInNewContext(script, {
     URL,
     document: {
-      currentScript: {
+      currentScript: opts.module ? null : {
         src: 'https://example.test' + base + '/csrf-native.js',
         hasAttribute: (name: string) => name === 'data-flint-history-form-response' && opts.formResponse,
       },
       documentElement: { style: {
         setProperty: (_name: string, value: string, priority: string) => Object.assign(style, { value, priority }),
       } },
-      querySelector: () => ({ content: binding }),
+      querySelector: (selector: string) => ({ content: selector.includes('flint-base-path') ? base : binding }),
     },
     sessionStorage: {
       getItem: (name: string) => {
@@ -71,6 +71,18 @@ test('the first document and session changes rotate only Inertia history keys', 
   assert.equal(storage.get('historyIv'), 'current')
   launchDocument('next', storage)
   assert.deepEqual([...storage], [['host', 'keep'], [marker, 'next']])
+})
+
+test('the module keeps host history and storage intact, and does not install twice for independent sessions', () => {
+  const storage = new Map([['historyKey', 'host-key'], ['historyIv', 'host-iv']])
+  const host = launchDocument('', storage, { module: true })
+  assert.equal(host.captures('popstate'), true)
+  assert.equal(host.fire('popstate'), false)
+  assert.equal(host.captures('pageshow'), undefined)
+  assert.equal(host.reloads(), 0)
+  const duplicate = launchDocument('independent', storage, { module: true })
+  assert.equal(duplicate.captures('popstate'), undefined)
+  assert.deepEqual([...storage], [['historyKey', 'host-key'], ['historyIv', 'host-iv']])
 })
 
 test('history traversal revalidates panel pages before Inertia, regardless of tab storage', () => {

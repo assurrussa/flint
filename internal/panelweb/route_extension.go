@@ -1,6 +1,18 @@
 package panelweb
 
-import "go.laravel.com/web"
+import (
+	"net/http"
+
+	"go.laravel.com/web"
+)
+
+// FileRoute serves authorized bytes without building the Inertia document.
+// The handler still checks record and field access before reading storage.
+func FileRoute(path string, handler web.Handler, readOnlyView bool) Route {
+	return Route{Method: http.MethodGet, Path: path, Handler: handler, ReadOnlyView: readOnlyView, binary: true}
+}
+
+func IsFileRoute(route Route) bool { return route.binary }
 
 // RouteSource is an immutable route declaration presented to module extensions.
 type RouteSource struct {

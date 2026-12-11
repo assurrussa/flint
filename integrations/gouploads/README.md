@@ -28,6 +28,13 @@ Run the host's Laravel `migrate` command, then its usual HTTP command. Use `pane
 
 ### Storage and worker processes
 
+For multipart media profiles alone, set `ProcessingOnly: true` alongside
+`Processing` in `gouploads.Options`. Install the module once and attach the
+processor to ordinary file fields. This mode shares the job queue and worker
+lifecycle with resumable uploads. It skips the TUS routes, file staging,
+finalization jobs and cleanup. The processor must have no legacy TUS strategy.
+Run the application's migrations again when enabling resumable fields later.
+
 The single-process default runs the worker with HTTP. For a separate worker set `Options.ExternalWorker` and run the same host binary with `flint:uploads:work`. Both processes use the same database, configuration, application key, and persistent local spool on the same node. The default spool is `storage/app/flint-upload-spool`, configurable via `Options.SpoolDirectory`. Laravel owns the final Local or S3 disk. Distinct filesystem roots on different HTTP replicas cannot resume each other's partial transfers.
 
 The last chunk queues finalization before the server acknowledges it. A worker can finish the private original through an HTTP restart or a lost completion response. Attaching the file still requires the original actor, the same field and record, and the host's current policy. A stable database mapping supports namespaced string principals and string record IDs. `Options.LegacyStarter` keeps the previous starter's numeric administrator and record IDs, spool path, and strategy for existing deployments.

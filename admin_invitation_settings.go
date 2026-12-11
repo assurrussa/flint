@@ -57,7 +57,9 @@ func (i *invitationPanel) settingsPage(
 		inertia.Flash(r, "invitationFeedback", message)
 	}
 	items, _ := panelweb.RequestSettings(r)
-	return inertia.Render(invitationSettingsPage, inertia.Props{"invitationSettings": screen, settingsItemsProp: items}).
+	return inertia.Render(invitationSettingsPage, inertia.Props{
+		"invitationSettings": screen, settingsItemsProp: items, "settingsFormActions": []string{screen.RowAction},
+	}).
 		WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
 }
 

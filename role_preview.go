@@ -105,6 +105,11 @@ func rolePreviewRoute(source panelweb.RouteSource, documents map[string]bool) pa
 			return nil
 		},
 	}
+	if panelweb.IsFileRoute(source.Route) {
+		file := panelweb.FileRoute(path, handler, false)
+		file.Destination, file.Permission, file.Authorize = route.Destination, route.Permission, route.Authorize
+		route = file
+	}
 	panelweb.PrepareRoute(&route, func(r *web.Request, safeReturn func(string) string) (*web.Request, *web.Response) {
 		view, err := bindRolePreview(r, safeReturn, documents)
 		if err != nil {
@@ -212,7 +217,7 @@ func bindRolePreview(r *web.Request, safeReturn func(string) string, documents m
 		Module:   func(module Module) bool { return module.ShareReadOnly },
 		Slot:     func(slot Slot) bool { return slot.ShowReadOnly },
 		Setting: func(setting Setting) bool {
-			return setting.ShowReadOnly && setting.Group != SettingSecurity
+			return setting.ShowReadOnly && setting.URL == ""
 		},
 		Props: func(language string, props inertia.Props) {
 			label, exit := "Role preview", "Exit preview"

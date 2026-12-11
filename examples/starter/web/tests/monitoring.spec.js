@@ -26,10 +26,11 @@ test('queues and workflow details stay in the admin shell', async ({ page }) => 
   await expect(page.locator('html')).toHaveAttribute('data-theme-mode', 'dark');
 
   await page.evaluate(() => { window.monitorNavigationMarker = true; });
-  const nav = page.locator('#flint-sidebar');
+  const nav = page.locator('#flint-sidebar').getByRole('group', { name: 'Monitoring' });
   const trail = page.getByRole('navigation', { name: 'Breadcrumbs' });
   const assertTrail = async (section, path, current) => {
-    await expect(trail.getByRole('listitem')).toHaveCount(3);
+    await expect(trail.getByRole('listitem')).toHaveCount(4);
+    await expect(trail.getByText('Monitoring', { exact: true })).toBeVisible();
     await expect(trail.getByRole('link', { name: 'Home' })).toHaveAttribute('href', base);
     await expect(trail.getByRole('link', { name: section })).toHaveAttribute('href', base + path);
     await expect(trail.locator('[aria-current="page"]')).toHaveText(current);

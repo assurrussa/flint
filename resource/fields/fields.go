@@ -120,6 +120,16 @@ func Editable() Option {
 	return func(field *resource.Field) { field.Create, field.Update = true, true }
 }
 
+// HideOnIndex omits a readable field from the table. The detail can still show it.
+func HideOnIndex() Option {
+	return func(field *resource.Field) { field.HideOnIndex = true }
+}
+
+// HideOnDetail omits a readable field from the record preview.
+func HideOnDetail() Option {
+	return func(field *resource.Field) { field.HideOnDetail = true }
+}
+
 // Required marks the field as required for the resource's server-side validation.
 func Required() Option {
 	return func(field *resource.Field) { field.Required = true }

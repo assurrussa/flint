@@ -19,7 +19,8 @@ import Pager from '../datagrid/vue/Pager.vue'
 import GridImage from '../datagrid/vue/GridImage.vue'
 
 const props = defineProps<ListProps>()
-const columns = computed(() => props.resource.fields.filter(field => field.read))
+const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
+const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
 const filterFields = computed(() => resourceFilters(props.resource).filter(field => field.kind !== 'search'))
 const searchField = computed(() => resourceSearch(props.resource))
 const searchValue = computed(() => searchField.value ? props.filters?.[searchField.value.key] ?? '' : '')
@@ -33,7 +34,7 @@ const changes = computed(() => recordChanges(props.resource, state.value.conflic
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const viewed = shallowRef<ListRecord | null>(null)
 const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>()
-const detailFields = computed(() => columns.value.map(field => {
+const detailFields = computed(() => readableDetail.value.map(field => {
   const row = viewed.value
   const value = row?.values[field.key]
   const media = row?.fileInfo?.[field.key]
@@ -52,7 +53,7 @@ watch([viewed, detail], ([row, customDetail], _, onCleanup) => {
   if (customDetail || !row?.fileInfo) return
   const request = new AbortController()
   onCleanup(() => request.abort())
-  void loadRecordFileSizes(row, request.signal).then(sizes => {
+  void loadRecordFileSizes(row, request.signal, props.resource.fields).then(sizes => {
     if (!request.signal.aborted) fileSizes.value = { row, sizes }
   })
 })
@@ -289,8 +290,14 @@ function actionLabel(kind: RowAction) {
         </template>
         <template #actions="{ row }">
           <div class="flint-list-actions">
-            <component v-for="group in rowActionGroups(resource, row, columns.length > 0)" :key="String(group.overflow)"
+            <component v-for="group in rowActionGroups(resource, row, readableDetail.length > 0 || !!detailAttachments)" :key="String(group.overflow)"
               :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
+              <template v-if="group.overflow">
+                <button v-for="action in row.rowActions" :key="action.url" type="button" class="flint-list-action"
+                  :disabled="blocked" @click="actions.runAction(props, row, action)">
+                  {{ localized(locale.language, action.label, action.labels) }}
+                </button>
+              </template>
               <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? Link : 'button'"
                 class="flint-list-action" :class="{ 'flint-list-action-danger': kind === 'delete' }"
                 v-bind="kind === 'edit' ? { href: row.editUrl } : { type: 'button', disabled: kind !== 'view' && blocked }"
@@ -329,7 +336,7 @@ function actionLabel(kind: RowAction) {
           <Icon name="close" />
         </button>
       </header>
-      <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, columns)" />
+      <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, readableDetail)" />
       <dl v-else-if="viewed">
         <div v-for="item in detailFields" :key="item.field.key">
           <dt>{{ item.label }}</dt>

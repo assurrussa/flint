@@ -13,17 +13,17 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/modules/monitor"
 	"github.com/assurrussa/flint/resource"
 )
 
 const (
 	// QueuesView permits reading the configured queue snapshots.
-	QueuesView            = "queues:view"
-	queueMonitorID        = "flint.queues"
-	queueMonitorPath      = "/queues"
-	queueMonitorLimit     = 12
-	queueMonitorAvailable = "available"
-	queueMonitorTimeout   = 2 * time.Second
+	QueuesView          = "queues:view"
+	queueMonitorID      = "flint.queues"
+	queueMonitorPath    = "/queues"
+	queueMonitorLimit   = 12
+	queueMonitorTimeout = 2 * time.Second
 )
 
 // QueueMonitorTarget names one queue the host is willing to expose to
@@ -62,15 +62,15 @@ func queueMonitor(sources []QueueSnapshotSource, targets []QueueMonitorTarget) M
 	}
 	module := Module{
 		ID:       queueMonitorID,
-		Pages:    []string{queueMonitorPageName},
+		Pages:    []string{monitor.QueuesPage},
 		Validate: func() error { return errors.Join(validateQueueTargets(targets), validateQueueSnapshotSources(sources)) },
 		Navigation: []Navigation{{
-			ID: queueMonitorID, Path: queueMonitorPath, Title: queuesKey, Parent: HomeDestination, Order: 86,
+			ID: queueMonitorID, Path: queueMonitorPath, Title: monitor.QueuesTitle, Parent: HomeDestination, Order: 86,
 			Titles: map[string]string{"ru": "Очереди"}, Authorize: canViewQueues,
 		}},
 		Routes: []Route{{
 			Method: http.MethodGet, Path: queueMonitorPath, Destination: queueMonitorID, Permission: QueuesView,
-			Page:    queueMonitorPageName,
+			Page:    monitor.QueuesPage,
 			Handler: func(r *web.Request) *web.Response { return queueMonitorPage(r, targets, sources) },
 		}},
 	}
@@ -78,7 +78,7 @@ func queueMonitor(sources []QueueSnapshotSource, targets []QueueMonitorTarget) M
 		module.Routes = append(module.Routes,
 			Route{
 				Method: http.MethodGet, Path: queueJobsPath, Permission: QueuesView,
-				Page:    queueJobsPageName,
+				Page:    monitor.QueueJobsPage,
 				Handler: func(r *web.Request) *web.Response { return queueJobsPage(r, targets) },
 			}.WithNavigation(Navigation{
 				ID: queueMonitorID + ".jobs", Title: "Queued tasks", Parent: queueMonitorID, Hidden: true,
@@ -89,7 +89,7 @@ func queueMonitor(sources []QueueSnapshotSource, targets []QueueMonitorTarget) M
 				Authorize: invitationOwner, Handler: func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
 			},
 		)
-		module.Pages = append(module.Pages, queueJobsPageName)
+		module.Pages = append(module.Pages, monitor.QueueJobsPage)
 	}
 	return module
 }
@@ -121,16 +121,11 @@ func canViewQueues(r *web.Request) error {
 	return err
 }
 
-type queueMonitorRow struct {
-	Title, Oldest, Status, JobsURL string
-	Pending, Delayed, Reserved     int64
-}
-
 func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget, sources []QueueSnapshotSource) *web.Response {
 	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
 	defer cancel()
 	native := queue.From(ctx)
-	rows := make([]queueMonitorRow, 0, len(targets))
+	rows := make([]monitor.Queue, 0, len(targets))
 	for i, target := range targets {
 		row := queueMonitorDepth(ctx, native, target)
 		if _, ok := queueJobsSource(ctx, target); ok {
@@ -138,15 +133,11 @@ func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget, sources []Qu
 		}
 		rows = append(rows, row)
 	}
-	screen := queueScreen(rows)
-	if len(sources) != 0 {
-		screen.Snapshots = commonQueueSnapshotTable(ctx, rows, sources)
-	}
-	return renderMonitor(queueMonitorPageName, screen)
+	return monitor.RenderQueues(rows, readQueueSnapshots(ctx, sources))
 }
 
-func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMonitorTarget) queueMonitorRow {
-	row := queueMonitorRow{Title: target.Title, Status: "unavailable"}
+func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMonitorTarget) monitor.Queue {
+	row := monitor.Queue{Title: target.Title, Status: monitor.Unavailable}
 	if ctx.Err() != nil {
 		return row
 	}
@@ -162,9 +153,9 @@ func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMon
 	case err != nil:
 		return row
 	case !supported:
-		row.Status = "unsupported"
+		row.Status = monitor.Unsupported
 	default:
-		row.Status = queueMonitorAvailable
+		row.Status = monitor.Available
 		row.Pending, row.Delayed, row.Reserved = counts.Pending, counts.Delayed, counts.Reserved
 		if counts.Pending != 0 && !counts.OldestPending.IsZero() {
 			row.Oldest = counts.OldestPending.UTC().Format(time.RFC3339)

@@ -162,7 +162,7 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		state.authorized = true
 		principal, _ := PrincipalFrom(r)
 		r = r.WithContext(context.WithValue(r.Context(), verifiedUploadRequest{}, accessIdentity{h.panel, principal}))
-		if isPanelMutation(r) || (h.isAccessRoute(route) && r.Method == http.MethodPost) {
+		if panelweb.IsFileRoute(route.Route) || isPanelMutation(r) || (h.isAccessRoute(route) && r.Method == http.MethodPost) {
 			return next(r)
 		}
 
@@ -397,7 +397,6 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 
 func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	runtime := panelweb.StateData(state)
-	runtime.Settings = h.registry.visibleSettings(r)
 	h.registry.resolveNavigation(r, state)
 	presentation := panelweb.CurrentPresentation(r.Context())
 	for _, module := range h.registry.ordered {
@@ -436,17 +435,9 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	return nil
 }
 
-func (reg *registry) availableDestinations(r *web.Request, state *PanelState) map[string]NavigationItem {
-	settings := panelweb.StateData(state).Settings
+func (reg *registry) availableDestinations(r *web.Request) map[string]NavigationItem {
 	byID := make(map[string]NavigationItem, len(reg.navigation))
-	showAppearance := !state.HasModule(panelweb.SettingsID) || panelweb.HasSettingGroup(settings, SettingAppearance)
 	for _, destination := range reg.navigation {
-		if destination.ID == panelweb.AppearanceID && !showAppearance {
-			continue
-		}
-		if destination.ID == panelweb.SettingsID && state.HasModule(panelweb.SettingsID) && len(settings) == 0 {
-			continue
-		}
 		route := reg.navRoutes[destination.Path]
 		if dynamic, ok := reg.pageOnly[destination.ID]; ok {
 			if !reg.pageOnlyInTrail(r, destination.ID, dynamic) {
@@ -486,9 +477,24 @@ func (reg *registry) pageOnlyInTrail(r *web.Request, id string, route Route) boo
 	return false
 }
 
+func (reg *registry) resolveSettings(r *web.Request, state *PanelState, byID map[string]NavigationItem) {
+	if !state.HasModule(panelweb.SettingsID) {
+		return
+	}
+	settings := reg.visibleSettings(r, byID)
+	panelweb.StateData(state).Settings = settings
+	if len(settings) == 0 {
+		delete(byID, panelweb.SettingsID)
+	}
+	if !panelweb.HasSettingGroup(settings, SettingAppearance) {
+		delete(byID, panelweb.AppearanceID)
+	}
+}
+
 func (reg *registry) resolveNavigation(r *web.Request, state *PanelState) {
 	runtime := panelweb.StateData(state)
-	byID := reg.availableDestinations(r, state)
+	byID := reg.availableDestinations(r)
+	reg.resolveSettings(r, state, byID)
 	groupsWithLinks := reg.navigationGroups(byID)
 
 	state.Navigation = make([]NavigationItem, 0, len(byID))

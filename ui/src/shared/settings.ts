@@ -30,12 +30,14 @@ export function settingsNavigation(items: SettingItem[], profile?: Profile) {
   }
   if (profile?.accountUrl) personal.push({ id: 'account', title: 'Account', url: profile.accountUrl, inertia: true })
   if (profile?.securityUrl) personal.push({ id: 'security', title: 'Security', url: profile.securityUrl, inertia: true })
-  for (const { id, group, title, titles, url, inertia } of items) {
-    if (group === 'security' && url && !personal.some(link => link.url === url)) personal.push({ id: 'link:' + id, title, titles, url, inertia })
-  }
   const appearanceItem = items.find(item => item.group === 'appearance')
   if (appearanceItem) {
     project.push({ id: 'section:appearance', ...sections.appearance, url: appearanceItem.url || sections.appearance.url, section: 'appearance' })
+  }
+  for (const { id, group, title, titles, url, inertia, project: shared } of items) {
+    if (group !== 'security' || !url || personal.some(link => link.url === url) || project.some(link => link.url === url)) continue
+    const links = shared ? project : personal
+    links.push({ id: 'link:' + id, title, titles, url, inertia })
   }
 
   return [

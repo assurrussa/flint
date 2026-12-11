@@ -59,6 +59,21 @@ if not flint_version:
     flint_version = uploads_version = candidate
     pack(source, flint, flint_version)
     pack(integration, uploads, uploads_version)
+    pack(source / "integrations/mediaresizer", flint + "/integrations/mediaresizer", candidate)
+
+    # A consumer installing just one adapter must get compatible dependencies
+    # from that module's own requirements. Dependency replace directives do
+    # not propagate and no sibling checkout or extra core pin is available.
+    for name in ("gouploads", "mediaresizer"):
+        standalone = app.parent / name
+        standalone.mkdir()
+        module = flint + "/integrations/" + name
+        (standalone / "go.mod").write_text(
+            f"module example.test/{name}\n\ngo 1.27.4\n\nrequire {module} {candidate}\n", encoding="utf-8",
+        )
+        (standalone / "main.go").write_text(
+            f'package main\n\nimport _ "{module}"\n\nfunc main() {{}}\n', encoding="utf-8",
+        )
 
 requirements = [(flint, flint_version), (uploads, uploads_version)]
 if native_checkout := os.environ.get("FLINT_UPLOAD_TEST_GOUPLOADS_SOURCE"):
@@ -82,5 +97,11 @@ export GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/gouploads"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"
+for name in gouploads mediaresizer; do
+    if [ -d "$temporary/$name" ]; then
+        printf 'Building standalone %s consumer\n' "$name"
+        go -C "$temporary/$name" build -mod=mod -o "$temporary/$name.bin" .
+    fi
+done
 go mod tidy
 go test -count=1 -v .

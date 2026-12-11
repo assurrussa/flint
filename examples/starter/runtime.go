@@ -25,6 +25,7 @@ type videoRuntime struct {
 	integration    *bridge.Uploads
 	live           *uploadRealtime
 	processing     *videoProcessing
+	processingOnly bool
 	externalWorker bool
 }
 
@@ -33,14 +34,17 @@ func newVideo(env *config.Env) (*videoRuntime, error) {
 }
 
 func newVideoWithProcessing(env *config.Env, processing *videoProcessing) (*videoRuntime, error) {
-	v := &videoRuntime{processing: processing, externalWorker: env.Bool("FLINT_UPLOAD_EXTERNAL_WORKER", false)}
+	v := &videoRuntime{
+		processing: processing, processingOnly: !env.Bool("FLINT_STARTER_VIDEO", true),
+		externalWorker: env.Bool("FLINT_UPLOAD_EXTERNAL_WORKER", false),
+	}
 	return v, env.Err()
 }
 
 func (v *videoRuntime) options() bootstrap.DemoVideo {
 	if v.integration == nil {
 		config := bridge.Options{
-			LegacyStarter: true, ChunkSize: videoChunk, ExternalWorker: v.externalWorker,
+			LegacyStarter: true, ChunkSize: videoChunk, ExternalWorker: v.externalWorker, ProcessingOnly: v.processingOnly,
 			OwnUnclaimedOriginals: true, SavedProcessing: savedVideoProcessing,
 		}
 		if v.processing != nil {
@@ -60,21 +64,30 @@ func (v *videoRuntime) options() bootstrap.DemoVideo {
 			return errors.Join(run(ctx, serve), v.live.close(ctx))
 		}
 	}
-	demo := bootstrap.DemoVideo{Profile: v.integration.Video(), Transport: transport, Live: v.live != nil}
-	demo.SavedRenditions = mediaresizer.SavedRenditions
-	demo.Profile.SavedRenditions = demo.SavedRenditions
+	demo := bootstrap.DemoVideo{Transport: transport, Live: v.live != nil, SavedRenditions: mediaresizer.SavedRenditions}
+	if !v.processingOnly {
+		demo.Profile = v.integration.Video()
+		demo.Profile.SavedRenditions = demo.SavedRenditions
+	}
 	if v.processing != nil {
-		demo.Profile.Processing = v.processing.Field("video")
 		demo.PhotoProcessing = v.processing.Field("photo")
-		demo.AttachmentProcessing = v.processing.AttachmentField("photo", "video")
+		demo.AttachmentProcessing = demo.PhotoProcessing
+		if !v.processingOnly {
+			demo.Profile.Processing = v.processing.Field("video")
+			demo.AttachmentProcessing = v.processing.AttachmentField("photo", "video")
+		}
 	}
 	return demo
 }
 
 func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
 	demo := v.options()
+	queueTitle := "Upload finalization"
+	if v.processingOnly {
+		queueTitle = "Photo processing"
+	}
 	options, panel := bootstrap.Build(env, demo, flint.QueueSnapshotSource{
-		Backend: "Outbox", Title: "Upload finalization", Read: v.integration.QueueSnapshot,
+		Backend: "Outbox", Title: queueTitle, Read: v.integration.QueueSnapshot,
 	})
 	v.panel = panel
 	configure := options.Configure

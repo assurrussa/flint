@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/internal/modelscope"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -231,20 +232,5 @@ func (s *store[T]) checkMutationConnection(ctx context.Context, builder *model.B
 }
 
 func (s *store[T]) scopeConnection(ctx context.Context, builder *model.Builder[T]) (*db.DB, error) {
-	return builderConnection(ctx, s.key.field.Column, builder)
-}
-
-func builderConnection[T any](ctx context.Context, key string, builder *model.Builder[T]) (*db.DB, error) {
-	var target *db.DB
-	probe := model.Query[T]().Select(key).WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
-		target = conn
-		return group
-	})
-	if _, _, err := builder.WhereIn(key, probe).ToSQL(ctx); err != nil {
-		return nil, err
-	}
-	if target == nil {
-		return nil, errors.New("unable to resolve resource database connection")
-	}
-	return target, nil
+	return modelscope.Connection(ctx, s.key.field.Column, builder)
 }

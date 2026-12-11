@@ -177,8 +177,19 @@ Keep the existing [Dokploy Compose starter](README.md#deploy-the-starter-on-dokp
 Video is enabled by default in the full Dokploy starter. To disable it, set
 `FLINT_STARTER_VIDEO=false` and recreate the services with the updated
 environment. No video-specific image build is needed. The opt-out removes TUS
-routes and the video field and stops the GoUploads finalizer; it does not delete
-files or upload metadata. The same `flint-starter` executable runs migrations, web and
+routes and resumable video fields. It preserves files, pending finalization
+tickets and upload metadata.
+
+With `FLINT_MEDIA_RESIZER_URL` and `FLINT_MEDIA_RESIZER_TOKEN` configured,
+product and post photos still get their preview and display versions. The
+shared worker handles these jobs without opening the video spool or cleaning
+TUS sessions. It defers pending managed video jobs without spending retries
+until video is enabled again. Remote processing deadlines still apply.
+Run the normal Laravel migrations when changing modes. To stop
+new processing as well, unset both Media Resizer settings. Saved photo and
+video versions remain readable through authorized records.
+
+The same `flint-starter` executable runs migrations, web and
 Laravel `queue:work` with the same module configuration. The web process
 starts the GoUploads finalizer by default. An explicit upload worker can
 consume the queue instead.

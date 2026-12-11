@@ -32,7 +32,7 @@ export function mountFlint(options: FlintMountOptions = {}) {
         currentLocale.initialize(router, props.initialPage.props as ShellProps)
         installFeedback(router, message => translate(currentLocale.getState().language, message), options.feedback)
         notifyServer(props.initialPage.flash?.notification)
-        installSettingsNavigation(router)
+        installSettingsNavigation(router, props.initialPage.props)
       }
       createRoot(el).render(<App {...props} />)
     },

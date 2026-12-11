@@ -369,6 +369,17 @@ func (p *Panel) CreateRecord(ctx context.Context, key string, mutation resource.
 	return model.Create(ctx, mutation)
 }
 
+// RunRecordAction applies a declared row action at the expected revision.
+// The host supplies the actor. The action computes its own changes under lock.
+func (p *Panel) RunRecordAction(ctx context.Context, key, id, action, revision string) error {
+	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
+	if err != nil {
+		return err
+	}
+	_, err = model.RunAction(ctx, id, action, revision)
+	return err
+}
+
 // DeleteRecord removes an authorized record at the expected revision.
 func (p *Panel) DeleteRecord(ctx context.Context, key, id, revision string) error {
 	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
