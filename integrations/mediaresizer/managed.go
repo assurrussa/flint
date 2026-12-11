@@ -93,9 +93,12 @@ func (p attachmentProcessor) RetryFile(ctx context.Context, target resource.Uplo
 }
 
 func (p *Processor) mediaConfig(profile Profile) media.Config {
+	// Retained definitions keep their original ID for in-flight work. New
+	// definitions distinguish endpoints in both the version and continuation key.
+	endpoint := sha256.Sum256([]byte(p.config.Endpoint))
 	return media.Config{
 		ProcessorIdentity: p.config.Endpoint, MediaType: profile.MediaType,
-		ProfileID: fmt.Sprintf("%s/%d/%d", profile.Name, p.config.MaxBytes, p.config.QueueTimeout),
+		ProfileID: fmt.Sprintf("%s/%d/%d/endpoint-%x", profile.Name, p.config.MaxBytes, p.config.QueueTimeout, endpoint),
 		Primary:   profile.Primary, Presets: slices.Clone(profile.Presets),
 		Window: p.config.QueueTimeout, MaxArtifactBytes: p.config.MaxBytes,
 	}

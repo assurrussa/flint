@@ -31,4 +31,6 @@ Use a Media Resizer API token and a private Laravel disk. The module registers i
 
 `KeepOriginal` defaults to false. Flint promotes the configured primary after all variants are committed and then reclaims the replaced source. A failed operation leaves the source available. Keep `SavedRenditions` on the file field to serve published renditions when processing or TUS is disabled. Retrieve results within the Resizer's artifact retention window, 24 hours by default.
 
+When changing the Media Resizer URL, update all HTTP and worker processes together. Retained profiles use the new URL and keep the identifiers of their existing operations. To finish jobs already submitted with the same token, keep their job records and artifacts accessible at the new URL. If moving to an empty job store with the same token, let active jobs finish before switching. Failed operations can be retried at the new URL.
+
 When rotating the API token, update all HTTP and worker processes together so they use the same active credential. Keep previous Laravel application signing keys available during an application key rotation while jobs are active. If migrating from the old signed protocol, keep the original namespace and webhook configuration until existing legacy jobs have drained. New profiles use the API token and per-job callback.
