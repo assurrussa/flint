@@ -15,6 +15,7 @@ import (
 
 	"github.com/assurrussa/gowebsocket/pusher"
 	"go.laravel.com/auth"
+	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -34,7 +35,7 @@ import (
 const (
 	categoryLivePermission = "starter.category.live"
 	categoryScopeKind      = "category"
-	categoryChannel        = "private-category."
+	categoryChannel        = "category."
 	livePrincipalNamespace = "laravel"
 	liveSessionPrefix      = "starter-session:"
 	categoryAccessWindow   = 5 * time.Second
@@ -128,7 +129,7 @@ func AuthorizeRealtimeGateway(
 }
 
 func (p *categoryLivePilot) publish(ctx context.Context, id int64) error {
-	channel := categoryChannel + strconv.FormatInt(id, 10)
+	channel := broadcast.Private(categoryChannel + strconv.FormatInt(id, 10))
 	return p.gateway.Publish(ctx, channel, "CategoryUpdated")
 }
 
@@ -177,7 +178,7 @@ func readLiveSession(ctx context.Context, reference string) (realtime.Session, e
 }
 
 func liveChannel(_ context.Context, channel string) (realtime.ChannelAccess, error) {
-	id, valid := strings.CutPrefix(channel, categoryChannel)
+	id, valid := strings.CutPrefix(channel, "private-"+categoryChannel)
 	if _, err := liveID(id); !valid || err != nil {
 		return realtime.ChannelAccess{}, resource.ErrForbidden
 	}

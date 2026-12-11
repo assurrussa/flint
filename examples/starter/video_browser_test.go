@@ -137,13 +137,20 @@ func videoFixtureLoopbackURL(t *testing.T, raw string) *url.URL {
 func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode string, processor *browserMediaProcessor) {
 	t.Helper()
 	var app *laravel.App
+	var video *videoRuntime
 	var gate *uploadFixtureGate
 	webhookSeen := make(chan struct{}, 1)
 	managed := processor != nil && processor.managed
 	if liveMode != "" || managed {
 		gate = &uploadFixtureGate{token: crypt.GenerateKey(crypt.AES256CBC), released: make(chan struct{})}
 	}
-	serve := func(w http.ResponseWriter, r *http.Request) { app.ServeHTTP(w, r) }
+	serve := func(w http.ResponseWriter, r *http.Request) {
+		if liveMode == "external/revoked" && r.URL.Path == "/__flint-video-fixture/publish-hint" {
+			publishRevocationFixtureHint(t, w, r, gate.token, video.live)
+			return
+		}
+		app.ServeHTTP(w, r)
+	}
 	server := httptest.NewUnstartedServer(browserVideoHandler(serve, gate, processor, webhookSeen))
 	if gate != nil {
 		server.Config.ErrorLog = log.New(uploadFixtureLog(func(line []byte) (int, error) {
@@ -162,6 +169,10 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		env = env.With(map[string]string{
 			"FLINT_REALTIME": "true", "REVERB_APP_SECRET": "",
 		})
+	}
+	var gatewayOrigin string
+	if strings.HasPrefix(liveMode, "external/") {
+		env, gatewayOrigin = launchUploadGateway(t, env, origin)
 	}
 	seedTarget := target
 	if processor != nil {
@@ -219,8 +230,10 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	}
 	runVideoBrowserScript(t, "testdata/upload-realtime.mjs", client, playwright, origin, target, root,
 		"FLINT_TEST_UPLOAD_RELEASE_TOKEN="+gate.token,
-		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(liveMode == "lost-hint"),
-		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"))
+		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(strings.HasSuffix(liveMode, "lost-hint")),
+		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"),
+		"FLINT_TEST_UPLOAD_GATEWAY_URL="+gatewayOrigin,
+		"FLINT_TEST_UPLOAD_REVOKE="+strconv.FormatBool(strings.HasSuffix(liveMode, "/revoked")))
 }
 
 func browserVideoHandler(
