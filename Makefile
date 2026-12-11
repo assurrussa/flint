@@ -78,7 +78,13 @@ starter-react starter-vue:
 	    printf '%s\n' 'Run make starter-assets and, for a fresh checkout, make starter-init.' >&2; exit 1; \
 	  fi; \
 	  if [ -n "$(PORT)" ]; then export SERVER_PORT="$(PORT)" APP_URL="http://127.0.0.1:$(PORT)"; fi; \
-	  FLINT_CLIENT=$(@:starter-%=%) SERVER_HOST=127.0.0.1 exec $(GO) run . serve
+	  set --; \
+	  if revision=$$(git rev-parse --verify HEAD 2>/dev/null); then \
+	    branch=$$(git branch --show-current | base64 | tr -d '\n'); \
+	    stamp=github.com/assurrussa/flint/internal/buildversion; \
+	    set -- -ldflags "-X $$stamp.sourceRevision=$$revision -X $$stamp.sourceBranchBase64=$$branch"; \
+	  fi; \
+	  FLINT_CLIENT=$(@:starter-%=%) SERVER_HOST=127.0.0.1 exec $(GO) run "$$@" . serve
 
 deps:
 	$(NPM) --prefix ui ci
