@@ -98,8 +98,8 @@ or a private S3 bucket. Do not expose the bucket through a public policy.
 For Docker, use a persistent volume for the private local disk or use S3.
 This example never deletes replaced objects automatically.
 
-To try a resumable MP4 upload alongside the ordinary photo field in the
-same admin panel, run the [video starter](../starter-video/README.md).
+Resumable MP4 uploads run in this starter alongside ordinary photo fields.
+See the [video and WebSocket guide](VIDEO.md) for configuration.
 You do not need a GoUploads worker for ordinary multipart file fields.
 
 ## Flint console commands
@@ -214,9 +214,10 @@ Choose the extension surface based on what you need:
 
 ## Deploy the starter on Dokploy
 
-1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and AutoDeploy. Use the standard Dokploy network for the public `admin` service. PostgreSQL and the queue worker stay on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
+1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and deploy manually. Use the standard Dokploy network for the public `admin` service. PostgreSQL and the queue worker stay on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
 2. Set `APP_URL` to the public HTTPS origin with no path. Set a dedicated `POSTGRES_PASSWORD`. Generate `APP_KEY` as `base64:` followed by the output of `openssl rand -base64 32`. Generate `FIRST_ADMIN_SETUP_TOKEN` separately with `openssl rand -hex 32`. Keep the application key, database credentials and named PostgreSQL volume through redeployments.
-3. Point the domain at service `admin`, port `8080`, and enable HTTPS. Keep the backend port reachable only through the trusted ingress. The image builds React and Vue from the checkout. React is the default. Set `FLINT_CLIENT=vue` to use the embedded Vue bundle. The web container prints its source revision, completes the normal Laravel `migrate --force`, and then serves HTTP. Set `FLINT_AUTO_MIGRATE=false` only if a release job or operator has already migrated that database before the app is started; the default is `true`. The startup command never seeds demo data. `GET /healthz` returns `204` when the writer and enabled Flint runtimes are ready. The stack runs one `admin` and one `worker` replica. PostgreSQL migration locking requires at least two pooled connections.
+3. Point the domain at service `admin`, port `8080`, and enable HTTPS. Keep the backend port reachable only through the trusted ingress. The image builds React and Vue from the checkout. React is the default. Set `FLINT_CLIENT=vue` to use the embedded Vue bundle. The web container prints its source revision, completes the normal Laravel `migrate --force`, and then serves HTTP. Set `FLINT_AUTO_MIGRATE=false` only if a release job or operator has already migrated that database before the app is started; the default is `true`. The startup command never seeds demo data. `GET /healthz` returns `204` when the writer and enabled Flint runtimes are ready. The stack builds one Flint image for the `admin` and `worker` containers;
+   only their commands and environment differ. PostgreSQL migration locking requires at least two pooled connections.
 4. Open `/admin/login` and follow the registration link on a new database, or open `/admin/auth/register`. Complete registration with the setup token and configure MFA. Remove the setup token from Dokploy after the first successful registration. Existing accounts persist on redeploy. The starter applies schema migrations without loading demo data.
 
 With the standard Dokploy network, Compose resolves `dokploy-traefik` at
@@ -227,7 +228,7 @@ If the Docker name cannot be resolved, the starter logs a warning
 and uses the direct peer address. Restart Flint if Traefik is recreated with
 a different address. [Dokploy Traefik setup](https://docs.dokploy.com/docs/core/manual-installation)
 
-Resumable MP4 upload is enabled by default in Dokploy; set `FLINT_STARTER_VIDEO=false` to turn it off. See [Enable MP4 in the Dokploy starter](../starter-video/README.md#enable-mp4-in-the-dokploy-starter)
+Resumable MP4 upload is enabled by default in Dokploy; set `FLINT_STARTER_VIDEO=false` to turn it off. See [Enable MP4 in the Dokploy starter](VIDEO.md#enable-mp4-in-the-dokploy-starter)
 for the image flag, persistent spool and private local/S3 disk.
 
 The stack uses PostgreSQL 18 and mounts its named volume at `/var/lib/postgresql`. An existing PostgreSQL 17 database needs a major-version upgrade with `pg_upgrade` or a dump and restore before it can run on 18. Keep the PostgreSQL 17 volume until the upgraded database has been verified. [PostgreSQL image storage](https://hub.docker.com/_/postgres#pgdata) · [PostgreSQL upgrade policy](https://www.postgresql.org/support/versioning/)

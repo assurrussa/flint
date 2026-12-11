@@ -31,7 +31,7 @@ func Run(env *config.Env) int {
 }
 
 // ServesHTTP reports whether Laravel will run the HTTP server for these arguments.
-// The optional video starter uses the same command boundary for its finalizer.
+// The optional video module uses the same command boundary for its finalizer.
 func ServesHTTP(args []string) bool {
 	for _, arg := range args {
 		if arg == "--help" || arg == "-help" || arg == "-h" {
