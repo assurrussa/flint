@@ -49,7 +49,7 @@ test('starter delivers private category updates, revokes access and reconnects t
       FLINT_TEST_LEGACY_POLICIES: 'false',
       FLINT_CLIENT: 'react',
       FLINT_CLIENT_DIR: '',
-      REVERB_APP_SECRET: randomBytes(24).toString('hex'),
+      REVERB_APP_SECRET: '',
       LOG_LEVEL: 'error',
     };
     const options = { cwd: directory, env };

@@ -10,6 +10,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	bridge "github.com/assurrussa/flint/integrations/gouploads"
+	"github.com/assurrussa/flint/integrations/mediaresizer"
 )
 
 const (
@@ -59,7 +60,15 @@ func (v *videoRuntime) options() bootstrap.DemoVideo {
 			return errors.Join(run(ctx, serve), v.live.close(ctx))
 		}
 	}
-	return bootstrap.DemoVideo{Profile: v.integration.Video(), Transport: transport, Live: v.live != nil}
+	demo := bootstrap.DemoVideo{Profile: v.integration.Video(), Transport: transport, Live: v.live != nil}
+	demo.SavedRenditions = mediaresizer.SavedRenditions
+	demo.Profile.SavedRenditions = demo.SavedRenditions
+	if v.processing != nil {
+		demo.Profile.Processing = v.processing.Field("video")
+		demo.PhotoProcessing = v.processing.Field("photo")
+		demo.AttachmentProcessing = v.processing.AttachmentField("photo", "video")
+	}
+	return demo
 }
 
 func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {

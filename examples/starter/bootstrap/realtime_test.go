@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"go.laravel.com/config"
+
+	"github.com/assurrussa/flint/realtime"
 )
 
 func TestCategoryBrowserOrigin(t *testing.T) {
@@ -45,7 +47,7 @@ func TestCategoryBrowserOrigin(t *testing.T) {
 	}
 }
 
-func TestCategoryPilotBootRejectsInvalidPublicKey(t *testing.T) {
+func TestRealtimeGatewayBootRejectsInvalidPublicKey(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"contains/slash", strings.Repeat("x", 129)} {
 		cfg := config.FromEnv(config.NewEnv(map[string]string{
@@ -56,8 +58,27 @@ func TestCategoryPilotBootRejectsInvalidPublicKey(t *testing.T) {
 			"REVERB_APP_SECRET":    "server-side-test-secret",
 			"SESSION_DRIVER":       "database",
 		}))
-		if err := new(categoryLivePilot).boot(cfg); err == nil || !strings.Contains(err.Error(), "REVERB_APP_KEY") {
+		if _, err := new(RealtimeGateway).boot(cfg, realtime.Config{}); err == nil || !strings.Contains(err.Error(), "REVERB_APP_KEY") {
 			t.Fatalf("boot accepted an invalid app key or gave the wrong error: %v", err)
 		}
+	}
+}
+
+func TestRealtimeSigningKeyUsesAppKeyAndRespectsOverride(t *testing.T) {
+	t.Parallel()
+	secret := func(appKey, override string) string {
+		cfg := config.FromEnv(config.NewEnv(map[string]string{
+			"APP_KEY": appKey, "BROADCAST_CONNECTION": "reverb", "REVERB_APP_SECRET": override,
+		}))
+		configureRealtimeSecret(cfg)
+		return cfg.Broadcasting.Connections["reverb"].Secret
+	}
+	key, other := "test-app-secret", "other-test-app-secret"
+	first := secret(key, "")
+	if first == "" || first == key || first != secret(key, "") || first == secret(other, "") {
+		t.Fatal("embedded signing key must be purpose-specific and stable for the same app key")
+	}
+	if got := secret(key, "existing-reverb-secret"); got != "existing-reverb-secret" {
+		t.Fatal("explicit signing key was overwritten")
 	}
 }

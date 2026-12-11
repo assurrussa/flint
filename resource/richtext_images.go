@@ -26,6 +26,7 @@ type RichTextImage struct {
 	ID, Label string
 	Disk, Key string
 	Kind      RichTextMediaKind
+	Managed   bool
 }
 
 // RichTextImageSource returns the bounded set the current principal may embed

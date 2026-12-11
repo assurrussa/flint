@@ -16,6 +16,12 @@ func (s *store[T]) BindRichTextAttachmentResource(field string, target Compiled)
 			continue
 		}
 		source := attachmentMediaSource{target: target, binding: *f.RichTextUpload, extra: f.RichTextImages}
+		for _, declared := range target.Definition().Fields {
+			if declared.Key == source.binding.FileField && declared.Upload != nil && declared.Upload.Processing != nil {
+				source.managed = true
+				break
+			}
+		}
 		f.RichTextImages, f.RichTextMedia = source.recent, source.byID
 		s.descriptor.Fields[i].RichTextImages, s.descriptor.Fields[i].RichTextMedia = source.recent, source.byID
 		return
@@ -26,6 +32,7 @@ type attachmentMediaSource struct {
 	target  Compiled
 	binding resource.RichTextAttachmentUpload
 	extra   resource.RichTextImageSource
+	managed bool
 }
 
 func (s attachmentMediaSource) recent(ctx context.Context, slot resource.UploadTarget) ([]resource.RichTextImage, error) {
@@ -79,7 +86,9 @@ func (s attachmentMediaSource) byID(ctx context.Context, slot resource.UploadTar
 }
 
 func (s attachmentMediaSource) media(row DetailAttachment) (resource.RichTextImage, bool) {
-	item := resource.RichTextImage{ID: s.binding.IDPrefix + row.ID, Label: row.Label, Disk: row.Disk, Key: row.Key}
+	item := resource.RichTextImage{
+		ID: s.binding.IDPrefix + row.ID, Label: row.Label, Disk: row.Disk, Key: row.Key, Managed: s.managed,
+	}
 	if strings.HasPrefix(row.MIME, "video/") {
 		item.Kind = resource.RichTextVideo
 	} else if !strings.HasPrefix(row.MIME, "image/") {

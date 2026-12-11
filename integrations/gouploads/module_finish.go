@@ -41,9 +41,7 @@ func (s finishingStore) Create(ctx context.Context, in host.TusCreateRequest) (h
 	in.Metadata = metadata
 	delete(in.Metadata, ownedDestination)
 	v := s.runtime
-	if v.owner.RequiresVideoProcessing() {
-		in.Metadata[metadataContext] = v.owner.options.Processing.Strategy()
-	}
+	v.configureProcessingChoice(ctx, in)
 	if v.owner.options.OwnUnclaimedOriginals && in.Metadata[metadataContext] == v.owner.strategy() {
 		kind := host.ObjectType(in.Metadata["entity_type"])
 		if _, ok := v.targets[kind]; ok {
@@ -51,6 +49,27 @@ func (s finishingStore) Create(ctx context.Context, in host.TusCreateRequest) (h
 		}
 	}
 	return s.verifiedTusStore.Create(ctx, in)
+}
+
+func (s finishingStore) Complete(ctx context.Context, id string) (host.TusCompleteResult, error) {
+	session, err := s.Get(ctx, id)
+	if err != nil {
+		return host.TusCompleteResult{}, err
+	}
+	return s.complete(ctx, session)
+}
+
+func (s finishingStore) complete(ctx context.Context, session host.TusSession) (host.TusCompleteResult, error) {
+	result, err := s.verifiedTusStore.Complete(ctx, session.ID)
+	if err != nil || session.Metadata[processingChoiceMetadata] != processingSelected || result.MimeType != mimeMP4 {
+		return result, err
+	}
+	// Both the native HTTP completion and the worker persist the choice
+	// before UploadReader can return a committed file ID or publish its job.
+	if err := s.runtime.recordProcessingChoice(ctx, result.FinalizationKey); err != nil {
+		return host.TusCompleteResult{}, errors.Join(err, result.Reader.Close())
+	}
+	return result, nil
 }
 
 func (s finishingStore) Append(ctx context.Context, id string, offset int64, chunk []byte, mime string) (int64, error) {
@@ -131,7 +150,7 @@ func (v *moduleRuntime) safeCleanupCutoff(ctx context.Context, before time.Time)
 type finishJob struct {
 	outbox.DefaultJob
 	runtime  *moduleRuntime
-	store    verifiedTusStore
+	store    finishingStore
 	uploader host.TaskUploader
 }
 
@@ -159,7 +178,7 @@ func (j finishJob) Handle(ctx context.Context, payload string) error {
 	if err != nil {
 		return err
 	}
-	final, err := j.store.Complete(ctx, session.ID)
+	final, err := j.store.complete(ctx, session)
 	if errors.Is(err, errInvalidUploadContent) {
 		return outbox.Permanent(err)
 	}
@@ -198,7 +217,7 @@ func (v *moduleRuntime) handoffRequest(ctx context.Context, session host.TusSess
 	actor := host.UploadContext{UserID: session.OwnerID, UserUUID: session.OwnerUUID, Metadata: session.Metadata}
 	s := videoStrategy{runtime: v}
 	if name := session.Metadata[metadataContext]; name != v.owner.strategy() {
-		p := v.owner.options.Processing
+		p := v.owner.legacyProcessor()
 		s.processing = p != nil && p.Strategy() == name
 	}
 	jobs, err := s.GetAfterJobs(ctx, actor)

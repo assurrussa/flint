@@ -116,18 +116,25 @@ func safeTusEndpoint(endpoint string) bool {
 func resolveCompleted(
 	ctx context.Context, settings *resource.Upload, target resource.UploadTarget, receipt string,
 ) (string, error) {
+	ready, err := resolveCompletedFile(ctx, settings, target, receipt)
+	return ready.Key, err
+}
+
+func resolveCompletedFile(
+	ctx context.Context, settings *resource.Upload, target resource.UploadTarget, receipt string,
+) (resource.CompletedUpload, error) {
 	if !receiptPattern.MatchString(receipt) {
-		return "", resource.ErrNotFound
+		return resource.CompletedUpload{}, resource.ErrNotFound
 	}
 	object, err := settings.Resumable.Resolve(ctx, target, receipt)
 	if err != nil {
-		return "", err
+		return resource.CompletedUpload{}, err
 	}
 	if object.Size <= 0 || object.Size > settings.MaxBytes || !slices.Contains(settings.MediaTypes, object.MediaType) ||
 		!fs.ValidPath(object.Key) || !strings.HasPrefix(object.Key, settings.Directory+"/") || strings.Contains(object.Key, "\\") {
-		return "", resource.ErrNotFound
+		return resource.CompletedUpload{}, resource.ErrNotFound
 	}
-	return object.Key, nil
+	return object, nil
 }
 
 func (h resourceHandler) resolveReceipts(
@@ -149,6 +156,7 @@ func (h resourceHandler) resolveReceipts(
 		return zero, h.resourceError(r, &resource.ConflictError{Current: record})
 	}
 	mutation.StoredFiles = make(map[string]string, len(mutation.Uploads))
+	mutation.ProcessFiles = make(map[string]bool, len(mutation.Uploads))
 	for key, receipt := range mutation.Uploads {
 		if _, duplicate := mutation.Values[key]; duplicate {
 			return zero, h.resourceError(r, &resource.ValidationError{Fields: map[string]string{key: "Send one value for this field."}})
@@ -157,7 +165,7 @@ func (h resourceHandler) resolveReceipts(
 		if settings == nil {
 			return zero, h.resourceError(r, uploadReceiptFailure("_form"))
 		}
-		stored, err := resolveCompleted(r, settings, h.uploadTarget(record.ID, key), receipt)
+		stored, err := resolveCompletedFile(r, settings, h.uploadTarget(record.ID, key), receipt)
 		if err != nil {
 			if errors.Is(err, resource.ErrUploadPending) || errors.Is(err, resource.ErrNotFound) ||
 				errors.Is(err, resource.ErrForbidden) {
@@ -165,7 +173,8 @@ func (h resourceHandler) resolveReceipts(
 			}
 			return zero, h.resourceError(r, err)
 		}
-		mutation.StoredFiles[key] = stored
+		mutation.StoredFiles[key] = stored.Key
+		mutation.ProcessFiles[key] = stored.Process
 	}
 	return mutation, nil
 }

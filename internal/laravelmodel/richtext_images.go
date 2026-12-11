@@ -331,6 +331,9 @@ func (s *store[T]) ProcessedRichTextVideo(
 	ctx context.Context, slot resource.UploadTarget, item resource.RichTextImage,
 ) (resource.ProcessingResult, error) {
 	upload, ok := s.inlineVideos[slot.Field]
+	if result, err := s.savedVideoRendition(ctx, upload, slot.Field, item); err != nil || result.State != "" {
+		return result, err
+	}
 	processor, has := upload.InlineVideo.(resource.UploadProcessing)
 	if !ok || !has || item.Kind != resource.RichTextVideo || !strings.HasPrefix(item.Key, upload.Directory+"/") {
 		return resource.ProcessingResult{}, nil
@@ -351,4 +354,36 @@ func (s *store[T]) ProcessedRichTextVideo(
 		return resource.ProcessingResult{}, resource.ErrNotFound
 	}
 	return result, nil
+}
+
+func (s *store[T]) savedVideoRendition(
+	ctx context.Context, upload resource.Upload, field string, item resource.RichTextImage,
+) (resource.ProcessingResult, error) {
+	if item.Kind != resource.RichTextVideo || upload.Processing == nil && upload.SavedRenditions == nil {
+		return resource.ProcessingResult{}, nil
+	}
+	target, found := s.attachmentFileTarget(field, item.ID)
+	if !found {
+		return resource.ProcessingResult{}, nil
+	}
+	result, err := upload.LookupRendition(ctx, target, item.Key, "")
+	if result.State == resource.ProcessingReady && (path.Dir(result.Key) != path.Dir(item.Key) ||
+		resource.RichTextMediaMIME(result.Key) != "video/mp4") {
+		return resource.ProcessingResult{}, resource.ErrNotFound
+	}
+	return result, err
+}
+
+func (s *store[T]) attachmentFileTarget(field, id string) (resource.UploadTarget, bool) {
+	for _, binding := range s.fields {
+		if binding.field.Key != field || binding.field.RichTextUpload == nil {
+			continue
+		}
+		upload := binding.field.RichTextUpload
+		record, matches := strings.CutPrefix(id, upload.IDPrefix)
+		if matches && record != "" {
+			return resource.UploadTarget{Resource: upload.Resource, RecordID: record, Field: upload.FileField}, true
+		}
+	}
+	return resource.UploadTarget{}, false
 }

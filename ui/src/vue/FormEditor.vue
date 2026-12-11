@@ -50,6 +50,7 @@ function apply(event: MouseEvent) {
                      :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || !submitUrl || (field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
                      :removal="editor.fileRemovalState(field)" :can-process="!!tusUploads?.[field.key]?.processingMetadata"
                      :processing-required="tusUploads?.[field.key]?.processingRequired"
+                     :retry-processing="fileProcessing?.[field.key]?.retryUrl ? () => editor.retrySavedProcessing(field.key) : undefined"
                      :pending="editor.pendingUpload(field.key)" @adopt="editor.adoptPendingUpload(field.key)"
                      @toggle-removal="editor.toggleFileRemoval(field)"
                      :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" :saved-processing="state.savedProcessing[field.key]" @retry="editor.retryFile(field.key)"

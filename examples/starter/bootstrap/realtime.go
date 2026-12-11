@@ -11,11 +11,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/assurrussa/gowebsocket/pusher"
-	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/date"
@@ -43,61 +41,13 @@ const (
 )
 
 var (
-	// gowebsocket v0.4.0 validates the public app key when creating the
-	// gateway. Check the same format before serving the pilot routes.
-	reverbPublicKey   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 	browserDNSHost    = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.?$`)
 	errCategoryOrigin = errors.New("flint starter realtime requires an exact http or https APP_URL origin")
 )
 
 type categoryLivePilot struct {
-	panel  *flint.Panel
-	app    *laravel.App
-	module *realtime.Module
-	config pusher.Config
-
-	mu      sync.Mutex
-	gateway *pusher.Server
-	closed  bool
-}
-
-// boot validates the settings and registers callbacks before Laravel builds
-// the routes. The app is attached by Options.Services before any requests.
-func (p *categoryLivePilot) boot(cfg *config.Config) error {
-	if cfg.Session.Driver != databaseDriver {
-		return errors.New("flint starter realtime requires SESSION_DRIVER=database")
-	}
-	connection := cfg.Broadcasting.Connections[cfg.Broadcasting.Connection]
-	if connection.Driver != "reverb" || connection.Key == "" || connection.Secret == "" || connection.Secret == connection.Key {
-		return errors.New("flint starter realtime requires Reverb with a public app key and a separate app secret")
-	}
-	if !reverbPublicKey.MatchString(connection.Key) {
-		return errors.New("flint starter realtime requires a REVERB_APP_KEY of up to 128 ASCII letters, digits, underscores or hyphens")
-	}
-	origin, err := RealtimeBrowserOrigin(cfg.App.URL)
-	if err != nil {
-		return err
-	}
-	module, err := realtime.New(realtime.Config{
-		AppID: connection.AppID, Panel: p.panel,
-		Autonomous: true, DisableInvalidationSignals: true, MaxRevocationDelay: categoryAccessWindow,
-		AppContext: func(ctx context.Context) context.Context { return p.app.Context(ctx) },
-		Identity:   liveIdentity, ReadSession: readLiveSession,
-		Channel: liveChannel, RegisterBinding: p.register,
-	})
-	if err != nil {
-		return err
-	}
-	p.module = module
-	p.config = pusher.Config{
-		AllowedOrigins:  []string{origin},
-		RefreshInterval: 500 * time.Millisecond,
-		Apps: []pusher.App{{
-			ID: connection.AppID, Key: connection.Key, Secret: connection.Secret,
-			Protected: true, Authorize: p.authorize,
-		}},
-	}
-	return nil
+	panel   *flint.Panel
+	gateway RealtimeGateway
 }
 
 // RealtimeBrowserOrigin validates and canonicalizes the same-origin gateway setting.
@@ -145,71 +95,9 @@ func categoryBrowserPort(origin *url.URL) (string, error) {
 	return strconv.FormatUint(number, 10), nil
 }
 
-func (p *categoryLivePilot) channels(channels *routing.Channels) {
-	// The registration runs after boot, so the Laravel signature uses the
-	// same app credentials as the embedded gateway.
-	p.module.RegisterPrivate(channels, "category.{id}")
-}
-
 func (p *categoryLivePilot) bareRoutes(router *routing.Router) {
-	// A successful WebSocket upgrade owns the connection after hijacking.
-	router.Handle("GET /app/{key}", http.HandlerFunc(p.connect)).Timeout(0)
 	// Background reads must not refresh a database session's idle deadline.
 	router.Get("/categories/{id}/live/state", p.state).Middleware(laravelmiddleware.EncryptCookies{})
-}
-
-func (p *categoryLivePilot) connect(w http.ResponseWriter, r *http.Request) {
-	gateway, err := p.startGateway()
-	if err != nil {
-		http.Error(w, "WebSocket gateway unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	gateway.ServeHTTP(w, r)
-}
-
-func (p *categoryLivePilot) startGateway() (*pusher.Server, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.closed {
-		return nil, pusher.ErrUnavailable
-	}
-	if p.gateway == nil {
-		gateway, err := pusher.New(p.config)
-		if err != nil {
-			return nil, err
-		}
-		p.gateway = gateway
-	}
-	return p.gateway, nil
-}
-
-func (p *categoryLivePilot) runningGateway() *pusher.Server {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.gateway
-}
-
-func (p *categoryLivePilot) shutdown(ctx context.Context) error {
-	p.mu.Lock()
-	p.closed = true
-	gateway := p.gateway
-	p.mu.Unlock()
-	if gateway == nil {
-		return nil
-	}
-	return gateway.Shutdown(ctx)
-}
-
-func (p *categoryLivePilot) register(_ context.Context, binding realtime.Binding) error {
-	gateway := p.runningGateway()
-	if gateway == nil {
-		return pusher.ErrUnknownSocket
-	}
-	return gateway.Register(pusher.Binding(binding))
-}
-
-func (p *categoryLivePilot) authorize(ctx context.Context, requests []pusher.AccessRequest) ([]pusher.AccessDecision, error) {
-	return AuthorizeRealtimeGateway(ctx, p.module, requests)
 }
 
 // AuthorizeRealtimeGateway maps the gateway's trusted access batch onto Flint.
@@ -240,12 +128,8 @@ func AuthorizeRealtimeGateway(
 }
 
 func (p *categoryLivePilot) publish(ctx context.Context, id int64) error {
-	gateway := p.runningGateway()
-	if gateway == nil {
-		return nil // No browser has connected in this process.
-	}
 	channel := categoryChannel + strconv.FormatInt(id, 10)
-	return gateway.Publish(ctx, p.config.Apps[0].ID, []string{channel}, pusher.Event{Name: "CategoryUpdated", Data: "{}"}, "")
+	return p.gateway.Publish(ctx, channel, "CategoryUpdated")
 }
 
 func liveIdentity(r *web.Request) (realtime.Identity, error) {
@@ -408,7 +292,7 @@ func (p *categoryLivePilot) page(r *web.Request) *web.Response {
 		return liveHTTPError(err)
 	}
 	return web.View("category-live", map[string]any{
-		"appKey": p.config.Apps[0].Key, "category": category.ID,
+		"appKey": p.gateway.Key(), "category": category.ID,
 		"categoriesURL": p.panel.URL("/categories"), "stateURL": fmt.Sprintf("/categories/%d/live/state", category.ID),
 	}).WithHeader("Cache-Control", "private, no-store")
 }

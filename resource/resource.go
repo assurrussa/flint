@@ -238,10 +238,14 @@ type Record struct {
 // without deleting the stored bytes. Only StoredFiles may supply a disk key.
 type Mutation struct {
 	// StoredFiles is server-owned and never decoded from a JSON request.
-	StoredFiles map[string]string          `json:"-"`
-	Uploads     map[string]string          `json:"uploads,omitempty"`
-	Values      map[string]json.RawMessage `json:"values"`
-	Revision    string                     `json:"revision,omitempty"`
+	StoredFiles map[string]string `json:"-"`
+	// ProcessFiles records the choice verified by the resumable upload provider.
+	ProcessFiles map[string]bool `json:"-"`
+	// ProcessMultipartFiles records a validated choice for an actual multipart file.
+	ProcessMultipartFiles map[string]bool            `json:"-"`
+	Uploads               map[string]string          `json:"uploads,omitempty"`
+	Values                map[string]json.RawMessage `json:"values"`
+	Revision              string                     `json:"revision,omitempty"`
 }
 
 // UpdateCommand changes the supplied public fields. Keys with nil values

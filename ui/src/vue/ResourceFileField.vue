@@ -24,6 +24,7 @@ const props = defineProps<{
   removal?: FileRemoval
   canProcess?: boolean
   processingRequired?: boolean
+  retryProcessing?: () => void
 }>()
 const emit = defineEmits<{ select: [value?: File, processing?: boolean], retry: [], adopt: [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
@@ -32,6 +33,8 @@ const processing = ref(false)
 const background = computed(() => props.upload ? props.upload.processing : props.savedProcessing)
 const name = computed(() => props.upload?.name || props.selected)
 const editorOnly = computed(() => fileUploadUsesEditor(props.config))
+const offersProcessing = computed(() => !editorOnly.value && (props.canProcess || !!props.config.processingMode))
+const automatic = computed(() => props.processingRequired || props.config.processingMode === 'automatic')
 const hint = computed(() => {
   if (editorOnly.value) return t('Upload MP4 through the text editor.')
   const { formats, limit } = fileFieldHint(props.config, locale.value.language)
@@ -41,7 +44,14 @@ const hintID = computed(() => hint.value ? props.id + '-file-hint' : undefined)
 const describedBy = computed(() => [hintID.value, props.errorId].filter(Boolean).join(' ') || undefined)
 
 function select(event: Event) {
-  if (event.currentTarget instanceof HTMLInputElement) emit('select', event.currentTarget.files?.[0], processing.value && props.canProcess)
+  if (event.currentTarget instanceof HTMLInputElement) emit('select', event.currentTarget.files?.[0], processing.value && offersProcessing.value)
+}
+
+function chooseProcessing(event: Event) {
+  if (!(event.currentTarget instanceof HTMLInputElement)) return
+  processing.value = event.currentTarget.checked
+  const file = input.value?.files?.[0]
+  if (props.config.mode === 'multipart' && file) emit('select', file, processing.value)
 }
 
 function discard() {
@@ -70,13 +80,13 @@ function discard() {
       <span class="flint-file-hint">{{ t('Available until') }} <time :datetime="pending.expiresAt">{{ pendingUploadExpiry(pending.expiresAt, locale.language) }}</time></span>
       <div class="flint-file-actions"><button type="button" class="flint-clear" :disabled="disabled" @click="emit('adopt')">{{ t('Use this file') }}</button></div>
     </div>
-    <div v-if="canProcess" class="flint-file-section">
-      <span v-if="processingRequired">{{ t('New MP4 uploads automatically get a compressed copy.') }}</span>
+    <div v-if="offersProcessing" class="flint-file-section">
+      <span v-if="automatic">{{ t(config.mode === 'multipart' ? 'New files are processed automatically.' : 'New MP4 uploads automatically get a compressed copy.') }}</span>
       <label v-else class="flint-file-processing">
-        <input v-model="processing" type="checkbox" :disabled="disabled || !!upload">
+        <input :checked="processing" type="checkbox" :disabled="disabled || !!upload" @change="chooseProcessing">
         {{ t('Create a compressed copy') }}
       </label>
-      <span class="flint-file-hint">{{ t('Your original is kept and can be saved before processing finishes.') }}</span>
+      <span class="flint-file-hint">{{ t('The file can be saved before processing finishes.') }}</span>
     </div>
     <div v-if="upload" class="flint-file-section">
       <div role="status" class="flint-file-progress" :data-failed="upload.step === 'failed' ? '' : undefined">
@@ -99,6 +109,8 @@ function discard() {
         <span v-if="background.updates" class="flint-file-hint" :data-upload-updates="background.updates">{{ t(uploadUpdatesLabel[background.updates]) }}</span>
       </div>
       <a v-if="background.copyUrl" class="flint-file-download" :href="background.copyUrl">{{ t('Download compressed copy') }}</a>
+      <button v-if="!upload && !selected && removal !== 'staged' && background.state === 'failed' && retryProcessing"
+        type="button" class="flint-clear" :disabled="disabled" @click="retryProcessing()">{{ t('Retry compressed copy') }}</button>
     </div>
     <div v-if="current || removal" class="flint-file-section">
       <template v-if="current">
