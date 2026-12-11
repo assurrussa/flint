@@ -1,20 +1,21 @@
 import { useRef, useState } from 'react'
 import type { PendingUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadUsesEditor, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadUsesEditor, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry, savedFileProcessingLabel } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
 import { uploadUpdatesLabel } from '../shared/tusRealtime.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
-export function ResourceFileField({ id, label, config, required, errorId, disabled, current, selected, upload, pending, adopt, savedProcessing, removal, canProcess, processingRequired, select, retry, retryProcessing, toggleRemoval }: {
+export function ResourceFileField({ id, label, config, required, errorId, disabled, readOnly, current, selected, upload, pending, adopt, savedProcessing, removal, canProcess, processingRequired, select, retry, retryProcessing, toggleRemoval }: {
   id: string
   label: string
   config: FileFieldConfig
   required?: boolean
   errorId?: string
   disabled: boolean
+  readOnly?: boolean
   current?: string
   selected?: string
   upload?: UploadStatus
@@ -36,7 +37,7 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
   const background = upload ? upload.processing : savedProcessing
   const hasSelection = !!(name || current)
   const editorOnly = fileUploadUsesEditor(config)
-  const offersProcessing = !editorOnly && (canProcess || !!config.processingMode)
+  const offersProcessing = !readOnly && !editorOnly && (canProcess || !!config.processingMode)
   const automatic = processingRequired || config.processingMode === 'automatic'
   const { formats, limit } = fileFieldHint(config, language)
   const hint = editorOnly ? t('Upload MP4 through the text editor.')
@@ -48,7 +49,7 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
     if (config.mode === 'multipart' && file) select(file, checked)
   }
   return <div className="flint-file-field">
-    <div className="flint-file-picker">
+    {!readOnly && <div className="flint-file-picker">
       <span className="flint-file-picker-icon"><Icon name="upload" /></span>
       <div className="flint-file-details">
         <span className="flint-file-name">{name || t(current ? 'Saved file' : 'No file selected')}</span>
@@ -60,7 +61,7 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
           aria-invalid={!!errorId} aria-required={required} aria-describedby={[hintID, errorId].filter(Boolean).join(' ') || undefined}
           onChange={event => select(event.currentTarget.files?.[0], processing && offersProcessing)} />
       </span>
-    </div>
+    </div>}
     {pending && <div className="flint-file-section">
       <span>{t('Prepared file')} · {pending.name}</span>
       <span className="flint-file-hint">{t('Available until')} <time dateTime={pending.expiresAt}>{pendingUploadExpiry(pending.expiresAt, language)}</time></span>
@@ -95,12 +96,12 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
     </div>}
     {background && <div className="flint-file-section">
       <div role="status" className="flint-file-progress">
-        <span>{t(mediaProcessingLabel[background.state])}</span>
+        <span>{t((readOnly ? savedFileProcessingLabel : mediaProcessingLabel)[background.state])}</span>
         {background.updates && <span className="flint-file-hint" data-upload-updates={background.updates}>{t(uploadUpdatesLabel[background.updates])}</span>}
       </div>
-      {background.copyUrl && <a className="flint-file-download" href={background.copyUrl}>{t('Download compressed copy')}</a>}
-      {!upload && !selected && removal !== 'staged' && background.state === 'failed' && retryProcessing &&
-        <button type="button" className="flint-clear" disabled={disabled} onClick={retryProcessing}>{t('Retry compressed copy')}</button>}
+      {background.copyUrl && <a className="flint-file-download" href={background.copyUrl}>{t(readOnly ? 'Download processed file' : 'Download compressed copy')}</a>}
+      {!upload && !selected && removal !== 'staged' && background.retryable && retryProcessing &&
+        <button type="button" className="flint-clear" disabled={disabled} onClick={retryProcessing}>{t(readOnly ? 'Retry processing' : 'Retry compressed copy')}</button>}
     </div>}
     {(current || removal) && <div className="flint-file-section">
       {current && name && <span className="flint-file-hint">{t('Saved file')}</span>}

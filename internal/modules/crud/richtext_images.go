@@ -118,7 +118,7 @@ func (h resourceHandler) richTextImage(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	if variant := r.URL.Query().Get("variant"); variant != "" && variant != "primary" {
+	if variant := r.URL.Query().Get("variant"); variant != "" && variant != primaryFileVariant {
 		if variant != "compressed" {
 			return web.Abort(http.StatusNotFound)
 		}

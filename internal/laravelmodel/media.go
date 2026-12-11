@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"math"
 	"path"
 	"reflect"
 	"strings"
@@ -63,7 +64,7 @@ func (s *store[T]) PromoteMedia(ctx context.Context, target resource.UploadTarge
 		if field.Key != target.Field || field.Upload == nil || field.Upload.Processing == nil {
 			continue
 		}
-		query := s.trashScope(model.Query[T](), false)
+		query := s.activeMediaQuery()
 		if err := s.checkMutationConnection(ctx, query); err != nil {
 			return false, err
 		}
@@ -83,6 +84,9 @@ func (s *store[T]) PromoteMedia(ctx context.Context, target resource.UploadTarge
 		}
 		changes := db.Values{field.Column: ready}
 		if revision, versioned := s.version(row); versioned {
+			if revision == math.MaxInt64 {
+				return false, errors.New("record revision exhausted")
+			}
 			column := s.revision.field.Column
 			query = query.WhereEq(column, revision)
 			changes[column] = revision + 1
@@ -101,7 +105,15 @@ func (s *store[T]) ManagedMediaKey(ctx context.Context, target resource.UploadTa
 
 // ActiveMediaKey resolves a live row for an operation that already owns an upload.
 func (s *store[T]) ActiveMediaKey(ctx context.Context, target resource.UploadTarget) (string, error) {
-	return s.mediaKey(ctx, target, s.trashScope(model.Query[T](), false))
+	return s.mediaKey(ctx, target, s.activeMediaQuery())
+}
+
+func (s *store[T]) activeMediaQuery() *model.Builder[T] {
+	query := s.trashScope(model.Query[T](), false)
+	if s.options.MediaScope != nil {
+		query = query.Scope(s.options.MediaScope)
+	}
+	return query
 }
 
 func (s *store[T]) mediaKey(ctx context.Context, target resource.UploadTarget, query *model.Builder[T]) (string, error) {

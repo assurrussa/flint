@@ -29,6 +29,10 @@ type Options[T any] struct {
 	// to the supplied query and return it. Flint groups these predicates
 	// separately from record IDs and user-supplied filters.
 	Scope func(context.Context, *model.Builder[T]) *model.Builder[T]
+	// MediaScope adds record liveness predicates for the background reader and
+	// publisher of an admitted upload. Use the supplied query and its writer;
+	// the worker does not have a request or a current principal.
+	MediaScope func(*model.Builder[T]) *model.Builder[T]
 	// Authorize grants an operation by returning nil. List and Create receive
 	// no record. Return resource.ErrForbidden for an ordinary denial.
 	Authorize func(context.Context, resource.Operation, *T) error

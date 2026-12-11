@@ -79,8 +79,8 @@ function closeDetail() {
   viewed.value = null
 }
 const imagePreview = ref<InstanceType<typeof ImagePreview>>()
-function previewImage(label: string) {
-  return { label: t('Open image: {name}', { name: label }), open: (src: string, alt: string) => imagePreview.value?.show(src, alt) }
+function previewImage(label: string, fullSize?: string) {
+  return { label: t('Open image: {name}', { name: label }), open: (src: string, alt: string) => imagePreview.value?.show(fullSize || src, alt) }
 }
 
 
@@ -270,10 +270,10 @@ function actionLabel(kind: RowAction) {
           <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />
           <div v-else-if="row.fileInfo?.[column.key] && recordMediaSource(row.values[column.key])" class="flint-list-file-preview">
             <GridImage v-if="row.fileInfo[column.key]?.preview === 'image'" :value="recordFilePreviewURL(recordMediaSource(row.values[column.key]))"
-              display="image" :alt="column.label" :preview="previewImage(column.label)" />
+              display="image" :alt="column.label" :preview="previewImage(column.label, recordFilePreviewURL(recordMediaSource(row.values[column.key]), 'primary'))" />
             <div>
               <div class="flint-list-file-links">
-                <a v-if="row.fileInfo[column.key]?.preview" :href="recordFilePreviewURL(recordMediaSource(row.values[column.key]))"
+                <a v-if="row.fileInfo[column.key]?.preview" :href="recordFilePreviewURL(recordMediaSource(row.values[column.key]), 'primary')"
                   target="_blank" rel="noopener">{{ t('Open file') }}</a>
                 <a :href="recordMediaSource(row.values[column.key])" download>{{ t('Download') }}</a>
               </div>
@@ -342,7 +342,7 @@ function actionLabel(kind: RowAction) {
               <audio v-else-if="item.preview === 'audio'" :src="item.source" controls
                 preload="metadata" :aria-label="item.label" />
               <GridImage v-else-if="item.preview === 'image' && item.previewSource !== item.source"
-                :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label)" />
+                :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label, recordFilePreviewURL(item.source, 'primary'))" />
               <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
               <a :href="item.source" download>{{ t('Download') }}</a>
             </div>

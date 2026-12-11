@@ -7,7 +7,7 @@ require (
 	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261211111053-e9a370cc7785
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/laravel-go-uploads v0.2.0
-	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211182807-933e89ce19c7
+	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697
 	github.com/assurrussa/outbox v0.17.0
 	go.laravel.com v0.3.0
 )

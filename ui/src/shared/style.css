@@ -312,7 +312,7 @@ button, input, textarea, select { font: inherit; }
 .flint-dashboard-list a:hover { background: var(--flint-hover); text-decoration: underline; }
 .flint-dashboard-list a span { font-weight: 400; }
 .flint-filters { align-items: end; display: flex; flex-wrap: wrap; gap: .65rem; padding: .75rem; }
-.flint-field label { display: block; font-size: .9375rem; font-weight: 600; margin-bottom: .25rem; }
+.flint-field :is(label, .flint-field-label) { display: block; font-size: .9375rem; font-weight: 600; margin-bottom: .25rem; }
 .flint-filters .flint-field { min-width: min(100%, 11rem); }
 .flint-table-wrap { overflow-x: auto; }
 .flint-table { border-collapse: collapse; text-align: start; width: 100%; }

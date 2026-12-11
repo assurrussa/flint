@@ -17,7 +17,7 @@ import { Shell } from './Shell.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, mediaUpload, value, error, disabled, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
+function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
   field: Field
   choices?: FieldChoice[]
   searchUrl?: string
@@ -27,6 +27,7 @@ function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, media
   value?: EditorValue
   error?: string
   disabled: boolean
+  readOnlyFile: boolean
   onChange: (value: EditorValue) => void
   onFile: (value?: File, processing?: boolean) => void
   canProcess?: boolean
@@ -56,11 +57,13 @@ function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, media
   const multi = field.kind === 'multiselect'
   const single = field.kind === 'select'
   const customValue = Array.isArray(value) ? null : value ?? null
+  const label = localized(language, field.label, field.labels)
   return (
-    <div className="flint-field" data-field-invalid={error ? '' : undefined}>
-      <label htmlFor={id} id={`${id}-label`}>{localized(language, field.label, field.labels)}</label>
-      {field.upload ? <ResourceFileField id={id} label={localized(language, field.label, field.labels)} config={field.upload}
-        required={field.required} errorId={errorID} disabled={disabled} current={typeof value === 'string' ? value : undefined}
+    <div className="flint-field" data-field-invalid={error ? '' : undefined} role={readOnlyFile ? 'group' : undefined} aria-labelledby={readOnlyFile ? `${id}-label` : undefined}>
+      {readOnlyFile ? <span className="flint-field-label" id={`${id}-label`}>{label}</span>
+        : <label htmlFor={id} id={`${id}-label`}>{label}</label>}
+      {field.upload ? <ResourceFileField id={id} label={label} config={field.upload}
+        required={field.required} errorId={errorID} disabled={disabled} readOnly={readOnlyFile} current={typeof value === 'string' ? value : undefined}
         selected={selectedFile} upload={upload} pending={pending} adopt={onAdopt} savedProcessing={savedProcessing} removal={removal} canProcess={canProcess} processingRequired={processingRequired} select={onFile} retry={onRetry} retryProcessing={retryProcessing} toggleRemoval={toggleRemoval} />
         : Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
@@ -178,9 +181,10 @@ function Editor(props: FormProps) {
           if (props.submitUrl) void editor.submit('save')
         }}>
           {message && <p className="flint-alert" tabIndex={-1} data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
-          {formFields(props).map(field => (
+          {formFields(props, true).map(field => (
             <EditorField key={field.key} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]} mediaUpload={props.richTextUploads?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
-              error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl || (field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
+              error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
+              readOnlyFile={mode === 'edit' && !field.update}
               removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
               pending={editor.pendingUpload(field.key)} onAdopt={() => editor.adoptPendingUpload(field.key)}
               processingRequired={props.tusUploads?.[field.key]?.processingRequired}

@@ -23,12 +23,18 @@ type fileProcessingOptions struct {
 	RetryURL  string `json:"retryUrl,omitempty"`
 }
 
-func managedEditableFile(field resource.Field) bool {
-	return field.Read && field.Update && field.Upload != nil && field.Upload.Processing != nil
+type fileProcessingResponse struct {
+	Processing string `json:"processing"`
+	CopyURL    string `json:"copyUrl,omitempty"`
+	Retryable  bool   `json:"retryable,omitempty"`
+}
+
+func managedReadableFile(field resource.Field) bool {
+	return field.Read && field.Upload != nil && field.Upload.Processing != nil
 }
 
 func installFileProcessingRoutes(module *panelweb.Module, h resourceHandler, path string) {
-	if !slices.ContainsFunc(h.fileFields, managedEditableFile) {
+	if !slices.ContainsFunc(h.fileFields, managedReadableFile) {
 		return
 	}
 	base := path + "/{id}/files/{field}"
@@ -42,7 +48,7 @@ func (h resourceHandler) putFileProcessing(r *web.Request, props inertia.Props, 
 	options := make(map[string]fileProcessingOptions)
 	for _, field := range h.fileFields {
 		value, ok := record.Values[field.Key].(string)
-		if !managedEditableFile(field) || !ok || value == "" {
+		if !managedReadableFile(field) || !ok || value == "" {
 			continue
 		}
 		base := h.processingFileURL(r, record.ID, field.Key)
@@ -68,7 +74,7 @@ func (h resourceHandler) authorizedProcessingFile(
 	r *web.Request, target resource.UploadTarget,
 ) (*resource.Upload, string, error) {
 	for _, field := range h.fileFields {
-		if field.Key != target.Field || !managedEditableFile(field) {
+		if field.Key != target.Field || !managedReadableFile(field) {
 			continue
 		}
 		ctx := db.Writer(r)
@@ -91,9 +97,17 @@ func (h resourceHandler) fileProcessingStatus(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	response := map[string]string{"processing": status.State}
+	_, canRetry := field.Processing.(resource.FileProcessingRetry)
+	retryable := canRetry && status.State == resource.ProcessingFailed
+	if status.State == "" {
+		status, err = legacyProcessingResult(r, field, target, key)
+		if err != nil {
+			return h.resourceError(r, err)
+		}
+	}
+	response := fileProcessingResponse{Processing: status.State, Retryable: retryable}
 	if status.State == resource.ProcessingReady {
-		response["copyUrl"] = h.processingFileURL(r, target.RecordID, target.Field) + "?variant=processed"
+		response.CopyURL = h.processingFileURL(r, target.RecordID, target.Field) + "?variant=processed"
 	}
 	return web.JSON(response).WithHeader("Cache-Control", "private, no-store")
 }

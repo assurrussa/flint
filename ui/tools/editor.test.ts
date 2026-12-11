@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { FormProps } from '../src/shared/contracts.ts'
-import { createEditor } from '../src/shared/editor.ts'
+import { createEditor, formFields } from '../src/shared/editor.ts'
 
 const resource: FormProps['resource'] = {
   key: 'categories', title: 'Categories', url: '/admin/categories', fields: [], canCreate: true,
@@ -255,28 +255,39 @@ test('a saved compressed copy remains visible when new processing is disabled', 
   assert.deepEqual(editor.getState().savedProcessing, { video: { state: 'ready', copyUrl } })
 })
 
-test('a failed saved photo waits for a queued retry instead of ending on the old failed state', { timeout: 5000 }, async t => {
+test('an immutable file can retry processing without becoming writable', { timeout: 5000 }, async t => {
   const fileURL = resource.url + '/1/files/photo'
   const copyUrl = fileURL + '?variant=processed'
   const requests = mockRequest(t, [
-    { status: 200, body: { processing: 'failed' } },
+    { status: 200, body: { processing: 'failed', retryable: true } },
     { status: 202, body: { accepted: true } },
-    { status: 200, body: { processing: 'failed' } },
+    { status: 200, body: { processing: 'pending' } },
     { status: 200, body: { processing: 'ready', copyUrl } },
   ])
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: 'https://example.test' + resource.url + '/1/edit' } } })
   t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
 
-  const editor = createEditor({
-    resource, mode: 'edit', submitUrl: resource.url + '/1',
-    record: { id: '1', values: { photo: fileURL } },
+  const photo: FormProps['resource']['fields'][number] = {
+    key: 'photo', label: 'Photo', kind: 'text', read: true, create: true, update: false,
+    nullable: true, required: false, filter: false,
+    upload: { mode: 'multipart', mediaTypes: ['image/png'], maxBytes: 4096 },
+  }
+  const props: FormProps = {
+    resource: { ...resource, fields: [photo] }, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { id: '1', revision: '1', values: { photo: fileURL } },
     fileProcessing: { photo: { statusUrl: fileURL + '/processing-status', retryUrl: fileURL + '/processing-retry' } },
-  }, () => {})
+  }
+  const editor = createEditor(props, () => {})
+  assert.deepEqual(formFields(props), [])
+  assert.deepEqual(formFields(props, true), [photo])
+  assert.equal(editor.fileRemovalState(photo), undefined)
+  editor.toggleFileRemoval(photo)
+  assert.deepEqual(editor.getState().changed, {})
   const ready = new Promise<void>(resolve => t.after(editor.subscribe(() => {
     if (editor.getState().savedProcessing.photo?.state === 'ready') resolve()
   })))
   await new Promise(resolve => setImmediate(resolve))
-  assert.deepEqual(editor.getState().savedProcessing, { photo: { state: 'failed' } })
+  assert.deepEqual(editor.getState().savedProcessing, { photo: { state: 'failed', retryable: true } })
   await editor.retrySavedProcessing('photo')
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(editor.getState().savedProcessing, { photo: { state: 'pending' } })
