@@ -62,6 +62,21 @@ func OptionsWithDemoVideo(env *config.Env, video DemoVideo, queueSnapshots ...fl
 
 // Build returns the application options and the panel whose runtime the HTTP process owns.
 func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapshotSource) (laravel.Options, *flint.Panel) {
+	return build(env, video, func(modules []flint.Module) []flint.Module { return modules }, queueSnapshots...)
+}
+
+// BuildWithModules lets a host compose the starter modules before the panel
+// is created, so the registered package and its routes share the same panel.
+func BuildWithModules(env *config.Env, compose func([]flint.Module) []flint.Module) (laravel.Options, *flint.Panel) {
+	if compose == nil {
+		return Build(env, DemoVideo{})
+	}
+	return build(env, DemoVideo{}, compose)
+}
+
+func build(
+	env *config.Env, video DemoVideo, compose func([]flint.Module) []flint.Module, queueSnapshots ...flint.QueueSnapshotSource,
+) (laravel.Options, *flint.Panel) {
 	env = applyExampleDefaults(env)
 	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
 	site, signIn, signOut := "/", "/login", "/logout"
@@ -132,7 +147,7 @@ func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapsh
 	if pilot != nil {
 		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.serverRuntime})
 	}
-	appPanel = flint.NewWithModules(panel, modules...)
+	appPanel = flint.NewWithModules(panel, compose(modules)...)
 	options := laravel.Options{
 		Env:      env,
 		Packages: []laravel.Package{appPanel},
