@@ -11,7 +11,8 @@ and Access. Set `FLINT_QUEUE_MONITOR=false` to hide it. The starter monitors
 the default Laravel connection and queue, which in this mode defaults to
 `database`. Run the normal starter migration to create the Laravel jobs
 tables. Explicit `QUEUE_CONNECTION=sync` still executes jobs inline and
-provides no queue counts. The monitor itself creates no tables.
+provides no queue counts. Hiding this monitor leaves the connection and
+worker requirements unchanged. The monitor itself creates no tables.
 
 For another application, declare the queues explicitly:
 
@@ -26,8 +27,11 @@ target must have a title. The `queues:view` permission grants visibility into
 all configured targets: use this for operators, not tenant-specific access to
 a shared queue. When a driver does not implement native queue sizing, or sizing
 fails, the UI shows that status instead of reporting zero. Configuration and
-backend errors are not sent to the browser. The same view works with React and Vue. Older client bundles without the
-`Flint/Monitor/QueueJobs` page fall back to the native server-rendered task list.
+backend errors are not sent to the browser. React and Vue use the same
+Inertia contract. Flint checks the manifest at startup for
+`Flint/Monitor/Queues` and, when any target enables `DatabaseJobs`,
+`Flint/Monitor/QueueJobs`. Rebuild custom clients with the current SDK
+before enabling these pages.
 
 Run `go test -count=1 -run TestQueueMonitorHTTP .` for the SQLite acceptance.
 Set `FLINT_TEST_QUEUE_MONITOR_POSTGRES_URL` and

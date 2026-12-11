@@ -11,7 +11,9 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/schema"
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
@@ -20,6 +22,12 @@ import (
 )
 
 func TestStarterSavedVideoAfterDisablingTUS(t *testing.T) {
+	t.Run("offline", func(t *testing.T) { checkSavedVideoAfterDisablingTUS(t, false) })
+	t.Run("photo worker", func(t *testing.T) { checkSavedVideoAfterDisablingTUS(t, true) })
+}
+
+func checkSavedVideoAfterDisablingTUS(t *testing.T, photos bool) {
+	t.Helper()
 	var app *laravel.App
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { app.ServeHTTP(w, r) }))
 	t.Cleanup(server.Close)
@@ -31,11 +39,19 @@ func TestStarterSavedVideoAfterDisablingTUS(t *testing.T) {
 	})
 	seedVideoBrowser(t, env, "messages")
 	env = env.With(map[string]string{"FLINT_STARTER_VIDEO": "false"})
-	if active, err := optionalVideo(env); err != nil || active != nil {
-		t.Fatalf("starter did not disable its TUS runtime: %v", err)
+	if !photos {
+		env = env.With(map[string]string{"FLINT_MEDIA_RESIZER_URL": "", "FLINT_MEDIA_RESIZER_TOKEN": ""})
+	}
+	active, err := optionalVideo(env)
+	if err != nil || (active != nil) != photos {
+		t.Fatalf("unexpected upload runtime for photos=%t: %v", photos, err)
 	}
 	options, panel := bootstrap.Build(env, savedStarterMedia())
-	var err error
+	if active != nil {
+		options = active.starterOptions(env)
+		panel = active.panel
+		laraveltest.New(t, options).Command("migrate --force").AssertSuccessful()
+	}
 	app, err = laravel.New(options)
 	if err != nil {
 		t.Fatal(err)
@@ -77,4 +93,23 @@ func TestStarterSavedVideoAfterDisablingTUS(t *testing.T) {
 	browser := signInManagedBrowser(t, ctx, server, origin)
 	managedImageBytes(ctx, t, browser, url, video)
 	browser.request(ctx, t, http.MethodOptions, "/admin/media/tus", nil, "", "", http.StatusNotFound)
+}
+
+func TestStarterPhotoWorkerEnablesVideoLater(t *testing.T) {
+	root := t.TempDir()
+	env := videoBrowserEnv(root, "http://127.0.0.1", "").With(map[string]string{
+		"DATABASE_URL": "sqlite:" + filepath.Join(root, "switch.sqlite"), "FILESYSTEM_DISK": "local",
+		"FLINT_STARTER_VIDEO": "false", "FLINT_MEDIA_RESIZER_URL": "http://127.0.0.1/jobs",
+		"FLINT_MEDIA_RESIZER_TOKEN": "fixture-token",
+	})
+	for _, mode := range []string{"false", "true"} {
+		client := laraveltest.New(t, browserVideoOptions(t, env.With(map[string]string{"FLINT_STARTER_VIDEO": mode})))
+		client.Command("migrate --force").AssertSuccessful()
+		if exists, err := schema.HasTable(client.Context(), videoFiles); err != nil || exists != (mode == "true") {
+			t.Fatalf("mode %s installed unexpected video storage: %t, %v", mode, exists, err)
+		}
+		if exists, err := schema.HasTable(client.Context(), videoJobs); err != nil || !exists {
+			t.Fatalf("missing shared outbox in mode %s: %v", mode, err)
+		}
+	}
 }

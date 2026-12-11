@@ -26,7 +26,7 @@ type Store[T any] struct {
 // Run updates one record. The caller runs it inside a transaction and
 // supplies field validation for the selected model and input format.
 func Run[T any](
-	ctx context.Context, store Store[T], id, expected string, validate func() (map[string]any, error),
+	ctx context.Context, store Store[T], id, expected string, validate func(T) (map[string]any, error),
 ) (resource.UpdateOutcome, error) {
 	row, err := store.Lock(ctx, id)
 	if err != nil {
@@ -44,7 +44,7 @@ func Run[T any](
 		}
 	}
 
-	changes, err := validate()
+	changes, err := validate(row)
 	if err != nil {
 		return resource.UpdateOutcome{}, err
 	}

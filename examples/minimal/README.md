@@ -27,7 +27,13 @@ Stop the example and rerun it in the same shell to change a setting:
 FLINT_MINIMAL_CLIENT=vue FLINT_MINIMAL_EXTRA=0 go run ./examples/minimal
 ```
 
-`FLINT_MINIMAL_CLIENT` defaults to React. The optional Go module in `main.go` is enabled by default. Click **About** from the host homepage or from the Flint sidebar to open `/admin/about` after signing in. Use `make minimal-vue EXTRA=0` or `FLINT_MINIMAL_EXTRA=0` for the bare panel: both links disappear and the URL returns 404 for signed-in users. The module uses a normal HTTP response; it does not need its own React or Vue component. Set `FLINT_MINIMAL_PORT` if 8000 is occupied and open the same loopback address at that port.
+`FLINT_MINIMAL_CLIENT` defaults to React. The optional Go module in `main.go` is enabled by default. Click **About** from the host homepage or from the Flint sidebar to open `/admin/about` after signing in. Use `make minimal-vue EXTRA=0` or `FLINT_MINIMAL_EXTRA=0` for the bare panel. Both links disappear and the URL returns 404 for signed-in users. Set `FLINT_MINIMAL_PORT` if 8000 is occupied and open the same loopback address at that port.
+
+For a plain-text page in the shared panel layout, declare `Page: flint.InfoPage`
+on the route and return `flint.Info(r, title, body)` from its handler. Flint
+includes the return link to the nearest accessible parent. Multiple modules
+can use this Inertia component in both clients. See `aboutModule` in
+[main.go](main.go) for the complete registration.
 
 For a real application, use your existing Laravel sign-in, session middleware, and a policy that admits only the intended users. Add `flint.NewWithModules` to `laravel.Options.Packages`. Omit `ResolvePrincipal` to use the authenticated Laravel user's ID. Add only the modules you need. If a module registers database migrations, run the application's native Laravel `migrate` command as part of deployment. See [Flint's full starter](../starter) for a database, resources, independent admin login and Dokploy.
 

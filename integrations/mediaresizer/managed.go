@@ -276,7 +276,6 @@ func (p *Processor) managedJobs(ctx context.Context, rt gouploads.ProcessingRunt
 		}
 		profiles = append(profiles, profile)
 		m.byName[policy.Name] = profile
-		m.byVersion[profile.ProfileVersion()] = profile
 		m.definitions[profile.ProfileVersion()] = string(snapshot)
 	}
 	previous, err := p.retainedProfiles(ctx, rt, m)
@@ -304,14 +303,13 @@ func (p *Processor) retainedProfiles(
 		if err != nil {
 			return nil, err
 		}
-		if m.byVersion[version] != nil {
+		if _, registered := m.byVersion[version]; registered {
 			continue
 		}
 		profile, err := p.buildManagedProfile(ctx, rt, m, definition)
 		if err != nil {
 			return nil, err
 		}
-		m.byVersion[version] = profile
 		retained = append(retained, profile)
 	}
 	return retained, nil
@@ -320,9 +318,17 @@ func (p *Processor) retainedProfiles(
 func (p *Processor) buildManagedProfile(
 	ctx context.Context, rt gouploads.ProcessingRuntime, m *managedRuntime, profile media.Config,
 ) (*media.Pipeline, error) {
+	enabled := slices.ContainsFunc(p.config.Profiles, func(current Profile) bool {
+		return current.MediaType == profile.MediaType
+	})
 	pipeline, err := media.New(profile, media.Dependencies{
 		Client: p.client, Files: m.storage, Transaction: m.storage, ActorID: rt.ActorUUID, TransactionJobs: m.stage,
 		ResolveDisk: func(ctx context.Context, file host.File) (*storage.Disk, error) {
+			// Admission and reconciliation share job names across media types.
+			// An absent field in a disabled module does not mean the source was detached.
+			if !enabled {
+				return nil, outbox.DeferAt(errors.New("media type is disabled"), time.Now().Add(time.Minute))
+			}
 			row, err := m.storage.row(ctx, file.ID)
 			if err != nil || row.Original != file.GetData().Presets["main"].RelativePath || row.Renditions != "" {
 				return nil, err
@@ -351,6 +357,12 @@ func (p *Processor) buildManagedProfile(
 	})
 	if err != nil {
 		return nil, err
+	}
+	// Remember paused versions for deduplication without exposing status or retry.
+	if enabled {
+		m.byVersion[pipeline.ProfileVersion()] = pipeline
+	} else {
+		m.byVersion[pipeline.ProfileVersion()] = nil
 	}
 	app := config.From(ctx).App
 	base := p.config.PublicURL

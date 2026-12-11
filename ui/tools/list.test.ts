@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { ListProps, ListRecord } from '../src/shared/contracts.ts'
-import { createListActions, pageURL, rowActionGroups, selectableRows } from '../src/shared/list.ts'
+import { createListActions, pageURL, recordChanges, rowActionGroups, selectableRows } from '../src/shared/list.ts'
+import { recordDetailProps } from '../src/shared/recordDetail.ts'
 
 const props: ListProps = {
   resource: { key: 'categories', title: 'Categories', fields: [], url: '/admin/categories', canCreate: false },
@@ -53,6 +54,45 @@ function mockRouter(total: number, fail = false) {
   } as unknown as Parameters<typeof createListActions>[0]
   return { router, visits }
 }
+
+test('row actions use server capabilities and show validation errors without changing pages', async t => {
+  const requests = mockBrowser(t, 422, { errors: { name: 'Supply a review title.' } })
+  const { router, visits } = mockRouter(41)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const action = { label: 'Approve', url: '/office/categories/41/actions/approve' }
+  await actions.runAction(props, row, action)
+  assert.equal(requests.length, 0)
+  await actions.runAction(props, { ...row, rowActions: [action] }, action)
+  assert.deepEqual(requests, [{ revision: '3' }])
+  assert.deepEqual(visits, [])
+  assert.equal(actions.getState().message, 'Supply a review title.')
+})
+
+test('a no-op row action never claims a write if refreshing the list fails', async t => {
+  mockBrowser(t, 200, { location: props.resource.url })
+  const { router, visits } = mockRouter(41, true)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const action = { label: 'Approve', url: '/office/categories/41/actions/approve' }
+  await actions.runAction(props, { ...row, rowActions: [action] }, action)
+  assert.deepEqual(visits, ['reload'])
+  assert.equal(actions.getState().needsRefresh, true)
+  assert.equal(actions.getState().message, 'Could not refresh the list.')
+})
+
+test('detail slots receive visible fields independently from index visibility', () => {
+  const field = { kind: 'text', label: 'Name', read: true, create: false, update: false, required: false, nullable: false, filter: false }
+  const data = recordDetailProps({ ...row, values: { ...row.values, count: 8, note: 'internal' } }, [
+    { ...field, key: 'name', hideOnIndex: true },
+    { ...field, key: 'count', hideOnDetail: true },
+    { ...field, key: 'note', read: false },
+  ])
+  assert.deepEqual(data, { id: row.id, values: { name: row.values.name } })
+  const resource = { ...props.resource, fields: [{ ...field, key: 'name', hideOnIndex: true }] }
+  const conflict = { before: row, current: { ...row, values: { name: 'Detail only' } } }
+  assert.deepEqual(recordChanges(resource, conflict), [])
+})
 
 test('deleting the last row of a page keeps filters on the new last page', async t => {
   const requests = mockBrowser(t, 200, { location: props.resource.url })

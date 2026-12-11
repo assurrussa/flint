@@ -97,7 +97,7 @@ func (i *invitationPanel) module(installed []Module) Module {
 				Method: http.MethodGet, Path: adminInvitationSettings, Page: invitationSettingsPage,
 				Authorize: invitationOwner, Handler: i.showIssue,
 			}).WithNavigation(Navigation{
-				ID: invitationIssueDestination, Parent: issueParent, Hidden: true,
+				ID: invitationIssueDestination, Parent: issueParent, Hidden: issueParent == panelweb.SettingsID, Order: 953,
 				Title: "Invite an administrator", Titles: map[string]string{"ru": "Пригласить администратора"},
 			}),
 			{
@@ -128,13 +128,13 @@ func (i *invitationPanel) module(installed []Module) Module {
 			},
 		},
 		Settings: []Setting{{
-			ID: invitationIssueDestination, Group: SettingSecurity, Title: "Administrator invitations",
+			ID: invitationIssueDestination, Group: SettingProject, Title: "Administrator invitations",
 			Titles: map[string]string{"ru": "Приглашения администраторов"}, Order: 80,
-			URL: panelweb.URL(base, adminInvitationSettings), Authorize: invitationOwner,
+			URL: panelweb.URL(base, adminInvitationSettings), Authorize: invitationOwner, SettingsPage: true,
 		}, {
-			ID: invitationRecoveryDestination, Group: SettingSecurity, Title: "Recover invitation workflows",
+			ID: invitationRecoveryDestination, Group: SettingProject, Title: "Recover invitation workflows",
 			Titles: map[string]string{"ru": "Восстановление запусков приглашений"}, Order: 81,
-			URL: panelweb.URL(base, adminInvitationRecovery), Authorize: canRecoverInvitations,
+			URL: panelweb.URL(base, adminInvitationRecovery), Authorize: canRecoverInvitations, SettingsPage: true,
 		}},
 	}
 	return module

@@ -149,8 +149,8 @@ export function confirmRecordRemoval(resource: Resource, record?: RecordData, tr
 export function recordChanges(resource: Resource, conflict: ListState['conflict']) {
   if (!conflict) return []
   const { before, current } = conflict
-  return resource.fields.filter(({ read, key }) =>
-    read && Object.hasOwn(before.values, key) && Object.hasOwn(current.values, key) &&
+  return resource.fields.filter(({ read, hideOnIndex, key }) =>
+    read && !hideOnIndex && Object.hasOwn(before.values, key) && Object.hasOwn(current.values, key) &&
     !Object.is(before.values[key], current.values[key]))
 }
 
@@ -202,6 +202,11 @@ export function createListActions(router: ListRouter) {
     return mutate(props, row.restoreUrl, 'PATCH', { revision: row.revision }, 'Record restored. Could not refresh the list.', row)
   }
 
+  function runAction(props: ListProps, row: ListRecord, action: BulkUpdateAction) {
+    if (!row.revision || !row.rowActions?.some(item => item.url === action.url)) return
+    return mutate(props, action.url, 'POST', { revision: row.revision }, 'Record updated. Could not refresh the list.', row)
+  }
+
   async function confirmTrashSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
     const records = rows.filter(row => row.deleteUrl && row.revision).map(({ id, revision }) => ({ id, revision }))
     if (!records.length || !props.bulkTrashUrl || confirming || state.busy || state.needsRefresh) return
@@ -243,7 +248,7 @@ export function createListActions(router: ListRouter) {
     const ownsPage = () => window.location.href === source && listeners.size > 0
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
-      const { response, data } = await requestJSON<{ location: string, record: RecordData }>(url, method, body)
+      const { response, data } = await requestJSON<{ location: string, record: RecordData, errors: Record<string, string> }>(url, method, body)
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
       if (!ownsPage()) {
         if (response.ok && data.location === props.resource.url) notifyServer(data.notification)
@@ -256,7 +261,11 @@ export function createListActions(router: ListRouter) {
         return
       }
       if (!response.ok && response.status !== 403 && response.status !== 404 && response.status !== 409) {
-        const notice = readNotification(data.notification) ?? rejectionNotice(response.status)
+        let notice = readNotification(data.notification) ?? rejectionNotice(response.status)
+        if (response.status === 422 && data.errors && typeof data.errors === 'object') {
+          const first = Object.values(data.errors).find(value => typeof value === 'string' && value.trim())
+          if (first) notice = { ...notice, type: 'error', message: first }
+        }
         update({ error: true, message: notice?.message ?? 'The operation could not be completed.' })
         notifyServer(notice, details)
         return
@@ -273,8 +282,10 @@ export function createListActions(router: ListRouter) {
       }
       const failed = result.status === 'failed'
       const partial = failed && response.ok
-      const outcome = partial ? feedbackMessage(partialMessage) : notice
-      const message = outcome?.message ?? (partial ? partialMessage : '')
+      // An unchanged row action succeeds without a write notification.
+      const failedRefresh = row && method === 'POST' && !notice ? refreshError : partialMessage
+      const outcome = partial ? feedbackMessage(failedRefresh) : notice
+      const message = outcome?.message ?? (partial ? failedRefresh : '')
       update({ error: !response.ok || failed, message: response.ok && !failed ? '' : message, needsRefresh: result.status !== 'loaded', conflict })
       notifyServer(outcome, failed ? result.details : details)
     } catch {
@@ -295,6 +306,7 @@ export function createListActions(router: ListRouter) {
     },
     refresh,
     confirmRemove,
+    runAction,
     remove,
     restore,
     restoreSelected,
@@ -341,5 +353,5 @@ export function rowActionGroups(
   return [false, true].map(overflow => ({
     overflow,
     actions: available.filter(action => placements.includes(action) === overflow),
-  })).filter(group => group.actions.length > 0)
+  })).filter(group => group.actions.length > 0 || group.overflow && !!row.rowActions?.length)
 }

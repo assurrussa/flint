@@ -8,6 +8,24 @@ The root `flint` package exposes panel constructors, module descriptors and reso
 
 Built-in modules use the shared web contract. Modules that need the current principal also import the identity package. Hosts can use `flint.NewWithModules` with both built-in constructors and their own `flint.Module` values. The public `flint/crud` package supplies typed model filters.
 
+## Contracts to preserve when changing adapters
+
+| Boundary | Stable behavior | Executable example |
+| --- | --- | --- |
+| Resource and model | The server projects readable fields, evaluates policy on each row and rechecks scope, revision and rules on write. An action accepts a revision and computes changes under lock. | [Model and action tests](../internal/modules/crud/actions_test.go) |
+| Navigation and settings | The server supplies permitted destinations, groups, local URLs and actions. The React and Vue clients use identical props. | [External module](../examples/starter/web/tests/module-composition.spec.js) |
+| HTTP and files | The panel admits the request before dispatch. A file handler checks access to the row and field, then supports range reads without running UI sharing hooks. | [File and range tests](../examples/laravel-resource/tus_test.go) |
+| SDK and browser | The page manifest declares supported pages. Drafts survive cancelled navigation. A successful save permits the redirect. | [Form navigation](../examples/starter/web/tests/admin.spec.js), [attachments](../examples/starter/web/tests/richtext.spec.js) |
+
+Keep model inspection and SQL shape checks in the Laravel adapters and
+`internal/modelscope`. The queue and workflow handlers supply authorized
+data and links to `internal/modules/monitor`. The renderer needs no journal
+or queue access. These divisions let another backend reuse the client
+contracts and run the same browser scenarios. When adding a feature, check
+the disabled case with stored data and a changed panel prefix as well as
+the enabled case. Use `make ui-build` for SDK changes and `make check` to
+exercise the packaged clients and consumers.
+
 ## Identity, sessions and permissions
 
 The [access guide](access.md) describes how to install and operate role-based access. `internal/rbac` holds the transport-independent model. The SQL store reads consistent generations from primary, and a separate RCU runtime publishes one immutable generation at a time. Web and direct operations use the same admission and record policies. Host transports own authentication and connection lifecycle.

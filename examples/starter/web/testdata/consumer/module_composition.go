@@ -34,7 +34,7 @@ func compositionOptions(env *config.Env) (laravel.Options, *flint.Panel) {
 				modules[i] = catalogDashboard()
 			}
 		}
-		return append(modules, flint.Settings(), flint.PersonalTheme(), catalogSecurityLink(), reviewModule())
+		return append(modules, flint.Settings(), flint.PersonalTheme(), reviewModule())
 	})
 }
 
@@ -59,22 +59,27 @@ func catalogDashboard() flint.Module {
 	}
 }
 
-func catalogSecurityLink() flint.Module {
-	return flint.Module{
-		ID: "catalog.security", Requires: []string{flint.Settings().ID},
-		Settings: []flint.Setting{{
-			ID: "catalog.review", Group: flint.SettingSecurity, Title: "Catalog access review", URL: reviewPath,
-			Authorize: policies.ProjectAppearance,
-		}},
-	}
-}
-
 func reviewModule() flint.Module {
 	registration := flint.Model(flint.Resource[models.Category]{
 		Key: reviewKey, Title: "Change approvals",
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Column("display_name")),
-			fields.Boolean("enabled", "Approved", fields.Editable()),
+			fields.Integer("id", "Category number", fields.HideOnIndex()),
+			fields.Boolean("enabled", "Approved", fields.Editable(), fields.HideOnDetail()),
+		},
+		Actions: []resource.Action[models.Category]{
+			{
+				Key: "approve", Label: "Approve category",
+				Authorize: func(_ context.Context, row models.Category) error {
+					if row.Enabled {
+						return resource.ErrForbidden
+					}
+					return nil
+				},
+				Changes: func(context.Context, models.Category) (map[string]any, error) {
+					return map[string]any{"enabled": true}, nil
+				},
+			},
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 	}, flint.ModelOptions[models.Category]{
@@ -89,7 +94,12 @@ func reviewModule() flint.Module {
 			return policies.AppearancePrincipal(ctx, principal)
 		},
 	})
-	return flint.Module{ID: "catalog.review", Resources: []flint.Registration{registration}}
+	return flint.Module{
+		ID: "catalog.review", Resources: []flint.Registration{registration},
+		Settings: []flint.Setting{{
+			ID: "catalog.review", Group: flint.SettingProject, Title: "Catalog access review", URL: reviewPath,
+		}},
+	}
 }
 
 // Keep this fixture a generated-consumer entry point, not a second starter.

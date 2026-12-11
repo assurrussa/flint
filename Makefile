@@ -7,6 +7,7 @@ GOLANGCI_LINT_DIR := .cache/tools/golangci-lint/$(GOLANGCI_LINT_VERSION)
 GOLANGCI_LINT ?= $(or $(wildcard $(GOLANGCI_LINT_DIR)/golangci-lint),golangci-lint)
 GOLANGCI_LINT_CMD = $(if $(findstring /,$(GOLANGCI_LINT)),$(abspath $(GOLANGCI_LINT)),$(GOLANGCI_LINT))
 GO_PACKAGES := ./...
+GO_INTEGRATIONS := integrations/gouploads integrations/mediaresizer
 # The formatter skips testdata directories unless their contents are passed explicitly.
 GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*)
 PORT ?=
@@ -106,10 +107,12 @@ ui-check-generated:
 test:
 	$(GO) test $(GO_PACKAGES)
 	$(GO) -C examples/starter test $(GO_PACKAGES)
+	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" test $(GO_PACKAGES); done
 
 vet:
 	$(GO) vet $(GO_PACKAGES)
 	$(GO) -C examples/starter vet $(GO_PACKAGES)
+	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" vet $(GO_PACKAGES); done
 
 tidy:
 	$(GO) mod tidy
@@ -131,6 +134,7 @@ fmt-check:
 lint:
 	$(GOLANGCI_LINT) run -v --timeout=5m $(GO_PACKAGES)
 	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --timeout=5m $(GO_PACKAGES)
+	@set -e; for dir in $(GO_INTEGRATIONS); do (cd "$$dir" && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml --timeout=5m $(GO_PACKAGES)); done
 
 lint-fix:
 	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
@@ -172,6 +176,7 @@ test-integration-db:
 	  test "$$missing" -eq 0
 	$(GO) test -count=1 -p=1 $(GO_PACKAGES)
 	$(GO) -C examples/starter test -count=1 -p=1 $(GO_PACKAGES)
+	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" test -count=1 -p=1 $(GO_PACKAGES); done
 
 # Keep the DataGrid-specific fixtures separate from the base SQL suite list.
 .PHONY: check-datagrid-sql-fixtures

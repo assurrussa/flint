@@ -453,6 +453,19 @@ test('uses the themed confirmation when leaving changed settings from navigation
   await expect(confirm).not.toBeVisible();
   await expect(categories).toBeFocused();
   await expect(palette(page, 'Emerald')).toBeChecked();
+  // A host can cancel the resumed Inertia visit. No page has changed yet.
+  await page.evaluate(() => {
+    document.addEventListener('inertia:before', function cancelOnce(event) {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      document.removeEventListener('inertia:before', cancelOnce);
+    });
+  });
+  await categories.click();
+  await confirm.getByRole('button', { name: 'Leave page' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(palette(page, 'Emerald')).toBeChecked();
+  await palette(page, 'Violet').check();
   await categories.click();
   await confirm.getByRole('button', { name: 'Leave page' }).click();
   await expect(page).toHaveURL(/\/admin\/categories$/);

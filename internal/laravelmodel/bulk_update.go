@@ -57,7 +57,7 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 	}
 	ops := s.updateOperations()
 	ops.Lock = s.lockBulkUpdate
-	validate := func() (map[string]any, error) {
+	validate := func(T) (map[string]any, error) {
 		return validateValues(s.fields, resource.Update, updates[index].Values, binding.decodeValue)
 	}
 	return db.Transaction(ctx, func(tx context.Context) error {

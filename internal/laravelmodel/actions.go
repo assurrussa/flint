@@ -1,0 +1,84 @@
+package laravelmodel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"go.laravel.com/db"
+
+	"github.com/assurrussa/flint/internal/recordupdate"
+	"github.com/assurrussa/flint/resource"
+)
+
+func compileActions[T any](actions []resource.Action[T], versioned, customWriter bool) ([]resource.Action[T], error) {
+	if len(actions) != 0 && (!versioned || customWriter) {
+		return nil, errors.New("row actions require a versioned resource using the native model writer")
+	}
+	result := slices.Clone(actions)
+	keys := make(map[string]bool, len(result))
+	for i, action := range result {
+		if !resourceKey.MatchString(action.Key) || keys[action.Key] || strings.TrimSpace(action.Label) == "" ||
+			action.Authorize == nil || action.Changes == nil {
+			return nil, fmt.Errorf("invalid row action %q", action.Key)
+		}
+		keys[action.Key] = true
+		result[i].Labels = maps.Clone(action.Labels)
+	}
+	return result, nil
+}
+
+func (s *store[T]) HasActions() bool { return len(s.actions) != 0 }
+
+func (s *store[T]) availableActions(ctx context.Context, row T) ([]resource.AvailableAction, error) {
+	var allowed []resource.AvailableAction
+	for _, action := range s.actions {
+		err := action.Authorize(ctx, row)
+		if errors.Is(err, resource.ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		allowed = append(allowed, resource.AvailableAction{
+			Key: action.Key, Label: action.Label, Labels: maps.Clone(action.Labels),
+		})
+	}
+	return allowed, nil
+}
+
+func (s *store[T]) RunAction(ctx context.Context, id, key, revision string) (bool, error) {
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return false, err
+	}
+	index := slices.IndexFunc(s.actions, func(a resource.Action[T]) bool { return a.Key == key })
+	if index < 0 {
+		return false, resource.ErrNotFound
+	}
+	action := s.actions[index]
+	ops := s.updateOperations()
+	ops.Lock = s.lockBulkUpdate
+	ops.Authorize = func(ctx context.Context, row *T) error {
+		if err := s.authorize(ctx, resource.Update, row); err != nil {
+			return err
+		}
+		return action.Authorize(ctx, *row)
+	}
+	return db.TransactionValue(ctx, func(tx context.Context) (bool, error) {
+		outcome, err := recordupdate.Run(tx, ops, id, revision, func(row T) (map[string]any, error) {
+			values, err := action.Changes(tx, row)
+			if err != nil {
+				return nil, err
+			}
+			changes, err := validateValues(s.fields, resource.Update, values, binding.decodeValue)
+			if err != nil {
+				return nil, err
+			}
+			return changes, s.validateRelations(tx, changes)
+		})
+		return outcome.Changed, err
+	})
+}

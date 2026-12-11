@@ -9,6 +9,7 @@ client, then install only the panel features you need.
 - [Installation](installation.md): try Flint locally or add it to a Laravel Go application.
 - [Add an admin page](custom-pages.md): build a Reports list and detail page with breadcrumbs and a Back link.
 - [Modules](modules.md): learn how routes, menu items, permissions, and optional services fit together.
+- [A Laravel cache driver](../examples/laravel-driver) shows how to switch a named store independently of a panel page.
 
 ## Resources and forms
 

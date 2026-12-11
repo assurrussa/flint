@@ -119,7 +119,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 		AssertProp("invitationSettings.backLabel", "Back to administrators").
 		AssertProp("breadcrumbs.2.url", "/panel/access/administrators").
 		AssertProp("breadcrumbs.3.title", "Invite an administrator").
-		AssertProp("activeUrl", "/panel/access/administrators")
+		AssertProp("activeUrl", inviteSettings)
 	inertiaClient := client.WithHeader("X-Inertia", "true")
 	invalid := url.Values{"email": {"invalid"}, "_token": {page.Request.Session().Token()}}
 	sendAdminCookieRequest(t, inertiaClient, http.MethodPost, inviteSettings, invalid, owner).

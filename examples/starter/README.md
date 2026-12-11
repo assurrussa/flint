@@ -155,6 +155,15 @@ journal in this mode unless you select other drivers. Run the normal
 `FLINT_QUEUE_MONITOR=false` or `FLINT_WORKFLOW_MONITOR=false` to hide either
 screen. Explicit driver settings (including `QUEUE_CONNECTION=sync`) are
 preserved. The monitors do not start any workers or send invitations.
+
+When upgrading a starter that previously hid a monitor, check the environment
+before restarting web and queue processes. Set `QUEUE_CONNECTION=sync` to keep
+inline jobs if you relied on hiding Queues to select that mode. Set
+`FLINT_ADMIN_INVITATIONS=false` to keep issuance disabled if you relied on
+hiding Workflows with mail configured. Set `WORKFLOW_STORE` explicitly if you
+already use a custom store. The database migrations follow the selected
+drivers and invitation requirements. Apply them even with both screens hidden.
+
 See the [queue monitor](../../docs/queue-monitor.md) and
 [workflow monitor](../../docs/workflow-monitor.md) guides.
 

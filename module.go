@@ -21,10 +21,22 @@ import (
 )
 
 const (
+	corePageOwner = "core"
 	rootPage      = "Flint/Root"
 	errorPage     = "Flint/Error"
 	rootRouteName = "flint.route.root"
 )
+
+// InfoPage is the built-in Inertia component for a text page. Multiple
+// independent modules can use it without supplying a custom client.
+const InfoPage = "Flint/Info"
+
+// Info renders a plain text page with the authorized return link, if any.
+func Info(r *web.Request, title, body string) *web.Response {
+	return inertia.Render(InfoPage, inertia.Props{
+		"info": inertia.Props{"title": title, "body": body, "back": PanelBack(r)},
+	})
+}
 
 // HomeDestination and slot positions are part of the panel module contract.
 const (
@@ -86,7 +98,7 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 
 	reg := &registry{
 		basePath: basePath, root: rootPage, modules: make(map[string]bool), ordered: ordered,
-		pages:        map[string]string{rootPage: "core", errorPage: "core"},
+		pages:        map[string]string{rootPage: corePageOwner, errorPage: corePageOwner},
 		routesByName: make(map[string]registeredRoute), navByID: make(map[string]Navigation),
 		navRoutes: make(map[string]registeredRoute), pageOnly: make(map[string]Route), slots: make(map[string][]Slot),
 		slotOwners: make(map[string]string), migrationIDs: make(map[string]bool),
@@ -195,6 +207,9 @@ func (reg *registry) add(module Module) error {
 
 func (reg *registry) addPages(module Module) error {
 	for _, page := range module.Pages {
+		if page == InfoPage && reg.pages[page] != "" {
+			continue
+		}
 		if page == "" || reg.pages[page] != "" {
 			return fmt.Errorf("invalid or duplicate page %q", page)
 		}
@@ -224,7 +239,9 @@ func (reg *registry) addRoutes(module Module) error {
 				return err
 			}
 		}
-		if route.Page != "" && reg.pages[route.Page] != module.ID {
+		if route.Page == InfoPage {
+			reg.pages[InfoPage] = corePageOwner
+		} else if route.Page != "" && reg.pages[route.Page] != module.ID {
 			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)
 		}
 		if route.Handler == nil && route.Page == "" {

@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint/internal/modelscope"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -250,7 +251,7 @@ func (r relatedModel[R]) predicates(ctx context.Context) (func(*model.Builder[R]
 	if candidate == nil {
 		return nil, invalid
 	}
-	conn, err := builderConnection(ctx, r.key.field.Column, applied)
+	conn, err := modelscope.Connection(ctx, r.key.field.Column, applied)
 	if err != nil {
 		return nil, err
 	}
@@ -260,34 +261,8 @@ func (r relatedModel[R]) predicates(ctx context.Context) (func(*model.Builder[R]
 	group := func(q *model.Builder[R]) *model.Builder[R] {
 		return q.WhereGroup(func(*model.Builder[R]) *model.Builder[R] { return candidate })
 	}
-	filtered := group(base)
-	unfilteredSQL, _, err := base.ToSQL(ctx)
-	if err != nil {
+	if err := modelscope.CheckPredicates(ctx, base, applied, group(base), invalid); err != nil {
 		return nil, err
-	}
-	filteredSQL, _, err := filtered.ToSQL(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if filteredSQL == unfilteredSQL {
-		return nil, invalid
-	}
-	// Compare a paged shape too: a per-parent limit is otherwise dormant.
-	for _, pair := range [][2]*model.Builder[R]{
-		{applied, filtered},
-		{applied.Limit(1).Offset(1), filtered.Limit(1).Offset(1)},
-	} {
-		got, _, err := pair[0].ToSQL(ctx)
-		if err != nil {
-			return nil, err
-		}
-		want, _, err := pair[1].ToSQL(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if got != want {
-			return nil, invalid
-		}
 	}
 	return group, nil
 }

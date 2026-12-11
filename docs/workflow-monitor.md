@@ -7,8 +7,9 @@ no jobs, and does not expose Retry or Cancel.
 In the starter, **Workflows** is enabled by default with the separate Flint
 login and Access, using Laravel's database journal unless configured otherwise.
 Run the normal starter migration, then open **Workflows** in the sidebar.
-Set `FLINT_WORKFLOW_MONITOR=false` to hide it. The starter exposes the administrator invitation
-scenario. Monitoring does not switch invitations on. You can inspect existing
+Set `FLINT_WORKFLOW_MONITOR=false` to hide the screen. This leaves the
+workflow store, migrations, invitation routes and recovery schedule unchanged.
+The starter exposes the administrator invitation scenario. You can inspect existing
 runs even with invitation issuance disabled.
 
 - `workflows:view` grants access to the list and steps of configured scenarios.
@@ -51,9 +52,10 @@ cannot safely turn an opaque per-run callback into an SQL predicate in those
 cases. The normal run list and detail remain available under their existing
 access rules.
 
-The same server-rendered views are accessible from React and Vue without a new
-SDK release. The module does not require queues, invitations, or a mail provider
-to be enabled to read the store.
+React and Vue render the same Inertia page. Flint checks for
+`Flint/Monitor/Workflows` in the client manifest at startup. Rebuild custom
+clients with the current SDK before enabling the monitor. Reading the store
+requires no queues, invitation module or mail provider.
 
 For the HTTP acceptance with SQLite, run `go test -count=1 -run TestWorkflowMonitorHTTP .`.
 Set `FLINT_TEST_WORKFLOW_MONITOR_POSTGRES_URL` and
@@ -63,5 +65,3 @@ Run `go test -count=1 -run '^TestWorkflowMonitorSummary$' .` for the summary;
 `FLINT_TEST_WORKFLOW_SUMMARY_POSTGRES_URL` and
 `FLINT_TEST_WORKFLOW_SUMMARY_MYSQL_URL` supply separate disposable journal
 databases for that test.
-
-Custom clients must include `Flint/Monitor/Workflows`. Rebuild with the current Flint SDK when enabling the monitor.

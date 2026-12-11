@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/assurrussa/gouploads/backends/sqloutbox"
 	"github.com/assurrussa/gouploads/backends/sqluploads"
 	"github.com/assurrussa/gouploads/host"
 	pg "github.com/assurrussa/outbox/backends/pgsql"
@@ -73,14 +74,6 @@ func openBackend(
 func openPostgres(
 	ctx context.Context, cfg host.StorageConfig, persistence LaravelPersistence, events host.EventPublisher,
 ) (*host.PersistentOriginalRuntime, *outbox.Service, func() error, error) {
-	database := config.From(ctx).Database
-	conn := database.Connection
-	if database.Default != "" {
-		conn = database.Connections[database.Default]
-	}
-	if len(conn.Init) != 0 {
-		return nil, nil, nil, errors.New("GoUploads requires PostgreSQL session options in the writer DSN")
-	}
 	tables, jobs, err := postgresLayout()
 	if err != nil {
 		return nil, nil, nil, err
@@ -91,18 +84,48 @@ func openPostgres(
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	worker, closeWorker, err := openPostgresWorker(ctx, jobs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := worker.RegisterJobs(r.Jobs...); err != nil {
+		return nil, nil, nil, errors.Join(err, closeWorker())
+	}
+	return r, worker, closeWorker, nil
+}
+
+func openPostgresWorker(ctx context.Context, jobs pg.TableNames) (*outbox.Service, func() error, error) {
+	database := config.From(ctx).Database
+	conn := database.Connection
+	if database.Default != "" {
+		conn = database.Connections[database.Default]
+	}
+	if len(conn.Init) != 0 {
+		return nil, nil, errors.New("GoUploads requires PostgreSQL session options in the writer DSN")
+	}
 	worker, err := pgruntime.Open(ctx, pgruntime.Config{
 		DSN: cmp.Or(conn.WriteURL, conn.URL), Tables: jobs, Workers: 1, IdleTime: 250 * time.Millisecond,
 		MinConnectionsCount: 1, MaxConnectionsCount: 2, Logger: outboxlogger.Discard(),
 	})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	if err := worker.Service().RegisterJobs(r.Jobs...); err != nil {
-		_ = worker.Close()
-		return nil, nil, nil, err
+	return worker.Service(), worker.Close, nil
+}
+
+func openProcessingWorker(ctx context.Context, writer *db.DB) (*outbox.Service, func() error, error) {
+	if writer.Dialect() == db.Postgres {
+		_, jobs, err := postgresLayout()
+		if err != nil {
+			return nil, nil, err
+		}
+		return openPostgresWorker(ctx, jobs)
 	}
-	return r, worker.Service(), worker.Close, nil
+	jobs, err := sqloutbox.New(writer.Dialect().String(), writer.Pool())
+	if err != nil {
+		return nil, nil, err
+	}
+	return jobs.Worker, func() error { return nil }, nil
 }
 
 // ConfigureDatabase applies the MySQL writer isolation required by the
@@ -131,6 +154,23 @@ func postgresLayout() (host.PostgresTableNames, pg.TableNames, error) {
 		Jobs: tables.Jobs, FailedJobs: tables.FailedJobs,
 		Idempotency: "gouploads_outbox_idempotency_keys", Replays: "gouploads_replays",
 	}, err
+}
+
+// Both modes share the outbox migration ledger. Keep a separate Laravel
+// entry so enabling TUS later can still install its file and session schema.
+func processingJobsMigration() db.Migration {
+	const name = "2026_12_12_100000_flint_processing_jobs"
+	return db.Migration{Name: name, NoTransaction: true, Run: func(ctx context.Context) error {
+		writer := db.From(ctx).Writer()
+		if writer.Dialect() == db.Postgres {
+			_, jobs, err := postgresLayout()
+			if err != nil {
+				return err
+			}
+			return pgmigrate.ApplyEmbeddedLayout(ctx, writer.Pool(), jobs, "gouploads_outbox_history")
+		}
+		return sqloutbox.Migrate(ctx, writer.Dialect().String(), writer.Pool())
+	}}
 }
 
 func backendMigration() db.Migration {

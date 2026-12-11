@@ -25,9 +25,14 @@ func (p uploadPackage) Register(r *laravel.Registrar) error {
 
 type workerCommand struct{ uploads *Uploads }
 
-func (workerCommand) Name() string        { return "flint:uploads:work" }
-func (workerCommand) Description() string { return "Run GoUploads finalization and TUS cleanup." }
-func (workerCommand) LongRunning() bool   { return true }
+func (workerCommand) Name() string { return "flint:uploads:work" }
+func (c workerCommand) Description() string {
+	if c.uploads.options.ProcessingOnly {
+		return "Run media processing jobs."
+	}
+	return "Run GoUploads finalization and TUS cleanup."
+}
+func (workerCommand) LongRunning() bool { return true }
 func (c workerCommand) Run(ctx context.Context, _ *console.Console) error {
 	panel, ok := flint.PanelFromContext(ctx)
 	if !ok {

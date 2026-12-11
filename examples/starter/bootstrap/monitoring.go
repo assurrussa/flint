@@ -12,10 +12,27 @@ import (
 
 func monitoringModules(
 	env *config.Env, panel flint.Config, modules []flint.Module, sources []flint.QueueSnapshotSource,
-) (configured []flint.Module, workflows, demo bool) {
+) (configured []flint.Module, demo bool) {
 	monitorWorkflows := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_WORKFLOW_MONITOR", true)
 	monitorQueues := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_QUEUE_MONITOR", true)
 	monitorDemo := monitorWorkflows && monitorQueues && monitoringDemoEnabled(env)
+	const group = "starter.monitoring"
+	if monitorWorkflows || monitorQueues {
+		modules = append(modules, flint.Module{
+			ID: group, Navigation: []flint.Navigation{{
+				ID: group, Group: true, Title: "Monitoring", Titles: map[string]string{"ru": "Мониторинг"},
+				Parent: flint.HomeDestination, Order: 84,
+			}},
+		})
+	}
+	add := func(m flint.Module) {
+		for index, item := range m.Navigation {
+			if item.Parent == flint.HomeDestination {
+				m.Navigation[index].Parent = group
+			}
+		}
+		modules = append(modules, m)
+	}
 	var policy *flint.WorkflowMonitorConfig
 	if monitorWorkflows {
 		scenarios := map[string]flint.WorkflowMonitorScenario{
@@ -35,7 +52,7 @@ func monitoringModules(
 			}
 		}
 		policy = &flint.WorkflowMonitorConfig{Scenarios: scenarios, DefaultJournalSummary: true}
-		modules = append(modules, flint.WorkflowMonitor(*policy))
+		add(flint.WorkflowMonitor(*policy))
 	}
 	if monitorQueues {
 		targets := []flint.QueueMonitorTarget{{Title: "Default queue", DatabaseJobs: true, Workflows: policy}}
@@ -48,12 +65,12 @@ func monitoringModules(
 			sources = monitoringDemoSnapshots()
 		}
 		if len(sources) != 0 {
-			modules = append(modules, flint.QueueMonitorWithSnapshots(sources, targets...))
+			add(flint.QueueMonitorWithSnapshots(sources, targets...))
 		} else {
-			modules = append(modules, flint.QueueMonitor(targets...))
+			add(flint.QueueMonitor(targets...))
 		}
 	}
-	return modules, monitorWorkflows, monitorDemo
+	return modules, monitorDemo
 }
 
 // The disposable monitoring demo uses labeled synthetic data, never an Outbox worker.

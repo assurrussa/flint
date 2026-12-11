@@ -16,9 +16,12 @@ import (
 func TestStarterInvitationsFollowMailConfiguration(t *testing.T) {
 	for _, tc := range []struct {
 		name, setting, mailer, store string
+		hideMonitors                 bool
 		enabled                      bool
 	}{
 		{name: "mail-ready", mailer: "mailpit", enabled: true},
+		{name: "monitors-hidden", mailer: "mailpit", hideMonitors: true, enabled: true},
+		{name: "monitors-hidden-explicit", setting: "true", mailer: "mailpit", hideMonitors: true, enabled: true},
 		{name: "compose-auto", setting: "auto", mailer: "mailpit", enabled: true},
 		{name: "explicitly-disabled", setting: "false", mailer: "mailpit"},
 		{name: "no-mail"},
@@ -37,7 +40,13 @@ func TestStarterInvitationsFollowMailConfiguration(t *testing.T) {
 					env[key] = value
 				}
 			}
+			if tc.hideMonitors {
+				env["FLINT_QUEUE_MONITOR"], env["FLINT_WORKFLOW_MONITOR"] = "false", "false"
+			}
 			options, panel := bootstrap.Build(config.NewEnv(env), bootstrap.DemoVideo{})
+			if options.Env.String("QUEUE_CONNECTION", "") != "database" {
+				t.Fatal("queue driver changed with monitor selection")
+			}
 			app := laraveltest.New(t, options)
 			app.Command("migrate --force").AssertSuccessful()
 			app.Command("flint:admin:create "+independentEmail,

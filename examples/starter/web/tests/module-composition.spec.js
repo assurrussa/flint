@@ -20,6 +20,7 @@ test('external module composition: replace landing, extend Settings, approve a s
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
   const accessReview = page.getByRole('link', { name: 'Catalog access review', exact: true });
   await expect(accessReview).toHaveAttribute('href', review);
+  await expect(page.locator('.flint-settings-group').filter({ has: accessReview })).toContainText('Project settings');
   await accessReview.click();
   await expect(page).toHaveURL(review);
   await expect(page.getByRole('heading', { name: 'Change approvals' })).toBeVisible();
@@ -27,15 +28,24 @@ test('external module composition: replace landing, extend Settings, approve a s
   await expect(page.getByRole('row').filter({ hasText: 'Other team' })).toHaveCount(0);
 
   const item = page.getByRole('row').filter({ hasText: 'Restricted' });
+  await expect(page.getByRole('columnheader', { name: 'Category number' })).toHaveCount(0);
+  await item.getByRole('button', { name: 'View', exact: true }).click();
+  const detail = page.getByRole('dialog', { name: 'View record' });
+  await expect(detail.getByText('Category number')).toBeVisible();
+  await expect(detail.getByText('Approved')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await item.getByRole('button', { name: 'Row actions' }).click();
+  await item.getByRole('button', { name: 'Approve category' }).click();
+  await expect(item.getByRole('button', { name: 'Row actions' })).toHaveCount(0);
   await item.getByRole('link', { name: /edit/i }).click();
   await expect(page).toHaveURL(/\/change-approvals\/\d+\/edit$/);
   const edit = new URL(page.url()).pathname;
-  await expect(page.getByRole('checkbox', { name: 'Approved' })).not.toBeChecked();
-  await page.getByRole('checkbox', { name: 'Approved' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Approved' })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'Approved' }).uncheck();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page).toHaveURL(review);
   await page.goto(edit);
-  await expect(page.getByRole('checkbox', { name: 'Approved' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Approved' })).not.toBeChecked();
 
   const editor = await browser.newContext({ baseURL });
   try {

@@ -10,7 +10,6 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
-	"go.laravel.com/inertia"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -77,23 +76,13 @@ func options(password string) laravel.Options {
 // A host can contribute a route without replacing either embedded UI bundle.
 // Flint protects it with the same admission policy as /admin.
 func aboutModule() flint.Module {
-	const id, path = "preview.about", "/about"
+	const id = "preview.about"
 	return flint.Module{
 		ID: id,
 		Routes: []flint.Route{(flint.Route{
-			Method: http.MethodGet, Path: path,
+			Method: http.MethodGet, Path: "/about", Page: flint.InfoPage,
 			Handler: func(r *web.Request) *web.Response {
-				if r.Header.Get("X-Inertia") != "" {
-					return inertia.Location(flint.PanelURL(r, path))
-				}
-
-				return web.HTML(`<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>About Flint preview</title><main>
-<h1>About this panel</h1>
-<p>This page is provided by an optional Go module in the host application.</p>
-<p><a href="` + html.EscapeString(flint.PanelBack(r).URL) + `">Back to Flint</a></p>
-</main>`)
+				return flint.Info(r, "About this panel", "This page is provided by an optional Go module in the host application.")
 			},
 		}).WithNavigation(flint.Navigation{ID: id, Title: "About"})},
 	}

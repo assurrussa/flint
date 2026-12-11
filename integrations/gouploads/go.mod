@@ -3,7 +3,7 @@ module github.com/assurrussa/flint/integrations/gouploads
 go 1.27.4
 
 require (
-	github.com/assurrussa/flint v0.0.0-20261211110941-85d76a28e64c
+	github.com/assurrussa/flint v0.0.0-20261211202310-3bc13a0923b8
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/gouploads/backends v0.2.0
 	github.com/assurrussa/laravel-go-uploads v0.2.0

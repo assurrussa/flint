@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 	"time"
-)
 
-const queueSnapshotUnavailable = "Unavailable"
+	"github.com/assurrussa/flint/internal/modules/monitor"
+)
 
 // QueueSnapshot reports queue depth and optional timing from a host source.
 // A nil count or zero timestamp is unknown; a pointer to zero is a known count.
@@ -42,22 +42,8 @@ func validateQueueSnapshotSources(sources []QueueSnapshotSource) error {
 	return nil
 }
 
-func commonQueueSnapshotTable(
-	ctx context.Context, native []queueMonitorRow, sources []QueueSnapshotSource,
-) *monitorTable {
-	table := &monitorTable{
-		Description: "Queue snapshots",
-		Columns:     []string{"Backend", "Queue", "Ready", "Active / reserved", "Oldest ready job"},
-		Rows:        make([][]monitorCell, 0, len(native)+len(sources)),
-	}
-	for _, row := range native {
-		metrics := QueueSnapshot{}
-		if row.Status == queueMonitorAvailable {
-			metrics.Ready, metrics.Active = &row.Pending, &row.Reserved
-		}
-		oldest := monitorCell{Key: "Dispatched at", Time: row.Oldest}
-		table.Rows = append(table.Rows, queueSnapshotCells("Laravel Queue", row.Title, metrics, oldest))
-	}
+func readQueueSnapshots(ctx context.Context, sources []QueueSnapshotSource) []monitor.Snapshot {
+	snapshots := make([]monitor.Snapshot, 0, len(sources))
 	for _, source := range sources {
 		var metrics QueueSnapshot
 		if ctx.Err() == nil {
@@ -66,31 +52,18 @@ func commonQueueSnapshotTable(
 				metrics = snapshot
 			}
 		}
-		var oldest monitorCell
-		if !metrics.OldestEligibleAt.IsZero() {
-			oldest = monitorCell{Key: "Eligible since", Time: metrics.OldestEligibleAt.UTC().Format(time.RFC3339)}
-		}
-		table.Rows = append(table.Rows, queueSnapshotCells(source.Backend, source.Title, metrics, oldest))
+		snapshots = append(snapshots, monitor.Snapshot{
+			Backend: source.Backend, Title: source.Title,
+			Ready: snapshotCount(metrics.Ready), Active: snapshotCount(metrics.Active), OldestEligibleAt: metrics.OldestEligibleAt,
+		})
 	}
-	return table
+	return snapshots
 }
 
-func queueSnapshotCells(backend, title string, snapshot QueueSnapshot, oldest monitorCell) []monitorCell {
-	if snapshot.Ready != nil && *snapshot.Ready == 0 {
-		oldest = monitorCell{Key: "No ready jobs"}
-	} else if oldest.Time == "" || (snapshot.Ready != nil && *snapshot.Ready < 0) {
-		oldest = monitorCell{Key: queueSnapshotUnavailable}
+// A host may reuse a counter on its next read. Preserve the value at this read.
+func snapshotCount(count *int64) *int64 {
+	if count == nil {
+		return nil
 	}
-	return []monitorCell{
-		{Text: backend},
-		{Text: title},
-		queueSnapshotCount(snapshot.Ready), queueSnapshotCount(snapshot.Active), oldest,
-	}
-}
-
-func queueSnapshotCount(count *int64) monitorCell {
-	if count == nil || *count < 0 {
-		return monitorCell{Key: queueSnapshotUnavailable}
-	}
-	return monitorNumber(*count)
+	return new(*count)
 }

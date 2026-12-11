@@ -125,10 +125,7 @@ func build(
 	}
 	surfaces := demoResources(env, panel.IndependentAuth, panel.Access != nil)
 	demoMessages := surfaces.messages
-	var appPanel *flint.Panel
-	modules, photoUploads := independentDemoCatalog(
-		env, &panel, modules, video, surfaces, func() *flint.Panel { return appPanel },
-	)
+	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
 		const customSidebarID = "starter.sidebar"
@@ -143,11 +140,11 @@ func build(
 		})
 	}
 
-	modules, monitorWorkflows, monitorDemo := monitoringModules(env, panel, modules, queueSnapshots)
+	modules, monitorDemo := monitoringModules(env, panel, modules, queueSnapshots)
 	if pilot != nil {
 		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.gateway.serverRuntime})
 	}
-	appPanel = flint.NewWithModules(panel, compose(modules)...)
+	appPanel := flint.NewWithModules(panel, compose(modules)...)
 	options := laravel.Options{
 		Env:      env,
 		Packages: []laravel.Package{appPanel},
@@ -203,7 +200,7 @@ func build(
 			db.Migration{Name: "2026_12_06_100001_create_queue_tables", Run: queue.CreateTables},
 		)
 	}
-	if panel.AdminInvitations || monitorWorkflows {
+	if panel.AdminInvitations || env.String("WORKFLOW_STORE", "") == databaseDriver {
 		options.Migrations = append(slices.Clone(options.Migrations),
 			db.Migration{Name: "2026_12_06_100002_create_workflow_tables", Run: workflow.CreateTables},
 		)
@@ -313,13 +310,11 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 		"LOG_LEVEL":        "warn",
 		"QUEUE_CONNECTION": "sync",
 	}
+	// Screens observe the configured drivers. Hiding a monitor must never
+	// change execution, migration registration or invitation availability.
 	if independentAuth(env) && env.Bool("FLINT_ACCESS", true) {
-		if env.Bool("FLINT_QUEUE_MONITOR", true) {
-			defaults["QUEUE_CONNECTION"] = databaseDriver
-		}
-		if env.Bool("FLINT_WORKFLOW_MONITOR", true) {
-			defaults["WORKFLOW_STORE"] = databaseDriver
-		}
+		defaults["QUEUE_CONNECTION"] = databaseDriver
+		defaults["WORKFLOW_STORE"] = databaseDriver
 	}
 	for key := range defaults {
 		if _, ok := env.Lookup(key); ok {

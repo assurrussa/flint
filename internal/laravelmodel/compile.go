@@ -16,6 +16,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/validation"
 
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/datagrid"
@@ -42,6 +43,11 @@ type Options[T any] struct {
 	// AccessScopeQuery builds a correlated EXISTS subquery for the typed scopes
 	// granted to the current reader. It must match AccessScopes for the queried model.
 	AccessScopeQuery func(ctx context.Context, grants []rbac.ScopeRef) (*db.Query, error)
+	// ValidateCreate and ValidateUpdate accept a prospective model inside the
+	// write transaction. Return validation.Validate results for public field keys.
+	// Update includes existing values for fields omitted from the patch.
+	ValidateCreate func(context.Context, T) (validation.Errors, error)
+	ValidateUpdate func(context.Context, T) (validation.Errors, error)
 	// Create replaces model.Create. It must populate the stored ID.
 	Create func(context.Context, *T) error
 	// Update replaces model.Update. It receives validated changed columns,
@@ -84,6 +90,8 @@ type Compiled interface {
 	RestoreMany(ctx context.Context, records []resource.RevisionedID) error
 	TrashMany(ctx context.Context, records []resource.RevisionedID) error
 	BulkUpdates() []resource.BulkUpdate
+	HasActions() bool
+	RunAction(ctx context.Context, id, key, revision string) (bool, error)
 	UpdateMany(ctx context.Context, key string, records []resource.RevisionedID) error
 }
 
@@ -109,6 +117,7 @@ type store[T any] struct {
 	revision           binding
 	options            Options[T]
 	bulkUpdates        []resource.BulkUpdate
+	actions            []resource.Action[T]
 	lastWriteWins      bool
 	deletedAt          binding
 }
@@ -185,6 +194,10 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	actions, err := compileActions(def.Actions, revision.typ != nil, options.Update != nil)
+	if err != nil {
+		return nil, err
+	}
 	listText, err := compileListFormatters[T](fields)
 	if err != nil {
 		return nil, err
@@ -229,7 +242,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 
 	return &store[T]{
 		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText,
-		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
+		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
 		projectedRelations: projectedRelationNames(fields),
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
