@@ -54,11 +54,14 @@ func TestUploadRealtimeAfterSignIn(t *testing.T) {
 		t.Skip("set FLINT_PLAYWRIGHT_PACKAGE to the test Playwright module")
 	}
 	for _, client := range []string{"react", "vue"} {
-		for _, mode := range []string{"delivered", "lost-hint"} {
+		for _, mode := range []string{"delivered", "lost-hint", "rejected-auth"} {
 			t.Run(client+"/"+mode, func(t *testing.T) {
 				checkVideoAfterSignIn(t, client, playwright, "products", mode, nil)
 			})
 		}
+		t.Run(client+"/picker", func(t *testing.T) {
+			checkVideoAfterSignIn(t, client, playwright, "messages", "picker", nil)
+		})
 	}
 }
 
@@ -74,6 +77,7 @@ func (processor *browserMediaProcessor) configure(env *config.Env) *config.Env {
 	}
 	return env.With(map[string]string{
 		"FLINT_VIDEO_PROCESSING": "true", "FLINT_VIDEO_WEBHOOK_SECRET": processor.secret,
+		"FLINT_VIDEO_PROCESSING_ALL":       strconv.FormatBool(os.Getenv("FLINT_TEST_PROCESSING_ALL") == "true"),
 		"FLINT_VIDEO_PROCESSING_NAMESPACE": "flint-acceptance-" + crypt.GenerateKey(crypt.AES256CBC),
 		"FLINT_VIDEO_RESIZER_URL":          processor.endpoint, "FLINT_VIDEO_RESIZER_TOKEN": processor.token,
 		"FLINT_VIDEO_PROCESSING_WIDTH": "32", "FLINT_VIDEO_PROCESSING_HEIGHT": "24",
@@ -218,7 +222,8 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	}
 	runVideoBrowserScript(t, "testdata/upload-realtime.mjs", client, playwright, origin, target, root,
 		"FLINT_TEST_UPLOAD_RELEASE_TOKEN="+gate.token,
-		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(liveMode == "lost-hint"))
+		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(liveMode == "lost-hint"),
+		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"))
 }
 
 func linkUploadLiveAssets(t *testing.T, root string) {

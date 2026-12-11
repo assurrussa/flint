@@ -126,6 +126,8 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await editor.press('Home');
   await page.getByRole('button', { name: 'Insert video', exact: true }).click();
   const videoDialog = page.getByRole('dialog', { name: 'Insert video' });
+  await expect(videoDialog.locator('input[type=file]')).toBeHidden();
+  await expect(videoDialog.getByLabel('Create a compressed copy')).toBeHidden();
   await videoDialog.locator('input[type=file]').setInputFiles({
     name: 'inline-video.mp4', mimeType: 'video/mp4', buffer: video,
   });
@@ -156,6 +158,17 @@ test('crops and inserts photos and playable videos in the same saved message', a
   const galleryPhoto = gallery.getByRole('img', { name: 'inline-photo.png' });
   await expect(galleryPhoto).toBeVisible();
   await expect.poll(() => galleryPhoto.evaluate(img => img.naturalWidth)).toBe(180);
+  const openPhoto = gallery.getByRole('button', { name: 'Open image: inline-photo.png' });
+  await openPhoto.press('Enter');
+  const photoPreview = page.getByRole('dialog', { name: 'inline-photo.png', exact: true });
+  await expect(photoPreview.getByRole('img', { name: 'inline-photo.png' })).toBeVisible();
+  await expect(page.locator('dialog.flint-record-detail')).toHaveAttribute('open', '');
+  await expect(page).toHaveURL(/\/demo-messages$/);
+  await photoPreview.screenshot({ path: info.outputPath('attachment-photo-preview.png') });
+  await page.keyboard.press('Escape');
+  await expect(photoPreview).not.toBeVisible();
+  await expect(preview).toBeVisible();
+  await expect(openPhoto).toBeFocused();
   const galleryVideo = gallery.locator('video[aria-label="inline-video.mp4"]');
   await expect(galleryVideo).toBeVisible();
   expect((await galleryVideo.boundingBox()).width).toBeGreaterThan(200);
@@ -168,6 +181,21 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await preview.screenshot({ path: info.outputPath('media-preview.png') });
   await preview.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(preview).not.toBeVisible();
+
+  const attachmentsRoute = '**/detail-attachments';
+  await page.route(attachmentsRoute, async route => {
+    const response = await route.fetch();
+    const { items } = await response.json();
+    const json = { items: items.map(item => ({ ...item, openInNewTab: true })) };
+    await route.fulfill({ response, json });
+  });
+  await row.getByRole('button', { name: 'View', exact: true }).click();
+  const photoLink = gallery.getByRole('link', { name: 'Open image: inline-photo.png' });
+  await expect(photoLink).toHaveAttribute('target', '_blank');
+  await expect(photoLink).toHaveAttribute('href', /\/detail-attachments\//);
+  await preview.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.unroute(attachmentsRoute);
+
   await row.getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(player).toHaveCount(1);
   await expect(editor.getByRole('img', { name: 'inline-photo.png' })).toBeVisible();

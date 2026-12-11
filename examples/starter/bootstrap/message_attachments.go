@@ -42,21 +42,23 @@ type demoAttachmentAccess struct {
 }
 
 func (a demoAttachmentAccess) registration() flint.Registration {
-	file := fields.File("file", "Attachment file", resource.Upload{
+	file := fields.File("file", "File", resource.Upload{
 		Disk: seeders.DemoMessageMediaDisk, Directory: attachmentDirectory, MaxBytes: 8 << 20, FilenameField: attachmentLabelField,
+		Preview:    resource.PreviewMedia,
 		MediaTypes: []string{"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP, demoVideoMP4, demoVideoWebM},
-	}, fields.Column("file_key"), fields.Required(), fields.Labels(map[string]string{"ru": "Файл вложения"}))
+	}, fields.Column("file_key"), fields.Required(), fields.Labels(map[string]string{"ru": "Файл"}))
 	if a.inlineVideo {
 		file.Upload.InlineVideoProfile = demoVideoProfile
 	}
 	file.Update = false // An attachment is replaced by detaching it and adding another.
 	definition := flint.Resource[models.DemoMessageAttachment]{
-		Key: demoAttachmentKey, Title: "Post attachments",
-		Titles:      map[string]string{"ru": "Вложения публикаций"},
+		Key: demoAttachmentKey, Title: "Files",
+		Titles:      map[string]string{"ru": "Файлы"},
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
-			fields.Text(attachmentLabelField, "Attachment name", fields.Editable(),
-				fields.Labels(map[string]string{"ru": "Название вложения"})),
+			fields.Integer("id", "ID", fields.Sortable()),
+			fields.Text(attachmentLabelField, "File name", fields.Editable(),
+				fields.Labels(map[string]string{"ru": "Имя файла"})),
 			file,
 		},
 	}

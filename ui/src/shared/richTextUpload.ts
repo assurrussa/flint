@@ -1,6 +1,6 @@
 import type { RichTextImageOption, RichTextUpload } from './contracts.ts'
 import { uploadTus, type UploadStatus } from './tusUpload.ts'
-import { watchUploadHints } from './tusRealtime.ts'
+import { uploadUpdatesLabel, watchUploadHints, type UploadUpdates } from './tusRealtime.ts'
 import { csrfOperation } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
 import { requestJSON } from './request.ts'
@@ -41,6 +41,7 @@ export async function uploadRichTextMedia(config: RichTextUpload, file: File) {
 }
 
 export const richTextVideoActions = {
+  updatesLabel: uploadUpdatesLabel,
   upload(file: File, config: RichTextUpload, signal: AbortSignal, progress: (status: UploadStatus) => void, compressed: boolean) {
     const video = config.video!
     if (file.size <= 0 || file.size > video.maxBytes) throw new Error('File exceeds the upload limit.')
@@ -67,8 +68,8 @@ export const richTextVideoActions = {
     const result = await requestJSON<{id: string}>(sameOrigin(config.video!.confirmUrl), 'POST', { receipt })
     if (!result.response.ok || !result.data.id) throw new Error('Confirmation failed.')
   },
-  watch(config: RichTextUpload, signal: AbortSignal, refresh: () => void) {
+  watch(config: RichTextUpload, signal: AbortSignal, refresh: () => void, onUpdates?: (updates: UploadUpdates) => void) {
     const live = config.video?.live
-    if (live) return watchUploadHints(new URL(window.location.href), live, panelURL('/broadcasting/auth'), signal, refresh, csrfOperation)
+    if (live) return watchUploadHints(new URL(window.location.href), live, panelURL('/broadcasting/auth'), signal, refresh, csrfOperation, onUpdates)
   },
 }

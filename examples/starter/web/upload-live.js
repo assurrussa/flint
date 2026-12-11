@@ -3,7 +3,7 @@ import Pusher from 'pusher-js'
 
 // The authenticated Flint form owns the HTTP receipt and channel auth request.
 // This adapter only connects the host's existing native Echo transport.
-export function connectUploadHints({ base, key, channel, authorize, notify }) {
+export function connectUploadHints({ base, key, channel, authorize, notify, report }) {
   const client = new Pusher(key, {
     cluster: 'mt1',
     wsHost: base.hostname,
@@ -28,6 +28,18 @@ export function connectUploadHints({ base, key, channel, authorize, notify }) {
     },
   })
   const echo = new Echo({ broadcaster: 'reverb', client })
-  echo.private(channel).subscribed(notify).listen('.UploadUpdated', notify)
-  return () => echo.disconnect()
+  const reportConnection = ({ current }) => {
+    report?.(['initialized', 'connecting', 'connected'].includes(current) ? 'connecting' : 'http')
+  }
+  client.connection.bind('state_change', reportConnection)
+  reportConnection({ current: client.connection.state })
+  echo.private(channel).subscribed(() => {
+    // Show the connection only after the private channel accepts the subscription.
+    report?.('websocket')
+    notify()
+  }).error(() => report?.('http')).listen('.UploadUpdated', notify)
+  return () => {
+    client.connection.unbind('state_change', reportConnection)
+    echo.disconnect()
+  }
 }

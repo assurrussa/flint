@@ -74,6 +74,9 @@
 .flint-list-action svg, .flint-list-boolean svg { block-size: 1rem; inline-size: 1rem; }
 .flint-list-boolean { align-items: center; color: var(--flint-danger); display: inline-flex; gap: .3rem; white-space: nowrap; }
 .flint-list-boolean[data-value="true"] { color: light-dark(#1b6843, #9de3bb); }
+.flint-list-file-preview { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.flint-list-file-links { display: flex; flex-wrap: wrap; gap: .25rem .6rem; }
+.flint-file-meta { display: block; color: var(--flint-muted); }
 .flint-list-dialog {
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
@@ -215,8 +218,15 @@
   background: var(--flint-surface);
 }
 .flint-record-attachments li:has(> video) { grid-column: 1 / -1; }
-.flint-record-attachments li > a { display: block; }
-.flint-record-attachments li > a:not([download]):focus-visible { outline-offset: -.18rem; }
+.flint-record-attachments li > a, .flint-record-attachments li > button { display: block; }
+.flint-record-attachments li > button {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.flint-record-attachments li > :is(a:not([download]), button):focus-visible { outline-offset: -.18rem; }
 .flint-record-attachments img {
   display: block;
   inline-size: 100%;

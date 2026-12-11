@@ -354,8 +354,11 @@ The same attachment binding powers the record's read-only **View** dialog,
 without an extra host setting. It loads the related files only
 when opened, using the declared Laravel relation and the current read
 policies of both resources. Readers do not need edit access. Photos and
-videos open inline; other files are downloads. The editor's own media lookup
-still requires edit access.
+videos can be previewed while the record is open. Clicking a photo opens
+the image viewer over the record. Set `OpenDetailImagesInNewTab: true` on the
+attachment binding if photos should open via their authorized file link in a
+new tab. Other files are downloads. The editor's own media lookup still
+requires edit access.
 
 Flint checks document structure and verifies each submitted image/video ID and
 its kind against the record. The browser gets private panel URLs, not disk
@@ -396,7 +399,14 @@ named disk. `Preview` can also be `video` or `audio`; omit it for a download
 link. This does not transcode media: preview requires a format supported by
 the browser. Existing files are delivered through a record-authorized route
 with range support. For public sites use Laravel's own disk API with the site's
-permission rules. Old and unattached objects are not deleted automatically.
+permission rules. Saved objects follow the host's retention policy.
+
+Use `Preview: resource.PreviewMedia` on a mixed file field to show the format
+in the list and open supported raster images and videos. Images also receive
+the standard thumbnail and enlargement control. The original file URL remains
+available for download. Flint reads the file size through the same authorized
+route when a record is opened, without a disk request for each list row.
+
 Multipart is the default. To enable resumable upload for a field on an
 existing row, opt in to `resource.TUS` and supply a host provider. See the
 [optional GoUploads bridge](../integrations/gouploads/README.md).

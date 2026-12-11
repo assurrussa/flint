@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 
-	"github.com/assurrussa/gouploads/host"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	bridge "github.com/assurrussa/flint/integrations/gouploads"
-	"github.com/assurrussa/flint/resource"
 )
 
 const (
@@ -46,10 +44,11 @@ func (v *videoRuntime) options() bootstrap.DemoVideo {
 		}
 		if v.processing != nil {
 			config.Processing = v.processing
+			config.ProcessAllVideos = v.processing.all
 			v.processing.live = v.live
 		}
 		if v.live != nil {
-			config.Events, config.Live = v.live, v.live.uploadIntent
+			config.Events, config.Live = v.live, v.live.liveIntent
 		}
 		v.integration = bridge.NewModule(config)
 	}
@@ -80,11 +79,6 @@ func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
 		v.live.wire(&options, panel)
 	}
 	return options
-}
-
-// Keep the legacy starter actor mapping for its existing WebSocket channels.
-func (p *uploadRealtime) uploadIntent(ctx context.Context, actor host.UserID) *resource.TusLive {
-	return p.liveIntent(ctx, actor)
 }
 
 func (v *videoRuntime) readQueueSnapshot(ctx context.Context) (flint.QueueSnapshot, error) {

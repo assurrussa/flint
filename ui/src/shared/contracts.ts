@@ -26,7 +26,7 @@ export interface Field {
   component?: string
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
-  upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video', mediaTypes: string[], maxBytes: number }
+  upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number }
 }
 
 export interface Filter {
@@ -150,6 +150,7 @@ export interface RecordData {
 
 export interface ListRecord extends RecordData {
   values: Record<string, FieldValue>
+  fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video' }>
   editUrl?: string
   deleteUrl?: string
   restoreUrl?: string
@@ -204,6 +205,7 @@ export interface TusClient {
   statusUrl: string
   live?: TusLive
   processingMetadata?: Record<string, string>
+  processingRequired?: boolean
   processingStatus?: boolean
   pending?: PendingUpload
 }

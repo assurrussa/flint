@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react'
 import type { PendingUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadUsesEditor, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
+import { uploadUpdatesLabel } from '../shared/tusRealtime.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
-export function ResourceFileField({ id, label, config, required, errorId, disabled, current, selected, upload, pending, adopt, savedProcessing, removal, canProcess, select, retry, toggleRemoval }: {
+export function ResourceFileField({ id, label, config, required, errorId, disabled, current, selected, upload, pending, adopt, savedProcessing, removal, canProcess, processingRequired, select, retry, toggleRemoval }: {
   id: string
   label: string
   config: FileFieldConfig
@@ -22,6 +23,7 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
   savedProcessing?: MediaProcessingStatus
   removal?: FileRemoval
   canProcess?: boolean
+  processingRequired?: boolean
   select: (value?: File, processing?: boolean) => void
   retry: () => void
   toggleRemoval: () => void
@@ -32,8 +34,10 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
   const name = upload?.name || selected
   const background = upload ? upload.processing : savedProcessing
   const hasSelection = !!(name || current)
+  const editorOnly = fileUploadUsesEditor(config)
   const { formats, limit } = fileFieldHint(config, language)
-  const hint = [formats, limit && t('Up to') + ' ' + limit].filter(Boolean).join(' · ')
+  const hint = editorOnly ? t('Upload MP4 through the text editor.')
+    : [formats, limit && t('Up to') + ' ' + limit].filter(Boolean).join(' · ')
   const hintID = hint ? id + '-file-hint' : undefined
   return <div className="flint-file-field">
     <div className="flint-file-picker">
@@ -42,9 +46,9 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
         <span className="flint-file-name">{name || t(current ? 'Saved file' : 'No file selected')}</span>
         {hint && <span className="flint-file-hint" id={hintID}>{hint}</span>}
       </div>
-      <span className="flint-file-choice" data-disabled={disabled ? '' : undefined}>
+      <span className="flint-file-choice" data-disabled={disabled || editorOnly ? '' : undefined}>
         <span aria-hidden="true">{t(hasSelection ? 'Replace file' : 'Choose file')}</span>
-        <input id={id} ref={input} type="file" accept={config.mediaTypes.join(',')} disabled={disabled}
+        <input id={id} ref={input} type="file" accept={config.mediaTypes.join(',')} disabled={disabled || editorOnly}
           aria-invalid={!!errorId} aria-required={required} aria-describedby={[hintID, errorId].filter(Boolean).join(' ') || undefined}
           onChange={event => select(event.currentTarget.files?.[0], processing && canProcess)} />
       </span>
@@ -55,16 +59,17 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
       <div className="flint-file-actions"><button type="button" className="flint-clear" disabled={disabled} onClick={adopt}>{t('Use this file')}</button></div>
     </div>}
     {canProcess && <div className="flint-file-section">
-      <label className="flint-file-processing">
+      {processingRequired ? <span>{t('New MP4 uploads automatically get a compressed copy.')}</span> : <label className="flint-file-processing">
         <input type="checkbox" checked={processing} disabled={disabled || !!upload}
           onChange={event => setProcessing(event.currentTarget.checked)} />
         {t('Create a compressed copy')}
-      </label>
+      </label>}
       <span className="flint-file-hint">{t('Your original is kept and can be saved before processing finishes.')}</span>
     </div>}
     {upload && <div className="flint-file-section">
       <div role="status" className="flint-file-progress" data-failed={upload.step === 'failed' ? '' : undefined}>
         <span>{t(fileUploadStatusLabel[upload.step])}</span>
+        {upload.updates && <span className="flint-file-hint" data-upload-updates={upload.updates}>{t(uploadUpdatesLabel[upload.updates])}</span>}
         {upload.step === 'ready' && <span className="flint-file-hint">{t('Save this record to attach the file.')}</span>}
         {upload.step === 'uploading' && <>
           <span aria-hidden="true">{Math.round(upload.percent)}%</span>
@@ -81,7 +86,10 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
       </div>
     </div>}
     {background && <div className="flint-file-section">
-      <span role="status">{t(mediaProcessingLabel[background.state])}</span>
+      <div role="status" className="flint-file-progress">
+        <span>{t(mediaProcessingLabel[background.state])}</span>
+        {background.updates && <span className="flint-file-hint" data-upload-updates={background.updates}>{t(uploadUpdatesLabel[background.updates])}</span>}
+      </div>
       {background.copyUrl && <a className="flint-file-download" href={background.copyUrl}>{t('Download compressed copy')}</a>}
     </div>}
     {(current || removal) && <div className="flint-file-section">

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/assurrussa/gouploads/host"
 	"go.laravel.com/config"
@@ -12,13 +13,19 @@ import (
 type videoProcessing struct {
 	*mediaresizer.Processor
 	live *uploadRealtime
+	all  bool
 }
 
 func configuredVideoProcessing(env *config.Env) (*videoProcessing, error) {
-	if !env.Bool("FLINT_VIDEO_PROCESSING", false) {
-		return nil, env.Err()
+	all := env.Bool("FLINT_VIDEO_PROCESSING_ALL", false)
+	enabled := env.Bool("FLINT_VIDEO_PROCESSING", false)
+	if err := env.Err(); err != nil || !enabled {
+		if err == nil && all {
+			err = errors.New("FLINT_VIDEO_PROCESSING_ALL requires FLINT_VIDEO_PROCESSING=true")
+		}
+		return nil, err
 	}
-	p := new(videoProcessing)
+	p := &videoProcessing{all: all}
 	cfg := mediaresizer.Config{
 		Namespace: env.Require("FLINT_VIDEO_PROCESSING_NAMESPACE"),
 		Endpoint:  env.Require("FLINT_VIDEO_RESIZER_URL"), Token: env.Require("FLINT_VIDEO_RESIZER_TOKEN"),

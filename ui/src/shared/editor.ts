@@ -264,7 +264,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         receipt => {
           const ready: UploadStatus = { name: value.name, step: 'ready', percent: 100, receipt }
           update(ready)
-          if (processing && config.processingMetadata) void watchMediaProcessing(config, controller.signal,
+          if ((processing || config.processingRequired) && config.processingMetadata) void watchMediaProcessing(config, controller.signal,
             status => update({ ...ready, processing: status }), receipt)
         },
         () => update({ name: value.name, step: 'failed', percent: state.tus[key]?.percent ?? 0 }),

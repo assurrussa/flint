@@ -31,11 +31,40 @@ export function recordMediaSource(value: FieldValue | undefined): string {
   } catch { return '' }
 }
 
+export function recordFilePreviewURL(source: string): string {
+  if (!source) return ''
+  const url = new URL(source, window.location.href)
+  url.searchParams.set('variant', 'preview')
+  return url.pathname + url.search
+}
+
+// Read sizes only when the record is open, using the same protected file route.
+export async function loadRecordFileSizes(row: ListRecord, signal: AbortSignal): Promise<Record<string, number>> {
+  const sizes = await Promise.all(Object.keys(row.fileInfo ?? {}).map(async key => {
+    const source = recordMediaSource(row.values[key])
+    if (!source) return null
+    try {
+      const url = new URL(source, window.location.href)
+      url.searchParams.set('variant', 'metadata')
+      const response = await fetch(url, { signal, cache: 'no-store', redirect: 'error' })
+      if (!response.ok) return null
+      const { size } = await response.json() as { size: number }
+      return Number.isSafeInteger(size) && size >= 0 ? [key, size] as const : null
+    } catch { return null }
+  }))
+  return Object.fromEntries(sizes.flatMap(entry => entry ? [entry] : []))
+}
+
+export function recordFileSize(size: number, language: string): string {
+  return new Intl.NumberFormat(language, { style: 'unit', unit: 'byte', unitDisplay: 'short' }).format(size)
+}
+
 export interface RecordAttachment {
   id: string
   label: string
   url: string
   kind?: 'video' | 'file'
+  openInNewTab?: boolean
 }
 
 export interface RecordAttachments {

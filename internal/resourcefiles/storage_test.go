@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,7 +21,57 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint/internal/resourcefiles"
+	"github.com/assurrussa/flint/resource"
 )
+
+type inlineVideoProcessor struct{ resource.RichTextVideoUpload }
+
+func (inlineVideoProcessor) RequiresVideoProcessing() bool { return true }
+
+func TestMultipartAutomaticVideoProcessing(t *testing.T) {
+	mp4 := []byte("\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41\x00\x00\x00\x08free")
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89")
+	for _, tc := range []struct {
+		label     string
+		content   []byte
+		allowlist []string
+		provider  resource.RichTextVideoUpload
+		allowed   []string
+		rejected  bool
+	}{
+		{"preserve optional choice", mp4, []string{"video/mp4"}, nil, []string{"video/mp4"}, false},
+		{"require editor for MP4-only attachment", mp4, []string{"video/mp4"}, inlineVideoProcessor{}, nil, true},
+		{"keep multipart photos", png, []string{"image/png", "video/mp4"}, inlineVideoProcessor{}, []string{"image/png"}, false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			settings := &resource.Upload{Mode: resource.Multipart, MaxBytes: 1024, MediaTypes: tc.allowlist, InlineVideo: tc.provider}
+			if got := resourcefiles.MultipartMediaTypes(settings); !slices.Equal(got, tc.allowed) {
+				t.Fatalf("multipart types %v, want %v", got, tc.allowed)
+			}
+			client := webtest.New(t, &web.Kernel{Handler: func(r *web.Request) *web.Response {
+				var form struct {
+					File *web.Upload `json:"file"`
+				}
+				if err := r.BindInto(&form); err != nil {
+					return web.Fail(err)
+				}
+				if err := resourcefiles.Validate(form.File, settings); err != nil {
+					if errors.Is(err, resourcefiles.ErrUseVideoEditor) {
+						return web.Text(err.Error()).WithStatus(http.StatusUnprocessableEntity)
+					}
+					return web.Fail(err)
+				}
+				return web.Text("accepted")
+			}})
+			reply := client.Upload("/", nil, webtest.File{Field: "file", Name: "trusted-name.png", Content: tc.content})
+			if tc.rejected {
+				reply.AssertStatus(http.StatusUnprocessableEntity)
+			} else {
+				reply.AssertStatus(http.StatusOK)
+			}
+		})
+	}
+}
 
 func TestStoreOnLaravelDisk(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89")
@@ -94,7 +145,7 @@ func TestStoreOnLaravelDisk(t *testing.T) {
 }
 
 func storeTestPhoto(r *web.Request, disk *storage.Disk, photo *web.Upload, limit int64) (string, error) {
-	if err := resourcefiles.Validate(photo, limit, []string{"image/png"}); err != nil {
+	if err := resourcefiles.Validate(photo, &resource.Upload{MaxBytes: limit, MediaTypes: []string{"image/png"}}); err != nil {
 		return "", err
 	}
 	return photo.Store(r, disk, "products")

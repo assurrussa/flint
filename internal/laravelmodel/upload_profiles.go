@@ -56,15 +56,22 @@ func ResolveUploadProfiles(
 		if field.Upload == nil || field.Upload.InlineVideoProfile == "" {
 			continue
 		}
-		upload := *field.Upload
-		profile := profiles[upload.InlineVideoProfile]
-		provider, ok := profile.Resumable.(resource.RichTextVideoUpload)
-		if !ok || profile.Mode != resource.TUS || upload.Directory == "" ||
-			upload.Mode == resource.TUS || !slices.Contains(upload.MediaTypes, "video/mp4") {
-			return nil, fmt.Errorf("field %s: invalid RichText video upload profile %q", field.Key, upload.InlineVideoProfile)
+		upload, err := resolveInlineVideoProfile(*field.Upload, profiles)
+		if err != nil {
+			return nil, fmt.Errorf("field %s: %w", field.Key, err)
 		}
-		upload.InlineVideo = provider
-		resolved[i].Upload = &upload
+		resolved[i].Upload = upload
 	}
 	return resolved, nil
+}
+
+func resolveInlineVideoProfile(upload resource.Upload, profiles map[string]resource.Upload) (*resource.Upload, error) {
+	profile := profiles[upload.InlineVideoProfile]
+	provider, ok := profile.Resumable.(resource.RichTextVideoUpload)
+	if !ok || profile.Mode != resource.TUS || upload.Directory == "" ||
+		upload.Mode == resource.TUS || !slices.Contains(upload.MediaTypes, "video/mp4") {
+		return nil, fmt.Errorf("invalid RichText video upload profile %q", upload.InlineVideoProfile)
+	}
+	upload.InlineVideo = provider
+	return &upload, nil
 }

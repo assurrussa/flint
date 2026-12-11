@@ -57,6 +57,25 @@ func (r attachmentProjectionResource) ProcessedRichTextVideo(
 
 type projectionVideoProvider struct{ resource.RichTextVideoUpload }
 
+type requiredProjectionVideoProvider struct{ projectionVideoProvider }
+
+func (requiredProjectionVideoProvider) RequiresVideoProcessing() bool { return true }
+
+func TestAutomaticProcessingProjectsVideoOnlyFieldWithoutMultipartChoices(t *testing.T) {
+	upload := &resource.Upload{
+		Mode: resource.Multipart, MediaTypes: []string{"video/mp4"}, InlineVideo: requiredProjectionVideoProvider{},
+	}
+	source := attachmentProjectionResource{fields: []resource.Field{{Key: "file", Upload: upload}}}
+	handler := resourceHandler{resource: source}
+	projected := handler.formDescriptor().Fields[0].Upload
+	if projected.MediaTypes == nil || len(projected.MediaTypes) != 0 {
+		t.Fatalf("unexpected multipart choices: %#v", projected.MediaTypes)
+	}
+	if len(upload.MediaTypes) != 1 || upload.MediaTypes[0] != "video/mp4" {
+		t.Fatalf("form projection changed the declared editor policy: %#v", upload.MediaTypes)
+	}
+}
+
 func TestRichTextVideoReaderCanChooseReadyCopyWithoutAttachmentCreate(t *testing.T) {
 	field := resource.Field{Key: "body", Read: true, Update: true, RichTextUpload: &resource.RichTextAttachmentUpload{
 		Resource: "attachments", ParentField: "post", FileField: "file", IDPrefix: "attachment-",
