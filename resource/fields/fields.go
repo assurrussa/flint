@@ -63,6 +63,12 @@ func WithRichTextAttachments(
 	}
 }
 
+// WithRichTextAttachmentResource uses the registered resource's relation, file field
+// and read policy for its picker and stable attachment lookup.
+func WithRichTextAttachmentResource(upload resource.RichTextAttachmentUpload) Option {
+	return func(field *resource.Field) { field.RichTextUpload = &upload }
+}
+
 // Boolean declares a boolean field.
 func Boolean(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Boolean, options)

@@ -284,6 +284,23 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (previous) setFile(key, previous.file, previous.processing)
   }
 
+  function pendingUpload(key: string) {
+    const pending = props.tusUploads?.[key]?.pending
+    if (props.mode !== 'edit' || !props.submitUrl || state.tus[key] || !pending?.receipt || !pending.name) return
+    if (Date.parse(pending.expiresAt) > Date.now()) return pending
+  }
+
+  function adoptPendingUpload(key: string) {
+    if (state.busy) return
+    const pending = pendingUpload(key)
+    if (!pending) {
+      show({}) // The expiry may have passed since the form was opened.
+      return
+    }
+    if (state.changed[key] === null) set(key, initial[key] ?? null)
+    show({ tus: { ...state.tus, [key]: { name: pending.name, receipt: pending.receipt, step: 'ready', percent: 100 } } })
+  }
+
   async function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault' | 'currentTarget'>, destination = props.resource.url) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
@@ -398,6 +415,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     fileRemovalState,
     toggleFileRemoval,
     retryFile,
+    pendingUpload,
+    adoptPendingUpload,
     submit,
     remove,
     leave,

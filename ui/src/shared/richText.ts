@@ -15,7 +15,7 @@ import { richTextGroup, richTextIcon, richTextLabel } from './richTextToolbar.ts
 import { Blockquote, BulletList, CodeBlock, Heading, headingLevels, ListItem, OrderedList } from './richTextFormatting.ts'
 import { richTextTableNodes, richTextTablePicker, withoutTableDefaults } from './richTextTable.ts'
 import type { richTextFormattingLabels } from './richTextFormattingLabels.ts'
-import type { uploadRichTextMedia } from './richTextUpload.ts'
+import type { richTextVideoActions, uploadRichTextMedia } from './richTextUpload.ts'
 import { imageExtension, richTextImage, richTextVideo, richTextImagePicker, type RichTextImageLabels } from './richTextImages.ts'
 
 export interface RichTextOptions {
@@ -25,7 +25,9 @@ export interface RichTextOptions {
   required: boolean
   errorId?: string
   images?: RichTextImageOption[]
+  videoChoicesUrl?: string
   mediaUpload?: RichTextUpload
+  videoActions: typeof richTextVideoActions
   sendMedia: typeof uploadRichTextMedia
   translate: (key: string) => string
   preset?: Field['richTextPreset']
@@ -80,8 +82,8 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   const views = new Set<() => void>()
   let refreshedImages: RichTextImageOption[] | undefined
   const imageControls = () => ({
-    items: refreshedImages ?? options.images, labels: options.labels.images, upload: options.mediaUpload,
-    sendMedia: options.sendMedia, translate: options.translate, disabled: invalid || options.disabled || editor.isActive('codeBlock'),
+    items: refreshedImages ?? options.images, labels: options.labels.images, upload: options.mediaUpload, videoChoicesUrl: options.videoChoicesUrl,
+    sendMedia: options.sendMedia, videoActions: options.videoActions, translate: options.translate, disabled: invalid || options.disabled || editor.isActive('codeBlock'),
   })
   const pick = (image: RichTextImageOption, refreshed?: RichTextImageOption[]) => {
     if (refreshed) {
@@ -91,7 +93,7 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     }
     if (!editor.isEditable) return
     const chain = editor.chain().focus()
-    const content = { type: image.kind === 'video' ? richTextVideo : richTextImage, attrs: { id: image.id, alt: [...image.label].slice(0, 160).join('') } }
+    const content = { type: image.kind === 'video' ? richTextVideo : richTextImage, attrs: { id: image.id, ...(image.variant && { variant: image.variant }), alt: [...image.label].slice(0, 160).join('') } }
     const selection = editor.state.selection
     if (selection instanceof NodeSelection && [richTextImage, richTextVideo].includes(selection.node.type.name)) {
       chain.insertContentAt(selection.to, content)

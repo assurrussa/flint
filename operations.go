@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"sync/atomic"
 
 	"go.laravel.com/auth"
@@ -12,8 +13,11 @@ import (
 
 	"github.com/assurrussa/flint/appearance"
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance/project"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
@@ -28,6 +32,8 @@ var (
 )
 
 type panelOperations struct {
+	serverUnavailable  atomic.Bool
+	serverRuntimes     []func(context.Context, func(context.Context) error) error
 	app                *config.Config
 	prefix             string
 	adminSessionCookie string
@@ -145,11 +151,26 @@ func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resour
 	return model.Form(ctx, id, resource.Update)
 }
 
+// The browser can reuse its authenticated request and native host admission.
+type verifiedUploadRequest struct{}
+
+func (p *Panel) uploadContext(ctx context.Context) (context.Context, *panelOperations, error) {
+	identity, ok := ctx.Value(verifiedUploadRequest{}).(accessIdentity)
+	if !ok || identity.panel != p || !p.isVerifiedAccess(ctx, identity.principal) {
+		return p.operationContext(ctx)
+	}
+	if !accesscheck.AllowsMutation(ctx) {
+		return nil, nil, resource.ErrForbidden
+	}
+	operations := p.operations.Load()
+	return panelstore.WithPrefix(ctx, operations.prefix), operations, nil
+}
+
 // AuthorizeResumableUpload resolves the installed field's upload settings
 // after applying the same record visibility and update policy as the edit form.
 // Call it with a verified panel principal for each transport operation.
 func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.UploadTarget) (resource.Upload, error) {
-	ctx, store, err := p.resourceOperation(ctx, target.Resource, p.operationContext)
+	ctx, store, err := p.resourceOperation(ctx, target.Resource, p.uploadContext)
 	if errors.Is(err, ErrOperationUnavailable) {
 		return resource.Upload{}, resource.ErrNotFound
 	}
@@ -160,7 +181,16 @@ func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.Up
 		return resource.Upload{}, resource.ErrNotFound
 	}
 	for _, field := range store.Definition().Fields {
-		if field.Key != target.Field || !field.Update || field.Upload == nil || field.Upload.Mode != resource.TUS {
+		if field.Key != target.Field {
+			continue
+		}
+		if video := admincrud.RichTextVideoSettings(p.operations.Load().resources, store, field); video != nil {
+			if err := admincrud.AuthorizeRichTextVideo(db.Writer(ctx), p.operations.Load().resources, target, field); err != nil {
+				return resource.Upload{}, err
+			}
+			return *video, nil
+		}
+		if !field.Update || field.Upload == nil || field.Upload.Mode != resource.TUS {
 			continue
 		}
 		if err := store.AuthorizeUploadRow(db.From(ctx).Writer().Context(ctx), target.RecordID); err != nil {
@@ -173,6 +203,50 @@ func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.Up
 	return resource.Upload{}, resource.ErrNotFound
 }
 
+// CompleteRichTextUpload runs an explicitly background-safe attachment binding under the verified actor.
+func (p *Panel) CompleteRichTextUpload(ctx context.Context, target resource.UploadTarget, receipt string) (string, error) {
+	ctx, operations, err := p.operationContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	if err := p.verifyUploadActor(ctx); err != nil {
+		return "", err
+	}
+	if runtime := p.accessRuntime(); runtime != nil {
+		snapshot, err := runtime.source.Load(ctx)
+		if err != nil {
+			return "", err
+		}
+		decision, err := p.boundAccess(ctx)
+		if err != nil {
+			return "", err
+		}
+		if snapshot.Generation != decision.view.observation.Generation {
+			return "", ErrAccessUnavailable
+		}
+	}
+	return admincrud.CompleteRichTextVideo(ctx, operations.resources, target, receipt, true)
+}
+
+func (p *Panel) verifyUploadActor(ctx context.Context) error {
+	principal, _ := PrincipalFrom(ctx)
+	if !p.config.IndependentAuth || principal.Namespace != panel.AdminNamespace {
+		if p.config.AuthorizePrincipal == nil {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+	id, err := strconv.ParseInt(principal.Subject, 10, 64)
+	if err != nil {
+		return resource.ErrForbidden
+	}
+	_, err = adminauth.Find(ctx, id)
+	if db.IsNotFound(err) {
+		return resource.ErrForbidden
+	}
+	return err
+}
+
 // ResumableUploadFields returns the server-side declarations for editable TUS
 // fields after the panel has been registered. No record data is returned.
 func (p *Panel) ResumableUploadFields() []resource.ResumableUploadField {
@@ -183,6 +257,10 @@ func (p *Panel) ResumableUploadFields() []resource.ResumableUploadField {
 	var fields []resource.ResumableUploadField
 	for key, store := range operations.resources {
 		for _, field := range store.Definition().Fields {
+			if video := admincrud.RichTextVideoSettings(operations.resources, store, field); video != nil {
+				fields = append(fields, resource.ResumableUploadField{Resource: key, Field: field.Key, Settings: *video, Inline: true})
+				continue
+			}
 			if !field.Update || field.Upload == nil || field.Upload.Mode != resource.TUS {
 				continue
 			}

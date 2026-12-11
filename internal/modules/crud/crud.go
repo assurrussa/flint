@@ -151,6 +151,8 @@ func installResource(
 			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/files/{field}", Handler: h.file,
 		})
 	}
+	installRichTextVideoRoutes(module, h, path, definition)
+
 	if readRichTextImages {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}/{image}", Handler: h.richTextImage,

@@ -40,7 +40,7 @@ func fileObjectKey[T any](row T, field binding) (string, error) {
 	key := reflect.Indirect(value).String()
 	directory := field.field.Upload.Directory
 	validFolder := directory == "" || path.Dir(key) == directory
-	if field.field.Upload.Mode == resource.TUS {
+	if field.field.Upload.Mode == resource.TUS || field.field.Upload.InlineVideo != nil {
 		validFolder = strings.HasPrefix(key, directory+"/")
 	}
 	if !fs.ValidPath(key) || key == "." || strings.Contains(key, "\\") || !validFolder {

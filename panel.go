@@ -71,6 +71,9 @@ func (h *panelHandler) panelSessions(r *web.Request, next web.Next) *web.Respons
 }
 
 func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next) *web.Response {
+	if h.operations.serverUnavailable.Load() {
+		return web.Abort(http.StatusServiceUnavailable).WithHeader("Cache-Control", "private, no-store").WithHeader("Retry-After", "1")
+	}
 	if h.config.Access == nil || h.panel.accessRuntime().initialized() || h.panel.allowsAutonomousColdStart() {
 		return next(r)
 	}
@@ -157,6 +160,8 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 	switch {
 	case err == nil:
 		state.authorized = true
+		principal, _ := PrincipalFrom(r)
+		r = r.WithContext(context.WithValue(r.Context(), verifiedUploadRequest{}, accessIdentity{h.panel, principal}))
 		if isPanelMutation(r) || (h.isAccessRoute(route) && r.Method == http.MethodPost) {
 			return next(r)
 		}

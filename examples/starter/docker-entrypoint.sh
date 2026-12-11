@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# Keep the serve decision aligned with bootstrap.ServesHTTP and Laravel CLI
+# Keep the serve decision aligned with Laravel CLI
 # argument handling so valid server flags cannot skip startup migrations.
 starts_server() {
     for arg do

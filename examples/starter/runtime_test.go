@@ -6,7 +6,7 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/resource"
+	bridge "github.com/assurrussa/flint/integrations/gouploads"
 )
 
 func TestVideoConnectionOnlyAdjustsMySQL(t *testing.T) {
@@ -27,28 +27,17 @@ func TestVideoConnectionOnlyAdjustsMySQL(t *testing.T) {
 			if tc.add {
 				want = append(want, isolation)
 			}
-			got := configureVideoConnection(start)
-			if !slices.Equal(got.Init, want) || !slices.Equal(configureVideoConnection(got).Init, want) {
+			var cfg config.Config
+			cfg.Database.Connection = start
+			bridge.ConfigureDatabase(&cfg)
+			bridge.ConfigureDatabase(&cfg)
+			got := cfg.Database.Connection
+			if !slices.Equal(got.Init, want) {
 				t.Fatalf("unexpected initializers: %v, want %v", got.Init, want)
 			}
 			if !slices.Equal(start.Init, []string{callerSetting}) {
 				t.Fatal("shared connection settings were modified")
 			}
 		})
-	}
-}
-
-func TestVideoTransport(t *testing.T) {
-	for _, base := range []string{"/admin", "/staff"} {
-		transport, err := newVideo(config.NewEnv(map[string]string{"FLINT_BASE_PATH": base}))
-		if err != nil || transport.endpoint != base+"/media/tus" {
-			t.Fatalf("common endpoint under %s: %v, %v", base, transport, err)
-		}
-	}
-	product := slotType(resource.UploadTarget{Resource: "demo-products", RecordID: "1", Field: "video"})
-	seller := slotType(resource.UploadTarget{Resource: "demo-sellers", RecordID: "1", Field: "clip"})
-	otherField := slotType(resource.UploadTarget{Resource: "demo-products", RecordID: "1", Field: "clip"})
-	if product == seller || product == otherField || seller == otherField || product.Validate() != nil {
-		t.Fatal("storage binding must distinguish resources and fields even when row IDs match")
 	}
 }

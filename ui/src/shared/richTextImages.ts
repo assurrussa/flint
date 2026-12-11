@@ -4,7 +4,8 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/core'
 import { richTextIcon, richTextLabel } from './richTextToolbar.ts'
 import type { RichTextImageOption, RichTextUpload } from './contracts.ts'
-import type { uploadRichTextMedia } from './richTextUpload.ts'
+import { videoAttachmentPicker } from './richTextVideoPicker.ts'
+import type { richTextVideoActions, uploadRichTextMedia } from './richTextUpload.ts'
 
 export interface RichTextImageLabels {
   insert: string
@@ -18,9 +19,11 @@ export interface RichTextImageLabels {
 
 interface ImageControls {
   items?: RichTextImageOption[]
+  videoChoicesUrl?: string
   labels: RichTextImageLabels
   disabled: boolean
   upload?: RichTextUpload
+  videoActions: typeof richTextVideoActions
   sendMedia: typeof uploadRichTextMedia
   translate: (key: string) => string
 }
@@ -45,10 +48,11 @@ function action(label: string, select: () => void) {
 }
 
 function preview(option: RichTextImageOption, alt: string) {
-  const src = sameOrigin(option.url)
+  const src = new URL(sameOrigin(option.url))
+  if (option.variant === 'compressed') src.searchParams.set('variant', 'compressed')
   if (option.kind === 'video') {
     const player = document.createElement('video')
-    player.src = src
+    player.src = src.href
     player.controls = true
     player.preload = 'metadata'
     player.playsInline = true
@@ -56,7 +60,7 @@ function preview(option: RichTextImageOption, alt: string) {
     return player
   }
   const image = document.createElement('img')
-  image.src = src
+  image.src = src.href
   image.alt = alt
   image.loading = 'lazy'
   return image
@@ -74,15 +78,16 @@ export function richTextImagePicker(
   let busy = false
   let destroyed = false
   const lifetime = new AbortController()
+  const videoPicker = videoAttachmentPicker(dialog, lifetime.signal, controls, choose)
   const itemsOf = (items?: RichTextImageOption[]) => items?.filter(item => (item.kind ?? 'image') === kind)
   const typesOf = (upload?: RichTextUpload) => kind === 'image' ? upload?.imageTypes : upload?.videoTypes
   const supported = (items?: RichTextImageOption[], upload?: RichTextUpload) => !!items &&
-    (kind === 'image' || !!itemsOf(items)?.length || !!typesOf(upload)?.length)
+    (kind === 'image' || !!itemsOf(items)?.length || !!typesOf(upload)?.length || !!controls().videoChoicesUrl)
   const title = (labels: RichTextImageLabels, t: ImageControls['translate']) =>
     kind === 'video' ? t('Insert video') : labels.insert
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault() })
   const trigger = action('', () => {
-    const { items, labels, disabled, upload, translate: t } = controls()
+    const { items, labels, disabled, upload, videoChoicesUrl, translate: t } = controls()
     if (disabled || !supported(items, upload) || dialog.open) return
     const dialogTitle = title(labels, t)
     dialog.setAttribute('aria-label', dialogTitle)
@@ -93,6 +98,11 @@ export function richTextImagePicker(
     richTextIcon(close, 'close')
     richTextLabel(close, labels.close)
     header.append(heading, close)
+    const choicesUrl = videoChoicesUrl ?? (upload?.video && upload.choicesUrl)
+    if (kind === 'video' && choicesUrl) {
+      videoPicker.open(header, choicesUrl, upload?.video ? upload : undefined)
+      return
+    }
     const choices = document.createElement('div')
     choices.className = 'flint-richtext-choices'
     const media = itemsOf(items) ?? []
@@ -183,7 +193,7 @@ export function imageExtension(controls: () => ImageControls, refresh: Set<() =>
     name: kind === 'video' ? richTextVideo : richTextImage,
     group: 'block',
     atom: true,
-    addAttributes: () => ({ id: { default: null }, alt: { default: '' } }),
+    addAttributes: () => ({ id: { default: null }, alt: { default: '' }, ...(kind === 'video' && { variant: { default: 'original' } }) }),
     // Serialization outside the live NodeView must not carry a preview URL.
     renderHTML: ({ node }) => ['span', {}, String(node.attrs.alt || '')],
     addNodeView() {
@@ -193,6 +203,7 @@ export function imageExtension(controls: () => ImageControls, refresh: Set<() =>
         dom.className = 'flint-richtext-image'
         dom.contentEditable = 'false'
         const imageArea = document.createElement('div')
+        let shownVariant: string | undefined
         let shownID: string | undefined
         let shownURL: string | undefined
         let shownAlt: string | undefined
@@ -220,15 +231,16 @@ export function imageExtension(controls: () => ImageControls, refresh: Set<() =>
           const option = items?.find(item => item.id === current.attrs.id && (item.kind ?? 'image') === kind)
           const unavailable = kind === 'video' ? t('Video unavailable.') : labels.unavailable
           const alt = String(current.attrs.alt || option?.label || unavailable)
-          if (shownID !== current.attrs.id || shownURL !== option?.url || shownAlt !== alt) {
+          if (shownVariant !== current.attrs.variant || shownID !== current.attrs.id || shownURL !== option?.url || shownAlt !== alt) {
             const fallback = () => document.createTextNode(unavailable)
             if (option) {
-              const image = preview(option, alt)
+              const image = preview({ ...option, variant: current.attrs.variant === 'compressed' ? 'compressed' : undefined }, alt)
               image.addEventListener('error', () => image.replaceWith(fallback()), { once: true })
               imageArea.replaceChildren(image)
             } else {
               imageArea.replaceChildren(fallback())
             }
+            shownVariant = current.attrs.variant
             shownID = current.attrs.id
             shownURL = option?.url
             shownAlt = alt

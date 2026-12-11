@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -180,7 +181,7 @@ func (p *uploadRealtime) runningGateway() *pusher.Server {
 	return p.gateway
 }
 
-func (p *uploadRealtime) close() error {
+func (p *uploadRealtime) close(ctx context.Context) error {
 	p.mu.Lock()
 	p.closed = true
 	gateway := p.gateway
@@ -188,7 +189,7 @@ func (p *uploadRealtime) close() error {
 	if gateway == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return gateway.Shutdown(ctx)
 }
@@ -226,30 +227,18 @@ func (p *uploadRealtime) wake(ctx context.Context, actor host.UserID) error {
 		pusher.Event{Name: uploadLiveEvent, Data: "{}"}, "")
 }
 
-func (v *videoRuntime) Prepare(ctx context.Context, target resource.UploadTarget) (resource.TusClient, error) {
-	client, err := v.bridge.Prepare(ctx, target)
-	if err != nil {
-		return client, err
-	}
-	if v.processing != nil && v.processing.allows(slotType(target)) {
-		client.ProcessingMetadata = map[string]string{"context": v.processing.strategy}
-	}
-	if v.live == nil {
-		return client, nil
-	}
-	actor, err := v.uploadActor(ctx, nil)
-	if err != nil {
-		return resource.TusClient{}, err
-	}
-	client.Live = &resource.TusLive{
-		Key: v.live.config.Apps[0].Key, Channel: uploadLivePrefix + actor.UserUUID.String(), AuthURL: v.live.authURL(),
+func (p *uploadRealtime) liveIntent(ctx context.Context, actor host.UserID) *resource.TusLive {
+	return &resource.TusLive{
+		Key: p.config.Apps[0].Key, Channel: uploadLivePrefix + actor.String(), AuthURL: p.authURL(),
 		ClientURL: view.VendorAsset(ctx, "starter", "upload-live.js"),
 	}
-	return client, nil
 }
 
-func (v *videoRuntime) Resolve(
-	ctx context.Context, target resource.UploadTarget, receipt string,
-) (resource.CompletedUpload, error) {
-	return v.bridge.Resolve(ctx, target, receipt)
+func uploadActor(p flint.Principal, metadata map[string]string) (host.UploadContext, error) {
+	id, err := strconv.ParseInt(p.Subject, 10, 64)
+	if p.Namespace != "flint-admin" || err != nil || id <= 0 || strconv.FormatInt(id, 10) != p.Subject {
+		return host.UploadContext{}, resource.ErrForbidden
+	}
+	actor := uuid.NewSHA1(uuid.NameSpaceURL, []byte("flint-starter/admin/"+p.Subject))
+	return host.UploadContext{UserID: id, UserUUID: host.UserID(actor), Metadata: metadata}, nil
 }
