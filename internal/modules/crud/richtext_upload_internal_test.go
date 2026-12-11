@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"testing"
 
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -18,12 +20,16 @@ import (
 
 type attachmentProjectionResource struct {
 	laravelmodel.Compiled
-	fields      []resource.Field
-	model       reflect.Type
-	relation    reflect.Type
-	denyListing bool
-	denyCreate  bool
-	processing  error
+	fields            []resource.Field
+	model             reflect.Type
+	relation          reflect.Type
+	denyListing       bool
+	denyCreate        bool
+	denyUpdateID      string
+	media             resource.RichTextImage
+	processing        error
+	processingState   string
+	managedProcessing bool
 }
 
 func (r attachmentProjectionResource) Definition() resource.Descriptor {
@@ -43,7 +49,19 @@ func (r attachmentProjectionResource) Authorize(_ context.Context, op resource.O
 	return nil
 }
 
-func (r attachmentProjectionResource) AuthorizeUploadRow(context.Context, string) error { return nil }
+func (r attachmentProjectionResource) AuthorizeUploadRow(_ context.Context, id string) error {
+	if r.denyUpdateID != "" && id == r.denyUpdateID {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+func (r attachmentProjectionResource) RichTextImage(_ context.Context, _, _, id string) (resource.RichTextImage, error) {
+	if id != r.media.ID || id == "" {
+		return resource.RichTextImage{}, resource.ErrNotFound
+	}
+	return r.media, nil
+}
 
 func (r attachmentProjectionResource) RichTextImageOptions(context.Context, string, string) ([]resource.RichTextImage, error) {
 	return []resource.RichTextImage{{ID: "attachment-1", Label: "Clip", Kind: resource.RichTextVideo}}, nil
@@ -51,8 +69,12 @@ func (r attachmentProjectionResource) RichTextImageOptions(context.Context, stri
 
 func (r attachmentProjectionResource) ProcessedRichTextVideo(
 	context.Context, resource.UploadTarget, resource.RichTextImage,
-) (resource.ProcessingResult, error) {
-	return resource.ProcessingResult{State: resource.ProcessingReady}, r.processing
+) (resource.ProcessingResult, bool, error) {
+	state := r.processingState
+	if state == "" {
+		state = resource.ProcessingReady
+	}
+	return resource.ProcessingResult{State: state}, r.managedProcessing, r.processing
 }
 
 type projectionVideoProvider struct{ resource.RichTextVideoUpload }
@@ -60,6 +82,17 @@ type projectionVideoProvider struct{ resource.RichTextVideoUpload }
 type requiredProjectionVideoProvider struct{ projectionVideoProvider }
 
 func (requiredProjectionVideoProvider) RequiresVideoProcessing() bool { return true }
+
+type retryableLegacyVideo struct {
+	projectionVideoProvider
+	target resource.UploadTarget
+	key    string
+}
+
+func (p *retryableLegacyVideo) RetryProcessing(_ context.Context, target resource.UploadTarget, key string) error {
+	p.target, p.key = target, key
+	return nil
+}
 
 func TestAutomaticProcessingProjectsVideoOnlyFieldWithoutMultipartChoices(t *testing.T) {
 	upload := &resource.Upload{
@@ -154,5 +187,83 @@ func TestRichTextUploadRequiresAttachmentReadAndMatchingParent(t *testing.T) {
 	resources["attachments"] = target
 	if err := validateRichTextUploads(resources); err == nil {
 		t.Fatal("an attachment relation to the wrong model passed startup checks")
+	}
+}
+
+func TestRichTextVideoRetryChecksTheManagedAttachmentRow(t *testing.T) {
+	writer, err := db.Open(db.Config{URL: "sqlite::memory:"}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = writer.Close() })
+	for _, tc := range []struct {
+		name, deniedID string
+		managed        bool
+		status         int
+	}{
+		{name: "row policy denies managed retry", deniedID: "17", managed: true, status: http.StatusForbidden},
+		{name: "row policy permits an immutable file", deniedID: "18", managed: true, status: http.StatusAccepted},
+		{name: "legacy derivative on a managed field", deniedID: "17", status: http.StatusAccepted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			media := resource.RichTextImage{ID: "attachment-17", Key: "uploads/clip.mp4", Kind: resource.RichTextVideo, Managed: true}
+			source := attachmentProjectionResource{
+				model: reflect.TypeFor[struct{ Title string }](), media: media,
+				processingState: resource.ProcessingFailed, managedProcessing: tc.managed,
+				fields: []resource.Field{{Key: "body", Read: true, Update: true, RichTextUpload: &resource.RichTextAttachmentUpload{
+					Resource: "attachments", ParentField: "post", FileField: "file", IDPrefix: "attachment-",
+				}}},
+			}
+			managed, legacy := new(retryableFileProcessor), new(retryableLegacyVideo)
+			target := attachmentProjectionResource{relation: source.model, denyUpdateID: tc.deniedID, fields: []resource.Field{{
+				Key: "file", Read: true, Create: true,
+				Upload: &resource.Upload{Mode: resource.Multipart, InlineVideo: legacy, Processing: managed},
+			}}}
+			handler := resourceHandler{
+				resource: source, base: "/posts",
+				resources: map[string]laravelmodel.Compiled{"posts": source, "attachments": target},
+			}
+			kernel := &web.Kernel{Handler: func(r *web.Request) *web.Response {
+				r.SetPathValue("id", "42")
+				r.SetPathValue("field", "body")
+				r.SetPathValue("image", media.ID)
+				if r.Method == http.MethodGet {
+					return handler.richTextImageOptions(r)
+				}
+				return handler.retryRichTextVideo(r)
+			}}
+			ctx := writer.Context(t.Context())
+			options := httptest.NewRecorder()
+			kernel.ServeHTTP(options, httptest.NewRequestWithContext(ctx, http.MethodGet, "/choices?id="+media.ID, nil))
+			var body struct {
+				Items []richTextImageOption `json:"items"`
+			}
+			allowed := tc.status == http.StatusAccepted
+			if err := json.Unmarshal(options.Body.Bytes(), &body); err != nil || options.Code != http.StatusOK ||
+				len(body.Items) != 1 || (body.Items[0].RetryURL != "") != allowed {
+				t.Fatalf("choices = %d %s, want retry action %v, decode error %v", options.Code, options.Body, allowed, err)
+			}
+			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/retry", nil)
+			r.Header.Set("Accept", "application/json")
+			response := httptest.NewRecorder()
+			kernel.ServeHTTP(response, r)
+			if response.Code != tc.status {
+				t.Fatalf("retry = %d %s, want %d", response.Code, response.Body, tc.status)
+			}
+			switch {
+			case allowed && tc.managed:
+				want := resource.UploadTarget{Resource: "attachments", RecordID: "17", Field: "file"}
+				if managed.target != want || managed.key != media.Key || legacy.key != "" {
+					t.Fatalf("managed retry did not use the authorized attachment: %#v / %#v", managed, legacy)
+				}
+			case allowed:
+				want := resource.UploadTarget{Resource: "posts", RecordID: "42", Field: "body"}
+				if legacy.target != want || legacy.key != media.Key || managed.key != "" {
+					t.Fatalf("legacy retry did not use the parent slot: %#v / %#v", legacy, managed)
+				}
+			case managed.key != "" || legacy.key != "":
+				t.Fatal("denied request queued a retry")
+			}
+		})
 	}
 }

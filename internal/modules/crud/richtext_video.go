@@ -162,37 +162,46 @@ func (h resourceHandler) retryRichTextVideo(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	status, err := h.resource.ProcessedRichTextVideo(ctx, slot, item)
+	status, managed, err := h.resource.ProcessedRichTextVideo(ctx, slot, item)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
 	if status.State != resource.ProcessingFailed {
 		return web.Abort(http.StatusConflict)
 	}
-	if err := retryRichTextProcessing(ctx, field, video, slot, item); err != nil {
+	retry, err := h.richTextVideoRetry(ctx, field.RichTextUpload, video, slot, item, managed)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	if err := retry(); err != nil {
 		return h.resourceError(r, err)
 	}
 	return web.JSON(map[string]bool{"accepted": true}).WithStatus(http.StatusAccepted).WithHeader("Cache-Control", "no-store")
 }
 
-func retryRichTextProcessing(
-	ctx context.Context, field resource.Field, video *resource.Upload, slot resource.UploadTarget, item resource.RichTextImage,
-) error {
-	if retry, ok := video.Processing.(resource.FileProcessingRetry); ok && item.Managed {
-		binding := field.RichTextUpload
+func (h resourceHandler) richTextVideoRetry(
+	ctx context.Context, binding *resource.RichTextAttachmentUpload, video *resource.Upload,
+	slot resource.UploadTarget, item resource.RichTextImage, managed bool,
+) (func() error, error) {
+	if managed {
+		retry, ok := video.Processing.(resource.FileProcessingRetry)
+		if !ok || !item.Managed {
+			return nil, resource.ErrNotFound
+		}
 		id, found := strings.CutPrefix(item.ID, binding.IDPrefix)
 		if !found || id == "" {
-			return resource.ErrNotFound
+			return nil, resource.ErrNotFound
 		}
 		target := resource.UploadTarget{Resource: binding.Resource, RecordID: id, Field: binding.FileField}
-		if err := retry.RetryFile(ctx, target, item.Key); !errors.Is(err, resource.ErrNotFound) {
-			return err
+		if err := h.resources[target.Resource].AuthorizeUploadRow(ctx, target.RecordID); err != nil {
+			return nil, err
 		}
+		return func() error { return retry.RetryFile(ctx, target, item.Key) }, nil
 	}
 	if retry, ok := video.InlineVideo.(resource.UploadProcessingRetry); ok {
-		return retry.RetryProcessing(ctx, slot, item.Key)
+		return func() error { return retry.RetryProcessing(ctx, slot, item.Key) }, nil
 	}
-	return resource.ErrNotFound
+	return nil, resource.ErrNotFound
 }
 
 func installRichTextVideoRoutes(module *panelweb.Module, h resourceHandler, path string, definition resource.Descriptor) {

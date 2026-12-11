@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
@@ -73,11 +74,12 @@ func (h resourceHandler) richTextImageOptions(r *web.Request) *web.Response {
 	options := h.richTextMediaOptions(r, id, field, items)
 	body := map[string]any{"items": options}
 	slot := h.uploadTarget(id, field)
+	declaration, video := richTextVideoField(h.resources, slot)
 	for i, item := range items {
 		if item.Kind != resource.RichTextVideo {
 			continue
 		}
-		result, err := h.resource.ProcessedRichTextVideo(r, slot, item)
+		result, managed, err := h.resource.ProcessedRichTextVideo(r, slot, item)
 		if err != nil {
 			// The public choice is the already authorized original. A failed status
 			// read grants no access to a derivative and must not hide the original.
@@ -85,18 +87,18 @@ func (h resourceHandler) richTextImageOptions(r *web.Request) *web.Response {
 			continue
 		}
 		options[i].Processing = result.State
-		if result.State == resource.ProcessingFailed {
-			declaration, video := richTextVideoField(h.resources, slot)
-			if video != nil {
-				_, legacy := video.InlineVideo.(resource.UploadProcessingRetry)
-				_, managed := video.Processing.(resource.FileProcessingRetry)
-				if (managed || legacy) && AuthorizeRichTextVideo(r, h.resources, slot, declaration) == nil {
-					options[i].RetryURL = options[i].URL + "/retry"
-				}
-			}
+		if result.State != resource.ProcessingFailed || video == nil {
+			continue
+		}
+		ctx := db.Writer(r)
+		if AuthorizeRichTextVideo(ctx, h.resources, slot, declaration) != nil {
+			continue
+		}
+		if _, err := h.richTextVideoRetry(ctx, declaration.RichTextUpload, video, slot, item, managed); err == nil {
+			options[i].RetryURL = options[i].URL + "/retry"
 		}
 	}
-	if declaration, video := richTextVideoField(h.resources, slot); video != nil && r.URL.Query().Get("id") == "" {
+	if video != nil && r.URL.Query().Get("id") == "" {
 		if err := AuthorizeRichTextVideo(r, h.resources, slot, declaration); err == nil {
 			pending, err := video.InlineVideo.PendingAttachments(r, slot)
 			if err != nil {
@@ -122,7 +124,7 @@ func (h resourceHandler) richTextImage(r *web.Request) *web.Response {
 		if variant != "compressed" {
 			return web.Abort(http.StatusNotFound)
 		}
-		result, err := h.resource.ProcessedRichTextVideo(r, h.uploadTarget(r.PathValue("id"), r.PathValue("field")), image)
+		result, _, err := h.resource.ProcessedRichTextVideo(r, h.uploadTarget(r.PathValue("id"), r.PathValue("field")), image)
 		if err != nil {
 			return h.resourceError(r, err)
 		}
