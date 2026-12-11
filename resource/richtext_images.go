@@ -47,6 +47,8 @@ type RichTextAttachmentUpload struct {
 	// BackgroundCreate allows server-side creation after checking the current actor and resource policies.
 	// Leave it disabled for policies or create hooks that need a live browser request.
 	BackgroundCreate bool
+	// OpenDetailImagesInNewTab replaces the record detail's modal photo preview with a file link.
+	OpenDetailImagesInNewTab bool
 }
 
 // RichTextVideoUpload adds atomic attachment creation to a resumable provider.

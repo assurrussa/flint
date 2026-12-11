@@ -26,14 +26,21 @@ type ListTitleAction struct {
 	Labels map[string]string `json:"labels,omitempty"`
 }
 
+// ResourceFileInfo carries display information for an authorized mixed file field.
+type ResourceFileInfo struct {
+	MIME    string `json:"mime,omitempty"`
+	Preview string `json:"preview,omitempty"`
+}
+
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
-	ID         string         `json:"id"`
-	Values     map[string]any `json:"values"`
-	EditURL    string         `json:"editUrl,omitempty"`
-	DeleteURL  string         `json:"deleteUrl,omitempty"`
-	RestoreURL string         `json:"restoreUrl,omitempty"`
-	Revision   string         `json:"revision,omitempty"`
+	ID         string                      `json:"id"`
+	Values     map[string]any              `json:"values"`
+	FileInfo   map[string]ResourceFileInfo `json:"fileInfo,omitempty"`
+	EditURL    string                      `json:"editUrl,omitempty"`
+	DeleteURL  string                      `json:"deleteUrl,omitempty"`
+	RestoreURL string                      `json:"restoreUrl,omitempty"`
+	Revision   string                      `json:"revision,omitempty"`
 }
 
 // BulkUpdateAction exposes presentation only; values stay in the server declaration.

@@ -318,19 +318,34 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(subject).toHaveValue('Unsaved post title');
     await openAttachments.click();
     await discard.getByRole('button', { name: 'Discard changes' }).click();
-    await expect(page.getByRole('heading', { name: 'Post attachments' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Files', exact: true })).toBeVisible();
     // The preceding save may show a toast above this action on a narrow screen.
     const closeSuccess = page.locator('.flint-notification[data-type="success"]')
       .getByRole('button', { name: 'Close notification' });
     if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
     await expect(page.getByLabel('Post', { exact: true }).locator('option:checked')).toHaveText('Browser note');
-    await page.getByLabel('Attachment name').fill('Coast sketch');
+    await page.getByLabel('File name', { exact: true }).fill('Coast sketch');
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aChQAAAAASUVORK5CYII=', 'base64');
-    await page.getByLabel('Attachment file').setInputFiles({ name: 'sketch.png', mimeType: 'image/png', buffer: png });
+    await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'sketch.png', mimeType: 'image/png', buffer: png });
     await save.click();
     const attachment = page.getByRole('row').filter({ hasText: 'Coast sketch' });
     await expect(attachment).toContainText('Browser note');
+    await expect(attachment).toContainText('image/png');
+    const open = attachment.getByRole('link', { name: 'Open file', exact: true });
+    const opened = await page.request.get(await open.getAttribute('href'));
+    expect(opened.headers()['content-disposition']).toMatch(/^inline/);
+    expect(await opened.body()).toEqual(png);
+    await attachment.getByRole('button', { name: 'Open image: File' }).click();
+    const enlargement = page.getByRole('dialog', { name: 'File', exact: true });
+    await expect(enlargement.getByRole('img', { name: 'File' })).toBeVisible();
+    await enlargement.getByRole('button', { name: 'Close image preview' }).click();
+    await attachment.getByRole('button', { name: 'View', exact: true }).click();
+    const fileDetails = page.getByRole('dialog', { name: 'View record' });
+    const fileSize = await page.evaluate(size => new Intl.NumberFormat('en', { style: 'unit', unit: 'byte', unitDisplay: 'short' }).format(size), png.length);
+    await expect(fileDetails.getByText(fileSize, { exact: true })).toBeVisible();
+    await expect(fileDetails.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
+    await fileDetails.getByRole('button', { name: 'Close', exact: true }).click();
     const download = attachment.getByRole('link', { name: 'Download' });
     const downloaded = await page.request.get(await download.getAttribute('href'));
     expect(downloaded.headers()['content-disposition']).toMatch(/^attachment/);
@@ -340,11 +355,11 @@ test('formats, saves and reopens a message, with private images and only a text 
     const image = await page.request.get(await preview.getAttribute('href'));
     expect(image.headers()['content-type']).toBe('image/png');
     expect(await image.body()).toEqual(png);
-    await page.getByLabel('Attachment name').fill('Annotated coast sketch');
+    await page.getByLabel('File name', { exact: true }).fill('Annotated coast sketch');
     await save.click();
     await expect(attachment).toContainText('Annotated coast sketch');
     await attachment.getByRole('link', { name: 'Edit', exact: true }).click();
-    await expect(page.getByLabel('Attachment name')).toHaveValue('Annotated coast sketch');
+    await expect(page.getByLabel('File name', { exact: true })).toHaveValue('Annotated coast sketch');
     expect(await (await page.request.get(await preview.getAttribute('href'))).body()).toEqual(png);
     const backToPost = page.getByRole('link', { name: 'Back to post' });
     await expect(backToPost).toHaveAttribute('href', /\/demo-messages\/\d+\/edit$/);
@@ -400,9 +415,9 @@ test('formats, saves and reopens a message, with private images and only a text 
     await info.attach('post-attachments', { body: await page.screenshot(), contentType: 'image/png' });
     if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
-    await page.getByLabel('Attachment name').fill('Field notes');
+    await page.getByLabel('File name', { exact: true }).fill('Field notes');
     const payload = Buffer.from('Notes from the coast.\n');
-    const upload = page.getByLabel('Attachment file');
+    const upload = page.getByLabel('File', { exact: true });
     const fileCard = page.locator('.flint-file-field').filter({ has: upload });
     await expect(fileCard).toContainText('PDF, TXT, JPEG, PNG, WebP, MP4, WebM · Up to 8 MiB');
     await upload.setInputFiles({ name: 'field-notes.txt', mimeType: 'text/plain', buffer: payload });
@@ -411,12 +426,15 @@ test('formats, saves and reopens a message, with private images and only a text 
     await save.click();
     const notes = page.getByRole('row').filter({ hasText: 'Field notes' });
     await expect(notes).toContainText('Browser note');
+    await expect(notes).toContainText('text/plain');
+    await expect(notes.getByRole('link', { name: 'Open file', exact: true })).toHaveCount(0);
     const attachmentsURL = page.url();
     const notesURL = await notes.getByRole('link', { name: 'Download' }).getAttribute('href');
     const textFile = await page.request.get(notesURL);
     expect(textFile.ok()).toBe(true);
     expect(textFile.headers()['content-disposition']).toMatch(/^attachment/);
     expect(await textFile.body()).toEqual(payload);
+    expect((await page.request.get(notesURL + '?variant=preview')).status()).toBe(404);
     const oldURL = await download.getAttribute('href');
     const dialog = page.getByRole('dialog', { name: 'Delete this record?' });
     await attachment.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -432,7 +450,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(row).toHaveCount(0);
     expect((await page.request.get(notesURL)).status()).toBe(404);
     await page.goto(attachmentsURL);
-    await expect(page.getByRole('heading', { name: 'Post attachments' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Files', exact: true })).toBeVisible();
     await expect(notes).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Attach a file' })).toHaveCount(0);
 

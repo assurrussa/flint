@@ -5,7 +5,7 @@ import { type Component, computed, onScopeDispose, ref, shallowRef, watch } from
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
-import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, type RecordAttachments } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
 import Icon from './Icon.vue'
@@ -32,16 +32,30 @@ const state = shallowRef(actions.getState())
 const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const viewed = shallowRef<ListRecord | null>(null)
+const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>()
 const detailFields = computed(() => columns.value.map(field => {
-  const value = viewed.value?.values[field.key]
+  const row = viewed.value
+  const value = row?.values[field.key]
+  const media = row?.fileInfo?.[field.key]
+  const source = field.upload ? recordMediaSource(value) : ''
   return {
     field, value, label: localized(locale.value.language, field.label, field.labels),
-    source: field.upload ? recordMediaSource(value) : '',
+    source, previewSource: media?.preview ? recordFilePreviewURL(source) : source,
+    preview: media?.preview ?? field.upload?.preview, mime: media?.mime,
+    size: fileSizes.value && fileSizes.value.row === row ? fileSizes.value.sizes[field.key] : undefined,
   }
 }))
 const dialog = ref<HTMLDialogElement | null>(null)
 let backdrop = false
 const detail = computed(() => slots[recordDetailSlot(props.resource.key)] as Component | undefined)
+watch([viewed, detail], ([row, customDetail], _, onCleanup) => {
+  if (customDetail || !row?.fileInfo) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  void loadRecordFileSizes(row, request.signal).then(sizes => {
+    if (!request.signal.aborted) fileSizes.value = { row, sizes }
+  })
+})
 const attachments = shallowRef<RecordAttachments | null>(null)
 const attachmentsLink = computed(() => viewed.value && !detail.value && props.detailAttachments
   ? recordAttachmentsURL(props.resource.url, viewed.value.id) : '')
@@ -254,6 +268,18 @@ function actionLabel(kind: RowAction) {
         </template>
         <template #cell="{ row, column }">
           <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />
+          <div v-else-if="row.fileInfo?.[column.key] && recordMediaSource(row.values[column.key])" class="flint-list-file-preview">
+            <GridImage v-if="row.fileInfo[column.key]?.preview === 'image'" :value="recordFilePreviewURL(recordMediaSource(row.values[column.key]))"
+              display="image" :alt="column.label" :preview="previewImage(column.label)" />
+            <div>
+              <div class="flint-list-file-links">
+                <a v-if="row.fileInfo[column.key]?.preview" :href="recordFilePreviewURL(recordMediaSource(row.values[column.key]))"
+                  target="_blank" rel="noopener">{{ t('Open file') }}</a>
+                <a :href="recordMediaSource(row.values[column.key])" download>{{ t('Download') }}</a>
+              </div>
+              <small v-if="row.fileInfo[column.key]?.mime" class="flint-file-meta">{{ row.fileInfo[column.key]?.mime }}</small>
+            </div>
+          </div>
           <a v-else-if="typeof row.values[column.key] === 'string' && row.values[column.key] && columns.some(field => field.key === column.key && field.upload)"
              :href="String(row.values[column.key])" download>{{ t('Download') }}</a>
           <span v-else-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
@@ -311,14 +337,18 @@ function actionLabel(kind: RowAction) {
             <GridImage v-if="item.field.display" :value="item.value" :display="item.field.display"
               :alt="item.label" detail :preview="previewImage(item.label)" />
             <div v-else-if="item.source" class="flint-record-media">
-              <video v-if="item.field.upload?.preview === 'video'" :src="item.source" controls playsinline
+              <video v-if="item.preview === 'video'" :src="item.previewSource" controls playsinline
                 preload="metadata" :aria-label="item.label" />
-              <audio v-else-if="item.field.upload?.preview === 'audio'" :src="item.source" controls
+              <audio v-else-if="item.preview === 'audio'" :src="item.source" controls
                 preload="metadata" :aria-label="item.label" />
-              <img v-else-if="item.field.upload?.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
+              <GridImage v-else-if="item.preview === 'image' && item.previewSource !== item.source"
+                :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label)" />
+              <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
               <a :href="item.source" download>{{ t('Download') }}</a>
             </div>
             <template v-else>{{ display(item.value, locale.language) }}</template>
+            <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
+            <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>
           </dd>
         </div>
       </dl>
@@ -331,9 +361,14 @@ function actionLabel(kind: RowAction) {
           <li v-for="item in gallery.items" :key="item.id">
             <video v-if="item.kind === 'video'" :src="item.url" controls playsinline preload="none" :aria-label="item.label" />
             <a v-else-if="item.kind === 'file'" :href="item.url" download>{{ item.label }}</a>
-            <a v-else :href="item.url" target="_blank" rel="noopener" :aria-label="t('Open image: {name}', { name: item.label })">
+            <a v-else-if="item.openInNewTab === true" :href="item.url" target="_blank" rel="noopener"
+              :aria-label="t('Open image: {name}', { name: item.label })">
               <img :src="item.url" :alt="item.label" loading="lazy" />
             </a>
+            <button v-else type="button" aria-haspopup="dialog" :aria-label="t('Open image: {name}', { name: item.label })"
+              @click="imagePreview?.show(item.url, item.label)">
+              <img :src="item.url" :alt="item.label" loading="lazy" />
+            </button>
             <span v-if="item.kind !== 'file'">{{ item.label }}</span>
           </li>
         </ul>

@@ -18,6 +18,9 @@ func TestModuleRejectsUninitializedProcessor(t *testing.T) {
 	if err := NewModule(Options{Processing: processor}).validate(); err == nil {
 		t.Fatal("expected startup to reject a nil processor")
 	}
+	if err := NewModule(Options{ProcessAllVideos: true}).validate(); err == nil {
+		t.Fatal("expected startup to reject automatic processing without a processor")
+	}
 }
 
 func TestObservingReadyDoesNotReviveExpiredReplacement(t *testing.T) {

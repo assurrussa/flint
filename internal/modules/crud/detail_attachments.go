@@ -14,10 +14,11 @@ import (
 )
 
 type detailAttachmentOption struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	URL   string `json:"url"`
-	Kind  string `json:"kind,omitempty"`
+	ID           string `json:"id"`
+	Label        string `json:"label"`
+	URL          string `json:"url"`
+	Kind         string `json:"kind,omitempty"`
+	OpenInNewTab bool   `json:"openInNewTab,omitempty"`
 }
 
 func (h resourceHandler) hasDetailAttachments(r *web.Request) bool {
@@ -53,9 +54,11 @@ func (h resourceHandler) detailAttachments(r *web.Request) *web.Response {
 				continue
 			}
 			seen[key] = true
+			kind := detailAttachmentKind(item)
 			items = append(items, detailAttachmentOption{
-				ID: field.Key + ":" + item.ID, Label: item.Label, Kind: detailAttachmentKind(item),
-				URL: h.recordURL(r, parentID) + "/detail-attachments/" + url.PathEscape(field.Key) + "/" + url.PathEscape(item.ID),
+				ID: field.Key + ":" + item.ID, Label: item.Label, Kind: kind,
+				URL:          h.recordURL(r, parentID) + "/detail-attachments/" + url.PathEscape(field.Key) + "/" + url.PathEscape(item.ID),
+				OpenInNewTab: kind == "" && binding.OpenDetailImagesInNewTab,
 			})
 		}
 	}

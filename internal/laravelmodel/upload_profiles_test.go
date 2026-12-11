@@ -1,6 +1,7 @@
 package laravelmodel_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -8,6 +9,33 @@ import (
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
+
+type automaticVideoProvider struct{ resource.RichTextVideoUpload }
+
+func (automaticVideoProvider) RequiresVideoProcessing() bool { return true }
+
+func TestAutomaticVideoProcessingKeepsMP4OnlyAttachmentProfile(t *testing.T) {
+	mediaTypes := []string{"video/mp4"}
+	source := []resource.Field{fields.File("name", "Attachment", resource.Upload{
+		InlineVideoProfile: "video", Directory: "attachments", MaxBytes: 128, MediaTypes: mediaTypes,
+	})}
+	resolved, err := laravelmodel.ResolveUploadProfiles(source, map[string]resource.Upload{
+		"video": {Mode: resource.TUS, Resumable: automaticVideoProvider{}},
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, opts := displayResource(resolved[0])
+	def.Concurrency.LastWriteWins = true
+	compiled, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload := compiled.Definition().Fields[0].Upload
+	if !slices.Equal(upload.MediaTypes, mediaTypes) || upload.InlineVideo == nil {
+		t.Fatalf("unexpected compiled MP4 upload: %+v", upload)
+	}
+}
 
 func TestUploadProfilesKeepDeclarationsAndOverridesIsolated(t *testing.T) {
 	profiles := map[string]resource.Upload{

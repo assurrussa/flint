@@ -71,6 +71,22 @@ type richTextUploadProps struct {
 	VideoTypes []string            `json:"videoTypes"`
 }
 
+func (p *richTextUploadProps) setMediaTypes(mediaTypes []string) {
+	for _, mediaType := range mediaTypes {
+		if !resource.SupportsRichTextMedia(mediaType) {
+			continue
+		}
+		if strings.HasPrefix(mediaType, "video/") {
+			p.VideoTypes = append(p.VideoTypes, mediaType)
+		} else {
+			p.ImageTypes = append(p.ImageTypes, mediaType)
+		}
+	}
+	if p.Video != nil && p.Video.ProcessingRequired {
+		p.VideoTypes = []string{"video/mp4"}
+	}
+}
+
 func (h resourceHandler) putRichTextUploads(r *web.Request, props inertia.Props, record resource.Record) error {
 	uploads := make(map[string]richTextUploadProps)
 	for _, field := range h.resource.Definition().Fields {
@@ -105,16 +121,7 @@ func (h resourceHandler) putRichTextUploads(r *web.Request, props inertia.Props,
 				TusClient: client, StatusURL: base + "/status", ConfirmURL: base + "/confirm", MaxBytes: upload.MaxBytes,
 			}
 		}
-		for _, mediaType := range upload.MediaTypes {
-			if !resource.SupportsRichTextMedia(mediaType) {
-				continue
-			}
-			if strings.HasPrefix(mediaType, "video/") {
-				entry.VideoTypes = append(entry.VideoTypes, mediaType)
-			} else {
-				entry.ImageTypes = append(entry.ImageTypes, mediaType)
-			}
-		}
+		entry.setMediaTypes(upload.MediaTypes)
 		if len(entry.ImageTypes)+len(entry.VideoTypes) != 0 {
 			uploads[field.Key] = entry
 		}

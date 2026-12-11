@@ -3,6 +3,10 @@ import type { MediaProcessingStatus, UploadStep } from './tusUpload.ts'
 
 export type FileFieldConfig = NonNullable<Field['upload']>
 
+export function fileUploadUsesEditor(upload: FileFieldConfig) {
+  return upload.mode === 'multipart' && upload.mediaTypes.length === 0
+}
+
 export function pendingUploadExpiry(expiresAt: string, language: string) {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(expiresAt))
 }

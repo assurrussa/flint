@@ -459,6 +459,7 @@ button, input, textarea, select { font: inherit; }
   background: var(--flint-surface-muted);
 }
 .flint-richtext-picker-upload p, .flint-richtext-choices p { margin: 0; }
+.flint-richtext-picker-upload > [hidden] { display: none; }
 .flint-richtext-picker-upload p:empty { display: none; }
 .flint-richtext-picker::backdrop { background: rgb(0 0 0 / 55%); }
 .flint-richtext-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .75rem; margin-block-start: .75rem; }
