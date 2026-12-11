@@ -308,6 +308,9 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	handler.config.TablePrefix = prefix
 	handler.operations.prefix = prefix
+	if err := handler.registry.registerPackages(registrar); err != nil {
+		return err
+	}
 	register := func(router *routing.Router, cfg *config.Config) {
 		handler.register(router, cfg)
 		// Laravel also calls Register when collecting migrations. Publish only
@@ -330,6 +333,18 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		registrar.Web(register)
 	}
 
+	return nil
+}
+
+func (r *registry) registerPackages(registrar *laravel.Registrar) error {
+	for _, module := range r.ordered {
+		if module.Package == nil {
+			continue
+		}
+		if err := module.Package.Register(registrar); err != nil {
+			return fmt.Errorf("flint: module %s package: %w", module.ID, err)
+		}
+	}
 	return nil
 }
 
@@ -435,6 +450,11 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	registry, err := compileRegistry(modules, bundle, p.config.BasePath)
 	if err != nil {
 		return nil, err
+	}
+	for _, module := range registry.ordered {
+		if module.ServerRuntime != nil {
+			operations.serverRuntimes = append(operations.serverRuntimes, module.ServerRuntime)
+		}
 	}
 
 	if p.config.IndependentAuth {

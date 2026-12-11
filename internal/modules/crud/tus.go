@@ -27,8 +27,9 @@ type tusStatusResponse struct {
 
 type tusOptions struct {
 	resource.TusClient
-	StatusURL        string `json:"statusUrl"`
-	ProcessingStatus bool   `json:"processingStatus,omitempty"`
+	StatusURL        string                       `json:"statusUrl"`
+	ProcessingStatus bool                         `json:"processingStatus,omitempty"`
+	Pending          *resource.PendingReplacement `json:"pending,omitempty"`
 }
 
 func (h resourceHandler) tusField(key string) *resource.Upload {
@@ -54,7 +55,8 @@ func (h resourceHandler) putTusProps(r *web.Request, props inertia.Props, id str
 		if field.Upload.Mode != resource.TUS {
 			continue
 		}
-		config, err := field.Upload.Resumable.Prepare(r, h.uploadTarget(id, field.Key))
+		uploadTarget := h.uploadTarget(id, field.Key)
+		config, err := field.Upload.Resumable.Prepare(r, uploadTarget)
 		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
 			continue
 		}
@@ -65,14 +67,44 @@ func (h resourceHandler) putTusProps(r *web.Request, props inertia.Props, id str
 			return errors.New("invalid configuration for resumable file uploads")
 		}
 		target := panelweb.MutationURL(r, h.recordURL(r, id)+"/files/"+url.PathEscape(field.Key)+"/tus-status")
-		if target != "" {
-			// A disabled processing strategy must not hide existing results.
-			_, processing := field.Upload.Resumable.(resource.UploadProcessing)
-			options[field.Key] = tusOptions{TusClient: config, StatusURL: target, ProcessingStatus: processing}
+		if target == "" {
+			continue
 		}
+		// A disabled processing strategy must not hide existing results.
+		_, processing := field.Upload.Resumable.(resource.UploadProcessing)
+		pending, err := pendingReplacement(r, field.Upload.Resumable, uploadTarget)
+		if err != nil {
+			return err
+		}
+		option := tusOptions{TusClient: config, StatusURL: target, ProcessingStatus: processing}
+		if pending.Receipt != "" {
+			option.Pending = &pending
+		}
+		options[field.Key] = option
 	}
 	props["tusUploads"] = options
 	return nil
+}
+
+func pendingReplacement(
+	ctx context.Context, provider resource.ResumableUpload, target resource.UploadTarget,
+) (resource.PendingReplacement, error) {
+	var empty resource.PendingReplacement
+	tracker, ok := provider.(resource.UploadReplacementTracking)
+	if !ok {
+		return empty, nil
+	}
+	replacement, err := tracker.PendingReplacement(ctx, target)
+	if errors.Is(err, resource.ErrNotFound) || errors.Is(err, resource.ErrForbidden) {
+		return empty, nil
+	}
+	if err != nil {
+		return empty, err
+	}
+	if !receiptPattern.MatchString(replacement.Receipt) || replacement.ExpiresAt.IsZero() {
+		return empty, nil
+	}
+	return replacement, nil
 }
 
 func safeTusEndpoint(endpoint string) bool {

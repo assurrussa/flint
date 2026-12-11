@@ -1,4 +1,4 @@
-package main
+package gouploads
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -18,18 +19,22 @@ import (
 // videoStorage keeps the GoUploads spool unchanged. Only the final write
 // resolves the field's directory and Laravel disk, once from server config.
 type videoStorage struct {
+	prefix string
 	host.Storage
 	finals map[host.ObjectType]videoDestination
 }
 
 type videoDestination struct {
-	prefix  string
-	storage *laraveluploads.FinalDisk
-	disk    *storage.Disk
+	prefix   string
+	identity string
+	storage  *laraveluploads.FinalDisk
+	disk     *storage.Disk
 }
 
-func (v *videoRuntime) finalStorage(ctx context.Context, fallback host.Storage) (*videoStorage, error) {
-	files := &videoStorage{Storage: fallback, finals: make(map[host.ObjectType]videoDestination, len(v.targets))}
+func (v *moduleRuntime) finalStorage(ctx context.Context, fallback host.Storage) (*videoStorage, error) {
+	files := &videoStorage{
+		prefix: v.owner.prefix(), Storage: fallback, finals: make(map[host.ObjectType]videoDestination, len(v.targets)),
+	}
 	cfg := config.From(ctx).Filesystems
 	for id, field := range v.targets {
 		name := field.Settings.Disk
@@ -54,13 +59,37 @@ func (v *videoRuntime) finalStorage(ctx context.Context, fallback host.Storage) 
 		if err != nil {
 			return nil, fmt.Errorf("%s.%s: %w", field.Resource, field.Field, err)
 		}
-		files.finals[id] = videoDestination{prefix: prefix, storage: final, disk: disk}
+		files.finals[id] = videoDestination{
+			prefix: prefix, storage: final, disk: disk,
+			identity: destinationIdentity(config.From(ctx).App.BasePath, cfg.Disks[name], name, prefix),
+		}
 	}
 	return files, nil
 }
 
+// Pin the physical location without storing credentials. Retiring a key on a
+// renamed disk, a changed bucket, or an ambiguous driver requires host action.
+func destinationIdentity(base string, disk config.Disk, name, prefix string) string {
+	var parts []string
+	switch d := disk.(type) {
+	case config.LocalDisk:
+		root := d.Root
+		if !filepath.IsAbs(root) {
+			root = filepath.Join(base, root)
+		}
+		parts = []string{"local", filepath.Clean(root)}
+	case config.S3Disk:
+		parts = []string{"s3", d.Endpoint, d.Bucket, d.Region, strconv.FormatBool(d.PathStyle)}
+	case config.CloudDisk:
+		parts = []string{"cloud", d.Endpoint, d.Bucket, d.Region}
+	default:
+		return ""
+	}
+	return identityKey(name, prefix+"\x00"+strings.Join(parts, "\x00"))
+}
+
 func (s *videoStorage) SavePersist(ctx context.Context, in host.SaveFileInput) (host.StoredFile, error) {
-	suffix, ok := strings.CutPrefix(in.Dir, videoPrefix+"/")
+	suffix, ok := strings.CutPrefix(in.Dir, s.prefix+"/")
 	kind, _, _ := strings.Cut(suffix, "/")
 	final, configured := s.finals[host.ObjectType(kind)]
 	if !ok || !configured || !fs.ValidPath(suffix) || strings.Count(suffix, "/") != 2 {
@@ -120,11 +149,7 @@ func (s *videoStorage) originalForResize(file host.File) (*storage.Disk, string,
 	return final.disk, main.RelativePath, true
 }
 
-func (v *videoRuntime) matchesFinal(file host.File) bool {
-	field, ok := v.targets[file.ObjectType]
-	if !ok {
-		return false
-	}
-	prefix := path.Join(field.Settings.Directory, file.ObjectType.String())
-	return strings.HasPrefix(file.GetData().Presets["main"].RelativePath, prefix+"/")
+func (v *moduleRuntime) matchesFinal(file host.File) bool {
+	_, _, ok := v.final.originalForResize(file)
+	return ok
 }

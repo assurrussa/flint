@@ -324,10 +324,10 @@ attachment resource:
 
 ```go
 fields.RichText("body", "Message", fields.Editable(),
-    fields.WithRichTextAttachments(resource.RichTextAttachmentUpload{
+    fields.WithRichTextAttachmentResource(resource.RichTextAttachmentUpload{
         Resource: "post-attachments", ParentField: "post",
         FileField: "file", IDPrefix: "attachment-",
-    }, listPostMedia, findPostMedia))
+    }))
 ```
 
 The attachment resource declares its Laravel belongs-to field and its usual
@@ -335,11 +335,20 @@ multipart file field. Define disk, MIME types and size on that field once.
 The relation must point to the editor's model. The attachment resource's
 normal list and create policies apply. The inline form supplies the parent
 and file; give any other required fields a server-side default. Flint reuses
-Laravel upload handling. The list and lookup functions are
-host-owned: they return authorized attachment IDs, labels and storage
-locations for this record. Use a bounded list for the picker and keep stable
-IDs resolvable even after they disappear from the recent list. For a picker
-without upload, existing `fields.WithRichTextImages(source)` still works.
+Laravel upload handling. The picker reads recent media through the attachment
+resource's relation, scope and per-row read policy. Saved references use
+their stable IDs even after they leave the recent list. To also include
+host-provided media, add `fields.WithRichTextImages(source)` using IDs outside
+the attachment prefix. Existing custom pickers can continue to supply their
+own list and lookup through `fields.WithRichTextAttachments(binding, source, lookup)`.
+
+For resumable MP4 uploads, set the attachment file's `InlineVideoProfile` to
+the name of an installed TUS video profile. The same attachment binding then
+serves both multipart photos and resumable videos. Set `BackgroundCreate`
+on the binding when the host's create policy and hook support a verified
+operator outside an HTTP request. Otherwise the operator confirms a completed
+upload in the picker. Attaching a file and inserting it into the text are
+separate actions. Saving the post commits the selected placement.
 
 The same attachment binding powers the record's read-only **View** dialog,
 without an extra host setting. It loads the related files only

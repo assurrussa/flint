@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { tusUploadChoice, waitForTusReceipt } from '../src/shared/tusUpload.ts'
+import { matchesUploadPrefix, tusUploadChoice, uploadFingerprint, waitForTusReceipt } from '../src/shared/tusUpload.ts'
 
 test('a long pending TUS receipt stays pending at a capped cadence until the server confirms it', async () => {
   const { signal } = new AbortController()
@@ -68,4 +68,26 @@ test('processing is opt-in and resumes only an upload with the same server-selec
   assert.notDeepEqual(tusUploadChoice({ ...config, processingMetadata: { context: 'processor-v2' } }, true).identity,
     tusUploadChoice(config, true).identity)
   assert.equal(config.metadata.context, 'original')
+})
+
+test('resume fingerprints distinguish a changed final block at the same size', async () => {
+  const unchangedPrefix = new Uint8Array(1 << 20)
+  const original = new Blob([unchangedPrefix, new Uint8Array([1])])
+  const changed = new Blob([unchangedPrefix, new Uint8Array([2])])
+  const signal = new AbortController().signal
+  const digest = await uploadFingerprint(original, signal)
+  assert.equal(digest, await uploadFingerprint(original, signal))
+  assert.notEqual(digest, await uploadFingerprint(changed, signal))
+})
+
+test('legacy resume verifies the selected file at the exact authorized server offset', async () => {
+  const signal = new AbortController().signal
+  const file = new Blob(['original data'])
+  const sameSize = new Blob(['modified data'])
+  const digest = await uploadFingerprint(file.slice(0, 8), signal)
+  assert.ok(await matchesUploadPrefix(file, '8', '13', digest, signal))
+  assert.ok(!await matchesUploadPrefix(sameSize, '8', '13', digest, signal))
+  assert.ok(!await matchesUploadPrefix(file, '9', '13', digest, signal))
+  assert.ok(!await matchesUploadPrefix(file, '8', '14', digest, signal))
+  assert.ok(!await matchesUploadPrefix(file, '8', '13', undefined, signal))
 })

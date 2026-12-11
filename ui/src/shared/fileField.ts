@@ -3,6 +3,10 @@ import type { MediaProcessingStatus, UploadStep } from './tusUpload.ts'
 
 export type FileFieldConfig = NonNullable<Field['upload']>
 
+export function pendingUploadExpiry(expiresAt: string, language: string) {
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(expiresAt))
+}
+
 const names: Record<string, string> = {
   'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/gif': 'GIF',
   'video/mp4': 'MP4', 'video/webm': 'WebM',

@@ -1,9 +1,56 @@
-# GoUploads integration for Flint Resources
+# Resumable uploads for Flint Resources
 
-This optional module adapts an application-owned GoUploads runtime. The
-ordinary Laravel multipart path does not depend on it. The module currently
-uses the Flint checkout through a relative Go module replacement; it is
-not a separately published Go module yet.
+An existing Laravel Go application can install the optional GoUploads module once. The module discovers the installed file fields, mounts TUS under the panel base, and runs original finalization against the Laravel writer. The application's resource policies govern uploads.
+
+```go
+uploads := gouploads.NewModule(gouploads.Options{})
+video := uploads.Video()
+video.Disk = "private-media" // optional Laravel disk override
+video.MaxBytes = 64 << 20    // optional per-field limit
+
+lessons := flint.Model(flint.Resource[Lesson]{
+    Key: "lessons", Title: "Lessons",
+    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+    Fields: []flint.Field{
+        fields.File("recording", "Recording", video, fields.Column("recording_key")),
+    },
+}, lessonPolicy)
+
+panel := flint.NewWithModules(panelConfig, flint.CRUD(), uploads.Module(),
+    flint.Module{ID: "courses", Resources: []flint.Registration{lessons}},
+)
+return panel.Run(options)
+```
+
+`Lesson`, its migration, `lessonPolicy`, host sign-in, and `panelConfig` belong to the application. The example uses a nullable scalar column and a saved row. An application with several video fields can use the same `uploads.Video()` as a named Flint upload profile. The default accepts MP4s up to 100 MiB and stores them below `flint-uploads` on the configured private disk. Existing multipart fields keep their own transport. Embedded React and Vue clients support the TUS flow.
+
+Run the host's Laravel `migrate` command, then its usual HTTP command. Use `panel.Run(options)` at the host's normal entry point to start and drain services. For an application that already drives Laravel itself, wrap the server with `panel.RunServerRuntime(app.Context(ctx), app.Run)`. Laravel's SQLite driver uses WAL for file databases and a busy timeout. On MySQL, configure the Laravel writer with `SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED` in its connection initializers. The optional helper `gouploads.ConfigureDatabase(cfg)` applies the initializer in the host's `Configure` callback.
+
+### Storage and worker processes
+
+The single-process default runs the worker with HTTP. For a separate worker set `Options.ExternalWorker` and run the same host binary with `flint:uploads:work`. Both processes use the same database, configuration, application key, and persistent local spool on the same node. The default spool is `storage/app/flint-upload-spool`, configurable via `Options.SpoolDirectory`. Laravel owns the final Local or S3 disk. Distinct filesystem roots on different HTTP replicas cannot resume each other's partial transfers.
+
+The last chunk queues finalization before the server acknowledges it. A worker can finish the private original through an HTTP restart or a lost completion response. Attaching the file still requires the original actor, the same field and record, and the host's current policy. A stable database mapping supports namespaced string principals and string record IDs. `Options.LegacyStarter` keeps the previous starter's numeric administrator and record IDs, spool path, and strategy for existing deployments.
+
+For an ordinary model-backed field, the edit form can offer the author's most recent ready replacement for 30 days (`Options.PendingTTL`). Saving the record consumes its receipt in the same writer transaction as the model change. If the save rolls back, the replacement remains available. Expired or previously consumed receipts cannot replace a saved value. The host owns retention of final objects, including files used outside Flint.
+
+An application can grant the integration exclusive ownership of unclaimed private originals with `Options.OwnUnclaimedOriginals`. Enable it only when every use of a key begins with a committed model replacement or a confirmed inline attachment, and generated keys are never reused. The setting applies to new original-only TUS sessions. After the pending deadline the worker can remove an unclaimed replacement or unconfirmed inline upload from the exact private disk that accepted it. It commits a terminal decision before deleting bytes and resumes unfinished deletion after a restart. A saved replacement, a confirmed attachment, an original submitted for processing, and an original on a changed disk stay under host retention. Old sessions and receipts keep their prior retention policy.
+
+The worker reclaims expired TUS session data after seven idle days by default. A queued handoff protects its source during worker downtime. Uploaded originals and derivatives follow host retention after file-transport cleanup. On shutdown, the worker stops taking new jobs and drains active work up to `Options.DrainTimeout` (default 30 seconds). `Options.CopyTimeout` defaults to ten minutes for the last-chunk recovery job and the streaming original copy. The finalizer holds a process lock on the shared spool during the copy and commits the completed file in a short writer transaction.
+
+A host that enables Media Resizer supplies a `Processor` to `Options.Processing`. The integration advertises its processing strategy to eligible video fields and registers jobs on the same worker. `Options.Events` and `Options.Live` connect optional realtime notifications. The original transfer and authorized status checks work with these options omitted.
+
+### External module test
+
+The nested module currently uses the checkout through a local Go replacement. Run `go test -run '^TestModuleResumesExternalResourceAndFinalizesAfterLastPatch$' -count=1` in this directory to exercise a Laravel host using public Flint APIs. It resumes an existing MP4 after replacing the HTTP runtime, restarts again immediately after the final PATCH, checks the private object's bytes and replays completion.
+
+SQLite and a temporary local disk are the defaults. Run the same test with `FLINT_MODULE_TEST_DB_URL` pointing to a new, empty loopback PostgreSQL or MySQL database. For an S3 final disk set `FLINT_MODULE_TEST_DISK=s3` together with `FLINT_TUS_S3_TEST_ENDPOINT`, `FLINT_TUS_S3_TEST_BUCKET`, `FLINT_TUS_S3_TEST_KEY` and `FLINT_TUS_S3_TEST_SECRET`. Use a disposable private bucket and a separate empty database per invocation.
+
+`TestOwnedOriginalCleanupRetainsClaimedFilesAndRetriesInterruptedDeletion` runs on a temporary SQLite database by default. Set `FLINT_GC_TEST_DB_URL` to a separate empty loopback PostgreSQL or MySQL database to verify claim and cleanup transactions there. With the S3 fixture configured, `TestOwnedOriginalCleanupOnS3` also checks physical deletion in the private bucket.
+
+## Low-level bridge for an existing GoUploads installation
+
+An application that already owns the runtime and worker can continue to use the lower-level bridge.
 
 Use a dedicated GoUploads handler and a private storage prefix for the
 resource. Configure original-only processing, a worker and its migrations

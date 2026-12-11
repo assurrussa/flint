@@ -1,6 +1,7 @@
 package crud
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -39,25 +40,38 @@ func validateRichTextUploads(resources map[string]laravelmodel.Compiled) error {
 			if target == nil {
 				return fmt.Errorf("resource %q field %q requires RichText attachment resource %q", key, field.Key, binding.Resource)
 			}
+			if settings := RichTextVideoSettings(resources, compiled, field); settings != nil {
+				compiled.BindRichTextVideo(field.Key, *settings)
+			}
 			if attachmentUpload(compiled, target, binding) == nil {
 				return fmt.Errorf("resource %q field %q: invalid RichText attachment resource, parent or file field", key, field.Key)
+			}
+			if field.RichTextMedia == nil {
+				compiled.BindRichTextAttachmentResource(field.Key, target)
 			}
 		}
 	}
 	return nil
 }
 
+type richTextVideoProps struct {
+	resource.TusClient
+	StatusURL  string `json:"statusUrl"`
+	ConfirmURL string `json:"confirmUrl"`
+	MaxBytes   int64  `json:"maxBytes"`
+}
 type richTextUploadProps struct {
-	CreateURL  string            `json:"createUrl"`
-	ChoicesURL string            `json:"choicesUrl"`
-	Values     map[string]string `json:"values"`
-	FileField  string            `json:"fileField"`
-	IDPrefix   string            `json:"idPrefix"`
-	ImageTypes []string          `json:"imageTypes"`
-	VideoTypes []string          `json:"videoTypes"`
+	Video      *richTextVideoProps `json:"video,omitempty"`
+	CreateURL  string              `json:"createUrl"`
+	ChoicesURL string              `json:"choicesUrl"`
+	Values     map[string]string   `json:"values"`
+	FileField  string              `json:"fileField"`
+	IDPrefix   string              `json:"idPrefix"`
+	ImageTypes []string            `json:"imageTypes"`
+	VideoTypes []string            `json:"videoTypes"`
 }
 
-func (h resourceHandler) putRichTextUploads(r *web.Request, props inertia.Props, record resource.Record) {
+func (h resourceHandler) putRichTextUploads(r *web.Request, props inertia.Props, record resource.Record) error {
 	uploads := make(map[string]richTextUploadProps)
 	for _, field := range h.resource.Definition().Fields {
 		binding := field.RichTextUpload
@@ -78,6 +92,19 @@ func (h resourceHandler) putRichTextUploads(r *web.Request, props inertia.Props,
 			CreateURL: create, ChoicesURL: h.recordURL(r, record.ID) + "/richtext-images/" + url.PathEscape(field.Key),
 			Values: map[string]string{binding.ParentField: record.ID}, FileField: binding.FileField, IDPrefix: binding.IDPrefix,
 		}
+		if upload.InlineVideo != nil {
+			client, err := upload.InlineVideo.Prepare(r, h.uploadTarget(record.ID, field.Key))
+			if err != nil {
+				return err
+			}
+			if !safeTusEndpoint(client.Endpoint) || client.ChunkSize <= 0 {
+				return errors.New("invalid RichText video upload configuration")
+			}
+			base := entry.ChoicesURL + "/video"
+			entry.Video = &richTextVideoProps{
+				TusClient: client, StatusURL: base + "/status", ConfirmURL: base + "/confirm", MaxBytes: upload.MaxBytes,
+			}
+		}
 		for _, mediaType := range upload.MediaTypes {
 			if !resource.SupportsRichTextMedia(mediaType) {
 				continue
@@ -95,4 +122,5 @@ func (h resourceHandler) putRichTextUploads(r *web.Request, props inertia.Props,
 	if len(uploads) != 0 {
 		props["richTextUploads"] = uploads
 	}
+	return nil
 }

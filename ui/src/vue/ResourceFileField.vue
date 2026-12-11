@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { PendingUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel } from '../shared/fileField.ts'
+import { fileFieldHint, fileUploadStatusLabel, fileUploadDiscardLabel, mediaProcessingLabel, pendingUploadExpiry } from '../shared/fileField.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import Icon from './Icon.vue'
@@ -17,11 +18,12 @@ const props = defineProps<{
   current?: string
   selected?: string
   upload?: UploadStatus
+  pending?: PendingUpload
   savedProcessing?: MediaProcessingStatus
   removal?: FileRemoval
   canProcess?: boolean
 }>()
-const emit = defineEmits<{ select: [value?: File, processing?: boolean], retry: [], 'toggle-removal': [] }>()
+const emit = defineEmits<{ select: [value?: File, processing?: boolean], retry: [], adopt: [], 'toggle-removal': [] }>()
 const { locale, t } = useLocale()
 const input = ref<HTMLInputElement>()
 const processing = ref(false)
@@ -58,6 +60,11 @@ function discard() {
         <input :id="id" ref="input" type="file" :accept="config.mediaTypes.join(',')" :disabled="disabled"
                :aria-invalid="!!errorId" :aria-required="required" :aria-describedby="describedBy" @change="select">
       </span>
+    </div>
+    <div v-if="pending" class="flint-file-section">
+      <span>{{ t('Prepared file') }} · {{ pending.name }}</span>
+      <span class="flint-file-hint">{{ t('Available until') }} <time :datetime="pending.expiresAt">{{ pendingUploadExpiry(pending.expiresAt, locale.language) }}</time></span>
+      <div class="flint-file-actions"><button type="button" class="flint-clear" :disabled="disabled" @click="emit('adopt')">{{ t('Use this file') }}</button></div>
     </div>
     <div v-if="canProcess" class="flint-file-section">
       <label class="flint-file-processing">

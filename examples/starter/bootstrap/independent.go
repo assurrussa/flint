@@ -128,7 +128,7 @@ func starterDatabaseURL(env *config.Env) string {
 }
 
 func starterReadiness(r *web.Request, panel *flint.Panel) *web.Response {
-	if !panel.AccessReady() || !panel.AuthMailReady() {
+	if !panel.ServerReady() || !panel.AccessReady() || !panel.AuthMailReady() {
 		return web.Text("Flint is starting").WithStatus(http.StatusServiceUnavailable)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Second)

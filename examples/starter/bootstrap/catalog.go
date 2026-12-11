@@ -40,14 +40,14 @@ func independentDemoCatalog(
 		panel.UploadProfiles[demoVideoProfile] = video.Profile
 		modules = append(modules, video.Transport)
 	}
-	modules = append(modules, flint.CRUD())
 	if surfaces.catalog {
 		modules = append(modules, flint.Module{
 			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo),
 		})
 	}
 	if surfaces.messages {
-		attachments := demoAttachmentAccess{panel: currentPanel}
+		_, inline := video.Profile.Resumable.(resource.RichTextVideoUpload)
+		attachments := demoAttachmentAccess{panel: currentPanel, inlineVideo: inline}
 		modules = append(modules, attachments.module(hasVideo))
 	}
 	return modules, photoUploads

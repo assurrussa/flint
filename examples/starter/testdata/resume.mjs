@@ -20,6 +20,7 @@ const crossTarget = process.env.FLINT_VIDEO_TEST_CROSS_TARGET === 'true'
 // Desk Mat and the seeded post are both the first record in their own table.
 const recordLabel = seller ? 'Northwind Works' : message ? 'A morning by the coast' : (crossTarget ? 'Desk Mat' : 'Signal Lamp')
 const restartToken = process.env.FLINT_VIDEO_TEST_RESTART_TOKEN
+const legacyResume = process.env.FLINT_VIDEO_TEST_LEGACY_RESUME === 'true'
 const browserContext = { ignoreHTTPSErrors: !!restartToken }
 const photo = {
   name: 'product.png',
@@ -98,6 +99,17 @@ try {
       assert.equal(saved.status(), 204)
       committedOffset = saved.headers()['upload-offset']
       assert.ok(Number(committedOffset) > 0)
+      if (legacyResume) {
+        await input.evaluate((element, url) => {
+          const key = Object.keys(localStorage).find(key => key.startsWith('tus::["flint-tus-sha256-blocks-v1"') &&
+            JSON.parse(localStorage.getItem(key)).uploadUrl === url)
+          if (!key) throw new Error('Missing saved TUS URL')
+          const [, target, endpoint, name, size] = JSON.parse(key.slice('tus::'.length, key.lastIndexOf('::')))
+          const legacy = JSON.stringify(['flint-tus', target, endpoint, name, size, element.files[0].lastModified])
+          localStorage.setItem(`tus::${legacy}::legacy`, localStorage.getItem(key))
+          localStorage.removeItem(key)
+        }, uploadURL)
+      }
       if (restartToken) {
         const restart = await page.request.post(origin + '/__flint-video-fixture/restart', {
           headers: { 'X-Fixture-Restart': restartToken }, timeout: 25000,
@@ -119,6 +131,13 @@ try {
       resolveCut()
     }
   }
+  const createLegacy = async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const headers = await route.request().allHeaders()
+    delete headers['x-flint-upload-fingerprint']
+    await route.continue({ headers })
+  }
+  if (legacyResume) await page.route(origin + uploadPath, createLegacy)
   await page.route(`**${uploadPath}/**`, interrupt)
   await page.keyboard.press('Tab')
   await page.keyboard.press('Shift+Tab')
@@ -133,15 +152,17 @@ try {
   })
   assert.ok([302, 303, 401, 403].includes(denied.status()), 'Logged-out session could read the offset.')
   await page.unroute(`**${uploadPath}/**`, interrupt)
+  if (legacyResume) await page.unroute(origin + uploadPath, createLegacy)
 
   const other = await browser.newPage(browserContext)
   await login(other, 'other-video-owner@example.test')
   await other.goto(origin + edit)
   await other.getByLabel(videoLabel, { exact: true }).waitFor()
   const stolen = await other.request.head(uploadURL, {
-    headers: { 'Tus-Resumable': '1.0.0' }, maxRedirects: 0,
+    headers: { 'Tus-Resumable': '1.0.0', 'X-Flint-Upload-Prefix': '1' }, maxRedirects: 0,
   })
   assert.equal(stolen.status(), 403, 'Another owner could resume this upload.')
+  assert.equal(stolen.headers()['x-flint-upload-prefix'], undefined)
   const otherToken = await other.locator('meta[name="csrf-token"]').getAttribute('content')
   assert.ok(otherToken)
   const hostilePatch = await other.request.patch(uploadURL, {
@@ -170,13 +191,40 @@ try {
     await matching.getByLabel(otherVideoLabel, { exact: true }).waitFor()
     await matching.close()
   }
+  if (legacyResume) {
+    const blockNewUpload = async route => {
+      if (route.request().method() !== 'POST') return route.continue()
+      await route.fulfill({ status: 413 })
+    }
+    await page.route(origin + uploadPath, blockNewUpload)
+    const freshAttempt = page.waitForResponse(r => r.url() === origin + uploadPath && r.status() === 413)
+    await input.evaluate((element, bytes) => {
+      const key = Object.keys(localStorage).find(key => key.endsWith('::legacy'))
+      const [, , , name, , lastModified] = JSON.parse(key.slice('tus::'.length, key.lastIndexOf('::')))
+      const different = Uint8Array.from(bytes)
+      different[0] ^= 1
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([different], name, { type: 'video/mp4', lastModified }))
+      element.files = transfer.files
+      element.dispatchEvent(new Event('change', { bubbles: true }))
+    }, [...readFileSync(fixture)])
+    await freshAttempt
+    await fileField.getByRole('status').getByText('Upload failed').waitFor()
+    const head = await page.request.head(uploadURL, { headers: { 'Tus-Resumable': '1.0.0' } })
+    assert.equal(head.headers()['upload-offset'], committedOffset, 'A different file changed the legacy upload.')
+    await page.unroute(origin + uploadPath, blockNewUpload)
+    await fileField.getByRole('button', { name: 'Clear selection' }).click()
+  }
+  const expectedCreates = legacyResume ? 2 : 1
   const completed = crossTarget
     ? page.waitForResponse(r => r.url() === uploadURL + '/complete' && r.status() === 202)
     : undefined
   const resume = page.waitForResponse(r => r.url() === uploadURL && r.request().method() === 'HEAD' && r.status() === 200)
   await page.getByLabel(videoLabel, { exact: true }).setInputFiles(fixture)
-  assert.equal((await resume).headers()['upload-offset'], committedOffset)
-  assert.equal(creates, 1, 'The browser started a duplicate upload.')
+  const resumedHeaders = (await resume).headers()
+  assert.equal(resumedHeaders['upload-offset'], committedOffset)
+  if (legacyResume) assert.match(resumedHeaders['x-flint-upload-prefix'], /^[0-9a-f]{64}$/)
+  assert.equal(creates, expectedCreates, 'The browser started a duplicate upload.')
   if (completed) {
     const receipt = String((await (await completed).json()).file.id)
     const statusURL = edit.replace(collection, otherCollection).replace(/\/edit$/, '') + '/files/video/tus-status'
@@ -252,7 +300,7 @@ try {
   const guest = await browser.newPage(browserContext)
   assert.equal((await guest.request.get(origin + link, { maxRedirects: 0 })).status(), 302)
   if (photoEnabled) assert.equal((await guest.request.get(origin + photoLink, { maxRedirects: 0 })).status(), 302)
-  assert.equal(creates, 1, 'The completed form used a duplicate upload.')
+  assert.equal(creates, expectedCreates, 'The completed form used a duplicate upload.')
   if (!seller) {
     await page.goto(origin + collection)
     await row.getByRole('button', { name: 'Move to trash', exact: true }).click()
@@ -297,7 +345,7 @@ try {
     assert.equal(await photoField.getByRole('img').count(), 0)
     assert.equal((await page.request.get(origin + photoLink)).status(), 404)
   }
-  // A completed upload is only a selection in the current form.
+  // A prepared upload survives reopening. Only a versioned save attaches it.
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.locator('.flint-locale summary').click()
   await page.getByRole('button', { name: 'Русский', exact: true }).click()
@@ -309,7 +357,9 @@ try {
     await ready.getByText('Файл загружен, но ещё не прикреплён', { exact: true }).waitFor()
     await ready.getByText('Сохраните запись, чтобы прикрепить файл.', { exact: true }).waitFor()
   }
-  await waitForPending('pending-discard.mp4')
+  const uploadsBeforeReselect = creates
+  await waitForPending(basename(fixture))
+  assert.equal(creates, uploadsBeforeReselect + 1, 'Selecting the same file reused a consumed receipt.')
   await fileField.getByRole('button', { name: 'Не прикреплять', exact: true }).click()
   assert.ok(await input.evaluate(element => element === document.activeElement && element.files.length === 0))
   await ready.waitFor({ state: 'hidden' })
@@ -322,6 +372,17 @@ try {
   await fileField.getByText('Файл не выбран', { exact: true }).waitFor()
   assert.equal(await player.count(), 0)
   assert.equal((await page.request.get(origin + link)).status(), 404, 'Leaving and reopening attached a pending file.')
+  const recovered = fileField.locator('.flint-file-section').filter({ hasText: 'pending-leave.mp4' })
+  assert.ok(Date.parse(await recovered.locator('time').getAttribute('datetime')) > Date.now())
+  assert.equal(await page.getByRole('button', { name: 'Сохранить', exact: true }).isDisabled(), true)
+  await recovered.getByRole('button', { name: 'Выбрать этот файл', exact: true }).click()
+  await ready.getByText('Сохраните запись, чтобы прикрепить файл.', { exact: true }).waitFor()
+  assert.equal((await page.request.get(origin + link)).status(), 404)
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await page.waitForURL(origin + collection)
+  const recoveredBytes = await page.request.get(origin + link)
+  assert.equal(recoveredBytes.status(), 200)
+  assert.deepEqual(await recoveredBytes.body(), bytes)
   console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback, removal, and localized discard/reopen${restartToken ? ' after process replacement' : ''}.`)
 } finally {
   await browser.close()

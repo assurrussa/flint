@@ -2,13 +2,9 @@ package bootstrap
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 
-	"go.laravel.com/db"
-	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
@@ -18,7 +14,7 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-func demoMessageResource(video bool, attachments demoAttachmentAccess) flint.Registration {
+func demoMessageResource(video bool) flint.Registration {
 	definition := flint.Resource[models.DemoMessage]{
 		Key: demoMessageKey, Title: "Demo messages", SoftDelete: true, BulkTrash: true,
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
@@ -27,9 +23,11 @@ func demoMessageResource(video bool, attachments demoAttachmentAccess) flint.Reg
 			fields.Text("subject", "Subject", fields.Editable(), fields.Required(), fields.Searchable()),
 			fields.RichText("body", "Message", fields.Editable(), fields.Required(),
 				fields.WithRichTextPreset(resource.RichTextArticle),
-				fields.WithRichTextAttachments(resource.RichTextAttachmentUpload{
-					Resource: demoAttachmentKey, ParentField: attachmentPostField, FileField: "file", IDPrefix: "attachment-",
-				}, attachments.messageImages, attachments.messageMediaLookup)),
+				fields.WithRichTextImages(demoMessageImages),
+				fields.WithRichTextAttachmentResource(resource.RichTextAttachmentUpload{
+					Resource: demoAttachmentKey, ParentField: attachmentPostField, FileField: "file",
+					IDPrefix: "attachment-", BackgroundCreate: true,
+				})),
 		},
 	}
 	if video {
@@ -52,7 +50,7 @@ func demoMessagePermission(ctx context.Context, operation resource.Operation, _ 
 	return resource.ErrForbidden
 }
 
-func (a demoAttachmentAccess) messageImages(ctx context.Context, target resource.UploadTarget) ([]resource.RichTextImage, error) {
+func demoMessageImages(ctx context.Context, target resource.UploadTarget) ([]resource.RichTextImage, error) {
 	id, err := strconv.ParseInt(target.RecordID, 10, 64)
 	if err != nil || id < 1 {
 		return nil, resource.ErrNotFound
@@ -73,74 +71,7 @@ func (a demoAttachmentAccess) messageImages(ctx context.Context, target resource
 			})
 		}
 	}
-	if err := a.checkDemoResource(ctx, demoAttachmentKey, resource.List); err != nil {
-		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
-			return items, nil
-		}
-		return nil, err
-	}
-	images, err := attachedMessageImages(ctx, id, resource.MaxRichTextImages-len(items))
-	return append(items, images...), err
-}
-
-func attachedMessageImages(ctx context.Context, postID int64, maxItems int) ([]resource.RichTextImage, error) {
-	query := demoAttachmentScope(ctx, model.Query[models.DemoMessageAttachment]()).WhereEq("post_id", postID).
-		WhereGroup(func(q *model.Builder[models.DemoMessageAttachment]) *model.Builder[models.DemoMessageAttachment] {
-			return q.WhereLike("file_key", "%.png", true).OrWhereLike("file_key", "%.jpg", true).
-				OrWhereLike("file_key", "%.jpeg", true).OrWhereLike("file_key", "%.webp", true).
-				OrWhereLike("file_key", "%.mp4", true).OrWhereLike("file_key", "%.webm", true)
-		}).OrderByDesc("id").Limit(maxItems)
-	rows, err := query.Get(db.Writer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	images := make([]resource.RichTextImage, 0, len(rows))
-	for _, row := range rows {
-		if media, ok := messageAttachmentMedia(row); ok {
-			images = append(images, media)
-		}
-	}
-	return images, nil
-}
-
-func (a demoAttachmentAccess) messageMediaLookup(
-	ctx context.Context, target resource.UploadTarget, key string,
-) (resource.RichTextImage, error) {
-	var zero resource.RichTextImage
-	id, attached := strings.CutPrefix(key, "attachment-")
-	if !attached || positiveAttachmentPost(id) == "" || positiveAttachmentPost(target.RecordID) == "" {
-		return zero, resource.ErrNotFound
-	}
-	if err := a.checkDemoResource(ctx, demoAttachmentKey, resource.List); err != nil {
-		return zero, err
-	}
-	row, err := demoAttachmentScope(ctx, model.Query[models.DemoMessageAttachment]()).
-		WhereEq("post_id", target.RecordID).Find(db.Writer(ctx), id)
-	if db.IsNotFound(err) {
-		return zero, resource.ErrNotFound
-	}
-	if err != nil {
-		return zero, err
-	}
-	if media, ok := messageAttachmentMedia(row); ok {
-		return media, nil
-	}
-	return zero, resource.ErrNotFound
-}
-
-func messageAttachmentMedia(row models.DemoMessageAttachment) (resource.RichTextImage, bool) {
-	mediaType := attachmentInlineMIME(row.FileKey)
-	if mediaType == "" {
-		return resource.RichTextImage{}, false
-	}
-	var kind resource.RichTextMediaKind
-	if strings.HasPrefix(mediaType, "video/") {
-		kind = resource.RichTextVideo
-	}
-	return resource.RichTextImage{
-		ID: demoAttachmentImageID(row.ID), Label: row.Label,
-		Disk: seeders.DemoMessageMediaDisk, Key: row.FileKey, Kind: kind,
-	}, true
+	return items, nil
 }
 
 func demoAttachmentImageID(id int64) string { return "attachment-" + strconv.FormatInt(id, 10) }
