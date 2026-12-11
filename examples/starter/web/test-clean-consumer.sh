@@ -58,12 +58,23 @@ for path in consumer.glob("*.go"):
 (consumer / "main.go").write_text("""package main
 
 import (
+    "fmt"
     "os"
     "go.laravel.com/config"
     "github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
-func main() { os.Exit(bootstrap.Run(config.ReadEnv("."))) }
+func main() {
+    env := config.ReadEnv(".")
+    if env.Bool("FLINT_TEST_MODULE_COMPOSITION", false) {
+        if err := runComposition(env); err != nil {
+            fmt.Fprintln(os.Stderr, err)
+            os.Exit(1)
+        }
+        return
+    }
+    os.Exit(bootstrap.Run(env))
+}
 """, encoding="utf-8")
 original = f"{module}/examples/starter"
 for path in consumer.rglob("*.go"):
@@ -77,7 +88,7 @@ shutil.copyfile(source / "go.sum", consumer / "go.sum")
 PY
 
 cd "$consumer"
-cp "$workspace"/examples/starter/web/testdata/consumer/*_test.go .
+cp "$workspace"/examples/starter/web/testdata/consumer/*.go .
 cp -R "$workspace/examples/starter/web/testdata/consumer/extensions" .
 cat > flint_contract.go <<'GO'
 package main
@@ -132,6 +143,8 @@ go test -run '^TestConsumer' .
 go build -buildvcs=false -o "$temporary/starter" .
 npm --prefix web ci --no-audit --no-fund
 npm --prefix web run build
+FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_STARTER_BIN="$temporary/starter" \
+    npm --prefix web run test:browser -- --grep 'external module composition'
 
 for client in react vue; do
     go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
@@ -190,6 +203,9 @@ PYTHON
 
     FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"
+
+    FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external module composition' --project="custom-$client"
 
     # Independent authentication needs the guest page in the actual consumer bundle.
     # The custom wrapper must render the stock guest forms, including MFA.
