@@ -155,8 +155,8 @@ func build(
 				return starterReadiness(r, appPanel).WithHeader("Cache-Control", "no-store")
 			})
 		}},
-		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			middleware(m, cfg)
+		Middleware: func(m *laravel.Middleware, _ *config.Config) {
+			middleware(m, appPanel, demoMessages)
 			configureTrustedProxies(m, env.String("TRUSTED_PROXIES", ""))
 		},
 		Views:      resources.Views(),
@@ -325,7 +325,10 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 	return env.With(defaults)
 }
 
-func middleware(m *laravel.Middleware, _ *config.Config) {
+func middleware(m *laravel.Middleware, panel *flint.Panel, demoMessages bool) {
+	if demoMessages {
+		m.Global.Append(legacyAttachmentLink(panel.URL("/" + demoAttachmentKey + "/create")))
+	}
 	m.Web.Append(auth.Session[models.User]{}, inertia.Middleware{
 		RootView: "app",
 		Version:  func(_ *web.Request) string { return "starter:host-react" },
@@ -370,7 +373,8 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(), fields.Sortable(),
 				fields.Labels(map[string]string{"ru": "Название"})),
 			fields.Textarea("description", "Description", descriptionOptions...),
-			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Labels(map[string]string{"ru": "Активна"}),
+			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Initial(true),
+				fields.Labels(map[string]string{"ru": "Активна"}),
 				fields.ToggleFilter("active", "Only active", map[string]string{"ru": "Только активные"})),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: starterRevisionColumn},

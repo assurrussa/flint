@@ -315,6 +315,7 @@ test('formats, saves and reopens a message, with private images and only a text 
   await test.step('attach, preview, download and detach a separate file from a saved post', async () => {
     const openAttachments = page.getByRole('link', { name: 'Attachments', exact: true });
     await expect(openAttachments).toHaveAttribute('href', /\/demo-message-attachments\?filter.post-id=\d+$/);
+    const attachmentsURL = await openAttachments.getAttribute('href');
     await subject.fill('Unsaved post title');
     const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
     await openAttachments.click();
@@ -343,6 +344,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(page.getByLabel('File', { exact: true })).toHaveValue(/sketch\.png$/);
     await page.getByLabel('File name', { exact: true }).fill('Coast sketch');
     await save.click();
+    await expect(page).toHaveURL(attachmentsURL);
     const attachment = page.getByRole('row').filter({ hasText: 'Coast sketch' });
     await expect(attachment).toContainText('Browser note');
     await expect(attachment).toContainText('image/png');
@@ -377,6 +379,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     expect(await image.body()).toEqual(png);
     await page.getByLabel('File name', { exact: true }).fill('Annotated coast sketch');
     await save.click();
+    await expect(page).toHaveURL(attachmentsURL);
     await expect(attachment).toContainText('Annotated coast sketch');
     await attachment.getByRole('link', { name: 'Edit', exact: true }).click();
     await expect(page.getByLabel('File name', { exact: true })).toHaveValue('Annotated coast sketch');
@@ -448,7 +451,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(notes).toContainText('Browser note');
     await expect(notes).toContainText('text/plain');
     await expect(notes.getByRole('link', { name: 'Open file', exact: true })).toHaveCount(0);
-    const attachmentsURL = page.url();
+    await expect(page).toHaveURL(attachmentsURL);
     const notesURL = await notes.getByRole('link', { name: 'Download' }).getAttribute('href');
     const textFile = await page.request.get(notesURL);
     expect(textFile.ok()).toBe(true);

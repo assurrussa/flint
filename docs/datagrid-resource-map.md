@@ -7,14 +7,16 @@ the same DataGrid for a resource index or a standalone page with its own source.
 | --- | --- | --- |
 | Resource registration | `flint.Model` with a typed `flint.Resource[T]`, installed through `flint.CRUD`. | The resource gets an index, a row view and CRUD forms without separate client pages. Define scope and policy explicitly. |
 | Field declarations | `fields.Text`, `fields.Textarea`, `fields.Boolean`, `fields.Integer`. | These helpers emit the existing field contract. Fields are read-only unless declared `Editable()`; editing a field does not grant permission to write. |
+| [Create form suggestions](datagrid.md#create-form-suggestions) | `fields.Initial(value)` for scalar and static choice fields, `fields.InitialFromFilter(key)` on a native belongs-to field. | React and Vue display editable suggestions. A direct request may still omit the field under the original write rules. |
 | Validation | `fields.Required()`, `ModelOptions.ValidateCreate` and `ValidateUpdate`. | Run Laravel Go rules on the candidate model before a write. |
 | Presentation and sorting | `fields.HideOnIndex()`, `HideOnDetail()`, `Filterable()` and `Sortable()`. | The table and detail can show different subsets of the readable fields. |
 | Filters | `ModelOptions.Filters`, with typed `crud.Scope` and `crud.Toggle` callbacks for custom conditions, or `fields.ToggleFilter` for an existing boolean field. | Filter predicates are applied on the server without widening the resource's scope. |
-| Search | `SearchColumns` on the standalone Laravel model adapter. | The adapter uses an explicit allowlist. Global, full-text and relationship search are separate capabilities. |
+| Search | `SearchColumns` on the standalone Laravel model adapter, `fields.Searchable()` or `crud.Search` on a resource. | Resource search uses declared fields or a host scope. See [list search and relation filters](datagrid.md#list-search-and-relation-filters). |
 | Row actions | `resource.Action[T]` declares a named update on a versioned resource. A standalone grid uses `datagrid.Action[T].Visible`. | The resource checks update permission and the action policy again on the locked record. Standalone handlers enforce their own policies. |
 | Relationships | [Laravel Go model relationships](https://laravel.com/go/docs/model-relationships) and explicit model loading. | A scoped native belongs-to selector supports batched labels and opt-in server-side search with `fields.SearchChoicesBy`. See [native belongs-to fields](datagrid.md#native-belongs-to-fields). |
 | Authorization | `ModelOptions.Scope` and `Authorize`. | The server scopes records and enforces operation-specific policies. UI visibility never grants write access. |
-| Resource lifecycle | Native model loading, page state, host navigation and transactional `AfterWrite`. | Additional page-size and post-write navigation options can be added to resources when needed. |
+| [List and form navigation](datagrid.md#returning-from-a-resource-form) | `datagrid.Pagination`, list query, scoped create and edit links. | Save, delete and cancel return to a fresh selection, including page size and page or cursor. Appended batches and scroll position are not restored. |
+| Resource lifecycle | Native model loading and transactional `AfterWrite`. | The host owns domain effects and retention. |
 
 The [starter's Category declaration](../examples/starter/bootstrap/app.go)
 uses these field helpers without changing its model, filters, authorization or

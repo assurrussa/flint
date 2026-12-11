@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/pagination"
 
 	"github.com/assurrussa/flint/datagrid"
 	gridlaravel "github.com/assurrussa/flint/datagrid/laravel"
@@ -23,6 +24,28 @@ func (s *store[T]) scoped(ctx context.Context) *model.Builder[T] {
 	return model.Query[T]().Scope(func(query *model.Builder[T]) *model.Builder[T] {
 		return s.options.Scope(ctx, query)
 	})
+}
+
+// ValidateListQuery checks return navigation without fetching a page or
+// running host predicates. List still authorizes and scopes the actual read.
+func (s *store[T]) ValidateListQuery(query resource.Query) error {
+	if _, _, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor); err != nil {
+		return resource.ErrInvalidQuery
+	}
+	if query.Cursor != "" {
+		if _, err := pagination.ParseCursor(query.Cursor); err != nil {
+			return resource.ErrInvalidQuery
+		}
+	}
+	if _, err := s.sortColumn(query.Sort); err != nil {
+		return err
+	}
+	filters, _, err := s.trashFilter(query.Filters)
+	if err != nil {
+		return err
+	}
+	_, err = s.prepareFilters(filters)
+	return err
 }
 
 func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Page, error) {
@@ -191,11 +214,7 @@ func (b binding) scalarType() reflect.Type {
 func (s *store[T]) Form(ctx context.Context, id string, operation resource.Operation) (resource.Record, error) {
 	switch operation {
 	case resource.Create:
-		if err := s.Authorize(ctx, operation); err != nil {
-			return resource.Record{}, err
-		}
-
-		return s.formChoices(ctx, s.scoped(ctx), operation, reflect.Value{}, resource.Record{Values: map[string]any{}})
+		return s.CreateForm(ctx, nil)
 	case resource.Update:
 		for _, field := range s.fields {
 			if field.field.RichTextImages != nil {
@@ -221,7 +240,7 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 		if err := s.withRichTextImages(ctx, &record); err != nil {
 			return resource.Record{}, err
 		}
-		return s.formChoices(ctx, builder, operation, reflect.ValueOf(row), record)
+		return s.formChoices(ctx, builder, operation, reflect.ValueOf(row), nil, record)
 	default:
 		return resource.Record{}, resource.ErrForbidden
 	}

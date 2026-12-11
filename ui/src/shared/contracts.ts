@@ -1,3 +1,5 @@
+import type { Page } from '@inertiajs/core'
+
 import type { Appearance } from './appearance.ts'
 import type { Language } from './locale.ts'
 import type { Notification } from './feedback.ts'
@@ -68,6 +70,7 @@ export interface NavigationGroup {
 }
 
 export interface Breadcrumb {
+  onSuccess?: (page: Page) => void
   title: string
   titles?: Localized
   url?: string
@@ -174,6 +177,7 @@ export interface BulkUpdateAction {
 }
 
 export interface ListProps extends ShellProps {
+  formQuery?: string
   detailAttachments?: boolean
   titleAction?: { url?: string; label: string; labels?: Localized }
   resource: Resource
@@ -245,6 +249,8 @@ export interface RichTextUpload {
 }
 
 export interface FormProps extends ShellProps {
+  backUrl?: string
+  initialValues?: Values
   formLinks?: Array<NavigationLink & { newTab?: boolean }>
   richTextImages?: Record<string, RichTextImageOption[]>
   richTextVideoChoices?: Record<string, string>

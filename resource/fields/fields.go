@@ -120,6 +120,26 @@ func Editable() Option {
 	return func(field *resource.Field) { field.Create, field.Update = true, true }
 }
 
+// Initial suggests a value on the create form. It accepts strings, signed
+// integers, booleans and []string for MultiSelect. Writes still use the input
+// supplied by the caller, including when the caller omits the field.
+func Initial(value any) Option {
+	if keys, ok := value.([]string); ok {
+		value = slices.Clone(keys)
+	}
+	return func(field *resource.Field) {
+		field.Initial = &resource.InitialValue{Value: value}
+	}
+}
+
+// InitialFromFilter preselects a BelongsTo choice from a named list filter.
+// The relation's scope must allow the candidate on the create form.
+func InitialFromFilter(key string) Option {
+	return func(field *resource.Field) {
+		field.Initial = &resource.InitialValue{Filter: key}
+	}
+}
+
 // HideOnIndex omits a readable field from the table. The detail can still show it.
 func HideOnIndex() Option {
 	return func(field *resource.Field) { field.HideOnIndex = true }
