@@ -138,6 +138,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	t.Helper()
 	var app *laravel.App
 	var video *videoRuntime
+	var env *config.Env
 	var gate *uploadFixtureGate
 	webhookSeen := make(chan struct{}, 1)
 	managed := processor != nil && processor.managed
@@ -146,7 +147,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	}
 	serve := func(w http.ResponseWriter, r *http.Request) {
 		if liveMode == "external/revoked" && r.URL.Path == "/__flint-video-fixture/publish-hint" {
-			publishRevocationFixtureHint(t, w, r, gate.token, video.live)
+			publishRevocationFixtureHint(t, w, r, gate.token, video.live, env)
 			return
 		}
 		app.ServeHTTP(w, r)
@@ -163,7 +164,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
 	root := t.TempDir()
-	env := processor.configure(videoBrowserEnv(root, origin, client))
+	env = processor.configure(videoBrowserEnv(root, origin, client))
 	if liveMode != "" {
 		linkUploadLiveAssets(t, root)
 		env = env.With(map[string]string{
@@ -212,6 +213,8 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(strings.HasSuffix(liveMode, "lost-hint")),
 		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"),
 		"FLINT_TEST_UPLOAD_GATEWAY_URL="+gatewayOrigin,
+		"FLINT_TEST_UPLOAD_FOREIGN="+strconv.FormatBool(liveMode == "external/foreign-denied"),
+		"FLINT_TEST_UPLOAD_OFFLINE="+strconv.FormatBool(liveMode == "external/socket-offline"),
 		"FLINT_TEST_UPLOAD_REVOKE="+strconv.FormatBool(strings.HasSuffix(liveMode, "/revoked")))
 }
 

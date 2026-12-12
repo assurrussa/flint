@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/assurrussa/gowebsocket/pusher/control"
 	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
@@ -26,7 +27,7 @@ func TestExternalUploadRealtimeAfterSignIn(t *testing.T) {
 		t.Skip("set FLINT_PLAYWRIGHT_PACKAGE and FLINT_TEST_UPLOAD_GATEWAY_BIN")
 	}
 	for _, client := range []string{"react", "vue"} {
-		for _, mode := range []string{"delivered", "lost-hint", "revoked"} {
+		for _, mode := range []string{"delivered", "lost-hint", "revoked", "foreign-denied", "socket-offline"} {
 			t.Run(client+"/"+mode, func(t *testing.T) {
 				checkVideoAfterSignIn(t, client, playwright, "products", "external/"+mode, nil)
 			})
@@ -34,7 +35,9 @@ func TestExternalUploadRealtimeAfterSignIn(t *testing.T) {
 	}
 }
 
-func publishRevocationFixtureHint(t *testing.T, w http.ResponseWriter, r *http.Request, token string, live *uploadRealtime) {
+func publishRevocationFixtureHint(
+	t *testing.T, w http.ResponseWriter, r *http.Request, token string, live *uploadRealtime, env *config.Env,
+) {
 	t.Helper()
 	if r.Method != http.MethodPost || r.Header.Get("X-Fixture-Release") != token {
 		http.NotFound(w, r)
@@ -52,7 +55,37 @@ func publishRevocationFixtureHint(t *testing.T, w http.ResponseWriter, r *http.R
 		http.Error(w, "fixture publish failed", http.StatusBadGateway)
 		return
 	}
+	// A successful publish may still have a pending recipient check. Drain
+	// this isolated gateway before the browser fences in-flight writes with ping.
+	if err := waitUploadGatewayQueue(r.Context(), env); err != nil {
+		t.Errorf("drain fixture publication: %v", err)
+		http.Error(w, "fixture drain failed", http.StatusBadGateway)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func waitUploadGatewayQueue(ctx context.Context, env *config.Env) error {
+	client, err := control.NewClient(env.String("FLINT_UPLOAD_REALTIME_CONTROL_URL", ""),
+		env.String("REVERB_APP_ID", ""), env.String("FLINT_UPLOAD_REALTIME_CONTROL_TOKEN", ""))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		stats, err := client.QueueStats(ctx)
+		if err != nil || stats.QueuedFrames == 0 {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
 }
 
 func launchUploadGateway(t *testing.T, env *config.Env, origin string) (*config.Env, string) {
