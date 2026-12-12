@@ -13,6 +13,7 @@ import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import { ChoicePicker } from './ChoicePicker.tsx'
 import { ResourceFileField } from './ResourceFileField.tsx'
+import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
 import { Shell } from './Shell.tsx'
 import { Icon } from './Icon.tsx'
@@ -76,6 +77,9 @@ function EditorField({ field, previewAside, choices, searchUrl, images, videoCho
         selected={selectedFile} upload={upload} pending={pending} adopt={onAdopt} savedProcessing={savedProcessing} removal={removal} canProcess={canProcess} processingRequired={processingRequired} select={onFile} retry={onRetry} retryProcessing={retryProcessing} toggleRemoval={toggleRemoval} />
         : Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
+        : field.kind === 'html'
+          ? <HtmlEditor id={id} label={label} value={typeof value === 'string' ? value : null}
+              disabled={disabled} required={field.required} errorId={errorID} change={onChange} />
         : field.kind === 'richtext'
           ? <RichTextField id={id} value={typeof value === 'string' ? value : null} disabled={disabled}
               required={field.required} errorId={errorID} images={images} videoChoicesUrl={videoChoicesUrl} mediaUpload={mediaUpload} preset={field.richTextPreset} change={onChange} />

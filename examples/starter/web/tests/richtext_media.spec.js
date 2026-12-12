@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
+const macOS = process.platform === 'darwin';
+const startOfLine = macOS ? 'Meta+ArrowLeft' : 'Home';
+const endOfDocument = macOS ? 'Meta+ArrowDown' : 'Control+End';
+
 test('crops and inserts photos and playable videos in the same saved message', async ({ page }, info) => {
   test.setTimeout(55_000);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -58,10 +62,10 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await expect(editor).toBeEditable();
   const postURL = page.url();
   await editor.fill('Before media', { timeout: 5_000 });
-  await editor.press('End');
+  await editor.press(endOfDocument);
   await editor.press('Enter');
   await editor.pressSequentially('After media');
-  await editor.press('Home');
+  await editor.press(startOfLine);
 
   await page.getByRole('button', { name: 'Insert image', exact: true }).click();
   const photoDialog = page.getByRole('dialog', { name: 'Insert image' });
@@ -109,6 +113,7 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await crop.getByRole('button', { name: 'Crop and insert' }).click();
   const inlinePhoto = editor.getByRole('img', { name: 'inline-photo.png' });
   await expect(inlinePhoto).toBeVisible();
+  await expect(editor.locator('figure:has(img) + p')).toHaveText('After media');
   await expect.poll(() => inlinePhoto.evaluate(img => [img.naturalWidth, img.naturalHeight])).toEqual([180, 180]);
   expect(await inlinePhoto.evaluate(img => {
     const canvas = document.createElement('canvas');
@@ -120,10 +125,10 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await expect(page).toHaveURL(postURL);
 
   const video = Buffer.from((await readFile(new URL('../../testdata/clip.mp4.b64', import.meta.url), 'utf8')).trim(), 'base64');
-  await editor.press('Control+End');
+  await editor.press(endOfDocument);
   await editor.press('Enter');
   await editor.pressSequentially('After the video');
-  await editor.press('Home');
+  await editor.press(startOfLine);
   await page.getByRole('button', { name: 'Insert video', exact: true }).click();
   const videoDialog = page.getByRole('dialog', { name: 'Insert video' });
   await expect(videoDialog.locator('input[type=file]')).toBeHidden();

@@ -1,5 +1,7 @@
 const paths = {
   bold: 'M6 4h8a4 4 0 0 1 0 8H6m8 0a4 4 0 0 1 0 8H6V4',
+  underline: 'M6 4v7a6 6 0 0 0 12 0V4M4 21h16',
+  clear: 'M4 6h14M11 6 7 19m7-6 7 7m0-7-7 7',
   italic: 'M19 4h-9m4 0-4 16m4 0H5',
   heading: 'M6 5v14m12-14v14M6 12h12',
   close: 'm6 6 12 12M18 6 6 18',

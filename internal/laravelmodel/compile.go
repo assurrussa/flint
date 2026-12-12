@@ -468,7 +468,7 @@ func validateFieldDisplay(field resource.Field) error {
 
 func compatibleKind(kind string, goKind reflect.Kind) error {
 	switch kind {
-	case resource.Text, resource.Textarea, resource.Select, resource.RichText:
+	case resource.Text, resource.Textarea, resource.HTML, resource.Select, resource.RichText:
 		if goKind == reflect.String {
 			return nil
 		}

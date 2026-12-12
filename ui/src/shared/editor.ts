@@ -247,7 +247,13 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function set(key: string, value: EditorValue) {
-    edited = { ...edited, [key]: value }
+    // A new HTML control displays an absent value as null. Undo must
+    // restore omission, including for a non-nullable string column.
+    if (value === null && !Object.hasOwn(initial, key) && fields.some(field => field.key === key && field.kind === 'html')) {
+      delete edited[key]
+    } else {
+      edited = { ...edited, [key]: value }
+    }
     show({ values: { ...initial, ...edited }, changed: changedValues(initial, edited) })
   }
 

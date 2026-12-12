@@ -133,7 +133,7 @@ func bindFilter[T any](filter crud.Filter[T], fields map[string]binding) (filter
 
 func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 	kind := field.field.Kind
-	if kind == resource.Textarea {
+	if kind == resource.Textarea || kind == resource.HTML {
 		kind = resource.Text
 	}
 

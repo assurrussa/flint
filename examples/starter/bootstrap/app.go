@@ -188,7 +188,8 @@ func build(
 	if demoMessages {
 		options.Migrations = append(slices.Clone(options.Migrations),
 			migrations.DemoMessage(), migrations.DemoMessageSeedKey(), migrations.DemoMessageVideo(),
-			migrations.DemoMessageAttachments(), migrations.DemoMessageTrash(),
+			migrations.DemoMessageAttachments(), migrations.DemoMessageTrash(), migrations.DemoMessageHTMLAnnotation(),
+			migrations.WidenDemoMessageHTMLAnnotation(),
 		)
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.DemoMessage)
 	}

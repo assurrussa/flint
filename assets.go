@@ -25,6 +25,7 @@ var browserFiles embed.FS
 const clientContract = 9
 
 type clientManifest struct {
+	HTMLEditor bool     `json:"htmlEditor,omitempty"`
 	Client     Client   `json:"client"`
 	Contract   int      `json:"contract"`
 	Components []string `json:"components"`
@@ -33,6 +34,7 @@ type clientManifest struct {
 }
 
 type clientBundle struct {
+	htmlEditor bool
 	files      fs.FS
 	version    string
 	components []string
@@ -64,6 +66,7 @@ func loadBundle(client Client, files fs.FS) (clientBundle, error) {
 	}
 
 	return clientBundle{
+		htmlEditor: manifest.HTMLEditor,
 		files:      files,
 		version:    "flint:" + string(client) + ":" + fingerprint,
 		components: manifest.Components,
@@ -180,6 +183,10 @@ func fingerprintAssets(files fs.FS) (string, error) {
 
 func (b clientBundle) checkComponents(definition resource.Descriptor) error {
 	for _, field := range definition.Fields {
+		if field.Kind == resource.HTML && (field.Create || field.Update) && field.Component == "" && !b.htmlEditor {
+			return fmt.Errorf("flint: resource %s field %s requires the HTML editor. Rebuild the client with the bundled SDK",
+				definition.Key, field.Key)
+		}
 		if field.Component != "" && !slices.Contains(b.components, field.Component) {
 			return fmt.Errorf("flint: resource %s field %s requires component %q in the selected client",
 				definition.Key, field.Key, field.Component)

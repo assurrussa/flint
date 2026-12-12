@@ -59,3 +59,25 @@ func DemoMessageTrash() db.Migration {
 		})
 	}}
 }
+
+// DemoMessageHTMLAnnotation adds optional HTML alongside the structured body.
+func DemoMessageHTMLAnnotation() db.Migration {
+	return db.Migration{Name: "2026_12_12_080000_add_demo_message_html_annotation", Run: func(ctx context.Context) error {
+		return schema.Alter(ctx, "demo_messages", func(table *schema.Blueprint) {
+			table.Text("html_annotation").Nullable()
+		})
+	}}
+}
+
+// WidenDemoMessageHTMLAnnotation also upgrades starters that already ran the TEXT migration.
+// SQLite and PostgreSQL already store the full accepted source in TEXT.
+func WidenDemoMessageHTMLAnnotation() db.Migration {
+	return db.Migration{Name: "2026_12_12_100000_widen_demo_message_html_annotation", Run: func(ctx context.Context) error {
+		if dialect := db.From(ctx).Dialect(); dialect != db.MySQL && dialect != db.MariaDB {
+			return nil
+		}
+		return schema.Alter(ctx, "demo_messages", func(table *schema.Blueprint) {
+			table.MediumText("html_annotation").Nullable().Change()
+		})
+	}}
+}
