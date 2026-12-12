@@ -88,6 +88,9 @@ the draft and shows an error.
 `Duplicate` are copied, using their source values ahead of initial defaults.
 The source must be in the authorized live list scope and the viewer must be
 allowed to create records. Each copied field must be readable and creatable.
+For a select or multiselect, only choices that are still available carry over.
+If all selected options were retired, the field keeps its create default.
+An explicitly empty selection stays empty.
 An explicitly listed belongs-to field is preselected only if the related
 record remains available under its current scope. The host must omit unique
 business identifiers and other application-owned keys. File fields, upload
