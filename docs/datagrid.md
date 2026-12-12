@@ -188,10 +188,11 @@ fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable())
 The list matches any marked field before counting and pagination. An exact
 `Filterable()` relation filter matches any related row, and combines with
 toolbar search and other supplied filters. Flint delegates the relationship
-predicate to Laravel Go (`WhereRelation`); no relationship SQL, join
-configuration or frontend evaluation is needed. To-many matches never
-duplicate a parent row. The model's relation scope applies to filtering as
-well as eager loading. Matching related text follows the database's native
+predicate to Laravel Go. To-many matches never duplicate a parent row.
+With a [relation manager](relation-manager.md), a field such as `stores.name`
+also respects the target resource's list policy and query scope. Its summary
+shows up to 50 rows followed by an ellipsis if more exist. Search and
+filters cover the entire visible collection. Matching related text follows the database's native
 `LIKE` collation and wildcard behavior.
 
 Search opts in the stored value, not a formatted label. Do not opt in a
@@ -251,7 +252,7 @@ a conventional model-backed resource and a specialized resource.
 | Browse the resource | The standalone grid exposes sort and page events; its Laravel adapter handles scoped search, sorting, filters and counts. Model-backed resource lists also support opt-in field sorting before pagination. | The resource index and the standalone grid offer the same server-driven search, sort, filters and page-size choices without bypassing scope; navigation preserves query state. |
 | Change a model | Create forms support explicit initial values and scoped relation suggestions. Writes use typed Laravel validation, transactional hooks and optimistic concurrency. | Suggestions can be changed or cleared. Direct writes retain their omission semantics. A stale edit cannot silently overwrite a newer record. |
 | Show per-row commands | A standalone grid resolves actions from callbacks. Versioned resources using the native writer support server-defined updates in the row menu. | Both a normal resource and a specialized resource can attach custom commands. A denied action is absent in UI and rejected by its handler. |
-| Use relationships | `flint.BelongsTo` supports native Laravel Go associations with `int64` or `string` IDs for list display, forms and transactional assignment. Collection relations are separate. | A relationship selector and a related display column use the host model's relationship APIs. Related choices are scoped and page rendering does not issue one query per row. |
+| Use relationships | `flint.BelongsTo` supports native Laravel Go associations with `int64` or `string` IDs. [Collection tabs](relation-manager.md) support child forms and many-to-many links. | In the starter, edit a seller's products, attach stores to a product and follow the reverse collection on the store. Both clients keep parent edits while a child form is open. |
 | Use the grid alone | Standalone React and Vue examples run without Flint's shell or CRUD routes. A Laravel-model source is optional. | The same renderer works with a model or another source without registering a resource. Its Go core is removable without the panel or ORM. |
 
 The optional [Workspace module](workspace.md#product-lists) persists personal

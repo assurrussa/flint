@@ -59,6 +59,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	definition := h.resource.Definition()
 	bulkUpdates := h.resource.BulkUpdates()
 	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0)
+	h.putRelationLinks(r, rows, query.Filters)
 
 	props := panelweb.ResourceListProps(
 		panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
@@ -84,6 +85,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 	if h.focused != nil {
 		items, _, _, _ := h.indexRows(r, []resource.Record{*h.focused}, definition.Versioned, false)
+		h.putRelationLinks(r, items, nil)
 		props["openRecord"] = items[0]
 	}
 	if selection := formQuery(query); selection != "" {
@@ -95,12 +97,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if query.Sort.Key != "" {
 		props["sort"] = query.Sort
 	}
-	pager := panelweb.ResourcePager(page.Navigation, paging.Style)
-	pager.Sizes = make([]panelweb.PageSizeLink, 0, len(paging.Sizes))
-	for _, size := range paging.Sizes {
-		nextURL := panelweb.ListPageURL(collection, query, sizeParameter(size, paging.DefaultSize))
-		pager.Sizes = append(pager.Sizes, panelweb.PageSizeLink{Size: size, URL: nextURL.String()})
-	}
+	pager := listPager(collection, query, page.Navigation, paging)
 	props["gridPager"] = pager
 	if definition.BulkTrash && paging.Style != datagrid.LoadMore && hasDelete {
 		props["bulkTrashUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-trash")
@@ -126,6 +123,16 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render(indexPage, props)
+}
+
+func listPager(collection string, query resource.Query, nav datagrid.Navigation, paging datagrid.Pagination) panelweb.ListPager {
+	pager := panelweb.ResourcePager(nav, paging.Style)
+	pager.Sizes = make([]panelweb.PageSizeLink, 0, len(paging.Sizes))
+	for _, size := range paging.Sizes {
+		nextURL := panelweb.ListPageURL(collection, query, sizeParameter(size, paging.DefaultSize))
+		pager.Sizes = append(pager.Sizes, panelweb.PageSizeLink{Size: size, URL: nextURL.String()})
+	}
+	return pager
 }
 
 func (h resourceHandler) indexRows(
@@ -297,20 +304,30 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
+	props := h.createProps(r, record, h.formDescriptor(), h.collectionURL(r))
+	if h.resource.HasManagers() && props["submitUrl"] != nil {
+		props["hasRelations"] = true
+	}
+	if selection := formQuery(selection); selection != "" {
+		props["backUrl"] = h.collectionURL(r) + "?" + selection
+	}
+	panelweb.DeliverFormFeedback(r, props)
+	return inertia.Render(formComponent, props)
+}
+
+func (h resourceHandler) createProps(
+	r *web.Request, record resource.Record, definition resource.Descriptor, target string,
+) inertia.Props {
 	props := inertia.Props{
-		resourceProp: panelweb.ResourcePage{Descriptor: h.formDescriptor(), URL: h.collectionURL(r), CanCreate: true},
+		resourceProp: panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: true},
 		"mode":       "create",
 	}
 	if len(record.Values) > 0 {
 		props["initialValues"] = record.Values
 	}
-	if selection := formQuery(selection); selection != "" {
-		props["backUrl"] = h.collectionURL(r) + "?" + selection
-	}
-	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), h.collectionURL(r)))
+	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), target))
 	putChoices(props, record, h.collectionURL(r)+"/create")
-	panelweb.DeliverFormFeedback(r, props)
-	return inertia.Render(formComponent, props)
+	return props
 }
 
 func (h resourceHandler) editForm(r *web.Request) *web.Response {
@@ -318,34 +335,46 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-
-	h.fileLinks(r, &record)
-	props := inertia.Props{
-		resourceProp: panelweb.ResourcePage{Descriptor: h.formDescriptor(), URL: h.collectionURL(r)},
-		recordProp:   record,
-		"mode":       "edit",
+	target := h.recordURL(r, record.ID)
+	props, err := h.editProps(r, record, h.formDescriptor(), target)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	if h.resource.HasManagers() {
+		props["relationsUrl"] = h.relationsURL(r, record.ID)
 	}
 	if back := h.listLocation(r); back != h.collectionURL(r) {
 		props["backUrl"] = back
 	}
-	action := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
-	putAction(props, "submitUrl", action)
 	if record.CanDelete {
-		putAction(props, "deleteUrl", action)
+		putAction(props, "deleteUrl", panelweb.MutationURL(r.Context(), target))
 	}
+	panelweb.DeliverFormFeedback(r, props)
+	return inertia.Render(formComponent, props)
+}
+
+func (h resourceHandler) editProps(
+	r *web.Request, record resource.Record, definition resource.Descriptor, target string,
+) (inertia.Props, error) {
+	h.fileLinks(r, &record)
+	props := inertia.Props{
+		resourceProp: panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r)},
+		recordProp:   record,
+		"mode":       "edit",
+	}
+	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), target))
 	putChoices(props, record, h.recordURL(r, record.ID)+"/edit")
 	h.putRichTextImages(r, props, record)
 	if props["submitUrl"] != nil {
 		h.putFileProcessing(r, props, record)
 		if err := h.putRichTextUploads(r, props, record); err != nil {
-			return h.resourceError(r, err)
+			return nil, err
 		}
 		if err := h.putTusProps(r, props, record.ID); err != nil {
-			return h.resourceError(r, err)
+			return nil, err
 		}
 	}
-	panelweb.DeliverFormFeedback(r, props)
-	return inertia.Render(formComponent, props)
+	return props, nil
 }
 
 func putChoices(props inertia.Props, record resource.Record, formURL string) {
@@ -386,7 +415,11 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
-	return mutationSuccess(r, h.writeLocation(r, record), "Record created.", record)
+	location := h.writeLocation(r, record)
+	if h.resource.HasManagers() && record.CanUpdate && record.Values != nil && r.URL.Query().Get("continue") == "edit" {
+		location = withSelection(h.recordURL(r, record.ID)+"/edit", h.formSelection(r))
+	}
+	return mutationSuccess(r, location, "Record created.", record)
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {

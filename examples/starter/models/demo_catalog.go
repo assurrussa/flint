@@ -19,7 +19,8 @@ type DemoProduct struct {
 	Seller    *DemoSeller        `model:"belongs_to,foreign_key=seller_id"`
 	Detail    *DemoProductDetail `model:"has_one,foreign_key=product_id"`
 
-	Stores []DemoStore `model:"belongs_to_many,table=demo_product_stores,parent_column=product_id,related_column=store_id"`
+	//nolint:lll // The native join keys and the active scope belong on the same field.
+	Stores []DemoStore `model:"belongs_to_many,table=demo_product_stores,parent_column=product_id,related_column=store_id,scope=Active"`
 	//nolint:lll // The self-reference needs both pivot directions explicitly.
 	RelatedProducts []DemoProduct `model:"belongs_to_many,table=demo_product_relations,parent_column=product_id,related_column=related_product_id,scope=Active"`
 }
@@ -56,9 +57,18 @@ func (DemoProductDetail) TableName() string { return "demo_product_details" }
 
 // DemoStore is a store that carries one or more catalog products.
 type DemoStore struct {
-	ID   int64
-	Name string
+	ID        int64
+	Name      string
+	Revision  int64
+	DeletedAt *time.Time
+	//nolint:lll // The inverse uses the same pivot, with the keys reversed.
+	Products []DemoProduct `model:"belongs_to_many,table=demo_product_stores,parent_column=store_id,related_column=product_id,scope=Active"`
 }
 
 // TableName returns the example table for stores.
 func (DemoStore) TableName() string { return "demo_stores" }
+
+// Active keeps a store's product links intact while it is in the trash.
+func (DemoStore) Active(q *model.Builder[DemoStore]) *model.Builder[DemoStore] {
+	return q.WhereNull("demo_stores.deleted_at")
+}

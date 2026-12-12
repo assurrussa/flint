@@ -373,7 +373,7 @@ function actionLabel(kind: RowAction) {
         </button>
       </header>
       <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, readableDetail)" />
-      <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout"
+      <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout" :relations-url="viewed.relationsUrl"
                     :fields="readableDetail" v-slot="{ group }">
         <dl :data-columns="group.columns">
           <div v-for="item in detailFields(group.fields)" :key="item.field.key"

@@ -19,7 +19,11 @@ func seedAdminProfile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	store, err := model.Query[models.DemoStore]().WhereEq("name", "Riverside").First(ctx)
+	exists, err := model.Query[models.AdminProfile]().WhereEq("user_id", user.ID).Exists(ctx)
+	if err != nil || exists {
+		return err
+	}
+	store, err := (models.DemoStore{}).Active(model.Query[models.DemoStore]()).WhereEq("name", "Riverside").First(ctx)
 	if err != nil {
 		return err
 	}

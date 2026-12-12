@@ -142,9 +142,11 @@ func translatedNotice(message string) string {
 
 var russianNotices = map[string]string{
 	"Success": "Успешно", "Information": "Информация", "Warning": "Внимание", "Error": "Ошибка",
-	"Data refreshed.": "Данные обновлены.",
-	"Record created.": "Запись создана.",
-	"Record updated.": "Запись обновлена.",
+	"Data refreshed.":   "Данные обновлены.",
+	"Record created.":   "Запись создана.",
+	"Record updated.":   "Запись обновлена.",
+	"Records attached.": "Записи привязаны.",
+	"Record detached.":  "Запись отвязана.",
 	"Record updated. Could not refresh the list.": "Запись обновлена. Не удалось обновить список.",
 	"Record deleted.":                                       "Запись удалена.",
 	"Record moved to trash.":                                "Запись перемещена в корзину.",

@@ -1,10 +1,6 @@
 package bootstrap
 
 import (
-	"context"
-
-	"go.laravel.com/model"
-
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
@@ -24,12 +20,8 @@ func adminProfileResource() flint.Registration {
 		Authorize: policies.AdminProfile,
 		Scope:     demoCatalogScope[models.AdminProfile],
 		Relations: []flint.Relation[models.AdminProfile]{
-			flint.BelongsTo[models.AdminProfile]("store", "Assigned store", "store", availableAdminProfileStores,
+			flint.BelongsTo[models.AdminProfile]("store", "Assigned store", "store", activeDemoStores,
 				func(store models.DemoStore) string { return store.Name }, fields.Editable(), fields.Required()),
 		},
 	})
-}
-
-func availableAdminProfileStores(_ context.Context, query *model.Builder[models.DemoStore]) *model.Builder[models.DemoStore] {
-	return query.WhereGt("id", 0)
 }

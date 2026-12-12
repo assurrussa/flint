@@ -53,6 +53,9 @@ func InstallResources(
 	if err := validateRichTextUploads(resources); err != nil {
 		return nil, err
 	}
+	if err := laravelmodel.BindManagers(resources); err != nil {
+		return nil, err
+	}
 	return resources, nil
 }
 
@@ -165,6 +168,9 @@ func installResource(
 			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/choices", Handler: h.editChoices})
 	}
 	h.installListActions(module, definition)
+	if compiled.HasManagers() {
+		h.installRelationRoutes(module)
+	}
 }
 
 func (h resourceHandler) installListActions(module *panelweb.Module, definition resource.Descriptor) {

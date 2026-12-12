@@ -6,7 +6,7 @@ import registeredFields from 'virtual:flint-fields'
 import { emptyRelationValue } from '../shared/choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, FormProps, PendingUpload, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
-import type { EditorState, FileRemoval } from '../shared/editor.ts'
+import type { EditorState, FileRemoval, NestedEditor } from '../shared/editor.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { display, entryValue } from '../shared/list.ts'
 import { localized, localizedError } from '../shared/locale.ts'
@@ -19,6 +19,7 @@ import { Shell } from './Shell.tsx'
 import { Icon } from './Icon.tsx'
 import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
+import { RelationPanel, RelationTabs, useRelations } from './RelationTable.tsx'
 import { FieldGroup } from './FieldGroup.tsx'
 import { formBackground, formLayout, formSections, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
@@ -26,7 +27,8 @@ import '../shared/presentation.css'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-function EditorField({ field, previewAside, choices, searchUrl, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
+function EditorField({ prefix, field, previewAside, choices, searchUrl, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
+  prefix: string
   field: Field
   previewAside: boolean
   choices?: FieldChoice[]
@@ -54,7 +56,7 @@ function EditorField({ field, previewAside, choices, searchUrl, images, videoCho
 }) {
   const { language, t } = useLocale()
   const options = choices
-  const id = `field-${field.key}`
+  const id = prefix + `field-${field.key}`
   const errorID = error ? `${id}-error` : undefined
   const Custom = field.component ? customFields[field.component] : undefined
   const attributes = {
@@ -163,13 +165,17 @@ function ConflictNotice({ fields, state, apply }: {
   )
 }
 
-function Editor(props: FormProps) {
-  const [editor] = useState(() => createEditor(props, location => router.visit(location), router))
+function Editor(props: FormProps & { nested?: NestedEditor }) {
+  const { nested } = props
+  const prefix = nested ? 'related-' : ''
+  const manages = useRelations(nested ? undefined : props.relationsUrl)
+  const [editor] = useState(() => createEditor(props, location => router.visit(location), router, nested))
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   const { resource, mode } = props
   const { language, t } = useLocale()
   const title = t(mode === 'create' ? 'New record' : 'Edit record')
-  const heading = recordTitle(resource, props.record)
+  const heading = recordTitle(resource, props.record && manages.values
+    ? { ...props.record, values: { ...props.record.values, ...manages.values } } : props.record)
   const message = editorMessage(language, state)
   const form = useRef<HTMLFormElement>(null)
   const focusedValidation = useRef(0)
@@ -180,7 +186,8 @@ function Editor(props: FormProps) {
   const [selected, select] = useState(sections[0]!.key)
   const shown = sections.filter(shownSection)
   const active = shown.find(section => section.key === selected) ?? shown[0] ?? sections[0]!
-  const tabs = shown.length > 1
+  const relation = manages.relations.find(tab => tab.key === selected)
+  const tabs = shown.length > 1 || manages.relations.length > 0
   const photo = previewField(resource, active)
   const file = photo && state.files[photo.key]
   const current = photo && state.values[photo.key]
@@ -197,7 +204,7 @@ function Editor(props: FormProps) {
   useLayoutEffect(() => {
     if (state.busy || state.validation <= focusedValidation.current || !form.current) return
     const problem = sections.find(section => invalidSection(section, state))
-    if (problem && active !== problem) {
+    if (problem && (active !== problem || relation)) {
       select(problem.key)
       return
     }
@@ -207,45 +214,48 @@ function Editor(props: FormProps) {
 
   const content = (
     <div className="flint-edit" data-wide={!!resource.presentation?.previewField || undefined}>
-      {!background && <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>
+      {!background && !nested && <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>
         {localized(language, resource.title, resource.titles)}
       </a>}
       <header className="flint-heading">
-        <h1 id="flint-editor-title">{heading || title}{heading && <small> #{props.record?.id}</small>}</h1>
+        <h1 id={prefix + "flint-editor-title"}>{heading || title}{heading && <small> #{props.record?.id}</small>}</h1>
         {!!props.formLinks?.length && <div className="flint-actions">
           {props.formLinks.map(link => <a key={link.url} className="flint-button flint-button-secondary" href={link.url}
             target={link.newTab ? '_blank' : undefined} rel={link.newTab ? 'noopener' : undefined}
             onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localized(language, link.title, link.titles)}</a>)}
         </div>}
-        {background && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={state.busy && state.code !== 'unconfirmed_mutation'}
+        {(nested || background) && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={state.busy && state.code !== 'unconfirmed_mutation'}
           onClick={() => editor.dismiss()}><Icon name="close" /></button>}
       </header>
       <form ref={form} className="flint-panel flint-form" onSubmit={event => {
         event.preventDefault()
-        if (props.submitUrl) void editor.submit('save')
+        event.stopPropagation()
+        if (props.submitUrl) void editor.submit('save', false, (event.nativeEvent as SubmitEvent).submitter?.hasAttribute('data-continue'))
       }}>
         {tabs && <div role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
           onKeyDown={event => moveTab(event.nativeEvent, select)}>
           {sections.map((section, i) => <button key={section.key} type="button" role="tab" hidden={!shownSection(section)}
-            id={'flint-tab-' + i} aria-controls={'flint-section-' + i} aria-selected={active === section}
-            tabIndex={active === section ? 0 : -1} value={section.key} onClick={() => select(section.key)}>
+            id={prefix + 'flint-tab-' + i} aria-controls={prefix + 'flint-section-' + i} aria-selected={!relation && active === section}
+            tabIndex={!relation && active === section ? 0 : -1} value={section.key} onClick={() => select(section.key)}>
             {section.label}
             {invalidSection(section, state) && <span className="flint-tab-error" aria-label={t('Errors in this section')}>!</span>}
             {section.upload && <span className="flint-tab-upload" data-failed={section.upload.failed || undefined}>{section.upload.label}</span>}
           </button>)}
+          <RelationTabs relations={manages.relations} selected={selected} select={select} />
         </div>}
+        {manages.failed && <button className="flint-button flint-button-secondary" type="button" onClick={manages.refresh}>{t('Reload records')}</button>}
         {message && <p role="alert" className="flint-alert" tabIndex={-1}
           data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
         {sections.map((section, i) => (
-          <div key={section.key} data-tab-key={section.key} id={'flint-section-' + i} role={tabs ? 'tabpanel' : undefined}
-            aria-labelledby={tabs ? 'flint-tab-' + i : undefined} hidden={section !== active}
+          <div key={section.key} data-tab-key={section.key} id={prefix + 'flint-section-' + i} role={tabs ? 'tabpanel' : undefined}
+            aria-labelledby={tabs ? prefix + 'flint-tab-' + i : undefined} hidden={!!relation || section !== active}
             className="flint-form-section">
             <div className="flint-section-groups">
               {section.groups.map((group, n) => <FieldGroup key={n} group={group}>
                 <div className="flint-section-fields" data-columns={group.columns}>
                   {group.fields.map(field => (
                     <div key={field.key} hidden={field.concealed} className="flint-form-control">
-                      <EditorField previewAside={field === photo && !!src && !file} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]} mediaUpload={props.richTextUploads?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
+                      <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]} mediaUpload={props.richTextUploads?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
                         error={field.inactive ? undefined : localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={!!field.inactive || state.busy || !props.submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
                         readOnlyFile={mode === 'edit' && !field.update}
                         removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
@@ -269,6 +279,9 @@ function Editor(props: FormProps) {
             </button>}
           </div>
         ))}
+        {manages.relations.map(tab => <RelationPanel key={tab.url} tab={tab} active={tab === relation} refresh={manages.refresh}
+          renderForm={(form, callbacks) => <Editor {...form} nested={callbacks} />} />)}
+        {props.hasRelations && !nested && <p className="flint-relation-note">{t('Save this record first to manage related records.')}</p>}
         <ConflictNotice fields={resource.fields} state={state} apply={trigger => {
           if (state.conflict?.operation === 'delete') void editor.remove(true, trigger)
           else void editor.submit('save', true)
@@ -278,13 +291,21 @@ function Editor(props: FormProps) {
             disabled={state.busy || !!state.conflict} onClick={event => void editor.remove(false, event.currentTarget)}>
             <Icon name="trash" />{t(resource.softDelete ? 'Move to trash' : 'Delete')}
           </button>}
-          <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>
+          {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
+            : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
           {props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
             disabled={state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>{t('Save')}</button>}
+          {props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
+            type="submit" data-continue="" disabled={state.busy || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
         </footer>
       </form>
     </div>
   )
+  if (nested) return <>
+    <dialog ref={dialog} className="flint-editor-dialog" data-related="" data-surface="modal" data-size={layout?.size}
+      data-wide={!!resource.presentation?.previewField || undefined} aria-labelledby={prefix + 'flint-editor-title'}>{content}</dialog>
+    {resource.presentation?.previewField && <ImagePreview dialog={viewer} prefix={prefix} image={image} onClose={() => setImage(null)} />}
+  </>
   return <Shell {...props} breadcrumbs={formBreadcrumbs(props, editor.correctEmptyPage)} title={title} active={resource.url}>
     {background ? <>
       <div className="flint-form-background" inert aria-hidden="true">

@@ -192,7 +192,13 @@ func articleEditor() flint.Principal {
 
 func articleClient(t *testing.T, registration flint.Registration) *laraveltest.Client {
 	t.Helper()
+	return articlePanelClient(t, nil, flint.CRUD(registration))
+}
+
+func articlePanelClient(t *testing.T, access *flint.AccessConfig, modules ...flint.Module) *laraveltest.Client {
+	t.Helper()
 	panel := flint.NewWithModules(flint.Config{
+		Access:           access,
 		BasePath:         "/office",
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return articleEditor(), true, nil },
 		AuthorizePrincipal: func(_ context.Context, actor flint.Principal) error {
@@ -201,7 +207,7 @@ func articleClient(t *testing.T, registration flint.Registration) *laraveltest.C
 			}
 			return nil
 		},
-	}, flint.CRUD(registration))
+	}, modules...)
 	client := laraveltest.New(t, laravel.Options{
 		Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver},
 	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "articles.sqlite")}))

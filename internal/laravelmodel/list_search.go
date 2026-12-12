@@ -33,7 +33,7 @@ func compileListSearch[T any](fields []binding) (filterBinding[T], error) {
 		descriptor: resource.Filter{
 			Key: resource.Search, Label: "Search", Kind: resource.Search, Labels: map[string]string{"ru": "Поиск"},
 		},
-		prepare: func(raw string) (crud.Predicate[T], error) {
+		prepare: func(raw string, projections map[string]managerProjection[T]) (crud.Predicate[T], error) {
 			term := strings.TrimSpace(raw)
 			if !utf8.ValidString(term) || strings.ContainsRune(term, 0) {
 				return nil, resource.ErrInvalidQuery
@@ -43,7 +43,7 @@ func compileListSearch[T any](fields []binding) (filterBinding[T], error) {
 					return query
 				}
 				for i, field := range searchable {
-					query = searchField(query, field, "%"+term+"%", i != 0)
+					query = searchField(query, field, "%"+term+"%", i != 0, projections)
 				}
 				return query
 			}, nil
@@ -51,8 +51,13 @@ func compileListSearch[T any](fields []binding) (filterBinding[T], error) {
 	}, nil
 }
 
-func searchField[T any](query *model.Builder[T], field binding, pattern string, or bool) *model.Builder[T] {
+func searchField[T any](
+	query *model.Builder[T], field binding, pattern string, or bool, projections map[string]managerProjection[T],
+) *model.Builder[T] {
 	if related := field.projection; related != nil {
+		if managed, ok := projections[related.name]; ok {
+			return managed.match(query, related.column, "like", pattern, or)
+		}
 		if or {
 			return query.OrWhereRelation(related.name, related.column, "like", pattern)
 		}

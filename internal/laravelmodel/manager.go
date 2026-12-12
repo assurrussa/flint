@@ -1,0 +1,327 @@
+package laravelmodel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+// RelationManager is a declaration bound once every contributing module is installed.
+type RelationManager[T any] interface {
+	bind(parent *store[T], resources map[string]Compiled) (boundManager[T], error)
+}
+
+// Collection holds only the host's display choices and explicit write grants.
+// Laravel's model field remains the source of keys and relationship semantics.
+type Collection[T, R any] struct {
+	name, target, title string
+	titles              map[string]string
+	columns             []string
+	count, create, edit bool
+	attach, detach      func(context.Context, T, R) error
+	invalidPolicy       bool
+}
+
+// Related starts a read-only collection with a scoped count.
+func Related[T, R any](name, target string) Collection[T, R] {
+	return Collection[T, R]{name: name, target: target, count: true}
+}
+
+// Title replaces the target resource's default title and translations.
+func (c Collection[T, R]) Title(title string) Collection[T, R] {
+	c.title = title
+	return c
+}
+
+// Titles supplies localized tab titles keyed by language.
+func (c Collection[T, R]) Titles(titles map[string]string) Collection[T, R] {
+	c.titles = maps.Clone(titles)
+	return c
+}
+
+// Columns restricts the grid to the given public index fields, in order.
+func (c Collection[T, R]) Columns(keys ...string) Collection[T, R] {
+	c.columns = slices.Clone(keys)
+	return c
+}
+
+// WithCount controls the tab's count independently of table pagination.
+func (c Collection[T, R]) WithCount(enabled bool) Collection[T, R] {
+	c.count = enabled
+	return c
+}
+
+// AllowCreate enables child creation under the saved parent on a has_many tab.
+func (c Collection[T, R]) AllowCreate() Collection[T, R] {
+	c.create = true
+	return c
+}
+
+// AllowEdit enables editing existing children of this parent on a has_many tab.
+func (c Collection[T, R]) AllowEdit() Collection[T, R] {
+	c.edit = true
+	return c
+}
+
+// AllowAttach authorizes each candidate pair in addition to the two resource policies.
+func (c Collection[T, R]) AllowAttach(check func(context.Context, T, R) error) Collection[T, R] {
+	c.invalidPolicy = c.invalidPolicy || check == nil
+	c.attach = check
+	return c
+}
+
+// AllowDetach authorizes unlinking a pair without deleting either model.
+func (c Collection[T, R]) AllowDetach(check func(context.Context, T, R) error) Collection[T, R] {
+	c.invalidPolicy = c.invalidPolicy || check == nil
+	c.detach = check
+	return c
+}
+
+// Manager handles a single tab. Neither a target key nor a foreign key comes
+// from the request. All operations resolve the saved parent again.
+type Manager interface {
+	Key() string
+	Target() Compiled
+	Columns() []string
+	ParentField() string
+	List(ctx context.Context, parentID string, query resource.Query, candidates bool) (ManagerPage, error)
+	Form(ctx context.Context, parentID, id string) (resource.Record, error)
+	PreflightUpload(ctx context.Context, parentID, id string, mutation resource.Mutation) error
+	Create(ctx context.Context, parentID string, mutation resource.Mutation) (resource.Record, error)
+	Update(ctx context.Context, parentID, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
+	Attach(ctx context.Context, parentID string, ids []string) error
+	Detach(ctx context.Context, parentID, id string) error
+}
+
+// ManagerInfo describes one authorized tab for a single parent.
+type ManagerInfo struct {
+	Title                string
+	Titles               map[string]string
+	Count                *int
+	CanCreate, CanAttach bool
+}
+
+// ManagerPage separates pair actions from ordinary row permissions.
+type ManagerPage struct {
+	resource.Page
+	CanAttach, CanDetach map[string]bool
+}
+
+type boundManager[T any] interface {
+	Manager
+	describe(ctx context.Context, parent *T, writable bool) (ManagerInfo, error)
+	projection(ctx context.Context, conn *db.DB) (managerProjection[T], error)
+	mutable() bool
+}
+
+type manager[T, R any] struct {
+	spec    Collection[T, R]
+	parent  *store[T]
+	target  *store[R]
+	foreign binding
+}
+
+// BindManagers resolves references after registration, including self-references.
+func BindManagers(resources map[string]Compiled) error {
+	for key, source := range resources {
+		if err := source.bindManagers(resources); err != nil {
+			return fmt.Errorf("resource %q: %w", key, err)
+		}
+	}
+	return nil
+}
+
+func (s *store[T]) HasManagers() bool { return len(s.options.RelationManagers) > 0 }
+func (s *store[T]) Managers() []Manager {
+	result := make([]Manager, len(s.managers))
+	for i, m := range s.managers {
+		result[i] = m
+	}
+	return result
+}
+
+func (s *store[T]) bindManagers(resources map[string]Compiled) error {
+	if !s.HasManagers() {
+		return nil
+	}
+	keys := map[string]bool{}
+	if p := s.descriptor.Presentation; p != nil {
+		for _, tab := range p.Tabs {
+			keys[tab.Key] = true
+		}
+		for _, layout := range []*resource.FormLayout{p.ViewLayout, p.CreateLayout, p.EditLayout} {
+			if layout != nil {
+				for _, tab := range layout.Tabs {
+					keys[tab.Key] = true
+				}
+			}
+		}
+	}
+	bound := make([]boundManager[T], 0, len(s.options.RelationManagers))
+	for _, spec := range s.options.RelationManagers {
+		if value := reflect.ValueOf(spec); !value.IsValid() || value.Kind() == reflect.Pointer && value.IsNil() {
+			return errors.New("missing relation manager")
+		}
+		m, err := spec.bind(s, resources)
+		if err != nil {
+			return err
+		}
+		if keys[m.Key()] {
+			return fmt.Errorf("duplicate relation tab %q", m.Key())
+		}
+		keys[m.Key()] = true
+		bound = append(bound, m)
+	}
+	for _, field := range s.fields {
+		if p := field.projection; p != nil {
+			p.managed = slices.ContainsFunc(bound, func(m boundManager[T]) bool { return m.Key() == p.name })
+		}
+	}
+	s.managers = bound
+	return nil
+}
+
+func (c Collection[T, R]) bind(parent *store[T], resources map[string]Compiled) (boundManager[T], error) {
+	target, ok := resources[c.target].(*store[R])
+	if !ok || target == nil {
+		return nil, fmt.Errorf("relation %q requires registered resource %q for %s", c.name, c.target, reflect.TypeFor[R]())
+	}
+	m := &manager[T, R]{spec: c, parent: parent, target: target}
+	if err := m.validate(); err != nil {
+		return nil, fmt.Errorf("relation %q: %w", c.name, err)
+	}
+	return m, nil
+}
+
+func (m *manager[T, R]) mutable() bool {
+	return m.spec.create || m.spec.edit || m.spec.attach != nil || m.spec.detach != nil
+}
+
+func (m *manager[T, R]) Key() string         { return m.spec.name }
+func (m *manager[T, R]) Target() Compiled    { return m.target }
+func (m *manager[T, R]) Columns() []string   { return slices.Clone(m.spec.columns) }
+func (m *manager[T, R]) ParentField() string { return m.foreign.field.Key }
+
+func (m *manager[T, R]) validate() (err error) {
+	// Laravel reports bad relation tags and incompatible key mappings by panic.
+	// Convert them to a configuration error while booting, before serving any URL.
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("invalid Laravel collection: %v", v)
+		}
+	}()
+	c := m.spec
+	parent := reflect.TypeFor[T]()
+	field, ok := parent.FieldByNameFunc(func(n string) bool { return db.ColumnName(n) == c.name })
+	if !publicKey.MatchString(c.name) || !ok || !field.IsExported() || len(field.Index) != 1 ||
+		field.Type != reflect.TypeFor[[]R]() {
+		return fmt.Errorf("expected a direct []%s field on %s", reflect.TypeFor[R](), parent)
+	}
+	if c.invalidPolicy {
+		return errors.New("attach and detach require non-nil policies")
+	}
+	if c.title != "" && strings.TrimSpace(c.title) == "" {
+		return errors.New("empty tab title")
+	}
+	seen := map[string]bool{}
+	for _, col := range c.columns {
+		if seen[col] || !slices.ContainsFunc(m.target.descriptor.Fields, func(f resource.Field) bool {
+			return f.Key == col && f.Read && !f.HideOnIndex
+		}) {
+			return fmt.Errorf("unknown, hidden or duplicate column %q", col)
+		}
+		seen[col] = true
+	}
+	kind, options, _ := strings.Cut(field.Tag.Get("model"), ",")
+	switch kind {
+	case "has_many":
+		if c.attach != nil || c.detach != nil {
+			return errors.New("has_many cannot attach or detach")
+		}
+		if err := m.bindForeign(options); err != nil {
+			return err
+		}
+	case "belongs_to_many":
+		if c.create || c.edit {
+			return errors.New("belongs_to_many only supports attach and detach")
+		}
+	default:
+		return errors.New("expected has_many or belongs_to_many")
+	}
+	model.Related[R](new(T), c.name)
+	return nil
+}
+
+func (m *manager[T, R]) bindForeign(options string) error {
+	column := db.ColumnName(reflect.TypeFor[T]().Name()) + "_id"
+	for option := range strings.SplitSeq(options, ",") {
+		key, val, _ := strings.Cut(option, "=")
+		switch key {
+		case "foreign_key":
+			column = val
+		case "local_key":
+			if m.mutable() && val != m.parent.key.field.Column {
+				return errors.New("writes require a parent primary key")
+			}
+		}
+	}
+	columns, err := mappedColumns(reflect.TypeFor[R]())
+	if err != nil {
+		return err
+	}
+	fk, ok := columns[column]
+	if !ok {
+		return fmt.Errorf("missing foreign key %q on %s", column, reflect.TypeFor[R]())
+	}
+	if !m.mutable() {
+		return nil
+	}
+	if len(fk.index) != 1 || fk.scalarType().Kind() != m.parent.key.typ.Kind() ||
+		column == m.target.key.field.Column || column == m.target.revision.field.Column {
+		return fmt.Errorf("invalid foreign key %q for %s", column, reflect.TypeFor[R]())
+	}
+	var create, edit bool
+	for i := range m.target.fields {
+		f := &m.target.fields[i]
+		if f.field.Column != column {
+			create = create || f.field.Create
+			edit = edit || f.field.Update
+			continue
+		}
+		if fk.field.Key != "" {
+			return fmt.Errorf("ambiguous public fields for foreign key %q", column)
+		}
+		if err := m.validateParentField(f); err != nil {
+			return err
+		}
+		fk = *f
+	}
+	if (m.spec.create && !create) || (m.spec.edit && !edit) {
+		return errors.New("target lacks writable child fields")
+	}
+	m.foreign = fk
+	return nil
+}
+
+// The parent key is supplied by the server and omitted from the child editor.
+func (m *manager[T, R]) validateParentField(f *binding) error {
+	if f.ruleDriver {
+		return fmt.Errorf("foreign key %q cannot control conditional fields in a nested form", f.field.Column)
+	}
+	if m.spec.create && f.field.Create && m.target.hasFormRules() {
+		rule := m.target.descriptor.Presentation.Rules[f.field.Key]
+		if rule.VisibleWhen != nil || rule.EditableWhen != nil {
+			return fmt.Errorf("foreign key %q must accept the parent unconditionally on nested creation", f.field.Column)
+		}
+	}
+	return nil
+}
