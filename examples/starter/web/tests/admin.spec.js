@@ -144,10 +144,48 @@ test('a CRUD draft survives cancelled menu, breadcrumb, reload and history exits
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 });
 
+test('keeps the string relation ID "none" distinct from clearing a choice', async ({ page }) => {
+  await signIn(page);
+  // Supply a string-key relation through the ordinary form contract. The starter uses integer IDs.
+  await page.route('**/admin/categories/create', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const description = data.props.resource.fields.find(field => field.key === 'description');
+    Object.assign(description, { kind: 'text', nullable: true, required: false });
+    data.props.choices = { description: [{ value: 'none', label: 'Team None' }] };
+    data.props.initialValues.description = 'none';
+    await route.fulfill({ response, json: data });
+  });
+  const choice = field(page, 'Description');
+  for (const [label, expected] of [['No selection', null], ['Team None', 'none']]) {
+    await page.goto(categoriesURL);
+    await page.getByRole('link', { name: 'New record' }).click();
+    await expect(choice.locator('option:checked')).toHaveText('Team None');
+    await choice.selectOption({ label: 'No selection' });
+    if (expected !== null) await choice.selectOption({ label });
+    await expect(choice.locator('option:checked')).toHaveText(label);
+    const submitted = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === categoriesURL);
+    await page.getByRole('button', { name: 'Save' }).click();
+    expect((await submitted).postDataJSON().values.description).toBe(expected);
+    await expect(field(page, 'Name')).toBeFocused();
+  }
+});
+
 test('creates, edits, and deletes with validation and revision recovery', async ({ page, browser, baseURL }) => {
   await signIn(page);
-  await page.goto(categoriesURL);
-  await page.getByRole('link', { name: 'New record' }).click();
+  const selection = '?filter.active=true&sort=-name';
+  const list = categoriesURL + selection;
+  await page.goto(list);
+  const create = page.getByRole('link', { name: 'New record' });
+  await create.click();
+  await expect(field(page, 'Enabled')).toBeChecked();
+  // An untouched initial value must not trigger the draft guard.
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(page).toHaveURL(list);
+  await create.click();
+  await expect(page).toHaveURL(categoriesURL + '/create' + selection);
+  // A bookmarked form can have the same query in a different order from the redirect.
+  await page.goto(categoriesURL + '/create?sort=-name&filter.active=true');
 
   await field(page, 'Description').fill('A description without a name');
   const failedSave = page.waitForResponse(res =>
@@ -164,6 +202,8 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   const validation = await (await validationPage).json();
   expect(validation.props.errors).toHaveProperty('name');
   expect(validation.flash.notification).toMatchObject({ type: 'warning', message: 'Check the highlighted field.' });
+  await expect(page).toHaveURL(categoriesURL + '/create' + selection);
+  await expect(field(page, 'Enabled')).toBeChecked();
   await expect(field(page, 'Name').locator('..').getByText(/required/i)).toBeVisible();
   await expect(field(page, 'Description')).toHaveValue('A description without a name');
   await expect(field(page, 'Name')).toBeFocused();
@@ -186,12 +226,15 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   const saved = await savedPage;
   expect(saved.headers()['x-inertia']).toBe('true');
   expect((await saved.json()).flash.notification).toMatchObject({ type: 'success', message: 'Record created.' });
+  await expect(page).toHaveURL(list);
+  await expect(row(page, 'Restricted')).toHaveCount(0);
   await expect(row(page, 'Browser example')).toBeVisible();
   await expect(toast(page, 'success', 'Record created.')).toHaveCount(1);
   await row(page, 'Browser example').getByRole('link', { name: 'Edit' }).click();
-  await expect(page).toHaveURL(/\/edit$/);
+  await expect(field(page, 'Enabled')).toBeChecked();
 
   const editURL = new URL(page.url()).pathname;
+  await expect(page).toHaveURL(editURL + selection);
   const updates = [];
   page.on('request', request => {
     if (request.method() === 'PATCH' && new URL(request.url()).pathname === editURL.replace(/\/edit$/, '')) {
@@ -216,6 +259,7 @@ test('creates, edits, and deletes with validation and revision recovery', async 
     await field(page, 'Name').fill('Browser renamed');
     await field(second, 'Description').fill('Concurrent description');
     await second.getByRole('button', { name: 'Save' }).click();
+    await expect(second).toHaveURL(list);
     await expect(row(second, 'Browser example')).toBeVisible();
   } finally {
     await secondSession.close();
@@ -223,8 +267,10 @@ test('creates, edits, and deletes with validation and revision recovery', async 
 
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { name: 'Record changed' })).toBeVisible();
+  await expect(page).toHaveURL(editURL + selection);
   await expect(field(page, 'Name')).toHaveValue('Browser renamed');
   await page.getByRole('button', { name: 'Apply my changes' }).click();
+  await expect(page).toHaveURL(list);
   await expect(row(page, 'Browser renamed')).toBeVisible();
   await expect(toast(page, 'success', 'Record updated.')).toHaveCount(1);
   expect(updates.map(update => update.values)).toEqual([{ name: 'Browser renamed' }, { name: 'Browser renamed' }]);
@@ -244,7 +290,7 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await page.getByRole('button', { name: 'Delete current record' }).click();
   await expect(deleteDialog(page, 'Browser renamed')).toBeVisible();
   await deleteDialog(page, 'Browser renamed').getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`${categoriesURL}$`));
+  await expect(page).toHaveURL(list);
   await expect(row(page, 'Browser renamed')).toHaveCount(0);
   await expect(toast(page, 'success', 'Record deleted.')).toHaveCount(1);
 });
@@ -359,15 +405,39 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
   await page.goto(categoriesURL);
   const headers = await panelHeaders(page);
   const name = 'Table pagination fixture';
-  for (let index = 0; index < 26; index++) {
+  for (let index = 0; index < 25; index++) {
     expect((await page.request.post(categoriesURL, { headers, data: { values: { name } } })).ok()).toBeTruthy();
   }
   const params = new URLSearchParams({ sort: '-name', 'filter.name': name });
   await page.goto(categoriesURL + '?' + params);
+  await page.getByRole('link', { name: 'New record' }).click();
+  await expect(field(page, 'Enabled')).toBeChecked();
+  await field(page, 'Enabled').uncheck();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(field(page, 'Name')).toHaveAccessibleDescription('This field is required.');
+  await expect(field(page, 'Enabled')).not.toBeChecked();
+  await field(page, 'Name').fill(name);
+  const create = page.waitForRequest(request =>
+    request.method() === 'POST' && new URL(request.url()).pathname === categoriesURL
+  );
+  await page.getByRole('button', { name: 'Save' }).click();
+  expect((await create).postDataJSON().values.enabled).toBe(false);
   const record = row(page, name);
   await expect(record).toHaveCount(25);
   await page.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(record).toHaveCount(1);
+  const selection = { 'filter.name': name, sort: '-name', page: '2' };
+  const edit = record.getByRole('link', { name: 'Edit' });
+  await edit.click();
+  await expect(field(page, 'Enabled')).not.toBeChecked();
+  await page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Categories', exact: true }).click();
+  await expect(record).toHaveCount(1);
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(selection);
+  await edit.click();
+  await field(page, 'Description').fill('Edited on page two');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(record).toContainText('Edited on page two');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(selection);
   await page.getByRole('link', { name: 'Previous', exact: true }).click();
   await expect(record).toHaveCount(25);
   await page.getByRole('link', { name: 'Next', exact: true }).click();
@@ -407,6 +477,33 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
   expect(new URL(page.url()).searchParams.get('page') ?? '1').toBe('1');
   expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
   expect(new URL(page.url()).searchParams.get('sort')).toBe('-name');
+
+  // An edit can also remove the only result on page two.
+  expect((await page.request.post(categoriesURL, { headers, data: { values: { name } } })).ok()).toBeTruthy();
+  await page.goto(categoriesURL + '?' + new URLSearchParams(selection));
+  await edit.click();
+  await expect(page.getByRole('heading', { name: 'Edit record' })).toBeVisible();
+  await field(page, 'Name').fill('Moved out of the selection');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(record).toHaveCount(25);
+  await expect(toast(page, 'success', 'Record updated.')).toHaveCount(1);
+  expect(new URL(page.url()).searchParams.get('page') ?? '1').toBe('1');
+  expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
+  expect(new URL(page.url()).searchParams.get('sort')).toBe('-name');
+
+  // Another writer can remove the final row while the editor is open.
+  const extra = await page.request.post(categoriesURL, { headers, data: { values: { name } } });
+  const { recordId } = await extra.json();
+  await page.goto(categoriesURL + '?' + new URLSearchParams(selection));
+  await edit.click();
+  await expect(page.getByRole('heading', { name: 'Edit record' })).toBeVisible();
+  const target = categoriesURL + '/' + recordId;
+  expect(new URL(page.url()).pathname).toBe(target + '/edit');
+  expect((await page.request.delete(target, { headers, data: { revision: '1' } })).ok()).toBeTruthy();
+  await page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Categories', exact: true }).click();
+  await expect(record).toHaveCount(25);
+  expect(new URL(page.url()).searchParams.get('page') ?? '1').toBe('1');
+  expect(new URL(page.url()).searchParams.get('filter.name')).toBe(name);
 });
 
 test('reports successful table deletion if the automatic reload fails', async ({ page }) => {

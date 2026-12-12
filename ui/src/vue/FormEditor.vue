@@ -3,7 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 
 import type { FormProps } from '../shared/contracts.ts'
-import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formFields } from '../shared/editor.ts'
+import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs, formFields } from '../shared/editor.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import ConflictNotice from './ConflictNotice.vue'
@@ -33,9 +33,9 @@ function apply(event: MouseEvent) {
 </script>
 
 <template>
-  <Shell v-bind="props" :title="title" :active="resource.url">
+  <Shell v-bind="props" :breadcrumbs="formBreadcrumbs(props, editor.correctEmptyPage)" :title="title" :active="resource.url">
     <div class="flint-edit">
-      <a class="flint-link-back" :href="resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
+      <a class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
       <header class="flint-heading">
         <h1>{{ title }}</h1>
         <div v-if="formLinks?.length" class="flint-actions">
@@ -61,7 +61,7 @@ function apply(event: MouseEvent) {
           <button v-if="submitUrl" class="flint-button" type="submit" :disabled="state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
             {{ t('Save') }}
           </button>
-          <a :href="resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
+          <a :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
           <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
                   :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}</button>
         </div>

@@ -126,10 +126,14 @@ func checkResourceExample(t *testing.T, ui flint.Client, dsn string) {
 	browser.get(t, t.Context(), "/admin/products?filter.active=false&filter.name=Pen&sort=price").AssertOK().
 		AssertProp("total", 1).AssertProp("rows.0.values.name", "Pencil")
 	browser.get(t, t.Context(), "/admin/products?sort=price&perPage=2&page=2").AssertOK().
+		AssertProp("formQuery", "page=2&perPage=2&sort=price").
 		AssertProp("page", 2).AssertProp("pageSize", 2).
 		AssertProp("gridPager.previous", "/admin/products?perPage=2&sort=price&page=1").
 		AssertProp("gridPager.links.1.active", true).
 		AssertProp("total", 3).AssertProp("rows.0.values.name", "Desk 10%_!").AssertPropMissing("rows.1")
+	browser.get(t, t.Context(), "/admin/products/create?sort=price&perPage=2&page=2&ignored=1").
+		AssertOK().AssertProp("backUrl", "/admin/products?page=2&perPage=2&sort=price").
+		AssertProp("submitUrl", "/admin/products")
 	browser.get(t, t.Context(), "/admin/products?perPage=2&page=3&sort=price&unrelated=not-a-filter").
 		AssertOK().AssertProp("gridPager.refresh", "/admin/products?perPage=2&sort=price&page=2")
 
@@ -205,6 +209,10 @@ func checkNativeScrollResponse(t *testing.T, autoLoad bool) {
 	if next == "" {
 		t.Fatal("Laravel scroll did not provide the next cursor")
 	}
+	selection := "?cursor=" + url.QueryEscape(next) + "&sort=name"
+	client.Do(get("/admin/products/create"+selection)).AssertOK().
+		AssertProp("backUrl", "/admin/products"+selection)
+	client.Do(get("/admin/products/create?cursor=invalid")).AssertOK().AssertPropMissing("backUrl")
 	appendPage := get("/admin/products?sort=name&cursor=" + url.QueryEscape(next))
 	appendPage.Header.Set("X-Inertia-Partial-Component", "Flint/Resources/Index")
 	appendPage.Header.Set("X-Inertia-Partial-Data", "gridScroll")

@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
+import { emptyRelationValue } from '../shared/choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, FormProps, PendingUpload, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
-import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formFields } from '../shared/editor.ts'
+import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs, formFields } from '../shared/editor.ts'
 import type { EditorState, FileRemoval } from '../shared/editor.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { display, entryValue } from '../shared/list.ts'
@@ -56,6 +57,7 @@ function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, media
   }
   const multi = field.kind === 'multiselect'
   const single = field.kind === 'select'
+  const emptyValue = options && !multi && !single ? emptyRelationValue(options) : ''
   const customValue = Array.isArray(value) ? null : value ?? null
   const label = localized(language, field.label, field.labels)
   return (
@@ -74,15 +76,15 @@ function EditorField({ field, choices, searchUrl, images, videoChoicesUrl, media
               required={!!field.required} nullable={!!field.nullable} disabled={disabled} errorID={errorID} change={onChange} />
         : options
           ? <select {...attributes} multiple={multi}
-              value={multi ? (Array.isArray(value) ? value : []) : (value === null && !single ? 'none' : String(value ?? ''))}
+              value={multi ? (Array.isArray(value) ? value : []) : (value === null ? emptyValue : String(value ?? ''))}
               onChange={({ currentTarget: input }) => {
                 onChange(multi ? Array.from(input.selectedOptions, option => option.value)
-                  : input.value === (single ? '' : 'none') ? null : input.value)
+                  : input.value === emptyValue ? null : input.value)
               }}>
               {!multi && <option value="" disabled={!single || !field.nullable || field.required}>
                 {t(single && field.nullable && !field.required ? 'No selection' : 'Choose an option')}
               </option>}
-              {!multi && !single && field.nullable && !field.required && <option value="none">{t('No selection')}</option>}
+              {!multi && !single && field.nullable && !field.required && <option value={emptyValue}>{t('No selection')}</option>}
               {options.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </select>
           : field.kind === 'boolean'
@@ -165,9 +167,9 @@ function Editor(props: FormProps) {
     }
   }, [state.busy, state.validation])
   return (
-    <Shell {...props} title={title} active={resource.url}>
+    <Shell {...props} breadcrumbs={formBreadcrumbs(props, editor.correctEmptyPage)} title={title} active={resource.url}>
       <div className="flint-edit">
-        <a className="flint-link-back" href={resource.url} onClick={editor.leave}>{localized(language, resource.title, resource.titles)}</a>
+        <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>{localized(language, resource.title, resource.titles)}</a>
         <header className="flint-heading">
           <h1>{title}</h1>
           {!!props.formLinks?.length && <div className="flint-actions">
@@ -198,7 +200,7 @@ function Editor(props: FormProps) {
           <div className="flint-actions">
             {props.submitUrl && <button className="flint-button" type="submit"
               disabled={state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>{t('Save')}</button>}
-            <a href={resource.url} onClick={editor.leave}>{t('Cancel')}</a>
+            <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>
             {props.deleteUrl && (
               <button className="flint-button flint-button-danger" type="button"
                 disabled={state.busy || !!state.conflict}

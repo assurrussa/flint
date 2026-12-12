@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { ListProps, ListRecord } from '../src/shared/contracts.ts'
-import { createListActions, pageURL, recordChanges, rowActionGroups, selectableRows } from '../src/shared/list.ts'
+import { createListActions, formQuerySuffix, pageURL, recordChanges, rowActionGroups, selectableRows } from '../src/shared/list.ts'
 import { recordDetailProps } from '../src/shared/recordDetail.ts'
 
 const props: ListProps = {
@@ -10,6 +10,19 @@ const props: ListProps = {
   filters: { name: 'Office supplies' }, page: 3, pageSize: 20, total: 41,
 }
 const row: ListRecord = { id: '41', deleteUrl: '/admin/categories/41', revision: '3', values: { name: 'Office supplies' } }
+
+test('stock form links use the server query and the visible position for infinite lists', () => {
+  const query = 'filter.name=Office+supplies&perPage=20&sort=-name'
+  const formQuery = query + '&page=4'
+  assert.equal(formQuerySuffix({}, '?page=3'), '')
+  assert.equal(formQuerySuffix({ formQuery }, '?page=3'), '?' + formQuery)
+  const gridScroll = { data: [row] }
+  const canonical = 'cursor=a%2Fb%3D&filter.name=~%2A&sort=name'
+  assert.equal(formQuerySuffix({ formQuery: canonical, gridScroll }, '?cursor=a%2Fb%3D'), '?' + canonical)
+  assert.equal(formQuerySuffix({ formQuery, gridScroll }, '?page=2&filter.name=other&extra=value'), '?filter.name=Office+supplies&page=2&perPage=20&sort=-name')
+  assert.equal(formQuerySuffix({ formQuery, gridScroll }, '?cursor=a%2Fb%3D'), '?cursor=a%2Fb%3D&' + query)
+  assert.equal(formQuerySuffix({ formQuery: 'cursor=next', gridScroll }, ''), '')
+})
 
 function mockBrowser(t: TestContext, status: number, body: object) {
   const globals = { document: { querySelector: () => null }, window: { location: { href: 'https://app.test/admin/categories?page=3' } } }

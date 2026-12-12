@@ -3,7 +3,7 @@ import { InfiniteScroll, Link, router } from '@inertiajs/react'
 import { Fragment, type ComponentType, type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
@@ -40,6 +40,7 @@ function FilterControl({ filter, value }: { filter: Filter, value: string }) {
 
 export function IndexPage(props: ListProps) {
   const { resource, rows = [], filters = {}, pageSize, total } = props
+  const formSuffix = formQuerySuffix(props)
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
   const filterFields = resourceFilters(resource).filter(field => field.kind !== 'search')
@@ -163,7 +164,7 @@ export function IndexPage(props: ListProps) {
                     : resource.softDelete ? 'Move to trash' : 'Delete')
                   const icon = kind === 'view' ? 'eye' : kind === 'edit' ? 'pencil' : kind === 'restore' ? 'refresh' : 'trash'
                   const content = <><Icon name={icon} />{overflow && label}</>
-                  if (kind === 'edit' && row.editUrl) return <Link key={kind} className="flint-list-action" href={row.editUrl}
+                  if (kind === 'edit' && row.editUrl) return <Link key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
                     aria-label={label} title={label}>{content}</Link>
                   return <button key={kind} className={'flint-list-action' + (kind === 'delete' ? ' flint-list-action-danger' : '')}
                     type="button" aria-label={label} title={label} disabled={kind !== 'view' && blocked}
@@ -196,7 +197,7 @@ export function IndexPage(props: ListProps) {
         ) : props.titleAction ? (
           <p className="flint-list-title-hint">{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
         ) : resource.canCreate && (
-          <Link className="flint-button" href={resource.url + '/create'}><Icon name="plus" />{t('New record')}</Link>
+          <Link className="flint-button" href={resource.url + '/create' + formSuffix}><Icon name="plus" />{t('New record')}</Link>
         )}
       </header>
       <section className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>

@@ -82,7 +82,7 @@ func DeliverFormFeedback(r *web.Request, props inertia.Props) {
 	}
 	pending, _ := r.Session().Value[[]pendingForm](formSessionKey)
 	for i, p := range pending {
-		if p.ID != id || p.Target != r.URL.EscapedPath() || p.Expires <= time.Now().Unix() {
+		if p.ID != id || p.Target != r.URL.RequestURI() || p.Expires <= time.Now().Unix() {
 			continue
 		}
 		r.Session().Put(formSessionKey, slices.Delete(pending, i, i+1))
