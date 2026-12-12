@@ -220,7 +220,7 @@ async function checkFileUpload(page, payload, edit) {
       if (envelope.event === 'pusher:pong' && socket === probeSocket && awaitingPong) pong.resolve()
       if (envelope.event === 'UploadUpdated' && envelope.channel === channelName) {
         uploadHints++
-        published.resolve(envelope)
+        if (socket === probeSocket) published.resolve(envelope)
       }
     })
   })
@@ -283,6 +283,7 @@ async function checkFileUpload(page, payload, edit) {
       })
       assert.equal(response.status(), 204, 'The standalone gateway did not accept the fixture hint.')
     }
+    assert.equal(uploadHints, 0, 'An upload hint arrived before the first fixture publication.')
     await publish()
     await deadline(published.promise, 'The original subscription did not receive the pre-logout hint.')
     assert.equal(uploadHints, 1)
@@ -319,6 +320,7 @@ async function checkFileUpload(page, payload, edit) {
   }
   const ready = page.waitForResponse(response => response.url() === statusPath && response.status() === 200)
   trace('Transport confirmed, releasing worker')
+  if (!httpOnly) assert.equal(uploadHints, 0, 'An upload hint arrived before worker release.')
   const release = await page.request.post(origin + '/__flint-video-fixture/release', {
     headers: { 'X-Fixture-Release': releaseToken },
   })
