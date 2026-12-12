@@ -1,6 +1,6 @@
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, router } from '@inertiajs/react'
-import { Fragment, type ComponentType, type FormEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
@@ -8,7 +8,7 @@ import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSourc
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
-import { createGridViews, gridQueryHint, gridViewPager } from '../shared/gridViews.ts'
+import { createGridViews, gridQueryHint, gridScope, gridViewPager } from '../shared/gridViews.ts'
 import { confirmBatch } from '../shared/gridControls.ts'
 import { GridControls } from './GridControls.tsx'
 import { DetailLayout } from './DetailLayout.tsx'
@@ -59,10 +59,11 @@ export function IndexPage(props: ListProps) {
   const title = localized(language, resource.title, resource.titles)
   const gridColumns = columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels),
     sortable: field.sortable, image: field.display }))
-  const grid = useMemo(() => createGridViews(props, url => router.get(url)), [resource.key])
+  const scope = gridScope(props)
+  const grid = useMemo(() => createGridViews(props, url => router.get(url)), [scope])
   const layoutState = useSyncExternalStore(grid.subscribe, grid.getSnapshot)
   useEffect(() => { grid.sync(props) }, [grid, props])
-  useEffect(() => () => grid.dispose(), [grid])
+  useLayoutEffect(() => () => grid.dispose(), [grid])
   const filterCount = Object.keys(filters).length - (searchValue ? 1 : 0)
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [actions] = useState(() => createListActions(router))
@@ -224,7 +225,7 @@ export function IndexPage(props: ListProps) {
             onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
         )}
       </header>
-      <section className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
+      <section key={scope} className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
         <div className="flint-list-toolbar">
           {searchField && (
             <form className="flint-list-search" role="search" onSubmit={submitSearch} key={searchField.key + ':' + searchValue}>

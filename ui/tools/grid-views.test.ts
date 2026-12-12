@@ -24,6 +24,112 @@ function page(revision: string, value: { views?: GridView[], active?: string, de
   return { ...list, workspace: { url: '/admin/settings/workspace', entries: { 'grid:categories': { revision, value } } } }
 }
 
+test('switching account ignores old revisions, queued changes and late navigation during a new save', async t => {
+  const old = page('5', { views: [office], layout: { density: 'compact' } })
+  const next = page('1', { views: [], layout: { density: 'spacious' } })
+  old.workspace!.scope = 'first'
+  next.workspace!.scope = 'second'
+  const first = Promise.withResolvers<Response>()
+  const second = Promise.withResolvers<Response>()
+  const writes: Array<{ revision: string, value: { views: GridView[] } }> = []
+  t.mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) => {
+    writes.push(JSON.parse(String(init.body)))
+    return writes.length === 1 ? first.promise : second.promise
+  })
+  const grid = createGridViews(old, assert.fail)
+  grid.sync(old)
+  grid.select(office.id)
+  grid.update({ density: 'compact' })
+  grid.sync(next)
+  assert.equal(grid.getSnapshot().layout.density, 'spacious')
+  assert.equal(grid.getSnapshot().views.some(view => view.personal), false)
+  assert.equal(grid.getSnapshot().busy, false)
+  grid.update({ density: 'standard' })
+  first.resolve(Response.json({ revision: '6', value: writes[0].value }))
+  await setImmediate()
+  assert.equal(grid.getSnapshot().busy, true)
+  assert.equal(grid.getSnapshot().layout.density, 'standard')
+  assert.deepEqual(writes.map(write => write.revision), ['5', '1'])
+  assert.deepEqual(writes[1].value.views, [])
+  second.resolve(Response.json({ revision: '2', value: writes[1].value }))
+  await setImmediate()
+  assert.equal(grid.getSnapshot().busy, false)
+  assert.equal(grid.getSnapshot().error, '')
+})
+
+test('changing the settings URL, disabling or disposing a grid drops pending writes and late failures', async t => {
+  const changed = page('1', { layout: { density: 'standard' } })
+  changed.workspace!.url = '/other/settings/workspace'
+  for (const next of [changed, list, undefined]) {
+    const initial = page('5', { views: [office] })
+    const response = Promise.withResolvers<Response>()
+    const fetch = t.mock.method(globalThis, 'fetch', () => response.promise)
+    const grid = createGridViews(initial, assert.fail)
+    grid.sync(initial)
+    grid.select(office.id)
+    grid.update({ density: 'compact' })
+    if (next) grid.sync(next)
+    else grid.dispose()
+    response.resolve(Response.json({}, { status: 500 }))
+    await setImmediate()
+    assert.equal(fetch.mock.callCount(), 1)
+    assert.equal(grid.getSnapshot().error, '')
+    if (next) {
+      assert.equal(grid.getSnapshot().views.some(view => view.personal), false)
+      assert.equal(grid.getSnapshot().layout.density, next.workspace ? 'standard' : undefined)
+      assert.equal(grid.getSnapshot().canSave, !!next.workspace)
+    }
+    fetch.mock.restore()
+  }
+})
+
+test('a rejected deletion is rolled back before the next layout autosave', async t => {
+  const props = page('1', { views: [office], active: office.id, defaultId: office.id })
+  const writes: Array<{ revision: string, value: Parameters<typeof page>[1] }> = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    writes.push(body)
+    return writes.length === 1
+      ? Response.json({}, { status: 500 })
+      : Response.json({ revision: '2', value: body.value })
+  })
+  const grid = createGridViews(props, assert.fail)
+  grid.remove(office.id)
+  await setImmediate()
+  assert.ok(grid.getSnapshot().error)
+  assert.equal(grid.getSnapshot().active, office.id)
+  assert.equal(grid.getSnapshot().defaultID, office.id)
+  grid.update({ density: 'compact' })
+  await setImmediate()
+  assert.deepEqual(writes.map(write => write.revision), ['1', '1'])
+  assert.deepEqual(writes[0].value.views, [])
+  assert.deepEqual(writes[1].value.views, [office])
+  assert.equal(writes[1].value.layout?.density, 'compact')
+  assert.equal(grid.getSnapshot().error, '')
+})
+
+test('when a queued save fails, the previous confirmed change remains the basis for retry', async t => {
+  const props = page('1', { views: [office], active: office.id })
+  const writes: Array<{ revision: string, value: Parameters<typeof page>[1] }> = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    writes.push(body)
+    return writes.length === 2
+      ? Response.json({}, { status: 500 })
+      : Response.json({ revision: String(Number(body.revision) + 1), value: body.value })
+  })
+  const grid = createGridViews(props, assert.fail)
+  grid.rename(office.id, 'Renamed')
+  grid.remove(office.id)
+  await setImmediate()
+  assert.ok(grid.getSnapshot().error)
+  assert.equal(grid.getSnapshot().views.find(v => v.id === office.id)?.name, 'Renamed')
+  grid.update({ density: 'spacious' })
+  await setImmediate()
+  assert.deepEqual(writes.map(write => write.revision), ['1', '2', '2'])
+  assert.deepEqual(writes[2].value.views, [{ ...office, name: 'Renamed' }])
+})
+
 test('a fresh visit restores the entire default snapshot even if its ID was already active', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) =>
     Response.json({ revision: '2', value: JSON.parse(String(init.body)).value }))

@@ -46,10 +46,16 @@ export function gridViewPager(pager: GridPagerData, state: GridViewsState): Grid
 
 const key = (props: ListProps) => 'grid:' + props.resource.key
 const fields = (props: ListProps) => props.resource.fields.filter(field => field.read && !field.hideOnIndex)
-const drafts = new WeakMap<object, GridLayout>()
+const drafts = new WeakMap<object, { scope: string, layout: GridLayout }>()
+
+export function gridScope({ resource, workspace }: ListProps) {
+  return JSON.stringify([resource.key, resource.url, workspace?.url, workspace?.scope])
+}
 
 export function getGridBackgroundColumns(props: ListProps) {
-  return visibleGridColumns(fields(props), drafts.get(props.resource) ??
+  const draft = drafts.get(props.resource)
+  const layout = draft?.scope === gridScope(props) ? draft.layout : undefined
+  return visibleGridColumns(fields(props), layout ??
     readWorkspace<Preferences>(props, key(props))?.layout ?? props.resource.presentation?.grid?.layout)
 }
 
@@ -76,14 +82,15 @@ function snapshotView(props: ListProps, layout: GridLayout, id: string, name: st
 
 export function createGridViews(initial: ListProps, navigate: (url: string) => void) {
   let props = initial
-  let source = initial
+  let scope = gridScope(initial)
+  let source = { workspace: initial.workspace }
   let settings = readWorkspace<Preferences>(props, key(props)) ?? {}
   const listeners = new Set<() => void>()
   const defaults = () => props.resource.presentation?.grid
   const choices = () => [...(defaults()?.views ?? []), ...(settings.views ?? [])]
   const find = (id?: string) => choices().find(v => v.id === id)
   const text = (message: string) => translate(props.locale ?? 'en', message)
-  let busy = false
+  let saving: symbol | undefined
   let error = ''
   let first = true
   let previousHint: string | null = null
@@ -113,44 +120,56 @@ export function createGridViews(initial: ListProps, navigate: (url: string) => v
     const modified = !!active && (gridViewURL(props, active) !== pageURL(props) ||
       JSON.stringify(layout) !== JSON.stringify(normalizeGridLayout(fields(props), active.layout ?? defaults()?.layout)))
     return { layout, views, active: active?.id ?? '', modified, defaultID: find(settings.defaultId)?.id ?? '',
-      canSave: !!props.workspace?.url, busy, error }
+      canSave: !!props.workspace?.url, busy: !!saving, error }
   }
   let state = snapshot()
   // Keep a draft and the revision it was based on together, including during
   // Inertia refreshes. A pending save must never borrow a newer revision.
   function receiveSettings() {
-    if (busy || !props.workspace || props.workspace === source.workspace) return
+    if (saving || !props.workspace || props.workspace === source.workspace) return
     if (workspaceRevision(props, key(props)) < workspaceRevision(source, key(props))) return
-    source = props
+    source = { workspace: props.workspace }
     settings = readWorkspace<Preferences>(source, key(props)) ?? {}
     error = ''
   }
   function show() {
     const updated = snapshot()
-    drafts.set(props.resource, updated.layout)
+    drafts.set(props.resource, { scope, layout: updated.layout })
     if (JSON.stringify(updated) === JSON.stringify(state)) return
     state = updated
     for (const listener of listeners) listener()
   }
+  function stopSaving() {
+    saving = undefined
+    pending = false
+    nextURL = undefined
+  }
   async function persist() {
-    if (busy) { pending = true; return }
+    if (saving) { pending = true; return }
     if (props.workspace?.url) {
-      busy = true
+      const request = Symbol()
+      saving = request
       show()
       try {
         do {
           pending = false
           await saveWorkspace(source, key(props), settings)
+          if (saving !== request) return
         } while (pending)
       } catch (reason) {
-        error = reason instanceof Error ? reason.message : text('Could not save settings.')
-        nextURL = undefined
-        pending = false
-      } finally {
-        busy = false
+        if (saving !== request) return
+        // A failed deletion or rename must not ride along on the next
+        // autosave. Earlier successful writes in this batch still count.
+        settings = readWorkspace<Preferences>(source, key(props)) ?? {}
+        stopSaving()
         receiveSettings()
+        error = reason instanceof Error ? reason.message : text('Could not save settings.')
         show()
+        return
       }
+      saving = undefined
+      receiveSettings()
+      show()
     }
     if (nextURL && !disposed) {
       const url = nextURL
@@ -159,6 +178,7 @@ export function createGridViews(initial: ListProps, navigate: (url: string) => v
     }
   }
   function commit(patch: Partial<Preferences>) {
+    if (disposed) return
     error = ''
     settings = { ...settings, ...patch }
     show()
@@ -219,12 +239,16 @@ export function createGridViews(initial: ListProps, navigate: (url: string) => v
       if (!id || find(id)) commit({ defaultId: id })
     },
     sync(next: ListProps) {
-      if (props.workspace && !next.workspace) {
-        source = next
-        settings = {}
+      const nextScope = gridScope(next)
+      if (scope !== nextScope) {
+        // Revisions are comparable only within one account and list.
+        stopSaving()
+        scope = nextScope
+        source = { workspace: next.workspace }
+        settings = readWorkspace<Preferences>(source, key(next)) ?? {}
         error = ''
-        pending = false
-        nextURL = undefined
+        previousHint = null
+        first = true
       }
       props = next
       const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
@@ -256,6 +280,6 @@ export function createGridViews(initial: ListProps, navigate: (url: string) => v
       first = false
       show()
     },
-    dispose() { disposed = true; nextURL = undefined; listeners.clear() },
+    dispose() { disposed = true; stopSaving(); listeners.clear() },
   }
 }
