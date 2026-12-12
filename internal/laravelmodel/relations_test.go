@@ -99,6 +99,10 @@ func TestBelongsToUsesParentConnectionAndBoundsChoices(t *testing.T) {
 	if err != nil || len(preview) != 1 || preview[0].Values["category"] != page.Records[0].Values["category"] {
 		t.Fatalf("record preview lost the scoped category label: %+v, %v", preview, err)
 	}
+	detail, err := compiled.ReadRecord(ctx, "1")
+	if err != nil || detail.Values["category"] != "Current category" {
+		t.Fatalf("record detail lost the scoped category label: %+v, %v", detail, err)
+	}
 	record, err := compiled.Form(ctx, "1", resource.Update)
 	choices := record.Choices["category"]
 	if err != nil || len(choices) != 51 || choices[0].Label != "Category 1" ||

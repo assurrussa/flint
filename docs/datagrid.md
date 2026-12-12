@@ -251,7 +251,7 @@ a conventional model-backed resource and a specialized resource.
 | Browse the resource | The standalone grid exposes sort and page events; its Laravel adapter handles scoped search, sorting, filters and counts. Model-backed resource lists also support opt-in field sorting before pagination. | The resource index and the standalone grid offer the same server-driven search, sort, filters and page-size choices without bypassing scope; navigation preserves query state. |
 | Change a model | Create forms support explicit initial values and scoped relation suggestions. Writes use typed Laravel validation, transactional hooks and optimistic concurrency. | Suggestions can be changed or cleared. Direct writes retain their omission semantics. A stale edit cannot silently overwrite a newer record. |
 | Show per-row commands | A standalone grid resolves actions from callbacks. Versioned resources using the native writer support server-defined updates in the row menu. | Both a normal resource and a specialized resource can attach custom commands. A denied action is absent in UI and rejected by its handler. |
-| Use relationships | Opt-in `flint.BelongsTo` binds a native Laravel Go association to an integer resource field. List display, forms and transactional assignment are supported; collection relations are separate. | A relationship selector and a related display column use the host model's relationship APIs. Related choices are scoped and page rendering does not issue one query per row. |
+| Use relationships | `flint.BelongsTo` supports native Laravel Go associations with `int64` or `string` IDs for list display, forms and transactional assignment. Collection relations are separate. | A relationship selector and a related display column use the host model's relationship APIs. Related choices are scoped and page rendering does not issue one query per row. |
 | Use the grid alone | Standalone React and Vue examples run without Flint's shell or CRUD routes. A Laravel-model source is optional. | The same renderer works with a model or another source without registering a resource. Its Go core is removable without the panel or ORM. |
 
 The optional [Workspace module](workspace.md#product-lists) persists personal
@@ -397,8 +397,10 @@ association name. The foreign key defaults to `category_id`; use
 appended after the ordinary resource fields. Omit `fields.Editable()` for
 a read-only field. See the [product example](../examples/laravel-resource).
 
-The target must have an int64 ID. The related scope must add WHERE predicates,
-not change the query shape or connection. Use an explicit `WhereRaw("1 = 1")`
+The related model's ID and the foreign key must have the same underlying type,
+either `int64` or `string`. The foreign key can be nullable. The related scope
+may only add WHERE predicates and must preserve the query shape and connection.
+Use an explicit `WhereRaw("1 = 1")`
 only for a catalogue fully visible to the caller. Pass a model scope method
 through this callback instead of adding `scope=...` to the association tag:
 this keeps list visibility and write validation identical. The list uses Laravel's constrained

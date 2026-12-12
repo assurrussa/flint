@@ -79,6 +79,9 @@ func TestTrashIsScopedAndRestoreRequiresItsOwnGrant(t *testing.T) {
 	if err := list.Restore(ctx, "1", "2"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("restore with update rights only = %v", err)
 	}
+	if _, err := list.ReadRecord(ctx, "1"); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("read a trashed row: %v", err)
+	}
 	if err := list.Restore(ctx, "2", "2"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("outside scoped restore = %v", err)
 	}

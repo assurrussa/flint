@@ -2,7 +2,12 @@ package laravelmodel
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"slices"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/resource"
 )
@@ -20,6 +25,14 @@ func NavigationRecords(ctx context.Context, source Compiled, term string, ids []
 }
 
 func (s *store[T]) navigationRecords(ctx context.Context, term string, ids []string) ([]resource.Record, error) {
+	rows, err := s.navigationRows(ctx, term, ids)
+	if err != nil {
+		return nil, err
+	}
+	return s.records(ctx, rows)
+}
+
+func (s *store[T]) navigationRows(ctx context.Context, term string, ids []string) ([]T, error) {
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return nil, err
 	}
@@ -54,9 +67,103 @@ func (s *store[T]) navigationRecords(ctx context.Context, term string, ids []str
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.OrderBy(s.key.field.Column).Limit(limit).Get(ctx)
+	q = q.OrderBy(s.key.field.Column).Limit(limit)
+	if ids != nil && s.key.typ.Kind() == reflect.String {
+		return s.rowsByStringID(ctx, q)
+	}
+	return q.Get(ctx)
+}
+
+// A route-safe string may still be invalid for a PostgreSQL UUID column.
+// Use the scoped connection and isolate the lookup from the caller's transaction.
+func (s *store[T]) rowsByStringID(ctx context.Context, q *model.Builder[T]) ([]T, error) {
+	conn, err := s.scopeConnection(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	return s.records(ctx, rows)
+	if conn.Dialect() != db.Postgres {
+		return q.Get(ctx)
+	}
+	var rows []T
+	if conn.InTransaction() {
+		rows, err = db.TransactionValue(conn.Context(ctx), func(tx context.Context) ([]T, error) {
+			return q.On(db.From(tx)).Get(tx)
+		})
+	} else {
+		rows, err = q.Get(ctx)
+	}
+	if db.FailureOf(err) == db.InvalidValue {
+		return nil, resource.ErrInvalidQuery
+	}
+	return rows, err
+}
+
+// detailRow checks the exact key even on case-insensitive databases, then
+// verifies the resolved row scopes before any display callbacks run.
+func (s *store[T]) detailRow(ctx context.Context, id string) (*T, error) {
+	rows, err := s.navigationRows(ctx, "", []string{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 {
+		return nil, resource.ErrNotFound
+	}
+	actual, err := s.id(reflect.ValueOf(rows[0]))
+	if err != nil {
+		return nil, err
+	}
+	if actual != id {
+		return nil, resource.ErrNotFound
+	}
+	if err := s.checkVisibility(ctx, &rows[0]); err != nil {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+// FocusedRecord supplies the web index with its normal per-row controls.
+func (s *store[T]) FocusedRecord(ctx context.Context, id string) (resource.Record, error) {
+	row, err := s.detailRow(ctx, id)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return s.listRecord(ctx, *row)
+}
+
+// ReadRecord shares the web projection without evaluating mutation policies
+// or exposing browser controls, inline values, or private storage keys.
+func (s *store[T]) ReadRecord(ctx context.Context, id string) (resource.RecordDetail, error) {
+	row, err := s.detailRow(ctx, id)
+	if err != nil {
+		return resource.RecordDetail{}, err
+	}
+	values := s.visibleValues(reflect.ValueOf(*row))
+	s.formatDisplayValues(*row, values, func(f *resource.Field) bool {
+		return f.Read && !f.HideOnDetail && f.Upload == nil
+	})
+	for key, value := range values {
+		values[key], err = detailValue(value)
+		if err != nil {
+			return resource.RecordDetail{}, err
+		}
+	}
+	return resource.RecordDetail{ID: id, Values: values}, nil
+}
+
+// Match the value a browser receives for nullable fields and named scalars
+// with custom JSON or text encodings. Most display values are already plain.
+func detailValue(value any) (any, error) {
+	switch value.(type) {
+	case nil, string, bool:
+		return value, nil
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	var display any
+	if err := json.Unmarshal(data, &display); err != nil {
+		return nil, err
+	}
+	return display, nil
 }

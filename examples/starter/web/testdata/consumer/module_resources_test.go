@@ -48,6 +48,12 @@ func TestConsumerModuleResources(t *testing.T) {
 			first.Get("/office/stores").AssertOK()
 			first.Get("/office/sellers").AssertOK().AssertInertia("Flint/Resources/Index").
 				AssertProp("rows.0.values.name", seller.Name)
+			detail, err := panel.ReadRecord(ctx, "sellers", id)
+			if err != nil || detail.ID != id || len(detail.Values) != 1 || detail.Values["name"] != seller.Name {
+				t.Fatalf("seller detail = %+v, %v", detail, err)
+			}
+			_, err = panel.ReadRecord(asAccount(first.Context(), "editor"), "sellers", id)
+			requireError(t, err, resource.ErrForbidden)
 			first.Get("/office/sellers/" + id + "/edit").AssertOK().AssertInertia("Flint/Resources/Form")
 			current, err := panel.ReadRecordForUpdate(ctx, "sellers", id)
 			if err != nil {
@@ -64,12 +70,19 @@ func TestConsumerModuleResources(t *testing.T) {
 			disabled.Get("/office/sellers").AssertStatus(http.StatusNotFound)
 			disabled.Get("/office/stores").AssertOK()
 			disabled.Get("/office/categories").AssertOK()
-			_, err = panel.UpdateRecord(flint.WithPrincipal(disabled.Context(), owner), "sellers", id, cmd)
+			disabledOwner := flint.WithPrincipal(disabled.Context(), owner)
+			_, err = panel.ReadRecord(disabledOwner, "sellers", id)
+			requireError(t, err, flint.ErrOperationUnavailable)
+			_, err = panel.UpdateRecord(disabledOwner, "sellers", id, cmd)
 			requireError(t, err, flint.ErrOperationUnavailable)
 
-			_, restored := start(storeModule, crud, sellerModule)
+			panel, restored := start(storeModule, crud, sellerModule)
+			detail, err = panel.ReadRecord(flint.WithPrincipal(restored.Context(), owner), "sellers", id)
+			if err != nil || detail.ID != id || detail.Values["name"] != "Saved seller" {
+				t.Fatalf("restored seller detail = %+v, %v", detail, err)
+			}
 			restored.Get("/office/sellers").AssertOK().AssertProp("rows.0.id", id).
-				AssertProp("rows.0.values.name", "Saved seller")
+				AssertProp("rows.0.values.name", detail.Values["name"])
 		})
 	}
 }
