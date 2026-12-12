@@ -5,6 +5,7 @@ import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
 const { t } = useLocale()
+const { prefix = '' } = defineProps<{ prefix?: string }>()
 const dialog = ref<HTMLDialogElement>()
 const image = ref<{ src: string, alt: string }>()
 const actualSize = ref(false)
@@ -29,11 +30,11 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="flint-image-preview flint-list-dialog" aria-labelledby="flint-image-preview-title"
+  <dialog ref="dialog" class="flint-image-preview flint-list-dialog" :aria-labelledby="prefix + 'flint-image-preview-title'"
     @close="image = undefined" @click="dismissBackdrop">
     <div class="flint-image-preview-panel">
       <header>
-        <h2 id="flint-image-preview-title">{{ image?.alt || t('Image preview') }}</h2>
+        <h2 :id="prefix + 'flint-image-preview-title'">{{ image?.alt || t('Image preview') }}</h2>
         <button class="flint-list-action" type="button" :aria-label="t('Close image preview')" @click="dialog?.close()">
           <Icon name="close" />
         </button>

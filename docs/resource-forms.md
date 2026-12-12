@@ -43,6 +43,14 @@ sizes fail registration. Closing a section or switching tabs retains the
 draft, editor history and selected files. Validation opens the section
 containing the first invalid control.
 
+## Related records
+
+Add [relation tabs](relation-manager.md) through `ModelOptions.RelationManagers`.
+They follow the field tabs in the standard viewer and editor. On a new record,
+choose **Save and continue editing** to assign the parent an ID first.
+Each change to a collection is saved immediately. Cancelling the parent
+discards its pending form changes and keeps committed changes to the collection.
+
 ## Conditional fields
 
 ```go

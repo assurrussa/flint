@@ -1,18 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { signInDirectory as signIn } from './support.js';
 
 const base = '/panel';
 const access = base + '/access';
 const directory = access + '/administrators';
 const ownerEmail = 'directory-owner@example.test';
 const memberEmail = 'directory-member@example.test';
-
-async function signIn(page, email) {
-  await page.goto(base + '/login?lang=en');
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill('directory-fixture-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(new RegExp('/panel$'));
-}
 
 test('guest login preserves its destination across reload and uses one history entry', async ({page}) => {
   await page.goto('/');
@@ -347,7 +340,7 @@ test('resource dialogs retain the listing, guard changes and reveal errors acros
   await expect(dialog).toBeVisible();
   const product = dialog.getByRole('textbox', {name: 'Product', exact: true});
   await product.evaluate(input => { input.required = true; });
-  await dialog.getByRole('tab', {name: 'Product'}).press('ArrowRight');
+  await dialog.getByRole('tab', {name: 'Product', exact: true}).press('ArrowRight');
   await expect(dialog.getByRole('tab', {name: 'Relations'})).toBeFocused();
   await dialog.getByRole('button', {name: 'Save', exact: true}).click();
   await expect(product).toBeFocused();
@@ -355,7 +348,7 @@ test('resource dialogs retain the listing, guard changes and reveal errors acros
   await dialog.getByRole('button', {name: 'Save', exact: true}).click();
   await expect(dialog.getByRole('tab', {name: /Relations/})).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.getByRole('combobox', {name: 'Seller account'})).toBeFocused();
-  await dialog.getByRole('tab', {name: 'Product'}).click();
+  await dialog.getByRole('tab', {name: 'Product', exact: true}).click();
   await expect(product).toHaveValue('Unsaved product');
   await page.keyboard.press('Escape');
   const discard = page.getByRole('dialog', {name: 'Discard unsaved changes?'});
@@ -394,7 +387,7 @@ async function copyAndEditProduct(page, listing) {
   await expect(title).toHaveValue('Signal Lamp');
   await page.getByRole('tab', {name: 'Relations'}).click();
   await expect(page.getByRole('combobox', {name: 'Seller account'})).toHaveValue('Northwind Works');
-  await page.getByRole('tab', {name: 'Product'}).click();
+  await page.getByRole('tab', {name: 'Product', exact: true}).click();
   await title.fill('Signal duplicate');
   await page.getByRole('button', {name: 'Save', exact: true}).click();
   await expect(page).toHaveURL(new RegExp(listing.replace('?', '\\?') + '$'));
@@ -423,7 +416,7 @@ async function copyAndEditProduct(page, listing) {
     await group.locator('summary').click();
     await expect(group).not.toHaveAttribute('open', '');
     await page.getByRole('tab', {name: 'Relations'}).click();
-    await page.getByRole('tab', {name: 'Product'}).click();
+    await page.getByRole('tab', {name: 'Product', exact: true}).click();
     await expect(group).not.toHaveAttribute('open', '');
     await group.locator('summary').click();
     await expect(group).toHaveAttribute('open', '');

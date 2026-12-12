@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
@@ -16,6 +17,8 @@ import (
 
 const (
 	demoCatalogNameKey = "name"
+	demoProductsRU     = "Товары"
+	demoStoresRU       = "Магазины"
 	demoImageJPEG      = "image/jpeg"
 	demoImagePNG       = "image/png"
 	demoImageWebP      = "image/webp"
@@ -62,7 +65,7 @@ func independentDemoCatalog(
 }
 
 func demoCatalog(editable, photoUploads, video bool) []flint.Registration {
-	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable, video)}
+	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable, video), demoStores(editable)}
 }
 
 func demoCatalogName(label, russian string, editable bool) flint.Field {
@@ -74,6 +77,24 @@ func demoCatalogName(label, russian string, editable bool) flint.Field {
 	return field
 }
 
+// The database also reserves the names of trashed records for restoration.
+func demoCatalogWriters[T any](options *flint.ModelOptions[T], noun string) {
+	nameError := func(err error) error {
+		if db.IsUniqueViolation(err) {
+			return &resource.ValidationError{Fields: map[string]string{
+				demoCatalogNameKey: "A " + noun + " with this name already exists.",
+			}}
+		}
+		return err
+	}
+	options.Create = func(ctx context.Context, row *T) error {
+		return nameError(model.Create(ctx, row))
+	}
+	options.Update = func(ctx context.Context, row *T, changes db.Values) error {
+		return nameError(model.Update(ctx, row, changes))
+	}
+}
+
 func demoSellers(editable, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoSeller]{
 		Key: "demo-sellers", Title: "Demo sellers", Titles: map[string]string{"ru": "Продавцы"},
@@ -81,7 +102,7 @@ func demoSellers(editable, video bool) flint.Registration {
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
 			demoCatalogName("Seller", "Продавец", editable),
-			fields.Text("products.name", "Products", fields.Searchable(), fields.Labels(map[string]string{"ru": "Товары"})),
+			fields.Text("products.name", "Products", fields.Searchable(), fields.Labels(map[string]string{"ru": demoProductsRU})),
 		},
 	}
 	if editable && video {
@@ -95,7 +116,11 @@ func demoSellers(editable, video bool) flint.Registration {
 	options := flint.ModelOptions[models.DemoSeller]{
 		Scope: demoCatalogScope[models.DemoSeller], Authorize: demoCatalogRead[models.DemoSeller],
 	}
+	products := flint.Related[models.DemoSeller, models.DemoProduct]("products", "demo-products").
+		Title("Products").Titles(map[string]string{"ru": demoProductsRU}).Columns("name", "detail.sku")
 	if editable {
+		products = products.AllowCreate().AllowEdit()
+		demoCatalogWriters(&options, "seller")
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		options.Authorize = func(ctx context.Context, operation resource.Operation, _ *models.DemoSeller) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok &&
@@ -105,6 +130,7 @@ func demoSellers(editable, video bool) flint.Registration {
 			return resource.ErrForbidden
 		}
 	}
+	options.RelationManagers = []flint.RelationManager[models.DemoSeller]{products}
 	return flint.Model(definition, options)
 }
 
@@ -143,7 +169,7 @@ func demoUploadProfiles() map[string]resource.Upload {
 
 func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoProduct]{
-		Key: "demo-products", Title: "Demo products", Titles: map[string]string{"ru": "Товары"},
+		Key: "demo-products", Title: "Demo products", Titles: map[string]string{"ru": demoProductsRU},
 		Presentation: resource.Presentation{
 			View: resource.Drawer, Create: resource.Modal, Edit: resource.FullPage, TitleField: demoCatalogNameKey,
 		},
@@ -154,11 +180,12 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 				fields.Labels(map[string]string{"ru": "Продавец"})),
 			fields.Text("detail.sku", "SKU", fields.Searchable()),
 			fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable(),
-				fields.Labels(map[string]string{"ru": "Магазины"})),
+				fields.Labels(map[string]string{"ru": demoStoresRU})),
 			fields.Text("related_products.name", "Related products", fields.Labels(map[string]string{"ru": "Связанные товары"})),
 		},
 	}
 	options := flint.ModelOptions[models.DemoProduct]{
+		RelationManagers: productManagers(editable),
 		Scope: func(_ context.Context, query *model.Builder[models.DemoProduct]) *model.Builder[models.DemoProduct] {
 			if !editable {
 				return (models.DemoProduct{}).Active(query)
@@ -170,6 +197,7 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	if editable {
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
+		demoCatalogWriters(&options, "product")
 		options.Relations = []flint.Relation[models.DemoProduct]{
 			flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
 				availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
@@ -177,7 +205,7 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 				fields.HideOnIndex(), fields.HideOnDetail(),
 				fields.Labels(map[string]string{"ru": "Продавец"})),
 		}
-		options.Authorize = demoProductPermission
+		options.Authorize = demoCatalogPermission[models.DemoProduct]
 	}
 	definition.Presentation.Grid = &resource.GridPresentation{
 		Views: []resource.GridView{{
@@ -230,7 +258,33 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	return flint.Model(definition, options)
 }
 
-func demoProductPermission(ctx context.Context, operation resource.Operation, _ *models.DemoProduct) error {
+func productManagers(editable bool) []flint.RelationManager[models.DemoProduct] {
+	stores := flint.Related[models.DemoProduct, models.DemoStore]("stores", "demo-stores").
+		Title("Stores").Titles(map[string]string{"ru": demoStoresRU}).Columns("name")
+	related := flint.Related[models.DemoProduct, models.DemoProduct]("related_products", "demo-products").
+		Title("Related products").Titles(map[string]string{"ru": "Связанные товары"}).Columns("name", "detail.sku")
+	if editable {
+		stores = stores.AllowAttach(canLinkStore).AllowDetach(canLinkStore)
+		related = related.AllowAttach(canLinkProduct).AllowDetach(canLinkProduct)
+	}
+	return []flint.RelationManager[models.DemoProduct]{stores, related}
+}
+
+func canLinkStore(_ context.Context, product models.DemoProduct, store models.DemoStore) error {
+	if product.DeletedAt != nil || store.DeletedAt != nil {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+func canLinkProduct(_ context.Context, product, other models.DemoProduct) error {
+	if product.ID == other.ID || product.DeletedAt != nil || other.DeletedAt != nil {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+func demoCatalogPermission[T any](ctx context.Context, operation resource.Operation, _ *T) error {
 	if _, ok := flint.PrincipalFrom(ctx); !ok {
 		return resource.ErrForbidden
 	}

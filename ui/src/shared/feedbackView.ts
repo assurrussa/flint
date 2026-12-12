@@ -208,9 +208,13 @@ export function mountFeedbackView(t: Translate, showCards: boolean) {
     progress,
     // A native modal makes everything outside it inert, including live regions.
     within(dialog: HTMLDialogElement) {
+      const previous = host.parentElement
       dialog.append(host)
       return () => {
-        if (host.parentElement === dialog) document.body.append(host)
+        if (host.parentElement === dialog) {
+          const owner = previous?.isConnected && previous.matches('dialog[open]') ? previous : document.body
+          owner.append(host)
+        }
       }
     },
     notify,

@@ -16,6 +16,7 @@ import RichTextField from './RichTextField.vue'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
+  prefix?: string
   field: Field
   previewAside?: boolean
   choices?: FieldChoice[]
@@ -40,7 +41,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [v
 const { locale, t } = useLocale()
 const customFields = registeredFields as Record<string, Component>
 const options = computed(() => props.choices)
-const id = computed(() => 'field-' + props.field.key)
+const id = computed(() => (props.prefix ?? '') + 'field-' + props.field.key)
 const errorID = computed(() => props.error ? id.value + '-error' : undefined)
 const custom = computed(() => props.field.component ? customFields[props.field.component] : undefined)
 const attributes = computed(() => ({

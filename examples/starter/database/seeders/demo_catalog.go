@@ -23,7 +23,7 @@ func seedDemoCatalog(ctx context.Context) error {
 
 	stores := make([]int64, 0, 2)
 	for _, name := range []string{"Riverside", "Hilltop"} {
-		store, _, err := model.FirstOrCreate[models.DemoStore](ctx, db.Values{nameColumn: name}, nil)
+		store, _, err := model.FirstOrCreate[models.DemoStore](ctx, db.Values{nameColumn: name}, db.Values{"revision": 1})
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,285 @@
+package laravelmodel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"reflect"
+	"slices"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/resource"
+)
+
+func (m *manager[T, R]) writableParent(ctx context.Context, parentID string, lock bool) (*T, error) {
+	if !accesscheck.AllowsMutation(ctx) {
+		return nil, resource.ErrForbidden
+	}
+	parent, err := m.open(ctx, parentID, lock)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.parent.authorize(ctx, resource.Update, parent); err != nil {
+		return nil, err
+	}
+	return parent, nil
+}
+
+func (m *manager[T, R]) child(ctx context.Context, parent *T, id string, lock bool) (*R, error) {
+	q, err := m.query(ctx, parent, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	return m.target.exactRow(ctx, q, id, lock)
+}
+
+func (m *manager[T, R]) editor(ctx context.Context, parentID, id string, lock bool) (*T, *R, error) {
+	if (id == "" && !m.spec.create) || (id != "" && !m.spec.edit) {
+		return nil, nil, resource.ErrForbidden
+	}
+	parent, err := m.writableParent(ctx, parentID, lock)
+	if err != nil {
+		return nil, nil, err
+	}
+	if id == "" {
+		return parent, nil, nil
+	}
+	row, err := m.child(ctx, parent, id, lock)
+	return parent, row, err
+}
+
+func (m *manager[T, R]) Form(ctx context.Context, parentID, id string) (resource.Record, error) {
+	ctx = db.Writer(ctx)
+	_, row, err := m.editor(ctx, parentID, id, false)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	var record resource.Record
+	if row == nil {
+		record, err = m.target.CreateForm(ctx, nil)
+	} else {
+		record, err = m.target.editForm(ctx, m.target.scoped(ctx), *row)
+	}
+	if err != nil {
+		return resource.Record{}, err
+	}
+	if key := m.ParentField(); key != "" {
+		delete(record.Values, key)
+		delete(record.Choices, key)
+		record.SearchableChoices = slices.DeleteFunc(record.SearchableChoices, func(k string) bool { return k == key })
+	}
+	return record, nil
+}
+
+func childOperation(id string) resource.Operation {
+	if id == "" {
+		return resource.Create
+	}
+	return resource.Update
+}
+
+// Supply the parent through the target's own field decoder when the ordinary
+// create form has a selector. Never allow a nested form to reparent a child.
+func (m *manager[T, R]) prepare(parentID, id string, mutation resource.Mutation) (resource.Mutation, error) {
+	key := m.ParentField()
+	if key == "" {
+		return mutation, nil
+	}
+	if _, ok := mutation.Values[key]; ok {
+		return resource.Mutation{}, resource.ErrForbidden
+	}
+	if id == "" && m.foreign.field.Create {
+		data, err := json.Marshal(parentID)
+		if err != nil {
+			return resource.Mutation{}, err
+		}
+		mutation.Values = maps.Clone(mutation.Values)
+		if mutation.Values == nil {
+			mutation.Values = make(map[string]json.RawMessage)
+		}
+		mutation.Values[key] = data
+	}
+	return mutation, nil
+}
+
+func (m *manager[T, R]) PreflightUpload(ctx context.Context, parentID, id string, mutation resource.Mutation) error {
+	ctx = db.Writer(ctx)
+	if _, _, err := m.editor(ctx, parentID, id, false); err != nil {
+		return err
+	}
+	input, err := m.prepare(parentID, id, mutation)
+	if err != nil {
+		return err
+	}
+	return m.target.PreflightUpload(ctx, id, childOperation(id), input)
+}
+
+func (m *manager[T, R]) Create(ctx context.Context, parentID string, mutation resource.Mutation) (resource.Record, error) {
+	return db.TransactionValue(ctx, func(tx context.Context) (resource.Record, error) {
+		parent, _, err := m.editor(tx, parentID, "", true)
+		if err != nil {
+			return resource.Record{}, err
+		}
+		input, err := m.prepare(parentID, "", mutation)
+		if err != nil {
+			return resource.Record{}, err
+		}
+		// A child need not expose its foreign key as a field. Initialize it before
+		// the target's validation, scope checks, hooks and native/custom writer.
+		record, err := m.target.create(tx, input, func(row *R) {
+			key := reflect.ValueOf(*parent).FieldByIndex(m.parent.key.index)
+			dest := reflect.ValueOf(row).Elem().FieldByIndex(m.foreign.index)
+			if dest.Kind() == reflect.Pointer {
+				dest.Set(reflect.New(dest.Type().Elem()))
+				dest = dest.Elem()
+			}
+			dest.Set(key.Convert(dest.Type()))
+		})
+		if err != nil {
+			return resource.Record{}, err
+		}
+		if _, err := m.child(tx, parent, record.ID, false); err != nil {
+			return resource.Record{}, err
+		}
+		return record, nil
+	})
+}
+
+func (m *manager[T, R]) Update(
+	ctx context.Context, parentID, id string, mutation resource.Mutation,
+) (resource.UpdateOutcome, error) {
+	if id == "" {
+		return resource.UpdateOutcome{}, resource.ErrInvalidQuery
+	}
+	return db.TransactionValue(ctx, func(tx context.Context) (resource.UpdateOutcome, error) {
+		parent, _, err := m.editor(tx, parentID, id, true)
+		if err != nil {
+			return resource.UpdateOutcome{}, err
+		}
+		input, err := m.prepare(parentID, id, mutation)
+		if err != nil {
+			return resource.UpdateOutcome{}, err
+		}
+		result, err := m.target.UpdateWithOutcome(tx, id, input)
+		if err != nil {
+			return resource.UpdateOutcome{}, err
+		}
+		if _, err := m.child(tx, parent, id, false); err != nil {
+			return resource.UpdateOutcome{}, err
+		}
+		return result, nil
+	})
+}
+
+const maxAttach = 100
+
+func (m *manager[T, R]) Attach(ctx context.Context, parentID string, ids []string) error {
+	if m.spec.attach == nil {
+		return resource.ErrForbidden
+	}
+	if len(ids) == 0 || len(ids) > maxAttach {
+		return resource.ErrInvalidQuery
+	}
+	// Always acquire child locks in the same order. A repeated selection is a
+	// single operation, and an already existing link is never inserted twice.
+	ids = slices.Clone(ids)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	return db.Transaction(ctx, func(tx context.Context) error {
+		parent, err := m.writableParent(tx, parentID, true)
+		if err != nil {
+			return err
+		}
+		return m.attachRows(tx, parent, ids)
+	})
+}
+
+func (m *manager[T, R]) attachRows(ctx context.Context, parent *T, ids []string) error {
+	q, err := m.query(ctx, parent, nil, true)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !m.target.validBatchID(id) {
+			return resource.ErrInvalidQuery
+		}
+	}
+	key := m.target.key.field.Column
+	q = q.WhereIn(key, ids).Reorder().OrderBy(key).LockForUpdate()
+	rows, err := m.target.rowsByID(ctx, q)
+	if err != nil {
+		return err
+	}
+	if len(rows) != len(ids) {
+		return resource.ErrNotFound
+	}
+	for i := range rows {
+		id, err := m.target.id(reflect.ValueOf(rows[i]))
+		if err != nil {
+			return err
+		}
+		if _, ok := slices.BinarySearch(ids, id); !ok {
+			return resource.ErrNotFound
+		}
+		if err := m.target.checkVisibility(ctx, &rows[i]); err != nil {
+			return err
+		}
+		if err := m.spec.attach(ctx, *parent, rows[i]); err != nil {
+			return err
+		}
+	}
+	if err := model.Attach(ctx, parent, m.Key(), rows...); err != nil {
+		if db.IsUniqueViolation(err) {
+			return &resource.ValidationError{Fields: map[string]string{"ids": "A selected record is already linked."}}
+		}
+		return err
+	}
+	// A native scope may filter on the pivot. Attach does not enforce that
+	// scope, so a link which would disappear must roll back the entire batch.
+	linked, err := m.query(ctx, parent, nil, false)
+	if err != nil {
+		return err
+	}
+	n, err := linked.WhereIn(m.target.key.field.Column, ids).Count(ctx)
+	if err != nil {
+		return err
+	}
+	if n != len(ids) {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+func (m *manager[T, R]) Detach(ctx context.Context, parentID, id string) error {
+	if m.spec.detach == nil {
+		return resource.ErrForbidden
+	}
+	return db.Transaction(ctx, func(tx context.Context) error {
+		parent, err := m.writableParent(tx, parentID, true)
+		if err != nil {
+			return err
+		}
+		row, err := m.child(tx, parent, id, true)
+		if err != nil {
+			return err
+		}
+		if err := m.spec.detach(tx, *parent, *row); err != nil {
+			return err
+		}
+		n, err := model.Detach(tx, parent, m.Key(), *row)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return resource.ErrNotFound
+		}
+		if n != 1 {
+			return errors.New("relation requires unique parent and target pairs")
+		}
+		return nil
+	})
+}

@@ -61,11 +61,17 @@ type Options[T any] struct {
 	Filters []crud.Option[T]
 	// Relations declares native belongs_to fields, appended after the ordinary fields.
 	Relations []Relation[T]
+	// RelationManagers adds collection tabs to the saved record's viewer and editor.
+	RelationManagers []RelationManager[T]
 }
 
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
+	HasManagers() bool
+	Managers() []Manager
+	DescribeManagers(ctx context.Context, parentID string) (map[string]ManagerInfo, error)
+	bindManagers(resources map[string]Compiled) error
 	ReadRecord(ctx context.Context, id string) (resource.RecordDetail, error)
 	FocusedRecord(ctx context.Context, id string) (resource.Record, error)
 	DuplicateForm(ctx context.Context, id string, filters map[string]string) (resource.Record, error)
@@ -117,6 +123,7 @@ type store[T any] struct {
 	descriptor         resource.Descriptor
 	fields             []binding
 	relations          []relationBinding[T]
+	managers           []boundManager[T]
 	listText           []listFormatter[T]
 	projectedRelations []string
 	filters            []filterBinding[T]

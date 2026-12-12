@@ -83,3 +83,10 @@ func addDemoSellerClip(ctx context.Context) error {
 		table.String("clip_key").Nullable()
 	})
 }
+
+func addDemoStoreLifecycle(ctx context.Context) error {
+	return schema.Alter(ctx, "demo_stores", func(table *schema.Blueprint) {
+		table.BigInteger("revision").Default(1)
+		table.SoftDeletes()
+	})
+}

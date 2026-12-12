@@ -2,6 +2,14 @@ import { expect } from '@playwright/test';
 
 export const hostHeading = 'Flint example host';
 
+export async function signInDirectory(page, email = 'directory-owner@example.test') {
+  await page.goto('/panel/login?lang=en');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('directory-fixture-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/panel$/);
+}
+
 export async function signIn(page, email = 'admin@example.test') {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
