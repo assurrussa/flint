@@ -70,7 +70,7 @@ func (s *store[T]) runLegacyAction(ctx context.Context, id, key, revision string
 		return resource.UpdateOutcome{}, resource.ErrNotFound
 	}
 	action := s.actions[index]
-	ops := s.updateOperations()
+	ops := s.operationsFor(resource.Mutation{}, s.actionPlan(ctx, key, false))
 	ops.Lock = s.lockBulkUpdate
 	ops.Authorize = func(ctx context.Context, row *T) error {
 		if err := s.authorize(ctx, resource.Update, row); err != nil {

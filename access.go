@@ -679,6 +679,9 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 		registry.pages[accessAdministratorGridPage] == accessModuleID) {
 		return errors.New("flint: the administrators directory requires independent authentication")
 	}
+	if cfg == nil && ops.auditLog {
+		return errors.New("flint: AuditLog requires AccessConfig")
+	}
 	if cfg == nil {
 		return validateWithoutAccess(ops, registry)
 	}
@@ -686,6 +689,9 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 		return errors.New("flint: invalid access refresh or bus configuration")
 	}
 	keys := map[string]bool{AccessManage: true}
+	if ops.auditLog {
+		keys[AuditView] = true
+	}
 	if ops.appearance != nil {
 		keys[AppearanceUpdate] = true
 	}

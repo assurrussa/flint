@@ -1,0 +1,46 @@
+import { Link, router } from '@inertiajs/react'
+import { useState } from 'react'
+import { DataGrid } from '../datagrid/react/DataGrid.tsx'
+import type { ShellProps } from '../shared/contracts.ts'
+import { auditFilterError, auditFilters, auditGrid, auditQuery, auditSuggestions, type AuditLog } from '../shared/history.ts'
+import { useLocale } from './locale.ts'
+import { Shell } from './Shell.tsx'
+import '../shared/list.css'
+import '../shared/history.css'
+
+export function AuditLogPage({ audit, ...shell }: ShellProps & { audit: AuditLog }) {
+  const { language, t } = useLocale()
+  const [error, setError] = useState('')
+  return <Shell {...shell} title={t('Audit log')}>
+    <header className="flint-heading"><h1>{t('Audit log')}</h1></header>
+    <section className="flint-panel flint-list flint-audit" aria-label={t('Audit log')}>
+      <form className="flint-audit-filters" role="search" aria-label={t('Filters')} onInput={() => setError('')} onSubmit={event => {
+        event.preventDefault()
+        const query = auditQuery(event.currentTarget)
+        const problem = auditFilterError(query)
+        setError(problem)
+        if (!problem) router.get(audit.url, query)
+      }}>
+        {auditFilters.map(([key, label]) => <div key={key} className="flint-field">
+          <label htmlFor={'audit-' + key}>{t(label)}</label>
+          <input id={'audit-' + key} name={key} type={key === 'from' || key === 'until' ? 'date' : 'text'}
+            list={key === 'source' || key === 'outcome' ? 'audit-options-' + key : undefined}
+            placeholder={key === 'actor' ? 'flint-admin/42' : undefined}
+            defaultValue={audit.filters?.[key] ?? ''} />
+        </div>)}
+        {['source', 'outcome'].map(key => <datalist key={key} id={'audit-options-' + key}>
+          {auditSuggestions(key, language)?.map(option => <option key={option.value} {...option} />)}
+        </datalist>)}
+        <div className="flint-actions">
+          <button type="submit" className="flint-button">{t('Filter')}</button>
+          <Link className="flint-button flint-button-secondary" href={audit.url}>{t('Reset')}</Link>
+        </div>
+        {error && <p role="alert">{t(error)}</p>}
+      </form>
+      <DataGrid {...auditGrid(audit, language)} />
+      {audit.next && <nav className="flint-pagination" aria-label={t('Pagination')}>
+        <Link href={audit.next} className="flint-button flint-button-secondary">{t('Next')}</Link>
+      </nav>}
+    </section>
+  </Shell>
+}

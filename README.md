@@ -80,6 +80,10 @@ Use [record actions](docs/resource-actions.md) to confirm, process or cancel
 saved orders from the row menu, detail view or page selection. Define the
 form, policies and allowed changes once in Go for both embedded clients.
 
+[Record history](docs/resource-history.md) lets staff compare changes made by
+the application and the panel, then restore selected fields when authorized.
+The optional audit log lists events without loading their snapshots.
+
 For a complete example with the host's existing sign-in, see
 [Add a product resource](docs/installation.md#add-products-to-the-same-panel)
 and its [executable Go example](example_model_test.go).

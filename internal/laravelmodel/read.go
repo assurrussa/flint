@@ -157,6 +157,13 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 	if err != nil {
 		return resource.Record{}, err
 	}
+	if s.historyEnabled(ctx) && !s.isTrashed(row) {
+		if err := s.authorizeHistory(ctx, row); err == nil {
+			record.CanViewHistory = true
+		} else if !errors.Is(err, resource.ErrForbidden) && !errors.Is(err, resource.ErrNotFound) {
+			return resource.Record{}, err
+		}
+	}
 	if record.CanUpdate && len(s.actions) != 0 {
 		record.Actions, err = s.availableActions(ctx, row)
 		if err != nil {

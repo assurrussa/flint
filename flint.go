@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
@@ -91,6 +92,9 @@ const (
 
 // Config describes the panel installed by the host application.
 type Config struct {
+	// Journal connects opted-in resources to the application's audit journal.
+	// Register its migrations once with Laravel, even when several panels share it.
+	Journal *audit.Journal
 	// Notifications opts into personal delivery preferences for host-defined events.
 	// For the built-in screen install Settings alongside it with NewWithModules.
 	// Set Headless to keep only resolution and storage. No delivery provider is installed.
@@ -481,11 +485,15 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 			operations.appearance = &service
 		}
 	}
-	resources, err := admincrud.InstallResources(modules, bundle.checkComponents, p.config.UploadProfiles)
+	resources, err := admincrud.InstallResources(modules, bundle.checkComponents, p.config.UploadProfiles, p.config.Journal != nil)
 	if err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
 	}
 	operations.resources = resources
+	operations.auditLog = slices.ContainsFunc(modules, func(m Module) bool { return m.ID == auditModuleID })
+	if operations.auditLog && p.config.Journal == nil {
+		return nil, errors.New("flint: AuditLog requires Config.Journal")
+	}
 	if invitation != nil {
 		modules = append(modules, invitation.module(modules))
 	}

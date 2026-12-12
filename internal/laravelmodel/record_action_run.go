@@ -47,7 +47,7 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 	if err != nil {
 		return empty, err
 	}
-	ops := s.actionOperations(a)
+	ops := s.actionOperations(ctx, a, request.Bulk)
 	result, err := db.TransactionValue(ctx, func(tx context.Context) (resource.ActionOutcome, error) {
 		return s.applyAction(tx, a, ops, request, targets)
 	})
@@ -84,8 +84,12 @@ func (s *store[T]) actionTargets(request ActionRequest) ([]resource.RevisionedID
 	return request.Records, nil
 }
 
-func (s *store[T]) actionOperations(a *boundAction[T]) recordupdate.Store[T] {
-	ops := s.updateOperations()
+func (s *store[T]) actionOperations(ctx context.Context, a *boundAction[T], bulk bool) recordupdate.Store[T] {
+	plan := s.actionPlan(ctx, a.info.Key, bulk)
+	if a.permission != "" && s.options.AccessScopes != nil {
+		plan.checkScope = func(ctx context.Context, written *T) error { return s.actionGrant(ctx, a, written) }
+	}
+	ops := s.operationsFor(resource.Mutation{}, plan)
 	ops.Lock = s.lockBulkUpdate
 	// No-op and conflict responses need only the parent revision and fields.
 	// Loading the edit form would require unrelated repeater permissions.
@@ -100,13 +104,6 @@ func (s *store[T]) actionOperations(a *boundAction[T]) recordupdate.Store[T] {
 	// inputs. Do not reprice or resave an unrelated collection on a transition.
 	ops.Prepare = func(ctx context.Context, row T, changes map[string]any) (func(context.Context, T) error, error) {
 		return nil, s.validateActionCandidate(ctx, a, row, changes)
-	}
-	if a.permission != "" && s.options.AccessScopes != nil {
-		ops.AfterWrite = func(ctx context.Context, row T) (resource.Record, error) {
-			return s.after(ctx, resource.Update, row, func(written *T) error {
-				return s.actionGrant(ctx, a, written)
-			})
-		}
 	}
 	return ops
 }

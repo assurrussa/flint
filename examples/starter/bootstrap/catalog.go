@@ -222,6 +222,10 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 				fields.Labels(map[string]string{"ru": demoSellerRU})),
 		}
 		options.Authorize = demoCatalogPermission[models.DemoProduct]
+		options.History = flint.History[models.DemoProduct]().
+			Fields(demoCatalogNameKey, demoPriceKey).TransactionalWriters().
+			AuthorizeView(viewHistory[models.DemoProduct]).
+			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoProduct])
 	}
 	definition.Presentation.Grid = &resource.GridPresentation{
 		Views: []resource.GridView{{

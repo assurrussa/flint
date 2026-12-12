@@ -42,6 +42,8 @@ type Options[T any] struct {
 	AuthorizeEdit func(context.Context, T) error
 	// RecordActions are typed, explicitly authorized transitions on a saved record.
 	RecordActions []RecordAction[T]
+	// History declares the subset of the record that may enter the application journal.
+	History *HistoryOptions[T]
 	// AccessScopes resolves a stored row or a write candidate with validated fields
 	// to its exact scope followed by verified ancestors. Omit for panel-wide records.
 	AccessScopes func(ctx context.Context, row T) ([]rbac.ScopeRef, error)
@@ -77,6 +79,11 @@ type Options[T any] struct {
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
+	HasHistory() bool
+	TracksViews() bool
+	LogView(ctx context.Context, id string) error
+	HistoryAccess(ctx context.Context, id string) (HistoryAccess, error)
+	HistoryScope(ctx context.Context, id string) (string, error)
 	HasManagers() bool
 	HasReactiveForm() bool
 	HasRepeaters() bool
@@ -189,6 +196,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	if err := compiled.bindRecordActions(); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+	if err := compiled.bindHistory(); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	return compiled, nil
