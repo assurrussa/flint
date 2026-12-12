@@ -2,19 +2,23 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
-const [module, origin, fixture, target] = process.argv.slice(2)
+const [module, origin, fixture, target, mode] = process.argv.slice(2)
 const { chromium } = await import(pathToFileURL(module).href)
 const messages = target === 'messages'
 const collection = messages ? '/admin/demo-messages' : '/admin/demo-products'
 const name = messages ? 'A morning by the coast' : 'Signal Lamp'
 const label = messages ? 'Message video' : 'Product video'
-const dropHint = process.env.FLINT_TEST_UPLOAD_DROP_HINT === 'true'
-const rejectAuth = process.env.FLINT_TEST_UPLOAD_REJECT_AUTH === 'true'
 const gateway = process.env.FLINT_TEST_UPLOAD_GATEWAY_URL || origin
-const revoke = process.env.FLINT_TEST_UPLOAD_REVOKE === 'true'
-const foreign = process.env.FLINT_TEST_UPLOAD_FOREIGN === 'true'
-const offline = process.env.FLINT_TEST_UPLOAD_OFFLINE === 'true'
-const keepSession = process.env.FLINT_TEST_UPLOAD_KEEP_SESSION === 'true'
+const modes = gateway === origin
+  ? ['delivered', 'lost-hint', 'rejected-auth']
+  : ['delivered', 'lost-hint', 'revoked', 'revoked-control', 'foreign-denied', 'socket-offline']
+assert.ok(messages ? mode === 'picker' : modes.includes(mode), 'Unexpected upload scenario: ' + mode)
+const dropHint = mode === 'lost-hint'
+const rejectAuth = mode === 'rejected-auth'
+const foreign = mode === 'foreign-denied'
+const offline = mode === 'socket-offline'
+const keepSession = mode === 'revoked-control'
+const revoke = mode === 'revoked' || keepSession
 const releaseToken = process.env.FLINT_TEST_UPLOAD_RELEASE_TOKEN
 assert.ok(releaseToken, 'The isolated worker release fixture is required.')
 
