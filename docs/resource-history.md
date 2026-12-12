@@ -31,10 +31,10 @@ Go downloads it with the other dependencies. To use the same version in
 a separate application, run the following command in its Go module.
 
 ```sh
-go get github.com/assurrussa/laravel-go-audit@v0.0.0-20261212210431-166c23bf1aa5
+go get github.com/assurrussa/laravel-go-audit@v0.0.0-20261212212510-4ecd6cc5c649
 ```
 
-The [standalone example](https://github.com/assurrussa/laravel-go-audit/blob/166c23bf1aa5b9ea6a2eff9144e09b098b304abb/examples/standalone/main.go)
+The [standalone example](https://github.com/assurrussa/laravel-go-audit/blob/4ecd6cc5c649972983ea1fa9f9b1753bf7db63ac/examples/standalone/main.go)
 shows the migrations, writes and authorized reads on SQLite.
 
 The host creates an `audit.Journal` once. Register its migrations on the same
