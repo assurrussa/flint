@@ -108,6 +108,15 @@ test('groups local administrators and roles without making the catalogue public'
   await expect(people.getByRole('row').filter({hasText: memberEmail})).toContainText('No RBAC membership');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
+  // The built-in directory uses its own destination and the custom panel prefix.
+  await page.getByRole('button', {name: 'Customize view'}).click();
+  const saved = page.waitForResponse(response => response.url().endsWith(base + '/settings/workspace') &&
+    response.request().method() === 'POST' && response.request().postDataJSON().key === 'grid:flint.access.administrators');
+  await page.getByRole('combobox', {name: 'Density', exact: true}).selectOption('spacious');
+  expect((await saved).status()).toBe(200);
+  await page.reload();
+  await expect(people.locator('.datagrid-scroll')).toHaveAttribute('data-density', 'spacious');
+
   await people.getByRole('button', {name: 'Filters', exact: true}).click();
   await people.getByLabel('Email or name').fill('DIRECTORY-MEMBER');
   await people.getByRole('button', {name: 'Apply filters', exact: true}).click();
@@ -371,4 +380,52 @@ test('resource dialogs retain the listing, guard changes and reveal errors acros
     await page.keyboard.press('Escape');
     await expect(create).toBeFocused();
   }
+  await test.step('copies an allowed product draft, edits its title in the list and retains the original',
+    () => copyAndEditProduct(page, list));
 });
+
+async function copyAndEditProduct(page, listing) {
+  await page.goto(listing);
+  const row = name => page.getByRole('row').filter({has: page.getByRole('cell', {name, exact: true})});
+  const original = row('Signal Lamp');
+  const copy = row('Signal duplicate');
+  const title = page.getByRole('textbox', {name: 'Product', exact: true});
+  await original.getByRole('link', {name: 'Create from record'}).click();
+  await expect(title).toHaveValue('Signal Lamp');
+  await page.getByRole('tab', {name: 'Relations'}).click();
+  await expect(page.getByRole('combobox', {name: 'Seller account'})).toHaveValue('Northwind Works');
+  await page.getByRole('tab', {name: 'Product'}).click();
+  await title.fill('Signal duplicate');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page).toHaveURL(new RegExp(listing.replace('?', '\\?') + '$'));
+  await expect(original).toBeVisible();
+  await copy.getByTitle('Edit Product in table').click();
+  await title.fill('Cancelled');
+  await title.press('Escape');
+  await expect(copy).toBeVisible();
+  await original.getByTitle('Edit Product in table').click();
+  await title.fill('Unsubmitted draft');
+  await copy.getByTitle('Edit Product in table').click();
+  const focusedTitle = title.and(page.locator('input:focus'));
+  await expect(focusedTitle).toHaveValue('Signal duplicate');
+  await focusedTitle.fill('Signal inline');
+  await focusedTitle.press('Enter');
+  const renamed = row('Signal inline');
+  await expect(renamed).toBeVisible();
+  await expect(title).toHaveValue('Unsubmitted draft');
+  await title.press('Escape');
+  await page.reload();
+  await expect(original).toBeVisible();
+  await renamed.getByRole('link', {name: 'Edit', exact: true}).click();
+  await expect(title).toHaveValue('Signal inline');
+  if (process.env.FLINT_DEMO_PRODUCT_UPLOADS !== 'false' || process.env.FLINT_STARTER_VIDEO !== 'false') {
+    const group = page.locator('details.flint-field-group');
+    await group.locator('summary').click();
+    await expect(group).not.toHaveAttribute('open', '');
+    await page.getByRole('tab', {name: 'Relations'}).click();
+    await page.getByRole('tab', {name: 'Product'}).click();
+    await expect(group).not.toHaveAttribute('open', '');
+    await group.locator('summary').click();
+    await expect(group).toHaveAttribute('open', '');
+  }
+}

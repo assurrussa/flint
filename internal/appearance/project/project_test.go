@@ -184,3 +184,56 @@ func (s *projectStore) CompareAndSwap(_ context.Context, _, _ int64, next appear
 	s.current = next
 	return true, nil
 }
+
+func TestDesignNormalizesAndPreservesOmittedSettings(t *testing.T) {
+	t.Parallel()
+
+	store := &projectStore{current: project.Default()}
+	service := project.NewService(store, allowSave)
+	input := store.current
+	input.Design = &appearance.Design{
+		Font: "humanist", Radius: "round", Density: "compact", TextSize: "large",
+		Light: &appearance.Surfaces{Sidebar: &appearance.Background{
+			Fill: "gradient", Start: "#aabbcc", End: "#bbccdd", Intensity: new(0),
+		}},
+		Dark: &appearance.Surfaces{Header: &appearance.Background{Fill: "solid", Start: "#123456", Intensity: new(20)}},
+	}
+	saved, err := service.Save(t.Context(), input)
+	if err != nil || !saved.Changed {
+		t.Fatalf("save design: %v, %v", saved, err)
+	}
+	design := saved.Project.Design
+	if design == nil || design.Light.Sidebar.Start != "#AABBCC" || *design.Light.Sidebar.Intensity != 0 ||
+		design.Dark.Header.Start != "#123456" {
+		t.Fatalf("unexpected design: %+v", design)
+	}
+	oldClient := saved.Project
+	oldClient.Design = nil
+	oldClient.Palette = "violet"
+	updated, err := service.Save(t.Context(), oldClient)
+	if err != nil || updated.Project.Design == nil || updated.Project.Design.Font != "humanist" {
+		t.Fatalf("lost design: %+v %v", updated, err)
+	}
+	empty := updated.Project
+	empty.Design = &appearance.Design{}
+	reset, err := service.Save(t.Context(), empty)
+	if err != nil || !reset.Changed || reset.Project.Design != nil {
+		t.Fatalf("did not reset: %+v %v", reset, err)
+	}
+}
+
+func TestRejectInvalidDesign(t *testing.T) {
+	t.Parallel()
+
+	input := project.Default()
+	input.Design = &appearance.Design{
+		Font: "external", Density: "zero",
+		Dark: &appearance.Surfaces{Header: &appearance.Background{Fill: "gradient", Start: "#111111", Intensity: new(101)}},
+	}
+	store := &projectStore{current: project.Default()}
+	_, err := project.NewService(store, allowSave).Save(t.Context(), input)
+	var invalid *appearance.ValidationError
+	if !errors.As(err, &invalid) || len(invalid.Fields) != 4 {
+		t.Fatalf("invalid design: %v", err)
+	}
+}

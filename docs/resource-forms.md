@@ -1,0 +1,98 @@
+# Resource form layouts
+
+Use `resource.Presentation` to choose the container, tabs, field groups and
+sizes independently for each action. The [starter products](../examples/starter/bootstrap/catalog.go)
+show a record in a drawer, create it in a large dialog, and group media
+in a collapsible section on the edit page. See [resource presentation](datagrid.md#resource-presentation)
+for direct links and return navigation.
+
+## Layouts
+
+For an article with title, publication status and summary fields, an edit
+layout might look like this.
+
+```go
+definition.Presentation = resource.Presentation{
+    Create: resource.Modal, Edit: resource.Drawer,
+    CreateLayout: &resource.FormLayout{Size: "lg", Columns: 2},
+    EditLayout: &resource.FormLayout{
+        Size: "lg",
+        Tabs: []resource.FormTab{{
+            Key: "article", Title: "Article", Fields: []string{"title"},
+            Sections: []resource.FormSection{{
+                Title: "Publication", Fields: []string{"published", "summary"},
+                Columns: 2, Collapsible: true, Collapsed: true,
+            }},
+        }},
+    },
+    ViewLayout: &resource.FormLayout{Columns: 2, Size: "md"},
+}
+```
+
+Create and edit use the common `Presentation.Tabs` when an operation omits
+its own tabs. The built-in record viewer uses `ViewLayout` independently.
+A tab displays its direct fields before the sections. Both tabs and sections
+support localized `Titles`. Each layout accepts one to three columns and
+`sm`, `md`, `lg`, `xl` or `full` dialog sizes. Narrow groups reduce their
+column count. Phone dialogs fill the viewport. A full page keeps its normal
+width.
+
+Only controls available for the current operation are arranged. Unassigned
+fields appear under General. Duplicate keys, unknown fields and invalid
+sizes fail registration. Closing a section or switching tabs retains the
+draft, editor history and selected files. Validation opens the section
+containing the first invalid control.
+
+## Conditional fields
+
+```go
+published := &resource.When{Field: "published", Equals: "true"}
+definition.Presentation.Rules = map[string]resource.FieldRules{
+    "summary": {VisibleWhen: published, RequiredWhen: published},
+}
+```
+
+`EditableWhen` keeps the control visible and disables it when the condition
+fails. Conditions use the current draft. Hidden or disabled values remain
+in memory and are omitted on submit. An update retains the original saved
+value. The server checks the candidate model in the ordinary writer. A
+changed field that is unavailable under the new conditions fails validation.
+
+Use an unconditional, readable text, integer, boolean or single-select
+control available in the same operation. Compare against its public value,
+using lowercase `true` or `false`, a decimal integer or the actual choice key.
+A null value does not match a string. Conditions may target editable,
+readable fields other than file uploads. Use `RequiredWhen` to make a
+conditionally displayed field mandatory while active. Statically required
+fields cannot be hidden or disabled via these rules.
+
+The rules control editing. Continue to use field read permissions and the
+host's policies for disclosure and authorization.
+
+## Quick edits and copies
+
+```go
+definition.Presentation.Inline = []string{"title", "published"}
+definition.Presentation.Duplicate = []string{"title", "summary"}
+```
+
+Inline editing requires a versioned resource and a readable, updatable list
+column with a built-in text, integer, boolean or single-select editor. The
+row receives the original value separately from its formatted display.
+Click the pencil to edit, confirm with Enter or the check mark, or press
+Escape to cancel. Saving submits one field and the displayed revision through
+the usual update handler. A stale revision or a validation failure preserves
+the draft and shows an error.
+
+**Create from record** opens a new form. Only keys explicitly listed in
+`Duplicate` are copied, using their source values ahead of initial defaults.
+The source must be in the authorized live list scope and the viewer must be
+allowed to create records. Each copied field must be readable and creatable.
+An explicitly listed belongs-to field is preselected only if the related
+record remains available under its current scope. The host must omit unique
+business identifiers and other application-owned keys. File fields, upload
+receipts and RichText documents are excluded to avoid copying record-bound media. The
+source is never modified. Only submitting the create form writes the new row.
+
+Rebuild custom React and Vue clients with the matching SDK before enabling
+these options.

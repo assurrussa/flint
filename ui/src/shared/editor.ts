@@ -1,6 +1,7 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
 import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordData, Values } from './contracts.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
+import { writableValues } from './formRules.ts'
 import { guardEditor } from './editorGuard.ts'
 import { beginProgress, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
@@ -106,6 +107,7 @@ export function editorMessage(language: Language, state: EditorState) {
 
 export function focusInvalidEditorField(form: HTMLFormElement) {
   const field = form.querySelector<HTMLElement>('[data-field-invalid]')
+  field?.closest('details')?.setAttribute('open', '')
   const control = field?.querySelector<HTMLLabelElement>('label')?.control
     ?? field?.querySelector<HTMLElement>('[role="textbox"][contenteditable="true"]')
   if (control && !control.matches(':disabled')) {
@@ -254,7 +256,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     } else {
       edited = { ...edited, [key]: value }
     }
-    show({ values: { ...initial, ...edited }, changed: changedValues(initial, edited) })
+    const values = { ...initial, ...edited }
+    show({ values, changed: writableValues(props, values, changedValues(initial, edited)) })
   }
 
   function fileRemovalState(field: Field): FileRemoval | undefined {
@@ -414,7 +417,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const url = target + query
     const revision = compare ? state.conflict?.record.revision : baseRevision
     const method = deleting ? 'delete' : props.mode === 'create' ? 'post' : 'patch'
-    const values = props.mode === 'create' ? state.values : state.changed
+    const values = props.mode === 'create' ? writableValues(props, state.values, state.values) : state.changed
     const source = typeof window === 'undefined' ? undefined : window.location.href
     const ownsPage = () => source === undefined || (source === window.location.href && subscribers.size > 0)
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, message: '', code: undefined })

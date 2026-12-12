@@ -1,5 +1,7 @@
+import { getGridBackgroundColumns } from './gridViews.ts'
 import type { Router } from '@inertiajs/core'
-import type { Field, FormProps, ListProps, ListRecord, Resource } from './contracts.ts'
+import { controlState, type FormField } from './formRules.ts'
+import type { Field, FormLayout, FormProps, FormTab, ListProps, ListRecord, Resource, Values } from './contracts.ts'
 import { formFields, type EditorState } from './editor.ts'
 import { feedbackWithin } from './feedback.ts'
 import { fileUploadStatusLabel } from './fileField.ts'
@@ -8,31 +10,68 @@ import { type Language, localized, translate } from './locale.ts'
 import { keyboardModifiesClick } from './navigation.ts'
 import { isDialogBackdrop, recordMediaSource } from './recordDetail.ts'
 
+export interface FieldGroup {
+  fields: FormField[]
+  title?: string
+  columns: number
+  collapsible?: boolean
+  collapsed?: boolean
+}
+
 export interface FormSection {
   key: string
   label: string
-  fields: Field[]
+  groups: FieldGroup[]
+  fields: FormField[]
   upload?: { label: string, failed: boolean }
 }
 
-// Only arrange the controls the editor would otherwise render. A tab is never
-// authority to add a field, and a partial declaration cannot lose a control.
-export function formSections(props: FormProps, language: Language, uploads: EditorState['tus'] = {}): FormSection[] {
-  const fields = formFields(props, true)
+// Only arrange controls already available for this operation. Unassigned
+// fields go to General. A layout cannot publish another field.
+export function arrangeFields(fields: FormField[], language: Language, layout?: FormLayout, common?: FormTab[]): FormSection[] {
   const remaining = new Map(fields.map(field => [field.key, field]))
   const sections: FormSection[] = []
-  for (const tab of props.resource.presentation?.tabs ?? []) {
-    const group: Field[] = []
-    for (const key of tab.fields) {
+  const columns = layout?.columns ?? 1
+  function take(keys: string[] | null) {
+    const result: FormField[] = []
+    for (const key of keys ?? []) {
       const field = remaining.get(key)
-      if (field) group.push(field)
+      if (field) result.push(field)
       remaining.delete(key)
     }
-    if (group.length) sections.push({ key: tab.key, label: localized(language, tab.title, tab.titles), fields: group })
+    return result
+  }
+  for (const tab of layout?.tabs ?? common ?? []) {
+    const groups: FieldGroup[] = []
+    const ungrouped = take(tab.fields)
+    if (ungrouped.length) groups.push({ fields: ungrouped, columns })
+    for (const group of tab.sections ?? []) {
+      const controls = take(group.fields)
+      if (controls.length) groups.push({
+        fields: controls, title: localized(language, group.title, group.titles), columns: group.columns ?? columns,
+        collapsible: group.collapsible, collapsed: group.collapsed,
+      })
+    }
+    if (groups.length) sections.push({
+      key: tab.key, label: localized(language, tab.title, tab.titles), groups,
+      fields: groups.flatMap(group => group.fields),
+    })
   }
   if (remaining.size || !sections.length) {
-    sections.unshift({ key: '', label: translate(language, 'General'), fields: [...remaining.values()] })
+    const rest = [...remaining.values()]
+    sections.unshift({ key: '', label: translate(language, 'General'), groups: [{ fields: rest, columns }], fields: rest })
   }
+  return sections
+}
+
+export function formLayout(props: FormProps) {
+  const p = props.resource.presentation
+  return props.mode === 'create' ? p?.createLayout : p?.editLayout
+}
+
+export function formSections(props: FormProps, language: Language, uploads: EditorState['tus'] = {}, values: Values = {}): FormSection[] {
+  const fields = formFields(props, true).map(field => controlState(props, field, values))
+  const sections = arrangeFields(fields, language, formLayout(props), props.resource.presentation?.tabs)
   // A pending or failed upload blocks Save across all tabs. Keep the cause
   // visible without changing which field receives focus after validation.
   for (const section of sections) {
@@ -46,8 +85,14 @@ export function formSections(props: FormProps, language: Language, uploads: Edit
   return sections
 }
 
+// Keep inactive controls mounted so tab changes preserve editor history and
+// files, but remove empty destinations from keyboard navigation.
+export function shownSection(section: FormSection) {
+  return section.fields.some(field => !field.concealed)
+}
+
 export function invalidSection(section: FormSection, state: EditorState) {
-  return section.fields.some(field => state.errors[field.key] || state.errorCodes[field.key])
+  return section.fields.some(field => !field.inactive && (state.errors[field.key] || state.errorCodes[field.key]))
 }
 
 // Custom controls can fail browser validation before the form submits. Reveal
@@ -58,6 +103,7 @@ export function revealInvalidTab(form: HTMLFormElement, select: (key: string) =>
   function onInvalid(event: Event) {
     const input = event.target
     if (!(input instanceof HTMLElement)) return
+    input.closest('details')?.setAttribute('open', '')
     const panel = input.closest<HTMLElement>('[role="tabpanel"]')
     if (!panel || reporting) return
     event.preventDefault()
@@ -81,7 +127,7 @@ export function revealInvalidTab(form: HTMLFormElement, select: (key: string) =>
 export function moveTab(event: KeyboardEvent, select: (key: string) => void) {
   const target = event.target
   if (!(target instanceof HTMLButtonElement)) return
-  const buttons = Array.from(target.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+  const buttons = Array.from(target.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([hidden])'))
   const at = buttons.indexOf(target)
   let next: number
   switch (event.key) {
@@ -151,7 +197,7 @@ export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'
       const resource = form.resource
       if (!resource || resource.url !== props.resource.url || form.mode !== mode ||
         form.record?.id !== row?.id || resource.presentation?.[mode] !== surface) return
-      const columns = props.resource.fields.filter(field => field.read && !field.hideOnIndex && !field.upload && !field.display)
+      const columns = getGridBackgroundColumns(props).filter(field => !field.upload && !field.display)
         .map(field => ({ key: field.key, label: localized(language, field.label, field.labels) }))
       const rows = props.gridScroll?.data ?? props.rows ?? []
       // Keep the selected row in the bounded, non-interactive background even

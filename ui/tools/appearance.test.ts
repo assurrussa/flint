@@ -5,6 +5,7 @@ import {
   appearanceStyle, backgroundIntensity, createProjectEditor, currentAppearance, fillSource, palettes, primaryFillStyle, selectBackground, selectFill,
   type Appearance, type ProjectAppearance,
 } from '../src/shared/appearance.ts'
+import { presets } from '../src/shared/display.ts'
 
 const ocean: ProjectAppearance = { palette: 'ocean', fill: 'palette', start: '', end: '', revision: '1' }
 
@@ -95,7 +96,7 @@ test('history preserves saved settings and fresher server revisions still apply'
 
   const editor = createProjectEditor(snapshot.project)
   editor.set({ palette: 'violet' })
-  const emer = { ...ocean, palette: 'emerald', revision: '2' } as const
+  const emer = { ...ocean, palette: 'emerald', design: { font: 'classic' }, revision: '2' } as const
   const vio = { ...ocean, palette: 'violet', revision: '3' } as const
   const bodies: string[] = []
   fetch.mock.mockImplementation((_url, options) => {
@@ -109,6 +110,7 @@ test('history preserves saved settings and fresher server revisions still apply'
   assert.equal(currentAppearance.getState().project.palette, 'emerald')
   await editor.submit(true)
   assert.equal(JSON.parse(bodies[1]).revision, '2')
+  assert.deepEqual(JSON.parse(bodies[1]).design, {})
   assert.equal(editor.getState().dirty, false)
   currentAppearance.receive(snapshot)
   assert.equal(currentAppearance.getState().project.palette, 'violet')
@@ -229,4 +231,54 @@ test('uses a readable first stop without overwriting an explicit link color', ()
   assert.equal(style['--flint-custom-accent-shade-dark'], '#fff')
   const explicit = appearanceStyle({ ...project, dark: { ...project.dark, link: '#FAD195' } })
   assert.equal(explicit['--flint-custom-link-dark'], '#FAD195')
+})
+
+test('reapplying a saved preset is clean regardless of server field order', () => {
+  const editor = createProjectEditor({
+    ...ocean, palette: 'graphite', design: { font: 'system', radius: 'square', density: 'compact' },
+  })
+  const preset = presets.find(item => item.name === 'Compact graphite')
+  assert.ok(preset)
+  editor.set({ light: {}, dark: {}, ...preset.settings })
+  assert.equal(editor.getState().dirty, false)
+  editor.set({ design: { ...preset.settings.design, density: 'spacious' } })
+  assert.equal(editor.getState().dirty, true)
+  editor.set(preset.settings)
+  assert.equal(editor.getState().dirty, false)
+})
+
+test('surface changes compare colors and effective intensity independently of key order', () => {
+  const header = { fill: 'gradient' as const, start: '#AA11CC', end: '#111111', intensity: 10 }
+  const editor = createProjectEditor({ ...ocean, design: { light: { header } } })
+  editor.setSurface('light', 'header', { intensity: 10, fill: 'gradient', start: '#aa11cc', end: '#111111' })
+  assert.equal(editor.getState().dirty, false)
+  editor.setSurface('light', 'header', { ...header, intensity: 0 })
+  assert.equal(editor.getState().dirty, true)
+  editor.setSurface('light', 'header', header)
+  editor.setSurface('dark', 'sidebar', header)
+  assert.equal(editor.getState().dirty, true)
+  editor.setSurface('dark', 'sidebar', selectBackground(ocean, 'dark', 'palette', 'sidebar'))
+  assert.equal(editor.getState().dirty, false)
+})
+
+test('project surfaces preview independently with readable text and discard cleanly', () => {
+  const original = currentAppearance.getState().project
+  const editor = createProjectEditor(original)
+  const white = { fill: 'solid' as const, start: '#FFFFFF', end: '', intensity: 100 }
+  editor.setSurface('dark', 'sidebar', white)
+  editor.setSurface('light', 'header', { fill: 'gradient', start: '#121212', end: '#070707', intensity: 100 })
+  editor.set({ design: { ...editor.getState().draft.design, textSize: 'large', density: 'compact' } })
+  const style = appearanceStyle(editor.getState().draft)
+  assert.equal(style['--flint-sidebar-ink-dark'], '#000')
+  assert.equal(style['--flint-header-ink-light'], '#fff')
+  assert.match(style['--flint-header-light'], /linear-gradient/)
+  assert.equal(style['--flint-project-size'], '16px')
+  assert.equal(style['--flint-header-dark'], undefined)
+  assert.equal(style['--flint-sidebar-light'], undefined)
+  assert.equal(style['--flint-custom-image-light'], undefined)
+  editor.setSurface('dark', 'sidebar', { ...white, fill: 'palette' })
+  assert.equal(editor.getState().draft.design?.dark, undefined)
+  assert.ok(editor.getState().draft.design?.light?.header)
+  editor.discard()
+  assert.deepEqual(editor.getState().draft, original)
 })

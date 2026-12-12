@@ -41,7 +41,28 @@ export interface Filter {
   kind: string
 }
 
+export interface FormGroup {
+  title: string
+  titles?: Localized
+  fields: string[]
+  columns?: number
+  collapsible?: boolean
+  collapsed?: boolean
+}
+
+export interface FormLayout {
+  columns?: number
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'
+  tabs?: FormTab[]
+}
+
+export interface When {
+  field: string
+  equals: string
+}
+
 export interface FormTab {
+  sections?: FormGroup[]
   key: string
   title: string
   titles?: Localized
@@ -49,7 +70,22 @@ export interface FormTab {
 }
 
 export type FormSurface = 'page' | 'modal' | 'drawer'
+export interface GridView {
+  id: string
+  name: string
+  names?: Localized
+  layout?: import('../datagrid/contract.ts').GridLayout
+  filters?: Record<string, string>
+  sort?: string
+  pageSize?: number
+}
+
 export interface ResourcePresentation {
+  viewLayout?: FormLayout
+  createLayout?: FormLayout
+  editLayout?: FormLayout
+  rules?: Record<string, { visibleWhen?: When, editableWhen?: When, requiredWhen?: When }>
+  grid?: { layout?: import('../datagrid/contract.ts').GridLayout, views?: GridView[] }
   view?: 'modal' | 'drawer'
   create?: FormSurface
   edit?: FormSurface
@@ -140,6 +176,8 @@ export interface SettingItem {
 }
 
 export interface ShellProps {
+  recordNavigation?: { url: string, resources: string[], badgeSeconds: number }
+  workspace?: { url: string, scope?: string, entries: Record<string, { revision: string, value?: unknown }> }
   navigation?: NavigationLink[]
   navigationGroups?: NavigationGroup[]
   navigationBadges?: Record<string, NavigationBadge>
@@ -189,6 +227,9 @@ export interface RecordData {
 }
 
 export interface ListRecord extends RecordData {
+  inlineValues?: Record<string, FieldValue>
+  inlineUrl?: string
+  duplicateUrl?: string
   rowActions?: BulkUpdateAction[]
   values: Record<string, FieldValue>
   fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video' }>
@@ -204,6 +245,8 @@ export interface BulkUpdateAction {
 }
 
 export interface ListProps extends ShellProps {
+  openRecord?: ListRecord
+  inlineChoices?: Record<string, FieldChoice[]>
   formQuery?: string
   detailAttachments?: boolean
   titleAction?: { url?: string; label: string; labels?: Localized }

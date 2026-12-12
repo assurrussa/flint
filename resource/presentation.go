@@ -15,6 +15,18 @@ const (
 // Presentation configures the built-in resource UI. Direct form links always
 // work as standalone pages. Omit a mode to retain that action's default.
 type Presentation struct {
+	// Grid configures the resource list independently of its forms.
+	Grid *GridPresentation `json:"grid,omitempty"`
+	// Optional layouts override the common tabs for one operation.
+	ViewLayout   *FormLayout `json:"viewLayout,omitempty"`
+	CreateLayout *FormLayout `json:"createLayout,omitempty"`
+	EditLayout   *FormLayout `json:"editLayout,omitempty"`
+	// Rules are checked on the candidate model as well as in the editor.
+	Rules map[string]FieldRules `json:"rules,omitempty"`
+	// Inline opts readable, versioned scalar fields into in-place editing.
+	Inline []string `json:"-"`
+	// Duplicate is an explicit allowlist of initial values for Create from record.
+	Duplicate []string `json:"-"`
 	// View accepts Modal (default) or Drawer.
 	View PresentationMode `json:"view,omitempty"`
 	// Create and Edit accept FullPage (default), Modal or Drawer.
@@ -31,8 +43,40 @@ type Presentation struct {
 // FormTab groups public field keys, including native relationship fields.
 // The editor shows only the controls available for the current operation.
 type FormTab struct {
-	Key    string            `json:"key"`
-	Title  string            `json:"title"`
-	Titles map[string]string `json:"titles,omitempty"`
-	Fields []string          `json:"fields"`
+	Sections []FormSection     `json:"sections,omitempty"`
+	Key      string            `json:"key"`
+	Title    string            `json:"title"`
+	Titles   map[string]string `json:"titles,omitempty"`
+	Fields   []string          `json:"fields"`
+}
+
+// FormLayout overrides the available fields' arrangement. Size is one of
+// sm, md, lg, xl, full. Columns defaults to one and cannot exceed three.
+type FormLayout struct {
+	Size    string    `json:"size,omitempty"`
+	Columns int       `json:"columns,omitempty"`
+	Tabs    []FormTab `json:"tabs,omitempty"`
+}
+
+// FormSection groups a tab's remaining fields below its ungrouped controls.
+type FormSection struct {
+	Title       string            `json:"title"`
+	Titles      map[string]string `json:"titles,omitempty"`
+	Fields      []string          `json:"fields"`
+	Columns     int               `json:"columns,omitempty"`
+	Collapsible bool              `json:"collapsible,omitempty"`
+	Collapsed   bool              `json:"collapsed,omitempty"`
+}
+
+// When compares a scalar field against its public string representation.
+type When struct {
+	Field  string `json:"field"`
+	Equals string `json:"equals"`
+}
+
+// FieldRules restrict an otherwise writable field. Nil tests are omitted.
+type FieldRules struct {
+	VisibleWhen  *When `json:"visibleWhen,omitempty"`
+	EditableWhen *When `json:"editableWhen,omitempty"`
+	RequiredWhen *When `json:"requiredWhen,omitempty"`
 }

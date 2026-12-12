@@ -27,7 +27,7 @@ const style = computed(() => appearanceStyle(props.project))
       <section v-for="key in previewModes" :key="key" class="flint-preview" data-flint-preview="" :data-palette="project.palette"
                :data-theme-mode="key" :style="style" :aria-label="t(modes[key])">
         <h4>{{ t(modes[key]) }}</h4>
-        <div class="flint-preview-content">
+        <div class="flint-preview-content"><div class="flint-preview-nav" aria-hidden="true"><i /><i /><i /></div>
           <div class="flint-preview-field">
             <strong>{{ t('Name') }}</strong>
             <span class="flint-preview-input">Signal Lamp</span>

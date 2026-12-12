@@ -12,6 +12,7 @@ const pages = {
   'Flint/Guest': 'GuestPage',
   'Flint/Info': 'InfoPage',
   'Flint/Dashboard': 'DashboardPage',
+  'Flint/UIGallery': 'GalleryPage',
   'Flint/Monitor/QueueJobs': 'MonitorPage',
   'Flint/Monitor/Queues': 'MonitorPage',
   'Flint/Monitor/Workflows': 'MonitorPage',
@@ -36,6 +37,7 @@ const slots = {
   'flint.settings.appearance': 'AppearanceSetting',
   'flint.settings.locale': 'LocaleSetting',
   'flint.settings.theme': 'ThemeSetting',
+  'flint.settings.display': 'DisplaySetting',
 }
 
 function builtins(client, kind, names) {

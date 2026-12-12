@@ -7,11 +7,27 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/workspace"
 )
 
 func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Response {
 	ctx := panelstore.WithPrefix(r.Context(), h.config.TablePrefix)
 	ctx = panelweb.WithBasePath(ctx, h.config.BasePath)
+	if h.registry.modules[workspace.ModuleID] {
+		ctx = workspace.Enable(ctx, h.workspaceGrid)
+	}
 	r = r.WithContext(adminauth.WithSessionCookie(ctx, h.operations.adminSessionCookie))
 	return next(view.Share(r, "flintBasePath", h.config.BasePath))
+}
+
+func (h *panelHandler) workspaceGrid(r *web.Request, key string) bool {
+	id := ResourceDestination(key)
+	if _, registered := h.operations.resources[key]; !registered {
+		if key != accessAdministratorsID || h.registry.navRoutes[accessAdministratorsPath].Page != accessAdministratorGridPage {
+			return false
+		}
+		id = accessAdministratorsID
+	}
+	destination, ok := h.registry.navByID[id]
+	return ok && destinationAllowed(destination, r, h.registry.navRoutes[destination.Path])
 }

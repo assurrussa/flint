@@ -95,6 +95,10 @@ func TestBelongsToUsesParentConnectionAndBoundsChoices(t *testing.T) {
 	if err != nil || len(page.Records) != 1 || page.Records[0].Values["category"] != "Current category" {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
+	preview, err := laravelmodel.NavigationRecords(ctx, compiled, "", []string{"1"})
+	if err != nil || len(preview) != 1 || preview[0].Values["category"] != page.Records[0].Values["category"] {
+		t.Fatalf("record preview lost the scoped category label: %+v, %v", preview, err)
+	}
 	record, err := compiled.Form(ctx, "1", resource.Update)
 	choices := record.Choices["category"]
 	if err != nil || len(choices) != 51 || choices[0].Label != "Category 1" ||

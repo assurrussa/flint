@@ -6,6 +6,7 @@ import {
 } from '../shared/appearance.ts'
 import { localizedError } from '../shared/locale.ts'
 import { reloadSettingsDraft } from '../shared/settingsDraft.ts'
+import { DesignControls, SurfaceControls } from './DesignControls.tsx'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
@@ -45,7 +46,7 @@ export function AppearancePreview({ project, mode: editorMode, onModeChange }: {
           <section className="flint-preview" key={key} data-flint-preview="" data-palette={project.palette}
                    data-theme-mode={key} style={style} aria-label={t(modes[key])}>
             <h4>{t(modes[key])}</h4>
-            <div className="flint-preview-content">
+            <div className="flint-preview-content"><div className="flint-preview-nav" aria-hidden="true"><i /><i /><i /></div>
               <div className="flint-preview-field">
                 <strong>{t('Name')}</strong>
                 <span className="flint-preview-input">Signal Lamp</span>
@@ -236,8 +237,10 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
                 {t('Reset background')}
               </button>
             </div>
+            <SurfaceControls editor={editor} mode={mode} draft={draft} />
           </fieldset>
 
+          <DesignControls editor={editor} draft={draft} busy={busy} />
           <fieldset className="flint-primary-colors" disabled={busy}>
             <legend>{t('Primary button fill')}</legend>
             <div className="flint-fill-options">

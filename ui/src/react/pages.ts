@@ -14,3 +14,4 @@ export { ErrorPage, RootPage, ProfilePage } from './Shell.tsx'
 
 export { MonitorPage } from './MonitorPage.tsx'
 export { GuestPage } from './GuestPage.tsx'
+export { GalleryPage } from './GalleryPage.tsx'

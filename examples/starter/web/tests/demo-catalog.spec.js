@@ -65,7 +65,7 @@ test('searches related values and combines exact relation filters', async ({ pag
   await expect(productCell('Desk Mat')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
-  await page.getByLabel('Stores', { exact: true }).fill('Missing');
+  await page.getByRole('textbox', { name: 'Stores', exact: true }).fill('Missing');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(page).toHaveURL(/filter\.stores\.name=Missing/);
   await expect(search).toHaveValue('Riverside');

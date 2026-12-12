@@ -90,7 +90,10 @@ test('desktop shell, account navigation, permissions and logout', async ({ page 
   await page.getByRole('button', { name: 'Search administration' }).focus();
   await page.keyboard.press('Control+k');
   const search = page.getByRole('dialog', { name: 'Search administration' });
-  await search.getByRole('combobox', { name: 'Search pages' }).fill('/settings/profile');
+  const query = search.getByRole('combobox', { name: 'Search pages' });
+  await query.fill('/settings/profile');
+  await expect(query).toHaveValue('/settings/profile');
+  await expect(search.getByRole('option', { selected: true })).toHaveAttribute('href', profileURL);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(profileURL + '$'));
 

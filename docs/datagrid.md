@@ -95,6 +95,54 @@ Use `fields.HideOnIndex()` and `fields.HideOnDetail()` to omit a field from
 the table or the record view independently. These views share the same row
 data. Restrict disclosure with the field's read permission.
 
+### Table layout
+
+Choose **Customize view** on a resource list to change density, freeze the
+header, hide columns, pin them to either edge or arrange them with drag and
+drop or the move buttons. Enter a width in CSS pixels or drag a header divider.
+The divider supports Left/Right, Shift for larger steps, and Delete or a
+double-click to return to automatic sizing. Widths range from 64 to 960 pixels.
+**Reset layout** restores the resource declaration. A table can inherit the
+interface density or use its own compact, standard or spacious setting.
+
+An optional `resource.GridPresentation` on `resource.Presentation.Grid`
+defines the initial layout by public field key. This example pins the name and
+hides the description until the administrator enables it.
+
+```go
+definition.Presentation.Grid = &resource.GridPresentation{
+    Layout: resource.GridLayout{
+        Density: "compact", StickyHeader: true,
+        Columns: []resource.GridColumn{
+            {Key: "name", Pin: "left", Width: 240},
+            {Key: "description", Hidden: true},
+        },
+    },
+}
+```
+
+Unlisted fields follow in declaration order. Only readable index fields are
+available. A hidden column remains available for display through the settings
+panel, whereas a field excluded by `HideOnIndex` cannot be added there.
+Stale field keys are ignored and at least one available column stays visible.
+Pinning pauses when the remaining viewport would be too narrow to scroll.
+The fixed header scrolls inside the grid's own bounded viewport.
+
+Both standalone SDK entries export `GridLayoutEditor`, `GridLayout`,
+`normalizeGridLayout` and `visibleGridColumns`. Pass the same `columns`,
+`layout` and `onLayoutChange` props to the editor and the grid.
+The host owns the state and persistence. See the [React example](../ui/testdata/datagrid/react.tsx)
+and [Vue example](../ui/testdata/datagrid/Example.vue).
+
+### Bulk actions on a page
+
+Versioned resources can opt into `BulkTrash`, `BulkRestore` and named
+`BulkUpdates` with fixed field values supplied by the application. Select
+records on the current page to see the total and how many are eligible for each
+action. Confirming submits only those IDs and revisions. The server checks
+permissions and revisions again and applies the batch atomically, up to 100
+records. Moving to a different page clears the selection.
+
 ### Resource list sorting
 
 Add `fields.Sortable()` to a readable field in a model resource. For example,
@@ -206,10 +254,10 @@ a conventional model-backed resource and a specialized resource.
 | Use relationships | Opt-in `flint.BelongsTo` binds a native Laravel Go association to an integer resource field. List display, forms and transactional assignment are supported; collection relations are separate. | A relationship selector and a related display column use the host model's relationship APIs. Related choices are scoped and page rendering does not issue one query per row. |
 | Use the grid alone | Standalone React and Vue examples run without Flint's shell or CRUD routes. A Laravel-model source is optional. | The same renderer works with a model or another source without registering a resource. Its Go core is removable without the panel or ORM. |
 
-Treat saved views, bulk commands, export, replication, polling, and alternate
-views as independently selectable extensions. Keep extension points in Go
-interfaces and callbacks, and mark features complete only after checking
-their user-facing behavior.
+The optional [Workspace module](workspace.md#product-lists) persists personal
+layouts and named views. Bulk commands use the declared resource actions.
+The standalone renderer takes layout data and emits changes to its host.
+It has no dependency on the workspace store or panel routes.
 
 ## Pagination
 
@@ -256,6 +304,9 @@ Keep the base resource and upload URLs stable. The built-in editor adds
 the selection only to a form submission.
 
 ## Resource presentation
+
+See [resource form layouts](resource-forms.md) for operation-specific tabs
+and sections, conditional fields, inline editing and creating a copy.
 
 Set `Presentation` on a `flint.Resource[T]` to choose how its actions open.
 With no configuration, View opens a modal and Create and Edit open full pages.
@@ -415,8 +466,8 @@ saves an empty array for an optional MultiSelect. Submitted values must be
 configured keys and cannot contain duplicates. A retired key already in
 storage remains readable and is preserved when the field is omitted from an
 update; to change the selection, remove retired keys before saving. Choice
-filtering, relation-backed multi-selection and inline table editing are not
-part of these field types. Use matching Flint server and client SDK versions.
+filtering and relation-backed multi-selection are not part of these field
+types. Inline editing supports single-select fields. Use matching Flint server and client SDK versions.
 
 ### HTML source and visual editing
 

@@ -126,12 +126,17 @@ export function sidebarLink(link: NavigationLink, language: Language, badges: Sh
 
 export type SidebarLink = ReturnType<typeof sidebarLink>
 
-export function groupedNavigation({ navigation = [], navigationGroups = [], navigationBadges }: ShellProps, language: Language) {
+export function groupedNavigation({ navigation = [], navigationGroups = [], navigationBadges }: ShellProps, language: Language, pinned: string[] = []) {
   const links = navigation.map(link => sidebarLink(link, language, navigationBadges))
   const groups = new Map(navigationGroups.map(group => [group.id, { group, children: [] as SidebarLink[] }]))
   const parents = new Map(links.map(link => [link.id, link.parent]))
   const result: ({ link: SidebarLink } | { group: NavigationGroup, children: SidebarLink[] })[] = []
+  const favorites = pinned.flatMap(id => links.find(item => item.id === id) ?? [])
+  if (favorites.length) result.push({
+    group: { id: 'flint.favorites', title: 'Favorites', titles: { ru: 'Избранное' } }, children: favorites,
+  })
   for (const link of links) {
+    if (link.id && pinned.includes(link.id)) continue
     // Keep the full breadcrumb ancestry while placing child pages under
     // their parent's sidebar heading. Only authorized links are available.
     const section = groups.get(link.parent ?? '') ?? groups.get(parents.get(link.parent) ?? '')

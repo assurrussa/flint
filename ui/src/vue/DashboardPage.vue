@@ -5,22 +5,28 @@ import { Link } from '@inertiajs/vue3'
 import type { NavigationLink, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
+import DashboardWidgets from './DashboardWidgets.vue'
+import type { Widget } from '../shared/dashboard.ts'
 import Shell from './Shell.vue'
 
 const props = defineProps<ShellProps & {
   appearanceSettingsUrl?: string
   resources?: NavigationLink[]
+  dashboardWidgets?: Widget[]
 }>()
 const { locale, t } = useLocale()
 </script>
 
 <template>
   <Shell v-bind="props" :title="t('Dashboard')" :active="panelURL()">
-    <header class="flint-heading">
-      <h1>{{ t('Dashboard') }}</h1>
-      <Link v-if="appearanceSettingsUrl" class="flint-button flint-button-secondary"
-            :href="appearanceSettingsUrl">{{ t('Appearance settings') }}</Link>
-    </header>
+    <div class="flint-dashboard-overview">
+      <header class="flint-heading">
+        <h1>{{ t('Dashboard') }}</h1>
+        <Link v-if="appearanceSettingsUrl" class="flint-button flint-button-secondary"
+              :href="appearanceSettingsUrl">{{ t('Appearance settings') }}</Link>
+      </header>
+      <DashboardWidgets v-if="dashboardWidgets?.length" :key="props.workspace?.entries.dashboard?.revision" :widgets="dashboardWidgets" :shell="props" />
+    </div>
     <section class="flint-panel flint-section" aria-labelledby="resources-heading">
       <h2 id="resources-heading">{{ t('Resources') }}</h2>
       <ul v-if="resources?.length" class="flint-dashboard-list">

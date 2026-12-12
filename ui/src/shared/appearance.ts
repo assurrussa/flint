@@ -1,3 +1,4 @@
+import { displayStyle, type Design, type Surface } from './display.ts'
 import { panelURL } from './panelPath.ts'
 import type { FailureDetails } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification } from './feedback.ts'
@@ -59,6 +60,7 @@ export interface ModeAppearance {
 }
 
 export interface ProjectAppearance extends Partial<Record<PreviewMode, ModeAppearance>> {
+  design?: Design
   palette: Palette
   fill: Fill
   start: string
@@ -108,9 +110,9 @@ export function selectFill(project: ProjectAppearance, fill: Fill): ProjectAppea
 const defaultIntensity = 12
 const backgroundBase = { light: [255, 255, 255], dark: [20, 24, 32] }
 
-export function selectBackground(project: ProjectAppearance, mode: PreviewMode, fill: Fill): Background {
+export function selectBackground(project: ProjectAppearance, mode: PreviewMode, fill: Fill, surface?: Surface): Background {
   if (fill === 'palette') return { fill, start: '', end: '' }
-  const current = project[mode]?.background
+  const current = surface ? project.design?.[mode]?.[surface] : project[mode]?.background
   const [start] = defaultStops[project.palette]
   return {
     fill,
@@ -252,7 +254,7 @@ export function primaryFillStyle(project: ProjectAppearance): Record<string, str
 }
 
 export function appearanceStyle(project: ProjectAppearance): Record<string, string> {
-  const style = primaryFillStyle(project)
+  const style = { ...primaryFillStyle(project), ...displayStyle(project.design) }
   const firstStop = style['--flint-custom-fill'] ? project.start : ''
   for (const mode of appearanceModes) {
     const { accent, link, background } = project[mode] ?? {}
@@ -272,6 +274,19 @@ export function appearanceStyle(project: ProjectAppearance): Record<string, stri
       style[`--flint-custom-link-${mode}`] = readableLink(linkSeed, surface, mode === 'dark' ? 1 : 0)
     }
     if (background) applyBackground(style, background, mode, linkSeed)
+    for (const area of ['sidebar', 'header'] as const) {
+      const fill = project.design?.[mode]?.[area]
+      if (!fill || fill.fill === 'palette') continue
+      const surface: Record<string, string> = {}
+      applyBackground(surface, fill, mode, '')
+      const value = surface[`--flint-custom-image-${mode}`] ?? surface[`--flint-custom-canvas-${mode}`]
+      if (!value) continue
+      if (area === 'sidebar') {
+        style[`--flint-sidebar-selection-${mode}`] = 'color-mix(in srgb, currentColor 10%, transparent)'
+      }
+      style[`--flint-${area}-${mode}`] = value
+      style[`--flint-${area}-ink-${mode}`] = surface[`--flint-custom-page-ink-${mode}`] ?? 'var(--flint-ink)'
+    }
   }
   return style
 }
@@ -388,16 +403,26 @@ function invalidProjectColors(draft: ProjectAppearance): Partial<Record<ColorFie
   return invalid
 }
 
+function backgroundChanged(mode: PreviewMode, draft?: Background, saved?: Background) {
+  if ((draft?.fill ?? 'palette') !== (saved?.fill ?? 'palette')) return true
+  if (!draft || !saved || draft.fill === 'palette') return false
+  return backgroundIntensity(draft, mode) !== backgroundIntensity(saved, mode)
+    || draft.start.toUpperCase() !== saved.start.toUpperCase()
+    || (draft.fill === 'gradient' && draft.end.toUpperCase() !== saved.end.toUpperCase())
+}
+
 function modeChanged(mode: PreviewMode, draft?: ModeAppearance, saved?: ModeAppearance) {
-  const { accent = '', link = '', background } = draft ?? {}
-  const reference = saved?.background
-  const fill = background?.fill ?? 'palette'
-  return accent.toUpperCase() !== (saved?.accent ?? '').toUpperCase()
-    || link.toUpperCase() !== (saved?.link ?? '').toUpperCase()
-    || fill !== (reference?.fill ?? 'palette')
-    || (fill !== 'palette' && background && reference && backgroundIntensity(background, mode) !== backgroundIntensity(reference, mode))
-    || (fill !== 'palette' && (background?.start ?? '').toUpperCase() !== (reference?.start ?? '').toUpperCase())
-    || (fill === 'gradient' && (background?.end ?? '').toUpperCase() !== (reference?.end ?? '').toUpperCase())
+  return (draft?.accent ?? '').toUpperCase() !== (saved?.accent ?? '').toUpperCase()
+    || (draft?.link ?? '').toUpperCase() !== (saved?.link ?? '').toUpperCase()
+    || backgroundChanged(mode, draft?.background, saved?.background)
+}
+
+function designChanged(draft?: Design, saved?: Design) {
+  return draft?.font !== saved?.font || draft?.radius !== saved?.radius
+    || draft?.density !== saved?.density || draft?.textSize !== saved?.textSize
+    || appearanceModes.some(mode =>
+      backgroundChanged(mode, draft?.[mode]?.sidebar, saved?.[mode]?.sidebar)
+      || backgroundChanged(mode, draft?.[mode]?.header, saved?.[mode]?.header))
 }
 
 type ProjectState = {
@@ -429,6 +454,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
     if (state.busy || state.unconfirmed) return
     const draft = { ...state.draft, ...patch }
     const dirty = draft.palette !== saved.palette || draft.fill !== saved.fill
+      || designChanged(draft.design, saved.design)
       || draft.start.toUpperCase() !== saved.start.toUpperCase() || draft.end.toUpperCase() !== saved.end.toUpperCase()
       || appearanceModes.some(mode => modeChanged(mode, draft[mode], saved[mode]))
     show({ draft, dirty, invalidColors: invalidProjectColors(draft), errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
@@ -453,7 +479,11 @@ export function createProjectEditor(initial: ProjectAppearance) {
         errorParams: ProjectState['errorParams']
         code: string
         message: string
-      }>(appearanceURL, 'PATCH', { ...state.draft, light: state.draft.light ?? {}, dark: state.draft.dark ?? {}, revision })
+      }>(appearanceURL, 'PATCH', {
+        ...state.draft, light: state.draft.light ?? {}, dark: state.draft.dark ?? {},
+        // Omitted design means an older client. This editor always submits the complete draft.
+        design: state.draft.design ?? {}, revision,
+      })
       if (response.ok && data.project) {
         currentAppearance.setProject(data.project)
         saved = data.project
@@ -512,6 +542,15 @@ export function createProjectEditor(initial: ProjectAppearance) {
       }
       set({ [mode]: { ...state.draft[mode], ...patch } })
     },
+    setSurface(mode: PreviewMode, area: Surface, background: Background) {
+      const design = { ...state.draft.design }
+      const surfaces = { ...design[mode] }
+      if (background.fill === 'palette') delete surfaces[area]
+      else surfaces[area] = background
+      if (Object.keys(surfaces).length) design[mode] = surfaces
+      else delete design[mode]
+      set({ design })
+    },
     submit,
     receive(project: ProjectAppearance) {
       if (state.dirty || state.busy || state.conflict || BigInt(project.revision) <= BigInt(saved.revision)) return
@@ -533,7 +572,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
       if (mode) {
         set({ [mode]: { ...state.draft[mode], accent: '', link: '' } })
       } else {
-        set({ light: {}, dark: {}, palette: 'flint', fill: 'palette', start: '', end: '' })
+        set({ design: {}, light: {}, dark: {}, palette: 'flint', fill: 'palette', start: '', end: '' })
       }
     },
     getState: () => state,
