@@ -79,7 +79,12 @@ See the independent React and Vue examples in
 
 ### Model-backed resource actions
 
-For a versioned Flint resource, add a `resource.Action[T]` to `Actions`.
+Use [`flint.Action` and `flint.FormAction`](resource-actions.md) for a row
+menu command that also appears in the detail view. A command can request
+input, require a separate permission and opt into atomic execution for
+selected rows. The resource owns the action and its transaction.
+
+For an existing row-only update, keep `resource.Action[T]` in `Actions`.
 The React and Vue row menus show the commands the server permits for that
 record. A click sends the current revision to the server-provided URL. Flint
 locks the scoped record and checks both update and action permissions again.
@@ -142,6 +147,9 @@ records on the current page to see the total and how many are eligible for each
 action. Confirming submits only those IDs and revisions. The server checks
 permissions and revisions again and applies the batch atomically, up to 100
 records. Moving to a different page clears the selection.
+
+For a shared form or per-record computation, use
+[`AllowBulk`](resource-actions.md#apply-one-action-to-a-selection) on a record action.
 
 ### Resource list sorting
 
@@ -251,7 +259,7 @@ a conventional model-backed resource and a specialized resource.
 | Declare a resource | A typed model registration describes fields and checks policy/scope. | A short declaration for `Category` yields index, record view, and create/edit/delete UI without duplicating page or form code; hidden fields and denied operations stay hidden. |
 | Browse the resource | The standalone grid exposes sort and page events; its Laravel adapter handles scoped search, sorting, filters and counts. Model-backed resource lists also support opt-in field sorting before pagination. | The resource index and the standalone grid offer the same server-driven search, sort, filters and page-size choices without bypassing scope; navigation preserves query state. |
 | Change a model | Create forms support explicit initial values and scoped relation suggestions. Writes use typed Laravel validation, transactional hooks and optimistic concurrency. | Suggestions can be changed or cleared. Direct writes retain their omission semantics. A stale edit cannot silently overwrite a newer record. |
-| Show per-row commands | A standalone grid resolves actions from callbacks. Versioned resources using the native writer support server-defined updates in the row menu. | Both a normal resource and a specialized resource can attach custom commands. A denied action is absent in UI and rejected by its handler. |
+| Show per-row commands | A standalone grid resolves actions from callbacks. Versioned resources using the native writer support [typed actions](resource-actions.md) in a row, detail view and selection. | Both embedded clients hide denied actions and explain disabled transitions. The starter exercises a shared cancellation form and rollback after a conflict. |
 | Use relationships | `flint.BelongsTo` supports native Laravel Go associations with `int64` or `string` IDs. [Collection tabs](relation-manager.md) support child forms and many-to-many links. | In the starter, edit a seller's products, attach stores to a product and follow the reverse collection on the store. Both clients keep parent edits while a child form is open. |
 | Use the grid alone | Standalone React and Vue examples run without Flint's shell or CRUD routes. A Laravel-model source is optional. | The same renderer works with a model or another source without registering a resource. Its Go core is removable without the panel or ORM. |
 

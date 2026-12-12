@@ -18,6 +18,16 @@ func (s *store[T]) permissionKey(operation resource.Operation) string {
 }
 
 func (s *store[T]) authorize(ctx context.Context, operation resource.Operation, row *T) error {
+	if err := s.authorizeResource(ctx, operation, row); err != nil {
+		return err
+	}
+	if operation == resource.Update && row != nil && s.options.AuthorizeEdit != nil {
+		return s.options.AuthorizeEdit(ctx, *row)
+	}
+	return nil
+}
+
+func (s *store[T]) authorizeResource(ctx context.Context, operation resource.Operation, row *T) error {
 	if err := s.checkAccess(ctx, operation, row); err != nil {
 		return err
 	}
@@ -33,6 +43,10 @@ func (s *store[T]) checkAccess(ctx context.Context, operation resource.Operation
 	if row == nil {
 		return s.checkOperationGrant(ctx, decision, operation)
 	}
+	return s.checkPermission(ctx, decision, key, row)
+}
+
+func (s *store[T]) checkPermission(ctx context.Context, decision accesscheck.Decision, key string, row *T) error {
 	if s.options.AccessScopes == nil {
 		return decision.Check(ctx, key)
 	}

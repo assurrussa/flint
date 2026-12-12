@@ -21,6 +21,7 @@ const props = defineProps<{
   field: Field
   previewAside?: boolean
   choices?: FieldChoice[]
+  allowEmptySelection?: boolean
   searchUrl?: ChoiceSource
   images?: RichTextImageOption[]
   videoChoicesUrl?: string
@@ -60,6 +61,7 @@ const multiValue = computed({
 const scalarValue = computed(() => Array.isArray(props.modelValue) ? null : props.modelValue ?? null)
 const customValue = computed(() => scalarValue.value)
 const staticSelect = computed(() => props.field.kind === 'select')
+const canClearSelection = computed(() => staticSelect.value && !props.field.required && (props.field.nullable || props.allowEmptySelection))
 const emptyValue = computed(() => options.value && !staticSelect.value ? emptyRelationValue(options.value) : '')
 
 function update(event: Event) {
@@ -100,8 +102,8 @@ function update(event: Event) {
       <option v-for="choice in options" :key="choice.value" :value="choice.value" :disabled="choice.disabled">{{ choice.label }}</option>
     </select>
     <select v-else-if="options" v-bind="attributes" :value="modelValue === null ? emptyValue : String(scalarValue ?? '')" @change="update">
-      <option value="" :disabled="!staticSelect || !field.nullable || field.required">
-        {{ t(staticSelect && field.nullable && !field.required ? 'No selection' : 'Choose an option') }}
+      <option value="" :disabled="!canClearSelection">
+        {{ t(canClearSelection ? 'No selection' : 'Choose an option') }}
       </option>
       <option v-if="!staticSelect && field.nullable && !field.required" :value="emptyValue">{{ t('No selection') }}</option>
       <option v-for="choice in options" :key="choice.value" :value="choice.value" :disabled="choice.disabled">{{ choice.label }}</option>

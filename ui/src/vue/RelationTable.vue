@@ -62,9 +62,10 @@ function saved() {
       {{ localized(locale.language, field.label, field.labels) }}
       <input v-if="field.kind === 'toggle'" type="checkbox" :checked="state.filters[field.key] === 'true'"
         @change="table.filter(field.key, ($event.target as HTMLInputElement).checked ? 'true' : '')" />
-      <select v-else-if="field.kind === 'boolean'" :value="state.filters[field.key] ?? ''"
+      <select v-else-if="field.choices" :value="state.filters[field.key] ?? ''"
         @change="table.filter(field.key, ($event.target as HTMLSelectElement).value)">
-        <option value="">{{ t('Any') }}</option><option value="true">{{ t('Yes') }}</option><option value="false">{{ t('No') }}</option>
+        <option value="">{{ t('Any') }}</option>
+        <option v-for="choice in field.choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
       </select>
       <input v-else :value="state.filters[field.key] ?? ''" @input="table.filter(field.key, ($event.target as HTMLInputElement).value)"
         @keydown.enter.prevent="table.apply()" />
@@ -100,6 +101,7 @@ function saved() {
     <template #cell="{ row, column }">
       <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" />
       <a v-else-if="row.downloads[column.key]" :href="row.downloads[column.key]" download>{{ t('Download') }}</a>
+      <span v-else-if="row.badges[column.key]" class="flint-record-badge" :data-tone="row.badges[column.key]?.tone">{{ row.badges[column.key]?.label }}</span>
       <template v-else>{{ row.values[column.key] ?? '—' }}</template>
     </template>
   </DataGrid>

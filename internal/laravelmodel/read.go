@@ -157,8 +157,14 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 	if err != nil {
 		return resource.Record{}, err
 	}
-	if record.CanUpdate && s.HasActions() {
+	if record.CanUpdate && len(s.actions) != 0 {
 		record.Actions, err = s.availableActions(ctx, row)
+		if err != nil {
+			return resource.Record{}, err
+		}
+	}
+	if len(s.recordActions) != 0 && !s.isTrashed(row) {
+		record.RecordActions, err = s.availableRecordActions(ctx, row, record.CanUpdate)
 		if err != nil {
 			return resource.Record{}, err
 		}

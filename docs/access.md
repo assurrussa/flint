@@ -43,6 +43,12 @@ With the built-in source, the loader reads the catalogue and its generation in o
 
 A role groups registered permissions. An assignment gives the role to one principal over the whole panel or in a `ScopeRef{Kind, ID}`. Multiple roles add permissions. Built-in resource keys come from `flint.ResourcePermission` with `resource.List`, `resource.Create`, `resource.Update` and `resource.Delete`. A zero-value scope denotes the whole panel. Project appearance edits require global `appearance.update`. Existing host policies continue to apply.
 
+A [record action](resource-actions.md) can add a role permission with
+`.Permission("orders.cancel")`. Flint registers the key automatically when
+the resource is installed. This requires `AccessConfig`. The actor still
+needs the resource's list and update permissions and must pass the Go policy
+on each record. Role preview suppresses all mutations.
+
 For a scoped model, supply both `ModelOptions.AccessScopes` and `ModelOptions.AccessScopeQuery`. The first resolves the exact scope of a stored record or validated write candidate and any ancestors verified by the host. Use trusted application data when resolving containment. The second converts the reader's typed grants into a correlated `EXISTS` subquery for the model. For example, it can join an organization grant to a team through the membership table inside the subquery. Flint applies it together with the host's existing `Scope` before count and pagination. A model with neither callback requires a global assignment. The list grant also governs the visibility of individual records. A visible record with a denied edit returns 403, and an out-of-scope record returns 404. Creation checks the target, and a move checks both scopes. A successful write returns only the record ID if the caller lacks read access to the result.
 
 Declare host permissions in `AccessConfig.Permissions`. Assign a global requirement to a custom route through `Route.Permission`. In a Go use case call `panel.CheckAccess(ctx, key, scopes...)` with the Laravel app context and authenticated `Principal`. Bind the scope to the command's actual target. For a key in `AccessConfig.Delegated`, the host policy supplies the authoritative grants, including their scopes. Flint applies them to collections and command targets after verifying panel membership. Apply finer collection restrictions through the model's SQL scope. Delegation errors fail the operation with `ErrAccessUnavailable`.

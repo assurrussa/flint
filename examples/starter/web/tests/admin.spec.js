@@ -378,6 +378,14 @@ test('opens a read-only row and refreshes after a stale table deletion', async (
   await expect(view).toBeFocused();
   await view.press('Enter');
   await expect(detail).toBeVisible();
+  // Reopen synchronously, before the browser delivers the previous close event.
+  await view.evaluate(trigger => new Promise(resolve => {
+    const dialog = document.querySelector('dialog.flint-record-detail[open]');
+    dialog.addEventListener('close', () => requestAnimationFrame(() => resolve()), { once: true });
+    dialog.close();
+    trigger.click();
+  }));
+  await expect(detail.getByText('Before update')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(detail).toBeHidden();
   await expect(view).toBeFocused();

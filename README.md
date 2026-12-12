@@ -17,7 +17,8 @@ checkout. Create your first Flint account as shown in the [starter sign-in steps
 
 The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
-[form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md)
+[form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md),
+[record and bulk actions](docs/resource-actions.md)
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
 
 ## Workflows
@@ -74,6 +75,10 @@ Use a [repeater](docs/reactive-forms.md#save-children-with-the-parent) when
 the parent and its children must save together. The starter order form
 filters products by seller, previews prices and totals, and commits the
 order and its items in one transaction.
+
+Use [record actions](docs/resource-actions.md) to confirm, process or cancel
+saved orders from the row menu, detail view or page selection. Define the
+form, policies and allowed changes once in Go for both embedded clients.
 
 For a complete example with the host's existing sign-in, see
 [Add a product resource](docs/installation.md#add-products-to-the-same-panel)
@@ -311,6 +316,10 @@ Pass strings for text fields, Booleans for Boolean fields, and signed Go integer
 For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `ModelOptions.ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](docs/datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
 
 Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
+
+For a named operation, [execute a record action from Go](docs/resource-actions.md#call-an-action-from-go)
+with `ExecuteRecordAction` or `ExecuteBulkRecordAction`. Both check the same
+permissions, state and revisions as the browser.
 
 ## Roles and permissions
 

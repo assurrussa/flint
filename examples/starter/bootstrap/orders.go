@@ -37,6 +37,8 @@ func demoOrders(editable bool) flint.Registration {
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn}, SoftDelete: editable,
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
+			fields.Text(orderStatusKey, "Status", fields.Sortable(), fields.Filterable(),
+				fields.Badges(orderStatusBadges()), fields.Labels(map[string]string{"ru": "Статус"})),
 			fields.Text("seller.name", "Seller", fields.Filterable(), fields.Labels(map[string]string{"ru": demoSellerRU})),
 			fields.Select(fulfillmentKey, "Fulfillment", []resource.Choice{
 				{Value: "pickup", Label: "Pickup"}, {Value: "delivery", Label: "Delivery"},
@@ -44,6 +46,10 @@ func demoOrders(editable bool) flint.Registration {
 			fields.Text("address", "Address", fields.Editable(), fields.HideOnIndex(), fields.Labels(map[string]string{"ru": "Адрес"})),
 			fields.Integer("total", "Total", fields.Currency(demoCurrency), fields.Sortable(),
 				fields.Labels(map[string]string{"ru": "Итого"})),
+			fields.Text(cancelReasonKey, "Cancellation reason", fields.HideOnIndex(), fields.Badges(orderReasonBadges()),
+				fields.Labels(map[string]string{"ru": "Причина отмены"})),
+			fields.Textarea(cancelCommentKey, "Cancellation comment", fields.HideOnIndex(),
+				fields.Labels(map[string]string{"ru": "Комментарий к отмене"})),
 		},
 		Presentation: resource.Presentation{
 			View: resource.Drawer, Edit: resource.Drawer,
@@ -75,6 +81,8 @@ func demoOrders(editable bool) flint.Registration {
 	if editable {
 		options.Scope = demoCatalogScope[models.DemoOrder]
 		options.Authorize = authorizeDemoOrder
+		options.AuthorizeEdit = canEditDemoOrder
+		options.RecordActions = demoOrderActions()
 	}
 	return flint.Model(definition, options)
 }
@@ -94,6 +102,9 @@ func demoOrderFilters() []crud.Option[models.DemoOrder] {
 }
 
 func authorizeDemoOrder(ctx context.Context, op resource.Operation, order *models.DemoOrder) error {
+	if op == resource.Delete && order != nil && order.Status != models.OrderDraft {
+		return resource.ErrForbidden
+	}
 	if err := demoCatalogPermission(ctx, op, order); err != nil {
 		return err
 	}

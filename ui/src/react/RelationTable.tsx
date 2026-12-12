@@ -75,9 +75,10 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
         {localized(language, field.label, field.labels)}
         {field.kind === 'toggle' ? <input type="checkbox" checked={filters[field.key] === 'true'}
           onChange={event => table.filter(field.key, event.target.checked ? 'true' : '')} />
-          : field.kind === 'boolean' ? <select value={filters[field.key] ?? ''}
+          : field.choices ? <select value={filters[field.key] ?? ''}
             onChange={event => table.filter(field.key, event.target.value)}>
-            <option value="">{t('Any')}</option><option value="true">{t('Yes')}</option><option value="false">{t('No')}</option>
+            <option value="">{t('Any')}</option>
+            {field.choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select> : <input value={filters[field.key] ?? ''} onChange={event => table.filter(field.key, event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); table.apply() } }} />}
       </label>)}
@@ -101,7 +102,9 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
       </div> : undefined}
       renderCell={(row, column) => column.image
         ? <GridImage value={row.values[column.key]} display={column.image} alt={column.label} />
-        : row.downloads[column.key] ? <a href={row.downloads[column.key]} download>{t('Download')}</a> : row.values[column.key] ?? '—'}
+        : row.downloads[column.key] ? <a href={row.downloads[column.key]} download>{t('Download')}</a>
+        : row.badges[column.key] ? <span className="flint-record-badge" data-tone={row.badges[column.key]?.tone}>{row.badges[column.key]?.label}</span>
+        : row.values[column.key] ?? '—'}
       renderLeadingCell={picker ? row => row.canAttach && <input type="checkbox" aria-label={t('Select record {id}', { id: row.id })}
         disabled={busy || (selected.length >= maxRelationSelection && !selected.includes(row.id))}
         checked={selected.includes(row.id)} onChange={() => table.select(row.id)} /> : undefined} />}

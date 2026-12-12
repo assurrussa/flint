@@ -83,6 +83,7 @@ type Field struct {
 	Component      string              `json:"component,omitempty"`
 	Display        string              `json:"display,omitempty"`
 	Currency       string              `json:"currency,omitempty"`
+	Badges         map[string]Badge    `json:"badges,omitempty"`
 	Read           bool                `json:"read"`
 	// HideOnIndex and HideOnDetail change presentation only. Read controls disclosure.
 	HideOnIndex  bool   `json:"hideOnIndex,omitempty"`
@@ -271,6 +272,7 @@ type RecordDetail struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	RecordActions     []RecordActionState        `json:"-"`
 	Repeaters         map[string][]FormRow       `json:"repeaters,omitempty"`
 	InlineValues      map[string]any             `json:"-"`
 	Actions           []AvailableAction          `json:"-"`

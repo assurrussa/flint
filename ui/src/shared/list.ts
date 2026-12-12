@@ -1,13 +1,35 @@
 import type { Router } from '@inertiajs/core'
 import type { GridSort } from '../datagrid/contract.ts'
 
-import type { BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldValue, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
+import type { BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
-import { currentLocale, feedbackMessage, translate, type Language } from './locale.ts'
+import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
+import { actionError, actionPayload, type ActionControl, type ActionDraft, type ActionValidation } from './recordActions.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
 export function resourceFilters(resource: Resource) {
   return resource.filters ?? resource.fields.filter(field => field.filter)
+}
+
+export type ListFilter = Filter & { choices?: FieldChoice[] }
+
+export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 'filters'>, language: Language): ListFilter[] {
+  return resourceFilters(resource).filter(filter => filter.kind !== 'search').map(filter => {
+    if (filter.kind === 'boolean') return { ...filter, choices: [
+      { value: 'true', label: translate(language, 'Yes') }, { value: 'false', label: translate(language, 'No') },
+    ] }
+    if (filter.kind !== 'text') return filter
+    const badges = resource.fields.find(field => field.key === filter.key)?.badges
+    if (!badges) return filter
+    const choices = Object.entries(badges).filter(([value]) => value !== '').map(([value, badge]) => ({
+      value, label: localized(language, badge.label, badge.labels),
+    }))
+    if (!choices.length) return filter
+    // Saved filters can outlive a status in the current badge palette.
+    const current = filters?.[filter.key]
+    if (current && !Object.hasOwn(badges, current)) choices.push({ value: current, label: current })
+    return { ...filter, choices }
+  })
 }
 
 export function resourceSearch(resource: Resource) {
@@ -140,6 +162,7 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
 }
 
 interface ListState {
+  actionForm?: ActionDraft
   busy: boolean
   error: boolean
   message: string
@@ -228,6 +251,57 @@ export function createListActions(router: ListRouter) {
     return mutate(props, action.url, 'POST', { revision: row.revision }, 'Record updated. Could not refresh the list.', row)
   }
 
+  async function beginAction(props: ListProps, control: ActionControl, trigger?: HTMLElement) {
+    if (confirming || state.actionForm || state.busy || state.needsRefresh || !control.records.length || control.disabled) return
+    const { action } = control
+    if (action.form) {
+      const values = { ...action.form.initialValues }
+      for (const field of action.form.fields) {
+        if (field.kind === 'boolean' && !field.nullable && !Object.hasOwn(values, field.key)) values[field.key] = false
+      }
+      update({ actionForm: { control, values, trigger, validation: 0 }, message: '', conflict: undefined })
+      return
+    }
+    const source = window.location.href
+    confirming = true
+    try {
+      if (control.confirm && !await confirmAction({
+        title: control.title, confirmLabel: control.label, cancelLabel: translate(currentLocale.getState().language, 'Cancel'),
+        danger: action.danger, trigger,
+      })) return
+      if (listeners.size && window.location.href === source) await executeAction(props, control)
+    } finally {
+      confirming = false
+    }
+  }
+
+  function changeActionField(key: string, value: EditorValue) {
+    const draft = state.actionForm
+    if (!draft || state.busy) return
+    const values = { ...draft.values, [key]: value }
+    if (value === null) {
+      const field = draft.control.action.form?.fields.find(field => field.key === key)
+      // Clearing a non-nullable input restores the unset create state for both rules and submission.
+      if (field && !field.nullable && (field.kind === 'integer' || field.kind === 'select')) delete values[key]
+    }
+    const errors = { ...draft.errors }
+    delete errors[key]
+    update({ actionForm: { ...draft, values, errors, message: '' } })
+  }
+
+  function cancelAction() {
+    if (!state.busy) update({ actionForm: undefined })
+  }
+
+  function submitAction(props: ListProps) {
+    if (state.actionForm) return executeAction(props, state.actionForm.control, state.actionForm)
+  }
+
+  function executeAction(props: ListProps, control: ActionControl, draft?: ActionDraft) {
+    return mutate(props, control.url, 'POST', actionPayload(control, draft), control.row
+      ? 'Record updated. Could not refresh the list.' : 'Selected records updated. Could not refresh the list.', control.row, draft)
+  }
+
   async function confirmTrashSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
     const records = rows.filter(row => row.deleteUrl && row.revision).map(({ id, revision }) => ({ id, revision }))
     if (!records.length || !props.bulkTrashUrl || confirming || state.busy || state.needsRefresh) return
@@ -262,14 +336,15 @@ export function createListActions(router: ListRouter) {
       'Selected records updated. Could not refresh the list.')
   }
 
-  async function mutate(props: ListProps, url: string | undefined, method: 'DELETE' | 'PATCH' | 'POST', body: unknown, partialMessage: string, row?: ListRecord) {
+  async function mutate(props: ListProps, url: string | undefined, method: 'DELETE' | 'PATCH' | 'POST', body: unknown, partialMessage: string, row?: ListRecord, draft?: ActionDraft) {
     if (!url || state.busy || state.needsRefresh) return
 
     const source = window.location.href
     const ownsPage = () => window.location.href === source && listeners.size > 0
+    let invalidForm: ActionDraft | undefined
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
-      const { response, data } = await requestJSON<{ location: string, record: RecordData, errors: Record<string, string> }>(url, method, body)
+      const { response, data } = await requestJSON<ActionValidation & { location: string, record: RecordData, message?: string }>(url, method, body)
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
       if (!ownsPage()) {
         if (response.ok && data.location === props.resource.url) notifyServer(data.notification)
@@ -283,9 +358,16 @@ export function createListActions(router: ListRouter) {
       }
       if (!response.ok && response.status !== 403 && response.status !== 404 && response.status !== 409) {
         let notice = readNotification(data.notification) ?? rejectionNotice(response.status)
-        if (response.status === 422 && data.errors && typeof data.errors === 'object') {
-          const first = Object.values(data.errors).find(value => typeof value === 'string' && value.trim())
-          if (first) notice = { ...notice, type: 'error', message: first }
+        if (response.status === 422) {
+          const summary = actionError(data, currentLocale.getState().language, draft)
+          if (draft) {
+            invalidForm = {
+              ...draft, errors: data.errors, errorCodes: data.errorCodes, errorParams: data.errorParams,
+              validation: draft.validation + 1, message: summary || data.message || notice?.message,
+            }
+            return
+          }
+          if (summary) notice = { ...notice, type: 'error', message: summary }
         }
         update({ error: true, message: notice?.message ?? 'The operation could not be completed.' })
         notifyServer(notice, details)
@@ -315,7 +397,7 @@ export function createListActions(router: ListRouter) {
       update({ error: true, message: notice?.message ?? unknownDelete, needsRefresh: true })
       notifyServer(notice)
     } finally {
-      update({ busy: false })
+      update({ busy: false, ...(draft && { actionForm: invalidForm }) })
     }
   }
 
@@ -328,6 +410,10 @@ export function createListActions(router: ListRouter) {
     refresh,
     confirmRemove,
     runAction,
+    beginAction,
+    changeActionField,
+    cancelAction,
+    submitAction,
     remove,
     restore,
     restoreSelected,
@@ -342,9 +428,10 @@ export function rowActionTrigger(control: HTMLElement): HTMLElement {
   return popup?.parentElement?.querySelector<HTMLElement>('[popovertarget]') ?? control
 }
 
-export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkUpdates' | 'rows'>) {
+export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkUpdates' | 'recordActions' | 'rows'>) {
   return (props.rows ?? []).filter(row => row.revision && (
-    props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl || props.bulkUpdates?.length && row.editUrl
+    props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl || props.bulkUpdates?.length && row.editUrl ||
+    props.recordActions?.some(action => action.bulkUrl && row.recordActions?.some(item => item.key === action.key && item.url))
   ))
 }
 
@@ -391,5 +478,5 @@ export function rowActionGroups(
   return [false, true].map(overflow => ({
     overflow,
     actions: available.filter(action => placements.includes(action) === overflow),
-  })).filter(group => group.actions.length > 0 || group.overflow && !!row.rowActions?.length)
+  })).filter(group => group.actions.length > 0 || group.overflow && !!(row.rowActions?.length || row.recordActions?.length))
 }

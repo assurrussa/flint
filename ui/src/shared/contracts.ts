@@ -16,6 +16,7 @@ export type Localized = Partial<Record<Language, string>>
 export interface Field {
   key: string
   currency?: string
+  badges?: Record<string, { label: string; labels?: Localized; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }>
   label: string
   labels?: Localized
   kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer' | string
@@ -241,6 +242,7 @@ export interface ListRecord extends RecordData {
   inlineUrl?: string
   duplicateUrl?: string
   rowActions?: BulkUpdateAction[]
+  recordActions?: { key: string; url: string; disabled?: string; disabledLabels?: Localized; description?: RecordAction }[]
   values: Record<string, FieldValue>
   fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video' }>
   editUrl?: string
@@ -252,6 +254,23 @@ export interface BulkUpdateAction {
   url: string
   label: string
   labels?: Localized
+}
+
+export interface RecordAction {
+  key: string
+  label: string
+  labels?: Localized
+  icon?: string
+  danger?: boolean
+  confirm?: string
+  confirmLabels?: Localized
+  bulkUrl?: string
+  form?: {
+    fields: Field[]
+    rules?: Record<string, FieldRules>
+    initialValues?: Values
+    choices?: Record<string, FieldChoice[]>
+  }
 }
 
 export interface ListProps extends ShellProps {
@@ -271,6 +290,7 @@ export interface ListProps extends ShellProps {
   bulkTrashUrl?: string
   bulkRestoreUrl?: string
   bulkUpdates?: BulkUpdateAction[]
+  recordActions?: RecordAction[]
   gridAutoLoad?: boolean
   gridScroll?: { data: ListRecord[] }
 }
@@ -278,6 +298,7 @@ export interface ListProps extends ShellProps {
 export interface FieldChoice {
   value: string
   label: string
+  labels?: Localized
   disabled?: boolean
 }
 
