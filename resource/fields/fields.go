@@ -36,6 +36,12 @@ func Textarea(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Textarea, options)
 }
 
+// HTML declares HTML source stored in a string or *string.
+// Flint treats the value as text. Configure content validation in the host.
+func HTML(key, label string, options ...Option) resource.Field {
+	return field(key, label, resource.HTML, options)
+}
+
 // RichText declares a Tiptap JSON document stored in a string or *string.
 // Lists display plain-text summaries. Pass Editable() to expose the editor.
 func RichText(key, label string, options ...Option) resource.Field {

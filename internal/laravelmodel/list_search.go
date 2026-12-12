@@ -19,7 +19,8 @@ func compileListSearch[T any](fields []binding) (filterBinding[T], error) {
 		if !field.Searchable {
 			continue
 		}
-		if !field.Read || bound.relation || (field.Kind != resource.Text && field.Kind != resource.Textarea) ||
+		isText := field.Kind == resource.Text || field.Kind == resource.Textarea || field.Kind == resource.HTML
+		if !field.Read || bound.relation || !isText ||
 			(bound.projection == nil && bound.scalarType().Kind() != reflect.String) {
 			return filterBinding[T]{}, fmt.Errorf("field %q: Searchable requires a readable mapped text field", field.Key)
 		}

@@ -8,16 +8,20 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/examples/starter/database/migrations"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 )
@@ -37,6 +41,8 @@ func TestStarterFormattedMessages(t *testing.T) {
 	}
 }
 
+const legacyHTML = "  <p>Unchanged &amp; retained</p>  "
+
 func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	t.Helper()
 	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
@@ -44,14 +50,25 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "BCRYPT_ROUNDS": "4",
 		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_INDEPENDENT_AUTH": "true",
 	}), bootstrap.DemoVideo{})
-	app := laraveltest.New(t, options)
-	app.Command("migrate --force").AssertSuccessful()
-	app.Command("migrate --force").AssertSuccessful()
-	count, err := model.Query[models.DemoMessage]().Count(app.Context())
+	// Start with an existing nullable TEXT column, as on the original starter.
+	original := options
+	original.Migrations = slices.DeleteFunc(slices.Clone(options.Migrations), func(m db.Migration) bool {
+		return m.Name == migrations.WidenDemoMessageHTMLAnnotation().Name
+	})
+	legacy := laraveltest.New(t, original)
+	legacy.Command("migrate --force").AssertSuccessful()
+	count, err := model.Query[models.DemoMessage]().Count(legacy.Context())
 	if err != nil || count != 0 {
 		t.Fatalf("default demo migration must not seed posts: %d, %v", count, err)
 	}
-	app.Command("db:seed demo-message --force").AssertSuccessful()
+	legacy.Command("db:seed demo-message --force").AssertSuccessful()
+	if _, err := db.Table("demo_messages").WhereEq("seed_key", seeders.DemoMessageSeedKey).
+		Update(legacy.Context(), db.Values{"html_annotation": legacyHTML}); err != nil {
+		t.Fatal(err)
+	}
+	app := laraveltest.New(t, options)
+	app.Command("migrate --force").AssertSuccessful()
+	app.Command("migrate --force").AssertSuccessful()
 	app.Command("flint:admin:create "+independentEmail,
 		laraveltest.Answer("Administrator password", independentSecret),
 		laraveltest.Answer("Repeat the administrator password", independentSecret)).AssertSuccessful()
@@ -69,9 +86,14 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 		"marks":[{"type":"bold"},{"type":"italic"}]}]}]}`
 	const unsafe = `{"type":"doc","content":[{"type":"paragraph","attrs":{"onclick":"alert(1)"}}]}`
 	const empty = `{"type":"doc","content":[{"type":"paragraph"}]}`
+	const annotation = `  <details><summary>Привет &amp; {"key": 1} &lt;x/&gt;</summary>
+<p>Keep this source as entered.</p></details>
+`
 	createMessage := func(raw string, status int) {
 		t.Helper()
-		payload, err := json.Marshal(map[string]any{"values": map[string]string{"subject": "Formatted note", "body": raw}})
+		payload, err := json.Marshal(map[string]any{"values": map[string]string{
+			"subject": "Formatted note", "body": raw, "html_annotation": annotation,
+		}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,6 +108,9 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	if err != nil || message.Revision != 1 ||
 		!strings.Contains(message.Body, `"type":"bold"`) || !strings.Contains(message.Body, `"type":"italic"`) {
 		t.Fatalf("formatted message was not persisted: %+v, %v", message, err)
+	}
+	if message.HTMLAnnotation == nil || *message.HTMLAnnotation != annotation {
+		t.Fatalf("HTML annotation did not preserve its source: %v", message.HTMLAnnotation)
 	}
 	list := browser.get(messages)
 	list.wantStatus(t, http.StatusOK)
@@ -112,7 +137,59 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	if err != nil || unchanged.Body != message.Body || unchanged.Revision != message.Revision {
 		t.Fatalf("invalid update changed the message: %+v, %v", unchanged, err)
 	}
+	checkStarterHTMLSize(t, app, browser, message.ID, headers, valid)
 	checkStarterMessageBulkTrash(t, app, browser, messages, headers)
+}
+
+func checkStarterHTMLSize(
+	t *testing.T, app *laraveltest.Client, browser starterBrowser, id int64, headers http.Header, body string,
+) {
+	t.Helper()
+	const messages = "/admin/demo-messages"
+	path := fmt.Sprintf("%s/%d", messages, id)
+	send := func(method, html string, revision int) starterResponse {
+		t.Helper()
+		target := messages
+		request := map[string]any{"values": map[string]string{
+			"subject": "Formatted note", "body": body, "html_annotation": html,
+		}}
+		if method == http.MethodPatch {
+			target = path
+			request["revision"] = strconv.Itoa(revision)
+		}
+		payload, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return browser.send(method, target, string(payload), headers)
+	}
+	checkStored := func(html string, revision int64) {
+		t.Helper()
+		row, err := model.Find[models.DemoMessage](app.Context(), id)
+		if err != nil || row.HTMLAnnotation == nil || *row.HTMLAnnotation != html || row.Revision != revision {
+			t.Fatalf("expected %d bytes of HTML at revision %d: %v", len(html), revision, err)
+		}
+	}
+
+	// MySQL TEXT used to turn this ordinary 70,007-byte update into HTTP 500.
+	large := "<p>" + strings.Repeat("X", 70_000) + "</p>"
+	send(http.MethodPatch, large, 1).wantStatus(t, http.StatusOK)
+	checkStored(large, 2)
+	atLimit := strings.Repeat("я", 65_536)
+	send(http.MethodPatch, atLimit, 2).wantStatus(t, http.StatusOK)
+	checkStored(atLimit, 3)
+	for _, method := range []string{http.MethodPost, http.MethodPatch} {
+		response := send(method, atLimit+"!", 3)
+		response.wantStatus(t, http.StatusUnprocessableEntity)
+		var failure struct {
+			Errors map[string]string `json:"errors"`
+		}
+		if err := json.Unmarshal([]byte(response.body), &failure); err != nil ||
+			!strings.Contains(failure.Errors["html_annotation"], "128 KiB") {
+			t.Fatalf("%s did not report the HTML size limit on its field: %v", method, err)
+		}
+	}
+	checkStored(atLimit, 3)
 }
 
 func checkStarterMessageBulkTrash(
@@ -186,6 +263,10 @@ func checkSeededDemoMessage(t *testing.T, app *laraveltest.Client, browser start
 	fixture, err := model.Query[models.DemoMessage]().WhereEq("seed_key", seeders.DemoMessageSeedKey).First(ctx)
 	if err != nil || fixture.Subject != seeders.DemoMessageSubject || fixture.Revision != 1 {
 		t.Fatalf("starter edit fixture unavailable: %+v, %v", fixture, err)
+	}
+
+	if fixture.HTMLAnnotation == nil || *fixture.HTMLAnnotation != legacyHTML {
+		t.Fatal("upgrading the starter changed existing HTML")
 	}
 
 	path := fmt.Sprintf("%s/%d", messages, fixture.ID)

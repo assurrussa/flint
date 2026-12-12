@@ -39,7 +39,7 @@ try {
     await writeFile(join(stage, 'index.d.ts'), types +
       "export type { RecordDetailProps } from './shared/recordDetail.ts'\n" +
       "export type { FormSurface, FormTab, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
-      `export { Shell, beginProgress, confirmAction, mountFlint, notify, refreshNavigationBadges } from '${entry}'\n` +
+      `export { HtmlEditor, Shell, beginProgress, confirmAction, mountFlint, notify, refreshNavigationBadges } from '${entry}'\n` +
       `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
 
     const packageJSON = {

@@ -920,3 +920,24 @@ button, input, textarea, select { font: inherit; }
 @media (max-width: 430px) {
   .flint-richtext-tool { inline-size: 1.5rem; }
 }
+
+.flint-html-editor [data-html-mode] {
+  inline-size: auto;
+  padding-inline: .65rem;
+  font-size: .875rem;
+}
+.flint-html-editor .flint-richtext-toolgroup { flex-wrap: wrap; }
+.flint-html-editor :is(.flint-richtext-toolgroup, textarea)[hidden] { display: none; }
+.flint-html-editor .flint-richtext-surface textarea {
+  display: block;
+  width: 100%;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  padding: .8rem .85rem;
+  border: 0;
+  box-shadow: none;
+  resize: vertical;
+  font: .9rem/1.55 ui-monospace, monospace;
+}
+.flint-html-editor .flint-richtext-hint { margin-block: .5rem 0; }
