@@ -1,16 +1,16 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string | null = string">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import type { HtmlEditorOptions, mountHtmlEditor } from '../shared/htmlEditor.ts'
 import { useLocale } from './locale.ts'
 
-const props = defineProps<Omit<HtmlEditorOptions, 'change'>>()
-const emit = defineEmits<{ change: [value: string] }>()
+const props = defineProps<Omit<HtmlEditorOptions<T>, 'change'>>()
+const emit = defineEmits<{ change: [value: string | T] }>()
 const { t, locale } = useLocale()
 const root = ref<HTMLDivElement>()
 const unavailable = ref(false)
-let instance: ReturnType<typeof mountHtmlEditor> | undefined
+let instance: ReturnType<typeof mountHtmlEditor<T>> | undefined
 
-function options(): HtmlEditorOptions {
+function options(): HtmlEditorOptions<T> {
   return { ...props, translate: props.translate ?? t, change: value => emit('change', value) }
 }
 

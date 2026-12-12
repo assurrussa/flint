@@ -82,6 +82,24 @@ function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Arra
   return requests
 }
 
+test('undo on a new HTML field preserves omitted, null and empty initial values', async t => {
+  const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }], [])
+  const fields = ['absent', 'nullable', 'empty'].map(key => ({
+    key, label: key, kind: 'html', read: true, create: true, update: true, nullable: key === 'nullable',
+  }))
+  const initialValues = { nullable: null, empty: '' }
+  const editor = createEditor({
+    mode: 'create', resource: { ...resource, fields }, submitUrl: resource.url, initialValues,
+  }, () => {})
+  for (const { key } of fields) editor.set(key, '<p>x</p>')
+  editor.set('absent', null)
+  editor.set('nullable', null)
+  editor.set('empty', '')
+  assert.deepEqual(editor.getState().changed, {})
+  await editor.submit('save')
+  assert.deepEqual(requests, [{ values: initialValues }])
+})
+
 test('create suggestions and explicit overrides survive a failed save', async t => {
   const backUrl = resource.url + '?filter.active=true&page=2'
   const urls: string[] = []
