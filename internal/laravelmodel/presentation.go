@@ -52,10 +52,25 @@ func clonePresentation(p *resource.Presentation) *resource.Presentation {
 }
 
 func cloneWhen(test *resource.When) *resource.When {
+	return copyCondition(test, make(map[*resource.When]*resource.When))
+}
+
+func copyCondition(test *resource.When, seen map[*resource.When]*resource.When) *resource.When {
 	if test == nil {
 		return nil
 	}
+	if previous, ok := seen[test]; ok {
+		return previous
+	}
 	result := *test
+	seen[test] = &result
+	result.All, result.Any = slices.Clone(test.All), slices.Clone(test.Any)
+	for i, child := range result.All {
+		result.All[i] = copyCondition(child, seen)
+	}
+	for i, child := range result.Any {
+		result.Any[i] = copyCondition(child, seen)
+	}
 	return &result
 }
 

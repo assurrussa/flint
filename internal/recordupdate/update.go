@@ -14,6 +14,9 @@ import (
 // AfterWrite reloads the written row in scope and runs its transactional hook
 // before returning the public projection.
 type Store[T any] struct {
+	// Prepare may derive columns and stage related rows under the same lock.
+	// A non-nil continuation is a change even if no scalar changed.
+	Prepare          func(context.Context, T, map[string]any) (func(context.Context, T) error, error)
 	Lock             func(ctx context.Context, id string) (T, error)
 	Authorize        func(ctx context.Context, row *T) error
 	Revision         func(row T) (revision int64, versioned bool)
@@ -49,7 +52,14 @@ func Run[T any](
 		return resource.UpdateOutcome{}, err
 	}
 	store.DiscardUnchanged(row, changes)
-	if len(changes) == 0 {
+	var children func(context.Context, T) error
+	if store.Prepare != nil {
+		children, err = store.Prepare(ctx, row, changes)
+		if err != nil {
+			return resource.UpdateOutcome{}, err
+		}
+	}
+	if len(changes) == 0 && children == nil {
 		record, err := store.Project(ctx, row)
 		return resource.UpdateOutcome{Record: record}, err
 	}
@@ -61,6 +71,11 @@ func Run[T any](
 	}
 	if err := store.Write(ctx, &row, changes, revision); err != nil {
 		return resource.UpdateOutcome{}, err
+	}
+	if children != nil {
+		if err := children(ctx, row); err != nil {
+			return resource.UpdateOutcome{}, err
+		}
 	}
 	record, err := store.AfterWrite(ctx, row)
 

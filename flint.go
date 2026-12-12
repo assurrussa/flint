@@ -169,6 +169,8 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	options.Filters = slices.Clone(options.Filters)
 	options.Relations = slices.Clone(options.Relations)
 	options.RelationManagers = slices.Clone(options.RelationManagers)
+	options.Reactive = slices.Clone(options.Reactive)
+	options.Repeaters = slices.Clone(options.Repeaters)
 
 	return panelweb.NewRegistration(func(profiles map[string]resource.Upload) (laravelmodel.Compiled, error) {
 		resolved, err := laravelmodel.ResolveUploadProfiles(definition.Fields, profiles, definition.UploadDirectory)

@@ -63,12 +63,23 @@ type Options[T any] struct {
 	Relations []Relation[T]
 	// RelationManagers adds collection tabs to the saved record's viewer and editor.
 	RelationManagers []RelationManager[T]
+	// Reactive resolves choices and derived fields using the authorized draft.
+	Reactive []Reaction[T]
+	// Repeaters binds child collections saved in the parent transaction.
+	Repeaters []Group[T]
 }
 
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
 	HasManagers() bool
+	HasReactiveForm() bool
+	HasRepeaters() bool
+	ReactiveForm(ctx context.Context, id string, record resource.Record) (*resource.ReactiveForm, error)
+	PreviewForm(
+		ctx context.Context, id string, input resource.Mutation, search *resource.FormSearch,
+	) (resource.FormPreview, error)
+	DetailGroups(ctx context.Context, id string) (*resource.ReactiveForm, error)
 	Managers() []Manager
 	DescribeManagers(ctx context.Context, parentID string) (map[string]ManagerInfo, error)
 	bindManagers(resources map[string]Compiled) error
@@ -117,6 +128,9 @@ type binding struct {
 }
 
 type store[T any] struct {
+	reactive           *reactivePlan[T]
+	parentFields       map[string]binding
+	groups             []boundGroup[T]
 	initialValues      map[string]any
 	inlineVideos       map[string]resource.Upload
 	pagination         datagrid.Pagination
@@ -161,6 +175,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 
+	if err := compiled.compileForm(nil); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
 	return compiled, nil
 }
 
@@ -243,7 +260,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	if err := compilePresentation(&descriptor, def.Presentation, def.OverflowActions); err != nil {
+	if err := compileFormPresentation(&descriptor, def.Presentation, def.OverflowActions, options.Repeaters); err != nil {
 		return nil, err
 	}
 	if err := validateGridQueries(descriptor, paging); err != nil {

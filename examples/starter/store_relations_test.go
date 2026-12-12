@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -215,15 +216,30 @@ func TestHostCatalogRelationsAreReadOnlyAndOptional(t *testing.T) {
 			staff := app.ActingAs(&user)
 			const stores = "/office/demo-stores"
 			const related = "/office/demo-sellers/1/relations/products"
+			const orders = "/office/demo-orders"
+			const sellerOrders = "/office/demo-sellers/1/relations/orders"
 			if !enabled {
-				for _, path := range []string{stores, "/office/demo-products", "/office/demo-sellers", related} {
+				for _, path := range []string{stores, "/office/demo-products", "/office/demo-sellers", related, orders, sellerOrders} {
 					staff.Get(path).AssertStatus(http.StatusNotFound)
 				}
 				if n, err := model.Query[models.DemoStore]().Count(app.Context()); err != nil || n != 2 {
 					t.Fatalf("disabling the catalogue lost stores: %d, %v", n, err)
 				}
+				if n, err := model.Query[models.DemoOrderItem]().Count(app.Context()); err != nil || n != 2 {
+					t.Fatalf("disabling the catalogue lost order items: %d, %v", n, err)
+				}
 				return
 			}
+			staff.Get(orders).AssertOK().AssertProp("total", 1).AssertPropMissing("rows.0.editUrl")
+			staff.GetJSON(sellerOrders).AssertOK().AssertJSONPath("total", 1)
+			staff.GetJSON(orders+"/1/repeater").AssertOK().AssertJSONPath("rows.items.0.values.product", "Desk Mat")
+			staff.Get(orders + "/1/edit").AssertStatus(http.StatusForbidden)
+			staff.PostJSON(orders+"/create/preview", changes("", map[string]any{})).AssertStatus(http.StatusForbidden)
+			if _, err := db.Exec(app.Context(), "UPDATE demo_orders SET deleted_at = CURRENT_TIMESTAMP WHERE id = 1"); err != nil {
+				t.Fatal(err)
+			}
+			staff.Get(orders).AssertOK().AssertProp("total", 0)
+			staff.GetJSON(orders + "/1/repeater").AssertStatus(http.StatusNotFound)
 			staff.Get(stores).AssertOK().AssertProp("total", 2).AssertPropMissing("rows.0.editUrl")
 			staff.GetJSON(related).AssertOK().AssertJSONPath("total", 3)
 			staff.Get(stores + "/1/edit").AssertStatus(http.StatusForbidden)

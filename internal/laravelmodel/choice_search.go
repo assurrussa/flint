@@ -44,22 +44,32 @@ func (r relatedModel[R]) choiceSearch(field resource.Field) (choiceLookup, error
 		if err != nil {
 			return nil, err
 		}
-		if term != "" {
-			// Search user-entered text literally; the mapped column is host
-			// configuration and the pattern is bound by Laravel.
-			pattern := "%" + choiceSearchLiteral.Replace(term) + "%"
-			query = query.WhereRaw("LOWER("+conn.Dialect().Quote(column)+") LIKE LOWER(?) ESCAPE '!'", pattern)
-		}
-		rows, err := query.OrderBy(r.key.field.Column).Limit(choiceLimit).Get(ctx)
-		if err != nil {
-			return nil, err
-		}
-		choices := make([]resource.Choice, 0, len(rows))
-		for _, row := range rows {
-			choices = append(choices, r.choice(row))
-		}
-		return choices, nil
+		return r.searchItems(conn.Context(ctx), query, column, term)
 	}, nil
+}
+
+func (r relatedModel[R]) searchItems(
+	ctx context.Context, query *model.Builder[R], column, term string,
+) ([]resource.Choice, error) {
+	if term != "" {
+		if column == "" || !utf8.ValidString(term) ||
+			utf8.RuneCountInString(term) > maxChoiceSearchRunes || strings.ContainsRune(term, 0) {
+			return nil, resource.ErrInvalidQuery
+		}
+		// Search user-entered text literally; the mapped column is host
+		// configuration and the pattern is bound by Laravel.
+		pattern := "%" + choiceSearchLiteral.Replace(term) + "%"
+		query = query.WhereRaw("LOWER("+db.From(ctx).Dialect().Quote(column)+") LIKE LOWER(?) ESCAPE '!'", pattern)
+	}
+	rows, err := query.OrderBy(r.key.field.Column).Limit(choiceLimit).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	choices := make([]resource.Choice, 0, len(rows))
+	for _, row := range rows {
+		choices = append(choices, r.choice(row))
+	}
+	return choices, nil
 }
 
 func (s *store[T]) SearchChoices(

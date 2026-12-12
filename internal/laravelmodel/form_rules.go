@@ -1,6 +1,7 @@
 package laravelmodel
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -60,16 +61,45 @@ func validateRules(p *resource.Presentation, byKey map[string]*binding) error {
 			if test == nil {
 				continue
 			}
-			driver := byKey[test.Field]
-			_, nested := p.Rules[test.Field]
-			if nested || driver == nil || !driver.field.Read || !scalarControl(*driver) || target.Create && !driver.field.Create ||
-				target.Update && !driver.field.Update {
-				return fmt.Errorf("field %q requires an unconditional scalar control %q in the same form", key, test.Field)
+			err := walkCondition(test, make(map[*resource.When]bool), func(name string) error {
+				_, nested := p.Rules[name]
+				return validateDriver(target, name, byKey[name], nested)
+			})
+			if err != nil {
+				return err
 			}
-			if driver.customInitialDecoder() {
-				return fmt.Errorf("conditional control %q uses custom decoding", test.Field)
-			}
-			driver.ruleDriver = true
+		}
+	}
+	return nil
+}
+
+func validateDriver(target resource.Field, name string, driver *binding, nested bool) error {
+	if nested || driver == nil || !driver.field.Read || !driver.relation && !scalarControl(*driver) ||
+		target.Create && !driver.field.Create || target.Update && !driver.field.Update {
+		return fmt.Errorf("field %q requires an unconditional scalar control %q in the same form", target.Key, name)
+	}
+	if driver.customInitialDecoder() {
+		return fmt.Errorf("conditional control %q uses custom decoding", name)
+	}
+	driver.ruleDriver = true
+	return nil
+}
+
+func walkCondition(test *resource.When, path map[*resource.When]bool, visit func(string) error) error {
+	if test == nil || path[test] {
+		return errors.New("missing or cyclic field condition")
+	}
+	if test.All == nil && test.Any == nil {
+		return visit(test.Field)
+	}
+	if test.Field != "" || test.Equals != "" || test.All != nil && test.Any != nil || len(test.All)+len(test.Any) == 0 {
+		return errors.New("field condition requires a single nonempty All or Any group")
+	}
+	path[test] = true
+	defer delete(path, test)
+	for _, child := range append(slices.Clone(test.All), test.Any...) {
+		if err := walkCondition(child, path, visit); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -78,6 +108,12 @@ func validateRules(p *resource.Presentation, byKey map[string]*binding) error {
 func matchesWhen(test *resource.When, values map[string]any) bool {
 	if test == nil {
 		return true
+	}
+	if len(test.All) != 0 {
+		return !slices.ContainsFunc(test.All, func(child *resource.When) bool { return !matchesWhen(child, values) })
+	}
+	if len(test.Any) != 0 {
+		return slices.ContainsFunc(test.Any, func(child *resource.When) bool { return matchesWhen(child, values) })
 	}
 	value := reflect.Indirect(reflect.ValueOf(values[test.Field]))
 	return value.IsValid() && fmt.Sprint(value.Interface()) == test.Equals
@@ -91,6 +127,17 @@ func (s *store[T]) hasFormRules() bool {
 	return s.descriptor.Presentation != nil && len(s.descriptor.Presentation.Rules) != 0
 }
 
+func (s *store[T]) ruleValues(row T) map[string]any {
+	model := reflect.ValueOf(row)
+	values := s.visibleValues(model)
+	for _, field := range s.fields {
+		if field.relation && field.ruleDriver {
+			values[field.field.Key] = field.publicValue(model.FieldByIndex(field.index))
+		}
+	}
+	return values
+}
+
 // Check the final row inside the ordinary model validation path. A hidden
 // draft value is omitted, leaving any previously saved value untouched.
 func (s *store[T]) checkFormRules(op resource.Operation, row T, changes map[string]any) error {
@@ -98,7 +145,7 @@ func (s *store[T]) checkFormRules(op resource.Operation, row T, changes map[stri
 		return nil
 	}
 	model := reflect.ValueOf(row)
-	values := s.visibleValues(model)
+	values := s.ruleValues(row)
 	problems := make(map[string]fieldProblem)
 	for _, f := range s.fields {
 		key := f.field.Key

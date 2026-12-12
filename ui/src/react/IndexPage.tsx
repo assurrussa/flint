@@ -11,6 +11,7 @@ import { rememberRecord } from '../shared/recordNavigation.ts'
 import { createGridViews, gridQueryHint, gridScope, gridViewPager } from '../shared/gridViews.ts'
 import { confirmBatch } from '../shared/gridControls.ts'
 import { GridControls } from './GridControls.tsx'
+import { RepeaterPreview } from './Repeater.tsx'
 import { DetailLayout } from './DetailLayout.tsx'
 import { InlineEdit } from './InlineEdit.tsx'
 import '../shared/list.css'
@@ -167,7 +168,7 @@ export function IndexPage(props: ListProps) {
             return <InlineEdit row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {typeof value === 'boolean'
                 ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
-                : display(value, language)}
+                : display(value, language, field.currency)}
             </InlineEdit>
           }}
           renderLeadingHeader={() => <input className="flint-list-select" type="checkbox" aria-label={t('Select all on this page')}
@@ -297,8 +298,8 @@ export function IndexPage(props: ListProps) {
                   {changes.map(field => (
                     <tr key={field.key}>
                       <th scope="row">{localized(language, field.label, field.labels)}</th>
-                      <td>{display(conflict.before.values[field.key], language)}</td>
-                      <td>{display(conflict.current.values[field.key], language)}</td>
+                      <td>{display(conflict.before.values[field.key], language, field.currency)}</td>
+                      <td>{display(conflict.current.values[field.key], language, field.currency)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -356,7 +357,7 @@ export function IndexPage(props: ListProps) {
                         alt={label} detail preview={previewImage(label, recordFilePreviewURL(source, 'primary'))} />
                         : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
                       <a href={source} download>{t('Download')}</a>
-                    </div> : display(value, language)}
+                    </div> : display(value, language, field.currency)}
                     {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
                     {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
                   </dd>
@@ -365,6 +366,7 @@ export function IndexPage(props: ListProps) {
             </dl>}
           </DetailLayout>
         )}
+        {!Detail && viewed?.repeaterUrl && <RepeaterPreview key={viewed.id} url={viewed.repeaterUrl} />}
         {attachmentsLink && <section className="flint-record-attachments" aria-label={t('Attachments')}>
           <h3>{t('Attachments')}</h3>
           {!gallery ? <p role="status">{t('Loading attachments…')}</p>

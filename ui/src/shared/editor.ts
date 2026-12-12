@@ -1,5 +1,6 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
-import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordData, Values } from './contracts.ts'
+import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordData, Repeater, Values } from './contracts.ts'
+import { createReactiveForm, moveErrors, type Draft, type FormChanges, type RowAction } from './reactiveForm.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { writableValues } from './formRules.ts'
 import { confirmDiscard, guardEditor } from './editorGuard.ts'
@@ -17,6 +18,7 @@ interface Conflict {
 }
 
 export interface EditorState {
+  draft?: Draft
   files: Record<string, File>
   tus: Record<string, UploadStatus>
   savedProcessing: Record<string, MediaProcessingStatus>
@@ -74,17 +76,17 @@ export function hasRecordChanges(mode: FormProps['mode'], changed: Values, files
 }
 
 export function editorHasChanges(mode: FormProps['mode'], state: EditorState) {
-  return hasRecordChanges(mode, state.changed, state.files) || Object.keys(state.tus).length > 0
+  return !!state.draft?.dirty || hasRecordChanges(mode, state.changed, state.files) || Object.keys(state.tus).length > 0
 }
 
 export function editorUploadsReady(state: EditorState) {
-  return Object.values(state.tus).every(upload => upload.step === 'ready')
+  return !state.draft?.pending && !state.draft?.failed && Object.values(state.tus).every(upload => upload.step === 'ready')
 }
 
 export type FileRemoval = 'available' | 'staged'
 
-export function formPayload(values: Values, revision?: string, files?: Record<string, File>, uploads?: Record<string, string>, processFiles?: string[]) {
-  const mutation = { values, revision, ...(uploads && Object.keys(uploads).length > 0 ? { uploads } : {}) }
+export function formPayload(values: Values, revision?: string, files?: Record<string, File>, uploads?: Record<string, string>, processFiles?: string[], draft?: FormChanges) {
+  const mutation = { values, revision, ...draft, ...(uploads && Object.keys(uploads).length > 0 ? { uploads } : {}) }
   if (!files || Object.keys(files).length === 0) return mutation
   const form = new FormData()
   form.append('mutation', JSON.stringify(mutation))
@@ -101,7 +103,7 @@ function validationMessage(language: Language, count: number) {
 
 export function editorMessage(language: Language, state: EditorState) {
   if (state.code === 'check_fields') {
-    return validationMessage(language, Object.keys(state.errors).length)
+    return validationMessage(language, Object.keys({ ...state.errors, ...state.draft?.problems }).length)
   }
   return translate(language, localizedError(language, state.message, state.code, state.params))
 }
@@ -129,6 +131,7 @@ type FormRequest = {
   url: string
   method: 'post' | 'patch' | 'delete'
   values: Values
+  draft?: FormChanges
   revision?: string
   files?: Record<string, File>
   uploads?: Record<string, string>
@@ -175,7 +178,7 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
     }
     router.visit(form.url, {
       method: form.method,
-      data: formPayload(form.values, form.revision, form.files, form.uploads, form.processFiles),
+      data: formPayload(form.values, form.revision, form.files, form.uploads, form.processFiles, form.draft),
       headers: {
         'X-Flint-Form': '1', 'X-Flint-Form-Id': formId,
         'X-Flint-Locale': currentLocale.getState().language,
@@ -230,6 +233,12 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   let edited: Values = {}
   let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: initial, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
+  const form = props.reactive && createReactiveForm(props, props.reactive, () => state.values, draft => {
+    const resolved = !draft.pending && !draft.failed && !Object.keys(draft.problems).length
+      && !Object.keys(state.errors).length && state.code === 'check_fields'
+    show({ draft, ...(resolved && { code: undefined, message: '' }) })
+  }, record => show({ conflict: { operation: 'save', record } }))
+  if (form) state.draft = form.getState()
   let confirming = false
   let committed = false
   let releaseGuard: (() => void) | undefined
@@ -254,6 +263,18 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     for (const subscriber of subscribers) subscriber()
   }
 
+  function clearError(key: string) {
+    if (!form || !Object.hasOwn(state.errors, key)) return
+    const errors = { ...state.errors }
+    const errorCodes = { ...state.errorCodes }
+    const errorParams = { ...state.errorParams }
+    delete errors[key]
+    delete errorCodes[key]
+    delete errorParams[key]
+    const resolved = !Object.keys(errors).length && state.code === 'check_fields'
+    show({ errors, errorCodes, errorParams, ...(resolved && { code: undefined, message: '' }) })
+  }
+
   function set(key: string, value: EditorValue) {
     // A new HTML control displays an absent value as null. Undo must
     // restore omission, including for a non-nullable string column.
@@ -263,7 +284,30 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       edited = { ...edited, [key]: value }
     }
     const values = { ...initial, ...edited }
+    clearError(key)
     show({ values, changed: writableValues(props, values, changedValues(initial, edited)) })
+    form?.changed(key)
+  }
+
+  function changeRows(group: Repeater, index: number, action: RowAction) {
+    const before = state.draft?.rows[group.key]
+    if (!form || !before || state.busy) return
+    form.changeRows(group, index, action)
+    clearError(group.key)
+    const after = form.getState().rows[group.key]
+    show({
+      errors: moveErrors(state.errors, group.key, before, after),
+      errorCodes: moveErrors(state.errorCodes, group.key, before, after),
+      errorParams: moveErrors(state.errorParams, group.key, before, after),
+    })
+  }
+
+  function setRow(group: Repeater, uid: string, key: string, value: EditorValue) {
+    if (!form || state.busy) return
+    const index = form.getState().rows[group.key].findIndex(row => row.uid === uid)
+    if (index < 0) return
+    clearError(group.key + '.' + index + '.' + key)
+    form.set(group, uid, key, value)
   }
 
   function fileRemovalState(field: Field): FileRemoval | undefined {
@@ -420,7 +464,12 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   async function submit(operation: Mutation, compare = false, continueEditing = false) {
     if (state.busy || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
+    if (!deleting && compare && state.draft?.groups.length) return
     if (!deleting && (!editorHasChanges(props.mode, state) || !editorUploadsReady(state))) return
+    if (!deleting && state.draft && Object.keys(state.draft.problems).length) {
+      show({ code: 'check_fields', validation: state.validation + 1 })
+      return
+    }
     if (compare && state.conflict?.operation !== operation) return
     const target = deleting ? props.deleteUrl : props.submitUrl
     if (!target) return
@@ -438,6 +487,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     try {
       const native = !nested && !continueEditing && props.nativeForms && router
       const submitted = deleting ? {} : values
+      const draft = deleting ? undefined : form?.payload()
       const files = deleting ? undefined : state.files
       const processFiles = deleting ? undefined : [...multipartProcessing]
       const uploads = deleting ? undefined : Object.fromEntries(
@@ -445,9 +495,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       )
       let acceptedVisit = false
       const outcome: FormReply | undefined = await (native
-        ? visitForm(native, { url, method, values: submitted, revision, files, uploads, processFiles, ownsPage,
+        ? visitForm(native, { url, method, values: submitted, revision, files, uploads, processFiles, draft, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
-        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles))
+        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles, draft))
           .then(({ response, data }) => ({ status: response.status, data }))
       ).catch(() => undefined)
       const status = outcome?.status ?? 0
@@ -480,6 +530,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         return
       }
       const notice = readNotification(data.notification) ?? rejectionNotice(status)
+      if (status === 422 && Object.values(data.errorCodes ?? {}).includes('price_changed')) form?.refresh()
       show({
         errors: data.errors ?? {},
         errorCodes: data.errorCodes ?? {},
@@ -498,6 +549,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   return {
     set,
+    changeRows,
+    setRow,
+    search: form?.source,
+    retryPreview: form?.refresh,
     setFile,
     fileRemovalState,
     toggleFileRemoval,
@@ -513,6 +568,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     getState: () => state,
     subscribe(subscriber: () => void) {
       subscribers.add(subscriber)
+      form?.start()
       syncGuard()
       if (!savedWatch && typeof window !== 'undefined') {
         const controller = new AbortController()
@@ -534,6 +590,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         // React can immediately re-subscribe; only abort for a genuine unmount.
         queueMicrotask(() => {
           if (subscribers.size) return
+          form?.cancel()
           uploads.forEach(upload => upload.controller.abort())
           savedWatch?.abort()
           savedWatch = undefined

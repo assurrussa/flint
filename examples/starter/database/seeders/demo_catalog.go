@@ -30,17 +30,31 @@ func seedDemoCatalog(ctx context.Context) error {
 		stores = append(stores, store.ID)
 	}
 
-	productValues := db.Values{"seller_id": seller.ID}
 	related := make([]int64, 0, 2)
-	for _, name := range []string{"Desk Mat", "Cable Clip"} {
-		product, _, err := model.FirstOrCreate[models.DemoProduct](ctx, db.Values{nameColumn: name}, productValues)
+	var items []models.DemoOrderItem
+	for _, sample := range []struct {
+		name            string
+		price, quantity int64
+	}{{"Desk Mat", 150_000, 2}, {"Cable Clip", 20_000, 3}} {
+		product, _, err := model.FirstOrCreate[models.DemoProduct](ctx, db.Values{nameColumn: sample.name},
+			db.Values{"seller_id": seller.ID, "price": sample.price})
 		if err != nil {
 			return err
 		}
 		related = append(related, product.ID)
+		if product.DeletedAt == nil && product.SellerID == seller.ID && product.Price >= 0 && product.Price <= models.MaxDemoPrice {
+			items = append(items, models.DemoOrderItem{
+				ProductID: product.ID, Quantity: sample.quantity, Price: product.Price, Amount: product.Price * sample.quantity,
+				Position: int64(len(items) + 1), Revision: 1,
+			})
+		}
+	}
+	if err := seedDemoOrder(ctx, seller.ID, items); err != nil {
+		return err
 	}
 
-	lamp, created, err := model.FirstOrCreate[models.DemoProduct](ctx, db.Values{nameColumn: "Signal Lamp"}, productValues)
+	lamp, created, err := model.FirstOrCreate[models.DemoProduct](ctx, db.Values{nameColumn: "Signal Lamp"},
+		db.Values{"seller_id": seller.ID, "price": 250_000})
 	if err != nil || !created {
 		return err
 	}
@@ -54,4 +68,25 @@ func seedDemoCatalog(ctx context.Context) error {
 	}
 
 	return model.Attach(ctx, &lamp, "related_products", related...)
+}
+
+// Re-running the seeder preserves price snapshots, edits and trashed orders.
+func seedDemoOrder(ctx context.Context, seller int64, items []models.DemoOrderItem) error {
+	exists, err := model.Query[models.DemoOrder]().Exists(ctx)
+	if err != nil || exists || len(items) == 0 {
+		return err
+	}
+	order := models.DemoOrder{SellerID: seller, Fulfillment: "pickup", Revision: 1}
+	for _, item := range items {
+		order.Total += item.Amount
+	}
+	if err := model.Create(ctx, &order); err != nil {
+		return err
+	}
+	for i := range items {
+		if err := model.CreateRelated(ctx, &order, "items", &items[i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }

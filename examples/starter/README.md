@@ -97,7 +97,7 @@ To add the sample catalogue locally run `go run . db:seed demo-catalog`.
 In the Dokploy **admin** console, run
 `flint-starter db:seed demo-catalog --force` after migration. The deployment
 does not seed this synthetic data automatically. Use `FLINT_DEMO_CATALOG=false`
-to disable all three catalogue resources and their tabs without dropping data.
+to disable all four catalogue resources and their tabs without dropping data.
 
 The models define every association once. A list field such as
 `fields.Text("seller.name", "Seller")` displays the related mapped text column.
@@ -107,6 +107,32 @@ A to-many field such as `stores.name` displays the loaded names as a list.
 In **Demo products**, search for `Riverside` or `DEMO-LAMP` to find
 **Signal Lamp**, or open **Filters** and enter `Riverside` under **Stores**
 to match the exact related name.
+
+### Build an order
+
+1. In **Demo orders**, create a record and select **Northwind Works**. Click
+   **Add item** and search for **Desk Mat**. Enter a quantity of 2. Select
+   **Cable Clip** on the next row and enter a quantity of 3. With the
+   initial catalogue prices the total is RUB 3,600.00.
+2. Move a row up or down. Switch to another seller to see incompatible
+   selections flagged. Each row keeps its quantity while you choose a
+   replacement. Choose **Delivery** to enter the required address.
+3. Save and reopen the order. Edit a product's **Price (kopecks)**, then
+   change the quantity of that product on the order. The existing item keeps
+   its original unit price. New items use the latest catalogue price. If a
+   price changes between preview and save, review the new total and save again.
+4. Edit a seller and open **Orders** to create or edit an order with that
+   seller already selected. Saving the order leaves pending seller edits intact.
+
+The [Go resource](bootstrap/orders.go) configures both clients. The
+[reactive forms guide](../../docs/reactive-forms.md) explains the dependencies,
+price checks and row policy. The starter
+stores money as integer kopecks. The migration gives existing products a
+price of zero. Seeding leaves existing prices and orders unchanged. An order
+and its 1–100 items are saved together. Each item has its own ID, position
+and revision in `demo_order_items`. Moving the order to the trash preserves
+its items for restoration. From the repository root, run
+`make test-browser-orders` to try the React and Vue flows on fresh databases.
 
 ### Try product photo uploads
 

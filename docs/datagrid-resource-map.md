@@ -6,6 +6,7 @@ the same DataGrid for a resource index or a standalone page with its own source.
 | Area | Flint interface | Implementation status |
 | --- | --- | --- |
 | Resource registration | `flint.Model` with a typed `flint.Resource[T]`, installed through `flint.CRUD`. | The resource gets an index, a row view and CRUD forms without separate client pages. Define scope and policy explicitly. |
+| [Reactive forms](reactive-forms.md) | `ModelOptions.Reactive`, `ModelOptions.Repeaters`, `resource.All` and `resource.Any`. | The [orders scenario](../examples/starter/web/tests/orders.spec.js) covers seller-dependent choices, order totals, editable rows and a nested order editor in React and Vue. |
 | Field declarations | `fields.Text`, `fields.Textarea`, `fields.Boolean`, `fields.Integer`. | These helpers emit the existing field contract. Fields are read-only unless declared `Editable()`; editing a field does not grant permission to write. |
 | [Create form suggestions](datagrid.md#create-form-suggestions) | `fields.Initial(value)` for scalar and static choice fields, `fields.InitialFromFilter(key)` on a native belongs-to field. | React and Vue display editable suggestions. A direct request may still omit the field under the original write rules. |
 | Validation | `fields.Required()`, `ModelOptions.ValidateCreate` and `ValidateUpdate`. | Run Laravel Go rules on the candidate model before a write. |

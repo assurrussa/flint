@@ -348,10 +348,27 @@ export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRest
   ))
 }
 
-export function display(value: EditorValue | undefined, language: Language = 'en') {
+const amounts = new Map<string, Intl.NumberFormat>()
+
+// Keep integer minor units exact even above Number.MAX_SAFE_INTEGER.
+function money(value: string, currency: string, language: Language) {
+  const key = language + currency
+  const format = amounts.get(key) ?? new Intl.NumberFormat(language, { style: 'currency', currency })
+  amounts.set(key, format)
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2
+  const units = BigInt(value)
+  const scale = 10n ** BigInt(digits)
+  const whole = units / scale
+  const fraction = ((units < 0n ? -units : units) % scale).toString().padStart(digits, '0')
+  return format.formatToParts(units < 0n && whole === 0n ? -0 : whole)
+    .map(part => part.type === 'fraction' ? fraction : part.value).join('')
+}
+
+export function display(value: EditorValue | undefined, language: Language = 'en', currency?: string) {
   if (value === null || value === undefined || value === '') return '—'
   if (Array.isArray(value)) return value.length ? value.join(', ') : '—'
   if (typeof value === 'boolean') return translate(language, value ? 'Yes' : 'No')
+  if (currency && /^[A-Z]{3}$/.test(currency) && /^-?\d+$/.test(String(value))) return money(String(value), currency, language)
   return String(value)
 }
 
