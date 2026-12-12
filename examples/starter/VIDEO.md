@@ -137,6 +137,11 @@ their request for the owner's channel receives HTTP 403. Blocking every
 WebSocket attempt must still allow the HTTP receipt to progress from
 202 to 200 and the saved file to match the original bytes.
 
+In the delivery, lost-hint and cross-user scenarios, the browser test holds
+the real HTTP 200 receipt until the original socket receives the upload event.
+Otherwise a fast poll can close the connection between the database commit
+and event delivery. Pending responses and HTTP-only fallback run normally.
+
 The Go test passes a single scenario name to Playwright. To verify the
 logout assertion before the matrix, run the separate negative control on
 SQLite with the same Playwright module and gateway executable.
