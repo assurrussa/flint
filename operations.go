@@ -141,6 +141,18 @@ func (p *Panel) SaveProjectAppearance(ctx context.Context, input appearance.Proj
 	return operations.appearance.Save(ctx, input)
 }
 
+// ReadRecord returns the display values of an active record under the list
+// policy and scope. Supply the registered application's context and a verified
+// Principal. The result omits uploads and does not require edit permission.
+// Use ReadRecordForUpdate for editable values and the current revision.
+func (p *Panel) ReadRecord(ctx context.Context, key, id string) (resource.RecordDetail, error) {
+	ctx, model, err := p.resourceOperation(ctx, key, p.readOperationContext)
+	if err != nil {
+		return resource.RecordDetail{}, err
+	}
+	return model.ReadRecord(ctx, id)
+}
+
 // ReadRecordForUpdate returns the fields and revision that the verified caller
 // can see when editing the identified record in a registered model.
 func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resource.Record, error) {

@@ -46,6 +46,12 @@ func TestDirectOperationsBelongToRegisteredApplication(t *testing.T) {
 	foreign := laraveltest.New(t, appearanceAppOptions(t, other, prefix))
 	foreign.Command("migrate --force").AssertSuccessful()
 	ctx := flint.WithPrincipal(foreign.Context(), want)
+	if _, err := panel.ReadRecord(ctx, "products", "1"); !errors.Is(err, flint.ErrPanelNotRegistered) {
+		t.Fatalf("record read from another installation: %v", err)
+	}
+	if _, err := panel.ReadRecord(client.Context(), "products", "1"); !errors.Is(err, flint.ErrUnauthenticated) {
+		t.Fatalf("anonymous record read: %v", err)
+	}
 	if _, err := panel.ReadProjectAppearance(ctx); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("read with context from another installation: %v", err)
 	}

@@ -260,6 +260,14 @@ type Choice struct {
 	Label string `json:"label"`
 }
 
+// RecordDetail contains the display values of one visible record. The Values
+// map uses public field keys and omits uploads and fields hidden on detail.
+// Nullable fields use nil for null. Use the edit form for update inputs.
+type RecordDetail struct {
+	ID     string         `json:"id"`
+	Values map[string]any `json:"values"`
+}
+
 // Record exposes only fields approved for a particular operation.
 type Record struct {
 	InlineValues      map[string]any             `json:"-"`

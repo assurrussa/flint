@@ -101,6 +101,16 @@ func TestRowActionAndModelRules(t *testing.T) {
 	client.Get(path).AssertOK().AssertPropMissing("rows.0.rowActions")
 	denied, disallowWrite = false, true
 	client.PostJSON(publish, request).AssertStatus(http.StatusForbidden)
+	client.Get(path + "/1/edit").AssertStatus(http.StatusForbidden)
+	ctx := flint.WithPrincipal(client.Context(), articleEditor())
+	panel := flint.From(ctx)
+	detail, err := panel.ReadRecord(ctx, "articles", "1")
+	if err != nil || detail.ID != "1" || len(detail.Values) != 1 || detail.Values["title"] != "Few" {
+		t.Fatalf("read-only detail = %+v, %v", detail, err)
+	}
+	if _, err := panel.ReadRecordForUpdate(ctx, "articles", "1"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("read-only edit form = %v", err)
+	}
 	disallowWrite = false
 	client.PostJSON(path+"/2/actions/publish", request).AssertStatus(http.StatusNotFound)
 	client.PostJSON(path+"/1/actions/unlisted", request).AssertStatus(http.StatusNotFound)
@@ -115,8 +125,6 @@ func TestRowActionAndModelRules(t *testing.T) {
 		AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errors.title", "The name field must be at least 3 characters.")
 	client.PostJSON(publish, request).AssertStatus(http.StatusUnprocessableEntity).
 		AssertJSONPath("errors.title", "The name field must be at least 5 characters.")
-	ctx := flint.WithPrincipal(client.Context(), articleEditor())
-	panel := flint.From(ctx)
 	var invalid *resource.ValidationError
 	if err := panel.RunRecordAction(ctx, "articles", "1", "publish", "1"); !errors.As(err, &invalid) ||
 		invalid.Fields["title"] != "The name field must be at least 5 characters." {

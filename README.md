@@ -65,6 +65,10 @@ application origin. A custom SSO provider must implement
 
 ### Optional model-backed CRUD
 
+For a complete example with the host's existing sign-in, see
+[Add a product resource](docs/installation.md#add-products-to-the-same-panel)
+and its [executable Go example](example_model_test.go).
+
 Create a typed registration and pass it to `flint.CRUD(category)` in `NewWithModules`, alongside the other modules you want. For example:
 
 ```go
@@ -103,7 +107,7 @@ func resolvePanelPrincipal(r *web.Request) (flint.Principal, bool, error) {
 }
 ```
 
-Use a stable namespace of up to 128 bytes from `a-z`, `0-9`, `.`, `_` and `-`. Flint reserves `laravel` for the host adapter and `flint-admin` for its own accounts. The subject can use up to 4096 bytes and must contain a non-whitespace character. Account IDs are case-sensitive. The resolver returns `found=false` for a guest and an error for a provider failure. `Config.Authorize` still controls panel access. The default adapter preserves existing language and appearance preferences.
+Use a stable namespace of up to 128 bytes from `a-z`, `0-9`, `.`, `_` and `-`. Flint reserves `laravel` for the host adapter and `flint-admin` for its own accounts. The subject can use up to 4096 bytes and must contain a non-whitespace character. Account IDs are case-sensitive. The resolver returns `found=false` for a guest and an error for a provider failure. The panel still checks admission after resolving the principal. The default adapter preserves existing language and appearance preferences.
 
 ### Use Flint's separate sign-in
 
@@ -252,6 +256,28 @@ func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
 ```
 
 The public `github.com/assurrussa/flint/appearance` package defines the project, outcome and errors. Use `errors.As` to handle an `*appearance.ConflictError` and inspect `Current` before submitting another edit. A successful save returns the resulting settings and `Changed`. Missing identity returns `flint.ErrUnauthenticated`. Use the registered panel instance and enable the project appearance module before calling these methods.
+
+### Read a registered resource
+
+Use `ListRecords` for a page and `ReadRecord` for a single active record by
+its exact ID. Both use the resource's list policy and scope. A reader can
+open the detail even when the edit form is forbidden.
+
+```go
+func productDetail(ctx context.Context, app *laravel.App, panel *flint.Panel,
+    principal flint.Principal, id string,
+) (resource.RecordDetail, error) {
+    ctx = flint.WithPrincipal(app.Context(ctx), principal)
+    return panel.ReadRecord(ctx, "products", id)
+}
+```
+
+`RecordDetail` contains `ID` and `Values` keyed by public field name. Values
+use the panel's display format, including related labels and RichText summaries.
+`HideOnIndex` alone keeps a field visible in the detail. Unreadable fields,
+`HideOnDetail` fields and uploads are omitted. The result carries no edit
+revision, actions or form choices. See [operation boundaries](docs/architecture.md#application-operations)
+for error handling and guidance on external clients.
 
 ### Update a registered resource
 
