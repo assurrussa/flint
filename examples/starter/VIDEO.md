@@ -137,18 +137,18 @@ their request for the owner's channel receives HTTP 403. Blocking every
 WebSocket attempt must still allow the HTTP receipt to progress from
 202 to 200 and the saved file to match the original bytes.
 
-To check that the logout assertion detects a second private event, run
-this negative control before the full matrix.
+The Go test passes a single scenario name to Playwright. To verify the
+logout assertion before the matrix, run the separate negative control on
+SQLite with the same Playwright module and gateway executable.
 
 ```sh
-FLINT_TEST_UPLOAD_KEEP_SESSION=true go test -race -count=1 -v \
-  -run '^TestExternalUploadRealtimeAfterSignIn$/^react$/^revoked$' .
+go test -tags=uploadcontrol -race -count=1 -v -run '^TestExternalUploadRevocationControl$' .
 ```
 
-This command deliberately keeps the session active and requires a pending
-HTTP 202 receipt. Expect it to fail at `The gateway delivered a private hint
-after logout.` with two observed hints. Leave the variable unset for the
-normal run, where the original socket must answer ping after logout and
+The control keeps the React session active. It must fail with
+`The gateway delivered a private hint after logout.` and `2 !== 1`.
+A setup error or timeout does not count. Ordinary test builds exclude this
+control. With logout enabled, the original socket must answer ping and
 receive only the first hint.
 
 ## Connect Media Resizer

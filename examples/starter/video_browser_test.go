@@ -134,8 +134,9 @@ func videoFixtureLoopbackURL(t *testing.T, raw string) *url.URL {
 	return u
 }
 
-func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode string, processor *browserMediaProcessor) {
+func checkVideoAfterSignIn(t *testing.T, client, playwright, target, scenario string, processor *browserMediaProcessor) {
 	t.Helper()
+	liveMode, external := strings.CutPrefix(scenario, "external/")
 	var app *laravel.App
 	var video *videoRuntime
 	var env *config.Env
@@ -146,7 +147,8 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		gate = &uploadFixtureGate{token: crypt.GenerateKey(crypt.AES256CBC), released: make(chan struct{})}
 	}
 	serve := func(w http.ResponseWriter, r *http.Request) {
-		if liveMode == "external/revoked" && r.URL.Path == "/__flint-video-fixture/publish-hint" {
+		if external && (liveMode == "revoked" || liveMode == "revoked-control") &&
+			r.URL.Path == "/__flint-video-fixture/publish-hint" {
 			publishRevocationFixtureHint(t, w, r, gate.token, video.live, env)
 			return
 		}
@@ -172,7 +174,7 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		})
 	}
 	var gatewayOrigin string
-	if strings.HasPrefix(liveMode, "external/") {
+	if external {
 		env, gatewayOrigin = launchUploadGateway(t, env, origin)
 	}
 	seedTarget := target
@@ -208,14 +210,10 @@ func checkVideoAfterSignIn(t *testing.T, client, playwright, target, liveMode st
 		runVideoBrowser(t, client, playwright, origin, target, root)
 		return
 	}
-	runVideoBrowserScript(t, "testdata/upload-realtime.mjs", client, playwright, origin, target, root,
-		"FLINT_TEST_UPLOAD_RELEASE_TOKEN="+gate.token,
-		"FLINT_TEST_UPLOAD_DROP_HINT="+strconv.FormatBool(strings.HasSuffix(liveMode, "lost-hint")),
-		"FLINT_TEST_UPLOAD_REJECT_AUTH="+strconv.FormatBool(liveMode == "rejected-auth"),
-		"FLINT_TEST_UPLOAD_GATEWAY_URL="+gatewayOrigin,
-		"FLINT_TEST_UPLOAD_FOREIGN="+strconv.FormatBool(liveMode == "external/foreign-denied"),
-		"FLINT_TEST_UPLOAD_OFFLINE="+strconv.FormatBool(liveMode == "external/socket-offline"),
-		"FLINT_TEST_UPLOAD_REVOKE="+strconv.FormatBool(strings.HasSuffix(liveMode, "/revoked")))
+	runVideoBrowserScript(t, "testdata/upload-realtime.mjs", client, playwright, origin, root, []string{
+		"FLINT_TEST_UPLOAD_RELEASE_TOKEN=" + gate.token,
+		"FLINT_TEST_UPLOAD_GATEWAY_URL=" + gatewayOrigin,
+	}, target, liveMode)
 }
 
 func browserVideoHandler(
@@ -250,7 +248,7 @@ func (processor *browserMediaProcessor) runBrowser(
 	if processor.managed {
 		options = append(options, "FLINT_TEST_UPLOAD_RELEASE_TOKEN="+gate.token)
 	}
-	runVideoBrowserScript(t, "testdata/video-processing.mjs", client, playwright, origin, target, root, options...)
+	runVideoBrowserScript(t, "testdata/video-processing.mjs", client, playwright, origin, root, options, target)
 	if processor.managed || processor.secret != "" {
 		select {
 		case <-webhookSeen:
@@ -376,14 +374,17 @@ func seedVideoBrowser(t *testing.T, env *config.Env, target string) {
 
 func runVideoBrowser(t *testing.T, client, playwright, origin, target, root string, environment ...string) {
 	t.Helper()
-	runVideoBrowserScript(t, "testdata/resume.mjs", client, playwright, origin, target, root, environment...)
+	runVideoBrowserScript(t, "testdata/resume.mjs", client, playwright, origin, root, environment, target)
 }
 
-func runVideoBrowserScript(t *testing.T, script, client, playwright, origin, target, root string, environment ...string) {
+func runVideoBrowserScript(
+	t *testing.T, script, client, playwright, origin, root string, environment []string, args ...string,
+) {
 	t.Helper()
 	fixture := writeVideoFixture(t, root)
 	//nolint:gosec // Fixed Node invocation of the repository fixture; fixture inputs are passed as arguments.
-	command := exec.CommandContext(t.Context(), "node", script, playwright, origin, fixture, target)
+	command := exec.CommandContext(t.Context(), "node", script, playwright, origin, fixture)
+	command.Args = append(command.Args, args...)
 	command.Env = append(os.Environ(), "FLINT_VIDEO_TEST_PASSWORD="+browserPassword, "FLINT_FILE_FIELD_CAPTURE_CLIENT="+client)
 	command.Env = append(command.Env, environment...)
 	data, err := command.CombinedOutput()
