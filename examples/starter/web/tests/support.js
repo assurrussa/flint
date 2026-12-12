@@ -11,5 +11,6 @@ export async function signIn(page, email = 'admin@example.test') {
 }
 
 export function field(page, name) {
-  return page.getByLabel(name, { exact: true });
+  // The table header and its visibility switch can share the field's label.
+  return page.getByLabel(name, { exact: true }).and(page.locator('input:visible, select:visible, textarea:visible'));
 }

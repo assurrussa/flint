@@ -12,7 +12,8 @@ import Shell from './Shell.vue'
 import Icon from './Icon.vue'
 import ImagePreview from './ImagePreview.vue'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
-import { formBackground, formSections, invalidSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
+import FieldGroup from './FieldGroup.vue'
+import { formBackground, formLayout, formSections, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
 import '../shared/presentation.css'
 
@@ -27,10 +28,12 @@ const form = shallowRef<HTMLFormElement | null>(null)
 const background = formBackground(toRaw(props.resource))
 const container = shallowRef<HTMLElement>()
 const heading = computed(() => recordTitle(props.resource, props.record))
-const sections = computed(() => formSections(props, locale.value.language, state.value.tus))
+const layout = computed(() => formLayout(props))
+const sections = computed(() => formSections(props, locale.value.language, state.value.tus, state.value.values))
 const selected = shallowRef(sections.value[0]!.key)
-const active = computed(() => sections.value.find(section => section.key === selected.value) ?? sections.value[0]!)
-const tabs = computed(() => sections.value.length > 1)
+const shown = computed(() => sections.value.filter(shownSection))
+const active = computed(() => shown.value.find(section => section.key === selected.value) ?? shown.value[0] ?? sections.value[0]!)
+const tabs = computed(() => shown.value.length > 1)
 const photo = computed(() => previewField(props.resource, active.value))
 const file = computed(() => photo.value && state.value.files[photo.value.key])
 const current = computed(() => photo.value && state.value.values[photo.value.key])
@@ -43,7 +46,7 @@ watch([file, current], ([chosen, saved], _, cleanup) => {
 let dispose: (() => void) | undefined
 let disposeValidation: (() => void) | undefined
 onMounted(() => {
-  if (tabs.value && form.value) disposeValidation = revealInvalidTab(form.value, key => { selected.value = key })
+  if (form.value) disposeValidation = revealInvalidTab(form.value, key => { selected.value = key })
   if (container.value instanceof HTMLDialogElement) dispose = manageFormDialog(container.value, props, editor.dismiss, router)
 })
 onScopeDispose(() => {
@@ -73,7 +76,7 @@ function apply(event: MouseEvent) {
       <DataGrid :columns="background.columns" :rows="background.rows" :empty-label="t('No records found.')" />
     </div>
     <component :is="background ? 'dialog' : 'div'" ref="container"
-      :class="background && 'flint-editor-dialog'" :data-surface="background?.surface"
+      :class="background && 'flint-editor-dialog'" :data-surface="background?.surface" :data-size="layout?.size"
       :data-wide="!!resource.presentation?.previewField || undefined" :aria-labelledby="background ? 'flint-editor-title' : undefined">
       <div class="flint-edit" :data-wide="!!resource.presentation?.previewField || undefined">
         <a v-if="!background" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
@@ -90,7 +93,7 @@ function apply(event: MouseEvent) {
         <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save')">
           <div v-if="tabs" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
                @keydown="moveTab($event, key => selected = key)">
-            <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab"
+            <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :hidden="!shownSection(section)"
                     :id="'flint-tab-' + i" :aria-controls="'flint-section-' + i" :aria-selected="active === section"
                     :tabindex="active === section ? 0 : -1" :value="section.key" @click="selected = section.key">
               {{ section.label }}
@@ -102,17 +105,21 @@ function apply(event: MouseEvent) {
           <div v-for="(section, i) in sections" :key="section.key" :data-tab-key="section.key" :id="'flint-section-' + i"
                :role="tabs ? 'tabpanel' : undefined" :aria-labelledby="tabs ? 'flint-tab-' + i : undefined"
                :hidden="section !== active" class="flint-form-section">
-            <div class="flint-section-fields">
-              <EditorField v-for="field in section.fields" :key="field.key" :preview-aside="field === photo && !!src && !file" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
-                           :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || !submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
-                           :read-only-file="mode === 'edit' && !field.update"
-                           :removal="editor.fileRemovalState(field)" :can-process="!!tusUploads?.[field.key]?.processingMetadata"
-                           :processing-required="tusUploads?.[field.key]?.processingRequired"
-                           :retry-processing="fileProcessing?.[field.key]?.retryUrl ? () => editor.retrySavedProcessing(field.key) : undefined"
-                           :pending="editor.pendingUpload(field.key)" @adopt="editor.adoptPendingUpload(field.key)"
-                           @toggle-removal="editor.toggleFileRemoval(field)"
-                           :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" :saved-processing="state.savedProcessing[field.key]" @retry="editor.retryFile(field.key)"
-                           @update:model-value="editor.set(field.key, $event)" @file="(file, processing) => editor.setFile(field.key, file, processing)" />
+            <div class="flint-section-groups">
+              <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group">
+                <div class="flint-section-fields" :data-columns="group.columns">
+                  <EditorField v-for="field in group.fields" v-show="!field.concealed" :key="field.key" :preview-aside="field === photo && !!src && !file" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
+                               :model-value="state.values[field.key]" :error="field.inactive ? undefined : localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="!!field.inactive || state.busy || !submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
+                               :read-only-file="mode === 'edit' && !field.update"
+                               :removal="editor.fileRemovalState(field)" :can-process="!!tusUploads?.[field.key]?.processingMetadata"
+                               :processing-required="tusUploads?.[field.key]?.processingRequired"
+                               :retry-processing="fileProcessing?.[field.key]?.retryUrl ? () => editor.retrySavedProcessing(field.key) : undefined"
+                               :pending="editor.pendingUpload(field.key)" @adopt="editor.adoptPendingUpload(field.key)"
+                               @toggle-removal="editor.toggleFileRemoval(field)"
+                               :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" :saved-processing="state.savedProcessing[field.key]" @retry="editor.retryFile(field.key)"
+                               @update:model-value="editor.set(field.key, $event)" @file="(file, processing) => editor.setFile(field.key, file, processing)" />
+                </div>
+              </FieldGroup>
             </div>
             <button v-if="active === section && photo && src" type="button" class="flint-form-image"
                     :aria-label="t('Open image: {name}', { name: localized(locale.language, photo.label, photo.labels) })"
@@ -128,7 +135,7 @@ function apply(event: MouseEvent) {
               <Icon name="trash" />{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}
             </button>
             <a :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
-            <button v-if="submitUrl" class="flint-button" type="submit" :disabled="state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
+            <button v-if="submitUrl" class="flint-button" type="submit" data-flint-save="" :disabled="state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
               {{ t('Save') }}
             </button>
           </footer>

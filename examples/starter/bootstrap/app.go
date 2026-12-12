@@ -127,6 +127,7 @@ func build(
 	demoMessages := surfaces.messages
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
 	modules = append(modules, demoNavigation(panel.IndependentAuth))
+	modules = append(modules, workspaceModules(env, panel.IndependentAuth, surfaces)...)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
 		const customSidebarID = "starter.sidebar"
@@ -239,6 +240,13 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 		baseWeb(route, cfg)
 		pilot.webRoutes(route)
 	}
+}
+
+func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAvailability) []flint.Module {
+	if !env.Bool("FLINT_WORKSPACE", true) {
+		return nil
+	}
+	return append(demoWorkspace(env, independent, surfaces), demoGallery())
 }
 
 func independentModules(access, directory, preview bool) []flint.Module {

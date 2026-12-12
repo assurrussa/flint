@@ -99,6 +99,9 @@ func (s Service) save(ctx context.Context, input appearance.Project) (appearance
 	}
 
 	// Older clients omit the mode overrides. An explicit empty mode clears it.
+	if input.Design == nil {
+		input.Design = current.Design
+	}
 	if input.Light == nil {
 		input.Light = current.Light
 	}
@@ -133,6 +136,7 @@ func (s Service) save(ctx context.Context, input appearance.Project) (appearance
 
 func normalizeProject(project appearance.Project) appearance.Project {
 	project.Start, project.End = normalizeStops(project.Fill, project.Start, project.End)
+	project.Design = normalizeDesign(project.Design)
 	project.Light = normalizeMode(project.Light)
 	project.Dark = normalizeMode(project.Dark)
 	return project
@@ -155,6 +159,7 @@ func validateProject(input appearance.Project) (int64, error) {
 	}
 
 	validateStops(fields, "", input.Fill, input.Start, input.End)
+	validateDesign(fields, input.Design)
 	validateMode(fields, "light.", input.Light)
 	validateMode(fields, "dark.", input.Dark)
 

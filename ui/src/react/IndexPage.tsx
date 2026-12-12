@@ -1,12 +1,18 @@
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, router } from '@inertiajs/react'
-import { Fragment, type ComponentType, type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
+import { rememberRecord } from '../shared/recordNavigation.ts'
+import { createGridViews, gridQueryHint, gridScope, gridViewPager } from '../shared/gridViews.ts'
+import { confirmBatch } from '../shared/gridControls.ts'
+import { GridControls } from './GridControls.tsx'
+import { DetailLayout } from './DetailLayout.tsx'
+import { InlineEdit } from './InlineEdit.tsx'
 import '../shared/list.css'
 import '../shared/presentation.css'
 import { Icon } from './Icon.tsx'
@@ -51,6 +57,13 @@ export function IndexPage(props: ListProps) {
   const searchValue = searchField ? filters[searchField.key] ?? '' : ''
   const { language, t } = useLocale()
   const title = localized(language, resource.title, resource.titles)
+  const gridColumns = columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels),
+    sortable: field.sortable, image: field.display }))
+  const scope = gridScope(props)
+  const grid = useMemo(() => createGridViews(props, url => router.get(url)), [scope])
+  const layoutState = useSyncExternalStore(grid.subscribe, grid.getSnapshot)
+  useEffect(() => { grid.sync(props) }, [grid, props])
+  useLayoutEffect(() => () => grid.dispose(), [grid])
   const filterCount = Object.keys(filters).length - (searchValue ? 1 : 0)
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [actions] = useState(() => createListActions(router))
@@ -93,11 +106,11 @@ export function IndexPage(props: ListProps) {
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!busy) router.get(resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props)))
+    if (!busy) router.get(resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props), gridQueryHint(layoutState)))
   }
 
   function search(term: string) {
-    if (!busy && searchField) router.get(pageURL({ ...props, filters: listSearchFilters(filters, searchField.key, term) }))
+    if (!busy && searchField) router.get(pageURL({ ...props, filters: listSearchFilters(filters, searchField.key, term) }, gridQueryHint(layoutState)))
   }
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
@@ -107,10 +120,12 @@ export function IndexPage(props: ListProps) {
 
   function resetFilters() {
     const next = searchField ? listSearchFilters({}, searchField.key, searchValue) : {}
-    router.get(pageURL({ ...props, filters: next }))
+    router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)))
   }
 
+  useEffect(() => { if (props.openRecord) view(props.openRecord) }, [props.openRecord])
   function view(row: ListRecord) {
+    void rememberRecord(props, props.resource.key, row.id)
     setViewed(row)
     dialog.current?.showModal()
   }
@@ -127,8 +142,9 @@ export function IndexPage(props: ListProps) {
   function select(ids: string[]) { setSelection({ pageRows: props.rows, ids: new Set(ids) }) }
 
   const table = (
-        <DataGrid columns={columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable, image: field.display }))}
-          sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })}
+        <DataGrid columns={gridColumns} layout={layoutState.layout} onLayoutChange={grid.update}
+          resizeLabel={column => t('Resize {name}', { name: column.label })}
+          sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }, gridQueryHint(layoutState)), {}, { preserveState: true, preserveScroll: true })}
           rows={props.gridScroll?.data ?? rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
             const value = row.values[column.key]
@@ -146,11 +162,13 @@ export function IndexPage(props: ListProps) {
                 {file.mime && <small className="flint-file-meta">{file.mime}</small>}
               </div>
             </div>
-            if (typeof value === 'string' && value && columns.some(field => field.key === column.key && field.upload))
-              return <a href={value} download>{t('Download')}</a>
-            return typeof value === 'boolean'
-              ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
-              : display(value, language)
+            const field = columns.find(field => field.key === column.key)!
+            if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
+            return <InlineEdit row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
+              {typeof value === 'boolean'
+                ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
+                : display(value, language)}
+            </InlineEdit>
           }}
           renderLeadingHeader={() => <input className="flint-list-select" type="checkbox" aria-label={t('Select all on this page')}
             disabled={blocked} checked={allSelected} ref={node => { if (node) node.indeterminate = selected.length > 0 && !allSelected }}
@@ -187,6 +205,8 @@ export function IndexPage(props: ListProps) {
                 </RowActions>
                   : <Fragment key="inline">{buttons}</Fragment>
               })}
+              {row.duplicateUrl && <a className="flint-list-action" href={row.duplicateUrl}
+                aria-label={t('Create from record')} title={t('Create from record')}><Icon name="plus" /></a>}
             </div>
           }}
         />
@@ -201,11 +221,11 @@ export function IndexPage(props: ListProps) {
         ) : props.titleAction ? (
           <p className="flint-list-title-hint">{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
         ) : resource.canCreate && (
-          <a className="flint-button" href={resource.url + '/create' + formSuffix} data-flint-form-trigger=""
+          <a className="flint-button" href={resource.url + '/create' + formSuffix} data-flint-form-trigger="" data-flint-create=""
             onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
         )}
       </header>
-      <section className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
+      <section key={scope} className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
         <div className="flint-list-toolbar">
           {searchField && (
             <form className="flint-list-search" role="search" onSubmit={submitSearch} key={searchField.key + ':' + searchValue}>
@@ -227,17 +247,26 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
+          {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
+        </div>
+        {selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
+          <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
           {props.bulkTrashUrl && selectedForTrash.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
             onClick={event => void actions.confirmTrashSelected(props, selectedForTrash, event.currentTarget)}>
             {t('Move selected to trash ({count})', { count: selectedForTrash.length })}
           </button>}
           {props.bulkRestoreUrl && selectedForRestore.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
-            onClick={() => { void actions.restoreSelected(props, selectedForRestore); select([]) }}>{t('Restore selected ({count})', { count: selectedForRestore.length })}</button>}
+            onClick={event => void confirmBatch(event.currentTarget, t('Restore'), selectedForRestore.length,
+              () => void actions.restoreSelected(props, selectedForRestore))}>{t('Restore selected ({count})', { count: selectedForRestore.length })}</button>}
           {selectedForUpdate.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary"
-            type="button" disabled={blocked} onClick={() => { void actions.updateSelected(props, action, selectedForUpdate); select([]) }}>
+            type="button" disabled={blocked} onClick={event => void confirmBatch(event.currentTarget,
+              localized(language, action.label, action.labels), selectedForUpdate.length,
+              () => void actions.updateSelected(props, action, selectedForUpdate))}>
             {localized(language, action.label, action.labels)} ({selectedForUpdate.length})
           </button>)}
-        </div>
+          <button className="flint-button flint-button-secondary" type="button" disabled={busy}
+            onClick={() => select([])}>{t('Clear selection')}</button>
+        </div>}
         {filterFields.length > 0 && (
           <form id="flint-list-filters" className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>
             {searchField && <input type="hidden" name={'filter.' + searchField.key} value={searchValue} />}
@@ -284,13 +313,13 @@ export function IndexPage(props: ListProps) {
           </div>}>{table}</InfiniteScroll> : table}
         <div className="flint-list-footer">
           {total >= 0 && <span className="flint-count">{recordCount(language, total)}</span>}
-          {props.gridPager && <Pager pager={props.gridPager} pageSize={pageSize}
+          {props.gridPager && <Pager pager={gridViewPager(props.gridPager, layoutState)} pageSize={pageSize}
             label={t('Pagination')} previousLabel={t('Previous')} nextLabel={t('Next')}
             sizeLabel={t('Rows per page')} restartLabel={t('First page')} busy={busy}
             onNavigate={url => router.get(url, {}, { preserveScroll: true })} />}
         </div>
       </section>
-      <dialog ref={dialog} data-surface={resource.presentation?.view} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+      <dialog ref={dialog} data-surface={resource.presentation?.view} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
         onPointerDown={event => { backdrop.current = event.button === 0 && isDialogBackdrop(event) }}
         onClick={event => {
           const dismiss = backdrop.current && isDialogBackdrop(event)
@@ -306,33 +335,35 @@ export function IndexPage(props: ListProps) {
                   onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </header>
         {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, detailFields)} /> :
-          <dl>
-            {detailFields.map(field => {
-              const label = localized(language, field.label, field.labels)
-              const value = viewed.values[field.key]
-              const source = field.upload ? recordMediaSource(value) : ''
-              const media = viewed.fileInfo?.[field.key]
-              const preview = media?.preview ?? field.upload?.preview
-              const previewSource = media?.preview ? recordFilePreviewURL(source) : source
-              const size = fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined
-              return <div key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
-                <dt>{label}</dt>
-                <dd>{field.display ? <GridImage value={value} display={field.display}
-                  alt={label} detail preview={previewImage(label)} />
-                  : source ? <div className="flint-record-media">
-                    {preview === 'video' && <video src={previewSource} controls playsInline preload="metadata" aria-label={label} />}
-                    {preview === 'audio' && <audio src={source} controls preload="metadata" aria-label={label} />}
-                    {media?.preview === 'image' ? <GridImage value={previewSource} display="image"
-                      alt={label} detail preview={previewImage(label, recordFilePreviewURL(source, 'primary'))} />
-                      : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
-                    <a href={source} download>{t('Download')}</a>
-                  </div> : display(value, language)}
-                  {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
-                  {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
-                </dd>
-              </div>
-            })}
-          </dl>
+          <DetailLayout key={viewed.id} layout={resource.presentation?.viewLayout} fields={detailFields}>
+            {group => <dl data-columns={group.columns}>
+              {group.fields.map(field => {
+                const label = localized(language, field.label, field.labels)
+                const value = viewed.values[field.key]
+                const source = field.upload ? recordMediaSource(value) : ''
+                const media = viewed.fileInfo?.[field.key]
+                const preview = media?.preview ?? field.upload?.preview
+                const previewSource = media?.preview ? recordFilePreviewURL(source) : source
+                const size = fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined
+                return <div key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
+                  <dt>{label}</dt>
+                  <dd>{field.display ? <GridImage value={value} display={field.display}
+                    alt={label} detail preview={previewImage(label)} />
+                    : source ? <div className="flint-record-media">
+                      {preview === 'video' && <video src={previewSource} controls playsInline preload="metadata" aria-label={label} />}
+                      {preview === 'audio' && <audio src={source} controls preload="metadata" aria-label={label} />}
+                      {media?.preview === 'image' ? <GridImage value={previewSource} display="image"
+                        alt={label} detail preview={previewImage(label, recordFilePreviewURL(source, 'primary'))} />
+                        : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
+                      <a href={source} download>{t('Download')}</a>
+                    </div> : display(value, language)}
+                    {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
+                    {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
+                  </dd>
+                </div>
+              })}
+            </dl>}
+          </DetailLayout>
         )}
         {attachmentsLink && <section className="flint-record-attachments" aria-label={t('Attachments')}>
           <h3>{t('Attachments')}</h3>

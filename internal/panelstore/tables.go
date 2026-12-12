@@ -10,6 +10,7 @@ import (
 const (
 	DefaultPrefix = "flint_"
 
+	Workspace         = "workspace"
 	ProjectAppearance = "appearance"
 	PersonalTheme     = "user_appearance"
 	Locale            = "user_locale"
@@ -32,7 +33,7 @@ func ValidatePrefix(prefix string) error {
 		return fmt.Errorf("flint: invalid table prefix %q", prefix)
 	}
 	names := []string{
-		ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions,
+		Workspace, ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions,
 		"admin_factor", "admin_codes", "admin_proofs", "admin_spent", "admin_audit", "admin_outbox",
 		"admin_sso_link", "admin_mail_cap", "admin_invites",
 	}

@@ -49,6 +49,9 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 				return resource.Record{}, err
 			}
 		}
+		if err := s.checkFormRules(resource.Create, row, values); err != nil {
+			return resource.Record{}, err
+		}
 		if err := s.validateModel(ctx, resource.Create, row); err != nil {
 			return resource.Record{}, err
 		}
@@ -173,17 +176,8 @@ func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]a
 	if err := s.validateRichTextImages(ctx, row, changes); err != nil {
 		return err
 	}
-	if s.options.ValidateUpdate != nil || (accesscheck.From(ctx) != nil && s.options.AccessScopes != nil) {
-		candidate := *row
-		s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update, true)
-		if s.options.AccessScopes != nil {
-			if err := s.checkAccess(ctx, resource.Update, &candidate); err != nil {
-				return err
-			}
-		}
-		if err := s.validateModel(ctx, resource.Update, candidate); err != nil {
-			return err
-		}
+	if err := s.validateUpdateCandidate(ctx, *row, changes); err != nil {
+		return err
 	}
 	if s.descriptor.Versioned {
 		changes[s.revision.field.Column] = reflect.ValueOf(revision).Convert(s.revision.typ).Interface()
@@ -194,6 +188,22 @@ func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]a
 	}
 
 	return update(ctx, row, changes)
+}
+
+func (s *store[T]) validateUpdateCandidate(ctx context.Context, candidate T, changes map[string]any) error {
+	if !s.hasFormRules() && s.options.ValidateUpdate == nil && (accesscheck.From(ctx) == nil || s.options.AccessScopes == nil) {
+		return nil
+	}
+	s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update, true)
+	if s.options.AccessScopes != nil {
+		if err := s.checkAccess(ctx, resource.Update, &candidate); err != nil {
+			return err
+		}
+	}
+	if err := s.checkFormRules(resource.Update, candidate, changes); err != nil {
+		return err
+	}
+	return s.validateModel(ctx, resource.Update, candidate)
 }
 
 func (s *store[T]) dropUnchanged(row T, values map[string]any) {

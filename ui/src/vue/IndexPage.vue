@@ -8,6 +8,12 @@ import { createListActions, display, filterValues, formQuerySuffix, listSearchFi
 import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
+import { rememberRecord } from '../shared/recordNavigation.ts'
+import { createGridViews, gridQueryHint, gridScope, gridViewPager } from '../shared/gridViews.ts'
+import { confirmBatch } from '../shared/gridControls.ts'
+import GridControls from './GridControls.vue'
+import DetailLayout from './DetailLayout.vue'
+import InlineEdit from './InlineEdit.vue'
 import '../shared/list.css'
 import '../shared/presentation.css'
 import Icon from './Icon.vue'
@@ -30,6 +36,15 @@ const searchField = computed(() => resourceSearch(props.resource))
 const searchValue = computed(() => searchField.value ? props.filters?.[searchField.value.key] ?? '' : '')
 const { locale, t } = useLocale()
 const title = computed(() => localized(locale.value.language, props.resource.title, props.resource.titles))
+const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
+  label: localized(locale.value.language, field.label, field.labels), sortable: field.sortable, image: field.display })))
+const fieldsByKey = computed(() => new Map(columns.value.map(field => [field.key, field])))
+const grid = createGridViews({ ...props }, url => router.get(url))
+const layoutState = shallowRef(grid.getSnapshot())
+grid.subscribe(() => { layoutState.value = grid.getSnapshot() })
+onScopeDispose(grid.dispose)
+onMounted(() => grid.sync({ ...props }))
+watch(() => ({ ...props }), next => grid.sync(next))
 const filterCount = computed(() => Object.keys(props.filters ?? {}).length - (searchValue.value ? 1 : 0))
 const filtersOpen = ref(filterCount.value > 0)
 const actions = createListActions(router)
@@ -38,18 +53,20 @@ const changes = computed(() => recordChanges(props.resource, state.value.conflic
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const viewed = shallowRef<ListRecord | null>(null)
 const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>()
-const detailFields = computed(() => readableDetail.value.map(field => {
-  const row = viewed.value
-  const value = row?.values[field.key]
-  const media = row?.fileInfo?.[field.key]
-  const source = field.upload ? recordMediaSource(value) : ''
-  return {
-    field, value, label: localized(locale.value.language, field.label, field.labels),
-    source, previewSource: media?.preview ? recordFilePreviewURL(source) : source,
-    preview: media?.preview ?? field.upload?.preview, mime: media?.mime,
-    size: fileSizes.value && fileSizes.value.row === row ? fileSizes.value.sizes[field.key] : undefined,
-  }
-}))
+function detailFields(fields: typeof readableDetail.value) {
+  return fields.map(field => {
+    const row = viewed.value
+    const value = row?.values[field.key]
+    const media = row?.fileInfo?.[field.key]
+    const source = field.upload ? recordMediaSource(value) : ''
+    return {
+      field, value, label: localized(locale.value.language, field.label, field.labels),
+      source, previewSource: media?.preview ? recordFilePreviewURL(source) : source,
+      preview: media?.preview ?? field.upload?.preview, mime: media?.mime,
+      size: fileSizes.value && fileSizes.value.row === row ? fileSizes.value.sizes[field.key] : undefined,
+    }
+  })
+}
 const dialog = ref<HTMLDialogElement | null>(null)
 let backdrop = false
 const detail = computed(() => slots[recordDetailSlot(props.resource.key)] as Component | undefined)
@@ -109,26 +126,27 @@ function trashSelected(event: MouseEvent) {
   const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
   void actions.confirmTrashSelected(props, selectedForTrash.value, trigger)
 }
-function restoreSelected() {
-  void actions.restoreSelected(props, selectedForRestore.value)
-  selection.value = new Set()
+function restoreSelected(event: MouseEvent) {
+  const rows = selectedForRestore.value
+  void confirmBatch(event.currentTarget, t('Restore'), rows.length, () => void actions.restoreSelected(props, rows))
 }
 
-function updateSelected(action: BulkUpdateAction) {
-  void actions.updateSelected(props, action, selectedForUpdate.value)
-  selection.value = new Set()
+function updateSelected(event: MouseEvent, action: BulkUpdateAction) {
+  const rows = selectedForUpdate.value
+  void confirmBatch(event.currentTarget, localized(locale.value.language, action.label, action.labels),
+    rows.length, () => void actions.updateSelected(props, action, rows))
 }
 
 function filter(event: Event) {
   if (!state.value.busy && event.currentTarget instanceof HTMLFormElement) {
-    router.get(props.resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props)))
+    router.get(props.resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props), gridQueryHint(layoutState.value)))
   }
 }
 
 function search(term: string) {
   if (!state.value.busy && searchField.value) {
     const filters = listSearchFilters(props.filters ?? {}, searchField.value.key, term)
-    router.get(pageURL({ ...props, filters }))
+    router.get(pageURL({ ...props, filters }, gridQueryHint(layoutState.value)))
   }
 }
 
@@ -141,17 +159,19 @@ function submitSearch(event: Event) {
 function resetFilters() {
   if (!state.value.busy) {
     const filters = searchField.value ? listSearchFilters({}, searchField.value.key, searchValue.value) : {}
-    router.get(pageURL({ ...props, filters }))
+    router.get(pageURL({ ...props, filters }, gridQueryHint(layoutState.value)))
   }
 }
 
 function changeSort(sort: GridSort) {
-  router.get(pageURL({ ...props, sort }), {}, { preserveState: true, preserveScroll: true })
+  router.get(pageURL({ ...props, sort }, gridQueryHint(layoutState.value)), {}, { preserveState: true, preserveScroll: true })
 }
 
 function navigate(url: string) { router.get(url, {}, { preserveScroll: true }) }
 
+onMounted(() => { if (props.openRecord) view(props.openRecord) })
 function view(row: ListRecord) {
+  void rememberRecord(props, props.resource.key, row.id)
   viewed.value = row
   dialog.value?.showModal()
 }
@@ -170,11 +190,11 @@ function actionLabel(kind: RowAction) {
         <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
       </a>
       <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
-      <a v-else-if="resource.canCreate" data-flint-form-trigger="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
+      <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
         <Icon name="plus" />{{ t('New record') }}
       </a>
     </header>
-    <section class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
+    <section :key="gridScope(props)" class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
       <div class="flint-list-toolbar">
         <form v-if="searchField" class="flint-list-search" role="search"
               :key="searchField.key + ':' + searchValue" @submit.prevent="submitSearch">
@@ -194,6 +214,10 @@ function actionLabel(kind: RowAction) {
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="actions.refresh(props)">
           <Icon name="refresh" />{{ t('Refresh') }}
         </button>
+        <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy" />
+      </div>
+      <div v-if="selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
+        <strong aria-live="polite">{{ t('Selected: {count}', { count: selected.length }) }}</strong>
         <button v-if="bulkTrashUrl && selectedForTrash.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="trashSelected">
           {{ t('Move selected to trash ({count})', { count: selectedForTrash.length }) }}
         </button>
@@ -202,10 +226,12 @@ function actionLabel(kind: RowAction) {
         </button>
         <template v-if="selectedForUpdate.length">
           <button v-for="action in bulkUpdates" :key="action.url" class="flint-button flint-button-secondary" type="button"
-            :disabled="blocked" @click="updateSelected(action)">
+            :disabled="blocked" @click="updateSelected($event, action)">
             {{ localized(locale.language, action.label, action.labels) }} ({{ selectedForUpdate.length }})
           </button>
         </template>
+        <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
+          @click="selection = new Set()">{{ t('Clear selection') }}</button>
       </div>
       <form v-if="filterFields.length" id="flint-list-filters" :key="JSON.stringify(filters)" class="flint-filters"
             :hidden="!filtersOpen" @submit.prevent="filter">
@@ -259,7 +285,8 @@ function actionLabel(kind: RowAction) {
       <component :is="gridScroll ? InfiniteScroll : 'div'"
         v-bind="gridScroll ? { data: 'gridScroll', manual: !gridAutoLoad, onlyNext: true, preserveUrl: true } : {}">
       <DataGrid
-        :columns="columns.map(field => ({ key: field.key, label: localized(locale.language, field.label, field.labels), sortable: field.sortable, image: field.display }))"
+        :columns="gridColumns" :layout="layoutState.layout" :on-layout-change="grid.update"
+        :resize-label="column => t('Resize {name}', { name: column.label })"
         :sort="sort" :on-sort="changeSort"
         :rows="gridScroll?.data ?? rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
         <template v-if="eligible.length" #leadingHeader>
@@ -287,10 +314,12 @@ function actionLabel(kind: RowAction) {
           </div>
           <a v-else-if="typeof row.values[column.key] === 'string' && row.values[column.key] && columns.some(field => field.key === column.key && field.upload)"
              :href="String(row.values[column.key])" download>{{ t('Download') }}</a>
-          <span v-else-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
-            <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
-          </span>
-          <template v-else>{{ display(row.values[column.key], locale.language) }}</template>
+          <InlineEdit v-else :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
+            <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
+              <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
+            </span>
+            <template v-else>{{ display(row.values[column.key], locale.language) }}</template>
+          </InlineEdit>
         </template>
         <template #actions="{ row }">
           <div class="flint-list-actions" :data-viewing="viewed?.id === row.id || undefined">
@@ -313,6 +342,8 @@ function actionLabel(kind: RowAction) {
                 <template v-if="group.overflow">{{ actionLabel(kind) }}</template>
               </component>
             </component>
+            <a v-if="row.duplicateUrl" class="flint-list-action" :href="row.duplicateUrl"
+               :aria-label="t('Create from record')" :title="t('Create from record')"><Icon name="plus" /></a>
           </div>
         </template>
       </DataGrid>
@@ -325,12 +356,12 @@ function actionLabel(kind: RowAction) {
       </component>
       <div class="flint-list-footer">
         <span v-if="total >= 0" class="flint-count">{{ recordCount(locale.language, total) }}</span>
-        <Pager v-if="gridPager" :pager="gridPager" :page-size="pageSize" :busy="state.busy"
+        <Pager v-if="gridPager" :pager="gridViewPager(gridPager, layoutState)" :page-size="pageSize" :busy="state.busy"
           :label="t('Pagination')" :previous-label="t('Previous')" :next-label="t('Next')"
           :size-label="t('Rows per page')" :restart-label="t('First page')" :on-navigate="navigate" />
       </div>
     </section>
-    <dialog ref="dialog" :data-surface="resource.presentation?.view" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+    <dialog ref="dialog" :data-surface="resource.presentation?.view" :data-size="resource.presentation?.viewLayout?.size" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
             @pointerdown="backdrop = $event.button === 0 && isDialogBackdrop($event)" @click="dismissBackdrop" @close="closeDetail">
       <header>
         <div>
@@ -342,29 +373,32 @@ function actionLabel(kind: RowAction) {
         </button>
       </header>
       <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, readableDetail)" />
-      <dl v-else-if="viewed">
-        <div v-for="item in detailFields" :key="item.field.key"
-             :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">
-          <dt>{{ item.label }}</dt>
-          <dd>
-            <GridImage v-if="item.field.display" :value="item.value" :display="item.field.display"
-              :alt="item.label" detail :preview="previewImage(item.label)" />
-            <div v-else-if="item.source" class="flint-record-media">
-              <video v-if="item.preview === 'video'" :src="item.previewSource" controls playsinline
-                preload="metadata" :aria-label="item.label" />
-              <audio v-else-if="item.preview === 'audio'" :src="item.source" controls
-                preload="metadata" :aria-label="item.label" />
-              <GridImage v-else-if="item.preview === 'image' && item.previewSource !== item.source"
-                :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label, recordFilePreviewURL(item.source, 'primary'))" />
-              <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
-              <a :href="item.source" download>{{ t('Download') }}</a>
-            </div>
-            <template v-else>{{ display(item.value, locale.language) }}</template>
-            <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
-            <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>
-          </dd>
-        </div>
-      </dl>
+      <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout"
+                    :fields="readableDetail" v-slot="{ group }">
+        <dl :data-columns="group.columns">
+          <div v-for="item in detailFields(group.fields)" :key="item.field.key"
+               :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">
+            <dt>{{ item.label }}</dt>
+            <dd>
+              <GridImage v-if="item.field.display" :value="item.value" :display="item.field.display"
+                :alt="item.label" detail :preview="previewImage(item.label)" />
+              <div v-else-if="item.source" class="flint-record-media">
+                <video v-if="item.preview === 'video'" :src="item.previewSource" controls playsinline
+                  preload="metadata" :aria-label="item.label" />
+                <audio v-else-if="item.preview === 'audio'" :src="item.source" controls
+                  preload="metadata" :aria-label="item.label" />
+                <GridImage v-else-if="item.preview === 'image' && item.previewSource !== item.source"
+                  :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label, recordFilePreviewURL(item.source, 'primary'))" />
+                <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
+                <a :href="item.source" download>{{ t('Download') }}</a>
+              </div>
+              <template v-else>{{ display(item.value, locale.language) }}</template>
+              <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
+              <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>
+            </dd>
+          </div>
+        </dl>
+      </DetailLayout>
       <section v-if="attachmentsLink" class="flint-record-attachments" :aria-label="t('Attachments')">
         <h3>{{ t('Attachments') }}</h3>
         <p v-if="!gallery" role="status">{{ t('Loading attachments…') }}</p>

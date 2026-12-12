@@ -27,17 +27,63 @@ func compilePresentation(d *resource.Descriptor, p resource.Presentation, overfl
 
 func clonePresentation(p *resource.Presentation) *resource.Presentation {
 	if p == nil || (p.View == "" && p.Edit == "" && p.Create == "" &&
-		p.TitleField == "" && p.PreviewField == "" && len(p.Tabs) == 0) {
+		p.TitleField == "" && p.PreviewField == "" && len(p.Tabs) == 0 &&
+		p.Grid == nil && p.ViewLayout == nil && p.CreateLayout == nil && p.EditLayout == nil &&
+		len(p.Rules) == 0 && len(p.Duplicate) == 0 && len(p.Inline) == 0) {
 		return nil
 	}
 	result := *p
-	result.Tabs = slices.Clone(p.Tabs)
-	for i := range result.Tabs {
-		tab := &result.Tabs[i]
-		tab.Fields = slices.Clone(tab.Fields)
-		tab.Titles = maps.Clone(tab.Titles)
+	result.Tabs = cloneTabs(p.Tabs)
+	result.Grid = cloneGridPresentation(p.Grid)
+	result.Inline = slices.Clone(p.Inline)
+	result.Duplicate = slices.Clone(p.Duplicate)
+	result.ViewLayout = cloneLayout(p.ViewLayout)
+	result.CreateLayout = cloneLayout(p.CreateLayout)
+	result.EditLayout = cloneLayout(p.EditLayout)
+	result.Rules = maps.Clone(p.Rules)
+	for key, rule := range result.Rules {
+		result.Rules[key] = resource.FieldRules{
+			VisibleWhen:  cloneWhen(rule.VisibleWhen),
+			EditableWhen: cloneWhen(rule.EditableWhen),
+			RequiredWhen: cloneWhen(rule.RequiredWhen),
+		}
 	}
 	return &result
+}
+
+func cloneWhen(test *resource.When) *resource.When {
+	if test == nil {
+		return nil
+	}
+	result := *test
+	return &result
+}
+
+func cloneLayout(layout *resource.FormLayout) *resource.FormLayout {
+	if layout == nil {
+		return nil
+	}
+	result := *layout
+	result.Tabs = cloneTabs(layout.Tabs)
+	return &result
+}
+
+func cloneTabs(tabs []resource.FormTab) []resource.FormTab {
+	result := slices.Clone(tabs)
+	for i := range result {
+		tab := &result[i]
+		// Older clients still iterate the common tab's direct fields.
+		// A tab containing only sections must serialize that array as [].
+		tab.Fields = append([]string{}, tab.Fields...)
+		tab.Titles = maps.Clone(tab.Titles)
+		tab.Sections = slices.Clone(tab.Sections)
+		for j := range tab.Sections {
+			group := &tab.Sections[j]
+			group.Fields = slices.Clone(group.Fields)
+			group.Titles = maps.Clone(group.Titles)
+		}
+	}
+	return result
 }
 
 func validatePresentation(p *resource.Presentation, fields []resource.Field) error {
@@ -72,6 +118,21 @@ func validatePresentation(p *resource.Presentation, fields []resource.Field) err
 			return fmt.Errorf("preview field %q must be a readable image upload visible on the record", key)
 		}
 	}
+	if err := validateGridPresentation(p.Grid, fields); err != nil {
+		return err
+	}
+	for _, layout := range []*resource.FormLayout{p.ViewLayout, p.CreateLayout, p.EditLayout} {
+		if layout == nil {
+			continue
+		}
+		if !slices.Contains([]string{"", "sm", "md", "lg", "xl", "full"}, layout.Size) ||
+			layout.Columns < 0 || layout.Columns > 3 {
+			return fmt.Errorf("invalid form size %q or columns %d", layout.Size, layout.Columns)
+		}
+		if err := validateFormTabs(layout.Tabs, byKey); err != nil {
+			return err
+		}
+	}
 	return validateFormTabs(p.Tabs, byKey)
 }
 
@@ -83,10 +144,18 @@ func validateFormTabs(tabs []resource.FormTab, fields map[string]*resource.Field
 			return fmt.Errorf("form tab %q requires a unique public key and a title", tab.Key)
 		}
 		seen[tab.Key] = true
-		if len(tab.Fields) == 0 {
+		keys := slices.Clone(tab.Fields)
+		for _, section := range tab.Sections {
+			if strings.TrimSpace(section.Title) == "" || len(section.Fields) == 0 || section.Columns < 0 || section.Columns > 3 ||
+				(section.Collapsed && !section.Collapsible) {
+				return fmt.Errorf("invalid section in tab %q", tab.Key)
+			}
+			keys = append(keys, section.Fields...)
+		}
+		if len(keys) == 0 {
 			return fmt.Errorf("form tab %q requires at least one field", tab.Key)
 		}
-		for _, key := range tab.Fields {
+		for _, key := range keys {
 			if fields[key] == nil {
 				return fmt.Errorf("form tab %q references unknown field %q", tab.Key, key)
 			}

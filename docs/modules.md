@@ -8,6 +8,8 @@ A host registers Flint once with Laravel and passes the features it wants to `Ne
 | `NewWithModules(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
 | Dashboard, CRUD, Sidebar, Search, Breadcrumbs, Version | Selected routes, navigation, components or model registrations. The host owns its model schema |
 | [NavigationBadges](#sidebar-icons-counts-and-labels) | Optional icons and host-supplied counts or labels for visible sidebar links |
+| [Workspace](workspace.md) | Per-account views, display, navigation and widget settings with one migration |
+| [RecordNavigation, DashboardWidgets](navigation-dashboard.md) | Resource search, badge refresh and dashboard providers selected by the host |
 | PersonalTheme, Locale, ProjectAppearance | Independent controls and their own Laravel migrations |
 | Settings and Profile | UI and slots; independent authentication supplies a profile with sign-out if the host has not provided one |
 | AccessConfig and Access | AccessConfig installs the authorization runtime and, with the built-in source, its schema; `Access()` adds the operator UI |
@@ -262,9 +264,9 @@ The [Go test](../navigation_badges_test.go) covers visibility and clearing a
 badge. The [custom SDK test](../examples/starter/web/tests/admin.spec.js)
 refreshes a count while a form contains an unsaved field and a validation error.
 
-**TODO** — Add optional polling and WebSocket triggers. Today the host can call
-the same helper from its own timer or event subscription and stop it on unmount.
-Flint starts no background refresh by default.
+For automatic refresh, [Record navigation and dashboard widgets](navigation-dashboard.md)
+covers optional polling, WebSocket signals, personal favorites, recent records,
+record search and the Go widget API. Background refresh is disabled by default.
 
 ## Schema and deployment
 

@@ -7,7 +7,7 @@
 }
 .datagrid-table :is(th, td) {
   border-block-end: 1px solid var(--datagrid-border, #e1e5eb);
-  padding: .5rem .75rem;
+  padding: var(--datagrid-pad-y, .5rem) .75rem;
   text-align: start;
 }
 .datagrid-table th {
@@ -64,3 +64,95 @@ th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }
 .datagrid-image-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .datagrid-image[data-detail] { inline-size: min(100%, 15rem); block-size: 9rem; object-fit: contain; }
 .datagrid-image[data-detail][data-shape="avatar"] { inline-size: 4.5rem; block-size: 4.5rem; }
+
+.datagrid-table [data-grid-column] { box-sizing: border-box; overflow-wrap: anywhere; }
+.datagrid-table th[data-grid-column] { position: relative; }
+.datagrid-table [data-grid-pin],
+.datagrid-table th[data-grid-pin] { position: sticky; z-index: 1; }
+.datagrid-table td[data-grid-pin] { background: var(--datagrid-surface, #fff); }
+.datagrid-table tr:hover td[data-grid-pin] { background: var(--datagrid-hover, #f8fafc); }
+.datagrid-table [data-grid-pin="left"] { box-shadow: 1px 0 var(--datagrid-border, #e1e5eb); }
+.datagrid-table [data-grid-pin="right"] { box-shadow: -1px 0 var(--datagrid-border, #e1e5eb); }
+.datagrid-scroll[data-sticky-header] { max-block-size: 65dvh; }
+.datagrid-scroll[data-sticky-header] .datagrid-table thead th { position: sticky; top: 0; z-index: 2; }
+.datagrid-scroll[data-sticky-header] .datagrid-table thead :is(th[data-grid-pin], .datagrid-actions) { z-index: 3; }
+.datagrid-scroll[data-density="compact"] { --datagrid-pad-y: .23rem; }
+.datagrid-scroll[data-density="standard"] { --datagrid-pad-y: .5rem; }
+.datagrid-scroll[data-density="spacious"] { --datagrid-pad-y: .85rem; }
+.datagrid-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: .7rem;
+  touch-action: none;
+  cursor: col-resize;
+  user-select: none;
+}
+.datagrid-resize::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 20%;
+  height: 60%;
+  width: 1px;
+  background: var(--datagrid-border, #e1e5eb);
+}
+.datagrid-resize:is(:hover, :focus-visible, :active)::after {
+  background: var(--datagrid-accent, #2563eb);
+  width: 3px;
+}
+
+.datagrid-settings {
+  color: var(--datagrid-ink, #182131);
+  container-type: inline-size;
+}
+.datagrid-setting,
+.datagrid-setting label,
+.datagrid-column-list label,
+.datagrid-position,
+.datagrid-measure { display: flex; gap: .4rem; align-items: center; }
+.datagrid-setting { flex-wrap: wrap; justify-content: space-between; gap: .75rem; }
+.datagrid-setting label { flex-wrap: wrap; }
+.datagrid-settings input[type=checkbox] { accent-color: var(--datagrid-accent, #2563eb); width: 1.1rem; height: 1.1rem; margin: 0; flex: none; }
+.datagrid-settings :is(select, input[type=number], button) {
+  box-sizing: border-box;
+  font: inherit;
+  font-size: .9rem;
+  color: inherit;
+  border: 1px solid var(--datagrid-border, #e1e5eb);
+  border-radius: var(--datagrid-radius, .4rem);
+  padding: .2rem .4rem;
+  min-height: 2.2rem;
+  background: var(--datagrid-surface, #fff);
+}
+.datagrid-settings button { cursor: pointer; font-size: 1rem; min-width: 2rem; }
+.datagrid-settings button:enabled:hover { background: var(--datagrid-hover, #f8fafc); }
+.datagrid-settings button:disabled { opacity: .38; cursor: default; }
+.datagrid-settings h3 { font-size: 1rem; margin: 1.1rem 0 .4rem; }
+.datagrid-column-list { list-style: none; margin: 0; padding: 0; }
+.datagrid-column-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: .55rem;
+  align-items: center;
+  border-block-end: 1px solid var(--datagrid-border, #e1e5eb);
+  padding: .5rem 0;
+}
+.datagrid-column-list li:first-child { border-block-start: 1px solid var(--datagrid-border, #e1e5eb); }
+.datagrid-column-list label { cursor: pointer; overflow-wrap: anywhere; }
+.datagrid-column-list li:has(input[type=checkbox]:not(:checked)) label { color: var(--datagrid-muted, #425166); }
+.datagrid-grip { cursor: grab; font-size: 1.25rem; color: var(--datagrid-muted, #425166); user-select: none; }
+.datagrid-grip:active { cursor: grabbing; }
+.datagrid-measure input { min-width: 0; width: 4.75rem; }
+.datagrid-measure select { max-width: 100%; width: 8.25rem; }
+@container (max-width: 29rem) {
+  .datagrid-column-list li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .datagrid-measure { grid-column: 2 / -1; }
+  .datagrid-measure input { flex: 1 1 auto; }
+  .datagrid-measure select { min-width: 0; }
+}
+@media (pointer: coarse) {
+  .datagrid-settings :is(button, input[type=number], select) { min-height: 44px; }
+  .datagrid-settings button { min-width: 44px; }
+}

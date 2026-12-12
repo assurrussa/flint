@@ -377,9 +377,13 @@ test('mobile navigation supports keyboard open, escape and follow', async ({ pag
   await page.keyboard.press('Enter');
   const menu = page.getByRole('dialog', { name: 'Navigation' });
   await expect(menu.getByRole('button', { name: 'Close navigation' })).toBeFocused();
-  for (const name of ['Home', 'Categories', 'Demo products', 'Demo sellers', 'Settings']) {
+  for (const name of ['Home', 'Categories', 'Demo products', 'Demo sellers', 'Component gallery', 'Settings']) {
     await page.keyboard.press('Tab');
     await expect(menu.getByRole('link', { name, exact: true })).toBeFocused();
+    if (name !== 'Settings') {
+      await page.keyboard.press('Tab');
+      await expect(menu.getByRole('button', { name: 'Pin ' + name, exact: true })).toBeFocused();
+    }
   }
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Interface', exact: true })).toBeVisible();

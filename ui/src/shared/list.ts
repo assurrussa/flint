@@ -22,8 +22,9 @@ export function listSearchFilters(filters: Record<string, string>, key: string, 
   return next
 }
 
-export function filterValues(form: HTMLFormElement, sort?: GridSort, size?: number) {
+export function filterValues(form: HTMLFormElement, sort?: GridSort, size?: number, view?: string) {
   const filters: Record<string, string> = sort ? { sort: sortValue(sort) } : {}
+  if (view) filters.view = view
   if (size !== undefined) filters.perPage = String(size)
   new FormData(form).forEach((value, key) => {
     if (typeof value === 'string' && value !== '') filters[key] = value
@@ -41,8 +42,9 @@ export function selectedPageSize(props: ListLocation) {
   return props.gridPager?.sizes?.length ? props.pageSize : undefined
 }
 
-export function pageURL(props: ListLocation) {
+export function pageURL(props: ListLocation, view?: string) {
   const params = new URLSearchParams()
+  if (view) params.set('view', view)
   const size = selectedPageSize(props)
   if (size !== undefined) params.set('perPage', String(size))
   if (props.sort) params.set('sort', sortValue(props.sort))

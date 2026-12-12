@@ -485,3 +485,20 @@ test('an immutable file can retry processing without becoming writable', { timeo
   assert.deepEqual(requests, [{}, {}, {}, {}])
   assert.deepEqual(editor.getState().savedProcessing, { photo: { state: 'ready', copyUrl } })
 })
+
+test('a hidden or inactive draft survives but is omitted from the update patch', () => {
+  const base = { label: 'Title', kind: 'text', read: true, create: true, update: true, nullable: false, required: false, filter: false }
+  for (const key of ['visibleWhen', 'editableWhen']) {
+    const editor = createEditor({
+      mode: 'edit', record: { id: '1', revision: '1', values: { active: true, title: 'Original' } },
+      resource: { ...resource, fields: [{ ...base, key: 'active', kind: 'boolean' }, { ...base, key: 'title' }],
+        presentation: { rules: { title: { [key]: { field: 'active', equals: 'true' } } } } },
+    }, () => {})
+    editor.set('title', 'Draft')
+    editor.set('active', false)
+    assert.deepEqual(editor.getState().changed, { active: false })
+    assert.equal(editor.getState().values.title, 'Draft')
+    editor.set('active', true)
+    assert.deepEqual(editor.getState().changed, { title: 'Draft' })
+  }
+})

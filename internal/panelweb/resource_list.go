@@ -34,14 +34,17 @@ type ResourceFileInfo struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
-	Actions    []BulkUpdateAction          `json:"rowActions,omitempty"`
-	ID         string                      `json:"id"`
-	Values     map[string]any              `json:"values"`
-	FileInfo   map[string]ResourceFileInfo `json:"fileInfo,omitempty"`
-	EditURL    string                      `json:"editUrl,omitempty"`
-	DeleteURL  string                      `json:"deleteUrl,omitempty"`
-	RestoreURL string                      `json:"restoreUrl,omitempty"`
-	Revision   string                      `json:"revision,omitempty"`
+	InlineValues map[string]any              `json:"inlineValues,omitempty"`
+	InlineURL    string                      `json:"inlineUrl,omitempty"`
+	DuplicateURL string                      `json:"duplicateUrl,omitempty"`
+	Actions      []BulkUpdateAction          `json:"rowActions,omitempty"`
+	ID           string                      `json:"id"`
+	Values       map[string]any              `json:"values"`
+	FileInfo     map[string]ResourceFileInfo `json:"fileInfo,omitempty"`
+	EditURL      string                      `json:"editUrl,omitempty"`
+	DeleteURL    string                      `json:"deleteUrl,omitempty"`
+	RestoreURL   string                      `json:"restoreUrl,omitempty"`
+	Revision     string                      `json:"revision,omitempty"`
 }
 
 // BulkUpdateAction exposes presentation only; values stay in the server declaration.
@@ -63,7 +66,10 @@ func ResourceListProps(
 
 // ListPageURL carries only validated list parameters on panel-relative links.
 func ListPageURL(path string, query resource.Query, size int) *url.URL {
-	values := make(url.Values, len(query.Filters)+2)
+	values := make(url.Values, len(query.Filters)+3)
+	if query.View != "" {
+		values.Set("view", query.View)
+	}
 	for key, value := range query.Filters {
 		values.Set("filter."+key, value)
 	}

@@ -26,6 +26,8 @@ func TestFormSelectionUnderCustomPrefix(t *testing.T) {
 		Authorize: func(context.Context, resource.Operation, *article) error { return nil },
 	}))
 	const extra = "&return_to=https://outside.invalid/&backUrl=/office/other"
+	client.Get(base+"?view=~").AssertOK().AssertProp("formQuery", "view=~")
+	client.Get(base+"/create?view=~"+extra).AssertOK().AssertProp("backUrl", base+"?view=~")
 	client.Get(base+selection+extra).AssertOK().AssertProp("formQuery", selection[1:])
 	client.Get(base+"/create"+selection+extra).AssertOK().AssertProp("initialValues.active", true).
 		AssertProp("backUrl", base+selection).AssertProp("submitUrl", base)

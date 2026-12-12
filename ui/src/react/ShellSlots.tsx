@@ -1,11 +1,12 @@
 import { installRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
 import { Link } from '@inertiajs/react'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore, useState } from 'react'
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
 import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
 import { currentLocale, localized, translate, type Language } from '../shared/locale.ts'
 import { closeDisclosure, groupedNavigation, handleDisclosure, initials, type SidebarLink } from '../shared/navigation.ts'
+import { favorites, toggleFavorite, watchFavorites } from '../shared/recordNavigation.ts'
 import '../shared/navigation.css'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
@@ -125,18 +126,28 @@ export function Account({ profile, rolePreviewUrl }: ShellProps) {
 export function Sidebar(props: SlotProps) {
   const { homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed } = props
   const { language, t } = useLocale()
+  const [, update] = useState(0)
+  useEffect(() => watchFavorites(() => update(before => before + 1)), [])
+  const pinned = favorites(props)
   const navLink = (link: SidebarLink) => {
-    return <Link key={link.id ?? link.url} href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
+    const selected = !!link.id && pinned.includes(link.id)
+    const pin = t(selected ? 'Unpin {label}' : 'Pin {label}', { label: link.text })
+    return <div className="flint-nav-entry" key={link.id ?? link.url}><Link href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
       title={sidebarCollapsed || link.label ? link.tooltip : undefined} aria-description={link.label || undefined}
       aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
       <Icon name={link.icon} />
       <span className="flint-nav-label">{link.text}</span>
       {link.label && <span aria-hidden="true" className="flint-nav-badge" data-tone={link.tone}>{link.label}</span>}
     </Link>
+      {props.workspace?.url && link.id && !sidebarCollapsed && <button className="flint-pin" type="button"
+        title={pin} aria-label={pin} aria-pressed={selected} onClick={() => void toggleFavorite(props, link.id!)}>
+        <Icon name="star" />
+      </button>}
+    </div>
   }
   return (
     <nav className="flint-nav" aria-label={t('Administration')}>
-      {groupedNavigation(props, language).map(item =>
+      {groupedNavigation(props, language, pinned).map(item =>
         'group' in item ? <div className="flint-nav-group" key={item.group.id} role="group" aria-label={localized(language, item.group.title, item.group.titles)}>
           <span className="flint-nav-group-label" aria-hidden="true">{localized(language, item.group.title, item.group.titles)}</span>
           {item.children.map(navLink)}
