@@ -31,6 +31,8 @@ const (
 	Text = "text"
 	// Textarea is a multiline string field.
 	Textarea = "textarea"
+	// HTML stores HTML source as plain text. The host owns content validation.
+	HTML = "html"
 	// RichText stores a restricted Tiptap JSON document as text.
 	RichText = "richtext"
 	// Boolean is a boolean field.

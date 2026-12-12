@@ -140,3 +140,35 @@ func TestCompileRejectsUnsafeDeclarations(t *testing.T) {
 		})
 	}
 }
+
+func TestCompileHTMLField(t *testing.T) {
+	t.Parallel()
+
+	definition := resource.Definition[example]{
+		Key: "examples", Title: "Examples",
+		Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+		Fields: []resource.Field{
+			{Key: "details_subtitle", Kind: resource.HTML, Read: true, Update: true, Filter: true, Searchable: true},
+		},
+	}
+	compiled, err := laravelmodel.Compile(definition, options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptor := compiled.Definition()
+	if field := descriptor.Fields[0]; field.Kind != resource.HTML || !field.Nullable {
+		t.Fatalf("HTML field did not support pointer to string: %+v", field)
+	}
+	if filter := descriptor.Filters[0]; filter.Kind != resource.Text {
+		t.Fatalf("HTML equality filter did not use a text control: %+v", filter)
+	}
+	if search := descriptor.Filters[1]; search.Kind != resource.Search {
+		t.Fatalf("HTML search filter was not declared: %+v", search)
+	}
+
+	definition.Fields[0] = resource.Field{Key: "revision", Kind: resource.HTML, Read: true}
+	_, err = laravelmodel.Compile(definition, options())
+	if err == nil || !strings.Contains(err.Error(), "does not support Go type int64") {
+		t.Fatalf("HTML bound to an integer produced %v", err)
+	}
+}

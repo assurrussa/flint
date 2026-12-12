@@ -28,6 +28,7 @@ func demoMessageResource(video bool) flint.Registration {
 					Resource: demoAttachmentKey, ParentField: attachmentPostField, FileField: "file",
 					IDPrefix: "attachment-", BackgroundCreate: true,
 				})),
+			fields.HTML("html_annotation", "HTML annotation", fields.Editable(), fields.HideOnIndex(), fields.HideOnDetail()),
 		},
 	}
 	if video {
