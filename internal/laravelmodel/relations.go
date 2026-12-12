@@ -26,6 +26,8 @@ type Relation[T any] struct {
 }
 
 type relationBinding[T any] struct {
+	source        any
+	dependent     bool
 	initialFilter string
 	field         binding
 	target        reflect.Type
@@ -97,7 +99,7 @@ func bindBelongsTo[T, R any](
 		}
 	}
 	return relationBinding[T]{
-		field: field, target: reflect.TypeFor[R](), initialFilter: initialFilter,
+		field: field, target: reflect.TypeFor[R](), initialFilter: initialFilter, source: target,
 		load: func(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
 			predicates, err := target.predicates(ctx)
 			if err != nil {
@@ -212,8 +214,30 @@ func (r relatedModel[R]) choices(
 	if !held || found {
 		return items, found, nil
 	}
+	return r.includeChoice(conn.Context(ctx), query, id, items, initial)
+}
+
+func (r relatedModel[R]) currentChoice(
+	ctx context.Context, conn *db.DB, current reflect.Value, initial bool,
+) ([]resource.Choice, bool, error) {
+	id, held := relationID(current)
+	if !held {
+		return nil, false, nil
+	}
+	query, err := r.choiceQuery(ctx, conn)
+	if err != nil {
+		return nil, false, err
+	}
+	return r.includeChoice(conn.Context(ctx), query, id, nil, initial)
+}
+
+func (r relatedModel[R]) includeChoice(
+	ctx context.Context, query *model.Builder[R], id any, items []resource.Choice, initial bool,
+) ([]resource.Choice, bool, error) {
 	// Keep an authorized current choice outside the bounded list. Do not
 	// expose the ID of an unavailable row.
+	conn := db.From(ctx)
+	var err error
 	var row R
 	if initial && conn.Dialect() == db.Postgres && conn.InTransaction() {
 		// An invalid filter (e.g. a string for a UUID column) aborts a
@@ -231,7 +255,7 @@ func (r relatedModel[R]) choices(
 		return nil, false, err
 	}
 	item := r.choice(row)
-	if item.Value != value {
+	if item.Value != fmt.Sprint(id) {
 		// A case-insensitive database match may not be the requested form
 		// key. Never select a value the browser cannot match to an option.
 		return items, false, nil
@@ -410,9 +434,20 @@ func (s *store[T]) formChoices(
 				current = reflect.ValueOf(candidate)
 			}
 		}
+		// Dependent choices are loaded by react only after the draft and its
+		// parent are known. Preserve authorized keys, never publish base results.
+		if relation.dependent && emptyInput(current, true) {
+			continue
+		}
 		items, hasCurrent, err := relation.list(ctx, conn, current, op == resource.Create)
 		if err != nil {
 			return resource.Record{}, err
+		}
+		if hasCurrent {
+			record.Values[relation.field.field.Key] = relation.field.publicValue(current)
+		}
+		if relation.dependent {
+			continue
 		}
 		if record.Choices == nil {
 			record.Choices = make(map[string][]resource.Choice)
@@ -421,9 +456,6 @@ func (s *store[T]) formChoices(
 		record.Choices[key] = items
 		if relation.search != nil {
 			record.SearchableChoices = append(record.SearchableChoices, key)
-		}
-		if hasCurrent {
-			record.Values[key] = relation.field.publicValue(current)
 		}
 	}
 	return record, nil

@@ -4,6 +4,7 @@ import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
 import { emptyRelationValue } from '../shared/choiceSearch.ts'
+import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import { entryValue } from '../shared/list.ts'
@@ -20,7 +21,7 @@ const props = defineProps<{
   field: Field
   previewAside?: boolean
   choices?: FieldChoice[]
-  searchUrl?: string
+  searchUrl?: ChoiceSource
   images?: RichTextImageOption[]
   videoChoicesUrl?: string
   mediaUpload?: RichTextUpload
@@ -96,14 +97,14 @@ function update(event: Event) {
                   :required="!!field.required" :nullable="!!field.nullable" :disabled="disabled" :error-id="errorID"
                   @change="emit('update:modelValue', $event)" />
     <select v-else-if="options && field.kind === 'multiselect'" v-model="multiValue" v-bind="attributes" multiple>
-      <option v-for="choice in options" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+      <option v-for="choice in options" :key="choice.value" :value="choice.value" :disabled="choice.disabled">{{ choice.label }}</option>
     </select>
     <select v-else-if="options" v-bind="attributes" :value="modelValue === null ? emptyValue : String(scalarValue ?? '')" @change="update">
       <option value="" :disabled="!staticSelect || !field.nullable || field.required">
         {{ t(staticSelect && field.nullable && !field.required ? 'No selection' : 'Choose an option') }}
       </option>
       <option v-if="!staticSelect && field.nullable && !field.required" :value="emptyValue">{{ t('No selection') }}</option>
-      <option v-for="choice in options" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+      <option v-for="choice in options" :key="choice.value" :value="choice.value" :disabled="choice.disabled">{{ choice.label }}</option>
     </select>
     <input v-else-if="field.kind === 'boolean'" v-bind="attributes" type="checkbox" :checked="modelValue === true"
            @change="update">

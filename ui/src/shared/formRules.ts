@@ -1,19 +1,27 @@
-import type { Field, FormProps, Values, When } from './contracts.ts'
+import type { Field, FieldRules, FormProps, Repeater, Values, When } from './contracts.ts'
 
 export interface FormField extends Field {
   concealed?: boolean
   inactive?: boolean
+  computed?: boolean
+  repeater?: Repeater
 }
 
 export function controlState(props: FormProps, field: Field, values: Values): FormField {
-  const rule = props.resource.presentation?.rules?.[field.key]
+  return applyRules(props.resource.fields, field, values, props.mode, props.resource.presentation?.rules?.[field.key])
+}
+
+export function applyRules(fields: Field[], field: Field, values: Values, mode: FormProps['mode'], rule?: FieldRules): FormField {
   if (!rule) return field
 
-  function matches(test: When | undefined) {
+  function matches(test: When | undefined): boolean {
     if (!test) return true
+    if (test.all) return test.all.every(matches)
+    if (test.any) return test.any.some(matches)
+    if (!test.field) return false
     let current = values[test.field]
-    const driver = props.resource.fields.find(item => item.key === test.field)
-    if (current === undefined && props.mode === 'create') {
+    const driver = fields.find(item => item.key === test.field)
+    if (current === undefined && mode === 'create') {
       if (driver && !driver.nullable) {
         current = driver.kind === 'boolean' ? false : driver.kind === 'integer' ? 0 : ''
       }
@@ -37,8 +45,11 @@ export function controlState(props: FormProps, field: Field, values: Values): Fo
 // Draft values stay in memory while hidden, including when a controller is
 // changed back. Filter only the submitted data and the dirty patch.
 export function writableValues(props: FormProps, values: Values, supplied: Values) {
-  if (!props.resource.presentation?.rules) return supplied
+  if (!props.resource.presentation?.rules && !props.reactive?.fields?.length) return supplied
   const result = { ...supplied }
+  for (const field of props.reactive?.fields ?? []) {
+    if (field.computed) delete result[field.key]
+  }
   for (const field of props.resource.fields) {
     if (controlState(props, field, values).inactive) delete result[field.key]
   }

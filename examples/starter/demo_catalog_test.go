@@ -55,8 +55,14 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 		Env: options.Env, Drivers: options.Drivers, Migrations: slices.Clone(migrations.All[:upgrade]),
 	})
 	legacy.Command("migrate --force").AssertSuccessful()
-	if _, err := db.Exec(legacy.Context(), "INSERT INTO demo_stores (id, name) VALUES (11, 'Riverside')"); err != nil {
-		t.Fatal(err)
+	for _, statement := range []string{
+		"INSERT INTO demo_stores (id, name) VALUES (11, 'Riverside')",
+		"INSERT INTO demo_sellers (id, name) VALUES (11, 'Original seller')",
+		"INSERT INTO demo_products (id, name, seller_id) VALUES (11, 'Original product', 11)",
+	} {
+		if _, err := db.Exec(legacy.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
 	}
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()
@@ -64,6 +70,10 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	if store, err := model.Find[models.DemoStore](setup.Context(), 11); err != nil ||
 		store.Name != "Riverside" || store.Revision != 1 || store.DeletedAt != nil {
 		t.Fatalf("existing store after upgrade: %+v, %v", store, err)
+	}
+	if product, err := model.Find[models.DemoProduct](setup.Context(), 11); err != nil ||
+		product.SellerID != 11 || product.Price != 0 || product.Revision != 1 {
+		t.Fatalf("existing product after upgrade: %+v, %v", product, err)
 	}
 	setup.Command("db:seed demo-catalog").AssertSuccessful()
 	setup.Command("db:seed demo-catalog").AssertSuccessful()
@@ -114,6 +124,7 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	browser.get(record+"/edit").wantStatus(t, http.StatusOK)
 	checkSellerProducts(t, setup, browser, h, seller)
 	checkStoreRelations(t, setup, browser, h, product)
+	checkDemoOrders(t, setup, browser, h, seller)
 }
 
 func checkDemoCatalogSearch(t *testing.T, browser starterBrowser) {

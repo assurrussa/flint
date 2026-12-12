@@ -51,6 +51,10 @@ choose **Save and continue editing** to assign the parent an ID first.
 Each change to a collection is saved immediately. Cancelling the parent
 discards its pending form changes and keeps committed changes to the collection.
 
+For a single draft containing the parent and all its items, use a
+[repeater](reactive-forms.md#save-children-with-the-parent). A repeater key
+can appear in a tab or section alongside ordinary controls.
+
 ## Conditional fields
 
 ```go
@@ -74,8 +78,22 @@ readable fields other than file uploads. Use `RequiredWhen` to make a
 conditionally displayed field mandatory while active. Statically required
 fields cannot be hidden or disabled via these rules.
 
-The rules control editing. Continue to use field read permissions and the
-host's policies for disclosure and authorization.
+Combine conditions with `resource.All` and `resource.Any`. Each group needs
+at least one test. Use the same public keys as the form.
+
+```go
+needsAddress := resource.All(
+    resource.Equal("fulfillment", "delivery"),
+    resource.Any(resource.Equal("region", "north"), resource.Equal("region", "south")),
+)
+definition.Presentation.Rules = map[string]resource.FieldRules{
+    "address": {VisibleWhen: needsAddress, RequiredWhen: needsAddress},
+}
+```
+
+Use [reactive fields](reactive-forms.md) to filter choices or preview a
+calculation in Go. The rules control editing. Continue to use field read
+permissions and the host's policies for disclosure and authorization.
 
 ## Quick edits and copies
 

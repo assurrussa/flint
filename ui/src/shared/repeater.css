@@ -1,0 +1,72 @@
+.flint-form-control:has(> .flint-repeater),
+.flint-repeater { grid-column: 1 / -1; min-inline-size: 0; }
+.flint-repeater {
+  container: flint-rows / inline-size;
+  margin-block: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .7rem;
+}
+.flint-form .flint-repeater { margin-block: .25rem; }
+.flint-repeater > h3 { margin: 0; font-size: 1.05rem; }
+.flint-repeater > h3 small {
+  margin-inline-start: .25rem;
+  color: var(--flint-muted);
+  font-variant-numeric: tabular-nums;
+}
+.flint-repeater > button { justify-self: start; }
+.flint-repeater table { border-collapse: collapse; text-align: start; width: 100%; table-layout: fixed; }
+.flint-repeater th { font-size: .9rem; text-align: start; font-weight: 550; color: var(--flint-muted); }
+.flint-repeater td, .flint-repeater th {
+  border-block-end: 1px solid var(--flint-border);
+  padding: .5rem .35rem;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.flint-repeater :is(th, td):first-child { padding-inline-start: 0; }
+.flint-repeater :is(th, td):last-child { padding-inline-end: 0; }
+.flint-repeater th.flint-repeat-actions { text-align: end; width: 8.5rem; }
+div.flint-repeat-actions { display: flex; justify-content: end; align-items: center; }
+.flint-repeat-actions button:first-child:not(:only-child) svg { transform: rotate(-90deg); }
+.flint-repeat-actions button:nth-child(2) svg { transform: rotate(90deg); }
+.flint-repeat-actions button:last-child { color: var(--flint-danger); }
+.flint-repeat-actions button:disabled { opacity: .45; }
+.flint-computed output {
+  display: block;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding-block: .5rem;
+}
+.flint-repeat-row .flint-field { min-inline-size: 0; }
+.flint-repeat-row .flint-choice-popup { min-inline-size: min(16rem, 100%); }
+@container flint-rows (min-width: 46rem) {
+  .flint-repeat-row .flint-field > label {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+@container flint-rows (width < 46rem) {
+  .flint-repeater table, .flint-repeater tbody { display: grid; gap: .75rem; }
+  .flint-repeater thead { display: none; }
+  .flint-repeat-row {
+    display: grid;
+    gap: .6rem .8rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: .8rem;
+    border: 1px solid var(--flint-border);
+    border-radius: var(--flint-control-radius);
+  }
+  .flint-repeat-row td {
+    display: block;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+  }
+  .flint-repeat-row td:empty { display: none; }
+  .flint-repeat-row td:has(:is(.flint-choice-picker, .flint-repeat-actions, textarea, select)) { grid-column: 1 / -1; }
+  .flint-repeat-row .flint-computed output { padding-block: .1rem; }
+}

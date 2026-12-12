@@ -82,6 +82,7 @@ type Field struct {
 	Kind           string              `json:"kind"`
 	Component      string              `json:"component,omitempty"`
 	Display        string              `json:"display,omitempty"`
+	Currency       string              `json:"currency,omitempty"`
 	Read           bool                `json:"read"`
 	// HideOnIndex and HideOnDetail change presentation only. Read controls disclosure.
 	HideOnIndex  bool   `json:"hideOnIndex,omitempty"`
@@ -270,6 +271,7 @@ type RecordDetail struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	Repeaters         map[string][]FormRow       `json:"repeaters,omitempty"`
 	InlineValues      map[string]any             `json:"-"`
 	Actions           []AvailableAction          `json:"-"`
 	RichTextImages    map[string][]RichTextImage `json:"-"`
@@ -287,6 +289,10 @@ type Record struct {
 // An explicit null detaches an optional file on a versioned model update,
 // without deleting the stored bytes. Only StoredFiles may supply a disk key.
 type Mutation struct {
+	// Repeaters contains complete edited groups. Omitting a group preserves it.
+	Repeaters map[string][]RowInput      `json:"repeaters,omitempty"`
+	Removed   map[string][]RevisionedID  `json:"removed,omitempty"`
+	Expected  map[string]json.RawMessage `json:"expected,omitempty"`
 	// StoredFiles is server-owned and never decoded from a JSON request.
 	StoredFiles map[string]string `json:"-"`
 	// ProcessFiles records the choice verified by the resumable upload provider.

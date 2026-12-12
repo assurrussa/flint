@@ -96,7 +96,7 @@ export function relationRows(page: ListProps, language: Language, editing: boole
       downloads: Object.fromEntries(fields.filter(field => field.upload).map(field =>
         [field.key, recordMediaSource(row.values[field.key])])),
       values: Object.fromEntries(fields.map(field => [field.key, field.upload || field.display
-        ? row.values[field.key] ?? null : display(row.values[field.key], language)])),
+        ? row.values[field.key] ?? null : display(row.values[field.key], language, field.currency)])),
       actions: !editing ? [] : [
         ...(row.editUrl ? [{ key: 'edit', label: translate(language, 'Edit') }] : []),
         ...(row.detachUrl ? [{ key: 'detach', label: translate(language, 'Detach') }] : []),

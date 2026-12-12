@@ -19,12 +19,15 @@ func compileChoiceOptions(field resource.Field, typ reflect.Type) (map[string]st
 		}
 		return nil, compatibleKind(field.Kind, typ.Kind())
 	}
-	if len(field.Options) == 0 || len(field.Options) > 250 || field.Component != "" || field.Filter ||
+	if len(field.Options) > 250 || field.Component != "" || field.Filter ||
+		(field.Kind == resource.MultiSelect && len(field.Options) == 0) ||
 		(field.Kind == resource.MultiSelect && field.Sortable) {
 		return nil, errors.New("select fields require 1–250 choices and do not support custom renderers or filters")
 	}
 	if field.Kind == resource.Select {
-		if err := compatibleKind(field.Kind, typ.Kind()); err != nil {
+		// An empty declaration must have a DynamicChoices rule. The complete
+		// set of declarations is available when compiling the reactive graph.
+		if err := compatibleKind(field.Kind, typ.Kind()); err != nil || len(field.Options) == 0 {
 			return nil, err
 		}
 	} else if typ != reflect.TypeFor[db.JSON[[]string]]() {

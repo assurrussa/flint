@@ -17,6 +17,11 @@ import (
 
 const (
 	demoCatalogNameKey = "name"
+	demoPriceKey       = "price"
+	demoSellerKey      = "seller"
+	demoProductKey     = "product"
+	demoSellerRU       = "Продавец"
+	demoProductRU      = "Товар"
 	demoProductsRU     = "Товары"
 	demoStoresRU       = "Магазины"
 	demoImageJPEG      = "image/jpeg"
@@ -65,7 +70,10 @@ func independentDemoCatalog(
 }
 
 func demoCatalog(editable, photoUploads, video bool) []flint.Registration {
-	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable, video), demoStores(editable)}
+	return []flint.Registration{
+		demoProducts(editable, photoUploads, video), demoSellers(editable, video),
+		demoStores(editable), demoOrders(editable),
+	}
 }
 
 func demoCatalogName(label, russian string, editable bool) flint.Field {
@@ -101,7 +109,7 @@ func demoSellers(editable, video bool) flint.Registration {
 		Presentation: resource.Presentation{TitleField: demoCatalogNameKey, Create: resource.Modal, Edit: resource.Drawer},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
-			demoCatalogName("Seller", "Продавец", editable),
+			demoCatalogName("Seller", demoSellerRU, editable),
 			fields.Text("products.name", "Products", fields.Searchable(), fields.Labels(map[string]string{"ru": demoProductsRU})),
 		},
 	}
@@ -118,9 +126,12 @@ func demoSellers(editable, video bool) flint.Registration {
 	}
 	products := flint.Related[models.DemoSeller, models.DemoProduct]("products", "demo-products").
 		Title("Products").Titles(map[string]string{"ru": demoProductsRU}).Columns("name", "detail.sku")
+	orders := flint.Related[models.DemoSeller, models.DemoOrder]("orders", demoOrdersKey).
+		Title("Orders").Titles(map[string]string{"ru": "Заказы"}).Columns("id", fulfillmentKey, "total")
 	if editable {
 		products = products.AllowCreate().AllowEdit()
-		demoCatalogWriters(&options, "seller")
+		orders = orders.AllowCreate().AllowEdit()
+		demoCatalogWriters(&options, demoSellerKey)
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		options.Authorize = func(ctx context.Context, operation resource.Operation, _ *models.DemoSeller) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok &&
@@ -130,7 +141,7 @@ func demoSellers(editable, video bool) flint.Registration {
 			return resource.ErrForbidden
 		}
 	}
-	options.RelationManagers = []flint.RelationManager[models.DemoSeller]{products}
+	options.RelationManagers = []flint.RelationManager[models.DemoSeller]{products, orders}
 	return flint.Model(definition, options)
 }
 
@@ -168,6 +179,9 @@ func demoUploadProfiles() map[string]resource.Upload {
 }
 
 func demoProducts(editable, photoUploads, video bool) flint.Registration {
+	price := fields.Integer(demoPriceKey, "Price (kopecks)", fields.Sortable(),
+		fields.Labels(map[string]string{"ru": "Цена в копейках"}))
+	price.Create, price.Update = editable, editable
 	definition := flint.Resource[models.DemoProduct]{
 		Key: "demo-products", Title: "Demo products", Titles: map[string]string{"ru": demoProductsRU},
 		Presentation: resource.Presentation{
@@ -176,8 +190,9 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
 			demoCatalogName("Product", "Название", editable),
+			price,
 			fields.Text("seller.name", "Seller", fields.Searchable(), fields.Filterable(),
-				fields.Labels(map[string]string{"ru": "Продавец"})),
+				fields.Labels(map[string]string{"ru": demoSellerRU})),
 			fields.Text("detail.sku", "SKU", fields.Searchable()),
 			fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable(),
 				fields.Labels(map[string]string{"ru": demoStoresRU})),
@@ -197,13 +212,14 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	if editable {
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
-		demoCatalogWriters(&options, "product")
+		demoCatalogWriters(&options, demoProductKey)
+		options.ValidateCreate, options.ValidateUpdate = validateDemoPrice, validateDemoPrice
 		options.Relations = []flint.Relation[models.DemoProduct]{
-			flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
+			flint.BelongsTo[models.DemoProduct](demoSellerKey, "Seller account", demoSellerKey,
 				availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
 				fields.Editable(), fields.Required(), fields.SearchChoicesBy("name"),
 				fields.HideOnIndex(), fields.HideOnDetail(),
-				fields.Labels(map[string]string{"ru": "Продавец"})),
+				fields.Labels(map[string]string{"ru": demoSellerRU})),
 		}
 		options.Authorize = demoCatalogPermission[models.DemoProduct]
 	}
@@ -216,7 +232,7 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 			}},
 		}},
 	}
-	productFields := []string{demoCatalogNameKey}
+	productFields := []string{demoCatalogNameKey, demoPriceKey}
 	if photoUploads {
 		definition.Fields = append(definition.Fields,
 			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key"),
@@ -235,20 +251,20 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	}
 	if editable {
 		definition.Presentation.Inline = []string{demoCatalogNameKey}
-		definition.Presentation.Duplicate = []string{demoCatalogNameKey, "seller"}
+		definition.Presentation.Duplicate = []string{demoCatalogNameKey, demoPriceKey, demoSellerKey}
 		definition.Presentation.ViewLayout = &resource.FormLayout{Size: "md", Columns: 2}
 		definition.Presentation.CreateLayout = &resource.FormLayout{Size: "lg"}
 		definition.Presentation.Tabs = []resource.FormTab{
-			{Key: "product", Title: "Product", Titles: map[string]string{"ru": "Товар"}, Fields: productFields},
-			{Key: "relations", Title: "Relations", Titles: map[string]string{"ru": "Связи"}, Fields: []string{"seller"}},
+			{Key: demoProductKey, Title: "Product", Titles: map[string]string{"ru": demoProductRU}, Fields: productFields},
+			{Key: "relations", Title: "Relations", Titles: map[string]string{"ru": "Связи"}, Fields: []string{demoSellerKey}},
 		}
-		if len(productFields) > 1 {
+		if len(productFields) > 2 {
 			definition.Presentation.EditLayout = &resource.FormLayout{Tabs: []resource.FormTab{
 				{
-					Key: "product", Title: "Product", Titles: map[string]string{"ru": "Товар"},
-					Fields: []string{demoCatalogNameKey},
+					Key: demoProductKey, Title: "Product", Titles: map[string]string{"ru": demoProductRU},
+					Fields: productFields[:2],
 					Sections: []resource.FormSection{{
-						Title: "Media", Titles: map[string]string{"ru": "Медиа"}, Fields: productFields[1:], Collapsible: true,
+						Title: "Media", Titles: map[string]string{"ru": "Медиа"}, Fields: productFields[2:], Collapsible: true,
 					}},
 				},
 				definition.Presentation.Tabs[1],

@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import type { EditorValue, FieldChoice } from '../shared/contracts.ts'
+import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import { createChoicePicker, initialChoicePicker, pickerLabel, pickerOptions, revealChoice } from '../shared/choiceSearch.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
-  id: string, url: string, choices: FieldChoice[], value?: EditorValue, required: boolean,
+  id: string, url: ChoiceSource, choices: FieldChoice[], value?: EditorValue, required: boolean,
   nullable: boolean, disabled: boolean, errorId?: string
 }>()
 const emit = defineEmits<{ change: [value: EditorValue] }>()
 const { t } = useLocale()
 const state = shallowRef(initialChoicePicker())
 const picker = createChoicePicker(next => { state.value = next })
-watch(() => props.url, (_url, _old, cleanup) => cleanup(() => picker.cancel()), { immediate: true })
+watch(() => props.url, (_url, _old, cleanup) => {
+  picker.close()
+  cleanup(() => picker.cancel())
+}, { immediate: true })
 const open = computed(() => state.value.query !== undefined && !props.disabled)
 const label = computed(() => pickerLabel(state.value, props.choices, props.value))
 const options = computed(() => pickerOptions(state.value, props.choices,
