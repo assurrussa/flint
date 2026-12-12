@@ -78,6 +78,8 @@ A **Modified view** label means the current query or layout differs from
 the saved snapshot. Select the saved name again to reapply it.
 Pagination positions and selected rows stay out of saved views. The server
 still determines the allowed fields, query and actions on each request.
+If saving fails, the table restores its last confirmed settings. A later
+layout change does not retry a failed rename or deletion.
 
 See [DataGrid](datagrid.md) for the standalone renderer and bulk commands,
 and [resource forms](resource-forms.md) for operation-specific layouts,

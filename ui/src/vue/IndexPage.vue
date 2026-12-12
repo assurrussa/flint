@@ -9,7 +9,7 @@ import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSourc
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
-import { createGridViews, gridQueryHint, gridViewPager } from '../shared/gridViews.ts'
+import { createGridViews, gridQueryHint, gridScope, gridViewPager } from '../shared/gridViews.ts'
 import { confirmBatch } from '../shared/gridControls.ts'
 import GridControls from './GridControls.vue'
 import DetailLayout from './DetailLayout.vue'
@@ -39,18 +39,12 @@ const title = computed(() => localized(locale.value.language, props.resource.tit
 const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
   label: localized(locale.value.language, field.label, field.labels), sortable: field.sortable, image: field.display })))
 const fieldsByKey = computed(() => new Map(columns.value.map(field => [field.key, field])))
-const grid = shallowRef(createGridViews({ ...props }, url => router.get(url)))
-const layoutState = shallowRef(grid.value.getSnapshot())
-watch(grid, (current, _, cleanup) => {
-  layoutState.value = current.getSnapshot()
-  const unsubscribe = current.subscribe(() => { layoutState.value = current.getSnapshot() })
-  cleanup(() => { unsubscribe(); current.dispose() })
-}, { immediate: true, flush: 'sync' })
-onMounted(() => grid.value.sync({ ...props }))
-watch(() => ({ ...props }), (next, previous) => {
-  if (next.resource.key !== previous.resource.key) grid.value = createGridViews(next, url => router.get(url))
-  grid.value.sync(next)
-})
+const grid = createGridViews({ ...props }, url => router.get(url))
+const layoutState = shallowRef(grid.getSnapshot())
+grid.subscribe(() => { layoutState.value = grid.getSnapshot() })
+onScopeDispose(grid.dispose)
+onMounted(() => grid.sync({ ...props }))
+watch(() => ({ ...props }), next => grid.sync(next))
 const filterCount = computed(() => Object.keys(props.filters ?? {}).length - (searchValue.value ? 1 : 0))
 const filtersOpen = ref(filterCount.value > 0)
 const actions = createListActions(router)
@@ -200,7 +194,7 @@ function actionLabel(kind: RowAction) {
         <Icon name="plus" />{{ t('New record') }}
       </a>
     </header>
-    <section class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
+    <section :key="gridScope(props)" class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
       <div class="flint-list-toolbar">
         <form v-if="searchField" class="flint-list-search" role="search"
               :key="searchField.key + ':' + searchValue" @submit.prevent="submitSearch">
