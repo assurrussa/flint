@@ -9,7 +9,10 @@ import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focu
 import type { EditorState, FileRemoval, NestedEditor } from '../shared/editor.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { display, entryValue } from '../shared/list.ts'
-import { localized, localizedError } from '../shared/locale.ts'
+import { localized } from '../shared/locale.ts'
+import { computedField, controlProps, editableRows, readonlyRows } from '../shared/repeater.ts'
+import type { ChoiceSource } from '../shared/choiceSearch.ts'
+import { Repeater, Result } from './Repeater.tsx'
 import { useLocale } from './locale.ts'
 import { ChoicePicker } from './ChoicePicker.tsx'
 import { ResourceFileField } from './ResourceFileField.tsx'
@@ -32,7 +35,7 @@ function EditorField({ prefix, field, previewAside, choices, searchUrl, images, 
   field: Field
   previewAside: boolean
   choices?: FieldChoice[]
-  searchUrl?: string
+  searchUrl?: ChoiceSource
   images?: RichTextImageOption[]
   videoChoicesUrl?: string
   mediaUpload?: RichTextUpload
@@ -99,7 +102,7 @@ function EditorField({ prefix, field, previewAside, choices, searchUrl, images, 
                 {t(single && field.nullable && !field.required ? 'No selection' : 'Choose an option')}
               </option>}
               {!multi && !single && field.nullable && !field.required && <option value={emptyValue}>{t('No selection')}</option>}
-              {options.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+              {options.map(choice => <option key={choice.value} value={choice.value} disabled={choice.disabled}>{choice.label}</option>)}
             </select>
           : field.kind === 'boolean'
           ? <input {...attributes} type="checkbox" checked={value === true}
@@ -149,18 +152,28 @@ function ConflictNotice({ fields, state, apply }: {
               {compared.map(field => (
                 <tr key={field.key}>
                   <th scope="row">{localized(language, field.label, field.labels)}</th>
-                  <td>{display(conflict.record.values[field.key], language)}</td>
-                  {!deleting && <td>{display(state.tus[field.key]?.name ?? state.files[field.key]?.name ?? state.changed[field.key], language)}</td>}
+                  <td>{display(conflict.record.values[field.key], language, field.currency)}</td>
+                  {!deleting && <td>{display(state.tus[field.key]?.name ?? state.files[field.key]?.name ?? state.changed[field.key], language, field.currency)}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <button type="button" className={deleting ? "flint-button flint-button-danger" : "flint-button"} onClick={event => apply(event.currentTarget)}
+      {!deleting && !!state.draft?.groups.length ? <>
+        {state.draft.groups.map(group => <div key={group.key}>
+          {conflict.record.repeaters && <>
+            <h3>{t('Current value')}</h3>
+            <Repeater prefix="current-" view={readonlyRows(group, language, conflict.record.repeaters[group.key])} />
+          </>}
+          <h3>{t('Your change')}</h3>
+          <Repeater prefix="draft-" view={readonlyRows(group, language, state.draft!.rows[group.key])} />
+        </div>)}
+        <p>{t('Reopen the record to edit the latest version.')}</p>
+      </> : <button type="button" className={deleting ? "flint-button flint-button-danger" : "flint-button"} onClick={event => apply(event.currentTarget)}
         disabled={state.busy || (!deleting && (!editorHasChanges('edit', state) || !editorUploadsReady(state)))}>
         {t(deleting ? 'Delete current record' : 'Apply my changes')}
-      </button>
+      </button>}
     </section>
   )
 }
@@ -213,7 +226,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   }, [state, active, sections])
 
   const content = (
-    <div className="flint-edit" data-wide={!!resource.presentation?.previewField || undefined}>
+    <div className="flint-edit" data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined}>
       {!background && !nested && <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>
         {localized(language, resource.title, resource.titles)}
       </a>}
@@ -246,6 +259,10 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
         {manages.failed && <button className="flint-button flint-button-secondary" type="button" onClick={manages.refresh}>{t('Reload records')}</button>}
         {message && <p role="alert" className="flint-alert" tabIndex={-1}
           data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
+        {state.draft?.failed && <div className="flint-alert" role="alert">
+          {t('Could not update the preview.')} <button type="button" className="flint-button flint-button-secondary"
+            onClick={editor.retryPreview}>{t('Retry')}</button>
+        </div>}
         {sections.map((section, i) => (
           <div key={section.key} data-tab-key={section.key} id={prefix + 'flint-section-' + i} role={tabs ? 'tabpanel' : undefined}
             aria-labelledby={tabs ? prefix + 'flint-tab-' + i : undefined} hidden={!!relation || section !== active}
@@ -255,14 +272,21 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                 <div className="flint-section-fields" data-columns={group.columns}>
                   {group.fields.map(field => (
                     <div key={field.key} hidden={field.concealed} className="flint-form-control">
-                      <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]} mediaUpload={props.richTextUploads?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
-                        error={field.inactive ? undefined : localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={!!field.inactive || state.busy || !props.submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
+                      {field.repeater ? <Repeater prefix={prefix} view={editableRows(field.repeater, language, state, editor)}>
+                        {(cell, uid) => <EditorField prefix={prefix + field.key + '-' + uid + '-'} previewAside={false}
+                          {...cell} readOnlyFile={false} onChange={value => editor.setRow(field.repeater!, uid, cell.field.key, value)}
+                          onFile={() => {}} onAdopt={() => {}} onRetry={() => {}} toggleRemoval={() => {}} />}
+                      </Repeater> : field.computed ? <Result id={prefix + 'field-' + field.key} {...computedField(field, state, language)} />
+                      : <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={field}
+                        {...controlProps(props, state, editor, field, language)}
+                        images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]}
+                        mediaUpload={props.richTextUploads?.[field.key]} value={state.values[field.key]}
                         readOnlyFile={mode === 'edit' && !field.update}
                         removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
                         pending={editor.pendingUpload(field.key)} onAdopt={() => editor.adoptPendingUpload(field.key)}
                         processingRequired={props.tusUploads?.[field.key]?.processingRequired}
                         retryProcessing={props.fileProcessing?.[field.key]?.retryUrl ? () => void editor.retrySavedProcessing(field.key) : undefined}
-                        selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} savedProcessing={state.savedProcessing[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} canProcess={!!props.tusUploads?.[field.key]?.processingMetadata} onFile={(file, processing) => editor.setFile(field.key, file, processing)} />
+                        selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} savedProcessing={state.savedProcessing[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} canProcess={!!props.tusUploads?.[field.key]?.processingMetadata} onFile={(file, processing) => editor.setFile(field.key, file, processing)} />}
                     </div>
                   ))}
                 </div>
@@ -303,7 +327,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   )
   if (nested) return <>
     <dialog ref={dialog} className="flint-editor-dialog" data-related="" data-surface="modal" data-size={layout?.size}
-      data-wide={!!resource.presentation?.previewField || undefined} aria-labelledby={prefix + 'flint-editor-title'}>{content}</dialog>
+      data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined} aria-labelledby={prefix + 'flint-editor-title'}>{content}</dialog>
     {resource.presentation?.previewField && <ImagePreview dialog={viewer} prefix={prefix} image={image} onClose={() => setImage(null)} />}
   </>
   return <Shell {...props} breadcrumbs={formBreadcrumbs(props, editor.correctEmptyPage)} title={title} active={resource.url}>
@@ -313,7 +337,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
         <DataGrid columns={background.columns} rows={background.rows} emptyLabel={t('No records found.')} />
       </div>
       <dialog ref={dialog} className="flint-editor-dialog" data-surface={background.surface} data-size={layout?.size}
-        data-wide={!!resource.presentation?.previewField || undefined} aria-labelledby="flint-editor-title">
+        data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined} aria-labelledby="flint-editor-title">
         {content}
       </dialog>
     </> : content}

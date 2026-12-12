@@ -31,6 +31,8 @@ func (h resourceHandler) installRelationRoutes(module *panelweb.Module) {
 		panelweb.Route{Method: http.MethodGet, Path: tab + "/candidates", Handler: h.relation(relationHandler.candidates)},
 		panelweb.Route{Method: http.MethodGet, Path: tab + "/create", Handler: h.relation(relationHandler.form)},
 		panelweb.Route{Method: http.MethodGet, Path: record + "/edit", Handler: h.relation(relationHandler.form)},
+		panelweb.Route{Method: http.MethodPost, Path: tab + "/create/preview", Handler: h.relation(relationHandler.preview)},
+		panelweb.Route{Method: http.MethodPost, Path: record + "/edit/preview", Handler: h.relation(relationHandler.preview)},
 		panelweb.Route{Method: http.MethodPost, Path: records, Handler: h.relation(relationHandler.save)},
 		panelweb.Route{Method: http.MethodPatch, Path: record, Handler: h.relation(relationHandler.save)},
 		panelweb.Route{Method: http.MethodPost, Path: tab + "/attach", Handler: h.relation(relationHandler.attach)},
@@ -53,14 +55,19 @@ func (h resourceHandler) relationsURL(r *web.Request, id string) string {
 }
 
 func (h resourceHandler) putRelationLinks(r *web.Request, rows []panelweb.ResourceListRow, filters map[string]string) {
-	if !h.resource.HasManagers() {
+	if !h.resource.HasManagers() && !h.resource.HasRepeaters() {
 		return
 	}
 	if trashed, _ := strconv.ParseBool(filters["deleted"]); trashed && h.resource.Definition().SoftDelete {
 		return
 	}
 	for i := range rows {
-		rows[i].RelationsURL = h.relationsURL(r, rows[i].ID)
+		if h.resource.HasManagers() {
+			rows[i].RelationsURL = h.relationsURL(r, rows[i].ID)
+		}
+		if h.resource.HasRepeaters() {
+			rows[i].RepeaterURL = h.recordURL(r, rows[i].ID) + "/repeater"
+		}
 	}
 }
 

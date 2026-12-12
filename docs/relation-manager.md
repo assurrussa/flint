@@ -6,6 +6,10 @@ can have a **Stores** tab for choosing stores that already exist. Both use
 the built-in DataGrid and the host's Laravel models. The embedded React and
 Vue clients need no application frontend code.
 
+The seller's **Orders** tab opens a [reactive order form](reactive-forms.md).
+The seller is fixed by the tab. The order and all its items save together
+while the seller's unsaved edits stay in the outer form.
+
 Try the [starter catalogue](../examples/starter/README.md#try-native-model-relationships)
 or follow the [resource installation guide](installation.md#add-products-to-the-same-panel)
 to add Flint to an existing application.

@@ -12,6 +12,7 @@ import { rememberRecord } from '../shared/recordNavigation.ts'
 import { createGridViews, gridQueryHint, gridScope, gridViewPager } from '../shared/gridViews.ts'
 import { confirmBatch } from '../shared/gridControls.ts'
 import GridControls from './GridControls.vue'
+import RepeaterPreview from './RepeaterPreview.vue'
 import DetailLayout from './DetailLayout.vue'
 import InlineEdit from './InlineEdit.vue'
 import '../shared/list.css'
@@ -275,8 +276,8 @@ function actionLabel(kind: RowAction) {
             <tbody>
               <tr v-for="field in changes" :key="field.key">
                 <th scope="row">{{ localized(locale.language, field.label, field.labels) }}</th>
-                <td>{{ display(state.conflict.before.values[field.key], locale.language) }}</td>
-                <td>{{ display(state.conflict.current.values[field.key], locale.language) }}</td>
+                <td>{{ display(state.conflict.before.values[field.key], locale.language, field.currency) }}</td>
+                <td>{{ display(state.conflict.current.values[field.key], locale.language, field.currency) }}</td>
               </tr>
             </tbody>
           </table>
@@ -318,7 +319,7 @@ function actionLabel(kind: RowAction) {
             <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
               <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
             </span>
-            <template v-else>{{ display(row.values[column.key], locale.language) }}</template>
+            <template v-else>{{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency) }}</template>
           </InlineEdit>
         </template>
         <template #actions="{ row }">
@@ -392,13 +393,14 @@ function actionLabel(kind: RowAction) {
                 <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
                 <a :href="item.source" download>{{ t('Download') }}</a>
               </div>
-              <template v-else>{{ display(item.value, locale.language) }}</template>
+              <template v-else>{{ display(item.value, locale.language, item.field.currency) }}</template>
               <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
               <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>
             </dd>
           </div>
         </dl>
       </DetailLayout>
+      <RepeaterPreview v-if="!detail && viewed?.repeaterUrl" :key="viewed.id" :url="viewed.repeaterUrl" />
       <section v-if="attachmentsLink" class="flint-record-attachments" :aria-label="t('Attachments')">
         <h3>{{ t('Attachments') }}</h3>
         <p v-if="!gallery" role="status">{{ t('Loading attachments…') }}</p>

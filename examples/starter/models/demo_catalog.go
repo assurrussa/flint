@@ -6,12 +6,16 @@ import (
 	"go.laravel.com/model"
 )
 
+// MaxDemoPrice leaves enough room for 100 lines of 10,000 units each.
+const MaxDemoPrice = 1_000_000_000
+
 // DemoProduct demonstrates native Laravel Go relationships. The application
 // model has no dependency on the Flint resource that presents it.
 type DemoProduct struct {
 	ID        int64
 	Name      string
 	SellerID  int64
+	Price     int64 // kopecks
 	PhotoKey  string
 	VideoKey  string
 	Revision  int64
@@ -40,6 +44,7 @@ type DemoSeller struct {
 	ID       int64
 	Name     string
 	Products []DemoProduct `model:"has_many,foreign_key=seller_id,scope=Active"`
+	Orders   []DemoOrder   `model:"has_many,foreign_key=seller_id,scope=Active"`
 }
 
 // TableName returns the example table for sellers.

@@ -42,6 +42,7 @@ type ResourceListRow struct {
 	Values       map[string]any              `json:"values"`
 	FileInfo     map[string]ResourceFileInfo `json:"fileInfo,omitempty"`
 	RelationsURL string                      `json:"relationsUrl,omitempty"`
+	RepeaterURL  string                      `json:"repeaterUrl,omitempty"`
 	DetachURL    string                      `json:"detachUrl,omitempty"`
 	CanAttach    bool                        `json:"canAttach,omitzero"`
 	EditURL      string                      `json:"editUrl,omitempty"`

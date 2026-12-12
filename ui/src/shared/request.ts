@@ -18,14 +18,15 @@ export function rejectionNotice(status: number, headers?: Headers) {
   }
 }
 
-export async function requestJSON<T>(url: string, method: string, body: unknown, headers?: Record<string, string>) {
-  const finish = beginProgress()
+export async function requestJSON<T>(url: string, method: string, body: unknown, headers?: Record<string, string>, background?: AbortSignal) {
+  const finish = background ? undefined : beginProgress()
   try {
     const csrf = csrfOperation(url, method)
     const multipart = body instanceof FormData
     const payload = multipart ? body : JSON.stringify(body)
     const send = (credentials: typeof csrf.headers) => fetch(url, {
       method,
+      ...(background && { signal: background }),
       redirect: credentials['X-Flint-Session-Binding'] ? 'error' : undefined,
       headers: {
         Accept: 'application/json',
@@ -56,6 +57,6 @@ export async function requestJSON<T>(url: string, method: string, body: unknown,
     if (response.status >= 500) data.requestId ??= response.headers.get('X-Request-Id') ?? undefined
     return { response, data }
   } finally {
-    finish()
+    finish?.()
   }
 }

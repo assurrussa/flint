@@ -1,0 +1,133 @@
+import type { ChoiceSource } from './choiceSearch.ts'
+import type { EditorValue, Field, FieldChoice, FormProps, Repeater, RepeaterRow } from './contracts.ts'
+import type { createEditor, EditorState } from './editor.ts'
+import type { FormField } from './formRules.ts'
+import { display } from './list.ts'
+import { localized, localizedError, translate, type Language } from './locale.ts'
+import { rowControl } from './reactiveForm.ts'
+import { requestJSON } from './request.ts'
+
+export type FormEditor = ReturnType<typeof createEditor>
+
+export interface RepeatCell {
+  field: FormField
+  value?: EditorValue
+  text?: string
+  choices?: FieldChoice[]
+  searchUrl?: ChoiceSource
+  disabled: boolean
+  error?: string
+}
+
+export interface RepeatTable {
+  group: Repeater
+  label: string
+  headers: string[]
+  actions?: FormEditor['changeRows']
+  busy?: boolean
+  error?: string
+  rows: { uid: string, error?: string, cells: RepeatCell[] }[]
+}
+
+function errorFor(state: EditorState, path: string, language: Language) {
+  const problem = state.draft?.problems[path]
+  const message = localizedError(language, state.errors[path], state.errorCodes[path], state.errorParams[path])
+  return translate(language, problem || message)
+}
+
+export function controlProps(props: FormProps, state: EditorState, editor: FormEditor, field: FormField, language: Language) {
+  const reactive = props.reactive?.fields?.find(item => item.key === field.key)
+  const live = state.draft
+  let searchUrl: ChoiceSource | undefined = props.choiceSearchUrls?.[field.key]
+  if (reactive) searchUrl = reactive.searchable ? editor.search?.(field.key) : undefined
+  return {
+    choices: reactive ? live?.choices?.[field.key] ?? [] : props.choices?.[field.key],
+    searchUrl,
+    error: field.inactive ? undefined : errorFor(state, field.key, language),
+    disabled: !!field.inactive || state.busy || !props.submitUrl || !!live?.disabled?.includes(field.key) || !!(reactive && live?.pending)
+      || ((props.mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key]),
+  }
+}
+
+function computedText(state: EditorState, field: Field, value: EditorValue | undefined, language: Language) {
+  if (state.draft?.pending) return '…'
+  return display(state.draft?.failed ? undefined : value, language, field.currency)
+}
+
+export function computedField(field: Field, state: EditorState, language: Language) {
+  return {
+    label: localized(language, field.label, field.labels),
+    error: errorFor(state, field.key, language),
+    text: computedText(state, field, state.draft?.computed?.[field.key], language),
+  }
+}
+
+function heading(group: Repeater, language: Language, fields: Field[]) {
+  return {
+    group,
+    label: localized(language, group.label, group.labels),
+    headers: fields.map(field => localized(language, field.label, field.labels)),
+  }
+}
+
+export function editableRows(group: Repeater, language: Language, state: EditorState, editor: FormEditor): RepeatTable {
+  const live = state.draft!
+  const fields = group.fields.filter(field => field.create || field.update || field.read)
+  return {
+    ...heading(group, language, fields),
+    actions: editor.changeRows,
+    busy: state.busy,
+    error: errorFor(state, group.key, language),
+    rows: live.rows[group.key].map((row, index) => {
+      const path = group.key + '.' + index
+      return {
+        uid: row.uid,
+        error: errorFor(state, path, language),
+        cells: fields.map(item => {
+          const field = rowControl(group, row, item)
+          const key = field.key
+          const reactive = group.reactive?.find(entry => entry.key === key)
+          const editable = row.id ? field.update : field.create
+          const value = row.values[key]
+          let text: string | undefined
+          if (reactive?.computed) text = computedText(state, field, row.computed?.[key], language)
+          else if (!editable) text = display(value, language, field.currency)
+          return {
+            field, value, text,
+            choices: row.choices?.[key] ?? (reactive || field.kind === 'select' ? [] : undefined),
+            searchUrl: reactive?.searchable ? editor.search?.(key, group.key, row.uid) : undefined,
+            disabled: state.busy || !!field.inactive || !!row.disabled?.includes(key) || !!(reactive && live.pending),
+            error: field.inactive ? undefined : errorFor(state, path + '.' + key, language),
+          }
+        }),
+      }
+    }),
+  }
+}
+
+export function readonlyRows(group: Repeater, language: Language, rows: RepeaterRow[] = []): RepeatTable {
+  const fields = group.fields.filter(field => field.read && !field.hideOnDetail)
+  return {
+    ...heading(group, language, fields),
+    rows: rows.map((row, index) => ({
+      uid: row.id ?? String(index),
+      cells: fields.map(field => {
+        const key = field.key
+        const value = Object.hasOwn(row.computed ?? {}, key) ? row.computed?.[key] : row.values[key]
+        const label = row.choices?.[key]?.find(item => item.value === value)?.label
+        return { field, text: label ?? display(value, language, field.currency), disabled: true }
+      }),
+    })),
+  }
+}
+
+export interface RepeaterDetails {
+  repeaters: Repeater[]
+  rows: Record<string, RepeaterRow[]>
+}
+
+export async function loadRepeaters(url: string, signal: AbortSignal): Promise<RepeaterDetails> {
+  const { response, data } = await requestJSON<RepeaterDetails>(url, 'GET', undefined, undefined, signal)
+  if (!response.ok || !Array.isArray(data.repeaters) || !data.rows) throw new Error('Could not load items')
+  return { repeaters: data.repeaters, rows: data.rows }
+}

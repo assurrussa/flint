@@ -8,7 +8,8 @@
     "test:browser": "playwright test",
     "test:accounts": "FLINT_TEST_INDEPENDENT_AUTH=1 playwright test",
     "test:directory": "FLINT_TEST_ADMIN_DIRECTORY=1 playwright test",
-    "test:relations": "FLINT_TEST_RELATIONS=1 playwright test"
+    "test:relations": "FLINT_TEST_RELATIONS=1 playwright test",
+    "test:orders": "FLINT_TEST_ORDERS=1 playwright test"
   },
   "dependencies": {
     "@inertiajs/react": "3.8.0",

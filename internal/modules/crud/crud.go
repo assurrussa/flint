@@ -168,6 +168,7 @@ func installResource(
 			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/choices", Handler: h.editChoices})
 	}
 	h.installListActions(module, definition)
+	h.installFormRoutes(module)
 	if compiled.HasManagers() {
 		h.installRelationRoutes(module)
 	}

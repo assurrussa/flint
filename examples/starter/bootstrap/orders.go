@@ -1,0 +1,180 @@
+package bootstrap
+
+import (
+	"context"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+const (
+	demoOrdersKey   = "demo-orders"
+	fulfillmentKey  = "fulfillment"
+	orderItemsKey   = "items"
+	demoCurrency    = "RUB"
+	maxDemoQuantity = 10_000
+)
+
+func validateDemoPrice(_ context.Context, product models.DemoProduct) (validation.Errors, error) {
+	var invalid validation.Errors
+	if product.Price < 0 || product.Price > models.MaxDemoPrice {
+		invalid.Add(demoPriceKey, "Enter a price from 0 to 1,000,000,000 kopecks.")
+	}
+	return invalid, nil
+}
+
+func demoOrders(editable bool) flint.Registration {
+	delivery := resource.Equal(fulfillmentKey, "delivery")
+	definition := flint.Resource[models.DemoOrder]{
+		Key: demoOrdersKey, Title: "Demo orders", Titles: map[string]string{"ru": "Заказы"},
+		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn}, SoftDelete: editable,
+		Fields: []flint.Field{
+			fields.Integer("id", "ID", fields.Sortable()),
+			fields.Text("seller.name", "Seller", fields.Filterable(), fields.Labels(map[string]string{"ru": demoSellerRU})),
+			fields.Select(fulfillmentKey, "Fulfillment", []resource.Choice{
+				{Value: "pickup", Label: "Pickup"}, {Value: "delivery", Label: "Delivery"},
+			}, fields.Editable(), fields.Initial("pickup"), fields.Required(), fields.Labels(map[string]string{"ru": "Получение"})),
+			fields.Text("address", "Address", fields.Editable(), fields.HideOnIndex(), fields.Labels(map[string]string{"ru": "Адрес"})),
+			fields.Integer("total", "Total", fields.Currency(demoCurrency), fields.Sortable(),
+				fields.Labels(map[string]string{"ru": "Итого"})),
+		},
+		Presentation: resource.Presentation{
+			View: resource.Drawer, Edit: resource.Drawer,
+			CreateLayout: &resource.FormLayout{Size: "xl"}, EditLayout: &resource.FormLayout{Size: "xl"},
+			Tabs: []resource.FormTab{{
+				Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},
+				Fields: []string{demoSellerKey, orderItemsKey, "total", fulfillmentKey, "address"},
+			}},
+			Rules: map[string]resource.FieldRules{"address": {VisibleWhen: delivery, RequiredWhen: delivery}},
+		},
+	}
+	options := flint.ModelOptions[models.DemoOrder]{
+		Scope: func(_ context.Context, q *model.Builder[models.DemoOrder]) *model.Builder[models.DemoOrder] {
+			return (models.DemoOrder{}).Active(q)
+		},
+		Authorize: demoCatalogRead[models.DemoOrder],
+		Relations: []flint.Relation[models.DemoOrder]{
+			flint.BelongsTo[models.DemoOrder](demoSellerKey, "Seller", demoSellerKey, availableDemoSellers,
+				func(s models.DemoSeller) string { return s.Name }, fields.Editable(), fields.Required(),
+				fields.SearchChoicesBy("name"), fields.HideOnIndex(), fields.HideOnDetail(),
+				fields.Labels(map[string]string{"ru": demoSellerRU})),
+		},
+		Filters:   demoOrderFilters(),
+		Repeaters: []flint.Group[models.DemoOrder]{demoOrderItems(editable)},
+		Reactive: []flint.Reaction[models.DemoOrder]{
+			flint.Computed("total", []string{orderItemsKey}, demoOrderTotal).Persist(),
+		},
+	}
+	if editable {
+		options.Scope = demoCatalogScope[models.DemoOrder]
+		options.Authorize = authorizeDemoOrder
+	}
+	return flint.Model(definition, options)
+}
+
+func demoOrderFilters() []crud.Option[models.DemoOrder] {
+	return []crud.Option[models.DemoOrder]{crud.WithFilters(
+		crud.Search(func(q *model.Builder[models.DemoOrder], term string) *model.Builder[models.DemoOrder] {
+			pattern := "%" + term + "%"
+			return q.WhereRelation(demoSellerKey, "name", "like", pattern).OrWhereLike(fulfillmentKey, pattern, false)
+		}),
+		crud.Scope(fulfillmentKey, "Fulfillment", func(
+			q *model.Builder[models.DemoOrder], method string,
+		) *model.Builder[models.DemoOrder] {
+			return q.WhereEq(fulfillmentKey, method)
+		}).WithLabels(map[string]string{"ru": "Получение"}),
+	)}
+}
+
+func authorizeDemoOrder(ctx context.Context, op resource.Operation, order *models.DemoOrder) error {
+	if err := demoCatalogPermission(ctx, op, order); err != nil {
+		return err
+	}
+	for _, key := range []string{"demo-products", "demo-sellers"} {
+		if err := flint.From(ctx).CheckAccess(ctx, flint.ResourcePermission(key, resource.List)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func demoOrderItems(editable bool) flint.Group[models.DemoOrder] {
+	return flint.Repeater[models.DemoOrder, models.DemoOrderItem](orderItemsKey, "Order items").
+		Labels(map[string]string{"ru": "Позиции заказа"}).
+		Fields(
+			fields.Integer("quantity", "Quantity", fields.Editable(), fields.Initial(int64(1)), fields.Required(),
+				fields.Labels(map[string]string{"ru": "Количество"})),
+			fields.Integer(demoPriceKey, "Unit price", fields.Currency(demoCurrency), fields.Labels(map[string]string{"ru": "Цена"})),
+			fields.Integer("amount", "Amount", fields.Currency(demoCurrency), fields.Labels(map[string]string{"ru": "Сумма"})),
+		).
+		Relations(flint.BelongsTo[models.DemoOrderItem](demoProductKey, "Product", demoProductKey, orderProducts,
+			func(p models.DemoProduct) string { return p.Name }, fields.Editable(), fields.Required(),
+			fields.SearchChoicesBy("name"), fields.Labels(map[string]string{"ru": demoProductRU}))).
+		Reactive(
+			flint.DependentRelation(demoProductKey, []string{"parent.seller"}, productsForSeller),
+			flint.Computed(demoPriceKey, []string{demoProductKey}, demoItemPrice).Persist().Confirm(),
+			flint.Computed("amount", []string{"quantity", demoPriceKey}, demoItemAmount).Persist(),
+		).
+		MinItems(1).MaxItems(100).Reorderable("position").Revision(starterRevisionColumn).
+		Authorize(func(ctx context.Context, op resource.Operation, _ models.DemoOrder, line *models.DemoOrderItem) error {
+			if !editable {
+				return demoCatalogRead(ctx, op, line)
+			}
+			return demoCatalogPermission(ctx, op, line)
+		})
+}
+
+func orderProducts(_ context.Context, q *model.Builder[models.DemoProduct]) *model.Builder[models.DemoProduct] {
+	return (models.DemoProduct{}).Active(q)
+}
+
+func productsForSeller(
+	_ context.Context, d flint.Draft[models.DemoOrderItem], q *model.Builder[models.DemoProduct],
+) *model.Builder[models.DemoProduct] {
+	order, _ := d.Parent.(models.DemoOrder)
+	return q.WhereGt("seller_id", 0).WhereEq("seller_id", order.SellerID)
+}
+
+func demoItemPrice(ctx context.Context, d flint.Draft[models.DemoOrderItem]) (int64, error) {
+	// An existing line keeps its captured price, including on quantity changes.
+	if d.Original != nil && d.Original.ProductID == d.Current.ProductID {
+		return d.Original.Price, nil
+	}
+	q := productsForSeller(ctx, d, orderProducts(ctx, model.Query[models.DemoProduct]()))
+	if d.Saving {
+		q = q.LockForUpdate()
+	}
+	product, err := q.Find(ctx, d.Current.ProductID)
+	if db.IsNotFound(err) {
+		return 0, &resource.ValidationError{Fields: map[string]string{demoProductKey: "Select an available option."}}
+	}
+	if err != nil {
+		return 0, err
+	}
+	return product.Price, nil
+}
+
+func demoItemAmount(_ context.Context, d flint.Draft[models.DemoOrderItem]) (int64, error) {
+	if d.Current.Quantity < 1 || d.Current.Quantity > maxDemoQuantity {
+		return 0, &resource.ValidationError{Fields: map[string]string{"quantity": "Quantity must be between 1 and 10,000."}}
+	}
+	if d.Current.Price < 0 || d.Current.Price > models.MaxDemoPrice {
+		return 0, &resource.ValidationError{Fields: map[string]string{demoProductKey: "Select an available option."}}
+	}
+	return d.Current.Quantity * d.Current.Price, nil
+}
+
+func demoOrderTotal(_ context.Context, d flint.Draft[models.DemoOrder]) (int64, error) {
+	var total int64
+	for _, item := range d.Current.Items {
+		total += item.Amount
+	}
+	return total, nil
+}

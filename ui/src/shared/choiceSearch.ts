@@ -8,10 +8,17 @@ export function emptyRelationValue(choices: FieldChoice[]) {
   return key
 }
 
-export function scheduleChoiceSearch(url: string, term: string, receive: (items: FieldChoice[]) => void, failed: () => void) {
+export type ChoiceSource = string | ((term: string, signal: AbortSignal) => Promise<FieldChoice[]>)
+
+export function scheduleChoiceSearch(url: ChoiceSource, term: string, receive: (items: FieldChoice[]) => void, failed: () => void) {
   const controller = new AbortController()
   const timer = setTimeout(async () => {
     try {
+      if (typeof url === 'function') {
+        const choices = await url(term, controller.signal)
+        if (!controller.signal.aborted) receive(choices)
+        return
+      }
       const target = new URL(url, location.href)
       if (target.origin !== location.origin) throw new Error('Invalid choice search URL')
       target.searchParams.set('q', term)
@@ -47,11 +54,12 @@ export function createChoicePicker(publish: (state: ChoicePickerState) => void) 
   const patch = (next: Partial<ChoicePickerState>) => { state = { ...state, ...next }; publish(state) }
   const close = () => {
     cancel()
+    if (state.query === undefined) return
     patch({ query: undefined, results: undefined, index: -1, status: 'idle' })
   }
   return {
     open() { if (state.query === undefined) patch({ query: '' }) },
-    search(url: string, query: string) {
+    search(url: ChoiceSource, query: string) {
       const term = query.trim()
       cancel()
       patch({ query, results: undefined, index: -1, status: term ? 'loading' : 'idle' })
@@ -74,13 +82,14 @@ export function createChoicePicker(publish: (state: ChoicePickerState) => void) 
 
 export function pickerOptions(state: ChoicePickerState, choices: FieldChoice[], clearLabel?: string) {
   if (state.query?.trim()) return state.results ?? []
-  return clearLabel ? [{ value: '', label: clearLabel }, ...choices] : choices
+  const available = choices.filter(choice => !choice.disabled)
+  return clearLabel ? [{ value: '', label: clearLabel }, ...available] : available
 }
 
 export function pickerLabel(state: ChoicePickerState, choices: FieldChoice[], value?: EditorValue) {
   if (typeof value !== 'string') return ''
-  if (state.selected?.value === value) return state.selected.label
-  return choices.find(choice => choice.value === value)?.label ?? ''
+  const known = choices.find(choice => choice.value === value)
+  return known?.label ?? (state.selected?.value === value ? state.selected.label : '')
 }
 
 export function revealChoice(listID: string, index: number) {

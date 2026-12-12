@@ -68,11 +68,23 @@ type FormSection struct {
 	Collapsed   bool              `json:"collapsed,omitempty"`
 }
 
-// When compares a scalar field against its public string representation.
+// When compares a scalar field against its public string representation,
+// or groups comparisons with All or Any.
 type When struct {
-	Field  string `json:"field"`
-	Equals string `json:"equals"`
+	Field  string  `json:"field,omitempty"`
+	Equals string  `json:"equals"`
+	All    []*When `json:"all,omitempty"`
+	Any    []*When `json:"any,omitempty"`
 }
+
+// Equal compares a field's public value to value.
+func Equal(field, value string) *When { return &When{Field: field, Equals: value} }
+
+// All matches when every condition in a nonempty group is satisfied.
+func All(tests ...*When) *When { return &When{All: append([]*When{}, tests...)} }
+
+// Any matches when at least one condition in a nonempty group is satisfied.
+func Any(tests ...*When) *When { return &When{Any: append([]*When{}, tests...)} }
 
 // FieldRules restrict an otherwise writable field. Nil tests are omitted.
 type FieldRules struct {

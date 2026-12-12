@@ -45,24 +45,17 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 	}
 
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
-		if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
+		writes, err := s.prepareCreate(ctx, &row, values, mutation)
+		if err != nil {
 			return resource.Record{}, err
 		}
-		if len(s.relations) != 0 {
-			if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
-				return resource.Record{}, err
-			}
-			if err := s.validateRelations(ctx, values); err != nil {
-				return resource.Record{}, err
-			}
-		}
-		if err := s.checkFormRules(resource.Create, row, values); err != nil {
-			return resource.Record{}, err
-		}
-		if err := s.validateModel(ctx, resource.Create, row); err != nil {
+		if err := s.validateCreateCandidate(ctx, row, values); err != nil {
 			return resource.Record{}, err
 		}
 		if err := create(ctx, &row); err != nil {
+			return resource.Record{}, err
+		}
+		if err := persistGroups(ctx, row, writes); err != nil {
 			return resource.Record{}, err
 		}
 		if len(mutation.StoredFiles) != 0 {
@@ -73,6 +66,24 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 
 		return s.after(ctx, resource.Create, row)
 	})
+}
+
+func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db.Values) error {
+	if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
+		return err
+	}
+	if len(s.relations) != 0 && !s.HasReactiveForm() {
+		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
+			return err
+		}
+		if err := s.validateRelations(ctx, values); err != nil {
+			return err
+		}
+	}
+	if err := s.checkFormRules(resource.Create, row, values); err != nil {
+		return err
+	}
+	return s.validateModel(ctx, resource.Create, row)
 }
 
 func (s *store[T]) Update(ctx context.Context, id string, mutation resource.Mutation) (resource.Record, error) {
@@ -99,7 +110,10 @@ func (s *store[T]) UpdateRecord(
 func (s *store[T]) update(
 	ctx context.Context, id, revision string, validate func() (map[string]any, error), mutation resource.Mutation,
 ) (resource.UpdateOutcome, error) {
-	operations := s.updateOperations()
+	if err := s.checkGroups(mutation, nil); err != nil {
+		return resource.UpdateOutcome{}, err
+	}
+	operations := s.operationsFor(mutation)
 	if len(mutation.StoredFiles) != 0 {
 		after := operations.AfterWrite
 		operations.AfterWrite = func(ctx context.Context, row T) (resource.Record, error) {
@@ -155,10 +169,15 @@ func (s *store[T]) claimReplacements(ctx context.Context, id string, mutation re
 }
 
 func (s *store[T]) updateOperations() recordupdate.Store[T] {
+	return s.operationsFor(resource.Mutation{})
+}
+
+func (s *store[T]) operationsFor(input resource.Mutation) recordupdate.Store[T] {
 	return recordupdate.Store[T]{
+		Prepare: s.prepareUpdate(input),
 		Lock: func(ctx context.Context, id string) (T, error) {
 			builder := s.trashScope(s.scoped(ctx), false)
-			if len(s.relations) != 0 {
+			if len(s.relations) != 0 || s.HasReactiveForm() {
 				var empty T
 				if err := s.checkMutationConnection(ctx, builder); err != nil {
 					return empty, err
@@ -171,7 +190,7 @@ func (s *store[T]) updateOperations() recordupdate.Store[T] {
 		},
 		Revision:         s.version,
 		DiscardUnchanged: s.dropUnchanged,
-		Project:          s.project,
+		Project:          s.projectWithRows,
 		Write:            s.writeUpdate,
 		AfterWrite: func(ctx context.Context, row T) (resource.Record, error) {
 			return s.after(ctx, resource.Update, row)
@@ -181,9 +200,6 @@ func (s *store[T]) updateOperations() recordupdate.Store[T] {
 
 func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64) error {
 	if err := s.validateRichTextImages(ctx, row, changes); err != nil {
-		return err
-	}
-	if err := s.validateUpdateCandidate(ctx, *row, changes); err != nil {
 		return err
 	}
 	if s.descriptor.Versioned {

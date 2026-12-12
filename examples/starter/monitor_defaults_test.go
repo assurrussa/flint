@@ -78,7 +78,7 @@ func TestStarterMonitorDemoSeeder(t *testing.T) {
 	queues, workflows := browser.get("/admin/queues"), browser.get("/admin/workflows")
 	queues.wantStatus(t, http.StatusOK)
 	workflows.wantStatus(t, http.StatusOK)
-	if !strings.Contains(queues.body, "Demo jobs") || strings.Count(workflows.body, "Demo order") != 3 {
+	if !strings.Contains(queues.body, "Demo jobs") || strings.Count(workflows.body, `"Demo order"`) != 3 {
 		t.Fatal("demo fixtures are missing from the monitor pages")
 	}
 
