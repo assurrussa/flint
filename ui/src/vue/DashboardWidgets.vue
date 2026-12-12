@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
+import { computed, ref, useTemplateRef } from 'vue'
+import type { ShellProps } from '../shared/contracts.ts'
+import { arrange, chartLine, dashboardLayout, maxValue, mergeDashboardLayout, moveWidget, showWidget, type Widget } from '../shared/dashboard.ts'
+import { localized } from '../shared/locale.ts'
+import { saveWorkspace } from '../shared/workspace.ts'
+import { useLocale } from './locale.ts'
+import '../shared/dashboard.css'
+
+const props = defineProps<{ widgets: Widget[], shell: ShellProps }>()
+const { locale, t } = useLocale()
+const layout = ref(dashboardLayout(props.shell, props.widgets))
+const busy = ref(false)
+const error = ref('')
+const editor = useTemplateRef<HTMLDetailsElement>('editor')
+const arranged = computed(() => arrange(props.widgets, layout.value))
+const visible = computed(() => arranged.value.filter(widget => !layout.value.hidden.includes(widget.key)))
+const title = (widget: Widget) => localized(locale.value.language, widget.title, widget.titles)
+async function save() {
+  busy.value = true
+  error.value = ''
+  try {
+    await saveWorkspace(props.shell, 'dashboard', mergeDashboardLayout(props.shell, layout.value))
+    if (editor.value) editor.value.open = false
+  } catch (err) { error.value = (err as Error).message }
+  finally { busy.value = false }
+}
+</script>
+
+<template>
+  <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor">
+    <summary class="flint-button flint-button-secondary">{{ t('Arrange widgets') }}</summary>
+    <div v-for="(widget, index) in arranged" :key="widget.key">
+      <label><input type="checkbox" :checked="!layout.hidden.includes(widget.key)" :disabled="busy"
+                    @change="layout = showWidget(layout, widget.key)" /> {{ title(widget) }}</label>
+      <button type="button" class="flint-icon-button" :disabled="busy || index === 0"
+              :aria-label="t('Move up') + ' · ' + title(widget)" @click="layout = moveWidget(layout, index, -1)">↑</button>
+      <button type="button" class="flint-icon-button" :disabled="busy || index + 1 === arranged.length"
+              :aria-label="t('Move down') + ' · ' + title(widget)" @click="layout = moveWidget(layout, index, 1)">↓</button>
+    </div>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <div>
+      <button type="button" :disabled="busy" class="flint-button flint-button-secondary"
+              @click="layout = { order: widgets.map(item => item.key), hidden: [] }">{{ t('Reset widgets') }}</button>
+      <button type="button" :disabled="busy" class="flint-button" @click="save">{{ t('Save') }}</button>
+    </div>
+  </details>
+  <div class="flint-widgets">
+    <section v-for="widget in visible" :key="widget.key" class="flint-panel flint-widget" :data-kind="widget.kind"
+             :aria-label="title(widget)" :style="{ '--widget-span': widget.span }">
+      <h2>{{ title(widget) }}</h2>
+      <p v-if="widget.failed" role="status">{{ t('Unable to load widget.') }}</p>
+      <template v-else>
+        <strong v-if="widget.value">{{ widget.value }}</strong>
+        <svg v-if="widget.kind === 'chart' && widget.items?.length" viewBox="0 0 200 50" aria-hidden="true">
+          <polyline :points="chartLine(widget)" stroke="currentColor" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" />
+        </svg>
+        <ul v-if="widget.items?.length">
+          <li v-for="(item, i) in widget.items" :key="i">
+            <Link v-if="item.url" :href="item.url" :class="widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''">
+              {{ localized(locale.language, item.label, item.labels) }}
+            </Link>
+            <span v-else>{{ localized(locale.language, item.label, item.labels) }}</span>
+            <progress v-if="widget.kind === 'distribution'" :aria-label="localized(locale.language, item.label, item.labels)"
+                      :value="item.value" :max="maxValue(widget)" />
+            <small>{{ item.detail || (['chart', 'distribution', 'monitor'].includes(widget.kind) ? item.value : '') }}</small>
+          </li>
+        </ul>
+        <p v-else-if="!widget.value">{{ t('No data yet.') }}</p>
+      </template>
+    </section>
+  </div>
+</template>

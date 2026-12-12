@@ -1,0 +1,103 @@
+# Personal workspace
+
+The [starter](../examples/starter) enables personal settings, record navigation,
+dashboard widgets and a component gallery by default. In an existing installation
+run `go run . migrate` from the starter directory before opening the panel.
+Set `FLINT_WORKSPACE=false` to omit these extensions together. This preserves
+the saved settings. Rebuild custom clients with the matching React or Vue SDK.
+
+## Enable personal settings
+
+In an embedded application opt in alongside your existing modules. Register
+Settings once to show the Interface page.
+
+```go
+modules := append(flint.StandardModules(), flint.Settings(), flint.Workspace())
+```
+
+Run the application's normal Laravel migrations. Workspace adds one table
+named with the configured panel table prefix and the suffix `workspace`.
+It uses the principal's stable preference identity. Switching accounts
+switches workspaces. Layouts persist across sessions and devices.
+
+The module reads the relevant settings for each page. Writes to
+`POST /admin/settings/workspace` use a separate revision for each resource
+grid, the display, navigation and dashboard. A stale revision returns 409.
+Reload to review the newer settings before saving again. Each section has a
+65,535-byte limit. Grid preferences can only be saved for a registered
+list that the current principal can open. Read-only role previews omit personal settings.
+All paths in this guide use the default panel prefix.
+
+Install [record navigation and widgets](navigation-dashboard.md) independently
+to enable record search, shortcut help, badge refresh and dashboard providers.
+Workspace saves favorites, recent record references and widget order and
+visibility for these modules.
+
+## Product lists
+
+Use **Customize view** to reorder, hide, resize or pin columns, keep the
+header visible and set the density. The current layout saves as you edit it.
+**Reset layout** restores the resource layout. Without Workspace, the layout
+can still be adjusted on the current page.
+
+![Customize a product list in React](starter-grid-settings-react.png)
+
+A developer can supply a starting layout and read-only named views in Go.
+This example requires a readable, sortable `name` field.
+
+```go
+definition.Presentation.Grid = &resource.GridPresentation{
+    Layout: resource.GridLayout{
+        StickyHeader: true,
+        Columns: []resource.GridColumn{{Key: "name", Pin: "left", Width: 240}},
+    },
+    Views: []resource.GridView{{
+        ID: "by-name", Name: "By product name", Sort: "name",
+        Names: map[string]string{"ru": "По названию товара"},
+    }},
+}
+```
+
+Columns use public field keys. A width is 64 to 960 CSS pixels. Unlisted
+columns follow in declaration order, grouped by pin position. At least one
+column remains visible. A view can also specify its own `Layout`, registered
+`Filters`, a supported `PageSize` and a descending sort such as `-name`.
+Keep IDs stable and unique. The marker `~` and prefix `user:` are reserved.
+See the [starter product definition](../examples/starter/bootstrap/catalog.go).
+
+With Workspace, **Save as new** captures columns, density, search, filters,
+sort and page size together. Each resource supports 32 personal views
+with unique names up to 80 characters long. When a column becomes temporarily
+unavailable, changes to other columns preserve its position, width and pin.
+Use **Update view** to replace a saved snapshot. Personal views can be
+renamed or deleted. **Make default** applies the selected view on a fresh
+visit, including its saved layout. Select **Original view** and make it
+the default to clear this choice.
+Explicit URL parameters and records opened from search take priority.
+A **Modified view** label means the current query or layout differs from
+the saved snapshot. Select the saved name again to reapply it.
+Pagination positions and selected rows stay out of saved views. The server
+still determines the allowed fields, query and actions on each request.
+
+See [DataGrid](datagrid.md) for the standalone renderer and bulk commands,
+and [resource forms](resource-forms.md) for operation-specific layouts,
+conditional controls, inline changes and duplication.
+
+## Appearance
+
+With project appearance enabled, authorized editors can open
+`/admin/settings/appearance`. **Flint default**, **Compact graphite** and
+**Ocean breeze** are starting points for the project draft. Preview both
+themes, adjust the palette, typeface, text size, corners and density, then
+choose **Apply**. The page, sidebar and header each support a palette
+background, a solid color or a gradient with adjustable intensity.
+Settings for light and dark mode are independent. Project design shares
+the existing appearance storage.
+
+In **Settings → Interface → My display**, choose a personal text size and
+density or return to project defaults. An explicit table density takes
+precedence inside that table. The starter's **Component gallery** at
+`/admin/ui-gallery` exercises both themes and the active client's controls
+with local examples. It writes no business records.
+
+[View the mobile gallery in dark mode in Vue](starter-gallery-dark-vue.png).

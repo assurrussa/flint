@@ -3,6 +3,22 @@ export type GridValue = string | number | boolean | null
 
 export type GridImageDisplay = 'avatar' | 'image'
 
+export type GridPin = 'left' | 'right'
+export type GridDensity = 'compact' | 'standard' | 'spacious'
+
+export interface GridColumnState {
+  key: string
+  hidden?: boolean
+  width?: number
+  pin?: GridPin
+}
+
+export interface GridLayout {
+  columns?: GridColumnState[]
+  density?: GridDensity
+  stickyHeader?: boolean
+}
+
 export interface GridColumn {
   key: string
   label: string
@@ -36,6 +52,9 @@ export interface GridPage {
 export interface GridProps<Row extends GridRow> {
   columns: readonly GridColumn[]
   rows: readonly Row[]
+  layout?: GridLayout
+  onLayoutChange?: (layout: GridLayout) => void
+  resizeLabel?: (column: GridColumn) => string
   label?: string
   emptyLabel: string
   actionsLabel?: string

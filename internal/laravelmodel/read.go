@@ -85,9 +85,6 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if column != s.key.field.Column {
 		builder = builder.OrderBy(s.key.field.Column)
 	}
-	if len(s.projectedRelations) > 0 {
-		builder = builder.With(s.projectedRelations...)
-	}
 	builder, err = s.withRelations(ctx, builder)
 	if err != nil {
 		return resource.Page{}, err
@@ -141,6 +138,7 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 				return nil, err
 			}
 		}
+		s.inlineValues(&record)
 		s.formatListValues(row, record.Values)
 		out = append(out, record)
 	}
@@ -319,10 +317,14 @@ func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
 	for _, field := range s.fields {
 		if field.field.Read && !field.relation && field.projection == nil {
 			value, err := row.FieldByIndexErr(field.index)
-			if err == nil {
-				values[field.field.Key] = field.publicValue(value)
-			} else {
+			switch {
+			case err != nil:
 				values[field.field.Key] = nil
+			case field.ruleDriver:
+				// Conditions must compare the same primitive on the server and in the form.
+				values[field.field.Key] = field.initialFormValue(value.Interface())
+			default:
+				values[field.field.Key] = field.publicValue(value)
 			}
 		}
 	}

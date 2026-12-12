@@ -1,0 +1,170 @@
+import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
+import { notify } from './feedback.ts'
+import { localized, type Language, type Parameters } from './locale.ts'
+import { refreshNavigationBadges } from './navigationBadges.ts'
+import { filterLinks } from './search.ts'
+import { readWorkspace, saveWorkspace } from './workspace.ts'
+
+interface NavigationSettings {
+  favoriteIDs?: string[]
+  recent?: Array<{ resource: string, id: string }>
+}
+export interface RecordResult extends NavigationLink {
+  group: string
+  groups?: Localized
+}
+
+const listeners = new Set<() => void>()
+const updates = new WeakMap<object, Promise<void>>()
+
+export function watchFavorites(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+export function favorites(props: ShellProps) {
+  return readWorkspace<NavigationSettings>(props, 'navigation')?.favoriteIDs ?? []
+}
+
+function update(props: ShellProps, apply: (current: NavigationSettings) => NavigationSettings, manual: boolean) {
+  const scope = props.workspace
+  if (!scope?.url) return
+  const previous = updates.get(scope) ?? Promise.resolve()
+  const next = previous.then(async () => {
+    const settings = readWorkspace<NavigationSettings>(props, 'navigation') ?? {}
+    const changed = apply(settings)
+    if (changed === settings) return
+    await saveWorkspace(props, 'navigation', changed)
+    if (manual) listeners.forEach(listener => listener())
+  }).catch((error: Error) => {
+    if (manual) notify({ type: 'error', message: error.message })
+  })
+  updates.set(scope, next)
+  return next
+}
+
+export function toggleFavorite(props: ShellProps, id: string) {
+  return update(props, current => {
+    const ids = current.favoriteIDs ?? []
+    return { ...current, favoriteIDs: ids.includes(id) ? ids.filter(key => key !== id) : [...ids, id] }
+  }, true)
+}
+
+export function rememberRecord(props: ShellProps, resource: string, id: string) {
+  if (!props.recordNavigation?.resources?.includes(resource) || !id) return
+  return update(props, current => {
+    const recent = current.recent ?? []
+    if (recent[0]?.resource === resource && recent[0].id === id) return current
+    const rest = recent.filter(item => item.resource !== resource || item.id !== id)
+    return { ...current, recent: [{ resource, id }, ...rest].slice(0, 15) }
+  }, false)
+}
+
+export function recordResults(props: ShellProps, input: string, receive: (records: RecordResult[], error?: boolean) => void) {
+  const endpoint = props.recordNavigation?.url
+  const term = input.trim()
+  if (!endpoint || (!term && !readWorkspace<NavigationSettings>(props, 'navigation')?.recent?.length)) return
+  const controller = new AbortController()
+  const timer = window.setTimeout(async () => {
+    try {
+      const url = new URL(endpoint, window.location.href)
+      if (term) url.searchParams.set('q', term)
+      const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal, credentials: 'same-origin' })
+      if (!response.ok || response.redirected) throw new Error()
+      const result = await response.json() as { items: RecordResult[] }
+      if (!controller.signal.aborted) receive(result.items)
+    } catch {
+      if (!controller.signal.aborted) receive([], true)
+    }
+  }, term ? 200 : 0)
+  return () => { window.clearTimeout(timer); controller.abort() }
+}
+
+export function searchOptions(props: ShellProps, language: Language, query: string, records: RecordResult[]) {
+  const pages = filterLinks(props.searchItems ?? [], language, query).map(item => ({ ...item, heading: '', detail: item.url }))
+  const results = records.map((item, index) => {
+    const group = localized(language, item.group, item.groups)
+    const heading = query.trim() ? group : language === 'ru' ? 'Недавние записи' : 'Recent records'
+    const first = !index || (query.trim() && item.group !== records[index - 1].group)
+    return { ...item, heading: first ? heading : '', detail: group }
+  })
+  return query.trim() ? [...pages, ...results] : [...results, ...pages]
+}
+
+export function selectedResultIndex(items: readonly NavigationLink[], url?: string) {
+  return url ? Math.max(0, items.findIndex(item => item.url === url)) : 0
+}
+
+// Hosts can dispatch this event from an existing WebSocket subscription. Only
+// the server-generated badge props are consumed, never event payloads.
+export function badgeTriggers(seconds: number) {
+  let pending = false
+  function refresh() {
+    if (document.hidden) { pending = true; return }
+    pending = false
+    refreshNavigationBadges()
+  }
+  function visible() { if (!document.hidden && pending) refresh() }
+  const timer = seconds >= 5 ? window.setInterval(refresh, seconds * 1000) : undefined
+  document.addEventListener('visibilitychange', visible)
+  window.addEventListener('flint:refresh-badges', refresh)
+  return () => {
+    window.clearInterval(timer)
+    document.removeEventListener('visibilitychange', visible)
+    window.removeEventListener('flint:refresh-badges', refresh)
+  }
+}
+
+export function workspaceShortcut(event: KeyboardEvent, help: () => void) {
+  if (event.defaultPrevented || event.repeat || event.isComposing) return
+  const path = event.composedPath()
+  const editing = path.some(element => element instanceof HTMLElement &&
+    (element.isContentEditable || element.matches('[role="textbox"]:not(input), textarea')))
+  const modalSelector = 'dialog[open], [aria-modal="true"]:not([hidden])'
+  const dialog = document.querySelector(modalSelector)
+  const modified = event.metaKey || event.ctrlKey
+  if (!editing && modified && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+    const owner = path.find((target): target is HTMLElement => target instanceof HTMLElement && target.matches(modalSelector))
+    if (dialog) {
+      event.preventDefault()
+      if (!owner || owner !== document.activeElement?.closest(modalSelector)) return
+    }
+    const save = (owner ?? document).querySelector<HTMLButtonElement>('[data-flint-save]')
+    if (save && save.closest('dialog, [aria-modal="true"]') === (owner ?? null)) {
+      event.preventDefault()
+      save.click()
+    }
+    return
+  }
+  if (editing || dialog || modified || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
+  if (event.key === '?' && !event.altKey) { event.preventDefault(); help() }
+  if (event.altKey && event.code === 'KeyN') {
+    const create = document.querySelector<HTMLElement>('[data-flint-create]')
+    if (create) { event.preventDefault(); create.click() }
+  }
+}
+
+export function shortcutHelp(t: (key: string, params?: Parameters) => string) {
+  return [['Ctrl/⌘ K', t('Search administration')], ['Alt N', t('New record')], ['Ctrl/⌘ S', t('Save')], ['Esc', t('Close')], ['?', t('Keyboard shortcuts')]]
+}
+
+export function paletteLifecycle(props: ShellProps, menu: HTMLDialogElement, input: HTMLInputElement,
+  receive: (records: RecordResult[], error?: boolean) => void) {
+  const badges = props.recordNavigation && props.navigationBadges ? badgeTriggers(props.recordNavigation.badgeSeconds) : undefined
+  let cancel: (() => void) | undefined
+  function reset() { cancel?.(); receive([]) }
+  function search() {
+    reset()
+    cancel = recordResults(props, input.value, receive)
+  }
+  input.addEventListener('input', search)
+  menu.addEventListener('close', reset)
+  menu.addEventListener('flint:open', search)
+  return () => {
+    cancel?.()
+    badges?.()
+    input.removeEventListener('input', search)
+    menu.removeEventListener('close', reset)
+    menu.removeEventListener('flint:open', search)
+  }
+}

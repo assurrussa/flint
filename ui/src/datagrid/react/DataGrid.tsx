@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { changeColumn, gridHeaders, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
 import { nextSort, type GridColumn, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
 import { Pager } from './Pager.tsx'
@@ -14,21 +15,41 @@ interface ReactGridProps<Row extends GridRow> extends GridProps<Row> {
 export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const { columns, rows, pagination, sort, busy, onAction, onPage, onSort, renderActions, renderCell } = props
   const actions = Boolean(renderActions || (onAction && rows.some(row => row.actions?.length)))
+  const scroll = useRef<HTMLDivElement>(null)
+  const layout = normalizeGridLayout(columns, props.layout)
+  const headers = gridHeaders(columns, layout)
+  const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin]))
+  const populated = rows.length > 0
+  useLayoutEffect(() => {
+    if (scroll.current && populated) return observePins(scroll.current)
+  }, [populated, pinKey, actions])
+  function resize(key: string) {
+    return (width?: number) => props.onLayoutChange?.(changeColumn(layout, key, { width }))
+  }
   return <>
-    <div className="datagrid-scroll" aria-busy={busy ?? false}>
+    <div ref={scroll} className="datagrid-scroll" aria-busy={busy ?? false}
+      data-density={layout.density} data-sticky-header={layout.stickyHeader || undefined}>
       {rows.length ? <table className="datagrid-table" aria-label={props.label}>
         <thead><tr>
           {props.renderLeadingCell && <th scope="col" className="datagrid-leading">{props.renderLeadingHeader?.()}</th>}
-          {columns.map(column => <th key={column.key} scope="col" aria-sort={sort?.key === column.key ? sort.direction : undefined}>
+          {headers.map(({ column, pin, width, header }) => <th key={column.key} scope="col" aria-label={props.onLayoutChange ? column.label : undefined}
+            data-grid-column={column.key} data-grid-pin={pin} style={header} aria-sort={sort?.key === column.key ? sort.direction : undefined}>
             {column.sortable && onSort
               ? <button className="datagrid-sort" type="button" disabled={busy} onClick={() => onSort(nextSort(column.key, sort))}>{column.label}<span className="datagrid-sort-indicator" aria-hidden="true" /></button>
               : column.label}
+            {props.onLayoutChange && !busy && <span className="datagrid-resize" tabIndex={0} role="separator" aria-orientation="vertical"
+              aria-label={props.resizeLabel?.(column) ?? 'Resize ' + column.label}
+              aria-valuemin={minWidth} aria-valuemax={maxWidth} aria-valuenow={width}
+              onPointerDown={event => resizeWithPointer(event.nativeEvent, event.currentTarget, resize(column.key))}
+              onKeyDown={event => resizeWithKeys(event.nativeEvent, event.currentTarget, resize(column.key))}
+              onDoubleClick={() => resize(column.key)()} />}
           </th>)}
           {actions && <th scope="col" className="datagrid-actions">{props.actionsLabel ?? 'Actions'}</th>}
         </tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
           {props.renderLeadingCell && <td className="datagrid-leading">{props.renderLeadingCell(row)}</td>}
-          {columns.map(column => <td key={column.key}>{renderCell
+          {headers.map(({ column, pin, position }) => <td key={column.key} data-grid-column={column.key}
+            data-grid-pin={pin} style={position}>{renderCell
             ? renderCell(row, column)
             : column.image
               ? <GridImage value={row.values[column.key]} display={column.image} alt={column.imageAlt ?? column.label} />
@@ -53,4 +74,6 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     </nav>}
   </>
 }
-export type { GridAction, GridColumn, GridPage, GridPagerData, GridProps, GridRow, GridSort, GridValue } from '../contract.ts'
+export type { GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridSort, GridValue } from '../contract.ts'
+export { normalizeGridLayout, visibleGridColumns } from '../layout.ts'
+export { GridLayoutEditor } from './GridLayoutEditor.tsx'

@@ -15,6 +15,10 @@ From the repository root, run `make minimal-react` or `make minimal-vue`.
 For the full starter, run `make starter-assets` and `make starter-init` once on a fresh
 checkout. Create your first Flint account as shown in the [starter sign-in steps](examples/starter#run-the-example), then run `make starter-react` or `make starter-vue`. Run `make help` for local commands.
 
+The [personal workspace guide](docs/workspace.md) covers saved table views,
+project appearance and per-account display settings. See also
+[form layouts](docs/resource-forms.md) and [record search and dashboard widgets](docs/navigation-dashboard.md).
+
 ## Workflows
 
 Each optional workflow lives in its own Go package under [`workflows/`](workflows).

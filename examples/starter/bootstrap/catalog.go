@@ -179,6 +179,15 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 		}
 		options.Authorize = demoProductPermission
 	}
+	definition.Presentation.Grid = &resource.GridPresentation{
+		Views: []resource.GridView{{
+			ID: "by-name", Name: "By product name", Names: map[string]string{"ru": "По названию товара"},
+			Sort: demoCatalogNameKey,
+			Layout: &resource.GridLayout{Density: "compact", StickyHeader: true, Columns: []resource.GridColumn{
+				{Key: demoCatalogNameKey, Pin: "left", Width: 240}, {Key: "detail.sku", Width: 136},
+			}},
+		}},
+	}
 	productFields := []string{demoCatalogNameKey}
 	if photoUploads {
 		definition.Fields = append(definition.Fields,
@@ -197,9 +206,25 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 		productFields = append(productFields, "video")
 	}
 	if editable {
+		definition.Presentation.Inline = []string{demoCatalogNameKey}
+		definition.Presentation.Duplicate = []string{demoCatalogNameKey, "seller"}
+		definition.Presentation.ViewLayout = &resource.FormLayout{Size: "md", Columns: 2}
+		definition.Presentation.CreateLayout = &resource.FormLayout{Size: "lg"}
 		definition.Presentation.Tabs = []resource.FormTab{
 			{Key: "product", Title: "Product", Titles: map[string]string{"ru": "Товар"}, Fields: productFields},
 			{Key: "relations", Title: "Relations", Titles: map[string]string{"ru": "Связи"}, Fields: []string{"seller"}},
+		}
+		if len(productFields) > 1 {
+			definition.Presentation.EditLayout = &resource.FormLayout{Tabs: []resource.FormTab{
+				{
+					Key: "product", Title: "Product", Titles: map[string]string{"ru": "Товар"},
+					Fields: []string{demoCatalogNameKey},
+					Sections: []resource.FormSection{{
+						Title: "Media", Titles: map[string]string{"ru": "Медиа"}, Fields: productFields[1:], Collapsible: true,
+					}},
+				},
+				definition.Presentation.Tabs[1],
+			}}
 		}
 	}
 	return flint.Model(definition, options)

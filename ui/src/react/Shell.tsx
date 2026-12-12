@@ -3,6 +3,7 @@ import { Head, Link, usePage } from '@inertiajs/react'
 import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import registry from 'virtual:flint-slots'
 
+import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps, SlotProps } from '../shared/contracts.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
@@ -35,6 +36,7 @@ export function Shell({ title, children, ...props }: Props) {
   const configured = props.slots ?? {}
   const hasSidebar = !!configured.sidebar?.length
 
+  useLayoutEffect(() => receiveDisplay(props), [props.workspace])
   useLayoutEffect(() => currentAppearance.receive(props.appearance), [props.appearance])
   useLayoutEffect(() => currentLocale.receive(props), [props.locale, props.localeRevision, props.feedbackMessages])
   useLayoutEffect(() => {

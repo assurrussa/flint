@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"go.laravel.com/db"
@@ -356,6 +357,9 @@ func compileRelations[T any](declared []Relation[T], fields []binding, bulk []re
 }
 
 func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
+	if len(s.projectedRelations) > 0 {
+		query = query.With(s.projectedRelations...)
+	}
 	if len(s.relations) == 0 {
 		return query, nil
 	}
@@ -389,7 +393,7 @@ func (s *store[T]) formChoices(
 			continue
 		}
 		var current reflect.Value
-		if row.IsValid() {
+		if row.IsValid() && (op == resource.Update || slices.Contains(s.descriptor.Presentation.Duplicate, relation.field.field.Key)) {
 			current = row.FieldByIndex(relation.field.index)
 		} else if raw := filters[relation.initialFilter]; relation.initialFilter != "" && raw != "" {
 			if candidate, err := relation.field.parseFilter(raw); err == nil {

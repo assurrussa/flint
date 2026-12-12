@@ -38,7 +38,7 @@ try {
     const types = "export type { Field, FieldValue, SettingsSection, SettingItem, SettingComponentProps, ShellProps, SlotProps, " + fieldProps + " } from './shared/contracts.ts'\n"
     await writeFile(join(stage, 'index.d.ts'), types +
       "export type { RecordDetailProps } from './shared/recordDetail.ts'\n" +
-      "export type { FormSurface, FormTab, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
+      "export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
       `export { HtmlEditor, Shell, beginProgress, confirmAction, mountFlint, notify, refreshNavigationBadges } from '${entry}'\n` +
       `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
 

@@ -334,7 +334,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
     await expect(page.getByLabel('Post', { exact: true }).locator('option:checked')).toHaveText('Browser note');
-    await page.getByLabel('File name', { exact: true }).click();
+    await page.getByRole('textbox', { name: 'File name', exact: true }).click();
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aChQAAAAASUVORK5CYII=', 'base64');
     await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'sketch.png', mimeType: 'image/png', buffer: png });
     // The list's title action opens a new document. Back must go through
@@ -346,7 +346,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await page.evaluate(() => history.back());
     await leaving;
     await expect(page.getByLabel('File', { exact: true })).toHaveValue(/sketch\.png$/);
-    await page.getByLabel('File name', { exact: true }).fill('Coast sketch');
+    await page.getByRole('textbox', { name: 'File name', exact: true }).fill('Coast sketch');
     await save.click();
     await expect(page).toHaveURL(attachmentsURL);
     const attachment = page.getByRole('row').filter({ hasText: 'Coast sketch' });
@@ -381,12 +381,12 @@ test('formats, saves and reopens a message, with private images and only a text 
     const image = await page.request.get(await preview.getAttribute('href'));
     expect(image.headers()['content-type']).toBe('image/png');
     expect(await image.body()).toEqual(png);
-    await page.getByLabel('File name', { exact: true }).fill('Annotated coast sketch');
+    await page.getByRole('textbox', { name: 'File name', exact: true }).fill('Annotated coast sketch');
     await save.click();
     await expect(page).toHaveURL(attachmentsURL);
     await expect(attachment).toContainText('Annotated coast sketch');
     await attachment.getByRole('link', { name: 'Edit', exact: true }).click();
-    await expect(page.getByLabel('File name', { exact: true })).toHaveValue('Annotated coast sketch');
+    await expect(page.getByRole('textbox', { name: 'File name', exact: true })).toHaveValue('Annotated coast sketch');
     expect(await (await page.request.get(await preview.getAttribute('href'))).body()).toEqual(png);
     const backToPost = page.getByRole('link', { name: 'Back to post' });
     await expect(backToPost).toHaveAttribute('href', /\/demo-messages\/\d+\/edit$/);
@@ -442,7 +442,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await info.attach('post-attachments', { body: await page.screenshot(), contentType: 'image/png' });
     if (await closeSuccess.first().isVisible()) await closeSuccess.first().click();
     await page.getByRole('link', { name: 'Attach a file' }).click();
-    await page.getByLabel('File name', { exact: true }).fill('Field notes');
+    await page.getByRole('textbox', { name: 'File name', exact: true }).fill('Field notes');
     const payload = Buffer.from('Notes from the coast.\n');
     const upload = page.getByLabel('File', { exact: true });
     const fileCard = page.locator('.flint-file-field').filter({ has: upload });
@@ -706,4 +706,66 @@ test('HTML marks can nest in equivalent orders without changing the source', asy
     await expect(editor.getByRole('status')).toBeVisible();
     await expect(source).toHaveValue(original);
   }
+});
+
+test('form groups reveal server errors and retain formatted drafts when tabs become hidden', async ({page}) => {
+  await signInMessageOwner(page);
+  await page.goto('/admin/demo-messages');
+  // Supply an alternative host presentation over the regular Inertia page.
+  // Validation, the mutation, and the editors are the starter's own.
+  await page.route('**/admin/demo-messages/create', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    // Use the JSON form adapter so a redirect does not replace this fixture
+    // with the standard starter layout after the real validation failure.
+    data.props.nativeForms = false;
+    data.props.resource.presentation = {
+      createLayout: { tabs: [
+        { key: 'subject', title: 'Heading', fields: ['subject'] },
+        { key: 'body', title: 'Article', sections: [
+          { title: 'Body', fields: ['body'], collapsible: true, collapsed: true },
+        ] },
+        { key: 'notes', title: 'Markup', fields: ['html_annotation'] },
+      ] },
+      rules: { html_annotation: { visibleWhen: { field: 'subject', equals: 'With notes' } } },
+    };
+    await route.fulfill({response, json: data});
+  });
+  await page.getByRole('link', {name: 'New record'}).click();
+  const heading = page.getByRole('tab', {name: 'Heading'});
+  const article = page.getByRole('tab', {name: 'Article'});
+  const notes = page.getByRole('tab', {name: 'Markup'});
+  const subject = page.getByRole('textbox', {name: 'Subject', exact: true});
+  const body = page.getByRole('textbox', {name: 'Message', exact: true});
+  await expect(heading).toBeVisible();
+  await expect(notes).toBeHidden();
+  await subject.fill('With notes');
+  await notes.click();
+  const editor = page.locator('.flint-html-editor');
+  await editor.locator('textarea').fill('<p><em>Keep HTML</em></p>');
+  await editor.locator('[data-html-mode="visual"]').click();
+  await expect(editor.locator('em')).toHaveText('Keep HTML');
+  await heading.click();
+  await subject.fill('Plain');
+  await expect(notes).toBeHidden();
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(article).toHaveAttribute('aria-selected', 'true');
+  await expect(body).toBeVisible();
+  await expect(body).toHaveAccessibleDescription('This field is required.');
+  await body.fill('Keep rich text');
+  await body.press('ControlOrMeta+a');
+  await page.getByRole('group', {name: 'Text formatting'}).getByRole('button', {name: 'Bold', exact: true}).click();
+  await heading.click();
+  await subject.fill('With notes');
+  await notes.click();
+  await expect(editor.locator('em')).toHaveText('Keep HTML');
+  await article.click();
+  await expect(body.locator('strong')).toHaveText('Keep rich text');
+  await heading.click();
+  await subject.fill('Without notes');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  const row = page.getByRole('row').filter({hasText: 'Without notes'});
+  await row.getByRole('link', {name: 'Edit', exact: true}).click();
+  await expect(body.locator('strong')).toHaveText('Keep rich text');
+  await expect(editor.locator('textarea')).toHaveValue('');
 });

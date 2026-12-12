@@ -232,6 +232,9 @@ const (
 
 // Query describes allowlisted filters, optional ordering, and a one-based page.
 type Query struct {
+	// View carries a presentation choice across pagination and form return links.
+	// It never supplies predicates, sorting, authorization or a redirect destination.
+	View string
 	// PageURL is the host-approved relative URL and query for pagination links.
 	PageURL  *url.URL
 	PageSize int
@@ -259,6 +262,7 @@ type Choice struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	InlineValues      map[string]any             `json:"-"`
 	Actions           []AvailableAction          `json:"-"`
 	RichTextImages    map[string][]RichTextImage `json:"-"`
 	Choices           map[string][]Choice        `json:"-"`

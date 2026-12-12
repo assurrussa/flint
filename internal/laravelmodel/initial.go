@@ -22,7 +22,7 @@ func compileInitialValues[T any](fields []binding, filters []filterBinding[T]) (
 		}
 		// A custom decoder may expect a different representation from the
 		// scalar sent by the form, even when the declared Go type matches.
-		if declared.Kind != resource.MultiSelect && hasWireDecoder(reflect.PointerTo(field.scalarType())) {
+		if field.customInitialDecoder() {
 			return nil, fmt.Errorf("field %q uses custom decoding and cannot declare an initial value", declared.Key)
 		}
 		if field.relation {
@@ -48,17 +48,28 @@ func compileInitialValues[T any](fields []binding, filters []filterBinding[T]) (
 	return values, nil
 }
 
+func (b binding) customInitialDecoder() bool {
+	return b.field.Kind != resource.MultiSelect && hasWireDecoder(reflect.PointerTo(b.scalarType()))
+}
+
 // Named scalars may have custom marshalers. The browser submits the displayed
 // value unchanged, so keep the form's primitive input type on the wire.
 func (b binding) initialFormValue(value any) any {
 	v := reflect.Indirect(reflect.ValueOf(value))
 	switch v.Kind() {
+	case reflect.Invalid:
+		return nil
 	case reflect.Bool:
 		return v.Bool()
 	case reflect.String:
 		return v.String()
 	default:
-		return b.publicValue(v)
+		result := b.publicValue(v)
+		if keys, ok := result.([]string); ok {
+			// A non-null multiselect always submits an array, even for a nil Go slice.
+			return append([]string{}, keys...)
+		}
+		return result
 	}
 }
 
@@ -67,13 +78,49 @@ func (s *store[T]) CreateForm(ctx context.Context, filters map[string]string) (r
 	if err := s.Authorize(ctx, resource.Create); err != nil {
 		return resource.Record{}, err
 	}
+	return s.formChoices(ctx, s.scoped(ctx), resource.Create, reflect.Value{}, filters, resource.Record{Values: s.createValues()})
+}
+
+func (s *store[T]) createValues() map[string]any {
 	values := make(map[string]any, len(s.initialValues))
 	for key, value := range s.initialValues {
 		if keys, ok := value.([]string); ok {
-			// An empty selection must round-trip as [] even for a nil Go slice.
-			value = append([]string{}, keys...)
+			value = slices.Clone(keys)
 		}
 		values[key] = value
 	}
-	return s.formChoices(ctx, s.scoped(ctx), resource.Create, reflect.Value{}, filters, resource.Record{Values: values})
+	return values
+}
+
+// DuplicateForm reads only a visible, live record. It neither requires update
+// permission nor writes the source. Creation still follows ordinary POST.
+func (s *store[T]) DuplicateForm(ctx context.Context, id string, filters map[string]string) (resource.Record, error) {
+	p := s.descriptor.Presentation
+	if p == nil || len(p.Duplicate) == 0 {
+		return resource.Record{}, resource.ErrForbidden
+	}
+	for _, op := range []resource.Operation{resource.List, resource.Create} {
+		if err := s.Authorize(ctx, op); err != nil {
+			return resource.Record{}, err
+		}
+	}
+	row, err := s.find(ctx, id, false)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	values := s.createValues()
+	raw := reflect.ValueOf(row)
+	for _, field := range s.fields {
+		if field.relation || !slices.Contains(p.Duplicate, field.field.Key) {
+			continue
+		}
+		value, err := raw.FieldByIndexErr(field.index)
+		if err == nil {
+			values[field.field.Key] = field.initialFormValue(value.Interface())
+		} else {
+			// Match the null shown for a nil embedded parent, overriding any create default.
+			values[field.field.Key] = nil
+		}
+	}
+	return s.formChoices(ctx, s.scoped(ctx), resource.Create, raw, filters, resource.Record{Values: values})
 }

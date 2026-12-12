@@ -58,6 +58,15 @@ The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first 
 
 Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
 
+## Personal workspace
+
+Run `go run . migrate` when updating an existing installation. Try **Customize
+view** on Demo products, search for a product with Ctrl/⌘ K, or open **Component
+gallery**. [Workspace](../../docs/workspace.md) describes personal and project
+settings. Set `FLINT_WORKSPACE=false` to disable these extensions. Set
+`FLINT_BADGE_INTERVAL` to 5–86400 seconds for periodic sidebar updates. The
+default of zero leaves automatic polling off.
+
 ## Try native model relationships
 
 After migrating and seeding the local starter, open **Demo products** or

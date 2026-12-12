@@ -1,0 +1,179 @@
+import type { GridColumn, GridColumnState, GridLayout, GridPin } from './contract.ts'
+
+export const minWidth = 64
+export const maxWidth = 960
+
+function clampWidth(width: number) {
+  return Math.min(maxWidth, Math.max(minWidth, Math.round(width)))
+}
+
+// Persist only stable keys and presentation attributes. A stale preference cannot
+// create a column, hide a newly declared field, or leave an empty table.
+export function normalizeGridLayout(columns: readonly { key: string }[], layout: GridLayout = {}) {
+  const remaining = new Set(columns.map(column => column.key))
+  const result: GridColumnState[] = []
+  for (const state of layout.columns ?? []) {
+    if (!remaining.delete(state.key)) continue
+    const column: GridColumnState = { key: state.key }
+    if (state.hidden) column.hidden = true
+    if (state.width && Number.isFinite(state.width)) column.width = clampWidth(state.width)
+    if (state.pin === 'left' || state.pin === 'right') column.pin = state.pin
+    result.push(column)
+  }
+  for (const key of remaining) result.push({ key })
+  if (result.length && result.every(column => column.hidden)) delete result[0].hidden
+  const group = (column: GridColumnState) => column.pin === 'left' ? -1 : column.pin === 'right' ? 1 : 0
+  result.sort((a, b) => group(a) - group(b))
+  const normalized: GridLayout & { columns: GridColumnState[] } = { columns: result }
+  if (layout.stickyHeader) normalized.stickyHeader = true
+  if (layout.density && ['compact', 'standard', 'spacious'].includes(layout.density)) normalized.density = layout.density
+  return normalized
+}
+
+export function visibleGridColumns<T extends { key: string }>(columns: readonly T[], layout?: GridLayout): T[] {
+  const source = new Map(columns.map(column => [column.key, column]))
+  return normalizeGridLayout(columns, layout).columns.filter(column => !column.hidden).map(column => source.get(column.key)!)
+}
+
+type Layout = ReturnType<typeof normalizeGridLayout>
+export function changeColumn(layout: Layout, key: string, change: Partial<Omit<GridColumnState, 'key'>>): GridLayout {
+  return { ...layout, columns: layout.columns.map(column => column.key === key ? { ...column, ...change } : column) }
+}
+
+// A move across a pin group must also move the pin, otherwise normalization
+// would immediately return the column to its old group.
+export function moveColumn(layout: Layout, key: string, to: number): GridLayout {
+  const columns = layout.columns.slice()
+  const from = columns.findIndex(column => column.key === key)
+  if (from < 0 || !columns[to] || from === to) return layout
+  const pin = columns[to].pin
+  const [column] = columns.splice(from, 1)
+  columns.splice(to, 0, { ...column, pin })
+  return { ...layout, columns }
+}
+
+export function gridHeaders(columns: readonly GridColumn[], layout: GridLayout | undefined) {
+  const source = new Map(columns.map(column => [column.key, column]))
+  const current = normalizeGridLayout(columns, layout)
+  return current.columns.filter(item => !item.hidden).map(({ key, pin, width }, index) => {
+    const offset = 'var(--datagrid-offset-' + index + ', auto)'
+    const position = pin === 'left' ? { left: offset } : pin === 'right' ? { right: offset } : {}
+    const size = width ? width + 'px' : undefined
+    return { column: source.get(key)!, pin, width, position, header: { ...position, width: size, minWidth: size, maxWidth: size } }
+  })
+}
+
+// Browser layout decides auto widths. Recompute offsets after font, image,
+// density or viewport changes, leaving room for an unpinned cell on small screens.
+export function observePins(scroll: HTMLElement) {
+  const cells = Array.from(scroll.querySelectorAll<HTMLElement>('thead th[data-grid-column]'))
+  if (!cells.some(cell => cell.dataset.gridPin)) return
+  const actions = scroll.querySelector<HTMLElement>('thead .datagrid-actions')
+  function place() {
+    const widths = cells.map(cell => cell.getBoundingClientRect().width)
+    let available = scroll.clientWidth - 96
+    function edge(pin: GridPin, offset: number) {
+      available -= offset
+      for (let n = 0; n < cells.length; n++) {
+        const index = pin === 'left' ? n : cells.length - 1 - n
+        if (cells[index].dataset.gridPin !== pin) continue
+        const fits = widths[index] <= available
+        scroll.style.setProperty('--datagrid-offset-' + index, fits ? offset + 'px' : 'auto')
+        if (fits) {
+          offset += widths[index]
+          available -= widths[index]
+        }
+      }
+    }
+    // A compact actions cell can itself be sticky on the right.
+    edge('right', actions && getComputedStyle(actions).right !== 'auto' ? actions.getBoundingClientRect().width : 0)
+    edge('left', 0)
+  }
+  place()
+  const observer = new ResizeObserver(place)
+  for (const target of [...cells, scroll, actions]) if (target) observer.observe(target)
+  return () => {
+    observer.disconnect()
+    cells.forEach((_, index) => scroll.style.removeProperty('--datagrid-offset-' + index))
+  }
+}
+
+type Commit = (width?: number) => void
+
+export function resizeWithKeys(event: KeyboardEvent, handle: HTMLElement, commit: Commit) {
+  const current = handle.parentElement!.getBoundingClientRect().width
+  const step = event.shiftKey ? 32 : 8
+  switch (event.key) {
+    case 'ArrowLeft': commit(clampWidth(current - step)); break
+    case 'ArrowRight': commit(clampWidth(current + step)); break
+    case 'Home': commit(minWidth); break
+    case 'End': commit(maxWidth); break
+    case 'Delete': case 'Backspace': commit(); break
+    default: return
+  }
+  event.preventDefault()
+}
+
+// Resize locally during drag. Send only the final value to the owning app.
+export function resizeWithPointer(event: PointerEvent, handle: HTMLElement, commit: Commit) {
+  if (event.button !== 0 || !event.isPrimary) return
+  event.preventDefault()
+  const header = handle.parentElement!
+  const initial = header.getBoundingClientRect().width
+  const original = { width: header.style.width, minWidth: header.style.minWidth, maxWidth: header.style.maxWidth }
+  const width = (e: PointerEvent) => clampWidth(initial + e.clientX - event.clientX)
+  const listeners = new AbortController()
+  const options = { signal: listeners.signal }
+  handle.setPointerCapture(event.pointerId)
+  handle.addEventListener('pointermove', e => {
+    const size = width(e) + 'px'
+    Object.assign(header.style, { width: size, minWidth: size, maxWidth: size })
+  }, options)
+  function stop(e: PointerEvent) {
+    listeners.abort()
+    Object.assign(header.style, original)
+    if (e.type === 'pointerup' && e.clientX !== event.clientX) commit(width(e))
+  }
+  handle.addEventListener('pointerup', stop, options)
+  handle.addEventListener('lostpointercapture', stop, options)
+  handle.addEventListener('pointercancel', stop, options)
+}
+
+export interface GridLayoutEditorProps {
+  columns: readonly GridColumn[]
+  layout: GridLayout
+  onLayoutChange: (next: GridLayout) => void
+  translate?: (message: string) => string
+}
+
+export const densityOptions = [
+  ['', 'Use interface density'], ['compact', 'Compact'], ['standard', 'Standard'], ['spacious', 'Spacious'],
+] as const
+
+export const pinOptions = [['', 'Unpinned'], ['left', 'Left'], ['right', 'Right']] as const
+
+export function layoutEditor(props: GridLayoutEditorProps) {
+  const layout = normalizeGridLayout(props.columns, props.layout)
+  const visible = layout.columns.filter(column => !column.hidden).length
+  const source = new Map(props.columns.map(column => [column.key, column]))
+  const rows = layout.columns.map((item, index) => ({
+    ...item, index, label: source.get(item.key)!.label, lastVisible: !item.hidden && visible === 1,
+  }))
+  function update(change: GridLayout) {
+    props.onLayoutChange(normalizeGridLayout(props.columns, { ...layout, ...change }))
+  }
+  function column(key: string, change: Partial<Omit<GridColumnState, 'key'>>) {
+    update(changeColumn(layout, key, change))
+  }
+  function resize(key: string, input: HTMLInputElement) {
+    const width = Number.isFinite(input.valueAsNumber) ? clampWidth(input.valueAsNumber) : undefined
+    input.value = width?.toString() ?? ''
+    if (width !== rows.find(row => row.key === key)?.width) column(key, { width })
+  }
+  function move(key: string, to: number) {
+    const result = moveColumn(layout, key, to)
+    if (layout !== result) update(result)
+  }
+  const t = props.translate ?? (key => key)
+  return { rows, update, column, resize, move, t }
+}

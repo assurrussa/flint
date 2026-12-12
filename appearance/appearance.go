@@ -5,6 +5,8 @@ package appearance
 // When saving, Revision is the revision expected by the caller. A nil Light
 // or Dark keeps that mode's saved overrides. An empty ModeTheme clears them.
 type Project struct {
+	// A nil Design preserves the saved design. An explicit empty Design resets it.
+	Design   *Design    `json:"design,omitempty"`
 	Palette  string     `json:"palette"`
 	Fill     string     `json:"fill"`
 	Start    string     `json:"start"`
@@ -50,3 +52,20 @@ type ConflictError struct {
 }
 
 func (*ConflictError) Error() string { return "project appearance has changed" }
+
+// Design holds common interface choices and independent light and dark surfaces.
+// Empty values retain Flint's defaults.
+type Design struct {
+	Font     string    `json:"font,omitempty"`
+	Radius   string    `json:"radius,omitempty"`
+	Density  string    `json:"density,omitempty"`
+	TextSize string    `json:"textSize,omitempty"`
+	Light    *Surfaces `json:"light,omitempty"`
+	Dark     *Surfaces `json:"dark,omitempty"`
+}
+
+// Surfaces uses the same solid, gradient and intensity controls as the page.
+type Surfaces struct {
+	Sidebar *Background `json:"sidebar,omitempty"`
+	Header  *Background `json:"header,omitempty"`
+}
