@@ -11,6 +11,7 @@ shared_mod="$(go env GOMODCACHE)"
 app="$temporary/app"
 proxy="$temporary/proxy"
 mkdir -p "$app" "$proxy"
+python3 "$workspace/examples/starter/web/pack-audit-fixture.py" "$workspace" "$proxy"
 
 python3 - "$workspace" "$app" "$proxy" <<'PY'
 import json
@@ -93,7 +94,7 @@ PY
 cd "$app"
 export GOWORK=off
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
-export GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/gouploads"
+export GONOSUMDB="github.com/assurrussa/laravel-go-audit,github.com/assurrussa/flint,github.com/assurrussa/gouploads"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"

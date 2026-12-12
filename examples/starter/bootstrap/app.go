@@ -125,6 +125,7 @@ func build(
 	}
 	surfaces := demoResources(env, panel.IndependentAuth, panel.Access != nil)
 	demoMessages := surfaces.messages
+	modules, auditMigrations := catalogueHistory(env, &panel, modules, surfaces.editableProducts)
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
 	modules = append(modules, demoNavigation(panel.IndependentAuth))
 	modules = append(modules, workspaceModules(env, panel.IndependentAuth, surfaces)...)
@@ -162,7 +163,7 @@ func build(
 			configureTrustedProxies(m, env.String("TRUSTED_PROXIES", ""))
 		},
 		Views:      resources.Views(),
-		Migrations: migrations.All,
+		Migrations: append(slices.Clone(migrations.All), auditMigrations...),
 		Seeders:    seeders.All,
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
 		Register: func(registrar *laravel.Registrar) error {

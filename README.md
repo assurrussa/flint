@@ -11,6 +11,8 @@ or [add your first admin page](docs/custom-pages.md).
 - **Add a model-backed CRUD screen:** [the resource example](examples/laravel-resource) separates the Laravel Go model, the Flint resource, and the application build.
 - **Try or deploy the full application:** [the Flint starter](examples/starter) remains the single full starter for Go and Dokploy. It includes independent accounts, Access, theme editing, deploy configuration and optional integrations.
 
+This development branch requires the unpublished [audit module](docs/resource-history.md#connect-one-journal)
+in a sibling checkout at `../laravel-go-audit`, even when history is disabled.
 From the repository root, run `make minimal-react` or `make minimal-vue`.
 For the full starter, run `make starter-assets` and `make starter-init` once on a fresh
 checkout. Create your first Flint account as shown in the [starter sign-in steps](examples/starter#run-the-example), then run `make starter-react` or `make starter-vue`. Run `make help` for local commands.
@@ -79,6 +81,10 @@ order and its items in one transaction.
 Use [record actions](docs/resource-actions.md) to confirm, process or cancel
 saved orders from the row menu, detail view or page selection. Define the
 form, policies and allowed changes once in Go for both embedded clients.
+
+[Record history](docs/resource-history.md) lets staff compare changes made by
+the application and the panel, then restore selected fields when authorized.
+The optional audit log lists events without loading their snapshots.
 
 For a complete example with the host's existing sign-in, see
 [Add a product resource](docs/installation.md#add-products-to-the-same-panel)

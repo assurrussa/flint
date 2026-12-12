@@ -121,6 +121,7 @@ func (s *store[T]) transitionTrashMany(ctx context.Context, records []resource.R
 		return err
 	}
 	return db.Transaction(ctx, func(ctx context.Context) error {
+		group := s.actionPlan(ctx, "", true).group
 		var first T
 		for i, item := range ordered {
 			row, err := s.prepareBatchTrashTransition(ctx, item, operation)
@@ -141,7 +142,7 @@ func (s *store[T]) transitionTrashMany(ctx context.Context, records []resource.R
 					return err
 				}
 			}
-			if err := s.writeTrashTransition(ctx, row, operation); err != nil {
+			if err := s.writeTrashTransition(ctx, row, operation, group); err != nil {
 				return err
 			}
 		}
@@ -173,7 +174,7 @@ func (s *store[T]) transitionTrash(ctx context.Context, id, expected string, ope
 		if err != nil {
 			return err
 		}
-		return s.writeTrashTransition(ctx, row, operation)
+		return s.writeTrashTransition(ctx, row, operation, "")
 	})
 }
 
@@ -201,8 +202,17 @@ func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected stri
 	return row, nil
 }
 
-func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation resource.Operation) error {
+func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation resource.Operation, group string) error {
 	restoring := operation == resource.Restore
+	kind := "record.trashed"
+	if restoring {
+		kind = "record.restored"
+	}
+	entry, err := s.historyBefore(ctx, row, kind)
+	if err != nil {
+		return err
+	}
+	entry.GroupID = group
 	revision, _ := s.version(row)
 	values := db.Values{deletedAtColumn: nil, s.revision.field.Column: revision + 1}
 	if !restoring {
@@ -215,7 +225,20 @@ func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation re
 	if s.isTrashed(row) == restoring || actualRevision != revision+1 {
 		return errors.New("model update did not persist the trash transition")
 	}
-	return s.notify(ctx, operation, row)
+	if err := s.notify(ctx, operation, row); err != nil {
+		return err
+	}
+	if !s.historyEnabled(ctx) {
+		return nil
+	}
+	current, err := s.findRowIn(ctx, entry.RecordID, false, false, !restoring)
+	if err != nil {
+		return err
+	}
+	if err := s.checkAccess(ctx, operation, &current); err != nil {
+		return err
+	}
+	return s.historyAfter(ctx, current, entry)
 }
 
 // Model writes use the connection carried by ctx. Reject a scope that routes

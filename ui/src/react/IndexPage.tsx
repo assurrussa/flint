@@ -4,6 +4,7 @@ import { Fragment, type ComponentType, type FormEvent, useEffect, useLayoutEffec
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
+import { createViewReporter } from '../shared/history.ts'
 import { actionCatalog, fieldBadge, recordActionControls } from '../shared/recordActions.ts'
 import { ActionDialog } from './ActionDialog.tsx'
 import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, listFilters, type ListFilter, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
@@ -76,6 +77,7 @@ export function IndexPage(props: ListProps) {
   const changes = recordChanges(resource, conflict)
   const catalog = useMemo(() => actionCatalog(props), [props.recordActions, props.gridScroll?.data])
   const [viewedID, setViewedID] = useState<string>()
+  const [reportView] = useState(createViewReporter)
   const viewed = viewedRecord(props, viewedID)
   const dialog = useRef<HTMLDialogElement>(null)
   const backdrop = useRef(false)
@@ -132,6 +134,7 @@ export function IndexPage(props: ListProps) {
 
   useEffect(() => { if (props.openRecord) view(props.openRecord) }, [props.openRecord?.id])
   useLayoutEffect(() => {
+    reportView(viewed)
     if (viewed && dialog.current) return feedbackWithin(dialog.current)
     dialog.current?.close()
   }, [viewed?.id])
@@ -369,7 +372,8 @@ export function IndexPage(props: ListProps) {
                   onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </header>
         {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, detailFields)} /> :
-          <DetailLayout key={viewed.id} relationsUrl={viewed.relationsUrl} layout={resource.presentation?.viewLayout} fields={detailFields}>
+          <DetailLayout key={viewed.id} relationsUrl={viewed.relationsUrl} layout={resource.presentation?.viewLayout} fields={detailFields}
+            historyUrl={viewed.historyUrl} refreshRecord={() => void actions.refresh(props, false)}>
             {group => <dl data-columns={group.columns}>
               {group.fields.map(field => {
                 const label = localized(language, field.label, field.labels)

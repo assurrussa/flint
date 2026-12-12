@@ -7,6 +7,7 @@ require (
 	github.com/assurrussa/gonotify v0.7.1
 	github.com/assurrussa/gossoclient v0.7.0
 	github.com/assurrussa/gowebsocket v0.4.0
+	github.com/assurrussa/laravel-go-audit v0.0.0-audit.1
 	github.com/assurrussa/locker v0.1.0
 	github.com/boombuler/barcode v1.1.0
 	github.com/redis/go-redis/v9 v9.23.0
@@ -71,3 +72,5 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.62.0 // indirect
 )
+
+replace github.com/assurrussa/laravel-go-audit => ../laravel-go-audit

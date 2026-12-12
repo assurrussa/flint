@@ -161,7 +161,8 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 	case err == nil:
 		state.authorized = true
 		principal, _ := PrincipalFrom(r)
-		r = r.WithContext(context.WithValue(r.Context(), verifiedUploadRequest{}, accessIdentity{h.panel, principal}))
+		ctx := h.panel.withJournal(r.Context(), principal, true)
+		r = r.WithContext(context.WithValue(ctx, verifiedUploadRequest{}, accessIdentity{h.panel, principal}))
 		if panelweb.IsFileRoute(route.Route) || isPanelMutation(r) || (h.isAccessRoute(route) && r.Method == http.MethodPost) {
 			return next(r)
 		}

@@ -34,22 +34,24 @@ type ResourceFileInfo struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
-	RecordActions []RecordActionLink          `json:"recordActions,omitempty"`
-	InlineValues  map[string]any              `json:"inlineValues,omitempty"`
-	InlineURL     string                      `json:"inlineUrl,omitempty"`
-	DuplicateURL  string                      `json:"duplicateUrl,omitempty"`
-	Actions       []BulkUpdateAction          `json:"rowActions,omitempty"`
-	ID            string                      `json:"id"`
-	Values        map[string]any              `json:"values"`
-	FileInfo      map[string]ResourceFileInfo `json:"fileInfo,omitempty"`
-	RelationsURL  string                      `json:"relationsUrl,omitempty"`
-	RepeaterURL   string                      `json:"repeaterUrl,omitempty"`
-	DetachURL     string                      `json:"detachUrl,omitempty"`
-	CanAttach     bool                        `json:"canAttach,omitzero"`
-	EditURL       string                      `json:"editUrl,omitempty"`
-	DeleteURL     string                      `json:"deleteUrl,omitempty"`
-	RestoreURL    string                      `json:"restoreUrl,omitempty"`
-	Revision      string                      `json:"revision,omitempty"`
+	RecordActions  []RecordActionLink          `json:"recordActions,omitempty"`
+	InlineValues   map[string]any              `json:"inlineValues,omitempty"`
+	InlineURL      string                      `json:"inlineUrl,omitempty"`
+	DuplicateURL   string                      `json:"duplicateUrl,omitempty"`
+	Actions        []BulkUpdateAction          `json:"rowActions,omitempty"`
+	ID             string                      `json:"id"`
+	Values         map[string]any              `json:"values"`
+	FileInfo       map[string]ResourceFileInfo `json:"fileInfo,omitempty"`
+	HistoryViewURL string                      `json:"historyViewUrl,omitempty"`
+	HistoryURL     string                      `json:"historyUrl,omitempty"`
+	RelationsURL   string                      `json:"relationsUrl,omitempty"`
+	RepeaterURL    string                      `json:"repeaterUrl,omitempty"`
+	DetachURL      string                      `json:"detachUrl,omitempty"`
+	CanAttach      bool                        `json:"canAttach,omitzero"`
+	EditURL        string                      `json:"editUrl,omitempty"`
+	DeleteURL      string                      `json:"deleteUrl,omitempty"`
+	RestoreURL     string                      `json:"restoreUrl,omitempty"`
+	Revision       string                      `json:"revision,omitempty"`
 }
 
 // RecordActionLink references one authorized description on the current page.

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { normalizePath } from 'vite'
 
 const pages = {
+  'Flint/AuditLog': 'AuditLogPage',
   'Flint/Access': 'AccessPage',
   'Flint/Access/Administrators': 'AdministratorsPage',
   'Flint/Access/AdministratorGrid': 'AdministratorGridPage',
