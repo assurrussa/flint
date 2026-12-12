@@ -7,8 +7,13 @@ export interface FormField extends Field {
   repeater?: Repeater
 }
 
+// Public field keys such as "constructor" can coincide with Object methods.
+export function fieldEntry<T>(entries: Record<string, T> | undefined, key: string) {
+  return entries && Object.hasOwn(entries, key) ? entries[key] : undefined
+}
+
 export function controlState(props: FormProps, field: Field, values: Values): FormField {
-  return applyRules(props.resource.fields, field, values, props.mode, props.resource.presentation?.rules?.[field.key])
+  return applyRules(props.resource.fields, field, values, props.mode, fieldEntry(props.resource.presentation?.rules, field.key))
 }
 
 export function applyRules(fields: Field[], field: Field, values: Values, mode: FormProps['mode'], rule?: FieldRules): FormField {
@@ -19,7 +24,7 @@ export function applyRules(fields: Field[], field: Field, values: Values, mode: 
     if (test.all) return test.all.every(matches)
     if (test.any) return test.any.some(matches)
     if (!test.field) return false
-    let current = values[test.field]
+    let current = fieldEntry(values, test.field)
     const driver = fields.find(item => item.key === test.field)
     if (current === undefined && mode === 'create') {
       if (driver && !driver.nullable) {

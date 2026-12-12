@@ -2,8 +2,9 @@ import type { GridSort } from '../datagrid/contract.ts'
 import type { FormProps, ListProps, ListRecord, Values } from './contracts.ts'
 import { confirmAction, notifyServer } from './feedback.ts'
 import { currentLocale, localized, translate, type Language } from './locale.ts'
-import { display, pageURL, resourceFilters } from './list.ts'
+import { display, listFilters, pageURL } from './list.ts'
 import { recordMediaSource } from './recordDetail.ts'
+import { fieldBadge } from './recordActions.ts'
 import { requestJSON, rejectionNotice } from './request.ts'
 
 export interface RelationTab {
@@ -93,6 +94,8 @@ export function relationRows(page: ListProps, language: Language, editing: boole
     })),
     rows: (page.rows ?? []).map(row => ({
       ...row,
+      badges: Object.fromEntries(fields.filter(field => field.badges).map(field =>
+        [field.key, fieldBadge(field, row.values[field.key], language)])),
       downloads: Object.fromEntries(fields.filter(field => field.upload).map(field =>
         [field.key, recordMediaSource(row.values[field.key])])),
       values: Object.fromEntries(fields.map(field => [field.key, field.upload || field.display
@@ -102,7 +105,7 @@ export function relationRows(page: ListProps, language: Language, editing: boole
         ...(row.detachUrl ? [{ key: 'detach', label: translate(language, 'Detach') }] : []),
       ],
     })),
-    filters: resourceFilters(page.resource).filter(field => field.kind !== 'search'),
+    filters: listFilters(page, language),
   }
 }
 

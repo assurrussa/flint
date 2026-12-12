@@ -127,7 +127,7 @@ func demoSellers(editable, video bool) flint.Registration {
 	products := flint.Related[models.DemoSeller, models.DemoProduct]("products", "demo-products").
 		Title("Products").Titles(map[string]string{"ru": demoProductsRU}).Columns("name", "detail.sku")
 	orders := flint.Related[models.DemoSeller, models.DemoOrder]("orders", demoOrdersKey).
-		Title("Orders").Titles(map[string]string{"ru": "Заказы"}).Columns("id", fulfillmentKey, "total")
+		Title("Orders").Titles(map[string]string{"ru": "Заказы"}).Columns("id", orderStatusKey, fulfillmentKey, "total")
 	if editable {
 		products = products.AllowCreate().AllowEdit()
 		orders = orders.AllowCreate().AllowEdit()

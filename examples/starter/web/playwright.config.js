@@ -5,7 +5,8 @@ const host = '127.0.0.1';
 const preferences = process.env.FLINT_TEST_PREFERENCES === '1';
 const relations = process.env.FLINT_TEST_RELATIONS === '1';
 const orders = process.env.FLINT_TEST_ORDERS === '1';
-const adminDirectory = orders || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const actions = process.env.FLINT_TEST_ACTIONS === '1';
+const adminDirectory = actions || orders || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
@@ -35,11 +36,12 @@ export default defineConfig({
   ...(preferences ? {testMatch: '**/notification-preferences.spec.js'} :
     messages ? {testMatch: ['**/richtext.spec.js', '**/richtext_media.spec.js']} : monitoring ? {testMatch: '**/monitoring.spec.js'} :
     relations ? {testMatch: '**/relation-manager.spec.js'} :
+    actions ? {testMatch: '**/actions.spec.js'} :
     orders ? {testMatch: '**/orders.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
-        '**/orders.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
+        '**/actions.spec.js', '**/orders.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
   fullyParallel: false,
   timeout: 30_000,

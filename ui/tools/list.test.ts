@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
-import type { ListProps, ListRecord } from '../src/shared/contracts.ts'
-import { createListActions, formQuerySuffix, pageURL, recordChanges, rowActionGroups, selectableRows } from '../src/shared/list.ts'
-import { recordDetailProps } from '../src/shared/recordDetail.ts'
+import type { Field, ListProps, ListRecord, RecordAction } from '../src/shared/contracts.ts'
+import { createListActions, entryValue, formQuerySuffix, listFilters, pageURL, recordChanges, rowActionGroups, selectableRows } from '../src/shared/list.ts'
+import { recordDetailProps, viewedRecord } from '../src/shared/recordDetail.ts'
+import { actionCatalog, actionFields, actionPayload, fieldBadge, recordActionControls } from '../src/shared/recordActions.ts'
 
 const props: ListProps = {
   resource: { key: 'categories', title: 'Categories', fields: [], url: '/admin/categories', canCreate: false },
@@ -44,7 +45,9 @@ function mockBrowser(t: TestContext, status: number, body: object) {
 
 function mockRouter(total: number, fail = false) {
   const visits: unknown[] = []
+  const resets: string[][] = []
   type VisitOptions = {
+    reset?: string[]
     onBeforeUpdate?: (page: object) => void
     onSuccess: (page: object) => void
     onFinish: () => void
@@ -56,6 +59,7 @@ function mockRouter(total: number, fail = false) {
   const router = {
     reload(options: VisitOptions) {
       visits.push('reload')
+      resets.push(options.reset ?? [])
       if (!fail) accept(options, { props: { page: 3, pageSize: 20, total, gridPager: total === 40 ? { refresh: '/admin/categories?filter.name=Office+supplies&page=2' } : undefined } })
       options.onFinish()
     },
@@ -65,7 +69,7 @@ function mockRouter(total: number, fail = false) {
       options.onFinish()
     },
   } as unknown as Parameters<typeof createListActions>[0]
-  return { router, visits }
+  return { router, visits, resets }
 }
 
 test('row actions use server capabilities and show validation errors without changing pages', async t => {
@@ -80,6 +84,239 @@ test('row actions use server capabilities and show validation errors without cha
   assert.deepEqual(requests, [{ revision: '3' }])
   assert.deepEqual(visits, [])
   assert.equal(actions.getState().message, 'Supply a review title.')
+})
+
+const grant = { key: 'review', url: '/office/categories/41/actions/review' }
+const reviewable = { ...row, recordActions: [grant] }
+const locked = { ...row, id: '42', recordActions: [{ ...grant, disabled: 'Already reviewed.', disabledLabels: { ru: 'Уже проверено.' } }] }
+const text = { key: 'note', label: 'Note', kind: 'text', read: true, create: true, required: false,
+  nullable: false, update: false, filter: false }
+const review: RecordAction = {
+  key: 'review', label: 'Review', labels: { ru: 'Проверить' }, bulkUrl: '/office/categories/selected/review',
+  form: {
+    fields: [
+      { ...text, key: 'reason', kind: 'select', required: true },
+      { ...text, key: 'notify', kind: 'boolean' }, text,
+    ],
+    choices: { reason: [
+      { value: 'custom', label: 'Custom', labels: { ru: 'Свой вариант' } },
+      { value: 'standard', label: 'Standard' },
+    ] },
+    initialValues: { reason: 'custom' },
+    rules: { note: { visibleWhen: { field: 'reason', equals: 'custom' }, requiredWhen: { field: 'reason', equals: 'custom' } } },
+  },
+}
+const reviewPage = { ...props, recordActions: [review], rows: [reviewable, locked, row] }
+
+test('record controls use per-row grants, including without CRUD edit, and localize status restrictions', () => {
+  assert.deepEqual(selectableRows(reviewPage), [reviewable, locked])
+  assert.deepEqual(recordActionControls(reviewPage.recordActions, row, 'en'), [])
+  assert.deepEqual(recordActionControls([], reviewable, 'en'), [])
+  assert.deepEqual(recordActionControls(reviewPage.recordActions, { ...reviewable, revision: undefined }, 'en'), [])
+  assert.equal(recordActionControls(reviewPage.recordActions, locked, 'ru')[0].disabled, 'Уже проверено.')
+  assert.equal(recordActionControls(reviewPage.recordActions, [locked], 'en')[0].disabled, 'Already reviewed.')
+  const [control] = recordActionControls(reviewPage.recordActions, reviewable, 'en')
+  assert.equal(control.url, grant.url)
+  assert.equal(control.confirm, false)
+  assert.deepEqual(actionPayload(control), { revision: '3' })
+  assert.deepEqual(actionPayload(recordActionControls([{ ...review, danger: true }], reviewable, 'en')[0]),
+    { revision: '3', confirmed: true })
+  assert.deepEqual(rowActionGroups(props.resource, { ...reviewable, deleteUrl: undefined }, false), [{ overflow: true, actions: [] }])
+})
+
+test('a later Load More batch adds actions for its authorized rows, then resets on mutation', async t => {
+  const requests = mockBrowser(t, 200, { location: props.resource.url })
+  const { router, visits, resets } = mockRouter(41)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const description = { key: grant.key, label: 'Review' }
+  const first = { ...row, id: '40', recordActions: [{ ...grant, description }] }
+  const page = { ...props, recordActions: [{ key: 'other', label: 'Other' }], gridScroll: { data: [{ ...row, id: '39' }, first, reviewable] } }
+  const catalog = actionCatalog(page)
+  assert.deepEqual(catalog.map(item => item.key), ['other', 'review'])
+  assert.deepEqual(recordActionControls(catalog, row, 'en'), [])
+  assert.deepEqual(selectableRows(page), [])
+  const [control] = recordActionControls(catalog, reviewable, 'en')
+  assert.equal(control.label, 'Review')
+  await actions.beginAction(page, control)
+  assert.deepEqual(requests, [{ revision: row.revision }])
+  assert.deepEqual(visits, ['reload'])
+  assert.deepEqual(resets, [['gridScroll']])
+  assert.equal(actions.getState().needsRefresh, false)
+})
+
+test('a refreshed detail reflects current actions and closes when the row leaves the page', () => {
+  const changed = { ...locked, id: row.id, revision: '4' }
+  assert.equal(viewedRecord({ rows: [changed] }, row.id), changed)
+  assert.equal(viewedRecord({ gridScroll: { data: [changed] } }, row.id), changed)
+  assert.equal(viewedRecord({ openRecord: changed, rows: [] }, row.id), changed)
+  assert.equal(viewedRecord({ openRecord: locked, rows: [changed] }, row.id), changed)
+  assert.equal(viewedRecord({ rows: [] }, row.id), null)
+})
+
+test('bulk form sends only the previewed versions, drops hidden values and does not retry conflicts', async t => {
+  const requests = mockBrowser(t, 409, {})
+  const { router, visits } = mockRouter(41)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls(reviewPage.recordActions, reviewPage.rows, 'ru')
+  assert.equal(control.url, review.bulkUrl)
+  assert.equal(control.label, 'Проверить 1 из 3')
+  assert.equal(control.disabled, undefined)
+  await actions.beginAction(reviewPage, control)
+  const fields = actionFields(actions.getState().actionForm!, 'ru')
+  assert.equal(fields[0].choices?.[0]?.label, 'Свой вариант')
+  assert.equal(fields[2].field.required, true)
+  actions.changeActionField('note', 'Private')
+  actions.changeActionField('reason', 'standard')
+  assert.equal(actionFields(actions.getState().actionForm!, 'en').length, 2)
+  await Promise.all([actions.submitAction(reviewPage), actions.submitAction(reviewPage)])
+  assert.deepEqual(requests, [{ confirmed: true, records: [{ id: '41', revision: '3' }], values: { reason: 'standard', notify: false } }])
+  assert.deepEqual(visits, ['reload'])
+  assert.equal(actions.getState().actionForm, undefined)
+  assert.equal(actions.getState().error, true)
+})
+
+test('single action validation keeps user values, localizes field errors and resets on cancel', async t => {
+  const requests = mockBrowser(t, 422, { errors: { note: 'Required.' }, errorCodes: { note: 'field_required' } })
+  const { router, visits } = mockRouter(41)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls(reviewPage.recordActions, reviewable, 'en')
+  await actions.beginAction(reviewPage, control)
+  actions.changeActionField('notify', true)
+  await actions.submitAction(reviewPage)
+  assert.deepEqual(requests, [{ revision: '3', values: { reason: 'custom', notify: true } }])
+  assert.deepEqual(visits, [])
+  const draft = actions.getState().actionForm!
+  assert.equal(draft.values.notify, true)
+  assert.equal(actionFields(draft, 'ru')[2].error, 'Это поле обязательно.')
+  actions.changeActionField('note', 'Done')
+  assert.equal(actionFields(actions.getState().actionForm!, 'ru')[2].error, undefined)
+  actions.cancelAction()
+  await actions.beginAction(reviewPage, control)
+  assert.deepEqual(actions.getState().actionForm?.values, { reason: 'custom', notify: false })
+})
+
+test('form-level action failures remain visible in the open dialog', async t => {
+  const message = 'This category is locked for the current period.'
+  mockBrowser(t, 422, { message: 'Check the submitted fields.', errors: { _form: message } })
+  const { router } = mockRouter(41)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls(reviewPage.recordActions, reviewable, 'en')
+  await actions.beginAction(reviewPage, control)
+  await actions.submitAction(reviewPage)
+  assert.equal(actions.getState().actionForm?.message, message)
+})
+
+test('action fields can use object prototype names without inheriting values or errors', async t => {
+  const requests = mockBrowser(t, 422, {
+    errors: { constructor: 'Required.' }, errorCodes: { constructor: 'field_required' },
+  })
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const action = { ...review, form: {
+    ...review.form!,
+    fields: [{ ...text, key: 'constructor' }, { ...text, key: 'toString' }, review.form!.fields[0], text],
+    rules: { note: { visibleWhen: { field: 'constructor', equals: '' } } },
+  } }
+  const [control] = recordActionControls([action], reviewable, 'en')
+  await actions.beginAction(reviewPage, control)
+  const visible = () => actionFields(actions.getState().actionForm!, 'ru')
+  assert.deepEqual(visible().map(({ field, value }) => [field.key, value]),
+    [['constructor', undefined], ['toString', undefined], ['reason', 'custom'], ['note', undefined]])
+  assert.equal(visible()[0].choices, undefined)
+  assert.equal(visible()[2].choices?.[0].label, 'Свой вариант')
+  actions.changeActionField('note', 'Draft')
+  await actions.submitAction(reviewPage)
+  assert.deepEqual(requests, [{ revision: '3', values: { reason: 'custom', note: 'Draft' } }])
+  assert.equal(visible()[0].error, 'Это поле обязательно.')
+  assert.equal(visible()[1].error, undefined)
+  actions.changeActionField('constructor', 'Widget')
+  assert.equal(visible()[0].error, undefined)
+  assert.equal(visible().length, 3)
+  assert.deepEqual(actionPayload(control, actions.getState().actionForm),
+    { revision: '3', values: { constructor: 'Widget', reason: 'custom' } })
+})
+
+test('clearing action integers and selections restores unset values while nullable inputs send null', async t => {
+  const requests = mockBrowser(t, 200, { location: props.resource.url })
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const quantity = { ...text, key: 'quantity', kind: 'integer' }
+  const reason = { ...text, key: 'reason', kind: 'select' }
+  const choices = [{ value: 'stock', label: 'Stock' }]
+  const action = { ...review, form: {
+    fields: [quantity, { ...quantity, key: 'limit', nullable: true }, reason, { ...reason, key: 'option', nullable: true }, text],
+    choices: { reason: choices, option: choices },
+    rules: { note: { visibleWhen: { field: 'quantity', equals: '0' }, requiredWhen: { field: 'reason', equals: 'stock' } } },
+  } }
+  const [control] = recordActionControls([action], reviewable, 'en')
+  await actions.beginAction(reviewPage, control)
+  const note = () => actionFields(actions.getState().actionForm!, 'en').find(({ field }) => field.key === 'note')?.field
+  const number = (value: string) => entryValue('integer', { value } as HTMLInputElement)
+  assert.equal(note()?.required, false)
+  for (const key of ['quantity', 'limit']) actions.changeActionField(key, number('5'))
+  for (const key of ['reason', 'option']) actions.changeActionField(key, 'stock')
+  assert.equal(note(), undefined)
+  for (const key of ['quantity', 'limit']) actions.changeActionField(key, number(''))
+  assert.equal(note()?.required, true)
+  for (const key of ['reason', 'option']) actions.changeActionField(key, null)
+  assert.equal(note()?.required, false)
+  assert.deepEqual(actions.getState().actionForm?.values, { limit: null, option: null })
+  await actions.submitAction(reviewPage)
+  assert.deepEqual(requests, [{ revision: '3', values: { limit: null, option: null } }])
+})
+
+test('clearing a required integer leaves validation to create rules without supplying null or zero', async t => {
+  const requests = mockBrowser(t, 422, { errors: { quantity: 'Required.', limit: 'Required.' } })
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const action = { ...review, form: {
+    fields: [{ ...text, key: 'quantity', kind: 'integer', required: true }, { ...text, key: 'limit', kind: 'integer' }],
+    rules: { limit: { requiredWhen: { field: 'quantity', equals: '0' } } },
+  } }
+  const [control] = recordActionControls([action], reviewable, 'en')
+  await actions.beginAction(reviewPage, control)
+  for (const key of ['quantity', 'limit']) {
+    actions.changeActionField(key, '5')
+    actions.changeActionField(key, null)
+  }
+  await actions.submitAction(reviewPage)
+  assert.deepEqual(requests, [{ revision: '3', values: {} }])
+  assert.deepEqual(actionFields(actions.getState().actionForm!, 'en').map(({ field, error }) => [field.required, error]),
+    [[true, 'Required.'], [true, 'Required.']])
+})
+
+test('badge labels use the current locale and unknown values fall back to normal cell rendering', () => {
+  const field: Field = { ...text, badges: { active: { label: 'Active', labels: { ru: 'Активно' }, tone: 'success' } } }
+  assert.deepEqual(fieldBadge(field, 'active', 'ru'), { label: 'Активно', tone: 'success' })
+  assert.equal(fieldBadge(field, 'unknown', 'en'), undefined)
+  assert.equal(fieldBadge(field, 'toString', 'en'), undefined)
+})
+
+test('badge filters localize choices, preserve unknown stored values and submit the original key', () => {
+  const status: Field = { ...text, key: 'status', filter: true, badges: {
+    open: { label: 'Open', labels: { ru: 'Открыт' }, tone: 'info' },
+    closed: { label: 'Closed', tone: 'neutral' },
+  } }
+  const resource = { ...props.resource, fields: [status, { ...text, filter: true }], filters: [
+    { key: 'status', label: 'Status', kind: 'text' }, { key: 'note', label: 'Note', kind: 'text' },
+    { key: 'active', label: 'Active', kind: 'boolean' }, { key: 'search', label: 'Search', kind: 'search' },
+  ] }
+  const options = listFilters({ resource, filters: { status: 'legacy' } }, 'ru')
+  assert.equal(options.length, 3)
+  assert.deepEqual(options[0].choices, [
+    { value: 'open', label: 'Открыт' }, { value: 'closed', label: 'Closed' }, { value: 'legacy', label: 'legacy' },
+  ])
+  assert.equal(options[1].choices, undefined)
+  assert.deepEqual(options[2].choices, [{ value: 'true', label: 'Да' }, { value: 'false', label: 'Нет' }])
+  const current = options[0].choices![0].value
+  assert.equal(pageURL({ resource, filters: { status: current } }), '/admin/categories?filter.status=open')
+  const [known] = listFilters({ resource, filters: { status: current } }, 'en')
+  assert.equal(known.choices?.length, 2)
+  assert.equal(known.choices?.[0].label, 'Open')
 })
 
 test('a no-op row action never claims a write if refreshing the list fails', async t => {

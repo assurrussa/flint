@@ -39,3 +39,12 @@ func createDemoOrderItems(ctx context.Context) error {
 		table.Index("product_id")
 	})
 }
+
+func addDemoOrderLifecycle(ctx context.Context) error {
+	return schema.Alter(ctx, "demo_orders", func(table *schema.Blueprint) {
+		table.String("status").Default("draft")
+		table.String("cancel_reason").Default("")
+		table.Text("cancel_comment").Nullable()
+		table.Index("status")
+	})
+}

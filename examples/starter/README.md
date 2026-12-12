@@ -134,6 +134,29 @@ and revision in `demo_order_items`. Moving the order to the trash preserves
 its items for restoration. From the repository root, run
 `make test-browser-orders` to try the React and Vue flows on fresh databases.
 
+### Confirm, process or cancel an order
+
+Run the pending migrations. New and existing orders start as **Draft**.
+In **Demo orders**, use the row menu or open a record to confirm it, start
+processing and mark it complete. In **Filters**, select a **Status** to see
+orders at a specific step. Only drafts can be edited or moved to the
+trash, including from the seller’s **Orders** tab. Confirmation checks that
+the seller still offers each item and keeps the saved unit prices. Later
+steps use the saved lines even if a product leaves the catalogue.
+
+You can cancel a draft, confirmed order or order in processing. Select a
+reason and add a comment for **Other**. The comment accepts up to 65,535
+bytes of UTF-8 text and cannot contain a null character. Cancellation requires the
+`orders.cancel` permission in addition to the usual order permissions.
+The independent panel owner has these permissions. A host using the
+read-only catalogue has no order actions.
+
+Select several orders to see how many qualify for each action. A bulk
+cancellation uses one reason for all eligible orders. Flint checks the
+selected revisions again and rolls back the whole change on conflict.
+The [Go declarations](bootstrap/order_actions.go) configure both clients.
+Run `make test-browser-actions` from the repository root to exercise them.
+
 ### Try product photo uploads
 
 With independent login and Flint Access, the full starter enables product

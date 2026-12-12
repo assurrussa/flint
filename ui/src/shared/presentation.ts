@@ -230,7 +230,7 @@ export function formBackground(resource: Resource) {
   return backgrounds.get(resource)
 }
 
-export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, dismiss: () => void, router: Pick<Router, 'on'>) {
+export function openFormDialog(dialog: HTMLDialogElement, dismiss: () => void, trigger?: HTMLElement) {
   const abort = new AbortController()
   const { signal } = abort
   let down = false
@@ -245,6 +245,17 @@ export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, di
     if (down && isDialogBackdrop(event)) dismiss()
     down = false
   }, { signal })
+  dialog.showModal()
+  const restoreFeedback = feedbackWithin(dialog)
+  return () => {
+    restoreFeedback?.()
+    abort.abort()
+    dialog.close()
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+  }
+}
+
+export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, dismiss: () => void, router: Pick<Router, 'on'>) {
   const off = router.on('beforeUpdate', event => {
     const page = event.detail.page
     const resource = (page.props as Partial<ListProps>).resource
@@ -252,14 +263,11 @@ export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, di
       focusTargets.set(resource, props.record?.id ?? '')
     }
   })
-  dialog.showModal()
-  const restoreFeedback = feedbackWithin(dialog)
+  const close = openFormDialog(dialog, dismiss)
   return () => {
-    restoreFeedback?.()
     off()
-    abort.abort()
     backgrounds.delete(props.resource)
-    dialog.close()
+    close()
   }
 }
 

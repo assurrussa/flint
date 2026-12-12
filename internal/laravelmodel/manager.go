@@ -318,6 +318,9 @@ func (m *manager[T, R]) bindForeign(options string) error {
 
 // The parent key is supplied by the server and omitted from the child editor.
 func (m *manager[T, R]) validateParentField(f *binding) error {
+	if m.target.actionWritesColumn(f.field.Column) {
+		return fmt.Errorf("foreign key %q cannot be changed by a record action", f.field.Column)
+	}
 	if f.ruleDriver {
 		return fmt.Errorf("foreign key %q cannot control conditional fields in a nested form", f.field.Column)
 	}

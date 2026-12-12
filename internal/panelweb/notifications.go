@@ -53,6 +53,14 @@ func WithNoticeLocale(r *web.Request, language string) *web.Request {
 	return r.WithContext(context.WithValue(r.Context(), noticeLocaleKey{}, language))
 }
 
+// ContextLocale reads the presentation language carried into a transaction.
+func ContextLocale(ctx context.Context) string {
+	if language, ok := ctx.Value(noticeLocaleKey{}).(string); ok && language != "" {
+		return language
+	}
+	return "en"
+}
+
 func NoticeLocale(r *web.Request) string {
 	if language, ok := r.Context().Value(noticeLocaleKey{}).(string); ok {
 		return language
@@ -155,6 +163,7 @@ var russianNotices = map[string]string{
 	"The selection changed. No records were restored.":      "Список выбранных записей изменился. Ни одна запись не восстановлена.",
 	"Records restored. Could not refresh the list.":         "Записи восстановлены. Не удалось обновить список.",
 	"Select valid records.":                                 "Выберите подходящие записи.",
+	"This action is no longer available. Refresh the list.": "Действие больше недоступно. Обновите список.",
 	"Selected records updated.":                             "Выбранные записи обновлены.",
 	"Selected records updated. Could not refresh the list.": "Выбранные записи обновлены. Не удалось обновить список.",
 	"The selection changed. No records were updated.":       "Список выбранных записей изменился. Ни одна запись не обновлена.",

@@ -196,6 +196,11 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 			Method: http.MethodPost, Path: path + "/{id}/actions/{action}", Handler: h.runAction,
 		})
 	}
+	if h.resource.HasBulkActions() {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: path + "/bulk-actions/{action}", Handler: h.runBulkAction,
+		})
+	}
 	if definition.SoftDelete {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}/restore", Handler: h.restore})

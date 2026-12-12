@@ -218,6 +218,8 @@ func TestHostCatalogRelationsAreReadOnlyAndOptional(t *testing.T) {
 			const related = "/office/demo-sellers/1/relations/products"
 			const orders = "/office/demo-orders"
 			const sellerOrders = "/office/demo-sellers/1/relations/orders"
+			staff.PostJSON(orders+"/1/actions/confirm", orderCommand("1", nil)).AssertStatus(http.StatusNotFound)
+			staff.PostJSON(orders+"/bulk-actions/confirm", map[string]any{}).AssertStatus(http.StatusNotFound)
 			if !enabled {
 				for _, path := range []string{stores, "/office/demo-products", "/office/demo-sellers", related, orders, sellerOrders} {
 					staff.Get(path).AssertStatus(http.StatusNotFound)
@@ -230,7 +232,8 @@ func TestHostCatalogRelationsAreReadOnlyAndOptional(t *testing.T) {
 				}
 				return
 			}
-			staff.Get(orders).AssertOK().AssertProp("total", 1).AssertPropMissing("rows.0.editUrl")
+			staff.Get(orders).AssertOK().AssertProp("total", 1).AssertPropMissing("rows.0.editUrl").
+				AssertPropMissing("recordActions").AssertPropMissing("rows.0.recordActions")
 			staff.GetJSON(sellerOrders).AssertOK().AssertJSONPath("total", 1)
 			staff.GetJSON(orders+"/1/repeater").AssertOK().AssertJSONPath("rows.items.0.values.product", "Desk Mat")
 			staff.Get(orders + "/1/edit").AssertStatus(http.StatusForbidden)

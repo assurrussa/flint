@@ -31,7 +31,7 @@ func compileActions[T any](actions []resource.Action[T], versioned, customWriter
 	return result, nil
 }
 
-func (s *store[T]) HasActions() bool { return len(s.actions) != 0 }
+func (s *store[T]) HasActions() bool { return len(s.actions) != 0 || len(s.recordActions) != 0 }
 
 func (s *store[T]) availableActions(ctx context.Context, row T) ([]resource.AvailableAction, error) {
 	var allowed []resource.AvailableAction
@@ -51,12 +51,23 @@ func (s *store[T]) availableActions(ctx context.Context, row T) ([]resource.Avai
 }
 
 func (s *store[T]) RunAction(ctx context.Context, id, key, revision string) (bool, error) {
+	if s.recordAction(key) != nil {
+		outcome, err := s.ExecuteAction(ctx, ActionRequest{
+			Key: key, Records: []resource.RevisionedID{{ID: id, Revision: revision}},
+		})
+		return outcome.Changed > 0, err
+	}
+	out, err := s.runLegacyAction(ctx, id, key, revision)
+	return out.Changed, err
+}
+
+func (s *store[T]) runLegacyAction(ctx context.Context, id, key, revision string) (resource.UpdateOutcome, error) {
 	if err := s.Authorize(ctx, resource.List); err != nil {
-		return false, err
+		return resource.UpdateOutcome{}, err
 	}
 	index := slices.IndexFunc(s.actions, func(a resource.Action[T]) bool { return a.Key == key })
 	if index < 0 {
-		return false, resource.ErrNotFound
+		return resource.UpdateOutcome{}, resource.ErrNotFound
 	}
 	action := s.actions[index]
 	ops := s.updateOperations()
@@ -67,8 +78,8 @@ func (s *store[T]) RunAction(ctx context.Context, id, key, revision string) (boo
 		}
 		return action.Authorize(ctx, *row)
 	}
-	return db.TransactionValue(ctx, func(tx context.Context) (bool, error) {
-		outcome, err := recordupdate.Run(tx, ops, id, revision, func(row T) (map[string]any, error) {
+	return db.TransactionValue(ctx, func(tx context.Context) (resource.UpdateOutcome, error) {
+		return recordupdate.Run(tx, ops, id, revision, func(row T) (map[string]any, error) {
 			values, err := action.Changes(tx, row)
 			if err != nil {
 				return nil, err
@@ -79,6 +90,5 @@ func (s *store[T]) RunAction(ctx context.Context, id, key, revision string) (boo
 			}
 			return changes, s.validateRelations(tx, changes)
 		})
-		return outcome.Changed, err
 	})
 }
