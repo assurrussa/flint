@@ -418,6 +418,32 @@ update; to change the selection, remove retired keys before saving. Choice
 filtering, relation-backed multi-selection and inline table editing are not
 part of these field types. Use matching Flint server and client SDK versions.
 
+### HTML source and visual editing
+
+See [HTML source in React](starter-html-source-react.png) and
+[the visual editor in Vue](starter-html-visual-vue.png). Both clients offer both modes.
+
+Use `fields.HTML("html_annotation", "HTML annotation", fields.Editable())`
+for a string or nullable string containing HTML. The React and Vue clients
+start in source mode. The visual editor supports paragraphs, line breaks,
+bold, italic, underline, flat ordered and unordered lists, and clearing
+formatting. It accepts plain text from the clipboard. Switching modes without
+editing preserves the original string. A visual edit serializes the result
+as HTML and can normalize whitespace, tag aliases and list structure.
+
+If the visual editor cannot represent the markup, such as a table or a
+paragraph with attributes, a full HTML document or unbalanced tags, it keeps the source open and explains why.
+Source mode remains available for the full document. Read-only views show
+escaped text. The field provides no HTML sanitization policy. Validate
+submissions on the server and enforce the host's HTML policy before
+rendering saved content on another page.
+
+Custom pages can import `HtmlEditor` from `@assurrussa/flint-vue` or
+`@assurrussa/flint-react`. Pass `id`, `label`, `value` and a `change`
+callback (Vue event `@change`). Rebuild custom bundles with the matching
+SDK before enabling this field. The starter's Demo messages form edits
+HTML and RichText side by side, with separate stored values.
+
 ### Formatted text
 
 `fields.RichText("body", "Message", fields.Editable(), fields.Required())`

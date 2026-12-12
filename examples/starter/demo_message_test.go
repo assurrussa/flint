@@ -69,9 +69,14 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 		"marks":[{"type":"bold"},{"type":"italic"}]}]}]}`
 	const unsafe = `{"type":"doc","content":[{"type":"paragraph","attrs":{"onclick":"alert(1)"}}]}`
 	const empty = `{"type":"doc","content":[{"type":"paragraph"}]}`
+	const annotation = `  <details><summary>Привет &amp; {"key": 1} &lt;x/&gt;</summary>
+<p>Keep this source as entered.</p></details>
+`
 	createMessage := func(raw string, status int) {
 		t.Helper()
-		payload, err := json.Marshal(map[string]any{"values": map[string]string{"subject": "Formatted note", "body": raw}})
+		payload, err := json.Marshal(map[string]any{"values": map[string]string{
+			"subject": "Formatted note", "body": raw, "html_annotation": annotation,
+		}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,6 +91,9 @@ func checkStarterFormattedMessages(t *testing.T, dsn string) {
 	if err != nil || message.Revision != 1 ||
 		!strings.Contains(message.Body, `"type":"bold"`) || !strings.Contains(message.Body, `"type":"italic"`) {
 		t.Fatalf("formatted message was not persisted: %+v, %v", message, err)
+	}
+	if message.HTMLAnnotation == nil || *message.HTMLAnnotation != annotation {
+		t.Fatalf("HTML annotation did not preserve its source: %v", message.HTMLAnnotation)
 	}
 	list := browser.get(messages)
 	list.wantStatus(t, http.StatusOK)

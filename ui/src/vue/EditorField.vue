@@ -11,6 +11,7 @@ import { localized } from '../shared/locale.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import ChoicePicker from './ChoicePicker.vue'
 import ResourceFileField from './ResourceFileField.vue'
+import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
 import { useLocale } from './locale.ts'
 
@@ -84,6 +85,9 @@ function update(event: Event) {
     <component v-else-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
+    <HtmlEditor v-else-if="field.kind === 'html'" :id="id" :label="localized(locale.language, field.label, field.labels)"
+                :value="typeof scalarValue === 'string' ? scalarValue : null" :disabled="disabled"
+                :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />
     <RichTextField v-else-if="field.kind === 'richtext'" :id="id"
                    :images="images" :video-choices-url="videoChoicesUrl" :media-upload="mediaUpload" :preset="field.richTextPreset" :value="typeof scalarValue === 'string' ? scalarValue : null"
                    :disabled="disabled" :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />

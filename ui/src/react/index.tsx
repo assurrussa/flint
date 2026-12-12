@@ -12,6 +12,7 @@ import { installSettingsNavigation } from '../shared/settingsDraft.ts'
 import { initializeGuestDocument } from '../shared/guest.ts'
 import { installNavigationBadges } from '../shared/navigationBadges.ts'
 
+export { HtmlEditor } from './HtmlEditor.tsx'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export type { FormSurface, FormTab, NavigationBadge, ResourcePresentation } from '../shared/contracts.ts'
 

@@ -2,10 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const endOfDocument = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
 
-test('formats, saves and reopens a message, with private images and only a text summary in the grid', async ({ page }, info) => {
-  test.setTimeout(90_000);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ colorScheme: info.project.name === 'vue' ? 'dark' : 'light' });
+async function signInMessageOwner(page) {
   const email = 'messages-owner@example.test';
   const password = 'starter-formatted-messages';
   await page.goto('/admin/login?lang=en');
@@ -28,6 +25,13 @@ test('formats, saves and reopens a message, with private images and only a text 
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/admin$/);
+}
+
+test('formats, saves and reopens a message, with private images and only a text summary in the grid', async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: info.project.name === 'vue' ? 'dark' : 'light' });
+  await signInMessageOwner(page);
   await page.goto('/admin/demo-messages');
   const seedEdit = page.getByRole('row').filter({ hasText: 'A morning by the coast' })
     .getByRole('link', { name: 'Edit', exact: true });
@@ -512,4 +516,115 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(row).toBeVisible();
     await expect(seeded).toBeVisible();
   });
+});
+
+test('round-trips HTML annotations alongside RichText', async ({ page }, info) => {
+  await signInMessageOwner(page);
+  await page.goto('/admin/demo-messages/create');
+
+  const subject = 'HTML annotation browser fixture';
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  const richText = page.getByRole('group', { name: 'Text formatting' });
+  const editor = page.locator('.flint-html-editor');
+  const source = editor.locator('textarea');
+  const visual = editor.locator('[contenteditable="true"]');
+  const sourceMode = editor.locator('[data-html-mode="source"]');
+  const visualMode = editor.locator('[data-html-mode="visual"]');
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const row = page.getByRole('row').filter({ hasText: subject });
+
+  await page.getByRole('textbox', { name: 'Subject', exact: true }).fill(subject);
+  await message.fill('Preserve this RichText');
+  await message.press('ControlOrMeta+a');
+  await richText.getByRole('button', { name: 'Bold', exact: true }).click();
+  await expect(message.locator('strong')).toHaveText('Preserve this RichText');
+
+  const html = '<p>Привет &amp; {"key": 1} &lt;x/&gt;</p>\n<p>Make it bold</p>';
+  await expect(source).toBeVisible();
+  await expect(source).toHaveValue('');
+  await source.fill(html);
+  await visualMode.click();
+  await expect(source).toBeHidden();
+  await expect(visual.locator('p')).toHaveText(['Привет & {"key": 1} <x/>', 'Make it bold']);
+  await sourceMode.click();
+  await expect(source).toHaveValue(html);
+  await save.click();
+  await row.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(source).toHaveValue(html);
+  await expect(message.locator('strong')).toHaveText('Preserve this RichText');
+
+  await visualMode.click();
+  await visual.focus();
+  await visual.locator('p').last().evaluate(node => window.getSelection().selectAllChildren(node));
+  await editor.locator('[data-html-action="bold"]').click();
+  await expect(visual.locator('b, strong')).toHaveText('Make it bold');
+  await sourceMode.click();
+  await expect(source).toHaveValue(/<(b|strong)>Make it bold<\/\1>/);
+  const formattedHTML = await source.inputValue();
+  await visualMode.click();
+  await expect(visual.locator('b, strong')).toHaveText('Make it bold');
+  await save.click();
+  await row.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(visual).toBeHidden();
+  await expect(source).toHaveValue(formattedHTML);
+  await expect(message.locator('strong')).toHaveText('Preserve this RichText');
+
+  await source.fill('<p>Format me</p>');
+  await visualMode.click();
+  await visual.press('ControlOrMeta+a');
+  const action = key => editor.locator(`[data-html-action="${key}"]`).click();
+  await action('italic');
+  await action('underline');
+  await expect(visual.locator('em')).toHaveText('Format me');
+  await expect(visual.locator('u')).toHaveText('Format me');
+  await action('bullets');
+  await expect(visual.locator('ul li')).toHaveText('Format me');
+  await action('numbered');
+  await expect(visual.locator('ol li')).toHaveText('Format me');
+  await action('clear');
+  await expect(visual.locator('u, em, ol, ul')).toHaveCount(0);
+  await sourceMode.click();
+  await expect(source).toHaveValue('<p>Format me</p>');
+
+  const sample = '<p><strong>Open studio</strong></p>\n<p>Saturday, 10:00 &amp; 14:00</p>\n<ul><li>Guided tour</li><li>Print workshop</li></ul>';
+  await source.fill(sample);
+  const capture = async mode => {
+    const path = info.outputPath('html-' + mode + '.png');
+    await editor.screenshot({ path });
+    await info.attach('html-' + mode, { path, contentType: 'image/png' });
+  };
+  await capture('source');
+  await visualMode.click();
+  await expect(visual.locator('li')).toHaveText(['Guided tour', 'Print workshop']);
+  await capture('visual');
+  expect(await visual.evaluate(node => {
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true });
+    node.dispatchEvent(drop);
+    return drop.defaultPrevented;
+  })).toBe(true);
+  await sourceMode.click();
+  await expect(source).toHaveValue(sample);
+  for (const original of [
+    '<!doctype html><html><body class="letter"><p>Hi</p></body></html>',
+    '<head></head><p>Hi</p>',
+    '<p>One</p>&nbsp;<p>Two</p>',
+    '<p>One<p>Two</p>',
+  ]) {
+    await source.fill(original);
+    await visualMode.click();
+    await expect(editor.getByRole('status')).toBeVisible();
+    await sourceMode.click();
+    await expect(source).toHaveValue(original);
+  }
+
+  const complexHTML = '  <details><summary>Details</summary><p>Keep this &amp; that</p></details>\n';
+  await source.fill(complexHTML);
+  await visualMode.click();
+  await expect(editor.getByRole('status')).toBeVisible();
+  await expect(visual).toBeHidden();
+  await expect(source).toHaveValue(complexHTML);
+  await save.click();
+  await row.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(source).toHaveValue(complexHTML);
+  await expect(message.locator('strong')).toHaveText('Preserve this RichText');
 });

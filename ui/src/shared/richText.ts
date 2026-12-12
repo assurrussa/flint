@@ -1,15 +1,16 @@
-import { Editor, Extension } from '@tiptap/core'
+import { Editor } from '@tiptap/core'
 import Bold from '@tiptap/extension-bold'
 import Document from '@tiptap/extension-document'
 import HardBreak from '@tiptap/extension-hard-break'
 import Italic from '@tiptap/extension-italic'
 import Paragraph from '@tiptap/extension-paragraph'
 import Text from '@tiptap/extension-text'
-import { history, redo, redoDepth, undo, undoDepth } from '@tiptap/pm/history'
+import { redo, redoDepth, undo, undoDepth } from '@tiptap/pm/history'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { isInTable } from '@tiptap/pm/tables'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Field, RichTextImageOption, RichTextUpload } from './contracts.ts'
+import { EditHistory } from './editHistory.ts'
 import { richTextCount } from './richTextCount.ts'
 import { richTextGroup, richTextIcon, richTextLabel } from './richTextToolbar.ts'
 import { Blockquote, BulletList, CodeBlock, Heading, headingLevels, ListItem, OrderedList } from './richTextFormatting.ts'
@@ -34,15 +35,6 @@ export interface RichTextOptions {
   labels: ReturnType<typeof richTextFormattingLabels> & { format: string, bold: string, italic: string, unavailable: string, images: RichTextImageLabels }
   change: (value: string) => void
 }
-
-const EditHistory = Extension.create({
-  name: 'flintEditHistory',
-  addProseMirrorPlugins: () => [history()],
-  addKeyboardShortcuts() {
-    const run = (action: typeof undo) => this.editor.isEditable && action(this.editor.state, this.editor.view.dispatch)
-    return { 'Mod-z': () => run(undo), 'Shift-Mod-z': () => run(redo), 'Mod-y': () => run(redo) }
-  },
-})
 
 const emptyDoc = { type: 'doc', content: [{ type: 'paragraph' }] }
 

@@ -17,7 +17,7 @@ export interface Field {
   key: string
   label: string
   labels?: Localized
-  kind: 'text' | 'textarea' | 'boolean' | 'integer' | string
+  kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer' | string
   read: boolean
   hideOnIndex?: boolean
   hideOnDetail?: boolean

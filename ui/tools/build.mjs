@@ -93,6 +93,7 @@ function flintRegistry(client, options) {
         source: JSON.stringify({
           client,
           contract: 9,
+          htmlEditor: true,
           components: keys(registries.fields),
           pages: keys(registries.pages),
           slots: keys(registries.slots),
