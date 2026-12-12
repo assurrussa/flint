@@ -8,7 +8,10 @@ import { useRelations } from './relations.ts'
 import { relationLabel } from '../shared/relations.ts'
 import RelationPanel from './RelationPanel.vue'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
-import { localized, localizedError } from '../shared/locale.ts'
+import { localized } from '../shared/locale.ts'
+import { computedField, controlProps, editableRows } from '../shared/repeater.ts'
+import Repeater from './Repeater.vue'
+import ComputedField from './ComputedField.vue'
 import { useLocale } from './locale.ts'
 import ConflictNotice from './ConflictNotice.vue'
 import EditorField from './EditorField.vue'
@@ -86,8 +89,8 @@ function apply(event: MouseEvent) {
     </div>
     <component :is="background || nested ? 'dialog' : 'div'" ref="container" :data-related="nested ? '' : undefined"
       :class="(background || nested) && 'flint-editor-dialog'" :data-surface="nested ? 'modal' : background?.surface" :data-size="layout?.size"
-      :data-wide="!!resource.presentation?.previewField || undefined" :aria-labelledby="background || nested ? prefix + 'flint-editor-title' : undefined">
-      <div class="flint-edit" :data-wide="!!resource.presentation?.previewField || undefined">
+      :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined" :aria-labelledby="background || nested ? prefix + 'flint-editor-title' : undefined">
+      <div class="flint-edit" :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined">
         <a v-if="!background && !nested" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
         <header class="flint-heading">
           <h1 :id="prefix + 'flint-editor-title'">{{ heading || title }}<small v-if="heading"> #{{ record?.id }}</small></h1>
@@ -115,14 +118,29 @@ function apply(event: MouseEvent) {
           </div>
           <button v-if="manages.failed" class="flint-button flint-button-secondary" type="button" @click="refresh">{{ t('Reload records') }}</button>
           <p v-if="message" role="alert" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
+          <div v-if="state.draft?.failed" class="flint-alert" role="alert">
+            {{ t('Could not update the preview.') }}
+            <button type="button" class="flint-button flint-button-secondary" @click="editor.retryPreview">{{ t('Retry') }}</button>
+          </div>
           <div v-for="(section, i) in sections" :key="section.key" :data-tab-key="section.key" :id="prefix + 'flint-section-' + i"
                :role="tabs ? 'tabpanel' : undefined" :aria-labelledby="tabs ? prefix + 'flint-tab-' + i : undefined"
                :hidden="!!relation || section !== active" class="flint-form-section">
             <div class="flint-section-groups">
               <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group">
                 <div class="flint-section-fields" :data-columns="group.columns">
-                  <EditorField :prefix="prefix" v-for="field in group.fields" v-show="!field.concealed" :key="field.key" :preview-aside="field === photo && !!src && !file" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
-                               :model-value="state.values[field.key]" :error="field.inactive ? undefined : localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="!!field.inactive || state.busy || !submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
+                  <template v-for="field in group.fields" :key="field.key">
+                    <Repeater v-if="field.repeater" :prefix="prefix" :view="editableRows(field.repeater, locale.language, state, editor)"
+                              v-slot="{ cell, uid }">
+                      <EditorField :prefix="prefix + field.key + '-' + uid + '-'" :field="cell.field" :model-value="cell.value"
+                                   :choices="cell.choices" :search-url="cell.searchUrl" :disabled="cell.disabled"
+                                   :error="cell.error" :read-only-file="false"
+                                   @update:model-value="editor.setRow(field.repeater!, uid, cell.field.key, $event)" />
+                    </Repeater>
+                    <ComputedField v-else-if="field.computed" :id="prefix + 'field-' + field.key" v-bind="computedField(field, state, locale.language)" />
+                    <EditorField v-else :prefix="prefix" v-show="!field.concealed" :preview-aside="field === photo && !!src && !file" :field="field"
+                               v-bind="controlProps(props, state, editor, field, locale.language)" :images="richTextImages?.[field.key]"
+                               :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]"
+                               :model-value="state.values[field.key]"
                                :read-only-file="mode === 'edit' && !field.update"
                                :removal="editor.fileRemovalState(field)" :can-process="!!tusUploads?.[field.key]?.processingMetadata"
                                :processing-required="tusUploads?.[field.key]?.processingRequired"
@@ -131,6 +149,7 @@ function apply(event: MouseEvent) {
                                @toggle-removal="editor.toggleFileRemoval(field)"
                                :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" :saved-processing="state.savedProcessing[field.key]" @retry="editor.retryFile(field.key)"
                                @update:model-value="editor.set(field.key, $event)" @file="(file, processing) => editor.setFile(field.key, file, processing)" />
+                  </template>
                 </div>
               </FieldGroup>
             </div>

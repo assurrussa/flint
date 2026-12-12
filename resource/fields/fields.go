@@ -102,6 +102,11 @@ func Select(key, label string, choices []resource.Choice, options ...Option) res
 	return result
 }
 
+// DynamicSelect declares a string choice supplied by a DynamicChoices rule.
+func DynamicSelect(key, label string, options ...Option) resource.Field {
+	return field(key, label, resource.Select, options)
+}
+
 // MultiSelect declares multiple choices stored as a Laravel db.JSON[[]string].
 func MultiSelect(key, label string, choices []resource.Choice, options ...Option) resource.Field {
 	result := field(key, label, resource.MultiSelect, options)

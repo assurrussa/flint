@@ -26,11 +26,18 @@ func (h relationHandler) form(r *web.Request) *web.Response {
 	definition.Filters = nil
 	target := h.tabURL + "/records"
 	if id == "" {
-		return relationJSON(h.createProps(r, record, definition, target))
+		props := h.createProps(r, record, definition, target)
+		if err := h.putReactive(r, props, record, h.manager); err != nil {
+			return h.resourceError(r, err)
+		}
+		return relationJSON(props)
 	}
 	record.CanDelete = false
 	props, err := h.editProps(r, record, definition, target+"/"+url.PathEscape(record.ID))
 	if err != nil {
+		return h.resourceError(r, err)
+	}
+	if err := h.putReactive(r, props, record, h.manager); err != nil {
 		return h.resourceError(r, err)
 	}
 	return relationJSON(props)

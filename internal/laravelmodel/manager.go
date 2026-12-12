@@ -95,6 +95,10 @@ type Manager interface {
 	ParentField() string
 	List(ctx context.Context, parentID string, query resource.Query, candidates bool) (ManagerPage, error)
 	Form(ctx context.Context, parentID, id string) (resource.Record, error)
+	ReactiveForm(ctx context.Context, parentID, id string, record resource.Record) (*resource.ReactiveForm, error)
+	PreviewForm(
+		ctx context.Context, parentID, id string, input resource.Mutation, search *resource.FormSearch,
+	) (resource.FormPreview, error)
 	PreflightUpload(ctx context.Context, parentID, id string, mutation resource.Mutation) error
 	Create(ctx context.Context, parentID string, mutation resource.Mutation) (resource.Record, error)
 	Update(ctx context.Context, parentID, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)

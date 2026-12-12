@@ -1,0 +1,190 @@
+import { expect, test } from '@playwright/test';
+import { signInDirectory } from './support.js';
+
+const orders = '/panel/demo-orders';
+const sellers = '/panel/demo-sellers';
+const products = '/panel/demo-products';
+const sellerName = 'Northwind Works';
+
+function button(scope, name) {
+  return scope.getByRole('button', { name, exact: true });
+}
+
+function line(scope, index = 0) {
+  return scope.locator('tr.flint-repeat-row').nth(index);
+}
+
+function product(scope, index) {
+  return line(scope, index).getByRole('combobox', { name: 'Product' });
+}
+
+function quantity(scope, index) {
+  return line(scope, index).getByLabel('Quantity');
+}
+
+async function choose(field, name) {
+  await field.fill(name);
+  await field.page().getByRole('option', { name, exact: true }).click();
+  await expect(field).toHaveValue(name);
+}
+
+async function total(scope, amount) {
+  await expect(scope.getByLabel('Total', { exact: true })).toHaveText('RUB ' + amount);
+}
+
+async function capture(page, info, name) {
+  const path = info.outputPath(name + '.png');
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path, animations: 'disabled' });
+  await info.attach(name, { path, contentType: 'image/png' });
+}
+
+test('previews an order, keeps invalid selections, and saves the reordered items together', async ({ page }, info) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 810 });
+  await signInDirectory(page);
+  await page.goto(sellers + '/create');
+  await page.getByLabel('Seller', { exact: true }).fill('Other studio');
+  await button(page, 'Save').click();
+  await expect(page).toHaveURL(new RegExp(sellers + '$'));
+
+  await page.goto(orders + '/create');
+  const seller = page.getByRole('combobox', { name: 'Seller' });
+  await button(page, 'Add item').click();
+  await expect(product(page)).toBeDisabled();
+  await expect(quantity(page)).toHaveValue('1');
+  await choose(seller, sellerName);
+  await choose(product(page), 'Desk Mat');
+  await quantity(page).fill('2');
+  await total(page, '3,000.00');
+  await choose(seller, 'Other studio');
+  await expect(product(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(product(page)).toHaveValue('Desk Mat');
+  await expect(quantity(page)).toHaveValue('2');
+  await choose(seller, sellerName);
+  await total(page, '3,000.00');
+  await expect(product(page)).not.toHaveAttribute('aria-invalid', 'true');
+  await button(page, 'Add item').click();
+  await choose(product(page, 1), 'Cable Clip');
+  await quantity(page, 1).fill('4');
+  await total(page, '3,800.00');
+  await button(line(page, 1), 'Move up').click();
+  await expect(product(page)).toHaveValue('Cable Clip');
+  await expect(quantity(page)).toHaveValue('4');
+  await total(page, '3,800.00');
+
+  const address = page.getByLabel('Address');
+  await expect(address).toBeHidden();
+  await page.getByLabel('Fulfillment').selectOption('delivery');
+  await expect(address).toBeVisible();
+  await address.fill('42 Market Street');
+  await address.blur();
+  await expect(line(page)).toHaveCSS('display', 'table-row');
+  await capture(page, info, 'desktop');
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect(line(page)).not.toHaveCSS('display', 'table-row');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator('.flint-repeater').evaluate(section => {
+    section.scrollIntoView({ block: 'start' });
+    window.scrollBy(0, -65);
+  });
+  await capture(page, info, 'mobile');
+  await quantity(page).fill('5');
+  await total(page, '4,000.00');
+  await button(page, 'Save').click();
+  await expect(page).toHaveURL(new RegExp(orders + '$'));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const saved = page.getByRole('row').filter({ hasText: '4,000.00' });
+  await button(saved, 'View').click();
+  const details = page.locator('.flint-record-detail[open]');
+  await expect(line(details)).toContainText('Cable Clip');
+  await expect(line(details, 1)).toContainText('Desk Mat');
+  await expect(button(details, 'Add item')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await saved.getByRole('link', { name: 'Edit', exact: true }).click();
+  const editor = page.locator('dialog.flint-editor-dialog[data-surface="drawer"]');
+  await expect(product(editor)).toHaveValue('Cable Clip');
+  await expect(quantity(editor)).toHaveValue('5');
+  await expect(editor.getByLabel('Address')).toHaveValue('42 Market Street');
+  await button(line(editor), 'Remove item').click();
+  await total(editor, '3,000.00');
+  await button(editor, 'Save').click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: '3,000.00' })).toBeVisible();
+});
+
+test('keeps the seller draft while creating and editing an order in its tab', async ({ page }) => {
+  await signInDirectory(page);
+  await page.goto(sellers);
+  const sellerRow = page.getByRole('row').filter({ hasText: sellerName });
+  await sellerRow.getByRole('link', { name: 'Edit', exact: true }).click();
+  const seller = page.locator('dialog.flint-editor-dialog').getByRole('textbox', { name: 'Seller', exact: true });
+  await seller.fill('Unsaved seller');
+  await page.getByRole('tab', { name: /^Orders \(/ }).click();
+  const panel = page.locator('.flint-relation:visible');
+  await button(panel, 'Add record').click();
+  const child = page.locator('dialog[data-related]');
+  await expect(child.getByRole('combobox', { name: 'Seller' })).toHaveCount(0);
+  await button(child, 'Add item').click();
+  await choose(product(child), 'Cable Clip');
+  await quantity(child).fill('7');
+  await total(child, '1,400.00');
+  await button(child, 'Save').click();
+  await expect(child).toHaveCount(0);
+  await button(panel.getByRole('row').filter({ hasText: '1,400.00' }), 'Edit').click();
+  await expect(quantity(child)).toHaveValue('7');
+  await quantity(child).fill('8');
+  await total(child, '1,600.00');
+  await button(child, 'Save').click();
+  await expect(panel.getByRole('row').filter({ hasText: '1,600.00' })).toBeVisible();
+  await page.getByRole('tab', { name: 'General', exact: true }).click();
+  await expect(seller).toHaveValue('Unsaved seller');
+});
+
+test('asks for confirmation if the catalog price changed after the preview', async ({ page }) => {
+  await signInDirectory(page);
+  await page.goto(orders + '/create');
+  await choose(page.getByRole('combobox', { name: 'Seller' }), sellerName);
+  await button(page, 'Add item').click();
+  await choose(product(page), 'Signal Lamp');
+  await total(page, '2,500.00');
+  const catalog = await page.context().newPage();
+  await catalog.goto(products);
+  await catalog.getByRole('row').filter({ hasText: 'Signal Lamp' }).getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(catalog).toHaveURL(/\/panel\/demo-products\/\d+\/edit$/);
+  await catalog.getByLabel('Price (kopecks)', { exact: true }).fill('275025');
+  await button(catalog, 'Save').click();
+  await expect(catalog).toHaveURL(new RegExp(products + '$'));
+  await catalog.close();
+  await button(page, 'Save').click();
+  await expect(line(page)).toContainText('The price changed.');
+  await total(page, '2,750.25');
+  await expect(product(page)).toHaveValue('Signal Lamp');
+  await button(page, 'Save').click();
+  await expect(page.getByRole('row').filter({ hasText: '2,750.25' })).toBeVisible();
+});
+
+test('compares both versions of the order when another editor saves first', async ({ page }) => {
+  await signInDirectory(page);
+  const edit = orders + '/1/edit';
+  await page.goto(edit);
+  await quantity(page).fill('5');
+  await total(page, '8,100.00');
+  const other = await page.context().newPage();
+  await other.goto(edit);
+  await quantity(other).fill('4');
+  await total(other, '6,600.00');
+  await button(other, 'Save').click();
+  await expect(other).toHaveURL(new RegExp(orders + '$'));
+  await other.close();
+
+  await button(page, 'Save').click();
+  await expect(page.getByRole('heading', { name: 'Record changed' })).toBeVisible();
+  await expect(button(page, 'Apply my changes')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Current value' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your change' })).toBeVisible();
+  const versions = page.locator('.flint-conflict .flint-repeater');
+  await expect(line(versions.filter({ hasText: '6,000.00' }))).toContainText('Desk Mat');
+  await expect(line(versions.filter({ hasText: '7,500.00' }))).toContainText('Desk Mat');
+  await expect(page.getByText('Reopen the record to edit the latest version.')).toBeVisible();
+});

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { EditorValue, FieldChoice } from '../shared/contracts.ts'
+import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import { createChoicePicker, initialChoicePicker, pickerLabel, pickerOptions, revealChoice } from '../shared/choiceSearch.ts'
 import { useLocale } from './locale.ts'
 
 export function ChoicePicker({ id, url, choices, value, required, nullable, disabled, errorID, change }: {
   id: string
-  url: string
+  url: ChoiceSource
   choices: FieldChoice[]
   value?: EditorValue
   required: boolean
@@ -17,7 +18,10 @@ export function ChoicePicker({ id, url, choices, value, required, nullable, disa
   const { t } = useLocale()
   const [state, publish] = useState(initialChoicePicker)
   const [picker] = useState(() => createChoicePicker(publish))
-  useEffect(() => () => picker.cancel(), [picker, url])
+  useEffect(() => {
+    picker.close()
+    return () => picker.cancel()
+  }, [picker, url])
   const open = state.query !== undefined && !disabled
   const label = pickerLabel(state, choices, value)
   const options = pickerOptions(state, choices, nullable && !required && value != null ? t('No selection') : undefined)

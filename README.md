@@ -17,7 +17,8 @@ checkout. Create your first Flint account as shown in the [starter sign-in steps
 
 The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
-[form layouts](docs/resource-forms.md) and [record search and dashboard widgets](docs/navigation-dashboard.md).
+[form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md)
+and [record search and dashboard widgets](docs/navigation-dashboard.md).
 
 ## Workflows
 
@@ -68,6 +69,11 @@ application origin. A custom SSO provider must implement
 To manage a seller's products or link a product to several stores, add
 [relation tabs](docs/relation-manager.md) to a resource. The embedded React
 and Vue clients keep the parent draft open while related records are saved.
+
+Use a [repeater](docs/reactive-forms.md#save-children-with-the-parent) when
+the parent and its children must save together. The starter order form
+filters products by seller, previews prices and totals, and commits the
+order and its items in one transaction.
 
 For a complete example with the host's existing sign-in, see
 [Add a product resource](docs/installation.md#add-products-to-the-same-panel)

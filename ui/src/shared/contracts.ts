@@ -15,6 +15,7 @@ export type Localized = Partial<Record<Language, string>>
 
 export interface Field {
   key: string
+  currency?: string
   label: string
   labels?: Localized
   kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer' | string
@@ -57,9 +58,13 @@ export interface FormLayout {
 }
 
 export interface When {
-  field: string
-  equals: string
+  field?: string
+  equals?: string
+  all?: When[]
+  any?: When[]
 }
+
+export type FieldRules = { visibleWhen?: When, editableWhen?: When, requiredWhen?: When }
 
 export interface FormTab {
   sections?: FormGroup[]
@@ -84,7 +89,7 @@ export interface ResourcePresentation {
   viewLayout?: FormLayout
   createLayout?: FormLayout
   editLayout?: FormLayout
-  rules?: Record<string, { visibleWhen?: When, editableWhen?: When, requiredWhen?: When }>
+  rules?: Record<string, FieldRules>
   grid?: { layout?: import('../datagrid/contract.ts').GridLayout, views?: GridView[] }
   view?: 'modal' | 'drawer'
   create?: FormSurface
@@ -224,6 +229,8 @@ export interface RecordData {
   id: string
   revision?: string
   values: Values
+  repeaterUrl?: string
+  repeaters?: Record<string, RepeaterRow[]>
 }
 
 export interface ListRecord extends RecordData {
@@ -271,6 +278,7 @@ export interface ListProps extends ShellProps {
 export interface FieldChoice {
   value: string
   label: string
+  disabled?: boolean
 }
 
 export interface TusLive {
@@ -321,7 +329,52 @@ export interface RichTextUpload {
   videoTypes?: string[]
 }
 
+export interface ReactiveField {
+  key: string
+  searchable?: boolean
+  computed?: boolean
+}
+
+export interface ReactiveValues {
+  choices?: Record<string, FieldChoice[]>
+  computed?: Values
+  invalid?: Record<string, string>
+  disabled?: string[]
+}
+
+export interface RepeaterRow extends ReactiveValues {
+  id?: string
+  revision?: string
+  values: Values
+}
+
+export interface Repeater {
+  key: string
+  label: string
+  labels?: Localized
+  fields: Field[]
+  reactive?: ReactiveField[]
+  initialValues?: Values
+  min: number
+  max: number
+  reorderable?: boolean
+  rules?: Record<string, FieldRules>
+}
+
+export interface FormPreview extends ReactiveValues {
+  rows?: Record<string, RepeaterRow[]>
+}
+
+export interface ReactiveForm {
+  url: string
+  dependencies?: string[]
+  fields?: ReactiveField[]
+  repeaters?: Repeater[]
+  initial: FormPreview
+}
+
 export interface FormProps extends ShellProps {
+  reactive?: ReactiveForm
   relationsUrl?: string
   hasRelations?: boolean
   backUrl?: string

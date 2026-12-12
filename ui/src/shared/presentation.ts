@@ -71,6 +71,17 @@ export function formLayout(props: FormProps) {
 
 export function formSections(props: FormProps, language: Language, uploads: EditorState['tus'] = {}, values: Values = {}): FormSection[] {
   const fields = formFields(props, true).map(field => controlState(props, field, values))
+  for (const group of props.reactive?.repeaters ?? []) {
+    fields.push({
+      key: group.key, label: group.label, labels: group.labels, kind: 'repeater', repeater: group,
+      read: true, create: true, update: true, filter: false, nullable: false, required: group.min > 0,
+    })
+  }
+  for (const field of props.resource.fields) {
+    if (field.read && props.reactive?.fields?.some(f => f.key === field.key && f.computed)) {
+      fields.push({ ...field, computed: true })
+    }
+  }
   const sections = arrangeFields(fields, language, formLayout(props), props.resource.presentation?.tabs)
   // A pending or failed upload blocks Save across all tabs. Keep the cause
   // visible without changing which field receives focus after validation.
@@ -92,7 +103,9 @@ export function shownSection(section: FormSection) {
 }
 
 export function invalidSection(section: FormSection, state: EditorState) {
-  return section.fields.some(field => !field.inactive && (state.errors[field.key] || state.errorCodes[field.key]))
+  const errors = { ...state.errors, ...state.errorCodes, ...state.draft?.problems }
+  return section.fields.some(field => !field.inactive && (errors[field.key] ||
+    field.repeater && Object.keys(errors).some(key => key.startsWith(field.key + '.'))))
 }
 
 // Custom controls can fail browser validation before the form submits. Reveal
@@ -197,8 +210,8 @@ export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'
       const resource = form.resource
       if (!resource || resource.url !== props.resource.url || form.mode !== mode ||
         form.record?.id !== row?.id || resource.presentation?.[mode] !== surface) return
-      const columns = getGridBackgroundColumns(props).filter(field => !field.upload && !field.display)
-        .map(field => ({ key: field.key, label: localized(language, field.label, field.labels) }))
+      const fields = getGridBackgroundColumns(props).filter(field => !field.upload && !field.display)
+      const columns = fields.map(field => ({ key: field.key, label: localized(language, field.label, field.labels) }))
       const rows = props.gridScroll?.data ?? props.rows ?? []
       // Keep the selected row in the bounded, non-interactive background even
       // when an infinite list has already loaded hundreds of rows.
@@ -206,7 +219,7 @@ export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'
       backgrounds.set(resource, {
         surface, title: localized(language, resource.title, resource.titles), columns,
         rows: rows.slice(start, start + 16).map(item => ({
-          id: item.id, values: Object.fromEntries(columns.map(({ key }) => [key, display(item.values[key], language)])),
+          id: item.id, values: Object.fromEntries(fields.map(({ key, currency }) => [key, display(item.values[key], language, currency)])),
         })),
       })
     },
