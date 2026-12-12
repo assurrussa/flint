@@ -118,7 +118,7 @@ function Brand({ brand, href, expanded, onToggle, onClose }: { brand?: ProjectBr
   const toggleLabel = t(expanded ? 'Close navigation' : 'Open navigation')
   return (
     <div className="flint-brand-row">
-      <Link className="flint-brand" href={href || panelURL()}
+      <Link className="flint-brand" href={href || panelURL()} title={brand?.name || 'Flint'}
             onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) onClose?.() }}>
         {brand?.logoLightUrl || brand?.logoDarkUrl ? <>
           <img className="brand-logo brand-logo-light" src={brand.logoLightUrl || brand.logoDarkUrl} alt="" />

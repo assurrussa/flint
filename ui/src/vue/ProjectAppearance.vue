@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 
 import {
-  appearanceErrorTarget, buttonFills, fillSource, invalidColorMessage, modes, palettes, selectBackground, selectFill,
+  appearanceErrorTarget, backgroundIntensity, buttonFills, fillSource, invalidColorMessage, modes, palettes, selectBackground, selectFill,
   type PreviewMode, type ProjectEditor,
 } from '../shared/appearance.ts'
 import { localizedError } from '../shared/locale.ts'
@@ -34,6 +34,9 @@ watch(() => state.value.errors, async errors => {
 })
 const modeOptions = computed(() => state.value.draft[mode.value])
 const background = computed(() => modeOptions.value?.background)
+const intensity = computed(() => background.value && backgroundIntensity(background.value, mode.value))
+const intensityID = id + '-background-intensity'
+const intensityError = computed(() => fieldError(`${mode.value}.background.intensity`))
 const invalid = computed(() => Object.values(state.value.invalidColors).some(Boolean))
 const otherModeWithError = computed(() => previewModes.find(key => key !== mode.value &&
   (Object.entries(state.value.invalidColors).some(([field, active]) => active && field.startsWith(key + '.')) ||
@@ -50,6 +53,11 @@ function colorError(key: keyof typeof state.value.invalidColors) {
 
 function backgroundColorChanged(key: 'start' | 'end', value: string) {
   if (background.value) props.editor.setMode(mode.value, { background: { ...background.value, [key]: value } })
+}
+
+function intensityChanged(event: Event) {
+  if (!background.value || !(event.currentTarget instanceof HTMLInputElement)) return
+  props.editor.setMode(mode.value, { background: { ...background.value, intensity: event.currentTarget.valueAsNumber } })
 }
 
 const startOnly = ['start'] as const
@@ -99,21 +107,41 @@ const bothStops = ['start', 'end'] as const
                                   :disabled="busy" :error="colorError(`${mode}.link`)" reset
                                   @change="value => editor.setMode(mode, { link: value })" />
           </div>
-          <AppearanceFillField :id="id + '-background-fill'" label="Page background" :value="background?.fill ?? 'palette'"
-                               :disabled="busy" :error="fieldError(`${mode}.background.fill`)"
-                               @change="fill => editor.setMode(mode, { background: selectBackground(state.draft, mode, fill) })" />
-          <div v-if="background && background.fill !== 'palette'" class="flint-color-stops">
-            <AppearanceColorField v-for="key in background.fill === 'gradient' ? bothStops : startOnly" :key="key"
-                                  :id="id + '-background-' + key" :value="background[key]" :disabled="busy"
-                                  :label="background.fill === 'solid' ? 'Background color' : key === 'start' ? 'Background start color' : 'Background end color'"
-                                  :picker="background.fill === 'solid' ? 'Pick background color' : key === 'start' ? 'Pick background start color' : 'Pick background end color'"
-                                  :error="colorError(`${mode}.background.${key}`)" @change="value => backgroundColorChanged(key, value)" />
-          </div>
           <button class="flint-color-reset flint-mode-reset" type="button"
-                  :disabled="busy || (!modeOptions?.accent && !modeOptions?.link && (!background || background.fill === 'palette'))"
+                  :disabled="busy || (!modeOptions?.accent && !modeOptions?.link)"
                   @click="editor.reset(mode)">
-            {{ t('Reset colors for this mode') }}
+            {{ t('Reset accent and link') }}
           </button>
+          <div class="flint-background-controls">
+            <AppearanceFillField :id="id + '-background-fill'" label="Page background" :value="background?.fill ?? 'palette'"
+                                 :disabled="busy" :error="fieldError(`${mode}.background.fill`)"
+                                 @change="fill => editor.setMode(mode, { background: selectBackground(state.draft, mode, fill) })" />
+            <template v-if="background && background.fill !== 'palette'">
+              <div class="flint-color-stops">
+                <AppearanceColorField v-for="key in background.fill === 'gradient' ? bothStops : startOnly" :key="key"
+                                      :id="id + '-background-' + key" :value="background[key]" :disabled="busy"
+                                      :label="background.fill === 'solid' ? 'Background color' : key === 'start' ? 'Background start color' : 'Background end color'"
+                                      :picker="background.fill === 'solid' ? 'Pick background color' : key === 'start' ? 'Pick background start color' : 'Pick background end color'"
+                                      :error="colorError(`${mode}.background.${key}`)" @change="value => backgroundColorChanged(key, value)" />
+              </div>
+              <div class="flint-background-intensity">
+                <label :for="intensityID">{{ t('Background intensity') }}</label>
+                <span aria-hidden="true">{{ intensity }}%</span>
+                <input :id="intensityID" type="range" min="0" max="100" step="1" :value="intensity"
+                       :aria-valuetext="intensity + '%'" :aria-invalid="!!intensityError"
+                       :aria-describedby="intensityID + (intensityError ? '-error' : '-hint')"
+                       @input="intensityChanged">
+                <p v-if="intensityError" :id="intensityID + '-error'" class="flint-field-error">{{ intensityError }}</p>
+                <p :id="intensityID + '-hint'" class="flint-field-hint">
+                  {{ t('Lower intensity softens the background without changing your chosen colors.') }}
+                </p>
+              </div>
+            </template>
+            <button class="flint-color-reset" type="button" :disabled="busy || !background || background.fill === 'palette'"
+                    @click="editor.resetBackground(mode)">
+              {{ t('Reset background') }}
+            </button>
+          </div>
         </fieldset>
 
         <fieldset class="flint-primary-colors" :disabled="busy">

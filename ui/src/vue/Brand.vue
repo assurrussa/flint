@@ -12,7 +12,8 @@ const { t } = useLocale()
 
 <template>
   <div class="flint-brand-row">
-    <Link class="flint-brand" :href="href || panelURL()" @click="!keyboardModifiesClick($event) && onClose?.()">
+    <Link class="flint-brand" :href="href || panelURL()" :title="brand?.name || 'Flint'"
+          @click="!keyboardModifiesClick($event) && onClose?.()">
       <template v-if="brand?.logoLightUrl || brand?.logoDarkUrl">
         <img class="brand-logo brand-logo-light" :src="brand.logoLightUrl || brand.logoDarkUrl" alt="">
         <img class="brand-logo brand-logo-dark" :src="brand.logoDarkUrl || brand.logoLightUrl" alt="">

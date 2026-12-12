@@ -47,6 +47,8 @@ func appearanceErrorCodes(fields map[string]string) map[string]string {
 		switch field {
 		case "start", "end", "accent", "link":
 			codes[key] = "invalid_color"
+		case "intensity":
+			codes[key] = "invalid_background_intensity"
 		case "fill":
 			codes[key] = "invalid_fill"
 			if key != field {

@@ -49,6 +49,7 @@ export interface Background {
   fill: Fill
   start: string
   end: string
+  intensity?: number
 }
 
 export interface ModeAppearance {
@@ -104,15 +105,18 @@ export function selectFill(project: ProjectAppearance, fill: Fill): ProjectAppea
   }
 }
 
+const defaultIntensity = 12
+const backgroundBase = { light: [255, 255, 255], dark: [20, 24, 32] }
+
 export function selectBackground(project: ProjectAppearance, mode: PreviewMode, fill: Fill): Background {
+  if (fill === 'palette') return { fill, start: '', end: '' }
   const current = project[mode]?.background
-  const [start, end] = project.palette === 'flint'
-    ? (mode === 'light' ? ['#F3F6FA', '#E1EAF6'] : ['#11151B', '#202630'])
-    : (mode === 'light' ? ['#F3F8FD', '#E2EAF4'] : ['#172535', '#243B54'])
+  const [start] = defaultStops[project.palette]
   return {
     fill,
-    start: fill === 'palette' ? '' : current?.start || start,
-    end: fill === 'gradient' ? current?.end || end : '',
+    start: current?.start || start,
+    end: fill === 'gradient' ? current?.end || (mode === 'light' ? '#F3F6FA' : '#141820') : '',
+    intensity: current && current.fill !== 'palette' ? backgroundIntensity(current, mode) : defaultIntensity,
   }
 }
 
@@ -159,18 +163,73 @@ function solidForeground(color: string) {
   return (luminance(channels(color)) + 0.05) / 0.05 >= 4.5 ? '#000' : '#fff'
 }
 
-function gradientWithWhiteText(start: string, end: string) {
+function gradientWithWhiteText(gradient: string, endpoints: number[][]) {
   // sRGB interpolation has a convex luminance curve. The brightest end
   // bounds the contrast of white text along the entire gradient.
-  const endpoints = [channels(start), channels(end)]
   let scrim = 0
   while (endpoints.some(rgb => 1.05 / (luminance(rgb.map(channel => channel * (1 - scrim / 100))) + 0.05) < 4.5)) {
     scrim++
   }
-  const gradient = `linear-gradient(135deg in srgb, ${start}, ${end})`
   if (scrim === 0) return gradient
   const shade = `rgb(0 0 0 / ${scrim}%)`
   return `linear-gradient(${shade}, ${shade}), ${gradient}`
+}
+
+// Older projects have no intensity. Keep their exact solid colors and
+// soften only gradients outside the readable range of the theme's text.
+export function backgroundIntensity(background: Background, mode: PreviewMode) {
+  const { intensity, fill, start, end } = background
+  if (intensity !== undefined && Number.isInteger(intensity) && intensity >= 0 && intensity <= 100) return intensity
+  if (fill === 'solid') return 100
+  if (fill !== 'gradient' || !validHexColor(start) || !validHexColor(end)) return defaultIntensity
+  const values = [...channels(start), ...channels(end)].map(value => Math.round(value * 255))
+  const dark = mode === 'dark'
+  // Light mode blends toward white (channels >= 231). Dark mode blends
+  // toward graphite (maximum channel 32), keeping all channels <= 68.
+  const distance = dark ? Math.max(...values) - 32 : 255 - Math.min(...values)
+  const limit = dark ? 36 : 24
+  return distance <= limit ? 100 : Math.floor(100 * limit / distance)
+}
+
+// The guest document uses the same sRGB blend in internal/appearance/auth_style.go.
+function applyBackground(style: Record<string, string>, background: Background, mode: PreviewMode, link: string) {
+  const { fill, start, end } = background
+  if (fill === 'palette' || !validHexColor(start)) return
+  if (background.intensity !== undefined && (!Number.isInteger(background.intensity) || background.intensity < 0 || background.intensity > 100)) return
+  const intensity = backgroundIntensity(background, mode)
+  const base = backgroundBase[mode]
+  const mix = (hex: string) => channels(hex).map((value, i) =>
+    Math.round((Math.round(value * 255) * intensity + base[i]! * (100 - intensity)) / 100))
+  const left = mix(start)
+  if (fill === 'solid') {
+    const color = '#' + left.map(value => value.toString(16).padStart(2, '0')).join('').toUpperCase()
+    const ink = solidForeground(color)
+    style[`--flint-custom-canvas-${mode}`] = color
+    style[`--flint-custom-page-ink-${mode}`] = ink
+    if (link) style[`--flint-custom-page-link-${mode}`] = readableLink(link, channels(color), ink === '#fff' ? 1 : 0)
+    return
+  }
+  if (fill !== 'gradient' || !validHexColor(end)) return
+  const right = mix(end)
+  let image = `linear-gradient(135deg in srgb, ${start}, ${end})`
+  if (intensity < 100) {
+    const tint = `rgb(${base.join(' ')} / ${100 - intensity}%)`
+    image = `linear-gradient(${tint}, ${tint}), ${image}`
+  }
+  const useThemeInk = mode === 'light' ? Math.min(...left, ...right) >= 231 : Math.max(...left, ...right) <= 68
+  if (!useThemeInk) {
+    const a = left.map(channel => channel / 255)
+    const b = right.map(channel => channel / 255)
+    const minimum = a.map((channel, i) => Math.min(channel, b[i]!))
+    const black = (luminance(minimum) + 0.05) / 0.05 >= 4.5
+    if (!black) image = gradientWithWhiteText(image, [a, b])
+    style[`--flint-custom-page-ink-${mode}`] = black ? '#000' : '#fff'
+    if (link) {
+      const brightest = luminance(a) >= luminance(b) ? a : b
+      style[`--flint-custom-page-link-${mode}`] = readableLink(link, black ? minimum : brightest, black ? 0 : 1)
+    }
+  }
+  style[`--flint-custom-image-${mode}`] = image
 }
 
 export function primaryFillStyle(project: ProjectAppearance): Record<string, string> {
@@ -187,7 +246,7 @@ export function primaryFillStyle(project: ProjectAppearance): Record<string, str
   if (!validHexColor(end)) return {}
 
   return {
-    '--flint-custom-fill': gradientWithWhiteText(start, end),
+    '--flint-custom-fill': gradientWithWhiteText(`linear-gradient(135deg in srgb, ${start}, ${end})`, [channels(start), channels(end)]),
     '--flint-custom-foreground': '#fff',
   }
 }
@@ -212,29 +271,7 @@ export function appearanceStyle(project: ProjectAppearance): Record<string, stri
       const surface = channels(mode === 'dark' ? '#4E4E4E' : '#E4E4E4')
       style[`--flint-custom-link-${mode}`] = readableLink(linkSeed, surface, mode === 'dark' ? 1 : 0)
     }
-    if (!background || background.fill === 'palette' || !validHexColor(background.start)) continue
-    const { fill, start, end } = background
-    if (fill === 'gradient' && !validHexColor(end)) continue
-    style[`--flint-custom-canvas-${mode}`] = start
-    if (fill === 'solid') {
-      const ink = solidForeground(start)
-      style[`--flint-custom-page-ink-${mode}`] = ink
-      if (linkSeed) style[`--flint-custom-page-link-${mode}`] = readableLink(linkSeed, channels(start), ink === '#fff' ? 1 : 0)
-      continue
-    }
-    const endChannels = channels(end)
-    const minimum = channels(start).map((channel, index) => Math.min(channel, endChannels[index]!))
-    const blackText = (luminance(minimum) + 0.05) / 0.05 >= 4.5
-    style[`--flint-custom-image-${mode}`] = blackText
-      ? `linear-gradient(135deg in srgb, ${start}, ${end})`
-      : gradientWithWhiteText(start, end)
-    style[`--flint-custom-page-ink-${mode}`] = blackText ? '#000' : '#fff'
-    if (linkSeed) {
-      // White ink is chosen after the dark scrim; the original brightest stop
-      // is a conservative bound, so a white fallback remains safe.
-      const brightest = luminance(channels(start)) >= luminance(endChannels) ? channels(start) : endChannels
-      style[`--flint-custom-page-link-${mode}`] = readableLink(linkSeed, blackText ? minimum : brightest, blackText ? 0 : 1)
-    }
+    if (background) applyBackground(style, background, mode, linkSeed)
   }
   return style
 }
@@ -322,7 +359,7 @@ export const currentAppearance = {
 
 type ModeColorField = `${PreviewMode}.${'accent' | 'link' | 'background.start' | 'background.end'}`
 type ColorField = 'start' | 'end' | ModeColorField
-type ProjectField = keyof ProjectAppearance | ColorField | `${PreviewMode}.background.fill`
+type ProjectField = keyof ProjectAppearance | ColorField | `${PreviewMode}.background.${'fill' | 'intensity'}`
 
 export function appearanceErrorTarget(errors: ProjectState['errors'], id: string) {
   const key = Object.keys(errors)[0]
@@ -351,13 +388,14 @@ function invalidProjectColors(draft: ProjectAppearance): Partial<Record<ColorFie
   return invalid
 }
 
-function modeChanged(draft?: ModeAppearance, saved?: ModeAppearance) {
+function modeChanged(mode: PreviewMode, draft?: ModeAppearance, saved?: ModeAppearance) {
   const { accent = '', link = '', background } = draft ?? {}
   const reference = saved?.background
   const fill = background?.fill ?? 'palette'
   return accent.toUpperCase() !== (saved?.accent ?? '').toUpperCase()
     || link.toUpperCase() !== (saved?.link ?? '').toUpperCase()
     || fill !== (reference?.fill ?? 'palette')
+    || (fill !== 'palette' && background && reference && backgroundIntensity(background, mode) !== backgroundIntensity(reference, mode))
     || (fill !== 'palette' && (background?.start ?? '').toUpperCase() !== (reference?.start ?? '').toUpperCase())
     || (fill === 'gradient' && (background?.end ?? '').toUpperCase() !== (reference?.end ?? '').toUpperCase())
 }
@@ -392,7 +430,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
     const draft = { ...state.draft, ...patch }
     const dirty = draft.palette !== saved.palette || draft.fill !== saved.fill
       || draft.start.toUpperCase() !== saved.start.toUpperCase() || draft.end.toUpperCase() !== saved.end.toUpperCase()
-      || appearanceModes.some(mode => modeChanged(draft[mode], saved[mode]))
+      || appearanceModes.some(mode => modeChanged(mode, draft[mode], saved[mode]))
     show({ draft, dirty, invalidColors: invalidProjectColors(draft), errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
   }
 
@@ -468,6 +506,10 @@ export function createProjectEditor(initial: ProjectAppearance) {
   return {
     set,
     setMode(mode: PreviewMode, patch: Partial<ModeAppearance>) {
+      const previous = state.draft[mode]?.background
+      if (patch.background && patch.background.fill !== 'palette' && patch.background.intensity === undefined && previous) {
+        patch = { ...patch, background: { ...patch.background, intensity: backgroundIntensity(previous, mode) } }
+      }
       set({ [mode]: { ...state.draft[mode], ...patch } })
     },
     submit,
@@ -480,11 +522,16 @@ export function createProjectEditor(initial: ProjectAppearance) {
     async discardChanges() {
       if (!state.unconfirmed && await confirmDraftChange('Discard unsaved changes?', 'Discard changes')) discard()
     },
+    async resetBackground(mode: PreviewMode) {
+      if (state.unconfirmed || !await confirmDraftChange('Reset the background for this mode?', 'Reset background')) return
+      set({ [mode]: { ...state.draft[mode], background: selectBackground(state.draft, mode, 'palette') } })
+    },
     async reset(mode?: PreviewMode) {
-      const title = mode ? 'Reset colors for this mode' : 'Reset appearance'
-      if (state.unconfirmed || !await confirmDraftChange('Discard unsaved changes?', title)) return
+      const title = mode ? 'Reset the accent and link color for this mode?' : 'Discard unsaved changes?'
+      const label = mode ? 'Reset accent and link' : 'Reset appearance'
+      if (state.unconfirmed || !await confirmDraftChange(title, label)) return
       if (mode) {
-        set({ [mode]: { accent: '', link: '', background: selectBackground(state.draft, mode, 'palette') } })
+        set({ [mode]: { ...state.draft[mode], accent: '', link: '' } })
       } else {
         set({ light: {}, dark: {}, palette: 'flint', fill: 'palette', start: '', end: '' })
       }
