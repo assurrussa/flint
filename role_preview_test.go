@@ -220,11 +220,35 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 		flint.AccessAssignment{Principal: actor, RoleID: "preview"},
 		flint.AccessAssignment{Principal: actor, RoleID: "catalog-editor", Scope: flint.ScopeRef{Kind: "crm.team", ID: "A"}},
 	)
+	source := &previewSwitchingSource{}
+	source.current.Store(&snapshot)
+	detail := flint.Module{ID: "example.detail", Routes: []flint.Route{{
+		Method: http.MethodGet, Path: "/detail", ReadOnlyView: true,
+		Handler: func(r *web.Request) *web.Response {
+			record, err := flint.From(r.Context()).ReadRecord(r.Context(), "scoped", "1")
+			if errors.Is(err, resource.ErrForbidden) {
+				return web.Abort(http.StatusForbidden)
+			}
+			if err != nil {
+				return web.Fail(err)
+			}
+			return web.JSON(record.Values)
+		},
+	}}}
 	writes := 0
+	scoped := reviewScopedOptions(t, &writes)
+	resolve := scoped.AccessScopes
+	scoped.AccessScopes = func(ctx context.Context, row scopeReviewRow) ([]flint.ScopeRef, error) {
+		// For the last two rows the resolved team disagrees with the SQL predicate.
+		if row.ID == 3 || row.ID == 4 {
+			row.Target.Team = row.Name
+		}
+		return resolve(ctx, row)
+	}
 	panel := flint.NewWithModules(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-		Access:           &flint.AccessConfig{Source: &accessFixtureSource{snapshot: snapshot}},
-	}, flint.RolePreview(), flint.CRUD(flint.Model(reviewResourceDefinition("scoped"), reviewScopedOptions(t, &writes))))
+		Access:           &flint.AccessConfig{Source: source, RefreshInterval: time.Hour},
+	}, flint.RolePreview(), detail, flint.CRUD(flint.Model(reviewResourceDefinition("scoped"), scoped)))
 	options := appearanceAppOptions(t, panel, "preview_")
 	if dsn != "" {
 		options.Env = options.Env.With(map[string]string{"DATABASE_URL": dsn})
@@ -246,7 +270,12 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	t.Cleanup(panel.StopAccess)
 	waitForAccess(t, panel)
 
-	base := "/admin/access/preview/view/catalog-editor/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
+	view := func(role string) string {
+		return "/admin/access/preview/view/" + role + "/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
+	}
+	client.GetJSON(view("reader")+"/detail").AssertOK().AssertJSONPath("name", "visible row")
+	client.GetJSON(view("editor") + "/detail").AssertStatus(http.StatusForbidden)
+	base := view("catalog-editor")
 	client.Get("/admin/scoped").AssertOK().AssertSee(`"deleteUrl":"/admin/scoped/1"`)
 	client.Get("/admin/scoped/1/edit").AssertOK().
 		AssertSee(`"submitUrl":"/admin/scoped/1"`).AssertSee(`"deleteUrl":"/admin/scoped/1"`)
@@ -260,6 +289,34 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 		AssertStatus(http.StatusForbidden)
 	if writes != 0 {
 		t.Fatalf("preview reached the resource writer %d times", writes)
+	}
+
+	direct := flint.WithPrincipal(ctx, actor)
+	row, err := panel.ReadRecord(direct, "scoped", "1")
+	if err != nil || row.ID != "1" || row.Values["name"] != "visible row" {
+		t.Fatalf("read with active grant: %#v, %v", row, err)
+	}
+	const mismatched = "INSERT INTO scope_review_records (id, target_team, name) VALUES (3, 'A', 'B'), (4, 'B', 'A')"
+	if _, err := db.Exec(ctx, mismatched); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"3", "4"} {
+		row, err := panel.ReadRecord(direct, "scoped", id)
+		if !errors.Is(err, resource.ErrNotFound) || row.ID != "" || row.Values != nil {
+			t.Fatalf("inconsistent scopes for %s: %#v, %v", id, row, err)
+		}
+	}
+	revoked := snapshot
+	revoked.Generation++
+	revoked.Assignments = nil
+	source.current.Store(&revoked)
+	if err := panel.NotifyAccessChange(ctx, revoked.Generation); err != nil {
+		t.Fatal(err)
+	}
+	waitAccessGeneration(t, panel, revoked.Generation)
+	row, err = panel.ReadRecord(direct, "scoped", "1")
+	if !errors.Is(err, resource.ErrForbidden) || row.ID != "" || row.Values != nil {
+		t.Fatalf("read after grant revocation: %#v, %v", row, err)
 	}
 }
 

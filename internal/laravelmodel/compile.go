@@ -66,6 +66,8 @@ type Options[T any] struct {
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
+	ReadRecord(ctx context.Context, id string) (resource.RecordDetail, error)
+	FocusedRecord(ctx context.Context, id string) (resource.Record, error)
 	DuplicateForm(ctx context.Context, id string, filters map[string]string) (resource.Record, error)
 	CreateForm(ctx context.Context, filters map[string]string) (resource.Record, error)
 	ValidateListQuery(query resource.Query) error

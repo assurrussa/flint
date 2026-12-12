@@ -55,6 +55,64 @@ panel without changing the host's routes. The dashboard itself adds no database
 tables; if you enable a module that requires storage, run the normal
 `go run . migrate` from your application.
 
-To keep staff credentials separate from site accounts, follow
-[Administrator authentication](admin-auth.md). To add your first screen,
-continue to [Add an admin page](custom-pages.md).
+For separate staff accounts, see [Administrator authentication](admin-auth.md).
+
+## Add products to the same panel
+
+Start with your application's [Product model](../examples/laravel-resource/models/product.go)
+and migrations. Declare `Revision int64` and `DeletedAt *time.Time` directly on
+the model. Use a big integer `revision` column for concurrent edits and a
+nullable `deleted_at` timestamp for [reversible deletion](datagrid.md#resource-trash).
+Every writer must advance the revision. Import `github.com/assurrussa/flint/resource/fields`
+for the field declarations.
+
+Replace the panel setup above with this registration. Keep your application's
+staff policy and supply its product scope and operation policy.
+
+```go
+products := flint.Model(flint.Resource[models.Product]{
+    Key: "products", Title: "Products",
+    Fields: []flint.Field{
+        fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Searchable()),
+        fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
+        fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
+    },
+    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+    SoftDelete:  true,
+}, flint.ModelOptions[models.Product]{
+    Scope: productScope, Authorize: authorizeProduct,
+})
+panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: authorizeStaff},
+    flint.Sidebar(), flint.CRUD(products))
+options.Packages = append(options.Packages, panel)
+```
+
+Open `/admin/products` to search by name, sort by price and filter by activity.
+Both embedded clients provide the list, record preview and CRUD forms.
+
+In the [working example and SQLite test](../example_model_test.go), the host
+admits one Laravel account to a single catalogue. Its scope returns the query
+unchanged. In a multi-tenant application, restrict the query to the caller's
+tenant. Flint applies the `deleted_at` filter for the catalogue and the trash.
+The product policy allows staff to list, create, edit and restore products.
+Only inactive products can move to the trash.
+
+### Extend the product catalogue
+
+1. To select a category, add `flint.BelongsTo[models.Product]` to
+   `ModelOptions.Relations`. The [product example](../examples/laravel-resource/admin/products.go)
+   uses the model's native relation and excludes categories in the trash.
+2. Put `name`, `price` and `active` on a Product tab and `category` on a
+   Catalogue tab using [Presentation.Tabs](resource-forms.md). Both forms
+   can share the layout.
+3. Add an Activate [row action](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action)
+   to `Resource.Actions`. Authorize it for inactive products and have
+   `Changes` return `map[string]any{"active": true}`. Flint checks the
+   revision and both the update and action policies when the user clicks.
+4. To group products with a custom page, use a [Go module](modules.md#extending-flint-and-laravel)
+   with `Resources: []flint.Registration{products}` and the same route pattern as
+   the [About module](../examples/minimal/main.go). Keep one `flint.CRUD()`
+   without registrations in the panel. `StandardModules()` already includes it.
+
+For a custom React or Vue component, see [Add an admin page](custom-pages.md).
+For a read-only product preview from Go, see [Read a registered resource](../README.md#read-a-registered-resource).
