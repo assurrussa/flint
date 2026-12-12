@@ -4,8 +4,13 @@ import { InfiniteScroll, router } from '@inertiajs/vue3'
 import { type Component, computed, onMounted, onScopeDispose, toRaw, ref, shallowRef, watch } from 'vue'
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
-import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
+import { feedbackWithin } from '../shared/feedback.ts'
+import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
+import ActionButtons from './ActionButtons.vue'
+import ActionDialog from './ActionDialog.vue'
+import RecordValue from './RecordValue.vue'
+import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, listFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
@@ -32,10 +37,10 @@ onMounted(() => restoreListFocus(toRaw(props.resource)))
 const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
-const filterFields = computed(() => resourceFilters(props.resource).filter(field => field.kind !== 'search'))
 const searchField = computed(() => resourceSearch(props.resource))
 const searchValue = computed(() => searchField.value ? props.filters?.[searchField.value.key] ?? '' : '')
 const { locale, t } = useLocale()
+const filterFields = computed(() => listFilters(props, locale.value.language))
 const title = computed(() => localized(locale.value.language, props.resource.title, props.resource.titles))
 const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
   label: localized(locale.value.language, field.label, field.labels), sortable: field.sortable, image: field.display })))
@@ -52,7 +57,9 @@ const actions = createListActions(router)
 const state = shallowRef(actions.getState())
 const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
-const viewed = shallowRef<ListRecord | null>(null)
+const catalog = computed(() => actionCatalog(props))
+const viewedID = ref<string>()
+const viewed = computed(() => viewedRecord(props, viewedID.value))
 const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>()
 function detailFields(fields: typeof readableDetail.value) {
   return fields.map(field => {
@@ -82,7 +89,7 @@ watch([viewed, detail], ([row, customDetail], _, onCleanup) => {
 const attachments = shallowRef<RecordAttachments | null>(null)
 const attachmentsLink = computed(() => viewed.value && !detail.value && props.detailAttachments
   ? recordAttachmentsURL(props.resource.url, viewed.value.id) : '')
-watch(attachmentsLink, (link, _, onCleanup) => {
+watch([attachmentsLink, viewed], ([link], _, onCleanup) => {
   attachments.value = null
   if (!link) return
   const request = new AbortController()
@@ -98,8 +105,10 @@ function dismissBackdrop(event: MouseEvent) {
   if (dismiss) dialog.value?.close()
 }
 function closeDetail() {
+  // Ignore a queued close from the previous opening of this dialog.
+  if (dialog.value?.open) return
   backdrop = false
-  viewed.value = null
+  viewedID.value = undefined
 }
 const imagePreview = ref<InstanceType<typeof ImagePreview>>()
 function previewImage(label: string, fullSize?: string) {
@@ -171,9 +180,19 @@ function changeSort(sort: GridSort) {
 function navigate(url: string) { router.get(url, {}, { preserveScroll: true }) }
 
 onMounted(() => { if (props.openRecord) view(props.openRecord) })
+watch(() => props.openRecord?.id, () => { if (props.openRecord) view(props.openRecord) })
+watch(() => viewed.value?.id, (id, _, cleanup) => {
+  if (!id || !dialog.value) return dialog.value?.close()
+  const restore = feedbackWithin(dialog.value)
+  if (restore) cleanup(restore)
+})
+
+function startAction(control: ActionControl, trigger: HTMLElement) {
+  void actions.beginAction(props, control, trigger)
+}
 function view(row: ListRecord) {
   void rememberRecord(props, props.resource.key, row.id)
-  viewed.value = row
+  viewedID.value = row.id
   dialog.value?.showModal()
 }
 
@@ -231,6 +250,7 @@ function actionLabel(kind: RowAction) {
             {{ localized(locale.language, action.label, action.labels) }} ({{ selectedForUpdate.length }})
           </button>
         </template>
+        <ActionButtons :controls="recordActionControls(catalog, selected, locale.language)" :blocked="blocked" @start="startAction" />
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
           @click="selection = new Set()">{{ t('Clear selection') }}</button>
       </div>
@@ -246,9 +266,10 @@ function actionLabel(kind: RowAction) {
             </label>
             <div v-else class="flint-field">
               <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
-              <select v-if="field.kind === 'boolean'" :id="'filter-' + field.key" :name="'filter.' + field.key"
+              <select v-if="field.choices" :id="'filter-' + field.key" :name="'filter.' + field.key"
                       :value="filters?.[field.key] ?? ''">
-                <option value="">{{ t('Any') }}</option><option value="true">{{ t('Yes') }}</option><option value="false">{{ t('No') }}</option>
+                <option value="">{{ t('Any') }}</option>
+                <option v-for="choice in field.choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
               </select>
               <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key" :value="filters?.[field.key] ?? ''"
                      :inputmode="field.kind === 'integer' ? 'numeric' : undefined">
@@ -319,7 +340,7 @@ function actionLabel(kind: RowAction) {
             <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
               <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
             </span>
-            <template v-else>{{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency) }}</template>
+            <RecordValue v-else :field="fieldsByKey.get(column.key)!" :value="row.values[column.key]" />
           </InlineEdit>
         </template>
         <template #actions="{ row }">
@@ -327,6 +348,7 @@ function actionLabel(kind: RowAction) {
             <component v-for="group in rowActionGroups(resource, row, readableDetail.length > 0 || !!detailAttachments)" :key="String(group.overflow)"
               :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
               <template v-if="group.overflow">
+                <ActionButtons menu :controls="recordActionControls(catalog, row, locale.language)" :blocked="blocked" @start="startAction" />
                 <button v-for="action in row.rowActions" :key="action.url" type="button" class="flint-list-action"
                   :disabled="blocked" @click="actions.runAction(props, row, action)">
                   {{ localized(locale.language, action.label, action.labels) }}
@@ -393,14 +415,15 @@ function actionLabel(kind: RowAction) {
                 <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
                 <a :href="item.source" download>{{ t('Download') }}</a>
               </div>
-              <template v-else>{{ display(item.value, locale.language, item.field.currency) }}</template>
+              <RecordValue v-else :field="item.field" :value="item.value" />
               <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
               <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>
             </dd>
           </div>
         </dl>
       </DetailLayout>
-      <RepeaterPreview v-if="!detail && viewed?.repeaterUrl" :key="viewed.id" :url="viewed.repeaterUrl" />
+      <RepeaterPreview v-if="!detail && viewed?.repeaterUrl"
+                       :key="`repeaters-${viewed.id}:${viewed.revision}`" :url="viewed.repeaterUrl" />
       <section v-if="attachmentsLink" class="flint-record-attachments" :aria-label="t('Attachments')">
         <h3>{{ t('Attachments') }}</h3>
         <p v-if="!gallery" role="status">{{ t('Loading attachments…') }}</p>
@@ -422,13 +445,16 @@ function actionLabel(kind: RowAction) {
           </li>
         </ul>
       </section>
-      <footer v-if="viewed?.editUrl" class="flint-detail-actions">
-        <a class="flint-button" :href="viewed.editUrl + formSuffix"
+      <footer v-if="viewed && (viewed.editUrl || viewed.recordActions?.length)" class="flint-detail-actions">
+        <ActionButtons :controls="recordActionControls(catalog, viewed, locale.language)" :blocked="blocked" @start="startAction" />
+        <a v-if="viewed.editUrl" class="flint-button" :href="viewed.editUrl + formSuffix"
            @click="openResourceForm($event, router, props, locale.language, viewed)">
           <Icon name="pencil" />{{ t('Edit') }}
         </a>
       </footer>
     </dialog>
+    <ActionDialog v-if="state.actionForm" :draft="state.actionForm" :busy="state.busy" @cancel="actions.cancelAction"
+                  @change="actions.changeActionField" @submit="actions.submitAction(props)" />
     <ImagePreview ref="imagePreview" />
   </Shell>
 </template>

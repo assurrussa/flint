@@ -47,6 +47,12 @@ test('read-only relation table hides all write controls and uses only list-visib
   assert.deepEqual(relationRows(page, 'ru', true).rows[0]?.actions.map(action => action.key), ['edit', 'detach'])
 })
 
+test('related record badges use the same field labels and tones as the list', () => {
+  const field = { ...resource.fields[0], badges: { Desk: { label: 'Desk', labels: { ru: 'Стол' }, tone: 'info' as const } } }
+  const view = relationRows({ ...page, resource: { ...resource, fields: [field] } }, 'ru', false)
+  assert.deepEqual(view.rows[0]?.badges.name, { label: 'Стол', tone: 'info' })
+})
+
 test('stale page responses cannot replace search results or a new parent', async t => {
   const read = Promise.withResolvers<Response>()
   const signals: AbortSignal[] = []

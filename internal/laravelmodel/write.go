@@ -64,7 +64,7 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 			}
 		}
 
-		return s.after(ctx, resource.Create, row)
+		return s.after(ctx, resource.Create, row, nil)
 	})
 }
 
@@ -193,7 +193,7 @@ func (s *store[T]) operationsFor(input resource.Mutation) recordupdate.Store[T] 
 		Project:          s.projectWithRows,
 		Write:            s.writeUpdate,
 		AfterWrite: func(ctx context.Context, row T) (resource.Record, error) {
-			return s.after(ctx, resource.Update, row)
+			return s.after(ctx, resource.Update, row, nil)
 		},
 	}
 }
@@ -268,12 +268,23 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 	})
 }
 
-func (s *store[T]) after(ctx context.Context, operation resource.Operation, row T) (resource.Record, error) {
+func (s *store[T]) after(
+	ctx context.Context, operation resource.Operation, row T, checkScope func(*T) error,
+) (resource.Record, error) {
 	id, err := s.id(reflect.ValueOf(row))
 	if err != nil {
 		return resource.Record{}, err
 	}
-	scoped, err := s.findWritten(ctx, id, operation)
+	// Both the native writer and the transactional hook can change the
+	// destination. Recheck any additional grant on each stored version.
+	reload := func() (T, error) {
+		written, err := s.findWritten(ctx, id, operation)
+		if err == nil && checkScope != nil {
+			err = checkScope(&written)
+		}
+		return written, err
+	}
+	scoped, err := reload()
 	if err != nil {
 		return resource.Record{}, err
 	}
@@ -283,7 +294,7 @@ func (s *store[T]) after(ctx context.Context, operation resource.Operation, row 
 	if s.options.AfterWrite != nil {
 		// Project the row after the hook. A host-only create that leaves the
 		// viewer's scope still commits, but must not return its former fields.
-		scoped, err = s.findWritten(ctx, id, operation)
+		scoped, err = reload()
 		if operation == resource.Create && accesscheck.From(ctx) == nil && errors.Is(err, resource.ErrNotFound) {
 			return resource.Record{ID: id}, nil
 		}

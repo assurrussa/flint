@@ -37,6 +37,11 @@ type Options[T any] struct {
 	// Authorize grants an operation by returning nil. List and Create receive
 	// no record. Return resource.ErrForbidden for an ordinary denial.
 	Authorize func(context.Context, resource.Operation, *T) error
+	// AuthorizeEdit further restricts ordinary editing and legacy updates.
+	// RecordActions still require Update and their own action policy.
+	AuthorizeEdit func(context.Context, T) error
+	// RecordActions are typed, explicitly authorized transitions on a saved record.
+	RecordActions []RecordAction[T]
 	// AccessScopes resolves a stored row or a write candidate with validated fields
 	// to its exact scope followed by verified ancestors. Omit for panel-wide records.
 	AccessScopes func(ctx context.Context, row T) ([]rbac.ScopeRef, error)
@@ -113,6 +118,10 @@ type Compiled interface {
 	TrashMany(ctx context.Context, records []resource.RevisionedID) error
 	BulkUpdates() []resource.BulkUpdate
 	HasActions() bool
+	HasBulkActions() bool
+	ActionPermissions() []string
+	RecordActionInfo(key string) (resource.RecordActionInfo, bool)
+	ExecuteAction(ctx context.Context, input ActionRequest) (resource.ActionOutcome, error)
 	RunAction(ctx context.Context, id, key, revision string) (bool, error)
 	UpdateMany(ctx context.Context, key string, records []resource.RevisionedID) error
 }
@@ -146,6 +155,7 @@ type store[T any] struct {
 	options            Options[T]
 	bulkUpdates        []resource.BulkUpdate
 	actions            []resource.Action[T]
+	recordActions      []boundAction[T]
 	lastWriteWins      bool
 	deletedAt          binding
 }
@@ -176,6 +186,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	}
 
 	if err := compiled.compileForm(nil); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+	if err := compiled.bindRecordActions(); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	return compiled, nil
@@ -416,6 +429,10 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	}
 	column.choices = choices
 	declared.Options = slices.Clone(declared.Options)
+	declared.Badges = resource.CloneBadges(declared.Badges)
+	if err := validateBadges(declared); err != nil {
+		return binding{}, err
+	}
 	if err := validateRichTextField(declared); err != nil {
 		return binding{}, err
 	}
@@ -530,6 +547,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i := range descriptor.Fields {
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
+		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)
 		if settings := descriptor.Fields[i].RichTextUpload; settings != nil {
 			binding := *settings
 			descriptor.Fields[i].RichTextUpload = &binding

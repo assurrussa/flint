@@ -88,6 +88,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		h.putRelationLinks(r, items, nil)
 		props["openRecord"] = items[0]
 	}
+	h.putRecordActions(r, props, rows)
 	if selection := formQuery(query); selection != "" {
 		props["formQuery"] = selection
 	}
@@ -142,6 +143,7 @@ func (h resourceHandler) indexRows(
 	for _, record := range records {
 		fileInfo := h.fileLinks(r, &record)
 		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: fileInfo}
+		h.putActionLinks(r, &row, record)
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 			h.inlineAction(r, &row, record)
@@ -492,6 +494,9 @@ func (h resourceHandler) restoreMany(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) runAction(r *web.Request) *web.Response {
+	if _, ok := h.resource.RecordActionInfo(r.PathValue("action")); ok {
+		return h.runRecordAction(r)
+	}
 	command, invalid := panelweb.ReadJSON[struct {
 		Revision string `json:"revision"`
 	}](r)
@@ -627,6 +632,9 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 		return h.mutationFailure(r, http.StatusConflict, response, panelweb.Notice(r, "warning", message))
 	case errors.Is(err, rbac.ErrUnavailable):
 		return web.Abort(http.StatusServiceUnavailable)
+	case errors.Is(err, resource.ErrActionUnavailable):
+		return panelweb.CodedResponseError(r, http.StatusConflict, "action_unavailable",
+			"This action is no longer available. Refresh the list.")
 	case errors.Is(err, resource.ErrForbidden):
 		return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
 	case errors.Is(err, resource.ErrNotFound):

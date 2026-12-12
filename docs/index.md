@@ -16,6 +16,7 @@ client, then install only the panel features you need.
 - [DataGrid and Resources](datagrid.md): display records, filter and sort them, and build forms.
 - [Personal workspace](workspace.md) covers saved views, display preferences and project appearance.
 - [Resource forms](resource-forms.md) describes layouts, conditional controls and inline editing.
+- [Record actions](resource-actions.md) shows how to add a command, ask for input and update a selection atomically.
 - [Record navigation and dashboard](navigation-dashboard.md) covers shortcuts, live badges and widgets.
 - [Resource examples](datagrid-resource-map.md): map common tasks to runnable examples and checked behavior.
 - [File uploads](../integrations/gouploads/README.md): use Laravel disks for final files and add resumable uploads when needed.

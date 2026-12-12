@@ -158,6 +158,7 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	}
 	definition.Fields = slices.Clone(definition.Fields)
 	for i, field := range definition.Fields {
+		definition.Fields[i].Badges = resource.CloneBadges(field.Badges)
 		if field.UploadProfile != nil {
 			name := *field.UploadProfile
 			definition.Fields[i].UploadProfile = &name
@@ -170,6 +171,7 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	options.Relations = slices.Clone(options.Relations)
 	options.RelationManagers = slices.Clone(options.RelationManagers)
 	options.Reactive = slices.Clone(options.Reactive)
+	options.RecordActions = slices.Clone(options.RecordActions)
 	options.Repeaters = slices.Clone(options.Repeaters)
 
 	return panelweb.NewRegistration(func(profiles map[string]resource.Upload) (laravelmodel.Compiled, error) {
