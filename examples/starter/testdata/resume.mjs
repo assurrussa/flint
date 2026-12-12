@@ -244,7 +244,7 @@ try {
   const link = edit.replace(/\/edit$/, '') + '/files/' + fieldKey
   const photoLink = edit.replace(/\/edit$/, '') + '/files/photo'
   await row.getByRole('button', { name: 'View', exact: true }).click()
-  const detail = page.getByRole('dialog', { name: 'View record' })
+  const detail = page.getByRole('dialog', { name: message ? 'View record' : recordLabel, exact: true })
   const detailPlayer = detail.locator('video[controls]')
   await detailPlayer.waitFor()
   assert.equal(new URL(await detailPlayer.getAttribute('src'), origin).href, origin + link)
@@ -342,7 +342,7 @@ try {
   assert.equal(await player.count(), 0)
   assert.equal((await page.request.get(origin + link)).status(), 404)
   if (photoEnabled) {
-    assert.equal(await photoField.getByRole('img').count(), 0)
+    assert.equal(await page.getByRole('img', { name: 'Product photo', exact: true }).count(), 0)
     assert.equal((await page.request.get(origin + photoLink)).status(), 404)
   }
   // A prepared upload survives reopening. Only a versioned save attaches it.
@@ -351,32 +351,36 @@ try {
   await page.getByRole('button', { name: 'Русский', exact: true }).click()
   await page.getByRole('button', { name: 'Сохранить', exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
+  const localizedLabel = seller ? 'Видео продавца' : message ? videoLabel : 'Видео'
+  const localizedInput = page.getByLabel(localizedLabel, { exact: true })
+  const localizedField = page.locator('.flint-file-field').filter({ has: localizedInput })
+  const localizedStatus = localizedField.getByRole('status')
   const pendingFile = name => ({ name, mimeType: 'video/mp4', buffer: bytes })
   const waitForPending = async name => {
-    await input.setInputFiles(pendingFile(name))
-    await ready.getByText('Файл загружен, но ещё не прикреплён', { exact: true }).waitFor()
-    await ready.getByText('Сохраните запись, чтобы прикрепить файл.', { exact: true }).waitFor()
+    await localizedInput.setInputFiles(pendingFile(name))
+    await localizedStatus.getByText('Файл загружен, но ещё не прикреплён', { exact: true }).waitFor()
+    await localizedStatus.getByText('Сохраните запись, чтобы прикрепить файл.', { exact: true }).waitFor()
   }
   const uploadsBeforeReselect = creates
   await waitForPending(basename(fixture))
   assert.equal(creates, uploadsBeforeReselect + 1, 'Selecting the same file reused a consumed receipt.')
-  await fileField.getByRole('button', { name: 'Не прикреплять', exact: true }).click()
-  assert.ok(await input.evaluate(element => element === document.activeElement && element.files.length === 0))
-  await ready.waitFor({ state: 'hidden' })
+  await localizedField.getByRole('button', { name: 'Не прикреплять', exact: true }).click()
+  assert.ok(await localizedInput.evaluate(element => element === document.activeElement && element.files.length === 0))
+  await localizedStatus.waitFor({ state: 'hidden' })
   assert.equal((await page.request.get(origin + link)).status(), 404, 'Discard attached a pending file.')
   await waitForPending('pending-leave.mp4')
   await page.getByRole('link', { name: 'Отмена', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Отбросить изменения', exact: true }).click()
   await page.waitForURL(origin + collection)
   await page.goto(origin + edit)
-  await fileField.getByText('Файл не выбран', { exact: true }).waitFor()
+  await localizedField.getByText('Файл не выбран', { exact: true }).waitFor()
   assert.equal(await player.count(), 0)
   assert.equal((await page.request.get(origin + link)).status(), 404, 'Leaving and reopening attached a pending file.')
-  const recovered = fileField.locator('.flint-file-section').filter({ hasText: 'pending-leave.mp4' })
+  const recovered = localizedField.locator('.flint-file-section').filter({ hasText: 'pending-leave.mp4' })
   assert.ok(Date.parse(await recovered.locator('time').getAttribute('datetime')) > Date.now())
   assert.equal(await page.getByRole('button', { name: 'Сохранить', exact: true }).isDisabled(), true)
   await recovered.getByRole('button', { name: 'Выбрать этот файл', exact: true }).click()
-  await ready.getByText('Сохраните запись, чтобы прикрепить файл.', { exact: true }).waitFor()
+  await localizedStatus.getByText('Сохраните запись, чтобы прикрепить файл.', { exact: true }).waitFor()
   assert.equal((await page.request.get(origin + link)).status(), 404)
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await page.waitForURL(origin + collection)

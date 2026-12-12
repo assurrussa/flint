@@ -1,0 +1,50 @@
+.flint-nav, .flint-nav-group { grid-template-columns: minmax(0, 1fr); }
+.flint-nav a { position: relative; }
+.flint-nav-label { min-inline-size: 0; overflow-wrap: anywhere; }
+.flint-nav-badge {
+  background: light-dark(#e5e9ef, #394555);
+  border-radius: .4rem;
+  color: light-dark(#293747, #edf2fa);
+  flex: none;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.5;
+  margin-inline-start: auto;
+  max-inline-size: 45%;
+  min-inline-size: 1.5rem;
+  overflow: hidden;
+  padding: .1rem .42rem;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flint-nav-badge[data-tone="primary"] {
+  background: light-dark(color-mix(in srgb, var(--flint-accent-text-light) 18%, white), var(--flint-accent-text-dark));
+  color: #101820;
+}
+.flint-nav-badge[data-tone="success"] {
+  background: light-dark(#d1f5e5, #125a43);
+  color: light-dark(#0f5840, #d8ffef);
+}
+.flint-nav-badge[data-tone="warning"] {
+  background: var(--flint-warning-surface);
+  color: var(--flint-warning);
+}
+.flint-nav-badge[data-tone="danger"] {
+  background: var(--flint-danger-surface);
+  color: var(--flint-danger);
+}
+/* Keep the full label in the link's description and hover title. */
+.flint-layout[data-sidebar="compact"] .flint-sidebar .flint-nav-badge {
+  position: absolute;
+  inset-block-start: .15rem;
+  inset-inline-end: .15rem;
+  min-inline-size: 0;
+  inline-size: .65rem;
+  block-size: .65rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--flint-nav-background);
+  padding: 0;
+  font-size: 0;
+}

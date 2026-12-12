@@ -315,6 +315,25 @@ test('external SDK renders custom sidebar, field, and appearance setting', async
   await customField.fill('Consumer description');
   await expect(customField).toHaveValue('Consumer description');
 
+  // The SDK can refresh one badge while the same editor holds invalid input.
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const required = field(page, 'Name').locator('..').getByText(/required/i);
+  await expect(required).toBeVisible();
+  await page.route('**/admin/categories/create', async route => {
+    expect(route.request().headers()['x-inertia-partial-data']).toBe('navigationBadges');
+    const response = await route.fetch();
+    const data = await response.json();
+    expect(data.props).not.toHaveProperty('resource');
+    // Simulate the count changing while the host catalog remains read-only.
+    data.props.navigationBadges['flint.resource.demo-products'].count = 14;
+    await route.fulfill({ response, json: data });
+  }, { times: 1 });
+  const refresh = page.getByRole('button', { name: /Refresh products/ });
+  await refresh.click();
+  await expect(refresh).toHaveText('Refresh products (14)');
+  await expect(customField).toHaveValue('Consumer description');
+  await expect(required).toBeVisible();
+
   const account = page.locator('.flint-account');
   const settingsLink = account.getByRole('link', { name: 'Settings', exact: true });
   const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });

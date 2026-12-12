@@ -45,6 +45,10 @@ export interface FlintMountOptions {
 
 let active: ReturnType<typeof install> | undefined
 
+export function feedbackWithin(dialog: HTMLDialogElement) {
+  return active?.within(dialog)
+}
+
 export function confirmAction(request: ConfirmationRequest): Promise<boolean> {
   return active?.confirm(request) ?? Promise.resolve(false)
 }
@@ -125,6 +129,7 @@ function install(router: Pick<Router, 'on'>, translate: (message: string) => str
   window.addEventListener('pageshow', restorePage)
 
   return {
+    within: view.within,
     confirm(request: ConfirmationRequest): Promise<boolean> {
       if (!ask || pending) return Promise.resolve(false)
       const source = window.location.href

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import slots from 'virtual:flint-slots'
-import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
-import { type Component, computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { InfiniteScroll, router } from '@inertiajs/vue3'
+import { type Component, computed, onMounted, onScopeDispose, toRaw, ref, shallowRef, watch } from 'vue'
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
+import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import '../shared/list.css'
+import '../shared/presentation.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import ImagePreview from './ImagePreview.vue'
@@ -19,6 +21,7 @@ import Pager from '../datagrid/vue/Pager.vue'
 import GridImage from '../datagrid/vue/GridImage.vue'
 
 const props = defineProps<ListProps>()
+onMounted(() => restoreListFocus(toRaw(props.resource)))
 const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
@@ -162,14 +165,14 @@ function actionLabel(kind: RowAction) {
 <template>
   <Shell v-bind="props" :title="title" :active="resource.url">
     <header class="flint-heading">
-      <h1>{{ title }}</h1>
+      <h1 tabindex="-1" data-flint-list-heading>{{ title }}</h1>
       <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url">
         <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
       </a>
       <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
-      <Link v-else-if="resource.canCreate" class="flint-button" :href="resource.url + '/create' + formSuffix">
+      <a v-else-if="resource.canCreate" data-flint-form-trigger="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
         <Icon name="plus" />{{ t('New record') }}
-      </Link>
+      </a>
     </header>
     <section class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
       <div class="flint-list-toolbar">
@@ -290,7 +293,7 @@ function actionLabel(kind: RowAction) {
           <template v-else>{{ display(row.values[column.key], locale.language) }}</template>
         </template>
         <template #actions="{ row }">
-          <div class="flint-list-actions">
+          <div class="flint-list-actions" :data-viewing="viewed?.id === row.id || undefined">
             <component v-for="group in rowActionGroups(resource, row, readableDetail.length > 0 || !!detailAttachments)" :key="String(group.overflow)"
               :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
               <template v-if="group.overflow">
@@ -299,11 +302,12 @@ function actionLabel(kind: RowAction) {
                   {{ localized(locale.language, action.label, action.labels) }}
                 </button>
               </template>
-              <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? Link : 'button'"
+              <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? 'a' : 'button'"
                 class="flint-list-action" :class="{ 'flint-list-action-danger': kind === 'delete' }"
-                v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix } : { type: 'button', disabled: kind !== 'view' && blocked }"
+                v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix, 'data-flint-form-trigger': row.id } : { type: 'button', disabled: kind !== 'view' && blocked }"
                 :aria-label="actionLabel(kind)" :title="actionLabel(kind)"
-                @click="kind === 'view' ? view(row) : kind === 'restore' ? actions.restore(props, row)
+                @click="kind === 'edit' ? openResourceForm($event, router, props, locale.language, row)
+                  : kind === 'view' ? view(row) : kind === 'restore' ? actions.restore(props, row)
                   : kind === 'delete' ? actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement)) : undefined">
                 <Icon :name="kind === 'view' ? 'eye' : kind === 'edit' ? 'pencil' : kind === 'restore' ? 'refresh' : 'trash'" />
                 <template v-if="group.overflow">{{ actionLabel(kind) }}</template>
@@ -326,12 +330,12 @@ function actionLabel(kind: RowAction) {
           :size-label="t('Rows per page')" :restart-label="t('First page')" :on-navigate="navigate" />
       </div>
     </section>
-    <dialog ref="dialog" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+    <dialog ref="dialog" :data-surface="resource.presentation?.view" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
             @pointerdown="backdrop = $event.button === 0 && isDialogBackdrop($event)" @click="dismissBackdrop" @close="closeDetail">
       <header>
         <div>
           <p class="flint-record-detail-context">{{ title }}<span v-if="viewed"> #{{ viewed.id }}</span></p>
-          <h2 id="flint-list-record-title">{{ t('View record') }}</h2>
+          <h2 id="flint-list-record-title">{{ recordTitle(resource, viewed) ?? t('View record') }}</h2>
         </div>
         <button class="flint-list-action" type="button" :aria-label="t('Close')" :title="t('Close')" @click="dialog?.close()">
           <Icon name="close" />
@@ -339,7 +343,8 @@ function actionLabel(kind: RowAction) {
       </header>
       <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, readableDetail)" />
       <dl v-else-if="viewed">
-        <div v-for="item in detailFields" :key="item.field.key">
+        <div v-for="item in detailFields" :key="item.field.key"
+             :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">
           <dt>{{ item.label }}</dt>
           <dd>
             <GridImage v-if="item.field.display" :value="item.value" :display="item.field.display"
@@ -381,6 +386,12 @@ function actionLabel(kind: RowAction) {
           </li>
         </ul>
       </section>
+      <footer v-if="viewed?.editUrl" class="flint-detail-actions">
+        <a class="flint-button" :href="viewed.editUrl + formSuffix"
+           @click="openResourceForm($event, router, props, locale.language, viewed)">
+          <Icon name="pencil" />{{ t('Edit') }}
+        </a>
+      </footer>
     </dialog>
     <ImagePreview ref="imagePreview" />
   </Shell>

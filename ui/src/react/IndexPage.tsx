@@ -1,12 +1,14 @@
 import slots from 'virtual:flint-slots'
-import { InfiniteScroll, Link, router } from '@inertiajs/react'
+import { InfiniteScroll, router } from '@inertiajs/react'
 import { Fragment, type ComponentType, type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Filter, ListProps, ListRecord } from '../shared/contracts.ts'
 import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
+import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import '../shared/list.css'
+import '../shared/presentation.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
@@ -41,6 +43,7 @@ function FilterControl({ filter, value }: { filter: Filter, value: string }) {
 export function IndexPage(props: ListProps) {
   const { resource, rows = [], filters = {}, pageSize, total } = props
   const formSuffix = formQuerySuffix(props)
+  useEffect(() => restoreListFocus(resource), [resource])
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
   const filterFields = resourceFilters(resource).filter(field => field.kind !== 'search')
@@ -157,15 +160,16 @@ export function IndexPage(props: ListProps) {
             onChange={event => select(event.currentTarget.checked ? [...selected.map(row => row.id), row.id]
               : selected.filter(item => item.id !== row.id).map(row => row.id))} /> : undefined}
           renderActions={row => {
-            return <div className="flint-list-actions">
+            return <div className="flint-list-actions" data-viewing={viewed?.id === row.id || undefined}>
               {rowActionGroups(resource, row, detailFields.length > 0 || !!props.detailAttachments).map(({ overflow, actions: kinds }) => {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
                     : resource.softDelete ? 'Move to trash' : 'Delete')
                   const icon = kind === 'view' ? 'eye' : kind === 'edit' ? 'pencil' : kind === 'restore' ? 'refresh' : 'trash'
                   const content = <><Icon name={icon} />{overflow && label}</>
-                  if (kind === 'edit' && row.editUrl) return <Link key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
-                    aria-label={label} title={label}>{content}</Link>
+                  if (kind === 'edit' && row.editUrl) return <a key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
+                    data-flint-form-trigger={row.id} onClick={event => openResourceForm(event.nativeEvent, router, props, language, row)}
+                    aria-label={label} title={label}>{content}</a>
                   return <button key={kind} className={'flint-list-action' + (kind === 'delete' ? ' flint-list-action-danger' : '')}
                     type="button" aria-label={label} title={label} disabled={kind !== 'view' && blocked}
                     onClick={event => {
@@ -191,13 +195,14 @@ export function IndexPage(props: ListProps) {
   return (
     <Shell {...props} title={title} active={resource.url}>
       <header className="flint-heading">
-        <h1>{title}</h1>
+        <h1 tabIndex={-1} data-flint-list-heading="">{title}</h1>
         {props.titleAction?.url ? (
           <a className="flint-button" href={props.titleAction.url}><Icon name="plus" />{localized(language, props.titleAction.label, props.titleAction.labels)}</a>
         ) : props.titleAction ? (
           <p className="flint-list-title-hint">{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
         ) : resource.canCreate && (
-          <Link className="flint-button" href={resource.url + '/create' + formSuffix}><Icon name="plus" />{t('New record')}</Link>
+          <a className="flint-button" href={resource.url + '/create' + formSuffix} data-flint-form-trigger=""
+            onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
         )}
       </header>
       <section className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
@@ -285,7 +290,7 @@ export function IndexPage(props: ListProps) {
             onNavigate={url => router.get(url, {}, { preserveScroll: true })} />}
         </div>
       </section>
-      <dialog ref={dialog} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+      <dialog ref={dialog} data-surface={resource.presentation?.view} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
         onPointerDown={event => { backdrop.current = event.button === 0 && isDialogBackdrop(event) }}
         onClick={event => {
           const dismiss = backdrop.current && isDialogBackdrop(event)
@@ -295,7 +300,7 @@ export function IndexPage(props: ListProps) {
         <header>
           <div>
             <p className="flint-record-detail-context">{title}{viewed && <span> #{viewed.id}</span>}</p>
-            <h2 id="flint-list-record-title">{t('View record')}</h2>
+            <h2 id="flint-list-record-title">{recordTitle(resource, viewed) ?? t('View record')}</h2>
           </div>
           <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
                   onClick={() => dialog.current?.close()}><Icon name="close" /></button>
@@ -310,7 +315,7 @@ export function IndexPage(props: ListProps) {
               const preview = media?.preview ?? field.upload?.preview
               const previewSource = media?.preview ? recordFilePreviewURL(source) : source
               const size = fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined
-              return <div key={field.key}>
+              return <div key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
                 <dt>{label}</dt>
                 <dd>{field.display ? <GridImage value={value} display={field.display}
                   alt={label} detail preview={previewImage(label)} />
@@ -347,6 +352,12 @@ export function IndexPage(props: ListProps) {
                 {item.kind !== 'file' && <span>{item.label}</span>}
               </li>)}</ul>}
         </section>}
+        {viewed?.editUrl && <footer className="flint-detail-actions">
+          <a className="flint-button" href={viewed.editUrl + formSuffix}
+            onClick={event => openResourceForm(event.nativeEvent, router, props, language, viewed)}>
+            <Icon name="pencil" />{t('Edit')}
+          </a>
+        </footer>}
       </dialog>
       <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
     </Shell>

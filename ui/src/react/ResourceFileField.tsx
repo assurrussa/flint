@@ -8,8 +8,9 @@ import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
-export function ResourceFileField({ id, label, config, required, errorId, disabled, readOnly, current, selected, upload, pending, adopt, savedProcessing, removal, canProcess, processingRequired, select, retry, retryProcessing, toggleRemoval }: {
+export function ResourceFileField({ id, label, previewAside, config, required, errorId, disabled, readOnly, current, selected, upload, pending, adopt, savedProcessing, removal, canProcess, processingRequired, select, retry, retryProcessing, toggleRemoval }: {
   id: string
+  previewAside?: boolean
   label: string
   config: FileFieldConfig
   required?: boolean
@@ -106,7 +107,7 @@ export function ResourceFileField({ id, label, config, required, errorId, disabl
     {(current || removal) && <div className="flint-file-section">
       {current && name && <span className="flint-file-hint">{t('Saved file')}</span>}
       {current && (
-        config.preview === 'image' ? <img src={current} className="flint-file-preview" alt={label} />
+        config.preview === 'image' ? !previewAside && <img src={current} className="flint-file-preview" alt={label} />
         : config.preview === 'video' ? <video controls preload="metadata" className="flint-file-preview" src={current} />
         : config.preview === 'audio' ? <audio controls preload="metadata" className="flint-file-preview" src={current} />
         : <a className="flint-file-download" href={current}>{t('Download')}</a>

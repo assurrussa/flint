@@ -1,6 +1,6 @@
 # Flint Laravel Go starter
 
-This application owns its login form, users, database, and React homepage. It installs the Flint modules explicitly in `bootstrap/app.go`. Open `/admin` for the dashboard or `/admin/categories` for the typed Category resource and filters. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same panel with Vue. The Ocean palette, system color mode and English are the defaults.
+This application owns its login form, users, database, and React homepage. It installs the Flint modules explicitly in `bootstrap/app.go`. Open `/admin` for the dashboard or `/admin/categories` for the typed Category resource and filters. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same panel with Vue. New projects use the Flint palette, system color mode and English. Ocean remains available alongside Graphite, Emerald, Violet and Mono.
 
 ## Run the example
 

@@ -33,7 +33,7 @@ func TestMinimalPanelAndRootProvider(t *testing.T) {
 			}
 			client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.NewWithModules(cfg, modules...)}})
 			client.Get("/admin").AssertOK().AssertHeader("Cache-Control", "private, no-store").
-				AssertInertia(root).AssertProp("appearance.mode", "system").AssertProp("appearance.project.palette", "ocean")
+				AssertInertia(root).AssertProp("appearance.mode", "system").AssertProp("appearance.project.palette", "flint")
 			client.Get("/admin/settings/appearance").AssertStatus(http.StatusNotFound).AssertInertia("Flint/Error")
 		})
 	}

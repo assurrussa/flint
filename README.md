@@ -128,7 +128,7 @@ Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or unde
 
 ## Compose the panel
 
-Use `NewWithModules` when the host chooses which features to install. Without modules, the authenticated `/admin` page and Flint's error page are available with Ocean styling.
+Use `NewWithModules` when the host chooses which features to install. Without modules, the authenticated `/admin` page and Flint's error page use the default Flint palette. A host can add [sidebar icons, counts and labels](docs/modules.md#sidebar-icons-counts-and-labels) to authorized links.
 
 A feature package can supply its own models and policies through `Module.Resources`.
 Install `flint.CRUD()` once to serve the resources from all enabled modules.
@@ -207,13 +207,17 @@ New filters skip empty and absent inputs and accept explicit `false` or `0`. Cle
 
 The resource list can refresh the current query, preview its readable fields, and delete an authorized row after confirmation. Versioned deletions use the row revision so a concurrent update requires another review.
 
+Choose the [presentation of each resource](docs/datagrid.md#resource-presentation) in Go. For example, the starter opens product details in a drawer, creates products in a dialog and edits them on a full page with localized tabs.
+
 ## Appearance
 
-Flint starts with the Ocean palette, a blue gradient on primary buttons, and a personal mode that follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the panel account so it follows the administrator across browsers.
+The default Flint palette uses a solid blue primary button in light mode and a pale blue button with dark text in dark mode. A new account follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the panel account so it follows the administrator across browsers.
 
-At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Ocean, Graphite, Emerald, Violet, or Mono in light and dark mode and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
+See the [project appearance screen](docs/starter-appearance-vue.png) in the Vue starter.
 
-Light and dark themes can each set an accent. It supplies the theme's base colors for the panel and guest forms, including the sidebar, surfaces, borders, and the primary button fill when it follows the palette. An explicit link color, page background, or primary button fill takes precedence. Preview both modes before applying, or reset the full draft to Ocean. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled. The migration retains the saved palette and button fill.
+At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Flint, Ocean, Graphite, Emerald, Violet, or Mono in both modes side by side and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
+
+Light and dark themes can each set an accent. It supplies the theme's base colors for the panel and guest forms, including the sidebar, surfaces, borders, and the primary button fill when it follows the palette. An explicit link color, page background, or primary button fill takes precedence. Reset returns the draft to Flint. Existing installations keep their saved palette and overrides until an editor applies a change. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled.
 
 Both clients and the built-in sign-in forms use the project fill for primary actions. Secondary and destructive buttons stay distinct. Text fields and primary actions are compact on desktop and at least 44 px high on touch screens. The logo controls use the native file picker; its button and filename follow the browser’s language.
 

@@ -10,6 +10,10 @@ import { installFeedback, notifyServer, type FlintMountOptions } from '../shared
 import { currentLocale, translate } from '../shared/locale.ts'
 import { installSettingsNavigation } from '../shared/settingsDraft.ts'
 import { initializeGuestDocument } from '../shared/guest.ts'
+import { installNavigationBadges } from '../shared/navigationBadges.ts'
+
+export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
+export type { FormSurface, FormTab, NavigationBadge, ResourcePresentation } from '../shared/contracts.ts'
 
 export type { Field, FieldValue, ReactFieldProps, SettingComponentProps, SettingItem, SettingsSection, ShellProps, SlotProps } from '../shared/contracts.ts'
 export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
@@ -29,6 +33,7 @@ export function mountFlint(options: FlintMountOptions = {}) {
     },
     setup({ el, App, props }) {
       if (props.initialPage.component !== 'Flint/Guest') {
+        if (props.initialPage.props.navigationBadges) installNavigationBadges(router)
         currentLocale.initialize(router, props.initialPage.props as ShellProps)
         installFeedback(router, message => translate(currentLocale.getState().language, message), options.feedback)
         notifyServer(props.initialPage.flash?.notification)

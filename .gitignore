@@ -11,6 +11,7 @@ cover.html
 __pycache__/
 *.py[cod]
 output/playwright
+/design-qa.md
 node_modules
 tmp/
 examples/starter/.env

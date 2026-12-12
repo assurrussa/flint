@@ -157,7 +157,7 @@ func exerciseProjectAppearance(t *testing.T, owner, editor *laraveltest.Client) 
 	t.Helper()
 
 	page := owner.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard")
-	page.AssertProp("appearance.project.palette", "ocean").
+	page.AssertProp("appearance.project.palette", "flint").
 		AssertProp("appearance.project.fill", "palette").
 		AssertProp("appearance.mode", "system").
 		AssertProp("appearance.canEditProject", true)

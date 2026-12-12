@@ -5,8 +5,8 @@
   border-block-end: 1px solid var(--flint-border);
   display: flex;
   flex-wrap: wrap;
-  gap: .5rem;
-  padding: .65rem .75rem;
+  gap: .625rem;
+  padding: .9rem 1rem;
 }
 .flint-list-search { align-items: center; display: flex; flex: 1 1 16rem; flex-wrap: wrap; gap: .35rem; min-inline-size: 0; }
 .flint-list-search input { flex: 1 1 10rem; min-inline-size: 0; }
@@ -48,16 +48,24 @@
 .flint-list {
   --datagrid-ink: var(--flint-ink);
   --datagrid-border: var(--flint-border);
-  --datagrid-heading: var(--flint-surface-muted);
+  --datagrid-heading: var(--flint-surface);
   --datagrid-muted: var(--flint-muted);
   --datagrid-hover: var(--flint-hover);
 }
+.flint-list .datagrid-table { font-variant-numeric: tabular-nums; }
+.flint-list .datagrid-table th {
+  font-size: .9rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.flint-list .datagrid-table :is(th, td) { padding: .65rem .85rem; }
 .flint-list-actions { align-items: center; display: flex; gap: .2rem; justify-content: end; }
 .flint-list-action {
   align-items: center;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: .4rem;
+  border-radius: var(--flint-control-radius);
   color: var(--flint-link);
   cursor: pointer;
   display: inline-flex;
@@ -71,7 +79,7 @@
 .flint-list-action:hover:not(:disabled) { background: var(--flint-hover); border-color: var(--flint-border); }
 .flint-list-action:disabled { cursor: default; opacity: .5; }
 .flint-list-action-danger { color: var(--flint-danger); }
-.flint-list-action svg, .flint-list-boolean svg { block-size: 1rem; inline-size: 1rem; }
+.flint-list-action svg, .flint-list-boolean svg { block-size: 1.2rem; inline-size: 1.2rem; }
 .flint-list-boolean { align-items: center; color: var(--flint-danger); display: inline-flex; gap: .3rem; white-space: nowrap; }
 .flint-list-boolean[data-value="true"] { color: light-dark(#1b6843, #9de3bb); }
 .flint-list-file-preview { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
@@ -80,7 +88,8 @@
 .flint-list-dialog {
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
-  border-radius: .75rem;
+  border-radius: var(--flint-dialog-radius);
+  box-shadow: var(--flint-dialog-shadow);
   color: var(--flint-ink);
   inline-size: min(30rem, calc(100% - 2rem));
   padding: 1rem 1.125rem;
@@ -123,9 +132,8 @@
 }
 
 .flint-list-actions { gap: .3rem; }
-.flint-list-actions > .flint-list-action { background: var(--flint-surface); border-color: var(--flint-border); }
 .flint-list-actions > .flint-list-action:hover:not(:disabled) { background: var(--flint-hover); }
-.flint-list-action:focus-visible { outline: 2px solid var(--flint-accent); outline-offset: 2px; }
+.flint-list-action:focus-visible { outline: 2px solid var(--flint-focus); outline-offset: 2px; }
 .flint-list-popover .flint-list-action { text-align: start; white-space: nowrap; }
 
 .flint-image-preview.flint-list-dialog {

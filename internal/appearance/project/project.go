@@ -16,7 +16,7 @@ import (
 const (
 	// FirstRevision is the revision of the initial project appearance.
 	FirstRevision  = 1
-	defaultPalette = "ocean"
+	defaultPalette = "flint"
 	fillPalette    = "palette"
 	fillSolid      = "solid"
 	fillGradient   = "gradient"
@@ -143,7 +143,7 @@ var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 func validateProject(input appearance.Project) (int64, error) {
 	fields := make(map[string]string)
 	switch input.Palette {
-	case defaultPalette, "graphite", "emerald", "violet", "mono":
+	case defaultPalette, "ocean", "graphite", "emerald", "violet", "mono":
 	default:
 		fields["palette"] = "Choose a supported palette."
 	}

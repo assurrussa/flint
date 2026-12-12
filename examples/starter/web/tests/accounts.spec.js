@@ -317,7 +317,7 @@ test('independent login, account settings and the public project brand', async (
       await expect(link).toHaveAttribute('aria-current', 'page');
     }
     await expect(palette).toBeChecked();
-    await page.getByRole('radio', { name: 'Ocean', exact: true }).check();
+    await page.getByRole('radio', { name: 'Flint', exact: true }).check();
   });
 
   await test.step('cancel or confirm history revalidation with a dirty settings draft', async () => {
@@ -356,7 +356,7 @@ test('independent login, account settings and the public project brand', async (
 
   await nav.getByRole('link', { name: 'Project appearance' }).click();
   await page.getByRole('radio', { name: 'Violet', exact: true }).check();
-  await page.getByLabel('Primary button fill', { exact: true }).selectOption('solid');
+  await page.getByRole('radio', { name: 'Custom color', exact: true }).check();
   await page.getByLabel('Start color', { exact: true }).fill('#36495D');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'violet');
@@ -581,5 +581,5 @@ async function checkDraftHistory(page) {
   await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
   await appearanceLink.click();
   await expect(page).toHaveURL(appearance);
-  await expect(page.getByRole('radio', { name: 'Ocean', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Flint', exact: true })).toBeChecked();
 }
