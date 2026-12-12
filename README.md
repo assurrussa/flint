@@ -11,8 +11,6 @@ or [add your first admin page](docs/custom-pages.md).
 - **Add a model-backed CRUD screen:** [the resource example](examples/laravel-resource) separates the Laravel Go model, the Flint resource, and the application build.
 - **Try or deploy the full application:** [the Flint starter](examples/starter) remains the single full starter for Go and Dokploy. It includes independent accounts, Access, theme editing, deploy configuration and optional integrations.
 
-This development branch requires the unpublished [audit module](docs/resource-history.md#connect-one-journal)
-in a sibling checkout at `../laravel-go-audit`, even when history is disabled.
 From the repository root, run `make minimal-react` or `make minimal-vue`.
 For the full starter, run `make starter-assets` and `make starter-init` once on a fresh
 checkout. Create your first Flint account as shown in the [starter sign-in steps](examples/starter#run-the-example), then run `make starter-react` or `make starter-vue`. Run `make help` for local commands.

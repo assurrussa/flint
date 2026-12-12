@@ -18,7 +18,7 @@ require (
 	github.com/assurrussa/gocache v0.2.2 // indirect
 	github.com/assurrussa/godi v0.11.1 // indirect
 	github.com/assurrussa/gouploads/backends v0.2.0 // indirect
-	github.com/assurrussa/laravel-go-audit v0.0.0-audit.1 // indirect
+	github.com/assurrussa/laravel-go-audit v0.0.0-20261212210431-166c23bf1aa5 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/sqlite v0.17.2 // indirect
@@ -112,5 +112,3 @@ require (
 replace github.com/assurrussa/flint => ../..
 
 replace github.com/assurrussa/flint/integrations/gouploads => ../gouploads
-
-replace github.com/assurrussa/laravel-go-audit => ../../../laravel-go-audit

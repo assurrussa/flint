@@ -14,7 +14,6 @@ fixture=v0.0.0-flint.0
 consumer="$temporary/consumer"
 proxy="$temporary/proxy"
 shared_mod="$(go env GOMODCACHE)"
-python3 "$workspace/examples/starter/web/pack-audit-fixture.py" "$workspace" "$proxy"
 
 python3 - "$workspace" "$consumer" "$proxy" "$module" "$fixture" <<'PY'
 import json
@@ -133,7 +132,7 @@ func extension(resolve func(*web.Request) (flint.Principal, bool, error)) *flint
 GO
 export GOWORK=off
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
-export GONOSUMDB="github.com/assurrussa/laravel-go-audit,$module"
+export GONOSUMDB="$module"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"

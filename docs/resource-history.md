@@ -26,12 +26,16 @@ remains readable. Confirmed orders cannot be edited or restored.
 
 ## Connect one journal
 
-This checkout uses the unpublished `github.com/assurrussa/laravel-go-audit`
-candidate from a sibling `../laravel-go-audit` checkout. The candidate version
-is a local fixture. Go module replacements do not propagate to consumers.
-The clean consumer tests package both modules for a temporary file proxy.
-Before publishing Flint, pin a published audit version in the four Go modules
-and remove the temporary sibling replacements and Docker build context.
+Flint depends on [Laravel Go Audit](https://github.com/assurrussa/laravel-go-audit).
+Go downloads it with the other dependencies. To use the same version in
+a separate application, run the following command in its Go module.
+
+```sh
+go get github.com/assurrussa/laravel-go-audit@v0.0.0-20261212210431-166c23bf1aa5
+```
+
+The [standalone example](https://github.com/assurrussa/laravel-go-audit/blob/166c23bf1aa5b9ea6a2eff9144e09b098b304abb/examples/standalone/main.go)
+shows the migrations, writes and authorized reads on SQLite.
 
 The host creates an `audit.Journal` once. Register its migrations on the same
 database as the audited records. Set its table prefix before first use. The
