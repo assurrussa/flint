@@ -219,6 +219,10 @@ At `/admin/settings/appearance`, the panel shows the project palette and primary
 
 Light and dark themes can each set an accent. It supplies the theme's base colors for the panel and guest forms, including the sidebar, surfaces, borders, and the primary button fill when it follows the palette. An explicit link color, page background, or primary button fill takes precedence. Reset returns the draft to Flint. Existing installations keep their saved palette and overrides until an editor applies a change. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled.
 
+Each mode has its own **Page background** controls. Choose a solid color or gradient and move **Background intensity** to preview it. A new background starts at 12%. At 0% the canvas is white in light mode and graphite in dark mode. At 100% it uses the chosen colors, with extra shading if a gradient needs it for readable text. Resetting the background leaves the accent, links, buttons and other mode intact.
+
+The preview, panel and guest pages use the same settings. Existing solid backgrounds without an intensity keep their exact color. Flint softens older gradients only as needed for legibility. Go applications can set `appearance.Background.Intensity` to a pointer to an integer from 0 to 100. Use named fields for `appearance.Background` literals. The setting uses the existing theme JSON.
+
 Both clients and the built-in sign-in forms use the project fill for primary actions. Secondary and destructive buttons stay distinct. Text fields and primary actions are compact on desktop and at least 44 px high on touch screens. The logo controls use the native file picker; its button and filename follow the browser’s language.
 
 ## Call panel operations from Go

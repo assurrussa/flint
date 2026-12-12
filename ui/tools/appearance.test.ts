@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  appearanceStyle, createProjectEditor, currentAppearance, fillSource, palettes, primaryFillStyle, selectBackground, selectFill,
+  appearanceStyle, backgroundIntensity, createProjectEditor, currentAppearance, fillSource, palettes, primaryFillStyle, selectBackground, selectFill,
   type Appearance, type ProjectAppearance,
 } from '../src/shared/appearance.ts'
 
@@ -140,9 +140,62 @@ test('advanced preview colors are independent and invalid values never reach CSS
   assert.equal(style['--flint-custom-hue-dark'], undefined)
   assert.equal(style['--flint-custom-image-light'], undefined)
   assert.equal(style['--flint-custom-page-ink-light'], '#fff')
-  assert.match(style['--flint-custom-image-dark'], /0 0 0 \/ 54%/)
-  assert.equal(style['--flint-custom-page-ink-dark'], '#fff')
+  assert.match(style['--flint-custom-image-dark'], /20 24 32 \/ 84%/)
+  assert.equal(style['--flint-custom-page-ink-dark'], undefined)
   assert.deepEqual(appearanceStyle(ocean), {})
+})
+
+test('page gradients keep their stops, soften extremes and leave quiet colors intact', () => {
+  const mixed = { fill: 'gradient' as const, start: '#FF0000', end: '#0000FF' }
+  const project = { ...ocean, ...mixed, light: { background: mixed }, dark: { background: mixed } }
+  const style = appearanceStyle(project)
+  assert.match(style['--flint-custom-image-light'], /255 255 255 \/ 91%/)
+  assert.match(style['--flint-custom-image-dark'], /20 24 32 \/ 84%/)
+  for (const mode of ['light', 'dark']) {
+    assert.match(style[`--flint-custom-image-${mode}`], /135deg in srgb, #FF0000, #0000FF/)
+    assert.equal(style[`--flint-custom-canvas-${mode}`], undefined)
+    assert.equal(style[`--flint-custom-page-ink-${mode}`], undefined)
+  }
+  assert.equal(style['--flint-custom-fill'], primaryFillStyle(project)['--flint-custom-fill'])
+  const quiet = appearanceStyle({
+    ...ocean,
+    light: { background: { fill: 'gradient', start: '#FAFAFA', end: '#E7E8ED' } },
+    dark: { background: { fill: 'gradient', start: '#11151B', end: '#202630' } },
+  })
+  assert.equal(quiet['--flint-custom-image-light'], 'linear-gradient(135deg in srgb, #FAFAFA, #E7E8ED)')
+  assert.equal(quiet['--flint-custom-image-dark'], 'linear-gradient(135deg in srgb, #11151B, #202630)')
+})
+
+test('background intensity is independent of the selected colors and the primary fill', () => {
+  const solid = { fill: 'solid', start: '#000000', end: '' } as const
+  assert.equal(backgroundIntensity(solid, 'light'), 100)
+  assert.equal(selectBackground(ocean, 'light', 'solid').intensity, 12)
+  const gradient = selectBackground(ocean, 'dark', 'gradient')
+  assert.equal(gradient.intensity, 12)
+  const project = { ...ocean, light: { background: { ...solid, intensity: 0 } }, dark: { background: gradient } }
+  assert.equal(appearanceStyle(project)['--flint-custom-canvas-light'], '#FFFFFF')
+  assert.equal(selectBackground(project, 'light', 'gradient').intensity, 0)
+  const editor = createProjectEditor(project)
+  editor.setMode('light', { background: { ...solid, intensity: 50 } })
+  assert.equal(editor.getState().dirty, true)
+  const style = appearanceStyle(editor.getState().draft)
+  assert.equal(style['--flint-custom-canvas-light'], '#808080')
+  assert.equal(style['--flint-custom-fill'], undefined)
+  assert.equal(style['--flint-custom-image-dark'], appearanceStyle(project)['--flint-custom-image-dark'])
+  editor.setMode('light', { background: { ...solid, intensity: 0 } })
+  assert.equal(editor.getState().dirty, false)
+  const invalid = appearanceStyle({ ...ocean, light: { background: { ...solid, intensity: 101 } } })
+  assert.deepEqual(invalid, {})
+})
+
+test('full and partial gradient intensity preserve mixed stops under a contrast layer', () => {
+  const full = { fill: 'gradient' as const, start: '#FFFFFF', end: '#000000', intensity: 100 }
+  const style = appearanceStyle({
+    ...ocean, light: { background: full }, dark: { background: { ...full, intensity: 90 } },
+  })
+  assert.equal(style['--flint-custom-image-light'], primaryFillStyle({ ...ocean, ...full })['--flint-custom-fill'])
+  assert.match(style['--flint-custom-image-dark'], /0 0 0 .*20 24 32 \/ 10%.*#FFFFFF, #000000/)
+  assert.equal(style['--flint-custom-page-ink-dark'], '#fff')
 })
 
 test('custom accent produces independent theme tones for light and dark', () => {

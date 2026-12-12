@@ -99,17 +99,28 @@ func checkThemeOverrides(t *testing.T, owner, editor *laraveltest.Client) {
 		Dark  *appearance.ModeTheme `json:"dark"`
 	}{projectAppearance: baseline}
 	theme.Light = &appearance.ModeTheme{
-		Accent: "#345a8f", Link: "#264977", Background: &appearance.Background{Fill: "gradient", Start: "#ecefff", End: "#ffffff"},
+		Accent: "#345a8f", Link: "#264977",
+		Background: &appearance.Background{Fill: "gradient", Start: "#ecefff", End: "#ffffff", Intensity: new(0)},
 	}
-	theme.Dark = &appearance.ModeTheme{Background: &appearance.Background{Fill: "solid", Start: "#1c2535", End: "#213b51"}}
+	theme.Dark = &appearance.ModeTheme{Background: &appearance.Background{
+		Fill: "solid", Start: "#1c2535", End: "#213b51", Intensity: new(100),
+	}}
 	editor.PatchJSON(appearanceURL, theme).AssertStatus(http.StatusForbidden)
 	invalid := theme
-	invalid.Light = &appearance.ModeTheme{Link: "#12", Background: &appearance.Background{Fill: "gradient", Start: "#FFFFFF"}}
+	invalid.Light = &appearance.ModeTheme{
+		Link: "#12", Background: &appearance.Background{Fill: "gradient", Start: "#FFFFFF", Intensity: new(-1)},
+	}
+	invalid.Dark = &appearance.ModeTheme{Background: &appearance.Background{Fill: "solid", Start: "#112233", Intensity: new(101)}}
 	failed := owner.PatchJSON(appearanceURL, invalid).AssertStatus(http.StatusUnprocessableEntity).JSON[struct {
 		ErrorCodes map[string]string `json:"errorCodes"`
 	}]()
 	if failed.ErrorCodes["light.link"] != "invalid_color" || failed.ErrorCodes["light.background.end"] != "invalid_color" {
 		t.Fatalf("expected mode-specific color validation, got %v", failed.ErrorCodes)
+	}
+	for _, key := range []string{"light.background.intensity", "dark.background.intensity"} {
+		if failed.ErrorCodes[key] != "invalid_background_intensity" {
+			t.Fatalf("expected intensity validation for %s, got %v", key, failed.ErrorCodes)
+		}
 	}
 
 	saved := owner.PatchJSON(appearanceURL, theme).AssertOK().
@@ -129,7 +140,16 @@ func checkThemeOverrides(t *testing.T, owner, editor *laraveltest.Client) {
 	baseOnly.Palette = "emerald"
 	owner.PatchJSON(appearanceURL, baseOnly).AssertOK().AssertJSONPath("project.light.link", "#264977")
 	page = owner.Get(appearanceURL).AssertOK().AssertProp("appearance.project.palette", "emerald").
-		AssertProp("appearance.project.dark.background.start", "#1C2535")
+		AssertProp("appearance.project.dark.background.start", "#1C2535").
+		AssertProp("appearance.project.light.background.intensity", 0).
+		AssertProp("appearance.project.dark.background.intensity", 100)
+	owner.PatchJSON(appearanceURL, map[string]any{
+		"palette": "emerald", "fill": "palette", "revision": page.Prop[string]("appearance.project.revision"),
+		"light": appearance.ModeTheme{Background: &appearance.Background{Fill: "solid", Start: "#ACCDEF"}},
+	}).AssertOK()
+	page = owner.Get(appearanceURL).AssertOK().AssertProp("appearance.project.light.background.start", "#ACCDEF").
+		AssertPropMissing("appearance.project.light.background.intensity").
+		AssertProp("appearance.project.dark.background.intensity", 100)
 	owner.PatchJSON(appearanceURL, map[string]any{
 		"palette": "ocean", "fill": "palette", "revision": page.Prop[string]("appearance.project.revision"),
 		"light": map[string]any{}, "dark": map[string]any{},

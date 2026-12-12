@@ -334,10 +334,20 @@ test('independent login, account settings and the public project brand', async (
 
   await page.emulateMedia({ colorScheme: 'dark' });
   const canvasBefore = await page.locator('html').evaluate(root => getComputedStyle(root).backgroundColor);
+  await page.getByRole('group', { name: 'Colors for mode' }).getByRole('button', { name: 'Light', exact: true }).click();
+  await page.getByLabel('Page background', { exact: true }).selectOption('solid');
+  await page.getByLabel('Background color', { exact: true }).fill('#1D56B5');
+  await page.getByRole('slider', { name: 'Background intensity' }).press('End');
   await page.getByRole('group', { name: 'Colors for mode' }).getByRole('button', { name: 'Dark', exact: true }).click();
   await page.getByLabel('Accent color', { exact: true }).fill('#FFFF00');
+  await page.getByLabel('Page background', { exact: true }).selectOption('gradient');
+  await page.getByLabel('Background start color', { exact: true }).fill('#36BEDA');
+  await page.getByLabel('Background end color', { exact: true }).fill('#251047');
+  await page.getByRole('slider', { name: 'Background intensity' }).press('ArrowRight');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.locator('html')).not.toHaveCSS('background-color', canvasBefore);
+  await expect(page.locator('html')).toHaveCSS('background-image', /linear-gradient.*linear-gradient/);
+  const gradient = await page.locator('html').evaluate(root => getComputedStyle(root).backgroundImage);
   await nav.getByRole('link', { name: 'Security' }).click();
   await expect(page.getByRole('button', { name: 'Change password', exact: true }))
     .toHaveCSS('background-image', /rgb\(255, 255, 0\)/);
@@ -349,7 +359,16 @@ test('independent login, account settings and the public project brand', async (
     await expect(themedGuest.getByRole('heading', { name: 'Вход в систему' })).toBeVisible();
     await expect(themedGuest.getByLabel('Пароль', { exact: true })).toHaveAttribute('placeholder', 'Введите пароль');
     await expect(themedGuest.locator('.auth-card')).toHaveCSS('background-color', surface);
+    await expect(themedGuest.locator('html')).toHaveCSS('background-image', gradient);
     await expect(themedGuest.getByRole('button', { name: 'Вход в систему' })).toHaveCSS('background-image', /rgb\(255, 255, 0\)/);
+    await themedGuest.goto('/admin/login?lang=en&theme=light');
+    await expect(themedGuest.locator('html')).toHaveCSS('background-color', 'rgb(29, 86, 181)');
+    const summary = themedGuest.locator('.auth-utilities summary');
+    await summary.press('Enter');
+    await expect(summary).toHaveCSS('outline-color', 'rgb(255, 255, 255)');
+    const cardInk = await themedGuest.locator('.auth-card').evaluate(card => getComputedStyle(card).color);
+    await expect(summary).toHaveCSS('color', cardInk);
+    await expect(themedGuest.getByRole('link', { name: 'Русский' })).toHaveCSS('color', cardInk);
   } finally {
     await themedGuest.close();
   }

@@ -1,3 +1,4 @@
+.flint-main:has(> .flint-access) > p:not(.flint-alert) { color: var(--flint-page-ink); }
 .flint-access {
   display: grid;
   gap: 1rem;
@@ -101,18 +102,18 @@
   border-bottom: 1px solid var(--flint-border);
 }
 .flint-access-tabs button {
-  min-height: 44px;
+  min-height: max(2.6rem, var(--flint-control-height));
   padding: .35rem .7rem;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
-  color: var(--flint-muted);
+  color: var(--flint-page-muted);
   font: inherit;
   cursor: pointer;
 }
 .flint-access-tabs button[aria-selected="true"] {
-  border-color: var(--flint-accent);
-  color: var(--flint-accent-text);
+  border-color: currentColor;
+  color: var(--flint-page-link);
   font-weight: 650;
 }
 .flint-access [hidden] { display: none; }

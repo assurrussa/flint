@@ -86,6 +86,7 @@ test('notification settings use the host brand and both project appearance modes
     await field(page, 'Link color').fill(color);
     await field(page, 'Page background').selectOption('solid');
     await field(page, 'Background color').fill(color);
+    await page.getByRole('slider', { name: 'Background intensity' }).press('End');
   }
   const saved = page.waitForResponse(response => response.request().method() === 'PATCH' &&
     new URL(response.url()).pathname === '/admin/settings/appearance');
