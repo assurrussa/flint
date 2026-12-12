@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"sync"
@@ -46,8 +47,14 @@ func checkRecordOperations(t *testing.T, dialect string) {
 	const key = "categories"
 	actor := flint.WithPrincipal(ctx, flint.Principal{Namespace: "laravel", Subject: strconv.FormatInt(user.ID, 10)})
 	otherID := strconv.FormatInt(fixture.other.ID, 10)
+	const detailURL = "/admin/navigation/records/categories/"
+	pages := client.ActingAs(&user)
+	pages.Get(detailURL + otherID).AssertStatus(http.StatusNotFound)
+	if _, err := panel.ReadRecord(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("cross-team detail: %v", err)
+	}
 	if _, err := panel.ReadRecordForUpdate(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
-		t.Fatalf("cross-team read: %v", err)
+		t.Fatalf("cross-team edit form: %v", err)
 	}
 	id := strconv.FormatInt(fixture.locked.ID, 10)
 	before, err := panel.ReadRecordForUpdate(actor, key, id)
@@ -55,8 +62,19 @@ func checkRecordOperations(t *testing.T, dialect string) {
 		t.Fatal(err)
 	}
 	saved := raceRecordUpdate(t, actor, panel, before)
+	detail, err := panel.ReadRecord(actor, key, id)
+	want := map[string]any{
+		"name": fixture.locked.Name, "description": saved.Values["description"], "enabled": fixture.locked.Enabled,
+	}
+	if err != nil || detail.ID != id || !maps.Equal(detail.Values, want) {
+		t.Fatalf("category detail = %+v, %v, want id %s with values %v", detail, err, id, want)
+	}
+	pages.Get(detailURL+id).AssertOK().AssertInertia("Flint/Resources/Index").
+		AssertProp("openRecord.id", detail.ID).AssertProp("openRecord.values", detail.Values).
+		AssertProp("openRecord.editUrl", categoryURL(fixture.locked.ID)+"/edit").AssertPropMissing("openRecord.deleteUrl")
+
 	request := changes(before.Revision, map[string]any{"description": saved.Values["description"]})
-	client.ActingAs(&user).PatchJSON(categoryURL(fixture.locked.ID), request).
+	pages.PatchJSON(categoryURL(fixture.locked.ID), request).
 		AssertStatus(http.StatusConflict).AssertJSONPath("record.revision", saved.Revision).
 		AssertJSONPath("record.values.description", saved.Values["description"])
 }

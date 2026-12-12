@@ -40,6 +40,25 @@ The `p1` preference key encodes the namespace and subject as raw bytes. Each is 
 
 ## Application operations
 
+`Panel.ReadRecord` shares its exact record lookup with the web preview opened
+from search. The registered resource supplies its list policy, active-row
+scope and relation loaders. The lookup checks the resolved row scopes before
+formatting values. Direct reads do not evaluate update, delete or row action
+policies. The web adapter still computes its own controls. Neither
+`RecordNavigation` nor a browser session is required for direct reads.
+
+Missing identity returns `flint.ErrUnauthenticated`, another application's
+context returns `flint.ErrPanelNotRegistered` and an uninstalled resource
+returns `flint.ErrOperationUnavailable`. A denied list operation returns
+`resource.ErrForbidden`. A malformed ID returns `resource.ErrInvalidQuery`.
+An absent, trashed or out-of-scope row returns `resource.ErrNotFound`.
+
+Treat Go callers as trusted host code. `ListRecords` can include storage keys
+and values intended for different screens. An external adapter such as a
+future MCP module must explicitly select its resources, operations and
+fields, recheck the caller's grants and restrict the output to that selection.
+Registering a resource or displaying a button grants no external access.
+
 `Panel.ReadProjectAppearance` and `Panel.SaveProjectAppearance` use the same built-in module as the browser. The Go caller supplies an application context carrying an authenticated `Principal`. Panel membership and the configured shared host policy check admission on every call. The appearance module checks the same edit policy for both entry points. The HTTP adapter owns request decoding, statuses and notifications. Go callers receive the result and typed errors.
 
 Project appearance uses a use case with a read and compare-and-swap storage contract. The use case validates input, normalizes the draft, checks the expected revision and decides whether to write. The Laravel adapter performs the database read and conditional update. On conflict the use case returns the latest state, so consumers can review it before resubmitting.

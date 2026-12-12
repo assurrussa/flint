@@ -128,48 +128,64 @@ func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {
 func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, error) {
 	out := make([]resource.Record, 0, len(rows))
 	for _, row := range rows {
-		record, err := s.project(ctx, row)
+		record, err := s.listRecord(ctx, row)
 		if err != nil {
 			return nil, err
 		}
-		if record.CanUpdate && s.HasActions() {
-			record.Actions, err = s.availableActions(ctx, row)
-			if err != nil {
-				return nil, err
-			}
-		}
-		s.inlineValues(&record)
-		s.formatListValues(row, record.Values)
 		out = append(out, record)
 	}
 
 	return out, nil
 }
 
-func (s *store[T]) formatListValues(row T, values map[string]any) {
-	for _, related := range s.relations {
-		values[related.field.field.Key] = related.label(row)
+func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, error) {
+	record, err := s.project(ctx, row)
+	if err != nil {
+		return resource.Record{}, err
 	}
-	for _, field := range s.fields {
+	if record.CanUpdate && s.HasActions() {
+		record.Actions, err = s.availableActions(ctx, row)
+		if err != nil {
+			return resource.Record{}, err
+		}
+	}
+	s.inlineValues(&record)
+	s.formatDisplayValues(row, record.Values, func(f *resource.Field) bool {
+		// The browser uses the same row to render both the table and the preview.
+		return f.Read && (!f.HideOnIndex || !f.HideOnDetail)
+	})
+	return record, nil
+}
+
+func (s *store[T]) formatDisplayValues(row T, values map[string]any, include func(*resource.Field) bool) {
+	for i := range s.relations {
+		related := &s.relations[i]
+		if include(&related.field.field) {
+			values[related.field.field.Key] = related.label(row)
+		}
+	}
+	for i := range s.fields {
+		field := &s.fields[i]
 		key := field.field.Key
+		if !include(&field.field) {
+			delete(values, key)
+			continue
+		}
 		if field.projection != nil {
 			values[key] = field.projection.text(reflect.ValueOf(row))
 		}
-		if field.field.Kind == resource.RichText && field.field.Read {
+		if field.field.Kind == resource.RichText {
 			if raw, ok := values[key].(string); ok {
 				values[key] = richTextSummary(raw)
 			}
 		}
-		if field.choices != nil && field.field.Read {
+		if field.choices != nil {
 			values[key] = field.choiceDisplay(values[key])
 		}
 	}
 	for _, formatter := range s.listText {
-		values[formatter.key] = formatter.format(row)
-	}
-	for _, field := range s.fields {
-		if field.field.HideOnIndex && field.field.HideOnDetail {
-			delete(values, field.field.Key)
+		if _, visible := values[formatter.key]; visible {
+			values[formatter.key] = formatter.format(row)
 		}
 	}
 }

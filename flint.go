@@ -31,7 +31,9 @@ import (
 
 const panelPath = panelweb.PanelPath
 
-// Resource describes a resource backed by a Laravel model.
+// Resource describes the screens for a Laravel model. Key determines the
+// resource URL under the panel. Fields declare which model values to expose.
+// For editable fields, choose a Concurrency policy or supply custom writers.
 type Resource[T any] = resource.Definition[T]
 
 // Field declares a model field exposed to the panel.
@@ -42,7 +44,9 @@ type BulkUpdate = resource.BulkUpdate
 // Concurrency configures the revision policy of a resource.
 type Concurrency = resource.Concurrency
 
-// ModelOptions configures model access and typed operation overrides.
+// ModelOptions connects a [Resource] to the host application. Scope limits
+// the query to visible rows. Authorize checks each operation. It receives
+// nil for collection and create checks. Both callbacks are required.
 type ModelOptions[T any] = laravelmodel.Options[T]
 
 // Relation connects a resource field to a Laravel model relationship.
@@ -92,8 +96,9 @@ type Config struct {
 	// UploadProfiles supplies shared settings for fields.FileFromProfile.
 	// An unspecified disk still uses the host application's default Laravel disk.
 	UploadProfiles map[string]resource.Upload
-	// AuthorizePrincipal checks panel access in every transport. Configure either
-	// this policy or Authorize. Direct operations require AuthorizePrincipal.
+	// AuthorizePrincipal checks panel access for browser and direct Go calls.
+	// The legacy Authorize callback supports browser requests only. If both
+	// callbacks are omitted, Access can supply admission through RBAC.
 	AuthorizePrincipal func(context.Context, Principal) error
 	// IndependentAuth enables Flint accounts and a separate browser session under BasePath.
 	// Authorize can add an application policy for those accounts.
@@ -124,10 +129,13 @@ type Config struct {
 	DiagnoseError func(r *web.Request, failure Failure) (Diagnostic, error)
 }
 
-// Registration binds a typed declaration to the panel at startup.
+// Registration is a resource returned by [Model]. Pass it to [CRUD] or
+// contribute it through [Module].Resources when the panel already has CRUD.
 type Registration = panelweb.Registration
 
-// Model registers a model-backed resource.
+// Model combines the fields and presentation of a [Resource] with the host's
+// [ModelOptions]. Flint validates the registration when Laravel boots the panel.
+// The host owns the model and its migrations.
 func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
 	definition.Titles = maps.Clone(definition.Titles)
 	definition.Actions = slices.Clone(definition.Actions)
@@ -188,7 +196,10 @@ func New(cfg Config) *Panel {
 	return panel
 }
 
-// NewWithModules prepares a panel with the requested modules. IndependentAuth adds a profile if needed.
+// NewWithModules prepares a panel for the host's laravel.Options.Packages.
+// With Laravel authentication, set Config.AuthorizePrincipal to admit staff.
+// Add [CRUD] once for model resources. [StandardModules] already includes it.
+// IndependentAuth adds a profile if needed.
 func NewWithModules(cfg Config, modules ...Module) *Panel {
 	return newPanel(cfg, modules)
 }

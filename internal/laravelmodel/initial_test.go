@@ -278,7 +278,8 @@ func TestInitialStringChoiceRequiresAnExactKey(t *testing.T) {
 	}
 }
 
-func TestInitialStringChoiceIgnoresInvalidPostgresUUID(t *testing.T) {
+func postgresTeamFixture(t *testing.T) (context.Context, string) {
+	t.Helper()
 	dsn := os.Getenv("FLINT_TEST_RESOURCE_POSTGRES_URL")
 	if dsn == "" {
 		t.Skip("Set FLINT_TEST_RESOURCE_POSTGRES_URL to a disposable database.")
@@ -296,6 +297,11 @@ func TestInitialStringChoiceIgnoresInvalidPostgresUUID(t *testing.T) {
 	if _, err := db.Exec(ctx, "INSERT INTO initial_teams VALUES (?, TRUE)", id); err != nil {
 		t.Fatal(err)
 	}
+	return ctx, id
+}
+
+func TestInitialStringChoiceIgnoresInvalidPostgresUUID(t *testing.T) {
+	ctx, id := postgresTeamFixture(t)
 	compiled := initialMemberResource(t)
 	check := func(ctx context.Context) error {
 		form, err := compiled.CreateForm(ctx, map[string]string{"group": "not-a-uuid"})
