@@ -69,20 +69,35 @@ default of zero leaves automatic polling off.
 
 ## Try native model relationships
 
-After migrating and seeding the local starter, open **Demo products** or
-**Demo sellers** in Flint. Products show a seller, product details, stores
-and related products; the seller list shows its active products. In the
-independent starter, owners can create and edit products, move them to the
-trash, and restore them through **Filters → Deleted only**. Other administrators
-need the matching resource permissions. The host-login example stays read-only.
-Add or rename a seller in **Demo sellers**. The example does not delete sellers,
-so their products keep their required seller relationship.
+With independent login and Flint Access, owners can edit the catalogue.
+Other administrators need the corresponding resource permissions. Host login
+keeps the demo catalogue read-only.
 
-An existing local starter can add the data with `go run . migrate` and
-`go run . db:seed demo-catalog`. In the Dokploy **admin** console, run
+1. Open **Demo sellers** and edit **Northwind Works**. Change the name,
+   switch to **Products**, and choose **Add record**. Save a product and
+   go back to **General**. The pending seller name is still there. Cancelling
+   the seller edit leaves the new product in place.
+2. Open **Demo stores** and create a store. Edit **Signal Lamp** in
+   **Demo products**. On **Stores**, attach the new store. **Related products**
+   lets you link other active products. Detach removes only the link.
+3. Open the store's **Products** tab to see the reverse relationship.
+   Moving a store to the trash hides it from active products but preserves
+   its links. Restore it through **Filters → Deleted only**. Reassign any
+   administrator profiles before moving their store to the trash.
+
+The [relation manager guide](../../docs/relation-manager.md) explains the Go
+declarations. Products and stores use revisions and reversible deletion.
+Store names remain reserved while in the trash. Sellers support creation and
+editing only, so products always keep their required seller.
+
+On existing installations run `go run . migrate` before serving the updated
+starter. Migration `2026_12_12_150000_add_demo_store_lifecycle` preserves
+existing stores and links and adds `revision` and nullable `deleted_at`.
+To add the sample catalogue locally run `go run . db:seed demo-catalog`.
+In the Dokploy **admin** console, run
 `flint-starter db:seed demo-catalog --force` after migration. The deployment
-does not seed this synthetic data automatically. Use `FLINT_DEMO_CATALOG=false` to hide both
-screens.
+does not seed this synthetic data automatically. Use `FLINT_DEMO_CATALOG=false`
+to disable all three catalogue resources and their tabs without dropping data.
 
 The models define every association once. A list field such as
 `fields.Text("seller.name", "Seller")` displays the related mapped text column.
@@ -374,6 +389,13 @@ The host owns the disk, retention and cleanup.
 ## Run the checks
 
 Run `go -C examples/starter test .` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
+
+The catalogue suite upgrades an earlier store schema and exercises related
+products, store assignments and restoration. Give it separate disposable
+databases in `FLINT_TEST_STARTER_CATALOG_POSTGRES_URL` and
+`FLINT_TEST_STARTER_CATALOG_MYSQL_URL`. Both are required by
+`make test-integration-db` and `make check-all`. Run `make test-browser-relations`
+for the React and Vue scenarios with local SQLite fixtures.
 
 To test the independent starter's Access page on all three supported databases, set `FLINT_TEST_STARTER_ACCESS_POSTGRES_URL` and `FLINT_TEST_STARTER_ACCESS_MYSQL_URL` to separate, empty disposable databases, then run `go -C examples/starter test -count=1 -v -run '^TestIndependentStarterAccess$' .`. SQLite runs automatically. The SQL catalogue suite (`go test -count=1 -v ./internal/rbacsql -run '^TestStore$'`) uses its own empty databases via `FLINT_TEST_RBAC_POSTGRES_URL` and `FLINT_TEST_RBAC_MYSQL_URL`.
 

@@ -68,15 +68,18 @@ func (s *store[T]) navigationRows(ctx context.Context, term string, ids []string
 		return nil, err
 	}
 	q = q.OrderBy(s.key.field.Column).Limit(limit)
-	if ids != nil && s.key.typ.Kind() == reflect.String {
-		return s.rowsByStringID(ctx, q)
+	if ids != nil {
+		return s.rowsByID(ctx, q)
 	}
 	return q.Get(ctx)
 }
 
 // A route-safe string may still be invalid for a PostgreSQL UUID column.
 // Use the scoped connection and isolate the lookup from the caller's transaction.
-func (s *store[T]) rowsByStringID(ctx context.Context, q *model.Builder[T]) ([]T, error) {
+func (s *store[T]) rowsByID(ctx context.Context, q *model.Builder[T]) ([]T, error) {
+	if s.key.typ.Kind() != reflect.String {
+		return q.Get(ctx)
+	}
 	conn, err := s.scopeConnection(ctx, q)
 	if err != nil {
 		return nil, err
@@ -105,6 +108,10 @@ func (s *store[T]) detailRow(ctx context.Context, id string) (*T, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.resolvedRow(ctx, rows, id)
+}
+
+func (s *store[T]) resolvedRow(ctx context.Context, rows []T, id string) (*T, error) {
 	if len(rows) != 1 {
 		return nil, resource.ErrNotFound
 	}

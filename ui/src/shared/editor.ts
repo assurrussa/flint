@@ -2,7 +2,7 @@ import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
 import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordData, Values } from './contracts.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { writableValues } from './formRules.ts'
-import { guardEditor } from './editorGuard.ts'
+import { confirmDiscard, guardEditor } from './editorGuard.ts'
 import { beginProgress, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
@@ -34,6 +34,7 @@ export interface EditorState {
 }
 
 interface Result extends FailureDetails {
+  saved?: boolean
   notification?: unknown
   location?: string
   message?: string
@@ -212,7 +213,12 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
   })
 }
 
-export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>) {
+export interface NestedEditor {
+  saved(): void
+  dismiss(): void
+}
+
+export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>, nested?: NestedEditor) {
   const initial: Values = { ...(props.mode === 'create' ? props.initialValues : undefined), ...props.record?.values }
   const baseRevision = props.record?.revision
   const fields = formFields(props)
@@ -380,7 +386,13 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   function dismiss(destination = props.backUrl ?? props.resource.url) {
     // A completed write keeps Save latched, but must still allow leaving.
     if (confirming || (state.busy && !committed && state.code !== 'unconfirmed_mutation')) return
-    visitDestination(destination)
+    if (!nested) return visitDestination(destination)
+    if (!editorHasChanges('edit', state)) return nested.dismiss()
+    confirming = true
+    void confirmDiscard().then(discard => {
+      confirming = false
+      if (discard && subscribers.size) nested.dismiss()
+    })
   }
 
   function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault'>, destination = props.backUrl ?? props.resource.url) {
@@ -405,7 +417,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
   }
 
-  async function submit(operation: Mutation, compare = false) {
+  async function submit(operation: Mutation, compare = false, continueEditing = false) {
     if (state.busy || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
     if (!deleting && (!editorHasChanges(props.mode, state) || !editorUploadsReady(state))) return
@@ -414,7 +426,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (!target) return
     // Keep the editor identity and resumable upload target independent of list navigation.
     const query = props.backUrl?.startsWith(props.resource.url + '?') ? props.backUrl.slice(props.resource.url.length) : ''
-    const url = target + query
+    const url = target + query + (continueEditing ? (query ? '&' : '?') + 'continue=edit' : '')
     const revision = compare ? state.conflict?.record.revision : baseRevision
     const method = deleting ? 'delete' : props.mode === 'create' ? 'post' : 'patch'
     const values = props.mode === 'create' ? writableValues(props, state.values, state.values) : state.changed
@@ -424,7 +436,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
     let resultKnown = false
     try {
-      const native = props.nativeForms && router
+      const native = !nested && !continueEditing && props.nativeForms && router
       const submitted = deleting ? {} : values
       const files = deleting ? undefined : state.files
       const processFiles = deleting ? undefined : [...multipartProcessing]
@@ -445,12 +457,13 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const active = ownsPage() || (acceptedVisit && subscribers.size > 0)
       const details = { diagnostic: active ? data.diagnostic : undefined, requestId: data.requestId }
       const ok = status >= 200 && status < 300
-      if (ok && (native || data.location)) {
+      if (ok && (nested ? data.saved : native || data.location)) {
         committed = true
         syncGuard()
         notifyServer(data.notification)
         if (native && outcome?.page) correctEmptyPage(outcome.page)
-        if (!native && data.location && ownsPage()) visitDestination(data.location)
+        if (nested && active) nested.saved()
+        else if (!native && data.location && ownsPage()) visitDestination(data.location)
         return
       }
       if (!status || ok || status >= 500) {

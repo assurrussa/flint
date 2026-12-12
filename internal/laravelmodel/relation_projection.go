@@ -14,10 +14,11 @@ import (
 )
 
 type relationProjection struct {
-	name   string
-	column string
-	index  []int
-	value  []int
+	managed bool
+	name    string
+	column  string
+	index   []int
+	value   []int
 }
 
 func compileResourceField[T any](field resource.Field, columns map[string]binding, key, revision binding) (binding, error) {
@@ -96,6 +97,10 @@ func (p relationProjection) text(row reflect.Value) string {
 	}
 	var text strings.Builder
 	for i := 0; i < models.Len(); i++ {
+		if p.managed && i == managedSummaryLimit {
+			_, _ = text.WriteString("…")
+			break
+		}
 		if name := p.valueText(models.Index(i)); name != "" {
 			if text.Len() > 0 {
 				_, _ = text.WriteString(", ")

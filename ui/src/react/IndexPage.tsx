@@ -335,7 +335,7 @@ export function IndexPage(props: ListProps) {
                   onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </header>
         {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, detailFields)} /> :
-          <DetailLayout key={viewed.id} layout={resource.presentation?.viewLayout} fields={detailFields}>
+          <DetailLayout key={viewed.id} relationsUrl={viewed.relationsUrl} layout={resource.presentation?.viewLayout} fields={detailFields}>
             {group => <dl data-columns={group.columns}>
               {group.fields.map(field => {
                 const label = localized(language, field.label, field.labels)

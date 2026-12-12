@@ -65,6 +65,10 @@ application origin. A custom SSO provider must implement
 
 ### Optional model-backed CRUD
 
+To manage a seller's products or link a product to several stores, add
+[relation tabs](docs/relation-manager.md) to a resource. The embedded React
+and Vue clients keep the parent draft open while related records are saved.
+
 For a complete example with the host's existing sign-in, see
 [Add a product resource](docs/installation.md#add-products-to-the-same-panel)
 and its [executable Go example](example_model_test.go).

@@ -17,6 +17,10 @@ import (
 )
 
 func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (resource.Record, error) {
+	return s.create(ctx, mutation, nil)
+}
+
+func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initialize func(*T)) (resource.Record, error) {
 	if err := s.Authorize(ctx, resource.Create); err != nil {
 		return resource.Record{}, err
 	}
@@ -28,6 +32,9 @@ func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (reso
 	var row T
 	modelValue := reflect.ValueOf(&row).Elem()
 	s.assign(modelValue, values, resource.Create, false)
+	if initialize != nil {
+		initialize(&row)
+	}
 	if s.descriptor.Versioned {
 		modelValue.FieldByIndex(s.revision.index).SetInt(1)
 	}
