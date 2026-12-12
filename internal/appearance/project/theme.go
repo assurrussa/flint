@@ -25,6 +25,9 @@ func validateMode(fields map[string]string, key string, mode *appearance.ModeThe
 			fields[key+"background.fill"] = "Choose a supported background fill."
 		}
 		validateStops(fields, key+"background.", bg.Fill, bg.Start, bg.End)
+		if bg.Intensity != nil && (*bg.Intensity < 0 || *bg.Intensity > 100) {
+			fields[key+"background.intensity"] = "Choose an intensity from 0 to 100."
+		}
 	}
 }
 
@@ -48,6 +51,9 @@ func normalizeMode(mode *appearance.ModeTheme) *appearance.ModeTheme {
 	if bg := mode.Background; bg != nil && bg.Fill != fillPalette {
 		start, end := normalizeStops(bg.Fill, bg.Start, bg.End)
 		result.Background = &appearance.Background{Fill: bg.Fill, Start: start, End: end}
+		if bg.Intensity != nil {
+			result.Background.Intensity = new(*bg.Intensity)
+		}
 	}
 	if result == (appearance.ModeTheme{}) {
 		return nil

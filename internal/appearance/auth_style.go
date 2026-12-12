@@ -23,7 +23,7 @@ const (
 func AuthStyle(project Project) template.CSS {
 	var rules strings.Builder
 	var firstStop string
-	if fill, foreground := authFill(project.Fill, project.Start, project.End, true); fill != "" {
+	if fill, foreground := authFill(project.Fill, project.Start, project.End); fill != "" {
 		appendCSS(&rules, "--flint-custom-fill", fill)
 		appendCSS(&rules, "--flint-custom-foreground", foreground)
 		firstStop = project.Start
@@ -73,25 +73,100 @@ func authModeStyle(rules *strings.Builder, theme *ModeTheme, mode, firstStop str
 }
 
 func authBackgroundStyle(rules *strings.Builder, background *Background, mode, link string) {
-	fill, foreground := authFill(background.Fill, background.Start, background.End, false)
-	if fill == "" {
+	if !hexColor.MatchString(background.Start) {
 		return
 	}
-	appendCSS(rules, "--flint-custom-canvas-"+mode, background.Start)
-	appendCSS(rules, "--flint-custom-page-ink-"+mode, foreground)
-	bound := colorChannels(background.Start)
-	if background.Fill == gradientFill {
-		appendCSS(rules, "--flint-custom-image-"+mode, fill)
-		end := colorChannels(background.End)
-		if foreground == blackInk {
-			bound = [3]float64{min(bound[0], end[0]), min(bound[1], end[1]), min(bound[2], end[2])}
-		} else if luminance(end, 1) > luminance(bound, 1) {
-			bound = end
+	if intensity := background.Intensity; intensity != nil && (*intensity < 0 || *intensity > 100) {
+		return
+	}
+	tint := [3]int{255, 255, 255}
+	if mode == darkMode {
+		tint = [3]int{20, 24, 32}
+	}
+	var ink string
+	var bound [3]float64
+	switch background.Fill {
+	case gradientFill:
+		if !hexColor.MatchString(background.End) {
+			return
+		}
+		var image string
+		image, ink, bound = authPageGradient(background, mode, tint)
+		appendCSS(rules, "--flint-custom-image-"+mode, image)
+	case solidFill:
+		canvas := background.Start
+		if background.Intensity != nil {
+			canvas = mixPageColor(canvas, tint, *background.Intensity)
+		}
+		appendCSS(rules, "--flint-custom-canvas-"+mode, canvas)
+		bound = colorChannels(canvas)
+		ink = authForeground(bound)
+	}
+	if ink != "" {
+		appendCSS(rules, "--flint-custom-page-ink-"+mode, ink)
+		if link != "" {
+			appendCSS(rules, "--flint-custom-page-link-"+mode, readableLink(link, bound, ink == whiteInk))
 		}
 	}
-	if link != "" {
-		appendCSS(rules, "--flint-custom-page-link-"+mode, readableLink(link, bound, foreground == whiteInk))
+}
+
+func mixPageColor(hex string, tint [3]int, intensity int) string {
+	if intensity == 100 {
+		return hex
 	}
+	for i, channel := range colorChannels(hex) {
+		original := int(math.Round(channel * 255))
+		tint[i] = int(math.Round(float64(original*intensity+tint[i]*(100-intensity)) / 100))
+	}
+	return fmt.Sprintf("#%02X%02X%02X", tint[0], tint[1], tint[2])
+}
+
+// Mirror applyBackground in ui/src/shared/appearance.ts so the guest document
+// and the panel preview use the same tint and the same surface text colors.
+func authPageGradient(background *Background, mode string, tint [3]int) (image, ink string, bound [3]float64) {
+	start, end := background.Start, background.End
+	image = "linear-gradient(135deg in srgb," + start + "," + end + ")"
+	var intensity int
+	if background.Intensity != nil {
+		intensity = *background.Intensity
+	} else {
+		intensity = autoGradientIntensity(colorChannels(start), colorChannels(end), mode)
+	}
+	if intensity < 100 {
+		shade := fmt.Sprintf("rgb(%d %d %d / %d%%)", tint[0], tint[1], tint[2], 100-intensity)
+		image = "linear-gradient(" + shade + "," + shade + ")," + image
+	}
+	left := colorChannels(mixPageColor(start, tint, intensity))
+	right := colorChannels(mixPageColor(end, tint, intensity))
+	// Within the automatic range the theme's muted text and links are
+	// already readable. Stronger blends require their own foreground.
+	if autoGradientIntensity(left, right, mode) == 100 {
+		return image, "", bound
+	}
+	bound = [3]float64{min(left[0], right[0]), min(left[1], right[1]), min(left[2], right[2])}
+	if authForeground(bound) == blackInk {
+		return image, blackInk, bound
+	}
+	// The brightest mixed stop is a conservative limit for white links,
+	// even when the contrast layer further darkens the background.
+	bound = left
+	if luminance(right, 1) > luminance(left, 1) {
+		bound = right
+	}
+	return gradientWithWhiteText(image, left, right), whiteInk, bound
+}
+
+func autoGradientIntensity(left, right [3]float64, mode string) int {
+	low := min(left[0], left[1], left[2], right[0], right[1], right[2])
+	distance, limit := 255-int(math.Round(low*255)), 24
+	if mode == darkMode {
+		high := max(left[0], left[1], left[2], right[0], right[1], right[2])
+		distance, limit = int(math.Round(high*255))-32, 36
+	}
+	if distance <= limit {
+		return 100
+	}
+	return 100 * limit / distance
 }
 
 func readableLink(hex string, background [3]float64, lighten bool) string {
@@ -127,7 +202,7 @@ func appendCSS(rules *strings.Builder, key, value string) {
 	_, _ = rules.WriteString(key + ":" + value + ";")
 }
 
-func authFill(fill, start, end string, forceWhite bool) (style, foreground string) {
+func authFill(fill, start, end string) (style, foreground string) {
 	if !hexColor.MatchString(start) {
 		return "", ""
 	}
@@ -140,22 +215,22 @@ func authFill(fill, start, end string, forceWhite bool) (style, foreground strin
 	}
 	right := colorChannels(end)
 	gradient := "linear-gradient(135deg in srgb," + start + "," + end + ")"
-	darkest := [3]float64{min(left[0], right[0]), min(left[1], right[1]), min(left[2], right[2])}
-	if !forceWhite && authForeground(darkest) == blackInk {
-		return gradient, blackInk
-	}
-	for scrim := 0; scrim < 100; scrim++ {
+	return gradientWithWhiteText(gradient, left, right), whiteInk
+}
+
+func gradientWithWhiteText(gradient string, left, right [3]float64) string {
+	for scrim := range 100 {
 		scale := 1 - float64(scrim)/100
 		if 1.05/(max(luminance(left, scale), luminance(right, scale))+0.05) < 4.5 {
 			continue
 		}
 		if scrim == 0 {
-			return gradient, whiteInk
+			return gradient
 		}
 		shade := fmt.Sprintf("rgb(0 0 0 / %d%%)", scrim)
-		return "linear-gradient(" + shade + "," + shade + ")," + gradient, whiteInk
+		return "linear-gradient(" + shade + "," + shade + ")," + gradient
 	}
-	return "", ""
+	return ""
 }
 
 func colorChannels(color string) [3]float64 {

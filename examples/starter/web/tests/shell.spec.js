@@ -119,7 +119,10 @@ test('compact rail keeps links accessible and the two header edges aligned', asy
   const nav = branch.getByRole('navigation', { name: 'Administration' });
   const header = page.locator('.flint-topbar');
   const brand = branch.locator('.flint-brand-row');
-  expect(Math.abs((await header.boundingBox()).height - (await brand.boundingBox()).height)).toBeLessThan(1);
+  const headerHeight = (await header.boundingBox()).height;
+  expect(Math.abs(headerHeight - (await brand.boundingBox()).height)).toBeLessThan(1);
+  expect(headerHeight).toBeLessThanOrEqual(54);
+  expect((await nav.getByRole('link', { name: 'Home' }).boundingBox()).height).toBeLessThanOrEqual(36);
   expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(1024);
   await expect(page.locator('.flint-layout')).toHaveCSS('transition-property', 'grid-template-columns');
 
@@ -138,6 +141,43 @@ test('compact rail keeps links accessible and the two header edges aligned', asy
   await expect(branch.getByRole('button', { name: 'Close navigation' })).toBeFocused();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('.flint-layout')).toHaveCSS('transition-duration', '0s');
+});
+
+test.describe('touch navigation', () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 820 } });
+
+  test('long brand names leave the sidebar and drawer controls in reach', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/admin');
+    const name = 'FlintStarterExampleProject Administration';
+    await page.route(`**${categoriesURL}`, async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.props.brand = { ...data.props.brand, name };
+      await route.fulfill({ response, json: data });
+    }, { times: 1 });
+    await visitSidebar(page, categoriesURL);
+
+    async function checkBrand(container) {
+      const link = container.getByRole('link', { name, exact: true });
+      await expect(link).toHaveAttribute('title', name);
+      const row = container.locator('.flint-brand-row');
+      const header = page.locator('.flint-topbar');
+      expect(Math.abs((await row.boundingBox()).height - (await header.boundingBox()).height)).toBeLessThan(1);
+      expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const close = container.getByRole('button', { name: 'Close navigation' });
+      const box = await close.boundingBox();
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      await close.tap();
+    }
+
+    await checkBrand(page.locator('#flint-sidebar'));
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.getByRole('button', { name: 'Open navigation' }).tap();
+    const drawer = page.getByRole('dialog', { name: 'Navigation' });
+    await checkBrand(drawer);
+    await expect(drawer).toBeHidden();
+  });
 });
 
 test('only the matching sidebar destination is active', async ({ page }) => {

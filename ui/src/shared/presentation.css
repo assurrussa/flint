@@ -7,7 +7,7 @@
 .flint-form-tabs {
   display: flex;
   align-items: stretch;
-  gap: 1.25rem;
+  gap: 1rem;
   border-block-end: 1px solid var(--flint-border);
   overflow-x: auto;
 }
@@ -20,8 +20,8 @@
   cursor: pointer;
   font: inherit;
   font-weight: 550;
-  min-height: 44px;
-  padding: .6rem .25rem;
+  min-height: max(2.6rem, var(--flint-control-height));
+  padding: .4rem .25rem;
   white-space: nowrap;
 }
 .flint-form-tabs button:focus-visible { outline-offset: -3px; }
@@ -43,7 +43,7 @@
   display: grid;
   align-items: start;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: clamp(1rem, 2.7vw, 2rem);
+  gap: clamp(.9rem, 2vw, 1.5rem);
 }
 .flint-section-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--flint-form-gap); }
 .flint-form-image {
@@ -72,7 +72,7 @@
   background: var(--flint-surface);
   display: flex;
   justify-content: flex-end;
-  padding-block-start: 1.1rem;
+  padding-block-start: .8rem;
   margin-block-start: .5rem;
 }
 .flint-editor-actions .flint-button-danger { margin-inline-end: auto; }
@@ -81,10 +81,10 @@
 .flint-form-background { min-width: 0; overflow: hidden; color: var(--flint-page-ink); }
 .flint-form-background .datagrid-scroll { background: var(--flint-surface); border-radius: .75rem; }
 .flint-form-background .datagrid-table { color: var(--flint-ink); }
-.flint-form-background .datagrid-table :is(td, th) { padding: 1rem; border-color: var(--flint-border); }
+.flint-form-background .datagrid-table :is(td, th) { padding: .4rem .7rem; border-color: var(--flint-border); }
 .flint-form-background .datagrid-table th { background: var(--flint-surface-muted); color: var(--flint-muted); }
 .flint-editor-dialog {
-  --editor-pad: clamp(1rem, 2.2vw, 2rem);
+  --editor-pad: clamp(1rem, 2vw, 1.45rem);
   --flint-page-ink: var(--flint-ink);
   --flint-page-muted: var(--flint-muted);
   border: 1px solid var(--flint-border);
@@ -110,7 +110,7 @@
   margin: 0;
 }
 .flint-editor-dialog .flint-heading h1 { font-size: 1.6rem; flex: 1; }
-.flint-editor-dialog .flint-form { border: 0; padding: 0; gap: 1.25rem; }
+.flint-editor-dialog .flint-form { border: 0; padding: 0; gap: 1rem; }
 .flint-editor-dialog .flint-editor-actions { position: sticky; bottom: 0; z-index: 1; padding-block-end: var(--editor-pad); }
 /* A popup disappearing on blur must not move the button under the pointer. */
 .flint-editor-dialog .flint-form-section:not([hidden]):has(.flint-choice-picker) { min-block-size: min(19rem, 45dvh); }

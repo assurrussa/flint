@@ -1,10 +1,10 @@
 /* Same geometry for a resource action, account form and server-rendered login. */
 :root {
-  --flint-control-height: 2.4rem;
-  --flint-control-radius: 8px;
+  --flint-control-height: max(34px, 2.4rem);
+  --flint-control-radius: 7px;
   --flint-control-font: 1rem;
   --flint-field-font: var(--flint-control-font);
-  --flint-form-gap: .8rem;
+  --flint-form-gap: .7rem;
 }
 
 :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action) {
@@ -30,7 +30,7 @@
   max-inline-size: 100%;
   min-height: var(--flint-control-height);
   overflow-wrap: anywhere;
-  padding: .35rem .95rem;
+  padding: .3rem .8rem;
   text-align: center;
   text-decoration: none;
 }
