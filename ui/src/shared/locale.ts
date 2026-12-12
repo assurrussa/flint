@@ -9,6 +9,14 @@ export type Language = 'en' | 'ru'
 export type Parameters = Record<string, string | number>
 
 const russian: Record<string, string> = {
+  'Theme accent': 'По теме',
+  'Custom color': 'Свой цвет',
+  'Using the {palette} palette': 'Используется палитра {palette}',
+  'Using the accent for this mode': 'Используется акцент этого режима',
+  'Applies to both modes': 'Для обеих тем',
+  'Form sections': 'Разделы формы',
+  'General': 'Основное',
+  'Errors in this section': 'В этом разделе есть ошибки',
   "Recover invitation workflows": "Восстановление запусков приглашений",
   "Recover workflow start": "Восстановить запуск",
   "No invitation workflows are available for recovery.": "Нет запусков приглашений, доступных для восстановления.",

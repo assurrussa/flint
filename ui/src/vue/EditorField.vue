@@ -16,6 +16,7 @@ import { useLocale } from './locale.ts'
 
 const props = defineProps<{
   field: Field
+  previewAside?: boolean
   choices?: FieldChoice[]
   searchUrl?: string
   images?: RichTextImageOption[]
@@ -72,7 +73,7 @@ function update(event: Event) {
   <div class="flint-field" :data-field-invalid="error ? '' : undefined" :role="readOnlyFile ? 'group' : undefined" :aria-labelledby="readOnlyFile ? id + '-label' : undefined">
     <span v-if="readOnlyFile" class="flint-field-label" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</span>
     <label v-else :for="id" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</label>
-    <ResourceFileField v-if="field.upload" :id="id" :label="localized(locale.language, field.label, field.labels)"
+    <ResourceFileField v-if="field.upload" :preview-aside="previewAside" :id="id" :label="localized(locale.language, field.label, field.labels)"
                        :config="field.upload" :required="field.required" :error-id="errorID" :disabled="disabled" :read-only="readOnlyFile"
                        :current="typeof modelValue === 'string' ? modelValue : undefined" :selected="selectedFile"
                        :pending="pending" @adopt="emit('adopt')"

@@ -2,10 +2,11 @@ import { installRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
 import { Link } from '@inertiajs/react'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
-import type { NavigationLink, ShellProps, SlotProps } from '../shared/contracts.ts'
+import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
 import { currentLocale, localized, translate, type Language } from '../shared/locale.ts'
-import { closeDisclosure, groupedNavigation, handleDisclosure, initials, navigationIcon } from '../shared/navigation.ts'
+import { closeDisclosure, groupedNavigation, handleDisclosure, initials, type SidebarLink } from '../shared/navigation.ts'
+import '../shared/navigation.css'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
@@ -121,20 +122,21 @@ export function Account({ profile, rolePreviewUrl }: ShellProps) {
   )
 }
 
-export function Sidebar({ navigation = [], navigationGroups, homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed }: SlotProps) {
+export function Sidebar(props: SlotProps) {
+  const { homeUrl = '/', active, activeUrl, onNavigate, sidebarCollapsed } = props
   const { language, t } = useLocale()
-  const navLink = (link: NavigationLink) => {
-    const text = localized(language, link.title, link.titles)
+  const navLink = (link: SidebarLink) => {
     return <Link key={link.id ?? link.url} href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
-      title={sidebarCollapsed ? text : undefined}
+      title={sidebarCollapsed || link.label ? link.tooltip : undefined} aria-description={link.label || undefined}
       aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
-      <Icon name={navigationIcon(link.url)} />
-      <span className="flint-nav-label">{text}</span>
+      <Icon name={link.icon} />
+      <span className="flint-nav-label">{link.text}</span>
+      {link.label && <span aria-hidden="true" className="flint-nav-badge" data-tone={link.tone}>{link.label}</span>}
     </Link>
   }
   return (
     <nav className="flint-nav" aria-label={t('Administration')}>
-      {groupedNavigation(navigation, navigationGroups).map(item =>
+      {groupedNavigation(props, language).map(item =>
         'group' in item ? <div className="flint-nav-group" key={item.group.id} role="group" aria-label={localized(language, item.group.title, item.group.titles)}>
           <span className="flint-nav-group-label" aria-hidden="true">{localized(language, item.group.title, item.group.titles)}</span>
           {item.children.map(navLink)}

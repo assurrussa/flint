@@ -368,10 +368,16 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     else navigate(destination)
   }
 
+  function dismiss(destination = props.backUrl ?? props.resource.url) {
+    // A completed write keeps Save latched, but must still allow leaving.
+    if (confirming || (state.busy && !committed && state.code !== 'unconfirmed_mutation')) return
+    visitDestination(destination)
+  }
+
   function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault'>, destination = props.backUrl ?? props.resource.url) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
-    if (!confirming) visitDestination(destination)
+    dismiss(destination)
   }
 
   async function remove(compare = false, trigger?: HTMLElement) {
@@ -480,6 +486,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     submit,
     remove,
     leave,
+    dismiss,
     correctEmptyPage,
     getState: () => state,
     subscribe(subscriber: () => void) {

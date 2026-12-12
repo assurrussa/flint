@@ -211,17 +211,6 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
 		Filters: make([]resource.Filter, 0, len(filters)),
 	}
-	if def.OverflowActions != nil {
-		placement := slices.Clone(def.OverflowActions)
-		for _, action := range placement {
-			switch action {
-			case resource.RowView, resource.RowEdit, resource.RowRestore, resource.RowDelete:
-			default:
-				return nil, fmt.Errorf("unknown overflow action %q", action)
-			}
-		}
-		descriptor.OverflowActions = &placement
-	}
 	for _, field := range fields {
 		metadata := field.field
 		metadata.Initial = nil
@@ -241,6 +230,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 
 	relations, err := compileRelations(options.Relations, fields, bulkUpdates)
 	if err != nil {
+		return nil, err
+	}
+	if err := compilePresentation(&descriptor, def.Presentation, def.OverflowActions); err != nil {
 		return nil, err
 	}
 	initial, err := compileInitialValues(fields, filters)
@@ -499,6 +491,7 @@ func signedInteger(kind reflect.Kind) bool {
 
 func (s *store[T]) Definition() resource.Descriptor {
 	descriptor := s.descriptor
+	descriptor.Presentation = clonePresentation(descriptor.Presentation)
 	descriptor.Titles = maps.Clone(descriptor.Titles)
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i := range descriptor.Fields {

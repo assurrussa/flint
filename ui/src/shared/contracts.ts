@@ -41,8 +41,26 @@ export interface Filter {
   kind: string
 }
 
+export interface FormTab {
+  key: string
+  title: string
+  titles?: Localized
+  fields: string[]
+}
+
+export type FormSurface = 'page' | 'modal' | 'drawer'
+export interface ResourcePresentation {
+  view?: 'modal' | 'drawer'
+  create?: FormSurface
+  edit?: FormSurface
+  tabs?: FormTab[]
+  titleField?: string
+  previewField?: string
+}
+
 export interface Resource {
   key: string
+  presentation?: ResourcePresentation
   title: string
   titles?: Localized
   url: string
@@ -67,6 +85,14 @@ export interface NavigationGroup {
   id: string
   title: string
   titles?: Localized
+}
+
+export interface NavigationBadge {
+  icon?: string
+  count?: number
+  text?: string
+  texts?: Localized
+  tone?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger'
 }
 
 export interface Breadcrumb {
@@ -116,6 +142,7 @@ export interface SettingItem {
 export interface ShellProps {
   navigation?: NavigationLink[]
   navigationGroups?: NavigationGroup[]
+  navigationBadges?: Record<string, NavigationBadge>
   searchItems?: NavigationLink[]
   breadcrumbs?: Breadcrumb[]
   homeUrl?: string

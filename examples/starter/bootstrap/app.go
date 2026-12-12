@@ -126,6 +126,7 @@ func build(
 	surfaces := demoResources(env, panel.IndependentAuth, panel.Access != nil)
 	demoMessages := surfaces.messages
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
+	modules = append(modules, demoNavigation(panel.IndependentAuth))
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
 		const customSidebarID = "starter.sidebar"

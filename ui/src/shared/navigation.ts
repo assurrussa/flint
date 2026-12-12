@@ -1,6 +1,7 @@
-import type { NavigationGroup, NavigationLink } from './contracts.ts'
+import type { NavigationGroup, NavigationLink, ShellProps } from './contracts.ts'
+import { localized, type Language } from './locale.ts'
 import { panelURL } from './panelPath.ts'
-import type { IconName } from './icons.ts'
+import { icons, type IconName } from './icons.ts'
 
 let restoreOnNextPage = false
 
@@ -75,10 +76,13 @@ export function initials(name: string, email: string) {
   return (name.trim() || email).split(/\s+/).slice(0, 2).map(word => [...word][0]).join('').toUpperCase()
 }
 
-export function navigationIcon(url: string): IconName {
+export function navigationIcon(url: string, preferred?: string): IconName {
+  if (preferred && Object.hasOwn(icons, preferred)) return preferred as IconName
   if (url === panelURL('/')) return 'home'
   if (url === panelURL('/settings/profile') || url === panelURL('/access/administrators')) return 'profile'
   if (url === panelURL('/access')) return 'lock'
+  if (url === panelURL('/workflows')) return 'workflow'
+  if (url === panelURL('/queues')) return 'queue'
   return url === panelURL('/settings') || url.startsWith(panelURL('/settings/')) ? 'settings' : 'grid'
 }
 
@@ -111,10 +115,22 @@ export function handleDisclosure(details: HTMLDetailsElement) {
   }
 }
 
-export function groupedNavigation(links: NavigationLink[], headings: NavigationGroup[] = []) {
-  const groups = new Map(headings.map(group => [group.id, { group, children: [] as NavigationLink[] }]))
+export function sidebarLink(link: NavigationLink, language: Language, badges: ShellProps['navigationBadges']) {
+  const badge = link.id && badges && Object.hasOwn(badges, link.id) ? badges[link.id] : undefined
+  const text = localized(language, link.title, link.titles)
+  const label = badge?.count && badge.count > 0
+    ? String(badge.count) : localized(language, badge?.text ?? '', badge?.texts)
+  return { ...link, text, label, tone: badge?.tone, tooltip: label ? `${text} (${label})` : text,
+    icon: navigationIcon(link.url, badge?.icon) }
+}
+
+export type SidebarLink = ReturnType<typeof sidebarLink>
+
+export function groupedNavigation({ navigation = [], navigationGroups = [], navigationBadges }: ShellProps, language: Language) {
+  const links = navigation.map(link => sidebarLink(link, language, navigationBadges))
+  const groups = new Map(navigationGroups.map(group => [group.id, { group, children: [] as SidebarLink[] }]))
   const parents = new Map(links.map(link => [link.id, link.parent]))
-  const result: ({ link: NavigationLink } | { group: NavigationGroup, children: NavigationLink[] })[] = []
+  const result: ({ link: SidebarLink } | { group: NavigationGroup, children: SidebarLink[] })[] = []
   for (const link of links) {
     // Keep the full breadcrumb ancestry while placing child pages under
     // their parent's sidebar heading. Only authorized links are available.

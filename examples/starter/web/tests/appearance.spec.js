@@ -43,6 +43,16 @@ function html(page) {
   return page.locator('html');
 }
 
+function contrastRatio(foreground, background) {
+  const luminance = value => value.match(/[\d.]+/g).slice(0, 3)
+    .map(channel => Number(channel) / 255)
+    .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)
+    .reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i], 0);
+  const ink = luminance(foreground);
+  const surface = luminance(background);
+  return (Math.max(ink, surface) + .05) / (Math.min(ink, surface) + .05);
+}
+
 function settingsNav(page) {
   return page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Settings', exact: true });
 }
@@ -55,6 +65,10 @@ async function openAppearance(page) {
 
 function palette(page, name) {
   return page.getByRole('radio', { name, exact: true });
+}
+
+function buttonFill(page, name) {
+  return page.getByRole('group', { name: 'Primary button fill' }).getByRole('radio', { name, exact: true });
 }
 
 function preview(page, mode) {
@@ -79,11 +93,17 @@ test('dashboard and settings honor system mode and isolate personal mode', async
   await signIn(page);
   await page.goto(dashboardURL);
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await expect(html(page)).toHaveAttribute('data-palette', 'flint');
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'system');
   await expect(html(page)).toHaveCSS('color-scheme', 'light dark');
   await openAppearance(page);
   await expect(page.getByRole('heading', { name: 'Project appearance', exact: true })).toBeVisible();
+  const placeholder = await field(page, 'Accent color').evaluate(element => {
+    const hint = getComputedStyle(element, '::placeholder');
+    return { color: hint.color, opacity: hint.opacity, background: getComputedStyle(element).backgroundColor };
+  });
+  expect(placeholder.opacity).toBe('1');
+  expect(contrastRatio(placeholder.color, placeholder.background)).toBeGreaterThanOrEqual(4.5);
 
   await openInterface(page);
   const lightSaved = modeResponse(page);
@@ -101,6 +121,12 @@ test('dashboard and settings honor system mode and isolate personal mode', async
     await expect(editor.getByRole('radio')).toHaveCount(0);
     await expect(preview(editor, 'light')).toBeVisible();
     await expect(preview(editor, 'dark')).toBeVisible();
+    await editor.setViewportSize({ width: 390, height: 844 });
+    await editor.getByRole('group', { name: 'Preview color mode' }).getByRole('button', { name: 'Dark' }).click();
+    await expect(preview(editor, 'light')).toBeHidden();
+    await expect(preview(editor, 'dark')).toBeVisible();
+    await expect(html(editor)).toHaveAttribute('data-theme-mode', 'system');
+    await editor.setViewportSize({ width: 1280, height: 720 });
     await openInterface(editor);
     await expect(field(editor, 'Personal color mode')).toHaveValue('system');
     await expect(editor.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
@@ -127,6 +153,48 @@ test('dashboard and settings honor system mode and isolate personal mode', async
   await page.getByRole('link', { name: 'Back to application' }).click();
   await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
   await expect(html(page)).not.toHaveAttribute('data-palette', /.+/);
+});
+
+test('previews all palettes, explains overriding fills and preserves inherited colors', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1024 });
+  await signIn(page);
+  await page.goto(appearanceURL);
+  const choices = page.getByRole('group', { name: 'Project palette' });
+  await expect(choices.getByRole('radio')).toHaveCount(6);
+  await expect(palette(page, 'Flint')).toBeChecked();
+  await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('background-image', /rgb\(29, 86, 181\)/);
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('background-image', /rgb\(167, 189, 255\)/);
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('color', 'rgb(17, 21, 27)');
+  for (const name of ['Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono', 'Flint']) {
+    await palette(page, name).check();
+    const colors = await choices.locator(`.flint-palette-swatch[data-palette="${name.toLowerCase()}"] span`)
+      .evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));
+    expect(new Set(colors).size, name + ' shows both mode accents').toBe(2);
+    if (name === 'Flint') expect(colors).toEqual(['rgb(29, 86, 181)', 'rgb(167, 189, 255)']);
+    await expect(page.getByText(`Using the ${name} palette`, { exact: true })).toBeVisible();
+    for (const mode of ['light', 'dark']) {
+      const sample = preview(page, mode);
+      await expect(sample).toHaveAttribute('data-palette', name.toLowerCase());
+      const { background, inks } = await sample.locator('.flint-preview-field').evaluate(field => ({
+        background: getComputedStyle(field).backgroundColor,
+        inks: [field, field.querySelector('.flint-preview-link')].map(element => getComputedStyle(element).color),
+      }));
+      for (const ink of inks) expect(contrastRatio(ink, background), name + ' ' + mode).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  await field(page, 'Accent color').fill('#137358');
+  await expect(page.getByText('Using the accent for this mode', { exact: true })).toBeVisible();
+  await buttonFill(page, 'Custom color').check();
+  await field(page, 'Start color').fill('#774ABA');
+  await palette(page, 'Ocean').check();
+  await expect(page.getByText('Applies to both modes', { exact: true })).toBeVisible();
+  for (const mode of ['light', 'dark']) {
+    await expect(preview(page, mode).locator('.flint-button')).toHaveCSS('background-image', /rgb\(119, 74, 186\)/);
+  }
+  await buttonFill(page, 'Theme accent').check();
+  await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('background-image', /rgb\(19, 115, 88\)/);
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('background-image', /rgb\(56, 189, 248\)/);
+  await expect(html(page)).toHaveAttribute('data-palette', 'flint');
 });
 
 test('accepts newer mode from another session without restoring a stale history preference', async ({ page, browser, baseURL }) => {
@@ -190,10 +258,10 @@ test('keeps the project draft through a revision conflict and applies the shared
   await signIn(page);
   await page.goto(appearanceURL);
   await palette(page, 'Violet').check();
-  await field(page, 'Primary button fill').selectOption('gradient');
+  await buttonFill(page, 'Gradient').check();
   await field(page, 'Start color').fill('#183560');
   await field(page, 'End color').fill('#682248');
-  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await expect(html(page)).toHaveAttribute('data-palette', 'flint');
   await expect(preview(page, 'light')).toHaveAttribute('data-palette', 'violet');
   await expect(preview(page, 'dark')).toHaveAttribute('data-palette', 'violet');
 
@@ -222,12 +290,12 @@ test('keeps the project draft through a revision conflict and applies the shared
     toHaveCSS('background-image', /linear-gradient.*(?:rgb\(24, 53, 96\)|#183560)/);
 
   await openAppearance(page);
-  await palette(page, 'Ocean').check();
-  await field(page, 'Primary button fill').selectOption('palette');
+  await palette(page, 'Flint').check();
+  await buttonFill(page, 'Theme accent').check();
   expect((await saveProject(page)).status()).toBe(200);
   await page.reload();
-  await expect(field(page, 'Primary button fill')).toHaveValue('palette');
-  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await expect(buttonFill(page, 'Theme accent')).toBeChecked();
+  await expect(html(page)).toHaveAttribute('data-palette', 'flint');
 });
 
 test('accepting the current project clears a conflicting draft and its exit warning', async ({ page, context }) => {
@@ -258,7 +326,7 @@ test('accepting the current project clears a conflicting draft and its exit warn
   await expect(page).toHaveURL(/\/admin\/categories$/);
   expect(dialogs).toEqual([]);
   await openAppearance(page);
-  await palette(page, 'Ocean').check();
+  await palette(page, 'Flint').check();
   expect((await saveProject(page)).status()).toBe(200);
 });
 
@@ -290,7 +358,7 @@ test('applying a draft already saved by another tab clears it without success fe
     await other.close();
   }
 
-  await palette(page, 'Ocean').check();
+  await palette(page, 'Flint').check();
   expect((await saveProject(page)).ok()).toBeTruthy();
 });
 
@@ -330,12 +398,12 @@ test('project appearance is independent across starter hosts', async ({ page, br
     const other = await otherContext.newPage();
     await signIn(other);
     await other.goto(dashboardURL);
-    await expect(html(other)).toHaveAttribute('data-palette', 'ocean');
+    await expect(html(other)).toHaveAttribute('data-palette', 'flint');
   } finally {
     await otherContext.close();
   }
 
-  await palette(page, 'Ocean').check();
+  await palette(page, 'Flint').check();
   expect((await saveProject(page)).status()).toBe(200);
 });
 
@@ -349,16 +417,16 @@ test('opens settings from the profile and applies a localized palette draft', as
   const settings = page.getByRole('navigation', { name: 'Settings' });
   await settings.getByRole('link', { name: 'Project appearance' }).click();
   await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
-  for (const name of ['Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono']) {
+  for (const name of ['Flint', 'Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono']) {
     await expect(palette(page, name)).toHaveCount(1);
   }
   await palette(page, 'Ocean').focus();
   await page.keyboard.press('ArrowRight');
   await expect(palette(page, 'Graphite')).toBeChecked();
-  await field(page, 'Primary button fill').selectOption('solid');
+  await buttonFill(page, 'Custom color').check();
   await field(page, 'Start color').fill('#FDE047');
   await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('color', 'rgb(0, 0, 0)');
-  await field(page, 'Primary button fill').selectOption('gradient');
+  await buttonFill(page, 'Gradient').check();
   await field(page, 'Start color').fill('#0af');
   await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
   await expect(field(page, 'Start color')).toHaveAttribute('aria-invalid', 'true');
@@ -371,7 +439,7 @@ test('opens settings from the profile and applies a localized palette draft', as
   }
   await expect(preview(page, 'dark')).not.toHaveCSS('background-color',
     await preview(page, 'light').evaluate(element => getComputedStyle(element).backgroundColor));
-  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await expect(html(page)).toHaveAttribute('data-palette', 'flint');
 
   await page.locator('summary[aria-label="Profile"]').click();
   await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
@@ -393,8 +461,8 @@ test('opens settings from the profile and applies a localized palette draft', as
   await expect(page.getByRole('link', { name: 'New record' })).toHaveCSS('background-image', /linear-gradient.*rgb\(253, 224, 71\)/);
 
   await openAppearance(page);
-  await palette(page, 'Ocean').check();
-  await field(page, 'Primary button fill').selectOption('palette');
+  await palette(page, 'Flint').check();
+  await buttonFill(page, 'Theme accent').check();
   expect((await saveProject(page)).status()).toBe(200);
 });
 
@@ -409,14 +477,16 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
   await expect(preview(page, 'light')).toBeVisible();
   await expect(preview(page, 'dark')).toBeHidden();
   await previewModes.getByRole('button', { name: 'Dark', exact: true }).click();
+  const colorModes = page.getByRole('group', { name: 'Colors for mode' });
+  await expect(colorModes.getByRole('button', { name: 'Dark', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(preview(page, 'dark')).toBeVisible();
   await expect(preview(page, 'light')).toBeHidden();
   await expect(html(page)).toHaveAttribute('data-theme-mode', initialMode);
-  await expect(html(page)).toHaveAttribute('data-palette', 'ocean');
+  await expect(html(page)).toHaveAttribute('data-palette', 'flint');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('dialog', { name: 'Discard unsaved changes?' })
     .getByRole('button', { name: 'Discard changes' }).click();
-  await expect(palette(page, 'Ocean')).toBeChecked();
+  await expect(palette(page, 'Flint')).toBeChecked();
   await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
 
   await palette(page, 'Emerald').check();
@@ -438,7 +508,7 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
   await expect(page).toHaveURL(new RegExp(dashboardURL + '$'));
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await openAppearance(page);
-  await expect(palette(page, 'Ocean')).toBeChecked();
+  await expect(palette(page, 'Flint')).toBeChecked();
 });
 
 test('uses the themed confirmation when leaving changed settings from navigation', async ({ page }) => {
@@ -470,7 +540,7 @@ test('uses the themed confirmation when leaving changed settings from navigation
   await confirm.getByRole('button', { name: 'Leave page' }).click();
   await expect(page).toHaveURL(/\/admin\/categories$/);
   await openAppearance(page);
-  await expect(palette(page, 'Ocean')).toBeChecked();
+  await expect(palette(page, 'Flint')).toBeChecked();
 });
 
 test('previews and persists independent backgrounds, links and accents for both modes', async ({ page }) => {
@@ -534,6 +604,9 @@ test('keeps the orange primary gradient and makes a dark blue link readable on m
   await setHeaderMode(page, 'system');
   await page.getByRole('group', { name: 'Colors for mode' }).getByRole('button', { name: 'Dark', exact: true }).click();
   await field(page, 'Accent color').fill('#FF7A05');
+  await expect(preview(page, 'light')).toBeHidden();
+  await expect(preview(page, 'dark')).toBeVisible();
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('background-image', /rgb\(255, 122, 5\)/);
   await field(page, 'Link color').fill('#0B00BC');
   const response = await saveProject(page);
   expect((await response.json()).project.dark).toMatchObject({ accent: '#FF7A05', link: '#0B00BC' });
@@ -545,16 +618,10 @@ test('keeps the orange primary gradient and makes a dark blue link readable on m
   const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
   await expect(refresh).toHaveCSS('background-image', 'none');
   const link = page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Home' });
-  const measure = await link.evaluate(element => {
-    const channels = color => color.match(/[\d.]+/g).slice(0, 3).map(Number);
-    const luminance = color => channels(color)
-      .map(x => x / 255)
-      .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)
-      .reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i], 0);
-    const front = getComputedStyle(element).color;
-    const background = getComputedStyle(document.documentElement).backgroundColor;
-    return { front, ratio: (luminance(front) + .05) / (luminance(background) + .05) };
-  });
-  expect(measure.front).not.toBe('rgb(11, 0, 188)');
-  expect(measure.ratio).toBeGreaterThanOrEqual(4.5);
+  const { front, background } = await link.evaluate(element => ({
+    front: getComputedStyle(element).color,
+    background: getComputedStyle(document.documentElement).backgroundColor,
+  }));
+  expect(front).not.toBe('rgb(11, 0, 188)');
+  expect(contrastRatio(front, background)).toBeGreaterThanOrEqual(4.5);
 });
