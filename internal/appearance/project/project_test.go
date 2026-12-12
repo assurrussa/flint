@@ -36,6 +36,69 @@ func TestSavePreservesOmittedModesAndClearsEmptyModes(t *testing.T) {
 	}
 }
 
+func TestSaveNormalizesBackgroundIntensityPerMode(t *testing.T) {
+	t.Parallel()
+
+	store := &projectStore{current: project.Default()}
+	service := project.NewService(store, allowSave)
+	input := store.current
+	light := &appearance.Background{Fill: "solid", Start: "#abcdef", Intensity: new(0)}
+	dark := &appearance.Background{Fill: "gradient", Start: "#010203", End: "#010204", Intensity: new(100)}
+	input.Light = &appearance.ModeTheme{Background: light}
+	input.Dark = &appearance.ModeTheme{Background: dark}
+	result, err := service.Save(t.Context(), input)
+	if err != nil || !result.Changed {
+		t.Fatalf("save backgrounds = %+v, %v", result, err)
+	}
+	*light.Intensity, *dark.Intensity = 25, 75
+	saved := result.Project
+	if v := saved.Light.Background.Intensity; v == nil || *v != 0 {
+		t.Fatalf("light intensity = %v, want an independent zero", v)
+	}
+	if v := saved.Dark.Background.Intensity; v == nil || *v != 100 {
+		t.Fatalf("dark intensity = %v, want an independent 100", v)
+	}
+
+	input.Revision = saved.Revision
+	input.Dark = nil
+	light.Intensity = nil
+	result, err = service.Save(t.Context(), input)
+	if err != nil || !result.Changed || result.Project.Light.Background.Intensity != nil {
+		t.Fatalf("unspecified intensity must be distinct from zero, got %+v, %v", result, err)
+	}
+	if v := result.Project.Dark.Background.Intensity; v == nil || *v != 100 {
+		t.Fatalf("omitted dark mode lost intensity, got %v", v)
+	}
+
+	input.Revision = result.Project.Revision
+	input.Light = &appearance.ModeTheme{Background: &appearance.Background{Fill: "palette", Intensity: new(60)}}
+	result, err = service.Save(t.Context(), input)
+	if err != nil || !result.Changed || result.Project.Light != nil {
+		t.Fatalf("palette must clear the background, got %+v, %v", result, err)
+	}
+}
+
+func TestSaveRejectsOutOfRangeBackgroundIntensityBeforeReading(t *testing.T) {
+	t.Parallel()
+
+	store := &projectStore{current: project.Default()}
+	input := store.current
+	input.Light = &appearance.ModeTheme{Background: &appearance.Background{Fill: "solid", Start: "#FFFFFF", Intensity: new(-1)}}
+	input.Dark = &appearance.ModeTheme{Background: &appearance.Background{
+		Fill: "gradient", Start: "#112233", End: "#778899", Intensity: new(101),
+	}}
+	_, err := project.NewService(store, allowSave).Save(t.Context(), input)
+	validation, ok := errors.AsType[*appearance.ValidationError](err)
+	if !ok || len(validation.Fields) != 2 || store.reads != 0 || store.writes != 0 {
+		t.Fatalf("save error = %v, reads = %d, writes = %d", err, store.reads, store.writes)
+	}
+	for _, key := range []string{"light.background.intensity", "dark.background.intensity"} {
+		if validation.Fields[key] != "Choose an intensity from 0 to 100." {
+			t.Fatalf("missing intensity error on %s in %v", key, validation.Fields)
+		}
+	}
+}
+
 func TestSaveRejectsStaleRevision(t *testing.T) {
 	t.Parallel()
 

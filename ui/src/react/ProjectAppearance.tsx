@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 
 import {
-  appearanceErrorTarget, appearanceStyle, buttonFills, fills, fillSource, invalidColorMessage, modes, palettes, selectBackground, selectFill, validHexColor,
+  appearanceErrorTarget, appearanceStyle, backgroundIntensity, buttonFills, fills, fillSource, invalidColorMessage, modes, palettes, selectBackground, selectFill, validHexColor,
   type Fill, type Palette, type PreviewMode, type ProjectAppearance as Project, type ProjectEditor,
 } from '../shared/appearance.ts'
 import { localizedError } from '../shared/locale.ts'
@@ -132,6 +132,9 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
      Object.entries(errors).some(([field, message]) => !!message && field.startsWith(key + '.'))))
   const modeOptions = draft[mode]
   const background = modeOptions?.background
+  const intensity = background && backgroundIntensity(background, mode)
+  const intensityID = id + '-background-intensity'
+  const intensityError = fieldError(`${mode}.background.intensity`)
   const paletteErrorID = id + '-palette-error'
 
   useEffect(() => {
@@ -198,23 +201,41 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
               <ColorField id={id + '-link'} label="Link color" picker="Pick link color" value={modeOptions?.link ?? ''}
                           disabled={busy} error={colorError(`${mode}.link`)} reset onChange={value => editor.setMode(mode, { link: value })} />
             </div>
-            <FillField id={id + '-background-fill'} label="Page background" value={background?.fill ?? 'palette'} disabled={busy}
-                       error={fieldError(`${mode}.background.fill`)} change={fill => editor.setMode(mode, { background: selectBackground(draft, mode, fill) })} />
-            {background && background.fill !== 'palette' && (
-              <div className="flint-color-stops">
-                {(background.fill === 'gradient' ? ['start', 'end'] as const : ['start'] as const).map(key => (
-                  <ColorField key={key} id={id + '-background-' + key}
-                              {...(background.fill === 'solid' ? { label: 'Background color', picker: 'Pick background color' } : backgroundStops[key])}
-                              value={background[key]} disabled={busy} error={colorError(`${mode}.background.${key}`)}
-                              onChange={value => editor.setMode(mode, { background: { ...background, [key]: value } })} />
-                ))}
-              </div>
-            )}
             <button className="flint-color-reset flint-mode-reset" type="button"
-                    disabled={busy || (!modeOptions?.accent && !modeOptions?.link && (!background || background.fill === 'palette'))}
+                    disabled={busy || (!modeOptions?.accent && !modeOptions?.link)}
                     onClick={() => void editor.reset(mode)}>
-              {t('Reset colors for this mode')}
+              {t('Reset accent and link')}
             </button>
+            <div className="flint-background-controls">
+              <FillField id={id + '-background-fill'} label="Page background" value={background?.fill ?? 'palette'} disabled={busy}
+                         error={fieldError(`${mode}.background.fill`)} change={fill => editor.setMode(mode, { background: selectBackground(draft, mode, fill) })} />
+              {background && background.fill !== 'palette' && <>
+                <div className="flint-color-stops">
+                  {(background.fill === 'gradient' ? ['start', 'end'] as const : ['start'] as const).map(key => (
+                    <ColorField key={key} id={id + '-background-' + key}
+                                {...(background.fill === 'solid' ? { label: 'Background color', picker: 'Pick background color' } : backgroundStops[key])}
+                                value={background[key]} disabled={busy} error={colorError(`${mode}.background.${key}`)}
+                                onChange={value => editor.setMode(mode, { background: { ...background, [key]: value } })} />
+                  ))}
+                </div>
+                <div className="flint-background-intensity">
+                  <label htmlFor={intensityID}>{t('Background intensity')}</label>
+                  <span aria-hidden="true">{intensity}%</span>
+                  <input id={intensityID} type="range" min="0" max="100" step="1" value={intensity}
+                         aria-valuetext={intensity + '%'} aria-invalid={!!intensityError}
+                         aria-describedby={intensityID + (intensityError ? '-error' : '-hint')}
+                         onChange={event => editor.setMode(mode, { background: { ...background, intensity: event.currentTarget.valueAsNumber } })} />
+                  {intensityError && <p id={intensityID + '-error'} className="flint-field-error">{intensityError}</p>}
+                  <p id={intensityID + '-hint'} className="flint-field-hint">
+                    {t('Lower intensity softens the background without changing your chosen colors.')}
+                  </p>
+                </div>
+              </>}
+              <button className="flint-color-reset" type="button" disabled={busy || !background || background.fill === 'palette'}
+                      onClick={() => void editor.resetBackground(mode)}>
+                {t('Reset background')}
+              </button>
+            </div>
           </fieldset>
 
           <fieldset className="flint-primary-colors" disabled={busy}>

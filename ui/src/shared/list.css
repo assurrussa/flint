@@ -5,8 +5,8 @@
   border-block-end: 1px solid var(--flint-border);
   display: flex;
   flex-wrap: wrap;
-  gap: .625rem;
-  padding: .9rem 1rem;
+  gap: .5rem;
+  padding: .65rem .75rem;
 }
 .flint-list-search { align-items: center; display: flex; flex: 1 1 16rem; flex-wrap: wrap; gap: .35rem; min-inline-size: 0; }
 .flint-list-search input { flex: 1 1 10rem; min-inline-size: 0; }
@@ -59,7 +59,7 @@
   letter-spacing: normal;
   text-transform: none;
 }
-.flint-list .datagrid-table :is(th, td) { padding: .65rem .85rem; }
+.flint-list .datagrid-table :is(th, td) { padding: .4rem .7rem; }
 .flint-list-actions { align-items: center; display: flex; gap: .2rem; justify-content: end; }
 .flint-list-action {
   align-items: center;
@@ -105,7 +105,7 @@
   .flint-list-action { block-size: 44px; inline-size: 44px; }
 }
 
-.flint-list-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; align-items: center; padding: .65rem 1rem; }
+.flint-list-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; align-items: center; padding: .5rem .75rem; }
 .flint-list-footer .flint-pagination { margin: 0; padding: 0; }
 
 .flint-list-select { accent-color: var(--flint-accent); block-size: 1.15rem; inline-size: 1.15rem; margin: 0; vertical-align: middle; }

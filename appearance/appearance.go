@@ -22,10 +22,13 @@ type ModeTheme struct {
 }
 
 // Background is an optional solid color or a two-stop gradient for the page.
+// Intensity is a percentage from 0 to 100. Nil leaves it unspecified,
+// preserving the distinction between older settings and an explicit zero.
 type Background struct {
-	Fill  string `json:"fill"`
-	Start string `json:"start"`
-	End   string `json:"end"`
+	Fill      string `json:"fill"`
+	Start     string `json:"start"`
+	End       string `json:"end"`
+	Intensity *int   `json:"intensity,omitempty"`
 }
 
 // Outcome contains the resulting appearance and reports whether it was written.
