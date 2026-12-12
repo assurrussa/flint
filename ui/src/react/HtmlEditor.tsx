@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { HtmlEditorOptions, mountHtmlEditor } from '../shared/htmlEditor.ts'
 import { useLocale } from './locale.ts'
 
-export function HtmlEditor(props: HtmlEditorOptions) {
+export function HtmlEditor<T extends string | null = string>(props: HtmlEditorOptions<T>) {
   const { t } = useLocale()
   const root = useRef<HTMLDivElement>(null)
-  const instance = useRef<ReturnType<typeof mountHtmlEditor> | null>(null)
-  const current = useRef<HtmlEditorOptions>(props)
+  const instance = useRef<ReturnType<typeof mountHtmlEditor<T>> | null>(null)
+  const current = useRef<HtmlEditorOptions<T>>(props)
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     current.current = { ...props, translate: props.translate ?? t }

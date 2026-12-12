@@ -428,8 +428,11 @@ for a string or nullable string containing HTML. The React and Vue clients
 start in source mode. The visual editor supports paragraphs, line breaks,
 bold, italic, underline, flat ordered and unordered lists, and clearing
 formatting. It accepts plain text from the clipboard. Switching modes without
-editing preserves the original string. A visual edit serializes the result
-as HTML and can normalize whitespace, tag aliases and list structure.
+editing preserves the original string. Undoing the full edit restores
+the original value, including the distinction between a missing field,
+`null` and an empty string. Equivalent nesting of bold, italic and underline
+is accepted. A visual edit serializes the result as HTML and can normalize
+whitespace, tag aliases and list structure.
 
 If the visual editor cannot represent the markup, such as a table or a
 paragraph with attributes, a full HTML document or unbalanced tags, it keeps the source open and explains why.
@@ -440,9 +443,14 @@ rendering saved content on another page.
 
 Custom pages can import `HtmlEditor` from `@assurrussa/flint-vue` or
 `@assurrussa/flint-react`. Pass `id`, `label`, `value` and a `change`
-callback (Vue event `@change`). Rebuild custom bundles with the matching
-SDK before enabling this field. The starter's Demo messages form edits
-HTML and RichText side by side, with separate stored values.
+callback (Vue event `@change`). A nullable input can emit `null` on undo.
+Rebuild custom bundles with the matching SDK before enabling this field.
+
+The starter's Demo messages form stores HTML and RichText independently.
+It limits the HTML annotation to 128 KiB (131,072 UTF-8 bytes) on create
+and update. Run the starter migrations to widen existing MySQL and MariaDB
+columns to nullable `MEDIUMTEXT`. Other hosts choose a limit and column
+type appropriate to their content.
 
 ### Formatted text
 

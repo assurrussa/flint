@@ -10,15 +10,15 @@ import { EditHistory } from './editHistory.ts'
 import { BulletList, ListItem, OrderedList } from './richTextFormatting.ts'
 import { richTextGroup, richTextIcon, richTextLabel } from './richTextToolbar.ts'
 
-export interface HtmlEditorOptions {
+export interface HtmlEditorOptions<T extends string | null = string | null> {
   id: string
   label: string
-  value?: string | null
+  value?: T
   disabled?: boolean
   required?: boolean
   errorId?: string
   translate?: (key: string) => string
-  change: (value: string) => void
+  change: (value: string | T) => void
 }
 
 const Underline = Mark.create({
@@ -70,15 +70,55 @@ function visualInput(source: string) {
   return template
 }
 
+// ProseMirror orders marks by schema rank and can split a surrounding
+// mark into several spans. Compare the formatting on each run of text,
+// retaining every block boundary, line break and character.
+function formattedContent(root: DocumentFragment) {
+  const parts: (string | [number, string])[] = []
+  function visit(parent: Node, marks: number): boolean {
+    for (const node of Array.from(parent.childNodes)) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent ?? ''
+        const last = parts.at(-1)
+        if (Array.isArray(last) && last[0] === marks) last[1] += text
+        else parts.push([marks, text])
+        continue
+      }
+      const tag = (node as Element).localName
+      const mark = tag === 'strong' ? 1 : tag === 'em' ? 2 : tag === 'u' ? 4 : 0
+      if (mark) {
+        if ((marks & mark) || !node.hasChildNodes() || !visit(node, marks | mark)) return false
+      } else {
+        if (marks && tag !== 'br') return false
+        parts.push(tag + ':' + marks)
+        if (!visit(node, marks)) return false
+        parts.push('/' + tag)
+      }
+    }
+    return true
+  }
+  return visit(root, 0) ? JSON.stringify(parts) : undefined
+}
+
+function equivalentMarkup(template: HTMLTemplateElement, html: string) {
+  if (template.innerHTML === html) return true
+  const expected = formattedContent(template.content)
+  if (!expected) return false
+  const actual = document.createElement('template')
+  actual.innerHTML = html
+  return expected === formattedContent(actual.content)
+}
+
 function button() {
   const element = document.createElement('button')
   element.type = 'button'
   return element
 }
 
-export function mountHtmlEditor(root: HTMLElement, initial: HtmlEditorOptions) {
+export function mountHtmlEditor<T extends string | null>(root: HTMLElement, initial: HtmlEditorOptions<T>) {
   let options = initial
-  let value = initial.value ?? ''
+  let value: string | T = initial.value === undefined ? '' : initial.value
+  let sourceOriginal = value
   let editor: Editor | undefined
   const surface = document.createElement('div')
   surface.className = 'flint-richtext-surface'
@@ -93,7 +133,7 @@ export function mountHtmlEditor(root: HTMLElement, initial: HtmlEditorOptions) {
   const input = document.createElement('textarea')
   input.rows = 8
   input.spellcheck = false
-  input.value = value
+  input.value = value ?? ''
   const field = document.createElement('div')
   const issue = document.createElement('p')
   issue.className = 'flint-richtext-hint'
@@ -157,18 +197,19 @@ export function mountHtmlEditor(root: HTMLElement, initial: HtmlEditorOptions) {
     refreshMarks()
   }
 
-  function change(next: string) {
+  function change(next: string | T) {
     if (next === value || options.disabled) return
     issue.hidden = true
     value = next
     options.change(value)
   }
-  input.oninput = () => change(input.value)
+  input.oninput = () => change(sourceOriginal === null && input.value === '' ? sourceOriginal : input.value)
 
   function closeVisual() {
     editor?.destroy()
     editor = undefined
-    input.value = value
+    sourceOriginal = value
+    input.value = value ?? ''
     issue.hidden = true
     display()
   }
@@ -178,7 +219,7 @@ export function mountHtmlEditor(root: HTMLElement, initial: HtmlEditorOptions) {
   }
   visual.onclick = () => {
     if (editor) return editor.commands.focus()
-    const template = visualInput(value)
+    const template = visualInput(value ?? '')
     if (!template) {
       issue.hidden = false
       return
@@ -206,7 +247,7 @@ export function mountHtmlEditor(root: HTMLElement, initial: HtmlEditorOptions) {
     })
     const doc = DOMParser.fromSchema(candidate.schema).parse(template.content, { preserveWhitespace: true })
     candidate.chain().setMeta('addToHistory', false).setContent(doc, { emitUpdate: false }).run()
-    if (value && template.innerHTML !== candidate.getHTML()) {
+    if (value && !equivalentMarkup(template, candidate.getHTML())) {
       candidate.destroy()
       issue.hidden = false
       return
@@ -225,10 +266,11 @@ export function mountHtmlEditor(root: HTMLElement, initial: HtmlEditorOptions) {
 
   display()
   return {
-    update(next: HtmlEditorOptions) {
+    update(next: HtmlEditorOptions<T>) {
       options = next
-      if (value !== (next.value ?? '')) {
-        value = next.value ?? ''
+      const incoming = next.value === undefined ? '' : next.value
+      if (value !== incoming) {
+        value = incoming
         closeVisual()
       } else display()
     },

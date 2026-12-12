@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"go.laravel.com/storage"
+	"go.laravel.com/validation"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
@@ -37,9 +38,20 @@ func demoMessageResource(video bool) flint.Registration {
 		)
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessage]{
-		Scope:     demoCatalogScope[models.DemoMessage],
-		Authorize: demoMessagePermission,
+		Scope:          demoCatalogScope[models.DemoMessage],
+		Authorize:      demoMessagePermission,
+		ValidateCreate: validateDemoMessage,
+		ValidateUpdate: validateDemoMessage,
 	})
+}
+
+func validateDemoMessage(_ context.Context, row models.DemoMessage) (validation.Errors, error) {
+	const maxHTMLBytes = 128 << 10
+	var invalid validation.Errors
+	if row.HTMLAnnotation != nil && len(*row.HTMLAnnotation) > maxHTMLBytes {
+		invalid.Add("html_annotation", "The HTML annotation must not exceed 128 KiB (131072 UTF-8 bytes).")
+	}
+	return invalid, nil
 }
 
 func demoMessagePermission(ctx context.Context, operation resource.Operation, _ *models.DemoMessage) error {

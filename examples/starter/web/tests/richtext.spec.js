@@ -628,3 +628,82 @@ test('round-trips HTML annotations alongside RichText', async ({ page }, info) =
   await expect(source).toHaveValue(complexHTML);
   await expect(message.locator('strong')).toHaveText('Preserve this RichText');
 });
+
+test('HTML undo restores NULL and leaves other edits independent', async ({ page }) => {
+  await signInMessageOwner(page);
+  await page.goto('/admin/demo-messages/create');
+  const name = 'Nullable HTML undo fixture';
+  const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const editor = page.locator('.flint-html-editor');
+  const visual = editor.locator('[contenteditable="true"]');
+  await subject.fill(name);
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Body only');
+  await save.click();
+  await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(editor.locator('textarea')).toBeVisible();
+  const editUrl = page.url();
+  const storedHTML = async () => {
+    await page.goto(editUrl);
+    return JSON.parse(await page.locator('script[data-page]').first().textContent()).props.record.values.html_annotation;
+  };
+  expect(await storedHTML()).toBeNull();
+  const source = editor.locator('textarea');
+  await source.press('x');
+  await expect(save).toBeEnabled();
+  await source.press('ControlOrMeta+z');
+  await expect(save).toBeDisabled();
+  await editor.locator('[data-html-mode="visual"]').click();
+  await expect(save).toBeDisabled();
+  await visual.press('x');
+  await expect(save).toBeEnabled();
+  await visual.press('ControlOrMeta+z');
+  await expect(visual).toHaveText('');
+  await expect(save).toBeDisabled({ timeout: 1500 });
+  await visual.press('ControlOrMeta+Shift+z');
+  await expect(visual).toHaveText('x');
+  await expect(save).toBeEnabled();
+  await visual.press('ControlOrMeta+z');
+  await expect(save).toBeDisabled();
+  await subject.fill(name + ' saved');
+  const patch = page.waitForRequest(request => request.method() === 'PATCH');
+  await save.click();
+  expect((await patch).postDataJSON().values).toEqual({ subject: name + ' saved' });
+  await expect(page.getByRole('row').filter({ hasText: name + ' saved' })).toBeVisible();
+  expect(await storedHTML()).toBeNull();
+});
+
+test('HTML marks can nest in equivalent orders without changing the source', async ({ page }) => {
+  await signInMessageOwner(page);
+  await page.goto('/admin/demo-messages/create');
+  const editor = page.locator('.flint-html-editor');
+  const source = editor.locator('textarea');
+  const visual = editor.locator('[contenteditable="true"]');
+  for (const original of [
+    '<p><strong><em>Текст</em></strong></p>',
+    '<p><em><strong>Текст</strong></em></p>',
+    '<p><i>Before <u><b>Текст</b></u> after</i></p>',
+  ]) {
+    await source.fill(original);
+    await editor.locator('[data-html-mode="visual"]').click();
+    await expect(visual).toBeVisible({ timeout: 1500 });
+    await expect(visual.locator('strong')).toHaveText('Текст');
+    await expect(visual.locator('em').filter({ hasText: 'Текст' })).toBeVisible();
+    if (original.includes('<u>')) await expect(visual.locator('u')).toHaveText('Текст');
+    await visual.press('x');
+    await visual.press('ControlOrMeta+z');
+    await editor.locator('[data-html-mode="source"]').click();
+    await expect(source).toHaveValue(original);
+  }
+  for (const original of [
+    '<p><em><strong class="keep">Текст</strong></em></p>',
+    '<p><em><strong>Текст</em></strong></p>',
+    '<p><em></em>Текст</p>',
+    '<strong><p>Текст</p></strong>',
+  ]) {
+    await source.fill(original);
+    await editor.locator('[data-html-mode="visual"]').click();
+    await expect(editor.getByRole('status')).toBeVisible();
+    await expect(source).toHaveValue(original);
+  }
+});
