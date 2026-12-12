@@ -27,7 +27,7 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		})
 	}
 	if surfaces.catalog || (!independent && env.Bool("FLINT_DEMO_CATALOG", true)) {
-		keys = append(keys, "demo-products", "demo-sellers")
+		keys = append(keys, "demo-products", "demo-sellers", "demo-stores")
 		widgets = append(widgets, flint.DashboardWidget{
 			Key: "product-count", Title: "Total products", Titles: map[string]string{"ru": "Всего товаров"},
 			Kind: flint.MetricWidget, Span: 3,

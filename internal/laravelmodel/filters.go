@@ -14,7 +14,7 @@ const maxFilterLength = 1024
 
 type filterBinding[T any] struct {
 	descriptor resource.Filter
-	prepare    func(string) (crud.Predicate[T], error)
+	prepare    func(string, map[string]managerProjection[T]) (crud.Predicate[T], error)
 	legacy     bool
 }
 
@@ -128,7 +128,12 @@ func bindFilter[T any](filter crud.Filter[T], fields map[string]binding) (filter
 		return filterBinding[T]{}, fmt.Errorf("filter %q requires a label and condition", metadata.Key)
 	}
 
-	return filterBinding[T]{descriptor: metadata, prepare: filter.Prepare}, nil
+	return filterBinding[T]{
+		descriptor: metadata,
+		prepare: func(value string, _ map[string]managerProjection[T]) (crud.Predicate[T], error) {
+			return filter.Prepare(value)
+		},
+	}, nil
 }
 
 func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
@@ -140,7 +145,7 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 	return filterBinding[T]{
 		descriptor: resource.Filter{Key: field.field.Key, Kind: kind, Label: field.field.Label, Labels: field.field.Labels},
 		legacy:     legacy,
-		prepare: func(raw string) (crud.Predicate[T], error) {
+		prepare: func(raw string, projections map[string]managerProjection[T]) (crud.Predicate[T], error) {
 			parsed, err := field.parseFilter(raw)
 			if err != nil {
 				return nil, err
@@ -148,6 +153,9 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 
 			return func(query *model.Builder[T]) *model.Builder[T] {
 				if related := field.projection; related != nil {
+					if managed, ok := projections[related.name]; ok {
+						return managed.match(query, related.column, "=", parsed, false)
+					}
 					return query.WhereRelationEq(related.name, related.column, parsed)
 				}
 				return query.WhereEq(field.field.Column, parsed)
@@ -169,7 +177,9 @@ func uniqueFilters[T any](filters []filterBinding[T]) error {
 	return nil
 }
 
-func (s *store[T]) prepareFilters(values map[string]string) ([]crud.Predicate[T], error) {
+func (s *store[T]) prepareFilters(
+	values map[string]string, projections map[string]managerProjection[T],
+) ([]crud.Predicate[T], error) {
 	predicates := make([]crud.Predicate[T], 0, len(values))
 	unmatched := len(values)
 	for _, filter := range s.filters {
@@ -184,7 +194,7 @@ func (s *store[T]) prepareFilters(values map[string]string) ([]crud.Predicate[T]
 		if len(value) > maxFilterLength {
 			return nil, resource.ErrInvalidQuery
 		}
-		predicate, err := filter.prepare(value)
+		predicate, err := filter.prepare(value, projections)
 		if err != nil {
 			return nil, resource.ErrInvalidQuery
 		}

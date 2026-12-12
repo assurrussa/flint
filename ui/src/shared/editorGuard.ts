@@ -9,9 +9,35 @@ interface DraftScope {
   confirm(): Promise<boolean>
 }
 
-// CRUD drafts belong to a single editor. Appearance drafts may span
-// multiple settings screens in the same Inertia document.
+// A parent and a nested editor share one navigation prompt. Local dismissal
+// of a child only applies to that child's draft.
+type EditorRouter = Pick<Router, 'on' | 'visit'>
+const guards = new WeakMap<EditorRouter, { count: number, release: () => void }>()
+
 export function guardEditor(router: Pick<Router, 'on' | 'visit'>, scope?: DraftScope) {
+  if (scope) return installGuard(router, scope)
+  const guard = guards.get(router) ?? { count: 0, release: installGuard(router) }
+  guards.set(router, guard)
+  guard.count++
+  return () => {
+    if (--guard.count) return
+    guards.delete(router)
+    guard.release()
+  }
+}
+
+export function confirmDiscard(trigger?: HTMLElement) {
+  const { language } = currentLocale.getState()
+  return confirmAction({
+    title: translate(language, 'Discard unsaved changes?'),
+    confirmLabel: translate(language, 'Discard changes'),
+    cancelLabel: translate(language, 'Cancel'),
+    danger: true,
+    trigger,
+  })
+}
+
+function installGuard(router: EditorRouter, scope?: DraftScope) {
   const listeners = new AbortController()
   const { signal } = listeners
   let resuming = false
@@ -19,14 +45,7 @@ export function guardEditor(router: Pick<Router, 'on' | 'visit'>, scope?: DraftS
 
   async function confirm(trigger?: HTMLElement) {
     if (scope) return scope.confirm()
-    const { language } = currentLocale.getState()
-    const discard = await confirmAction({
-      title: translate(language, 'Discard unsaved changes?'),
-      confirmLabel: translate(language, 'Discard changes'),
-      cancelLabel: translate(language, 'Cancel'),
-      danger: true,
-      trigger,
-    })
+    const discard = await confirmDiscard(trigger)
     return discard && !signal.aborted
   }
 

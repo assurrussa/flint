@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import type { Field, FormLayout } from '../shared/contracts.ts'
 import { arrangeFields, moveTab, type FieldGroup as Group } from '../shared/presentation.ts'
+import { RelationPanel, RelationTabs, useRelations } from './RelationTable.tsx'
 import { FieldGroup } from './FieldGroup.tsx'
 import { useLocale } from './locale.ts'
 
-export function DetailLayout({ layout, fields, children }: {
+export function DetailLayout({ layout, fields, relationsUrl, children }: {
   layout?: FormLayout
+  relationsUrl?: string
   fields: Field[]
   children: (group: Group) => ReactNode
 }) {
@@ -13,16 +15,21 @@ export function DetailLayout({ layout, fields, children }: {
   const sections = arrangeFields(fields, language, layout)
   const [selected, select] = useState(sections[0]!.key)
   const active = sections.find(section => section.key === selected) ?? sections[0]!
-  const tabs = sections.length > 1
-  if (!layout) return children(active.groups[0]!)
+  const manages = useRelations(relationsUrl)
+  const relation = manages.relations.find(tab => tab.key === selected)
+  const tabs = sections.length > 1 || manages.relations.length > 0
+  if (!layout && !tabs && !manages.failed) return children(active.groups[0]!)
   return <>
     {tabs && <div role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
       onKeyDown={event => moveTab(event.nativeEvent, select)}>
       {sections.map((section, i) => <button key={section.key} type="button" role="tab" id={'flint-detail-tab-' + i}
-        aria-controls="flint-detail-section" aria-selected={section === active} tabIndex={section === active ? 0 : -1}
+        aria-controls="flint-detail-section" aria-selected={!relation && section === active} tabIndex={!relation && section === active ? 0 : -1}
         value={section.key} onClick={() => select(section.key)}>{section.label}</button>)}
+      <RelationTabs relations={manages.relations} selected={selected} select={select} />
     </div>}
-    <div key={active.key} id="flint-detail-section" role={tabs ? 'tabpanel' : undefined}
+    {manages.failed && <button type="button" className="flint-button flint-button-secondary" onClick={manages.refresh}>{t('Reload records')}</button>}
+    {manages.relations.map(tab => <RelationPanel key={tab.url} tab={tab} active={tab === relation} refresh={manages.refresh} />)}
+    <div hidden={!!relation} key={active.key} id="flint-detail-section" role={tabs ? 'tabpanel' : undefined}
       aria-labelledby={tabs ? 'flint-detail-tab-' + sections.indexOf(active) : undefined}>
       {active.groups.map((group, n) => <FieldGroup group={group} key={n}>{children(group)}</FieldGroup>)}
     </div>

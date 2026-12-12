@@ -52,6 +52,20 @@ type ModelOptions[T any] = laravelmodel.Options[T]
 // Relation connects a resource field to a Laravel model relationship.
 type Relation[T any] = laravelmodel.Relation[T]
 
+// RelationManager adds a native collection to a saved record's viewer and editor.
+// Use [Related] to bind the collection to a registered resource.
+type RelationManager[T any] = laravelmodel.RelationManager[T]
+
+// Collection configures a typed relationship between a parent and its related model.
+type Collection[T, R any] = laravelmodel.Collection[T, R]
+
+// Related displays a native has_many or belongs_to_many association in a tab.
+// The target resource supplies columns, filters, forms and access rules.
+// Each write operation must be enabled explicitly.
+func Related[T, R any](name, resourceKey string) Collection[T, R] {
+	return laravelmodel.Related[T, R](name, resourceKey)
+}
+
 // BelongsTo declares a labelled list column backed by a Laravel belongs_to
 // association. Use fields.Editable to enable the scoped form selector. The
 // foreign key defaults to <association>_id; override it with fields.Column.
@@ -154,6 +168,7 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 	}
 	options.Filters = slices.Clone(options.Filters)
 	options.Relations = slices.Clone(options.Relations)
+	options.RelationManagers = slices.Clone(options.RelationManagers)
 
 	return panelweb.NewRegistration(func(profiles map[string]resource.Upload) (laravelmodel.Compiled, error) {
 		resolved, err := laravelmodel.ResolveUploadProfiles(definition.Fields, profiles, definition.UploadDirectory)

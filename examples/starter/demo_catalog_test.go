@@ -6,15 +6,19 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/examples/starter/database/migrations"
 	"github.com/assurrussa/flint/examples/starter/models"
 )
 
@@ -37,11 +41,30 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	t.Helper()
 	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
+		"APP_BASE_PATH": t.TempDir(), "BCRYPT_ROUNDS": "4", "FLINT_DEMO_PRODUCT_UPLOADS": "true",
 		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_INDEPENDENT_AUTH": "true",
 	}), bootstrap.DemoVideo{})
+	// This is the store schema used before the resource gained its own CRUD.
+	upgrade := slices.IndexFunc(migrations.All, func(m db.Migration) bool {
+		return m.Name == "2026_12_12_150000_add_demo_store_lifecycle"
+	})
+	if upgrade < 0 {
+		t.Fatal("the store lifecycle migration is missing")
+	}
+	legacy := laraveltest.New(t, laravel.Options{
+		Env: options.Env, Drivers: options.Drivers, Migrations: slices.Clone(migrations.All[:upgrade]),
+	})
+	legacy.Command("migrate --force").AssertSuccessful()
+	if _, err := db.Exec(legacy.Context(), "INSERT INTO demo_stores (id, name) VALUES (11, 'Riverside')"); err != nil {
+		t.Fatal(err)
+	}
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("migrate --force").AssertSuccessful()
+	if store, err := model.Find[models.DemoStore](setup.Context(), 11); err != nil ||
+		store.Name != "Riverside" || store.Revision != 1 || store.DeletedAt != nil {
+		t.Fatalf("existing store after upgrade: %+v, %v", store, err)
+	}
 	setup.Command("db:seed demo-catalog").AssertSuccessful()
 	setup.Command("db:seed demo-catalog").AssertSuccessful()
 	setup.Command("flint:admin:create "+independentEmail,
@@ -73,8 +96,8 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	}
 	h := http.Header{
 		"Content-Type": {"application/json"}, "Accept": {"application/json"},
-		"X-CSRF-TOKEN": {csrfMeta(t, create.body)},
 	}
+	h.Set("X-CSRF-Token", csrfMeta(t, create.body))
 	payload := fmt.Sprintf(`{"values":{"name":"Fixture product","seller":"%d"}}`, seller.ID)
 	browser.send(http.MethodPost, path, payload, h).wantStatus(t, http.StatusOK)
 	product, err := model.Query[models.DemoProduct]().WhereEq("name", "Fixture product").First(setup.Context())
@@ -89,6 +112,8 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	browser.get(record+"/edit").wantStatus(t, http.StatusNotFound)
 	browser.send(http.MethodPatch, record+"/restore", `{"revision":"3"}`, h).wantStatus(t, http.StatusOK)
 	browser.get(record+"/edit").wantStatus(t, http.StatusOK)
+	checkSellerProducts(t, setup, browser, h, seller)
+	checkStoreRelations(t, setup, browser, h, product)
 }
 
 func checkDemoCatalogSearch(t *testing.T, browser starterBrowser) {

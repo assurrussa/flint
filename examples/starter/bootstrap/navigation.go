@@ -22,7 +22,7 @@ func demoNavigation(independent bool) flint.Module {
 				}
 			}
 			return badge
-		case flint.ResourceDestination("demo-sellers"):
+		case flint.ResourceDestination("demo-sellers"), flint.ResourceDestination("demo-stores"):
 			return flint.NavigationBadge{Icon: "store"}
 		case flint.ResourceDestination(demoMessageKey):
 			return flint.NavigationBadge{Icon: "document"}

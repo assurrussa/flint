@@ -358,7 +358,17 @@ func compileRelations[T any](declared []Relation[T], fields []binding, bulk []re
 
 func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
 	if len(s.projectedRelations) > 0 {
-		query = query.With(s.projectedRelations...)
+		managed, err := s.projectionScopes(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range s.projectedRelations {
+			if scope, ok := managed[name]; ok {
+				query = scope.load(query)
+			} else {
+				query = query.With(name)
+			}
+		}
 	}
 	if len(s.relations) == 0 {
 		return query, nil

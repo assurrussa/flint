@@ -3,6 +3,10 @@ import { router } from '@inertiajs/vue3'
 import { computed, nextTick, onMounted, onScopeDispose, shallowRef, toRaw, watch } from 'vue'
 
 import type { FormProps } from '../shared/contracts.ts'
+import type { NestedEditor } from '../shared/editor.ts'
+import { useRelations } from './relations.ts'
+import { relationLabel } from '../shared/relations.ts'
+import RelationPanel from './RelationPanel.vue'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
@@ -17,8 +21,10 @@ import { formBackground, formLayout, formSections, invalidSection, shownSection,
 import '../shared/list.css'
 import '../shared/presentation.css'
 
-const props = defineProps<FormProps>()
-const editor = createEditor(props, location => router.visit(location), router)
+const props = defineProps<FormProps & { nested?: NestedEditor }>()
+const prefix = props.nested ? 'related-' : ''
+const { manages, refresh } = useRelations(props.nested ? undefined : props.relationsUrl)
+const editor = createEditor(props, location => router.visit(location), router, props.nested)
 const state = shallowRef(editor.getState())
 onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
 const { locale, t } = useLocale()
@@ -27,13 +33,15 @@ const message = computed(() => editorMessage(locale.value.language, state.value)
 const form = shallowRef<HTMLFormElement | null>(null)
 const background = formBackground(toRaw(props.resource))
 const container = shallowRef<HTMLElement>()
-const heading = computed(() => recordTitle(props.resource, props.record))
+const heading = computed(() => recordTitle(props.resource, props.record && manages.value.values
+  ? { ...props.record, values: { ...props.record.values, ...manages.value.values } } : props.record))
 const layout = computed(() => formLayout(props))
 const sections = computed(() => formSections(props, locale.value.language, state.value.tus, state.value.values))
 const selected = shallowRef(sections.value[0]!.key)
 const shown = computed(() => sections.value.filter(shownSection))
 const active = computed(() => shown.value.find(section => section.key === selected.value) ?? shown.value[0] ?? sections.value[0]!)
-const tabs = computed(() => shown.value.length > 1)
+const relation = computed(() => manages.value.relations.find(tab => tab.key === selected.value))
+const tabs = computed(() => shown.value.length > 1 || manages.value.relations.length > 0)
 const photo = computed(() => previewField(props.resource, active.value))
 const file = computed(() => photo.value && state.value.files[photo.value.key])
 const current = computed(() => photo.value && state.value.values[photo.value.key])
@@ -70,45 +78,50 @@ function apply(event: MouseEvent) {
 </script>
 
 <template>
-  <Shell v-bind="props" :breadcrumbs="formBreadcrumbs(props, editor.correctEmptyPage)" :title="title" :active="resource.url">
+  <component :is="nested ? 'div' : Shell"
+    v-bind="nested ? {} : { ...props, breadcrumbs: formBreadcrumbs(props, editor.correctEmptyPage), title, active: resource.url }">
     <div v-if="background" class="flint-form-background" inert aria-hidden="true">
       <h1>{{ background.title }}</h1>
       <DataGrid :columns="background.columns" :rows="background.rows" :empty-label="t('No records found.')" />
     </div>
-    <component :is="background ? 'dialog' : 'div'" ref="container"
-      :class="background && 'flint-editor-dialog'" :data-surface="background?.surface" :data-size="layout?.size"
-      :data-wide="!!resource.presentation?.previewField || undefined" :aria-labelledby="background ? 'flint-editor-title' : undefined">
+    <component :is="background || nested ? 'dialog' : 'div'" ref="container" :data-related="nested ? '' : undefined"
+      :class="(background || nested) && 'flint-editor-dialog'" :data-surface="nested ? 'modal' : background?.surface" :data-size="layout?.size"
+      :data-wide="!!resource.presentation?.previewField || undefined" :aria-labelledby="background || nested ? prefix + 'flint-editor-title' : undefined">
       <div class="flint-edit" :data-wide="!!resource.presentation?.previewField || undefined">
-        <a v-if="!background" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
+        <a v-if="!background && !nested" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
         <header class="flint-heading">
-          <h1 id="flint-editor-title">{{ heading || title }}<small v-if="heading"> #{{ record?.id }}</small></h1>
+          <h1 :id="prefix + 'flint-editor-title'">{{ heading || title }}<small v-if="heading"> #{{ record?.id }}</small></h1>
           <div v-if="formLinks?.length" class="flint-actions">
             <a v-for="link in formLinks" :key="link.url" class="flint-button flint-button-secondary" :href="link.url"
                :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
                @click="link.newTab || editor.leave($event, link.url)">{{ localized(locale.language, link.title, link.titles) }}</a>
           </div>
-          <button v-if="background" type="button" class="flint-icon-button" :aria-label="t('Close')"
+          <button v-if="background || nested" type="button" class="flint-icon-button" :aria-label="t('Close')"
             :disabled="state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
         </header>
-        <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save')">
+        <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
           <div v-if="tabs" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
                @keydown="moveTab($event, key => selected = key)">
             <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :hidden="!shownSection(section)"
-                    :id="'flint-tab-' + i" :aria-controls="'flint-section-' + i" :aria-selected="active === section"
-                    :tabindex="active === section ? 0 : -1" :value="section.key" @click="selected = section.key">
+                    :id="prefix + 'flint-tab-' + i" :aria-controls="prefix + 'flint-section-' + i" :aria-selected="!relation && active === section"
+                    :tabindex="!relation && active === section ? 0 : -1" :value="section.key" @click="selected = section.key">
               {{ section.label }}
               <span v-if="invalidSection(section, state)" class="flint-tab-error" :aria-label="t('Errors in this section')">!</span>
               <span v-if="section.upload" class="flint-tab-upload" :data-failed="section.upload.failed || undefined">{{ section.upload.label }}</span>
             </button>
+            <button v-for="tab in manages.relations" :key="tab.key" type="button" role="tab" :id="'related-tab-' + tab.key"
+              :aria-controls="'related-panel-' + tab.key" :aria-selected="tab.key === selected"
+              :tabindex="tab.key === selected ? 0 : -1" :value="tab.key" @click="selected = tab.key">{{ relationLabel(tab) }}</button>
           </div>
+          <button v-if="manages.failed" class="flint-button flint-button-secondary" type="button" @click="refresh">{{ t('Reload records') }}</button>
           <p v-if="message" role="alert" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
-          <div v-for="(section, i) in sections" :key="section.key" :data-tab-key="section.key" :id="'flint-section-' + i"
-               :role="tabs ? 'tabpanel' : undefined" :aria-labelledby="tabs ? 'flint-tab-' + i : undefined"
-               :hidden="section !== active" class="flint-form-section">
+          <div v-for="(section, i) in sections" :key="section.key" :data-tab-key="section.key" :id="prefix + 'flint-section-' + i"
+               :role="tabs ? 'tabpanel' : undefined" :aria-labelledby="tabs ? prefix + 'flint-tab-' + i : undefined"
+               :hidden="!!relation || section !== active" class="flint-form-section">
             <div class="flint-section-groups">
               <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group">
                 <div class="flint-section-fields" :data-columns="group.columns">
-                  <EditorField v-for="field in group.fields" v-show="!field.concealed" :key="field.key" :preview-aside="field === photo && !!src && !file" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
+                  <EditorField :prefix="prefix" v-for="field in group.fields" v-show="!field.concealed" :key="field.key" :preview-aside="field === photo && !!src && !file" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
                                :model-value="state.values[field.key]" :error="field.inactive ? undefined : localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="!!field.inactive || state.busy || !submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
                                :read-only-file="mode === 'edit' && !field.update"
                                :removal="editor.fileRemovalState(field)" :can-process="!!tusUploads?.[field.key]?.processingMetadata"
@@ -128,20 +141,25 @@ function apply(event: MouseEvent) {
               <Icon name="search" />
             </button>
           </div>
+          <RelationPanel v-for="tab in manages.relations" :key="tab.url" :tab="tab" :active="tab === relation" editable :refresh="refresh" />
+          <p v-if="hasRelations && !nested" class="flint-relation-note">{{ t('Save this record first to manage related records.') }}</p>
           <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
           <footer class="flint-actions flint-editor-actions">
             <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
                     :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">
               <Icon name="trash" />{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}
             </button>
-            <a :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
+            <button v-if="nested" type="button" class="flint-button flint-button-secondary" @click="editor.dismiss()">{{ t('Cancel') }}</button>
+            <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
             <button v-if="submitUrl" class="flint-button" type="submit" data-flint-save="" :disabled="state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
               {{ t('Save') }}
             </button>
+            <button v-if="hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
+              data-continue="" :disabled="state.busy || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>
           </footer>
         </form>
       </div>
     </component>
-    <ImagePreview v-if="resource.presentation?.previewField" ref="viewer" />
-  </Shell>
+    <ImagePreview v-if="resource.presentation?.previewField" ref="viewer" :prefix="prefix" />
+  </component>
 </template>

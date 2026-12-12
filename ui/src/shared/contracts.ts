@@ -227,6 +227,9 @@ export interface RecordData {
 }
 
 export interface ListRecord extends RecordData {
+  relationsUrl?: string
+  detachUrl?: string
+  canAttach?: boolean
   inlineValues?: Record<string, FieldValue>
   inlineUrl?: string
   duplicateUrl?: string
@@ -319,6 +322,8 @@ export interface RichTextUpload {
 }
 
 export interface FormProps extends ShellProps {
+  relationsUrl?: string
+  hasRelations?: boolean
   backUrl?: string
   initialValues?: Values
   formLinks?: Array<NavigationLink & { newTab?: boolean }>

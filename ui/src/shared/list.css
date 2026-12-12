@@ -45,7 +45,7 @@
 .flint-list-conflict { margin: .85rem; }
 .flint-list-conflict .flint-table { margin-block-end: 0; }
 /* Flint theme adapter; the standalone grid has usable fallback colors. */
-.flint-list {
+:is(.flint-list, .flint-relation, .flint-relation-picker) {
   --datagrid-ink: var(--flint-ink);
   --datagrid-surface: var(--flint-surface);
   --datagrid-accent: var(--flint-accent);
@@ -54,14 +54,14 @@
   --datagrid-muted: var(--flint-muted);
   --datagrid-hover: var(--flint-hover);
 }
-.flint-list .datagrid-table { font-variant-numeric: tabular-nums; }
-.flint-list .datagrid-table th {
+:is(.flint-list, .flint-relation, .flint-relation-picker) .datagrid-table { font-variant-numeric: tabular-nums; }
+:is(.flint-list, .flint-relation, .flint-relation-picker) .datagrid-table th {
   font-size: .9rem;
   font-weight: 600;
   letter-spacing: normal;
   text-transform: none;
 }
-.flint-list .datagrid-table :is(th, td) { padding: var(--datagrid-pad-y, var(--flint-density-y, .4rem)) .7rem; }
+:is(.flint-list, .flint-relation, .flint-relation-picker) .datagrid-table :is(th, td) { padding: var(--datagrid-pad-y, var(--flint-density-y, .4rem)) .7rem; }
 .flint-list-actions { align-items: center; display: flex; gap: .2rem; justify-content: end; }
 .flint-list-action {
   align-items: center;

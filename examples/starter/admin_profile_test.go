@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
@@ -83,6 +85,11 @@ func checkAdminProfile(t *testing.T, app *laraveltest.Client) {
 	manager.Get(recordURL + "/edit").AssertOK().AssertInertia("Flint/Resources/Form").AssertSee("Regional editor")
 	manager.PatchJSON(recordURL, changes(rev, map[string]any{"title": "Stale"})).AssertStatus(http.StatusConflict)
 
+	// A repeated seed must leave this profile alone even if the original store was trashed.
+	originalStore := db.Table("demo_stores").WhereEq("id", profile.StoreID)
+	if _, err := originalStore.Update(ctx, db.Values{"deleted_at": time.Now()}); err != nil {
+		t.Fatal(err)
+	}
 	app.Command("db:seed demo-admin-profile --force").AssertSuccessful()
 	current, err := model.Find[models.AdminProfile](ctx, profile.ID)
 	if err != nil {

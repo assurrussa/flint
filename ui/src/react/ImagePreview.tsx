@@ -25,15 +25,16 @@ function PreviewContent({ image }: { image: PreviewImage }) {
   </>
 }
 
-export function ImagePreview({ dialog, image, onClose }: {
+export function ImagePreview({ dialog, image, onClose, prefix = '' }: {
+  prefix?: string
   dialog: RefObject<HTMLDialogElement | null>; image: PreviewImage | null; onClose: () => void
 }) {
   const { t } = useLocale()
-  return <dialog ref={dialog} className="flint-image-preview flint-list-dialog" aria-labelledby="flint-image-preview-title"
+  return <dialog ref={dialog} className="flint-image-preview flint-list-dialog" aria-labelledby={prefix + "flint-image-preview-title"}
     onClose={onClose} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <div className="flint-image-preview-panel">
       <header>
-        <h2 id="flint-image-preview-title">{image?.alt || t('Image preview')}</h2>
+        <h2 id={prefix + "flint-image-preview-title"}>{image?.alt || t('Image preview')}</h2>
         <button className="flint-list-action" type="button" aria-label={t('Close image preview')} onClick={() => dialog.current?.close()}>
           <Icon name="close" />
         </button>

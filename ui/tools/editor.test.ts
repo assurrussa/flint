@@ -502,3 +502,76 @@ test('a hidden or inactive draft survives but is omitted from the update patch',
     assert.deepEqual(editor.getState().changed, { title: 'Draft' })
   }
 })
+
+test('a nested save stays on the parent page with its draft and file selection intact', async t => {
+  const requests = mockRequest(t, [
+    { status: 422, body: { errors: { name: 'Required' } } },
+    { status: 409, body: { record: { id: '8', revision: '7', values: { name: 'Changed' } } } },
+    { status: 200, body: { saved: true } },
+  ])
+  const field = { key: 'name', label: 'Name', kind: 'text', read: true, create: true, update: true, required: true, filter: false, nullable: false }
+  const parent = createEditor({ mode: 'edit', resource: { ...resource, fields: [field] },
+    record: { id: '4', values: { name: 'Old' }, revision: '1' }, submitUrl: '/4' }, () => assert.fail('parent navigation'))
+  parent.set('name', 'Unsaved')
+  const selected = new File(['photo'], 'image.jpg')
+  parent.setFile('photo', selected)
+  let saved = 0
+  const child = createEditor({ mode: 'edit', nativeForms: true, resource: { ...resource, fields: [field] },
+    record: { id: '8', revision: '6', values: { name: 'Desk' } }, submitUrl: '/4/relations/products/records/8' },
+    () => assert.fail('child navigation'), undefined, { saved: () => { saved++ }, dismiss: () => assert.fail('dismissed') })
+  const release = child.subscribe(() => {})
+  child.set('name', '')
+  await child.submit('save')
+  assert.equal(child.getState().errors.name, 'Required')
+  child.set('name', 'Table')
+  await child.submit('save')
+  assert.equal(child.getState().conflict?.record.revision, '7')
+  await child.submit('save', true)
+  assert.equal(saved, 1)
+  assert.deepEqual(requests.at(-1), { revision: '7', values: { name: 'Table' } })
+  assert.equal(parent.getState().files.photo, selected)
+  assert.equal(parent.getState().changed.name, 'Unsaved')
+  release()
+})
+
+test('save and continue editing preserves the list query and follows the server location', async t => {
+  const urls: string[] = []
+  const visits: string[] = []
+  mockRequest(t, [{ status: 200, body: { location: '/admin/categories/8/edit' } }], urls)
+  const form = createEditor({
+    mode: 'create', resource, hasRelations: true, submitUrl: resource.url, backUrl: resource.url + '?page=2',
+  }, target => visits.push(target))
+  await form.submit('save', false, true)
+  assert.deepEqual(urls, ['/admin/categories?page=2&continue=edit'])
+  assert.deepEqual(visits, ['/admin/categories/8/edit'])
+})
+
+test('two active drafts share one navigation guard until the last editor closes', t => {
+  const events = new EventTarget()
+  for (const key of ['window', 'document']) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { configurable: true, value: events })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original)
+      else Reflect.deleteProperty(globalThis, key)
+    })
+  }
+  let guards = 0
+  const router = { visit() {}, on() { guards++; return () => { guards-- } } }
+  const props: FormProps = {
+    resource: { ...resource, fields: [{ key: 'name', label: 'Name', kind: 'text', read: true, create: true, update: true,
+      required: true, filter: false, nullable: false }] }, mode: 'create', submitUrl: resource.url,
+  }
+  const parent = createEditor(props, () => {}, router)
+  const child = createEditor(props, () => {}, router, { saved() {}, dismiss() {} })
+  const releaseParent = parent.subscribe(() => {})
+  const releaseChild = child.subscribe(() => {})
+  parent.set('name', 'Seller')
+  child.set('name', 'Product')
+  assert.equal(guards, 1)
+  releaseChild()
+  assert.equal(guards, 1)
+  assert.equal(events.dispatchEvent(new Event('beforeunload', { cancelable: true })), false)
+  releaseParent()
+  assert.equal(guards, 0)
+})

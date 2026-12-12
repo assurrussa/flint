@@ -109,7 +109,9 @@ Only inactive products can move to the trash.
    to `Resource.Actions`. Authorize it for inactive products and have
    `Changes` return `map[string]any{"active": true}`. Flint checks the
    revision and both the update and action policies when the user clicks.
-4. To group products with a custom page, use a [Go module](modules.md#extending-flint-and-laravel)
+4. To create products from the seller editor or link existing stores, add
+   a [relation manager](relation-manager.md) to the saved parent resource.
+5. To group products with a custom page, use a [Go module](modules.md#extending-flint-and-laravel)
    with `Resources: []flint.Registration{products}` and the same route pattern as
    the [About module](../examples/minimal/main.go). Keep one `flint.CRUD()`
    without registrations in the panel. `StandardModules()` already includes it.

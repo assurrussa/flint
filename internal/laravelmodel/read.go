@@ -44,7 +44,7 @@ func (s *store[T]) ValidateListQuery(query resource.Query) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.prepareFilters(filters)
+	_, err = s.prepareFilters(filters, nil)
 	return err
 }
 
@@ -56,21 +56,43 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
-	page, size, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor)
-	if err != nil {
-		return resource.Page{}, resource.ErrInvalidQuery
-	}
-	column, err := s.sortColumn(query.Sort)
-	if err != nil {
-		return resource.Page{}, err
-	}
 	filters, trashed, err := s.trashFilter(query.Filters)
 	if err != nil {
 		return resource.Page{}, err
 	}
-	builder, err := s.filter(ctx, filters, trashed)
+	result, err := s.readPage(ctx, query, func() (*model.Builder[T], error) {
+		return s.filter(ctx, filters, trashed)
+	})
 	if err != nil {
 		return resource.Page{}, err
+	}
+	records, err := s.records(ctx, result.Rows)
+	if err != nil {
+		return resource.Page{}, err
+	}
+
+	return resource.Page{
+		Records: records, Page: result.Page, PageSize: result.PageSize, Total: result.Total,
+		Navigation: result.Navigation, CanCreate: canCreate && !trashed,
+	}, nil
+}
+
+// readPage applies the same stable order, eager loaders and pagination after
+// the caller has restricted the query to the visible resource or collection.
+func (s *store[T]) readPage(
+	ctx context.Context, query resource.Query, source func() (*model.Builder[T], error),
+) (datagrid.Page[T], error) {
+	page, size, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor)
+	if err != nil {
+		return datagrid.Page[T]{}, resource.ErrInvalidQuery
+	}
+	column, err := s.sortColumn(query.Sort)
+	if err != nil {
+		return datagrid.Page[T]{}, err
+	}
+	builder, err := source()
+	if err != nil {
+		return datagrid.Page[T]{}, err
 	}
 	if column != "" || s.pagination.Strategy == datagrid.Cursor {
 		builder = builder.Reorder()
@@ -87,27 +109,19 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	}
 	builder, err = s.withRelations(ctx, builder)
 	if err != nil {
-		return resource.Page{}, err
+		return datagrid.Page[T]{}, err
 	}
 	result, err := gridlaravel.ReadPage(ctx, builder, datagrid.Query{
 		Page: page, PageSize: size, PageURL: query.PageURL, Strategy: s.pagination.Strategy, Cursor: query.Cursor,
 	})
 	if errors.Is(err, gridlaravel.ErrInvalidQuery) {
-		return resource.Page{}, resource.ErrInvalidQuery
+		return datagrid.Page[T]{}, resource.ErrInvalidQuery
 	}
 	if err != nil {
-		return resource.Page{}, err
+		return datagrid.Page[T]{}, err
 	}
 
-	records, err := s.records(ctx, result.Rows)
-	if err != nil {
-		return resource.Page{}, err
-	}
-
-	return resource.Page{
-		Records: records, Page: page, PageSize: size, Total: result.Total,
-		Navigation: result.Navigation, CanCreate: canCreate && !trashed,
-	}, nil
+	return result, nil
 }
 
 func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {
@@ -191,7 +205,15 @@ func (s *store[T]) formatDisplayValues(row T, values map[string]any, include fun
 }
 
 func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashed bool) (*model.Builder[T], error) {
-	predicates, err := s.prepareFilters(filters)
+	var projections map[string]managerProjection[T]
+	if len(filters) > 0 && s.HasManagers() {
+		var err error
+		projections, err = s.projectionScopes(ctx, s.scoped(ctx))
+		if err != nil {
+			return nil, err
+		}
+	}
+	predicates, err := s.prepareFilters(filters, projections)
 	if err != nil {
 		return nil, err
 	}
@@ -243,21 +265,25 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 			return resource.Record{}, err
 		}
 
-		if err := s.authorize(ctx, operation, &row); err != nil {
-			return resource.Record{}, err
-		}
-
-		record, err := s.project(ctx, row)
-		if err != nil {
-			return resource.Record{}, err
-		}
-		if err := s.withRichTextImages(ctx, &record); err != nil {
-			return resource.Record{}, err
-		}
-		return s.formChoices(ctx, builder, operation, reflect.ValueOf(row), nil, record)
+		return s.editForm(ctx, builder, row)
 	default:
 		return resource.Record{}, resource.ErrForbidden
 	}
+}
+
+func (s *store[T]) editForm(ctx context.Context, builder *model.Builder[T], row T) (resource.Record, error) {
+	if err := s.authorize(ctx, resource.Update, &row); err != nil {
+		return resource.Record{}, err
+	}
+
+	record, err := s.project(ctx, row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	if err := s.withRichTextImages(ctx, &record); err != nil {
+		return resource.Record{}, err
+	}
+	return s.formChoices(ctx, builder, resource.Update, reflect.ValueOf(row), nil, record)
 }
 
 func (s *store[T]) find(ctx context.Context, id string, lock bool) (T, error) {
