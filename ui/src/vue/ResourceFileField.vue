@@ -11,6 +11,7 @@ import { useLocale } from './locale.ts'
 
 const props = defineProps<{
   id: string
+  previewAside?: boolean
   label: string
   config: FileFieldConfig
   required?: boolean
@@ -114,8 +115,8 @@ function discard() {
         type="button" class="flint-clear" :disabled="disabled" @click="retryProcessing()">{{ t(readOnly ? 'Retry processing' : 'Retry compressed copy') }}</button>
     </div>
     <div v-if="current || removal" class="flint-file-section">
-      <template v-if="current">
-        <span v-if="name" class="flint-file-hint">{{ t('Saved file') }}</span>
+      <span v-if="current && name" class="flint-file-hint">{{ t('Saved file') }}</span>
+      <template v-if="current && !previewAside">
         <img v-if="config.preview === 'image'" :src="current" class="flint-file-preview" :alt="label">
         <video v-else-if="config.preview === 'video'" controls preload="metadata" class="flint-file-preview" :src="current" />
         <audio v-else-if="config.preview === 'audio'" controls preload="metadata" class="flint-file-preview" :src="current" />

@@ -206,6 +206,13 @@ export function mountFeedbackView(t: Translate, showCards: boolean) {
 
   return {
     progress,
+    // A native modal makes everything outside it inert, including live regions.
+    within(dialog: HTMLDialogElement) {
+      dialog.append(host)
+      return () => {
+        if (host.parentElement === dialog) document.body.append(host)
+      }
+    },
     notify,
     confirm: (request: ConfirmationRequest, signal: AbortSignal) => confirmActionView(request, signal, t),
     clear() {

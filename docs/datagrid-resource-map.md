@@ -16,6 +16,7 @@ the same DataGrid for a resource index or a standalone page with its own source.
 | Relationships | [Laravel Go model relationships](https://laravel.com/go/docs/model-relationships) and explicit model loading. | A scoped native belongs-to selector supports batched labels and opt-in server-side search with `fields.SearchChoicesBy`. See [native belongs-to fields](datagrid.md#native-belongs-to-fields). |
 | Authorization | `ModelOptions.Scope` and `Authorize`. | The server scopes records and enforces operation-specific policies. UI visibility never grants write access. |
 | [List and form navigation](datagrid.md#returning-from-a-resource-form) | `datagrid.Pagination`, list query, scoped create and edit links. | Save, delete and cancel return to a fresh selection, including page size and page or cursor. Appended batches and scroll position are not restored. |
+| [Resource presentation](datagrid.md#resource-presentation) | `resource.Presentation` and `resource.FormTab` on a model resource. | The [starter browser tests](../examples/starter/web/tests/administrator-directory.spec.js) exercise dialogs, drawers, full pages, tab validation and draft files in React and Vue. Each tab uses existing fields and policies. |
 | Resource lifecycle | Native model loading and transactional `AfterWrite`. | The host owns domain effects and retention. |
 
 The [starter's Category declaration](../examples/starter/bootstrap/app.go)

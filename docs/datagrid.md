@@ -255,6 +255,56 @@ Rebuild custom clients with the matching SDK to use the optional
 Keep the base resource and upload URLs stable. The built-in editor adds
 the selection only to a form submission.
 
+## Resource presentation
+
+Set `Presentation` on a `flint.Resource[T]` to choose how its actions open.
+With no configuration, View opens a modal and Create and Edit open full pages.
+View also supports `resource.Drawer`. Create and Edit each accept
+`resource.FullPage`, `resource.Modal` or `resource.Drawer`.
+
+See the starter's [product drawer](starter-product-drawer-react.png),
+[creation dialog](starter-product-create-vue.png) and
+[full-page editor](starter-product-edit-react.png). The photo in these
+examples was uploaded through the form. The seed data has no product images.
+
+The [starter catalog](../examples/starter/bootstrap/catalog.go) groups the
+product fields separately from the seller picker. For a resource with a
+text field, an image upload and a `BelongsTo` picker, the configuration can
+look like this.
+
+```go
+products.Presentation = resource.Presentation{
+    View: resource.Drawer, Create: resource.Modal, Edit: resource.FullPage,
+    TitleField: "name", PreviewField: "photo",
+    Tabs: []resource.FormTab{
+        {Key: "product", Title: "Product", Titles: map[string]string{"ru": "Товар"},
+            Fields: []string{"name", "photo"}},
+        {Key: "relations", Title: "Relations", Titles: map[string]string{"ru": "Связи"},
+            Fields: []string{"seller"}},
+    },
+}
+```
+
+Tab names and groups belong to the host. Each key must be unique and each
+tab needs a title and at least one declared field. Unknown or repeated fields
+fail registration. Use public field keys, including the key of an editable
+relationship. Omit optional fields from this declaration when the host disables
+them. A title must refer to readable text and a preview to a readable image
+upload, both visible in the record detail.
+
+React and Vue group the controls available for the current operation. Unassigned
+controls appear first under General. Empty groups disappear, and a single group
+needs no tab bar. Switching tabs preserves the draft and file selections. Save
+validates the whole form and brings the first invalid field into view. Tabs
+use the existing relationship operations and write policy.
+
+Opening a modal or drawer from the list visits the normal form URL. Following
+that URL directly or reloading it opens a full page. On small screens dialogs
+fill the viewport. Closing a changed form prompts before discarding the draft.
+Save, delete and cancel use the same [return link](#returning-from-a-resource-form)
+as a full page. Rebuild custom React and Vue clients with the matching SDK to
+use the optional `ResourcePresentation`, `FormSurface` and `FormTab` types.
+
 ## Image and avatar fields
 
 Use `fields.Image("image_url", "Product image", fields.Editable())` or

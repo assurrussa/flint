@@ -38,7 +38,7 @@
   border-color: var(--flint-border);
   color: var(--flint-ink);
 }
-.flint-settings-group a[aria-current="page"] { border-inline-start-color: var(--flint-accent); font-weight: 700; }
+.flint-settings-group a[aria-current="page"] { border-inline-start-color: var(--flint-accent-text); color: var(--flint-accent-text); font-weight: 650; }
 .flint-settings-controls { display: grid; gap: .85rem; }
 .flint-settings-controls .flint-mode { display: grid; gap: .3rem; max-inline-size: 28rem; }
 .flint-settings-controls .flint-mode select { min-width: 0; }

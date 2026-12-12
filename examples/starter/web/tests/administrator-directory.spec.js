@@ -209,17 +209,25 @@ test('edits and restores a demo product using the full starter', async ({page}) 
   const sellers = base + '/demo-sellers';
   await page.goto(sellers);
   await page.getByRole('link', {name: 'New record', exact: true}).click();
+  await expect(page.getByRole('dialog', {name: 'New record'})).toHaveAttribute('data-surface', 'modal');
   await page.getByLabel('Seller', {exact: true}).fill('Browser seller');
   await page.getByRole('button', {name: 'Save', exact: true}).click();
   await expect(page).toHaveURL(new RegExp(sellers + '$'));
   const sellerRow = page.getByRole('row').filter({has: page.getByRole('cell', {name: 'Browser seller', exact: true})});
   await sellerRow.getByRole('link', {name: 'Edit', exact: true}).click();
+  await expect(page.getByRole('dialog', {name: /Browser seller/})).toHaveAttribute('data-surface', 'drawer');
   await page.getByLabel('Seller', {exact: true}).fill('Renamed browser seller');
   await page.getByRole('button', {name: 'Save', exact: true}).click();
   await expect(page.getByRole('cell', {name: 'Renamed browser seller', exact: true})).toBeVisible();
   await page.goto(products);
   await page.getByRole('link', {name: 'New record', exact: true}).click();
-  await page.getByLabel('Product', {exact: true}).fill(name);
+  const product = page.getByRole('textbox', {name: 'Product', exact: true});
+  const productTab = page.getByRole('tab', {name: 'Product', exact: true});
+  const relations = page.getByRole('tab', {name: /Relations/});
+  await expect(page.getByRole('dialog', {name: 'New record'})).toBeVisible();
+  await product.fill(name);
+  await productTab.press('ArrowRight');
+  await expect(relations).toBeFocused();
   const seller = page.getByRole('combobox', {name: 'Seller account'});
   await seller.fill('nothing to match');
   await expect(page.getByRole('status').filter({hasText: 'No matching options.'})).toBeVisible();
@@ -238,6 +246,8 @@ test('edits and restores a demo product using the full starter', async ({page}) 
   await seller.press('Escape');
   await expect(seller).toHaveValue('Renamed browser seller');
 
+  await productTab.click();
+  await expect(product).toHaveValue(name);
   if (photos) {
     const photo = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQ0AAAAASUVORK5CYII=', 'base64'
@@ -247,6 +257,10 @@ test('edits and restores a demo product using the full starter', async ({page}) 
     await expect(fileCard).toContainText('JPEG, PNG, WebP · Up to 2 MiB');
     await upload.setInputFiles({name: 'product.png', mimeType: 'image/png', buffer: photo});
     await expect(fileCard).toContainText('product.png');
+    await relations.click();
+    await expect(seller).toHaveValue('Renamed browser seller');
+    await productTab.click();
+    await expect(fileCard).toContainText('product.png');
   } else {
     await expect(page.getByLabel('Product photo', {exact: true})).toHaveCount(0);
   }
@@ -254,18 +268,36 @@ test('edits and restores a demo product using the full starter', async ({page}) 
   await expect(page).toHaveURL(new RegExp(products + '$'));
   const row = page.getByRole('row').filter({has: page.getByRole('cell', {name, exact: true})});
   await row.getByRole('link', {name: 'Edit', exact: true}).click();
-  await expect(page.getByLabel('Product', {exact: true})).toHaveValue(name);
-  await expect(page.getByRole('combobox', {name: 'Seller account'})).toHaveValue('Renamed browser seller');
+  await expect(product).toHaveValue(name);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   if (photos) {
     const preview = page.getByRole('img', {name: 'Product photo', exact: true});
     await expect(preview).toBeVisible();
     expect((await page.request.get(await preview.getAttribute('src'))).status()).toBe(200);
   }
   const editSeller = page.getByRole('combobox', {name: 'Seller account'});
+  await product.fill(renamed);
+  if (process.env.FLINT_STARTER_VIDEO !== 'false') {
+    await page.getByLabel('Product video', {exact: true}).setInputFiles({
+      name: 'empty.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(0),
+    });
+    await relations.click();
+    const failedTab = page.getByRole('tab', {name: /Product.*Upload failed/});
+    await expect(failedTab).toHaveAttribute('aria-selected', 'false');
+    const save = page.getByRole('button', {name: 'Save', exact: true});
+    await expect(save).toBeDisabled();
+    await failedTab.click();
+    await page.getByRole('button', {name: 'Clear selection', exact: true}).click();
+    await expect(productTab).toBeVisible();
+    await expect(save).toBeEnabled();
+  }
+  await relations.click();
+  await expect(editSeller).toHaveValue('Renamed browser seller');
   await editSeller.fill('north');
   await page.getByRole('option', {name: 'Northwind Works', exact: true}).click();
   await expect(editSeller).toHaveValue('Northwind Works');
-  await page.getByLabel('Product', {exact: true}).fill(renamed);
+  await productTab.click();
+  await expect(product).toHaveValue(renamed);
   await page.getByRole('button', {name: 'Save', exact: true}).click();
   const updated = page.getByRole('row').filter({has: page.getByRole('cell', {name: renamed, exact: true})});
   await expect(updated.getByRole('cell', {name: 'Northwind Works', exact: true}).first()).toBeVisible();
@@ -283,4 +315,60 @@ test('edits and restores a demo product using the full starter', async ({page}) 
   await expect(updated).toHaveCount(0);
   await page.goto(products);
   await expect(updated).toBeVisible();
+});
+
+test('resource dialogs retain the listing, guard changes and reveal errors across tabs', async ({page}) => {
+  await signIn(page, ownerEmail);
+  const list = base + '/demo-products?filter.search=Signal';
+  await page.goto(list);
+  const lamp = page.getByRole('row').filter({hasText: 'Signal Lamp'}).first();
+  const view = lamp.getByRole('button', {name: 'View', exact: true});
+  await view.press('Enter');
+  const detail = page.getByRole('dialog', {name: 'Signal Lamp'});
+  await expect(detail).toHaveAttribute('data-surface', 'drawer');
+  await expect(detail).toContainText('Northwind Works');
+  await expect(detail.getByRole('link', {name: 'Edit'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(view).toBeFocused();
+
+  const create = page.getByRole('link', {name: 'New record'});
+  const direct = await create.getAttribute('href');
+  await create.click();
+  const dialog = page.getByRole('dialog', {name: 'New record'});
+  await expect(dialog).toBeVisible();
+  const product = dialog.getByRole('textbox', {name: 'Product', exact: true});
+  await product.evaluate(input => { input.required = true; });
+  await dialog.getByRole('tab', {name: 'Product'}).press('ArrowRight');
+  await expect(dialog.getByRole('tab', {name: 'Relations'})).toBeFocused();
+  await dialog.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(product).toBeFocused();
+  await product.fill('Unsaved product');
+  await dialog.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(dialog.getByRole('tab', {name: /Relations/})).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('combobox', {name: 'Seller account'})).toBeFocused();
+  await dialog.getByRole('tab', {name: 'Product'}).click();
+  await expect(product).toHaveValue('Unsaved product');
+  await page.keyboard.press('Escape');
+  const discard = page.getByRole('dialog', {name: 'Discard unsaved changes?'});
+  await expect(discard).toBeVisible();
+  await discard.getByRole('button', {name: 'Cancel'}).click();
+  await expect(product).toHaveValue('Unsaved product');
+  await dialog.getByRole('button', {name: 'Close', exact: true}).click();
+  await discard.getByRole('button', {name: 'Discard changes'}).click();
+  await expect(page).toHaveURL(new RegExp(list.replace('?', '\\?') + '$'));
+  await expect(create).toBeFocused();
+
+  await page.goto(direct);
+  await expect(page.getByRole('heading', {name: 'New record'})).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('link', {name: 'Cancel', exact: true}).click();
+  for (const width of [390, 1024, 1440]) {
+    await page.setViewportSize({width, height: 844});
+    await create.click();
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+    if (width === 390) expect((await dialog.boundingBox()).width).toBe(390);
+    await page.keyboard.press('Escape');
+    await expect(create).toBeFocused();
+  }
 });

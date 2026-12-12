@@ -241,6 +241,19 @@ test('confirmed creation cannot be repeated while navigation is pending', async 
   assert.equal(requests.length, 1)
 })
 
+test('a dialog waits for the write result before allowing dismissal', async t => {
+  mockRequest(t, [{ status: 500, body: {} }])
+  const visits: string[] = []
+  const editor = createEditor({ resource, mode: 'create', submitUrl: resource.url }, url => visits.push(url))
+  const saving = editor.submit('save')
+  editor.dismiss()
+  assert.deepEqual(visits, [])
+  await saving
+  assert.equal(editor.getState().code, 'unconfirmed_mutation')
+  editor.dismiss()
+  assert.deepEqual(visits, [resource.url])
+})
+
 test('a factually successful write does not redirect an abandoned form', async t => {
   mockRequest(t, [{ status: 200, body: { location: resource.url } }])
   const location = { href: resource.url + '/create' }
