@@ -63,6 +63,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
 		query.Filters,
 	)
+	if selection := formQuery(query); selection != "" {
+		props["formQuery"] = selection
+	}
 	if h.hasDetailAttachments(r) {
 		props["detailAttachments"] = true
 	}
@@ -246,7 +249,8 @@ func listQuery(r *web.Request) (resource.Query, error) {
 }
 
 func (h resourceHandler) createForm(r *web.Request) *web.Response {
-	record, err := h.resource.Form(r, "", resource.Create)
+	selection := h.formSelection(r)
+	record, err := h.resource.CreateForm(r, selection.Filters)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -254,6 +258,12 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	props := inertia.Props{
 		resourceProp: panelweb.ResourcePage{Descriptor: h.formDescriptor(), URL: h.collectionURL(r), CanCreate: true},
 		"mode":       "create",
+	}
+	if len(record.Values) > 0 {
+		props["initialValues"] = record.Values
+	}
+	if selection := formQuery(selection); selection != "" {
+		props["backUrl"] = h.collectionURL(r) + "?" + selection
 	}
 	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), h.collectionURL(r)))
 	putChoices(props, record, h.collectionURL(r)+"/create")
@@ -272,6 +282,9 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		resourceProp: panelweb.ResourcePage{Descriptor: h.formDescriptor(), URL: h.collectionURL(r)},
 		recordProp:   record,
 		"mode":       "edit",
+	}
+	if back := h.listLocation(r); back != h.collectionURL(r) {
+		props["backUrl"] = back
 	}
 	action := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
 	putAction(props, "submitUrl", action)
@@ -348,14 +361,14 @@ func (h resourceHandler) update(r *web.Request) *web.Response {
 	if outcome.Changed {
 		return mutationSuccess(r, h.writeLocation(r, outcome.Record), "Record updated.")
 	}
-	return mutationSuccess(r, h.collectionURL(r), "")
+	return mutationSuccess(r, h.listLocation(r), "")
 }
 
 func (h resourceHandler) writeLocation(r *web.Request, record resource.Record) string {
 	if record.Values == nil {
 		return panelweb.BasePath(r.Context())
 	}
-	return h.collectionURL(r)
+	return h.listLocation(r)
 }
 
 func (h resourceHandler) delete(r *web.Request) *web.Response {
@@ -373,9 +386,9 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 	}
 
 	if h.resource.Definition().SoftDelete {
-		return mutationSuccess(r, h.collectionURL(r), "Record moved to trash.")
+		return mutationSuccess(r, h.listLocation(r), "Record moved to trash.")
 	}
-	return mutationSuccess(r, h.collectionURL(r), "Record deleted.")
+	return mutationSuccess(r, h.listLocation(r), "Record deleted.")
 }
 
 func (h resourceHandler) restore(r *web.Request) *web.Response {
@@ -552,7 +565,7 @@ func (h resourceHandler) mutationFailure(
 		if r.Method != http.MethodPost {
 			target = h.recordURL(r, r.PathValue("id")) + "/edit"
 		}
-		return panelweb.RedirectForm(r, target, panelweb.FormResult{MutationError: &failure}, notice)
+		return panelweb.RedirectForm(r, withSelection(target, h.formSelection(r)), panelweb.FormResult{MutationError: &failure}, notice)
 	}
 	failure.Notification = notice
 	return web.JSON(failure).WithStatus(status)

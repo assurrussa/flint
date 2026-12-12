@@ -14,7 +14,7 @@ const { locale, t } = useLocale()
     <ol>
       <li v-for="(crumb, index) in breadcrumbs" :key="index">
         <Icon v-if="index > 0" name="chevron" />
-        <Link v-if="crumb.url && index < breadcrumbs.length - 1" :href="crumb.url">
+        <Link v-if="crumb.url && index < breadcrumbs.length - 1" :href="crumb.url" :on-success="crumb.onSuccess">
           {{ localized(locale.language, crumb.title, crumb.titles) }}
         </Link>
         <span v-else :aria-current="index === breadcrumbs.length - 1 ? 'page' : undefined">

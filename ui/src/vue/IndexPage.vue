@@ -4,7 +4,7 @@ import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
 import { type Component, computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
-import { createListActions, display, filterValues, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, resourceFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
 import { isDialogBackdrop, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import '../shared/list.css'
@@ -19,6 +19,7 @@ import Pager from '../datagrid/vue/Pager.vue'
 import GridImage from '../datagrid/vue/GridImage.vue'
 
 const props = defineProps<ListProps>()
+const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
 const filterFields = computed(() => resourceFilters(props.resource).filter(field => field.kind !== 'search'))
@@ -166,7 +167,7 @@ function actionLabel(kind: RowAction) {
         <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
       </a>
       <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
-      <Link v-else-if="resource.canCreate" class="flint-button" :href="resource.url + '/create'">
+      <Link v-else-if="resource.canCreate" class="flint-button" :href="resource.url + '/create' + formSuffix">
         <Icon name="plus" />{{ t('New record') }}
       </Link>
     </header>
@@ -300,7 +301,7 @@ function actionLabel(kind: RowAction) {
               </template>
               <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? Link : 'button'"
                 class="flint-list-action" :class="{ 'flint-list-action-danger': kind === 'delete' }"
-                v-bind="kind === 'edit' ? { href: row.editUrl } : { type: 'button', disabled: kind !== 'view' && blocked }"
+                v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix } : { type: 'button', disabled: kind !== 'view' && blocked }"
                 :aria-label="actionLabel(kind)" :title="actionLabel(kind)"
                 @click="kind === 'view' ? view(row) : kind === 'restore' ? actions.restore(props, row)
                   : kind === 'delete' ? actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement)) : undefined">

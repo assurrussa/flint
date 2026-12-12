@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import type { Router } from '@inertiajs/core'
 import type { FormProps } from '../src/shared/contracts.ts'
-import { createEditor, formFields } from '../src/shared/editor.ts'
+import { createEditor, formBreadcrumbs, formFields } from '../src/shared/editor.ts'
 
 const resource: FormProps['resource'] = {
   key: 'categories', title: 'Categories', url: '/admin/categories', fields: [], canCreate: true,
@@ -32,8 +33,12 @@ test('only a mounted draft guards reload and Inertia navigation, including files
     assert.equal(tab.dispatchEvent(new Event('beforeunload', { cancelable: true })), !active)
   }
 
-  const create = createEditor({ resource, mode: 'create', submitUrl: resource.url }, () => {}, router)
+  const create = createEditor({ resource, mode: 'create', submitUrl: resource.url, initialValues: { name: 'Suggested' } }, () => {}, router)
   const unmount = create.subscribe(() => {})
+  expectGuard(false)
+  create.set('name', 'Changed')
+  expectGuard(true)
+  create.set('name', 'Suggested')
   expectGuard(false)
   create.setFile('photo', new File(['image'], 'photo.png'))
   expectGuard(true)
@@ -59,7 +64,7 @@ test('only a mounted draft guards reload and Inertia navigation, including files
   expectGuard(false)
 })
 
-function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Array<{ status: number, body: object }>) {
+function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Array<{ status: number, body: object }>, urls?: string[]) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => null } })
   t.after(() => {
@@ -67,7 +72,8 @@ function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Arra
     else Reflect.deleteProperty(globalThis, 'document')
   })
   const requests: unknown[] = []
-  t.mock.method(globalThis, 'fetch', async (_: string, init: RequestInit) => {
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    urls?.push(url)
     requests.push(init.body instanceof FormData ? init.body : JSON.parse(String(init.body)))
     const reply = replies.shift()
     assert.ok(reply)
@@ -75,6 +81,108 @@ function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Arra
   })
   return requests
 }
+
+test('create suggestions and explicit overrides survive a failed save', async t => {
+  const backUrl = resource.url + '?filter.active=true&page=2'
+  const urls: string[] = []
+  const requests = mockRequest(t, [
+    { status: 422, body: { errors: { name: 'Required' } } },
+    { status: 200, body: { location: backUrl } },
+  ], urls)
+  const fields = ['enabled', 'hidden'].map(key => ({
+    key, label: key, kind: 'boolean', read: true, create: true, update: true, nullable: false, required: false, filter: false,
+  }))
+  const initialValues = { enabled: true, price: '7', sizes: ['M'], name: 'Suggested' }
+  const editor = createEditor({
+    mode: 'create', resource: { ...resource, fields }, submitUrl: resource.url, backUrl, initialValues,
+    record: { id: '', values: { post: '81' } },
+  }, () => {})
+  const initial = { ...initialValues, hidden: false, post: '81' }
+  assert.deepEqual(editor.getState().values, initial)
+  assert.deepEqual(editor.getState().changed, {})
+  editor.set('name', '')
+  editor.set('enabled', false)
+  editor.set('price', '0')
+  editor.set('sizes', [])
+  const cleared = { ...initial, enabled: false, price: '0', sizes: [], name: '' }
+  await editor.submit('save')
+  assert.deepEqual(editor.getState().values, cleared)
+  editor.set('name', 'Saved')
+  await editor.submit('save')
+  assert.deepEqual(requests, [{ values: cleared }, { values: { ...cleared, name: 'Saved' } }])
+  assert.deepEqual(urls, [backUrl, backUrl])
+})
+
+test('the form return link and deletion use list context independently of custom links and upload targets', async t => {
+  const query = '?filter.name=Office+supplies&sort=-name&page=4'
+  const backUrl = resource.url + query
+  const target = resource.url + '/1'
+  const urls: string[] = []
+  const requests = mockRequest(t, [{ status: 200, body: { location: backUrl } }], urls)
+  const visits: string[] = []
+  const props: FormProps = {
+    resource, mode: 'edit', submitUrl: target, deleteUrl: target, backUrl,
+    initialValues: { enabled: true }, record: { id: '1', revision: '2', values: { name: 'Existing' } },
+  }
+  const editor = createEditor(props, url => visits.push(url))
+  assert.deepEqual(editor.getState().values, { name: 'Existing' })
+  const click = { button: 0, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {} }
+  editor.leave(click)
+  editor.leave(click, '/custom')
+  editor.leave({ ...click, metaKey: true })
+  await editor.submit('delete')
+  assert.deepEqual(visits, [backUrl, '/custom', backUrl])
+  assert.deepEqual(urls, [target + query])
+  assert.deepEqual(requests, [{ values: {}, revision: '2' }])
+  assert.equal(props.submitUrl, target)
+})
+
+test('a form changes only its existing resource breadcrumb and keeps the original navigation intact', () => {
+  const backUrl = resource.url + '?filter.active=true&page=2'
+  const home = { title: 'Home', url: '/admin' }
+  const list = { title: resource.title, url: resource.url }
+  const current = { title: 'New record' }
+  const props: FormProps = { resource, mode: 'create', backUrl, breadcrumbs: [home, list, current] }
+  const onSuccess = () => {}
+  assert.deepEqual(formBreadcrumbs(props, onSuccess), [home, { ...list, url: backUrl, onSuccess }, current])
+  assert.equal(list.url, resource.url)
+  assert.deepEqual(formBreadcrumbs({ ...props, breadcrumbs: [home, current] }, onSuccess), [home, current])
+})
+
+test('returning from a form corrects an empty page once and only on the expected list', async t => {
+  const backUrl = resource.url + '?filter.active=true&page=2'
+  const refresh = resource.url + '?filter.active=true'
+  const urls: string[] = []
+  mockRequest(t, [{ status: 200, body: { location: backUrl } }], urls)
+  const visits: unknown[] = []
+  let result = { resource, gridPager: { refresh } }
+  const visit: Router['visit'] = (url, options) => {
+    visits.push([url, options?.replace])
+    options?.onSuccess?.({
+      component: 'Flint/Resources/Index', props: result,
+      flash: { flintForm: { formId: options.headers?.['X-Flint-Form-Id'], success: true } },
+    } as never)
+    options?.onFinish?.({} as never)
+  }
+  const router = { visit, on: () => () => {} }
+  const props: FormProps = {
+    resource, mode: 'edit', backUrl, deleteUrl: resource.url + '/1',
+    record: { id: '1', revision: '2', values: {} },
+  }
+  const editor = createEditor(props, () => assert.fail('unexpected navigation'), router)
+  const click = { button: 0, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {} }
+  editor.leave(click)
+  assert.deepEqual(visits.splice(0), [[backUrl, undefined], [refresh, true]])
+  await editor.submit('delete')
+  assert.deepEqual(urls, [resource.url + '/1?filter.active=true&page=2'])
+  assert.deepEqual(visits.splice(0), [[backUrl, undefined], [refresh, true]])
+
+  await createEditor({ ...props, nativeForms: true }, () => {}, router).submit('delete')
+  assert.deepEqual(visits.splice(0), [[urls[0], undefined], [refresh, true]])
+  result = { ...result, resource: { ...resource, url: '/admin/other' } }
+  editor.leave(click)
+  assert.deepEqual(visits, [[backUrl, undefined]])
+})
 
 test('clean and reverted edits do not submit an update', async t => {
   const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }])

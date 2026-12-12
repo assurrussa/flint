@@ -66,6 +66,8 @@ type Options[T any] struct {
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
+	CreateForm(ctx context.Context, filters map[string]string) (resource.Record, error)
+	ValidateListQuery(query resource.Query) error
 	Pagination() datagrid.Pagination
 	ModelType() reflect.Type
 	BindRichTextVideo(field string, upload resource.Upload)
@@ -105,6 +107,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	initialValues      map[string]any
 	inlineVideos       map[string]resource.Upload
 	pagination         datagrid.Pagination
 	descriptor         resource.Descriptor
@@ -221,6 +224,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 	for _, field := range fields {
 		metadata := field.field
+		metadata.Initial = nil
 		metadata.ListText = nil
 		metadata.Options = nil
 		descriptor.Fields = append(descriptor.Fields, metadata)
@@ -239,9 +243,14 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	initial, err := compileInitialValues(fields, filters)
+	if err != nil {
+		return nil, err
+	}
 
 	return &store[T]{
-		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText,
+		initialValues: initial,
+		pagination:    paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
 		projectedRelations: projectedRelationNames(fields),
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,

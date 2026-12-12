@@ -158,7 +158,7 @@ export function Breadcrumbs({ breadcrumbs }: ShellProps) {
           const title = localized(language, crumb.title, crumb.titles)
           return <li key={index}>
             {index > 0 && <Icon name="chevron" />}
-            {crumb.url && !last ? <Link href={crumb.url}>{title}</Link>
+            {crumb.url && !last ? <Link href={crumb.url} onSuccess={crumb.onSuccess}>{title}</Link>
               : <span aria-current={last ? 'page' : undefined}>{title}</span>}
           </li>
         })}

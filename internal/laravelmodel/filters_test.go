@@ -42,9 +42,24 @@ func TestInvalidFilterDoesNotRunPredicates(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := compiled.ValidateListQuery(resource.Query{Page: 2, Filters: map[string]string{"active": "true"}}); err != nil {
+		t.Fatalf("valid return query rejected: %v", err)
+	}
+	for _, query := range []resource.Query{
+		{PageSize: 28},
+		{Cursor: "not-a-cursor"},
+		{Sort: resource.Sort{Key: "name", Direction: resource.Ascending}},
+	} {
+		if !errors.Is(compiled.ValidateListQuery(query), resource.ErrInvalidQuery) {
+			t.Errorf("return query %+v was not rejected", query)
+		}
+	}
 	for _, input := range []map[string]string{
 		{"active": "false", "unknown": ""}, {"active": "not boolean"}, {"name": strings.Repeat("a", 1025)},
 	} {
+		if err := compiled.ValidateListQuery(resource.Query{Filters: input}); !errors.Is(err, resource.ErrInvalidQuery) {
+			t.Errorf("ValidateListQuery returned %v, want ErrInvalidQuery", err)
+		}
 		if _, err := compiled.List(t.Context(), resource.Query{Filters: input}); !errors.Is(err, resource.ErrInvalidQuery) {
 			t.Errorf("List returned %v, want ErrInvalidQuery", err)
 		}

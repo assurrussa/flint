@@ -73,6 +73,26 @@ func checkDemoPostAttachments(t *testing.T, dsn string) {
 	checkTrashedDemoPostAttachments(t, app, owner, post, csrf, image)
 	checkDemoAttachmentAccess(t, owner, image, csrf, otherAddress, app)
 	checkInlineMediaOutsidePicker(t, app, owner, post.ID, csrf, image)
+	checkAttachmentPostOutsidePicker(t, app, owner)
+}
+
+func checkAttachmentPostOutsidePicker(t *testing.T, app *laraveltest.Client, owner starterBrowser) {
+	t.Helper()
+	var last models.DemoMessage
+	for i := range 51 {
+		last = models.DemoMessage{Subject: fmt.Sprintf("Outside picker %d", i), Body: "{}", Revision: 1}
+		if err := model.Create(app.Context(), &last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range []string{"filter.post-id", "post"} {
+		page := owner.get(fmt.Sprintf("%s/create?%s=%d", demoAttachmentPath, key, last.ID))
+		page.wantStatus(t, http.StatusOK)
+		if !strings.Contains(page.body, fmt.Sprintf(`"initialValues":{"post":"%d"}`, last.ID)) ||
+			!strings.Contains(page.body, last.Subject) {
+			t.Fatalf("missing selected post or label outside the first page via %s", key)
+		}
+	}
 }
 
 func checkInlineMediaRegistration(t *testing.T, owner starterBrowser, id int64) {
@@ -149,7 +169,7 @@ func attachDemoFiles(t *testing.T, owner starterBrowser, postID int64) (csrf, im
 	t.Helper()
 	postURL := fmt.Sprintf("/admin/demo-messages/%d/edit", postID)
 	listURL := fmt.Sprintf("%s?filter.post-id=%d", demoAttachmentPath, postID)
-	createURL := fmt.Sprintf("%s/create?post=%d", demoAttachmentPath, postID)
+	createURL := fmt.Sprintf("%s/create?filter.post-id=%d", demoAttachmentPath, postID)
 	page := owner.get(postURL)
 	page.wantStatus(t, http.StatusOK)
 	if !strings.Contains(page.body, listURL) {
@@ -162,8 +182,14 @@ func attachDemoFiles(t *testing.T, owner starterBrowser, postID int64) (csrf, im
 	}
 	create := owner.get(createURL)
 	create.wantStatus(t, http.StatusOK)
-	if !strings.Contains(create.body, fmt.Sprintf(`"post":"%d"`, postID)) {
+	if !strings.Contains(create.body, fmt.Sprintf(`"initialValues":{"post":"%d"}`, postID)) ||
+		!strings.Contains(create.body, `"backUrl":"`+listURL+`"`) {
 		t.Fatal("attachment create did not preselect its post")
+	}
+	legacy := owner.get(fmt.Sprintf("%s/create?post=%d", demoAttachmentPath, postID))
+	legacy.wantStatus(t, http.StatusOK)
+	if !strings.Contains(legacy.body, fmt.Sprintf(`"initialValues":{"post":"%d"}`, postID)) {
+		t.Fatal("existing attachment bookmarks no longer select the post")
 	}
 	csrf = csrfMeta(t, create.body)
 	image = fixturePhotoPNG(t, 73)
@@ -257,6 +283,13 @@ func checkTrashedDemoPostAttachments(
 	hidden.wantStatus(t, http.StatusOK)
 	if strings.Contains(hidden.body, record.Label) || strings.Contains(hidden.body, "Attach a file") {
 		t.Fatal("attachments for a trashed post remain accessible")
+	}
+	for _, key := range []string{"filter.post-id", "post"} {
+		create := owner.get(fmt.Sprintf("%s/create?%s=%d", demoAttachmentPath, key, post.ID))
+		create.wantStatus(t, http.StatusOK)
+		if strings.Contains(create.body, `"initialValues"`) {
+			t.Fatal("trashed post preselected for a new attachment")
+		}
 	}
 	demoAttachmentUpload(t, owner, csrf, fmt.Sprintf(`{"values":{"label":"Stale post","post":"%d"}}`, post.ID), image).
 		wantStatus(t, http.StatusUnprocessableEntity)

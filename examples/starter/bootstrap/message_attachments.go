@@ -80,6 +80,7 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 			flint.BelongsTo[models.DemoMessageAttachment](attachmentPostField, "Post", "post", demoAttachmentPosts,
 				func(post models.DemoMessage) string { return post.Subject },
 				func(field *resource.Field) { field.Create = true }, fields.Required(),
+				fields.InitialFromFilter(attachmentPostKey),
 				fields.Labels(map[string]string{"ru": "Публикация"})),
 		},
 	})
@@ -196,6 +197,23 @@ func (a demoAttachmentAccess) module(video bool) flint.Module {
 	}
 }
 
+// Old bookmarks used ?post=. Translate only that input so both URLs go
+// through the same authorized choice lookup, including beyond the first page.
+func legacyAttachmentLink(createPath string) web.MiddlewareFunc {
+	return func(r *web.Request, next web.Next) *web.Response {
+		if r.Method == http.MethodGet && r.URL.Path == createPath {
+			query := r.URL.Query()
+			const filter = "filter." + attachmentPostKey
+			if id := positiveAttachmentPost(query.Get("post")); id != "" && !query.Has(filter) {
+				query.Del("post")
+				query.Set(filter, id)
+				r.URL.RawQuery = query.Encode()
+			}
+		}
+		return next(r)
+	}
+}
+
 func (a demoAttachmentAccess) shareAttachmentLinks(r *web.Request, state *flint.PanelState) error {
 	if r.Method != http.MethodGet {
 		return nil
@@ -211,14 +229,6 @@ func (a demoAttachmentAccess) shareAttachmentLinks(r *web.Request, state *flint.
 		}
 	case flint.PanelURL(r, "/"+demoAttachmentKey):
 		return a.shareAttachmentCreateLink(r, state)
-	case flint.PanelURL(r, "/"+demoAttachmentKey+"/create"):
-		if id := positiveAttachmentPost(r.URL.Query().Get("post")); id != "" && a.canCreateMessageAttachment(r) {
-			active, err := activeDemoAttachmentPost(r.Context(), id)
-			if active && err == nil {
-				state.Props["record"] = resource.Record{Values: map[string]any{attachmentPostField: id}}
-			}
-			return err
-		}
 	case flint.PanelURL(r, "/"+demoAttachmentKey+"/"+id+"/edit"):
 		if id != "" {
 			return a.shareAttachmentEditLinks(r, state)
@@ -244,12 +254,19 @@ func (a demoAttachmentAccess) shareAttachmentCreateLink(r *web.Request, state *f
 		if !active || err != nil {
 			return err
 		}
+		query := url.Values{"filter." + attachmentPostKey: {id}}
+		params := r.URL.Query()
+		for _, key := range []string{"page", "perPage", "sort"} {
+			if value := params.Get(key); value != "" {
+				query.Set(key, value)
+			}
+		}
 		state.Props["titleAction"] = struct {
 			URL    string            `json:"url"`
 			Label  string            `json:"label"`
 			Labels map[string]string `json:"labels"`
 		}{
-			flint.PanelURL(r, "/"+demoAttachmentKey+"/create") + "?" + url.Values{"post": {id}}.Encode(),
+			flint.PanelURL(r, "/"+demoAttachmentKey+"/create") + "?" + query.Encode(),
 			"Attach a file",
 			map[string]string{"ru": "Прикрепить файл"},
 		}

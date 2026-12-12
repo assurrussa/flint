@@ -25,13 +25,14 @@ type Relation[T any] struct {
 }
 
 type relationBinding[T any] struct {
-	field  binding
-	target reflect.Type
-	load   func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
-	label  func(T) any
-	list   func(context.Context, *db.DB, reflect.Value) ([]resource.Choice, bool, error)
-	check  func(context.Context, any) error
-	search choiceLookup
+	initialFilter string
+	field         binding
+	target        reflect.Type
+	load          func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
+	label         func(T) any
+	list          func(context.Context, *db.DB, reflect.Value, bool) ([]resource.Choice, bool, error)
+	check         func(context.Context, any) error
+	search        choiceLookup
 }
 
 // BelongsTo declares a readable resource field for the foreign key of
@@ -83,6 +84,10 @@ func bindBelongsTo[T, R any](
 		return relationBinding[T]{}, err
 	}
 	target := relatedModel[R]{key: key, scope: scope, label: label}
+	var initialFilter string
+	if field.field.Initial != nil {
+		initialFilter = field.field.Initial.Filter
+	}
 	var search choiceLookup
 	if field.field.ChoiceSearchColumn != "" {
 		search, err = target.choiceSearch(field.field)
@@ -91,7 +96,7 @@ func bindBelongsTo[T, R any](
 		}
 	}
 	return relationBinding[T]{
-		field: field, target: reflect.TypeFor[R](),
+		field: field, target: reflect.TypeFor[R](), initialFilter: initialFilter,
 		load: func(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
 			predicates, err := target.predicates(ctx)
 			if err != nil {
@@ -183,7 +188,9 @@ func (r relatedModel[R]) choiceQuery(ctx context.Context, conn *db.DB) (*model.B
 	return predicates(model.Query[R]().On(conn)), nil
 }
 
-func (r relatedModel[R]) choices(ctx context.Context, conn *db.DB, current reflect.Value) ([]resource.Choice, bool, error) {
+func (r relatedModel[R]) choices(
+	ctx context.Context, conn *db.DB, current reflect.Value, initial bool,
+) ([]resource.Choice, bool, error) {
 	query, err := r.choiceQuery(ctx, conn)
 	if err != nil {
 		return nil, false, err
@@ -206,14 +213,29 @@ func (r relatedModel[R]) choices(ctx context.Context, conn *db.DB, current refle
 	}
 	// Keep an authorized current choice outside the bounded list. Do not
 	// expose the ID of an unavailable row.
-	row, err := query.Find(ctx, id)
-	if db.IsNotFound(err) {
+	var row R
+	if initial && conn.Dialect() == db.Postgres && conn.InTransaction() {
+		// An invalid filter (e.g. a string for a UUID column) aborts a
+		// PostgreSQL transaction. Isolate this optional lookup in a savepoint.
+		row, err = db.TransactionValue(conn.Context(ctx), func(tx context.Context) (R, error) {
+			return query.On(db.From(tx)).Find(tx, id)
+		})
+	} else {
+		row, err = query.Find(ctx, id)
+	}
+	if db.IsNotFound(err) || initial && db.FailureOf(err) == db.InvalidValue {
 		return items, false, nil
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	return append(items, r.choice(row)), true, nil
+	item := r.choice(row)
+	if item.Value != value {
+		// A case-insensitive database match may not be the requested form
+		// key. Never select a value the browser cannot match to an option.
+		return items, false, nil
+	}
+	return append(items, item), true, nil
 }
 
 func (r relatedModel[R]) validate(ctx context.Context, field string, raw any) error {
@@ -351,7 +373,8 @@ func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (
 }
 
 func (s *store[T]) formChoices(
-	ctx context.Context, query *model.Builder[T], op resource.Operation, row reflect.Value, record resource.Record,
+	ctx context.Context, query *model.Builder[T], op resource.Operation, row reflect.Value, filters map[string]string,
+	record resource.Record,
 ) (resource.Record, error) {
 	record = s.staticFormChoices(op, record)
 	if len(s.relations) == 0 {
@@ -368,8 +391,12 @@ func (s *store[T]) formChoices(
 		var current reflect.Value
 		if row.IsValid() {
 			current = row.FieldByIndex(relation.field.index)
+		} else if raw := filters[relation.initialFilter]; relation.initialFilter != "" && raw != "" {
+			if candidate, err := relation.field.parseFilter(raw); err == nil {
+				current = reflect.ValueOf(candidate)
+			}
 		}
-		items, hasCurrent, err := relation.list(ctx, conn, current)
+		items, hasCurrent, err := relation.list(ctx, conn, current, op == resource.Create)
 		if err != nil {
 			return resource.Record{}, err
 		}

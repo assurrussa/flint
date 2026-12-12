@@ -33,6 +33,7 @@ func TestCategoryDatabaseMatrix(t *testing.T) {
 			t.Run("routing and authorization", f.checkRouting)
 			t.Run("typed filters and grouped scope", f.checkFilters)
 			t.Run("Inertia action notification", f.checkInertiaFeedback)
+			t.Run("form return across tabs", f.checkFormReturn)
 			t.Run("CRUD and rollback", f.checkCRUD)
 			t.Run("concurrent stale writes", f.checkConcurrent)
 			t.Run("sorting before pagination", f.checkSort)
@@ -324,6 +325,46 @@ func (f fixture) checkInertiaFeedback(t *testing.T) {
 		AssertStatus(http.StatusSeeOther).AssertRedirect(categoriesURL)
 	listPage.Reload().AssertOK().AssertFlash("flintForm.formId", formID).AssertFlash("flintForm.success", true).
 		AssertFlashMissing("notification")
+}
+
+func (f fixture) checkFormReturn(t *testing.T) {
+	const first = "?filter.active=true&sort=-name"
+	const second = "?filter.name=Two+words&page=2"
+	const create = categoriesURL + "/create"
+	f.client.Get(create+first).AssertOK().AssertProp("initialValues.enabled", true).
+		AssertProp("backUrl", categoriesURL+first).AssertProp("submitUrl", categoriesURL)
+	f.client.Get(create).AssertOK().AssertPropMissing("backUrl")
+	const id = "X-Flint-Form-Id"
+	visit := f.client.WithHeader("X-Flint-Form", "1")
+	one := visit.WithHeader(id, "first")
+	two := visit.WithHeader(id, "second")
+	tabOne := one.Get(create + first).AssertOK()
+	tabTwo := two.Get(create + second).AssertOK()
+	wrong := one.Get(create + second).AssertOK()
+	invalid := changes("", map[string]any{"enabled": false})
+	one.WithHeader("X-Inertia", "true").WithoutRedirects().PostJSON(categoriesURL+first, invalid).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(create + first)
+	two.WithHeader("X-Inertia", "true").WithoutRedirects().PostJSON(categoriesURL+second, invalid).
+		AssertStatus(http.StatusSeeOther).AssertRedirect(create + second)
+	wrong.Reload().AssertOK().AssertFlashMissing("flintForm").AssertPropMissing("errors.name")
+	tabTwo.Reload().AssertOK().AssertFlash("flintForm.formId", "second").AssertProp("errors.name", "This field is required.")
+	tabOne.Reload().AssertOK().AssertFlash("flintForm.formId", "first").AssertProp("errors.name", "This field is required.")
+	tabTwo.Reload().AssertOK().AssertFlashMissing("flintForm")
+	tabOne.Reload().AssertOK().AssertFlashMissing("flintForm")
+
+	// Only the form uses the suggestion. An omitted API field keeps its zero value.
+	f.client.PostJSON(categoriesURL+first, changes("", map[string]any{"name": "Outside selection"})).
+		AssertOK().AssertJSONPath("location", categoriesURL+first)
+	record := f.find(t, "Outside selection")
+	if record.Enabled {
+		t.Fatal("initial value applied to a direct create request")
+	}
+	path := categoryURL(record.ID)
+	f.client.Get(path+"/edit"+first).AssertOK().AssertPropMissing("initialValues").
+		AssertProp("record.values.enabled", false).AssertProp("backUrl", categoriesURL+first).
+		AssertProp("submitUrl", path).AssertProp("deleteUrl", path)
+	f.client.PatchJSON(path+second, changes(revision(record), map[string]any{"name": record.Name})).
+		AssertOK().AssertJSONPath("location", categoriesURL+second).AssertJSONMissingPath("notification")
 }
 
 func (f fixture) checkConcurrent(t *testing.T) {

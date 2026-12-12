@@ -1,5 +1,13 @@
 import type { EditorValue, FieldChoice } from './contracts.ts'
 
+// A relation can have any nonempty string ID. Keep the disabled placeholder
+// ("") separate from an explicit null without reserving a real ID.
+export function emptyRelationValue(choices: FieldChoice[]) {
+  let key = 'none'
+  while (choices.some(choice => choice.value === key)) key += '-'
+  return key
+}
+
 export function scheduleChoiceSearch(url: string, term: string, receive: (items: FieldChoice[]) => void, failed: () => void) {
   const controller = new AbortController()
   const timer = setTimeout(async () => {

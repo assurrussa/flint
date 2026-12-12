@@ -1,5 +1,5 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
-import type { EditorValue, Field, FailureDetails, FormProps, RecordData, Values } from './contracts.ts'
+import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordData, Values } from './contracts.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { guardEditor } from './editorGuard.ts'
 import { beginProgress, notifyServer, readNotification } from './feedback.ts'
@@ -47,6 +47,11 @@ interface Result extends FailureDetails {
 export function formFields({ mode, resource, fileProcessing }: FormProps, showSavedFiles = false) {
   return resource.fields.filter(field => mode === 'create' ? field.create
     : field.update || showSavedFiles && field.read && !!field.upload && !!fileProcessing?.[field.key])
+}
+
+export function formBreadcrumbs({ breadcrumbs, backUrl, resource }: FormProps, onSuccess: (page: Page) => void) {
+  if (!backUrl) return breadcrumbs
+  return breadcrumbs?.map(crumb => crumb.url === resource.url ? { ...crumb, url: backUrl, onSuccess } : crumb)
 }
 
 export function changedValues(initial: Values, edited: Values) {
@@ -115,7 +120,7 @@ export async function mutate(url: string, method: string, values: Values, revisi
 }
 
 type FormRouter = Pick<Router, 'visit'>
-type FormReply = { status: number, data: Result }
+type FormReply = { status: number, data: Result, page?: Page }
 type FormFlash = Result & { formId?: string, success?: boolean }
 type FormRequest = {
   url: string
@@ -174,11 +179,14 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
         ...headers,
       },
       preserveState: true,
-      preserveScroll: true,
+      preserveScroll: page => (page.flash?.flintForm as FormFlash | undefined)?.success !== true,
       onBeforeUpdate: form.beforeUpdate,
       onFlash: result => { flash = result },
       onError: () => receive(flash),
-      onSuccess: page => receive(page.flash),
+      onSuccess: page => {
+        receive(page.flash)
+        if (reply?.status === 200) reply.page = page
+      },
       onHttpException: response => {
         const page = response.data as { props?: { error?: FailureDetails }, flash?: Page['flash'] } | null
         if (response.status >= 400) {
@@ -203,12 +211,12 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
 }
 
 export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>) {
-  const initial: Values = { ...props.record?.values }
+  const initial: Values = { ...(props.mode === 'create' ? props.initialValues : undefined), ...props.record?.values }
   const baseRevision = props.record?.revision
   const fields = formFields(props)
   if (props.mode === 'create') {
     for (const field of fields) {
-      if (field.kind === 'boolean' && !field.nullable) initial[field.key] = false
+      if (field.kind === 'boolean' && !field.nullable && !Object.hasOwn(initial, field.key)) initial[field.key] = false
     }
   }
 
@@ -347,10 +355,23 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     show({ tus: { ...state.tus, [key]: { name: pending.name, receipt: pending.receipt, step: 'ready', percent: 100 } } })
   }
 
-  function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault'>, destination = props.resource.url) {
+  function correctEmptyPage(page: Page) {
+    if (!props.backUrl || page.component !== 'Flint/Resources/Index') return
+    const { resource, gridPager } = page.props as Partial<ListProps>
+    if (resource?.url !== props.resource.url || !gridPager?.refresh) return
+    // The previous page can vanish after a deletion or an edit that no longer matches the filter.
+    router?.visit(gridPager.refresh, { replace: true })
+  }
+
+  function visitDestination(destination: string) {
+    if (router && destination === props.backUrl) router.visit(destination, { onSuccess: correctEmptyPage })
+    else navigate(destination)
+  }
+
+  function leave(event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault'>, destination = props.backUrl ?? props.resource.url) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
-    if (!confirming) navigate(destination)
+    if (!confirming) visitDestination(destination)
   }
 
   async function remove(compare = false, trigger?: HTMLElement) {
@@ -374,8 +395,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const deleting = operation === 'delete'
     if (!deleting && (!editorHasChanges(props.mode, state) || !editorUploadsReady(state))) return
     if (compare && state.conflict?.operation !== operation) return
-    const url = deleting ? props.deleteUrl : props.submitUrl
-    if (!url) return
+    const target = deleting ? props.deleteUrl : props.submitUrl
+    if (!target) return
+    // Keep the editor identity and resumable upload target independent of list navigation.
+    const query = props.backUrl?.startsWith(props.resource.url + '?') ? props.backUrl.slice(props.resource.url.length) : ''
+    const url = target + query
     const revision = compare ? state.conflict?.record.revision : baseRevision
     const method = deleting ? 'delete' : props.mode === 'create' ? 'post' : 'patch'
     const values = props.mode === 'create' ? state.values : state.changed
@@ -393,7 +417,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         Object.entries(state.tus).flatMap(([key, value]) => value.receipt ? [[key, value.receipt]] : []),
       )
       let acceptedVisit = false
-      const outcome = await (native
+      const outcome: FormReply | undefined = await (native
         ? visitForm(native, { url, method, values: submitted, revision, files, uploads, processFiles, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
         : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles))
@@ -401,13 +425,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       ).catch(() => undefined)
       const status = outcome?.status ?? 0
       const data = outcome?.data ?? {}
-      const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
+      // An accepted validation/conflict redirect can canonicalize the query
+      // while keeping the same mounted editor and draft.
+      const active = ownsPage() || (acceptedVisit && subscribers.size > 0)
+      const details = { diagnostic: active ? data.diagnostic : undefined, requestId: data.requestId }
       const ok = status >= 200 && status < 300
       if (ok && (native || data.location)) {
         committed = true
         syncGuard()
         notifyServer(data.notification)
-        if (!native && data.location && ownsPage()) navigate(data.location)
+        if (native && outcome?.page) correctEmptyPage(outcome.page)
+        if (!native && data.location && ownsPage()) visitDestination(data.location)
         return
       }
       if (!status || ok || status >= 500) {
@@ -420,7 +448,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       resultKnown = true
       if (status === 409 && data.record) {
         show({ conflict: { operation, record: data.record }, message: data.message ?? '', code: data.code, params: data.params })
-        if (ownsPage()) notifyServer(data.notification)
+        if (active) notifyServer(data.notification)
         return
       }
       const notice = readNotification(data.notification) ?? rejectionNotice(status)
@@ -433,7 +461,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         params: data.params,
         validation: state.validation + Number(status === 422),
       })
-      if (ownsPage()) notifyServer(notice, details)
+      if (active) notifyServer(notice, details)
     } finally {
       // Confirmed and ambiguous writes stay latched while the editor is open.
       if (resultKnown) show({ busy: false })
@@ -452,6 +480,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     submit,
     remove,
     leave,
+    correctEmptyPage,
     getState: () => state,
     subscribe(subscriber: () => void) {
       subscribers.add(subscriber)
