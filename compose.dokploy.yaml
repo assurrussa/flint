@@ -3,9 +3,6 @@ x-starter-image: &starter-image ${COMPOSE_PROJECT_NAME}-flint-starter
 x-starter-build: &starter-build
   context: .
   dockerfile: examples/starter/Dockerfile
-  # The local audit candidate is not published yet.
-  additional_contexts:
-    audit-src: ../laravel-go-audit
   args:
     FLINT_SOURCE_REVISION: ${FLINT_SOURCE_REVISION:-}
     FLINT_SOURCE_BRANCH: ${FLINT_SOURCE_BRANCH:-}

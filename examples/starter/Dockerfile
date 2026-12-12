@@ -14,9 +14,6 @@ COPY examples/starter/web/ ./
 RUN npm run build
 
 FROM golang:1.27.4-alpine AS build
-# The temporary module replacement resolves to /laravel-go-audit from
-# both /modules and /src/examples/starter. Copy only the build inputs.
-COPY --from=audit-src /go.mod /go.sum /*.go /laravel-go-audit/
 WORKDIR /modules
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
