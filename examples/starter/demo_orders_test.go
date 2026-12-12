@@ -120,6 +120,7 @@ func checkDemoOrders(
 	f.checkPriceChange(t, seller.ID, items)
 	f.checkOrderEdit(t, items[0])
 	f.checkSellerOrders(t, seller, items[1].ProductID)
+	f.checkOrderActions(t, items[0].ProductID)
 }
 
 func (f orderFixture) checkDraft(t *testing.T, seller int64, seed []models.DemoOrderItem) {

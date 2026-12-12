@@ -1,4 +1,11 @@
-import type { Field, FieldValue, ListRecord } from './contracts.ts'
+import type { Field, FieldValue, ListProps, ListRecord } from './contracts.ts'
+
+// Keep the open card in sync with refreshed values, revisions and available actions.
+export function viewedRecord(props: Pick<ListProps, 'rows' | 'gridScroll' | 'openRecord'>, id?: string) {
+  if (!id) return null
+  if (props.openRecord?.id === id) return props.openRecord
+  return (props.gridScroll?.data ?? props.rows)?.find(row => row.id === id) ?? null
+}
 
 /** Only the row's readable values reach a host detail component. */
 export interface RecordDetailProps {

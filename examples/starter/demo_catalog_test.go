@@ -64,9 +64,11 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 			t.Fatal(err)
 		}
 	}
+	createLegacyOrder(t, options)
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("migrate --force").AssertSuccessful()
+	checkLegacyOrder(t, setup)
 	if store, err := model.Find[models.DemoStore](setup.Context(), 11); err != nil ||
 		store.Name != "Riverside" || store.Revision != 1 || store.DeletedAt != nil {
 		t.Fatalf("existing store after upgrade: %+v, %v", store, err)

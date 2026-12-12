@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/redis"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbaccache"
@@ -655,6 +656,23 @@ func accessMutationError(err error) error {
 	}
 }
 
+func validateWithoutAccess(ops *panelOperations, registry *registry) error {
+	if registry.modules[accessModuleID] {
+		return errors.New("flint: Access module requires AccessConfig")
+	}
+	for _, route := range registry.routes {
+		if route.Permission != "" {
+			return fmt.Errorf("flint: permission %q requires AccessConfig", route.Permission)
+		}
+	}
+	for _, compiled := range ops.resources {
+		if keys := compiled.ActionPermissions(); len(keys) != 0 {
+			return fmt.Errorf("flint: action permission %q requires AccessConfig", keys[0])
+		}
+	}
+	return nil
+}
+
 func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	cfg := p.config.Access
 	if !p.config.IndependentAuth && (registry.pages[accessAdministratorsPage] == accessModuleID ||
@@ -662,15 +680,7 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 		return errors.New("flint: the administrators directory requires independent authentication")
 	}
 	if cfg == nil {
-		if registry.modules[accessModuleID] {
-			return errors.New("flint: Access module requires AccessConfig")
-		}
-		for _, route := range registry.routes {
-			if route.Permission != "" {
-				return fmt.Errorf("flint: permission %q requires AccessConfig", route.Permission)
-			}
-		}
-		return nil
+		return validateWithoutAccess(ops, registry)
 	}
 	if cfg.RefreshInterval < 0 || cfg.MaxAge < 0 || (cfg.Bus != nil && cfg.RedisConnection != "") {
 		return errors.New("flint: invalid access refresh or bus configuration")
@@ -680,9 +690,7 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 		keys[AppearanceUpdate] = true
 	}
 	for key, compiled := range ops.resources {
-		for _, op := range resourceOperations(compiled.Definition()) {
-			keys[ResourcePermission(key, op)] = true
-		}
+		registerResourcePermissions(keys, key, compiled)
 	}
 	for _, route := range registry.routes {
 		if route.Permission != "" {
@@ -708,6 +716,15 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	ops.permissions = keys
 	ops.ownerPermissions = cfg.superuserPermissions(keys)
 	return nil
+}
+
+func registerResourcePermissions(keys map[string]bool, key string, compiled laravelmodel.Compiled) {
+	for _, permission := range compiled.ActionPermissions() {
+		keys[permission] = true
+	}
+	for _, op := range resourceOperations(compiled.Definition()) {
+		keys[ResourcePermission(key, op)] = true
+	}
 }
 
 func resourceOperations(definition resource.Descriptor) []resource.Operation {

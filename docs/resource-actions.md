@@ -1,0 +1,179 @@
+# Record actions
+
+Give staff a named operation on a saved record, such as confirming an order
+or archiving a post. The same Go declaration serves the row menu and the
+record viewer in React and Vue. Add `AllowBulk()` to offer it on a selection.
+
+The [starter order actions](../examples/starter/bootstrap/order_actions.go)
+show the full lifecycle. Run the pending starter migrations to add the
+status and cancellation fields. Existing orders start as drafts. The
+embedded clients include the controls. If you maintain a custom client,
+rebuild it with the updated Flint SDK.
+
+## Add an action
+
+Use a model with an integer revision column and the native Laravel Go
+writer. In this example the application has already supplied `Scope` and
+`Authorize` on `options`, along with a `canPublish` policy that accepts
+`(context.Context, Article)` and returns an error.
+
+```go
+definition.Concurrency = flint.Concurrency{RevisionColumn: "revision"}
+definition.Fields = append(definition.Fields, fields.Text("status", "Status"))
+options.RecordActions = []flint.RecordAction[Article]{
+    flint.Action[Article]("publish", "Publish").
+        Icon("check").Confirm("Publish the selected articles?").
+        Authorize(canPublish).
+        Available(func(_ context.Context, article Article) string {
+            if article.Status != "draft" {
+                return "Only drafts can be published."
+            }
+            return ""
+        }).
+        Writes("status").AllowBulk().
+        Handle(func(context.Context, Article) (map[string]any, error) {
+            return map[string]any{"status": "published"}, nil
+        }),
+}
+articles := flint.Model(definition, options)
+```
+
+`Writes` lists **public field keys** the handler may change. Here the status
+is read-only in ordinary forms. The browser supplies the expected revision
+and any action inputs. The handler computes the changes on the server.
+
+- `Authorize` is required. Return `resource.ErrForbidden` to hide an action
+  and deny a direct call. Resource visibility, update permission and the
+  host policy still apply. Role preview is read-only.
+- `Permission("orders.cancel")` adds a separate [role permission](access.md).
+  Flint registers the key. This option requires `AccessConfig`.
+- `Available` returns a public reason to disable an authorized action.
+  Return an empty string to enable it. Keep this check inexpensive. It runs
+  when rendering the list and again under the write lock.
+- Set `ModelOptions.AuthorizeEdit` to further restrict ordinary updates
+  and existing row or bulk updates. This lets staff process a confirmed
+  order while keeping the order editor locked. Check deletion separately
+  in the resource's `Authorize` policy.
+
+Use `fields.Badges` on a text field to display a translated state with a
+tone. See the [order field declarations](../examples/starter/bootstrap/orders.go).
+Unrecognized values appear as plain text.
+
+## Request input
+
+Use a separate struct for the action form. Inputs are writable by default.
+The following action assumes the resource declares the scalar output
+fields and the host supplies `canCancel` and `cancelAvailability`.
+
+```go
+type CancelInput struct {
+    Reason  string
+    Comment string
+}
+
+other := resource.Equal("reason", "other")
+cancel := flint.FormAction[Order, CancelInput]("cancel", "Cancel order").
+    Danger().Confirm("Cancel the selected orders?").
+    Permission("orders.cancel").Authorize(canCancel).Available(cancelAvailability).
+    Fields(
+        fields.Select("reason", "Reason", []resource.Choice{
+            {Value: "customer", Label: "Customer request"},
+            {Value: "other", Label: "Other"},
+        }, fields.Required()),
+        fields.Textarea("comment", "Comment"),
+    ).
+    Rules(map[string]resource.FieldRules{
+        "comment": {VisibleWhen: other, RequiredWhen: other},
+    }).
+    Writes("status", "cancel_reason", "cancel_comment").AllowBulk().
+    Handle(func(_ context.Context, _ Order, in CancelInput) (map[string]any, error) {
+        patch := map[string]any{"status": "cancelled", "cancel_reason": in.Reason}
+        if in.Reason == "other" {
+            patch["cancel_comment"] = in.Comment
+        }
+        return patch, nil
+    })
+options.RecordActions = append(options.RecordActions, cancel)
+```
+
+Use text, textarea, integer, Boolean, static select and multiselect controls.
+The same [conditional rules](resource-forms.md) run on the client and the
+server. Hidden or inactive input is omitted and rejected if submitted
+directly. A handler can return a `*resource.ValidationError` keyed by input
+or `_form`. Use `flint.ActionLocale(ctx)` in the handler to localize domain
+errors. A validation failure keeps the dialog and entered values open.
+
+Localize actions with `Labels`, prompts with `ConfirmLabels`, state reasons
+with `DisabledLabels` and static options with `ChoiceLabels`. The
+[starter](../examples/starter/bootstrap/order_actions.go) uses all four.
+
+![A shared cancellation form on a phone in Vue](starter-order-cancel-vue.png)
+
+## Apply one action to a selection
+
+Select up to 100 rows on the current page. The confirmation shows how many
+qualify. If seven of ten qualify, the client submits exactly those seven IDs
+and revisions with one shared form. The server locks the selection in a
+consistent order, checks it before running handlers and verifies each record
+again before writing. A stale revision, failed check, invalid change or
+failed write hook rolls back the whole submitted set. Refreshing the data
+after a conflict never resubmits the action.
+
+![Seven of ten selected orders can be confirmed in React](starter-order-actions-react.png)
+
+After a write or a conflict, Flint refreshes the list and any open record
+that remains visible. When the revision changes, the viewer reloads its
+items so staff can review the current order before confirming it again.
+Load-more lists support single-record commands and restart at the first
+batch after a refresh. Bulk actions require page selection.
+
+## Call an action from Go
+
+Use the application context with the authenticated principal. Supply the
+revision from the operation the user reviewed. `Confirmed` acknowledges a
+prompt and is required for bulk, destructive and explicitly confirmed
+actions. Authorization runs independently.
+
+```go
+func publish(ctx context.Context, panel *flint.Panel, id, revision string) (resource.ActionOutcome, error) {
+    return panel.ExecuteRecordAction(ctx, "articles", id, "publish",
+        resource.ActionCommand{Revision: revision, Confirmed: true})
+}
+
+func cancelDuplicates(ctx context.Context, panel *flint.Panel, records []resource.RevisionedID) (resource.ActionOutcome, error) {
+    return panel.ExecuteBulkRecordAction(ctx, "demo-orders", "cancel",
+        resource.BulkActionCommand{
+            Records:   records,
+            Values:    map[string]any{"reason": "other", "comment": "Duplicate orders"},
+            Confirmed: true,
+        })
+}
+```
+
+Check each error before using its result. `ActionOutcome.Changed` counts
+writes. `Records` identifies the processed rows and their visible revisions.
+An unchanged record keeps its revision and skips the write hook. Handle
+`resource.ErrActionUnavailable` for a state change, `*resource.ConflictError`
+for stale data and `resource.ErrForbidden` for a policy denial.
+
+## Transaction and limits
+
+Keep handlers free of external side effects. Flint validates the candidate
+with `ValidateUpdate`, writes changed fields through the model and runs
+`AfterWrite` in the transaction. An enclosing application transaction still
+controls the final commit. With scoped access, Flint checks an additional
+action permission against the proposed destination and the stored row,
+including any move made by the write hook. The starter checks product availability when
+confirming an order. Processing and cancellation leave stored line items,
+unit prices and totals intact.
+
+Actions can write direct scalar fields. The compiler rejects custom update
+writers, ambiguous aliases, service columns, relationship bindings,
+uploads and fields involved in conditional or reactive computation.
+Use [reactive forms](reactive-forms.md) to edit dependent values and
+repeaters. Existing `resource.Action[T]`, `BulkUpdates` and
+`RunRecordAction` remain available. Each action key must be unique within
+the resource.
+
+From the repository root, run `make test-browser-actions` for the
+[React and Vue order scenarios](../examples/starter/web/tests/actions.spec.js).
