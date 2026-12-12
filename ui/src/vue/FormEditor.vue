@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, shallowRef, toRaw, watch } from 'vue'
 
 import type { FormProps } from '../shared/contracts.ts'
-import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs, formFields } from '../shared/editor.ts'
+import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import ConflictNotice from './ConflictNotice.vue'
 import EditorField from './EditorField.vue'
 import Shell from './Shell.vue'
+import Icon from './Icon.vue'
+import ImagePreview from './ImagePreview.vue'
+import DataGrid from '../datagrid/vue/DataGrid.vue'
+import { formBackground, formSections, invalidSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
+import '../shared/list.css'
+import '../shared/presentation.css'
 
 const props = defineProps<FormProps>()
 const editor = createEditor(props, location => router.visit(location), router)
@@ -18,11 +24,39 @@ const { locale, t } = useLocale()
 const title = computed(() => t(props.mode === 'create' ? 'New record' : 'Edit record'))
 const message = computed(() => editorMessage(locale.value.language, state.value))
 const form = shallowRef<HTMLFormElement | null>(null)
+const background = formBackground(toRaw(props.resource))
+const container = shallowRef<HTMLElement>()
+const heading = computed(() => recordTitle(props.resource, props.record))
+const sections = computed(() => formSections(props, locale.value.language, state.value.tus))
+const selected = shallowRef(sections.value[0]!.key)
+const active = computed(() => sections.value.find(section => section.key === selected.value) ?? sections.value[0]!)
+const tabs = computed(() => sections.value.length > 1)
+const photo = computed(() => previewField(props.resource, active.value))
+const file = computed(() => photo.value && state.value.files[photo.value.key])
+const current = computed(() => photo.value && state.value.values[photo.value.key])
+const viewer = shallowRef<InstanceType<typeof ImagePreview>>()
+const src = shallowRef('')
+watch([file, current], ([chosen, saved], _, cleanup) => {
+  const release = watchPreview(chosen, saved, value => { src.value = value })
+  if (release) cleanup(release)
+}, { immediate: true })
+let dispose: (() => void) | undefined
+let disposeValidation: (() => void) | undefined
+onMounted(() => {
+  if (tabs.value && form.value) disposeValidation = revealInvalidTab(form.value, key => { selected.value = key })
+  if (container.value instanceof HTMLDialogElement) dispose = manageFormDialog(container.value, props, editor.dismiss, router)
+})
+onScopeDispose(() => {
+  disposeValidation?.()
+  dispose?.()
+})
 let focusedValidation = 0
 watch(state, (next) => {
   if (!next.busy && next.validation > focusedValidation && form.value) {
     focusedValidation = next.validation
-    focusInvalidEditorField(form.value)
+    const problem = sections.value.find(section => invalidSection(section, next))
+    if (problem) selected.value = problem.key
+    void nextTick(() => { if (form.value) focusInvalidEditorField(form.value) })
   }
 }, { flush: 'post' })
 
@@ -34,38 +68,73 @@ function apply(event: MouseEvent) {
 
 <template>
   <Shell v-bind="props" :breadcrumbs="formBreadcrumbs(props, editor.correctEmptyPage)" :title="title" :active="resource.url">
-    <div class="flint-edit">
-      <a class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
-      <header class="flint-heading">
-        <h1>{{ title }}</h1>
-        <div v-if="formLinks?.length" class="flint-actions">
-          <a v-for="link in formLinks" :key="link.url" class="flint-button flint-button-secondary" :href="link.url"
-             :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
-             @click="link.newTab || editor.leave($event, link.url)">{{ localized(locale.language, link.title, link.titles) }}</a>
-        </div>
-      </header>
-      <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save')">
-        <p v-if="message" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
-        <EditorField v-for="field in formFields(props, true)" :key="field.key" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
-                     :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || !submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
-                     :read-only-file="mode === 'edit' && !field.update"
-                     :removal="editor.fileRemovalState(field)" :can-process="!!tusUploads?.[field.key]?.processingMetadata"
-                     :processing-required="tusUploads?.[field.key]?.processingRequired"
-                     :retry-processing="fileProcessing?.[field.key]?.retryUrl ? () => editor.retrySavedProcessing(field.key) : undefined"
-                     :pending="editor.pendingUpload(field.key)" @adopt="editor.adoptPendingUpload(field.key)"
-                     @toggle-removal="editor.toggleFileRemoval(field)"
-                     :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" :saved-processing="state.savedProcessing[field.key]" @retry="editor.retryFile(field.key)"
-                     @update:model-value="editor.set(field.key, $event)" @file="(file, processing) => editor.setFile(field.key, file, processing)" />
-        <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
-        <div class="flint-actions">
-          <button v-if="submitUrl" class="flint-button" type="submit" :disabled="state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
-            {{ t('Save') }}
-          </button>
-          <a :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
-          <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
-                  :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}</button>
-        </div>
-      </form>
+    <div v-if="background" class="flint-form-background" inert aria-hidden="true">
+      <h1>{{ background.title }}</h1>
+      <DataGrid :columns="background.columns" :rows="background.rows" :empty-label="t('No records found.')" />
     </div>
+    <component :is="background ? 'dialog' : 'div'" ref="container"
+      :class="background && 'flint-editor-dialog'" :data-surface="background?.surface"
+      :data-wide="!!resource.presentation?.previewField || undefined" :aria-labelledby="background ? 'flint-editor-title' : undefined">
+      <div class="flint-edit" :data-wide="!!resource.presentation?.previewField || undefined">
+        <a v-if="!background" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
+        <header class="flint-heading">
+          <h1 id="flint-editor-title">{{ heading || title }}<small v-if="heading"> #{{ record?.id }}</small></h1>
+          <div v-if="formLinks?.length" class="flint-actions">
+            <a v-for="link in formLinks" :key="link.url" class="flint-button flint-button-secondary" :href="link.url"
+               :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
+               @click="link.newTab || editor.leave($event, link.url)">{{ localized(locale.language, link.title, link.titles) }}</a>
+          </div>
+          <button v-if="background" type="button" class="flint-icon-button" :aria-label="t('Close')"
+            :disabled="state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
+        </header>
+        <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save')">
+          <div v-if="tabs" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
+               @keydown="moveTab($event, key => selected = key)">
+            <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab"
+                    :id="'flint-tab-' + i" :aria-controls="'flint-section-' + i" :aria-selected="active === section"
+                    :tabindex="active === section ? 0 : -1" :value="section.key" @click="selected = section.key">
+              {{ section.label }}
+              <span v-if="invalidSection(section, state)" class="flint-tab-error" :aria-label="t('Errors in this section')">!</span>
+              <span v-if="section.upload" class="flint-tab-upload" :data-failed="section.upload.failed || undefined">{{ section.upload.label }}</span>
+            </button>
+          </div>
+          <p v-if="message" role="alert" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
+          <div v-for="(section, i) in sections" :key="section.key" :data-tab-key="section.key" :id="'flint-section-' + i"
+               :role="tabs ? 'tabpanel' : undefined" :aria-labelledby="tabs ? 'flint-tab-' + i : undefined"
+               :hidden="section !== active" class="flint-form-section">
+            <div class="flint-section-fields">
+              <EditorField v-for="field in section.fields" :key="field.key" :preview-aside="field === photo && !!src && !file" :field="field" :choices="choices?.[field.key]" :images="richTextImages?.[field.key]" :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]" :search-url="choiceSearchUrls?.[field.key]"
+                           :model-value="state.values[field.key]" :error="localizedError(locale.language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])" :disabled="state.busy || !submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !tusUploads?.[field.key])"
+                           :read-only-file="mode === 'edit' && !field.update"
+                           :removal="editor.fileRemovalState(field)" :can-process="!!tusUploads?.[field.key]?.processingMetadata"
+                           :processing-required="tusUploads?.[field.key]?.processingRequired"
+                           :retry-processing="fileProcessing?.[field.key]?.retryUrl ? () => editor.retrySavedProcessing(field.key) : undefined"
+                           :pending="editor.pendingUpload(field.key)" @adopt="editor.adoptPendingUpload(field.key)"
+                           @toggle-removal="editor.toggleFileRemoval(field)"
+                           :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" :saved-processing="state.savedProcessing[field.key]" @retry="editor.retryFile(field.key)"
+                           @update:model-value="editor.set(field.key, $event)" @file="(file, processing) => editor.setFile(field.key, file, processing)" />
+            </div>
+            <button v-if="active === section && photo && src" type="button" class="flint-form-image"
+                    :aria-label="t('Open image: {name}', { name: localized(locale.language, photo.label, photo.labels) })"
+                    @click="viewer?.show(src, localized(locale.language, photo.label, photo.labels))">
+              <img :src="src" :alt="localized(locale.language, photo.label, photo.labels)">
+              <Icon name="search" />
+            </button>
+          </div>
+          <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
+          <footer class="flint-actions flint-editor-actions">
+            <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
+                    :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">
+              <Icon name="trash" />{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}
+            </button>
+            <a :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
+            <button v-if="submitUrl" class="flint-button" type="submit" :disabled="state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
+              {{ t('Save') }}
+            </button>
+          </footer>
+        </form>
+      </div>
+    </component>
+    <ImagePreview v-if="resource.presentation?.previewField" ref="viewer" />
   </Shell>
 </template>

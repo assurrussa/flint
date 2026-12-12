@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import type { SlotProps } from '@assurrussa/flint-vue'
+import { refreshNavigationBadges, type SlotProps } from '@assurrussa/flint-vue'
 
 defineProps<SlotProps>()
 </script>
 
 <template>
-  <aside data-testid="consumer-sidebar">{{ data?.label }}</aside>
+  <aside>
+    <span data-testid="consumer-sidebar">{{ data?.label }}</span>
+    <button type="button" @click="refreshNavigationBadges">
+      Refresh products ({{ navigationBadges?.['flint.resource.demo-products']?.count ?? 0 }})
+    </button>
+  </aside>
 </template>

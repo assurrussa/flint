@@ -1,8 +1,8 @@
 .flint-confirm {
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
-  border-radius: .9rem;
-  box-shadow: 0 1rem 3rem rgb(0 0 0 / 28%);
+  border-radius: var(--flint-dialog-radius);
+  box-shadow: var(--flint-dialog-shadow);
   color: var(--flint-ink);
   inline-size: min(29rem, calc(100% - 2rem));
   max-block-size: calc(100% - 2rem);

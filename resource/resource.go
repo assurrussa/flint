@@ -153,6 +153,8 @@ type Definition[T any] struct {
 	// OverflowActions explicitly selects which allowed actions go into the row
 	// menu. Nil uses CompactActions; an empty slice keeps all actions inline.
 	OverflowActions []RowAction
+	// Presentation configures the built-in viewer and editor without changing permissions.
+	Presentation Presentation
 }
 
 // Descriptor is the renderer-independent metadata exposed by a resource.
@@ -166,6 +168,7 @@ type Descriptor struct {
 	BulkTrash       bool              `json:"-"`
 	CompactActions  bool              `json:"compactActions,omitempty"`
 	OverflowActions *[]RowAction      `json:"overflowActions,omitempty"`
+	Presentation    *Presentation     `json:"presentation,omitempty"`
 	Versioned       bool              `json:"versioned"`
 	Titles          map[string]string `json:"titles,omitempty"`
 }

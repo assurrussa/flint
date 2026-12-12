@@ -7,6 +7,7 @@ A host registers Flint once with Laravel and passes the features it wants to `Ne
 | `StandardModules()` | Dashboard, CRUD, sidebar, breadcrumbs and search. The host supplies authentication and panel admission |
 | `NewWithModules(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
 | Dashboard, CRUD, Sidebar, Search, Breadcrumbs, Version | Selected routes, navigation, components or model registrations. The host owns its model schema |
+| [NavigationBadges](#sidebar-icons-counts-and-labels) | Optional icons and host-supplied counts or labels for visible sidebar links |
 | PersonalTheme, Locale, ProjectAppearance | Independent controls and their own Laravel migrations |
 | Settings and Profile | UI and slots; independent authentication supplies a profile with sign-out if the host has not provided one |
 | AccessConfig and Access | AccessConfig installs the authorization runtime and, with the built-in source, its schema; `Access()` adds the operator UI |
@@ -205,6 +206,65 @@ and its link. A parent is navigation, not inherited access control: protect an
 individual report in its own handler or policy. POST actions and redirects can
 continue to reference an existing destination without declaring another page.
 Existing `Route` and `Navigation` declarations keep working.
+
+## Sidebar icons, counts and labels
+
+Register `flint.NavigationBadges` once alongside the sidebar. Match the stable
+`Navigation.ID` declared on a page, such as `app.reports` above. For a CRUD
+resource, pass its `Resource.Key` to `flint.ResourceDestination`. Both IDs
+stay the same across languages and panel prefixes. Custom clients can read
+them from `ShellProps.navigation[].id`.
+
+This example uses `go.laravel.com/web` and `github.com/assurrussa/flint`.
+The host supplies a catalog module with a `requests` resource and a function
+that counts open requests **visible to the current viewer**.
+
+```go
+func panelWithBadges(cfg flint.Config, reports, catalog flint.Module, countOpen func(*web.Request) int) *flint.Panel {
+    badges := flint.NavigationBadges(func(r *web.Request, id string) flint.NavigationBadge {
+        switch id {
+        case flint.ResourceDestination("requests"):
+            return flint.NavigationBadge{Icon: "queue", Count: countOpen(r), Tone: "primary"}
+        case "app.reports":
+            return flint.NavigationBadge{
+                Icon: "document", Text: "New", Texts: map[string]string{"ru": "Новое"}, Tone: "success",
+            }
+        default:
+            return flint.NavigationBadge{}
+        }
+    })
+    modules := append(flint.StandardModules(), reports, catalog, badges)
+    return flint.NewWithModules(cfg, modules...)
+}
+```
+
+Flint calls the resolver only for authorized, visible destinations. Role
+preview skips the resolver by default. The host still owns row visibility.
+The [starter](../examples/starter/bootstrap/navigation.go) counts active
+products only in the host catalog where all readers see the same rows.
+
+Use an [icon name](../ui/src/shared/icons.ts) on its own or with a badge.
+An unknown name keeps the default icon. A positive `Count` takes precedence
+over `Text` and its localized `Texts`. A zero count without text hides the
+badge. Choose `neutral` (default), `primary`, `success`, `warning` or `danger`.
+Compact navigation keeps the full label in the link description and tooltip.
+
+### Refresh badges on demand
+
+Page visits supply `ShellProps.navigationBadges`, a map keyed by destination
+ID. After a host action, a custom client can call `refreshNavigationBadges()`
+from `@assurrussa/flint-react` or `@assurrussa/flint-vue`. Rebuild with the
+matching SDK. The helper requests only the badge map through Inertia, keeping
+the current form, validation errors and scroll position. The current page's
+GET handler still runs. Keep expensive counts out of frequent refreshes.
+
+The [Go test](../navigation_badges_test.go) covers visibility and clearing a
+badge. The [custom SDK test](../examples/starter/web/tests/admin.spec.js)
+refreshes a count while a form contains an unsaved field and a validation error.
+
+**TODO** — Add optional polling and WebSocket triggers. Today the host can call
+the same helper from its own timer or event subscription and stop it on unmount.
+Flint starts no background refresh by default.
 
 ## Schema and deployment
 

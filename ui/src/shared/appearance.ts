@@ -6,6 +6,7 @@ import { rejectionNotice, requestJSON } from './request.ts'
 
 export const appearanceURL = panelURL('/settings/appearance')
 export const palettes = {
+  flint: 'Flint',
   ocean: 'Ocean',
   graphite: 'Graphite',
   emerald: 'Emerald',
@@ -22,6 +23,17 @@ export const fills = {
   solid: 'Solid color',
   gradient: 'Gradient',
 } as const
+
+export const buttonFills = {
+  palette: 'Theme accent',
+  solid: 'Custom color',
+  gradient: 'Gradient',
+} as const
+
+export function fillSource(project: ProjectAppearance, mode: PreviewMode) {
+  if (project.fill !== 'palette') return 'Applies to both modes'
+  return project[mode]?.accent ? 'Using the accent for this mode' : 'Using the {palette} palette'
+}
 
 export type Palette = keyof typeof palettes
 export type Mode = keyof typeof modes
@@ -61,13 +73,14 @@ export interface Appearance {
 }
 
 const defaults: Appearance = {
-  project: { palette: 'ocean', fill: 'palette', start: '', end: '', revision: '0' },
+  project: { palette: 'flint', fill: 'palette', start: '', end: '', revision: '0' },
   mode: 'system',
   modeRevision: '0',
   canEditProject: false,
 }
 
 const defaultStops: Record<Palette, [string, string]> = {
+  flint: ['#1D56B5', '#143E85'],
   ocean: ['#38BDF8', '#1E3A8A'],
   graphite: ['#475569', '#273445'],
   emerald: ['#137358', '#0B4939'],
@@ -93,7 +106,9 @@ export function selectFill(project: ProjectAppearance, fill: Fill): ProjectAppea
 
 export function selectBackground(project: ProjectAppearance, mode: PreviewMode, fill: Fill): Background {
   const current = project[mode]?.background
-  const [start, end] = mode === 'light' ? ['#F3F8FD', '#E2EAF4'] : ['#172535', '#243B54']
+  const [start, end] = project.palette === 'flint'
+    ? (mode === 'light' ? ['#F3F6FA', '#E1EAF6'] : ['#11151B', '#202630'])
+    : (mode === 'light' ? ['#F3F8FD', '#E2EAF4'] : ['#172535', '#243B54'])
   return {
     fill,
     start: fill === 'palette' ? '' : current?.start || start,
@@ -471,7 +486,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
       if (mode) {
         set({ [mode]: { accent: '', link: '', background: selectBackground(state.draft, mode, 'palette') } })
       } else {
-        set({ light: {}, dark: {}, palette: 'ocean', fill: 'palette', start: '', end: '' })
+        set({ light: {}, dark: {}, palette: 'flint', fill: 'palette', start: '', end: '' })
       }
     },
     getState: () => state,

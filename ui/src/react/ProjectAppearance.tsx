@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 
 import {
-  appearanceErrorTarget, appearanceStyle, fills, invalidColorMessage, modes, palettes, selectBackground, selectFill, validHexColor,
+  appearanceErrorTarget, appearanceStyle, buttonFills, fills, fillSource, invalidColorMessage, modes, palettes, selectBackground, selectFill, validHexColor,
   type Fill, type Palette, type PreviewMode, type ProjectAppearance as Project, type ProjectEditor,
 } from '../shared/appearance.ts'
 import { localizedError } from '../shared/locale.ts'
@@ -19,10 +19,16 @@ const backgroundStops = {
   end: { label: 'Background end color', picker: 'Pick background end color' },
 } as const
 
-export function AppearancePreview({ project }: { project: Project }) {
+export function AppearancePreview({ project, mode: editorMode, onModeChange }: {
+  project: Project
+  mode?: PreviewMode
+  onModeChange?: (mode: PreviewMode) => void
+}) {
   const { t } = useLocale()
   const heading = useId()
-  const [mode, setMode] = useState<PreviewMode>('light')
+  const [localMode, setLocalMode] = useState<PreviewMode>('light')
+  const mode = editorMode ?? localMode
+  const setMode = onModeChange ?? setLocalMode
   const style = appearanceStyle(project)
   return (
     <section className="flint-previews" aria-labelledby={heading}>
@@ -39,38 +45,13 @@ export function AppearancePreview({ project }: { project: Project }) {
           <section className="flint-preview" key={key} data-flint-preview="" data-palette={project.palette}
                    data-theme-mode={key} style={style} aria-label={t(modes[key])}>
             <h4>{t(modes[key])}</h4>
-            <div className="flint-preview-window">
-              <aside className="flint-preview-menu" aria-hidden="true">
-                <span className="flint-preview-brand"><span>F</span>Flint</span>
-                <span><Icon name="home" />{t('Home')}</span>
-                <span className="flint-preview-active"><Icon name="grid" />{t('Categories')}</span>
-                <span><Icon name="settings" />{t('Settings')}</span>
-              </aside>
-              <div className="flint-preview-shell">
-                <div className="flint-preview-topbar" aria-hidden="true">
-                  <Icon name="sidebar" />
-                  <span><Icon name="search" /><span className="flint-preview-avatar">D</span></span>
-                </div>
-                <div className="flint-preview-content">
-                  <div className="flint-preview-breadcrumb" aria-hidden="true">{t('Home')}<Icon name="chevron" />{t('Categories')}</div>
-                  <div className="flint-preview-toolbar">
-                    <strong>{t('Categories')}</strong>
-                    <span className="flint-button">{t('Create')}</span>
-                  </div>
-                  <div className="flint-preview-filter" role="group" aria-label={t('Preview category filters')}>
-                    <span className="flint-preview-input"><Icon name="search" />{t('Search by name')}</span>
-                    <span className="flint-preview-input">{t('Enabled')}<Icon name="down" /></span>
-                    <span className="flint-preview-action-secondary">{t('Filter')}</span>
-                  </div>
-                  <div className="flint-panel flint-table-wrap">
-                    <table className="flint-table">
-                      <thead><tr><th scope="col">{t('Name')}</th><th scope="col">{t('Enabled')}</th></tr></thead>
-                      <tbody>
-                        <tr><td><span className="flint-preview-link">{t('Office supplies')}</span></td><td><span className="flint-preview-status">{t('Yes')}</span></td></tr>
-                        <tr><td><span className="flint-preview-link">{t('Office')}</span></td><td><span className="flint-preview-status" data-inactive="">{t('No')}</span></td></tr>
-                      </tbody>
-                    </table>
-                  </div>
+            <div className="flint-preview-content">
+              <div className="flint-preview-field">
+                <strong>{t('Name')}</strong>
+                <span className="flint-preview-input">Signal Lamp</span>
+                <div className="flint-preview-actions">
+                  <span className="flint-preview-link">{t('Cancel')}</span>
+                  <span className="flint-button">{t('Save')}</span>
                 </div>
               </div>
             </div>
@@ -186,11 +167,10 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
                        aria-invalid={!!errors.palette} aria-describedby={errors.palette ? paletteErrorID : undefined}
                        value={key} checked={draft.palette === key} onChange={() => editor.set({ palette: key })} />
                 <span className="flint-palette-card">
-                  <span className="flint-palette-swatch" data-palette={key} data-theme-mode="light" aria-hidden="true">
-                    <span className="flint-palette-swatch-menu"><span /></span>
-                    <span className="flint-palette-swatch-button" />
+                  <span className="flint-palette-swatch" data-palette={key} aria-hidden="true">
+                    {previewModes.map(mode => <span key={mode} data-theme-mode={mode} />)}
                   </span>
-                  <span className="flint-palette-name">{palettes[key]}<span className="flint-palette-check" aria-hidden="true">✓</span></span>
+                  <span className="flint-palette-name">{palettes[key]}<span className="flint-palette-check" aria-hidden="true"><Icon name="check" /></span></span>
                 </span>
               </label>
             ))}
@@ -198,55 +178,71 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
           {errors.palette && <p id={paletteErrorID} className="flint-field-error">{fieldError('palette')}</p>}
         </fieldset>
 
-        <FillField id={id + '-fill'} label="Primary button fill" value={draft.fill} disabled={busy}
-                   error={fieldError('fill')} change={fill => editor.set(selectFill(draft, fill))} />
-        {draft.fill !== 'palette' && (
-          <div className="flint-color-stops">
-            {(draft.fill === 'gradient' ? ['start', 'end'] as const : ['start'] as const).map(key => (
-              <ColorField key={key} id={id + '-' + key} {...primaryStops[key]} value={draft[key]} disabled={busy}
-                          error={colorError(key)} onChange={value => editor.set({ [key]: value })} />
-            ))}
-          </div>
-        )}
-
-        <fieldset className="flint-mode-colors" disabled={busy}>
-          <legend>{t('Mode colors')}</legend>
-          <p className="flint-field-hint">{t('Links use the first button color or the theme accent unless you select a link color. Flint adjusts the tone for contrast.')}</p>
-          <div className="flint-mode-options" role="group" aria-label={t('Colors for mode')}>
-            {previewModes.map(key => (
-              <button type="button" key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>
-                <Icon name={key === 'light' ? 'sun' : 'moon'} />{t(modes[key])}
-              </button>
-            ))}
-          </div>
-          {otherModeWithError && <p className="flint-field-error" role="status">
-            {t('Check colors in {mode} mode.', { mode: t(modes[otherModeWithError]) })}
-          </p>}
-          <div className="flint-color-stops">
-            <ColorField id={id + '-accent'} label="Accent color" picker="Pick accent color" value={modeOptions?.accent ?? ''}
-                        disabled={busy} error={colorError(`${mode}.accent`)} reset onChange={value => editor.setMode(mode, { accent: value })} />
-            <ColorField id={id + '-link'} label="Link color" picker="Pick link color" value={modeOptions?.link ?? ''}
-                        disabled={busy} error={colorError(`${mode}.link`)} reset onChange={value => editor.setMode(mode, { link: value })} />
-          </div>
-          <FillField id={id + '-background-fill'} label="Page background" value={background?.fill ?? 'palette'} disabled={busy}
-                     error={fieldError(`${mode}.background.fill`)} change={fill => editor.setMode(mode, { background: selectBackground(draft, mode, fill) })} />
-          {background && background.fill !== 'palette' && (
-            <div className="flint-color-stops">
-              {(background.fill === 'gradient' ? ['start', 'end'] as const : ['start'] as const).map(key => (
-                <ColorField key={key} id={id + '-background-' + key}
-                            {...(background.fill === 'solid' ? { label: 'Background color', picker: 'Pick background color' } : backgroundStops[key])}
-                            value={background[key]} disabled={busy} error={colorError(`${mode}.background.${key}`)}
-                            onChange={value => editor.setMode(mode, { background: { ...background, [key]: value } })} />
+        <div className="flint-project-fields">
+          <fieldset className="flint-mode-colors" disabled={busy}>
+            <legend>{t('Mode colors')}</legend>
+            <p className="flint-field-hint">{t('Links use the first button color or the theme accent unless you select a link color. Flint adjusts the tone for contrast.')}</p>
+            <div className="flint-mode-options" role="group" aria-label={t('Colors for mode')}>
+              {previewModes.map(key => (
+                <button type="button" key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>
+                  <Icon name={key === 'light' ? 'sun' : 'moon'} />{t(modes[key])}
+                </button>
               ))}
             </div>
-          )}
-          <button className="flint-color-reset flint-mode-reset" type="button"
-                  disabled={busy || (!modeOptions?.accent && !modeOptions?.link && (!background || background.fill === 'palette'))}
-                  onClick={() => void editor.reset(mode)}>
-            {t('Reset colors for this mode')}
-          </button>
-        </fieldset>
+            {otherModeWithError && <p className="flint-field-error" role="status">
+              {t('Check colors in {mode} mode.', { mode: t(modes[otherModeWithError]) })}
+            </p>}
+            <div className="flint-color-stops">
+              <ColorField id={id + '-accent'} label="Accent color" picker="Pick accent color" value={modeOptions?.accent ?? ''}
+                          disabled={busy} error={colorError(`${mode}.accent`)} reset onChange={value => editor.setMode(mode, { accent: value })} />
+              <ColorField id={id + '-link'} label="Link color" picker="Pick link color" value={modeOptions?.link ?? ''}
+                          disabled={busy} error={colorError(`${mode}.link`)} reset onChange={value => editor.setMode(mode, { link: value })} />
+            </div>
+            <FillField id={id + '-background-fill'} label="Page background" value={background?.fill ?? 'palette'} disabled={busy}
+                       error={fieldError(`${mode}.background.fill`)} change={fill => editor.setMode(mode, { background: selectBackground(draft, mode, fill) })} />
+            {background && background.fill !== 'palette' && (
+              <div className="flint-color-stops">
+                {(background.fill === 'gradient' ? ['start', 'end'] as const : ['start'] as const).map(key => (
+                  <ColorField key={key} id={id + '-background-' + key}
+                              {...(background.fill === 'solid' ? { label: 'Background color', picker: 'Pick background color' } : backgroundStops[key])}
+                              value={background[key]} disabled={busy} error={colorError(`${mode}.background.${key}`)}
+                              onChange={value => editor.setMode(mode, { background: { ...background, [key]: value } })} />
+                ))}
+              </div>
+            )}
+            <button className="flint-color-reset flint-mode-reset" type="button"
+                    disabled={busy || (!modeOptions?.accent && !modeOptions?.link && (!background || background.fill === 'palette'))}
+                    onClick={() => void editor.reset(mode)}>
+              {t('Reset colors for this mode')}
+            </button>
+          </fieldset>
 
+          <fieldset className="flint-primary-colors" disabled={busy}>
+            <legend>{t('Primary button fill')}</legend>
+            <div className="flint-fill-options">
+              {(Object.keys(buttonFills) as Fill[]).map(fill => (
+                <label key={fill}>
+                  <input type="radio" name={id + '-fill'} value={fill} checked={draft.fill === fill}
+                         id={draft.fill === fill ? id + '-fill' : undefined}
+                         aria-invalid={!!errors.fill} aria-describedby={errors.fill ? id + '-fill-error' : undefined}
+                         onChange={() => editor.set(selectFill(draft, fill))} />
+                  <span>{t(buttonFills[fill])}</span>
+                </label>
+              ))}
+            </div>
+            {errors.fill && <p id={id + '-fill-error'} className="flint-field-error">{fieldError('fill')}</p>}
+            <p className="flint-field-hint">{t(fillSource(draft, mode), { palette: palettes[draft.palette] })}</p>
+            {draft.fill !== 'palette' && (
+              <div className="flint-color-stops">
+                {(draft.fill === 'gradient' ? ['start', 'end'] as const : ['start'] as const).map(key => (
+                  <ColorField key={key} id={id + '-' + key} {...primaryStops[key]} value={draft[key]} disabled={busy}
+                              error={colorError(key)} onChange={value => editor.set({ [key]: value })} />
+                ))}
+              </div>
+            )}
+          </fieldset>
+        </div>
+        <AppearancePreview project={draft} mode={mode} onModeChange={setMode} />
         {invalid && <p className="flint-field-error" role="status">{t('Fix the highlighted colors before applying.')}</p>}
         {conflict ? (
           <section className="flint-conflict" role="alert">
@@ -277,7 +273,6 @@ export function ProjectAppearance({ editor }: { editor: ProjectEditor }) {
           </button>}
         </div>
       </form>
-      <AppearancePreview project={draft} />
     </div>
   )
 }

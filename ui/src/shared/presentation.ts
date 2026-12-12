@@ -1,0 +1,216 @@
+import type { Router } from '@inertiajs/core'
+import type { Field, FormProps, ListProps, ListRecord, Resource } from './contracts.ts'
+import { formFields, type EditorState } from './editor.ts'
+import { feedbackWithin } from './feedback.ts'
+import { fileUploadStatusLabel } from './fileField.ts'
+import { display, rowActionTrigger } from './list.ts'
+import { type Language, localized, translate } from './locale.ts'
+import { keyboardModifiesClick } from './navigation.ts'
+import { isDialogBackdrop, recordMediaSource } from './recordDetail.ts'
+
+export interface FormSection {
+  key: string
+  label: string
+  fields: Field[]
+  upload?: { label: string, failed: boolean }
+}
+
+// Only arrange the controls the editor would otherwise render. A tab is never
+// authority to add a field, and a partial declaration cannot lose a control.
+export function formSections(props: FormProps, language: Language, uploads: EditorState['tus'] = {}): FormSection[] {
+  const fields = formFields(props, true)
+  const remaining = new Map(fields.map(field => [field.key, field]))
+  const sections: FormSection[] = []
+  for (const tab of props.resource.presentation?.tabs ?? []) {
+    const group: Field[] = []
+    for (const key of tab.fields) {
+      const field = remaining.get(key)
+      if (field) group.push(field)
+      remaining.delete(key)
+    }
+    if (group.length) sections.push({ key: tab.key, label: localized(language, tab.title, tab.titles), fields: group })
+  }
+  if (remaining.size || !sections.length) {
+    sections.unshift({ key: '', label: translate(language, 'General'), fields: [...remaining.values()] })
+  }
+  // A pending or failed upload blocks Save across all tabs. Keep the cause
+  // visible without changing which field receives focus after validation.
+  for (const section of sections) {
+    for (const field of section.fields) {
+      const step = uploads[field.key]?.step
+      if (!step || step === 'ready') continue
+      section.upload = { label: translate(language, fileUploadStatusLabel[step]), failed: step === 'failed' }
+      if (step === 'failed') break
+    }
+  }
+  return sections
+}
+
+export function invalidSection(section: FormSection, state: EditorState) {
+  return section.fields.some(field => state.errors[field.key] || state.errorCodes[field.key])
+}
+
+// Custom controls can fail browser validation before the form submits. Reveal
+// the first invalid field, even when it lives in an inactive tab.
+export function revealInvalidTab(form: HTMLFormElement, select: (key: string) => void) {
+  let focusing = false
+  let reporting = false
+  function onInvalid(event: Event) {
+    const input = event.target
+    if (!(input instanceof HTMLElement)) return
+    const panel = input.closest<HTMLElement>('[role="tabpanel"]')
+    if (!panel || reporting) return
+    event.preventDefault()
+    if (focusing) return
+    focusing = true
+    select(panel.dataset.tabKey!)
+    requestAnimationFrame(() => {
+      if (form.isConnected) {
+        input.focus()
+        reporting = true
+        if ('reportValidity' in input && typeof input.reportValidity === 'function') input.reportValidity()
+        reporting = false
+      }
+      focusing = false
+    })
+  }
+  form.addEventListener('invalid', onInvalid, true)
+  return () => form.removeEventListener('invalid', onInvalid, true)
+}
+
+export function moveTab(event: KeyboardEvent, select: (key: string) => void) {
+  const target = event.target
+  if (!(target instanceof HTMLButtonElement)) return
+  const buttons = Array.from(target.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+  const at = buttons.indexOf(target)
+  let next: number
+  switch (event.key) {
+    case 'ArrowRight': next = (at + 1) % buttons.length; break
+    case 'ArrowLeft': next = (at + buttons.length - 1) % buttons.length; break
+    case 'Home': next = 0; break
+    case 'End': next = buttons.length - 1; break
+    default: return
+  }
+  event.preventDefault()
+  select(buttons[next]!.value)
+  buttons[next]!.focus()
+}
+
+export function recordTitle(resource: Resource, record?: FormProps['record'] | ListRecord | null) {
+  const key = resource.presentation?.titleField
+  if (!key || !resource.fields.some(field => field.key === key && field.read && !field.hideOnDetail)) return
+  const name = record?.values[key]
+  return typeof name === 'string' && name.trim() ? name : undefined
+}
+
+export function previewField(resource: Resource, section: FormSection) {
+  return section.fields.find(field => field.key === resource.presentation?.previewField &&
+    field.read && !field.hideOnDetail && field.upload?.preview === 'image')
+}
+
+// Only use the authorized file URL or a local, unsaved selection. Object URLs
+// live for exactly as long as the corresponding file preview.
+export function watchPreview(file: File | undefined, current: unknown, show: (src: string) => void) {
+  if (file) {
+    const url = URL.createObjectURL(file)
+    show(url)
+    return () => URL.revokeObjectURL(url)
+  }
+  show(typeof current === 'string' ? recordMediaSource(current) : '')
+}
+
+interface ListBackground {
+  surface: 'modal' | 'drawer'
+  title: string
+  columns: { key: string, label: string }[]
+  rows: { id: string, values: Record<string, string> }[]
+}
+
+// Associate the transition with the actual form response. No copy of a list,
+// draft, or upload credential goes into history, storage or the form request.
+const backgrounds = new WeakMap<Resource, ListBackground>()
+const focusTargets = new WeakMap<Resource, string>()
+
+export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'>, props: ListProps,
+  language: Language, row?: ListRecord) {
+  if (event.defaultPrevented || keyboardModifiesClick(event)) return
+  const link = event.target instanceof Element && event.target.closest('a')
+  if (!(link instanceof HTMLAnchorElement)) return
+  const mode = row ? 'edit' : 'create'
+  const surface = props.resource.presentation?.[mode]
+  event.preventDefault()
+  const url = link.href
+  if (surface !== 'modal' && surface !== 'drawer') {
+    router.visit(url)
+    return
+  }
+  router.visit(url, {
+    onBeforeUpdate(page) {
+      if (page.component !== 'Flint/Resources/Form') return
+      const form = page.props as Partial<FormProps>
+      const resource = form.resource
+      if (!resource || resource.url !== props.resource.url || form.mode !== mode ||
+        form.record?.id !== row?.id || resource.presentation?.[mode] !== surface) return
+      const columns = props.resource.fields.filter(field => field.read && !field.hideOnIndex && !field.upload && !field.display)
+        .map(field => ({ key: field.key, label: localized(language, field.label, field.labels) }))
+      const rows = props.gridScroll?.data ?? props.rows ?? []
+      // Keep the selected row in the bounded, non-interactive background even
+      // when an infinite list has already loaded hundreds of rows.
+      const start = Math.max(0, rows.findIndex(item => item.id === row?.id) - 4)
+      backgrounds.set(resource, {
+        surface, title: localized(language, resource.title, resource.titles), columns,
+        rows: rows.slice(start, start + 16).map(item => ({
+          id: item.id, values: Object.fromEntries(columns.map(({ key }) => [key, display(item.values[key], language)])),
+        })),
+      })
+    },
+  })
+}
+
+export function formBackground(resource: Resource) {
+  return backgrounds.get(resource)
+}
+
+export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, dismiss: () => void, router: Pick<Router, 'on'>) {
+  const abort = new AbortController()
+  const { signal } = abort
+  let down = false
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault()
+    dismiss()
+  }, { signal })
+  dialog.addEventListener('pointerdown', event => {
+    down = event.button === 0 && isDialogBackdrop(event)
+  }, { signal })
+  dialog.addEventListener('click', event => {
+    if (down && isDialogBackdrop(event)) dismiss()
+    down = false
+  }, { signal })
+  const off = router.on('beforeUpdate', event => {
+    const page = event.detail.page
+    const resource = (page.props as Partial<ListProps>).resource
+    if (page.component === 'Flint/Resources/Index' && resource?.url === props.resource.url) {
+      focusTargets.set(resource, props.record?.id ?? '')
+    }
+  })
+  dialog.showModal()
+  const restoreFeedback = feedbackWithin(dialog)
+  return () => {
+    restoreFeedback?.()
+    off()
+    abort.abort()
+    backgrounds.delete(props.resource)
+    dialog.close()
+  }
+}
+
+export function restoreListFocus(resource: Resource) {
+  const key = focusTargets.get(resource)
+  if (key === undefined) return
+  focusTargets.delete(resource)
+  const target = document.querySelector<HTMLElement>('[data-flint-form-trigger="' + CSS.escape(key) + '"]')
+  const heading = document.querySelector<HTMLElement>('[data-flint-list-heading]')
+  const visible = target && rowActionTrigger(target)
+  if (visible?.getClientRects().length) visible.focus()
+  else heading?.focus()
+}

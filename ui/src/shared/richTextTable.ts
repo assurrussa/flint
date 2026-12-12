@@ -132,6 +132,8 @@ type Labels = ReturnType<typeof richTextFormattingLabels>['table']
 export function richTextTablePicker(editor: () => Editor, labels: () => Labels) {
   const dialog = document.createElement('dialog')
   dialog.className = 'flint-richtext-picker flint-richtext-table-dialog'
+  // Dismissed dimension controls must not participate in parent form validation.
+  dialog.addEventListener('close', () => { if (!dialog.open) dialog.replaceChildren() })
   const trigger = document.createElement('button')
   trigger.type = 'button'
   trigger.setAttribute('aria-haspopup', 'dialog')

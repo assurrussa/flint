@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  appearanceStyle, createProjectEditor, currentAppearance, primaryFillStyle, selectBackground, selectFill,
+  appearanceStyle, createProjectEditor, currentAppearance, fillSource, palettes, primaryFillStyle, selectBackground, selectFill,
   type Appearance, type ProjectAppearance,
 } from '../src/shared/appearance.ts'
 
@@ -18,6 +18,23 @@ test('primary fill safely handles light, dark and mixed custom colors', () => {
   // A 54% black overlay turns white into #757575, sufficient for white text.
   assert.match(gradient['--flint-custom-fill'], /0 0 0 \/ 54%/)
   assert.deepEqual(primaryFillStyle({ ...ocean, fill: 'gradient', start: '#FFFFFF', end: 'invalid' }), {})
+})
+
+test('Flint is the new default while stored palettes keep their overrides until reset', async () => {
+  assert.deepEqual(Object.keys(palettes), ['flint', 'ocean', 'graphite', 'emerald', 'violet', 'mono'])
+  assert.equal(currentAppearance.getState().project.palette, 'flint')
+  const saved = { ...ocean, dark: { accent: '#FFFFFF' } }
+  const editor = createProjectEditor(saved)
+  assert.equal(fillSource(saved, 'light'), 'Using the {palette} palette')
+  assert.equal(fillSource(saved, 'dark'), 'Using the accent for this mode')
+  const custom = selectFill(saved, 'solid')
+  assert.equal(fillSource(custom, 'dark'), 'Applies to both modes')
+  assert.equal(selectFill(custom, 'palette').dark?.accent, '#FFFFFF')
+  await editor.reset()
+  assert.equal(editor.getState().draft.palette, 'flint')
+  assert.equal(editor.getState().dirty, true)
+  editor.discard()
+  assert.deepEqual(editor.getState().draft, saved)
 })
 
 test('fill reset keeps the selected palette and revision', () => {

@@ -1,8 +1,8 @@
 /* Same geometry for a resource action, account form and server-rendered login. */
 :root {
   --flint-control-height: 2.4rem;
-  --flint-control-radius: .4rem;
-  --flint-control-font: .9375rem;
+  --flint-control-radius: 8px;
+  --flint-control-font: 1rem;
   --flint-field-font: var(--flint-control-font);
   --flint-form-gap: .8rem;
 }
@@ -30,11 +30,11 @@
   max-inline-size: 100%;
   min-height: var(--flint-control-height);
   overflow-wrap: anywhere;
-  padding: .35rem .85rem;
+  padding: .35rem .95rem;
   text-align: center;
   text-decoration: none;
 }
-.flint-button svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+.flint-button svg { flex: none; inline-size: 1.2rem; block-size: 1.2rem; }
 :is(.flint-button-secondary, .auth-button--secondary, :where(.auth-card, .flint-security-content) .security-action--secondary) {
   background: var(--flint-surface-muted);
   border-color: var(--flint-border);
@@ -65,7 +65,8 @@
   padding: .35rem .65rem;
 }
 .flint-list-search > input[type="search"] { appearance: none; }
-.flint-list-search > input[type="search"]::placeholder { color: var(--flint-muted); opacity: 1; }
+.flint-list-search > input[type="search"]::placeholder,
+.flint-field :is(input, textarea)::placeholder { color: var(--flint-muted); opacity: 1; }
 :is(.flint-field, .flint-account-form, .auth-card, :where(.flint-security-content) .security-form)
   :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="color"]), textarea, select) { width: 100%; }
 :is(.flint-field, .flint-account-form) input[type="file"] {

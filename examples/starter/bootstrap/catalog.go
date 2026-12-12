@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	demoImageJPEG = "image/jpeg"
-	demoImagePNG  = "image/png"
-	demoImageWebP = "image/webp"
+	demoCatalogNameKey = "name"
+	demoImageJPEG      = "image/jpeg"
+	demoImagePNG       = "image/png"
+	demoImageWebP      = "image/webp"
 )
 
 func independentDemoCatalog(
@@ -64,8 +65,9 @@ func demoCatalog(editable, photoUploads, video bool) []flint.Registration {
 	return []flint.Registration{demoProducts(editable, photoUploads, video), demoSellers(editable, video)}
 }
 
-func demoCatalogName(label string, editable bool) flint.Field {
-	field := fields.Text("name", label, fields.Sortable(), fields.Searchable())
+func demoCatalogName(label, russian string, editable bool) flint.Field {
+	field := fields.Text(demoCatalogNameKey, label, fields.Sortable(), fields.Searchable(),
+		fields.Labels(map[string]string{"ru": russian}))
 	if editable {
 		field.Create, field.Update, field.Required = true, true, true
 	}
@@ -74,16 +76,18 @@ func demoCatalogName(label string, editable bool) flint.Field {
 
 func demoSellers(editable, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoSeller]{
-		Key: "demo-sellers", Title: "Demo sellers",
+		Key: "demo-sellers", Title: "Demo sellers", Titles: map[string]string{"ru": "Продавцы"},
+		Presentation: resource.Presentation{TitleField: demoCatalogNameKey, Create: resource.Modal, Edit: resource.Drawer},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
-			demoCatalogName("Seller", editable),
-			fields.Text("products.name", "Products", fields.Searchable()),
+			demoCatalogName("Seller", "Продавец", editable),
+			fields.Text("products.name", "Products", fields.Searchable(), fields.Labels(map[string]string{"ru": "Товары"})),
 		},
 	}
 	if editable && video {
 		definition.Fields = append(definition.Fields, fields.FileFromProfile("clip", "Seller clip", demoVideoProfile,
-			fields.Column("clip_key"), fields.ConfigureUpload(func(upload *resource.Upload) {
+			fields.Column("clip_key"), fields.Labels(map[string]string{"ru": "Видео продавца"}),
+			fields.ConfigureUpload(func(upload *resource.Upload) {
 				upload.MaxBytes = 2 << 20
 				upload.Directory += "/seller-clips"
 			})))
@@ -139,14 +143,19 @@ func demoUploadProfiles() map[string]resource.Upload {
 
 func demoProducts(editable, photoUploads, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoProduct]{
-		Key: "demo-products", Title: "Demo products",
+		Key: "demo-products", Title: "Demo products", Titles: map[string]string{"ru": "Товары"},
+		Presentation: resource.Presentation{
+			View: resource.Drawer, Create: resource.Modal, Edit: resource.FullPage, TitleField: demoCatalogNameKey,
+		},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
-			demoCatalogName("Product", editable),
-			fields.Text("seller.name", "Seller", fields.Searchable(), fields.Filterable()),
+			demoCatalogName("Product", "Название", editable),
+			fields.Text("seller.name", "Seller", fields.Searchable(), fields.Filterable(),
+				fields.Labels(map[string]string{"ru": "Продавец"})),
 			fields.Text("detail.sku", "SKU", fields.Searchable()),
-			fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable()),
-			fields.Text("related_products.name", "Related products"),
+			fields.Text("stores.name", "Stores", fields.Searchable(), fields.Filterable(),
+				fields.Labels(map[string]string{"ru": "Магазины"})),
+			fields.Text("related_products.name", "Related products", fields.Labels(map[string]string{"ru": "Связанные товары"})),
 		},
 	}
 	options := flint.ModelOptions[models.DemoProduct]{
@@ -164,20 +173,34 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 		options.Relations = []flint.Relation[models.DemoProduct]{
 			flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
 				availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
-				fields.Editable(), fields.Required(), fields.SearchChoicesBy("name")),
+				fields.Editable(), fields.Required(), fields.SearchChoicesBy("name"),
+				fields.HideOnIndex(), fields.HideOnDetail(),
+				fields.Labels(map[string]string{"ru": "Продавец"})),
 		}
 		options.Authorize = demoProductPermission
 	}
+	productFields := []string{demoCatalogNameKey}
 	if photoUploads {
 		definition.Fields = append(definition.Fields,
-			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
+			fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key"),
+				fields.Labels(map[string]string{"ru": "Фотография"})),
 		)
 		definition.UploadDirectory = "demo-product-photos"
+		definition.Presentation.PreviewField = "photo"
+		productFields = append(productFields, "photo")
 	}
 	if video {
 		definition.Fields = append(definition.Fields,
-			fields.FileFromProfile("video", "Product video", demoVideoProfile, fields.Column("video_key")),
+			fields.FileFromProfile("video", "Product video", demoVideoProfile, fields.Column("video_key"),
+				fields.Labels(map[string]string{"ru": "Видео"})),
 		)
+		productFields = append(productFields, "video")
+	}
+	if editable {
+		definition.Presentation.Tabs = []resource.FormTab{
+			{Key: "product", Title: "Product", Titles: map[string]string{"ru": "Товар"}, Fields: productFields},
+			{Key: "relations", Title: "Relations", Titles: map[string]string{"ru": "Связи"}, Fields: []string{"seller"}},
+		}
 	}
 	return flint.Model(definition, options)
 }

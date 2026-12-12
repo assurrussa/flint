@@ -1,0 +1,197 @@
+/* Page, sheet and dialog share the same fields, keyboard order and actions. */
+.flint-edit[data-wide] { max-inline-size: 72rem; }
+.flint-edit .flint-heading { flex-wrap: wrap; }
+.flint-edit .flint-heading h1 { min-inline-size: 0; overflow-wrap: anywhere; }
+.flint-edit .flint-heading small { font-size: .72em; font-weight: 450; color: var(--flint-page-muted); }
+.flint-edit .flint-form { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.flint-form-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 1.25rem;
+  border-block-end: 1px solid var(--flint-border);
+  overflow-x: auto;
+}
+.flint-form-tabs button {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  color: var(--flint-muted);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 550;
+  min-height: 44px;
+  padding: .6rem .25rem;
+  white-space: nowrap;
+}
+.flint-form-tabs button:focus-visible { outline-offset: -3px; }
+.flint-form-tabs button:hover { color: var(--flint-ink); }
+.flint-form-tabs button[aria-selected="true"] { color: var(--flint-accent-text); border-color: currentColor; }
+.flint-tab-upload { display: block; font-size: .85rem; font-weight: 500; }
+.flint-tab-upload[data-failed] { color: var(--flint-danger); }
+.flint-tab-error {
+  background: var(--flint-danger-surface);
+  border: 1px solid var(--flint-danger-border);
+  color: var(--flint-danger);
+  display: inline-block;
+  margin-inline-start: .5rem;
+  min-inline-size: 1.45rem;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.flint-form-section:not([hidden]) {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: clamp(1rem, 2.7vw, 2rem);
+}
+.flint-section-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--flint-form-gap); }
+.flint-form-image {
+  position: relative;
+  display: grid;
+  padding: 0;
+  overflow: hidden;
+  border-radius: .65rem;
+  border: 1px solid var(--flint-border);
+  background: var(--flint-surface-muted);
+  cursor: zoom-in;
+}
+.flint-form-image img { width: 100%; height: clamp(12rem, 30vw, 28rem); object-fit: contain; }
+.flint-form-image svg {
+  position: absolute;
+  inset: auto .65rem .65rem auto;
+  padding: .45rem;
+  width: 2.4rem;
+  height: 2.4rem;
+  color: var(--flint-ink);
+  background: var(--flint-surface);
+  border-radius: var(--flint-control-radius);
+}
+.flint-editor-actions, .flint-detail-actions {
+  border-block-start: 1px solid var(--flint-border);
+  background: var(--flint-surface);
+  display: flex;
+  justify-content: flex-end;
+  padding-block-start: 1.1rem;
+  margin-block-start: .5rem;
+}
+.flint-editor-actions .flint-button-danger { margin-inline-end: auto; }
+.flint-editor-actions a { color: var(--flint-ink); text-decoration: none; padding: .45rem .6rem; }
+.flint-editor-actions a:hover { text-decoration: underline; }
+.flint-form-background { min-width: 0; overflow: hidden; color: var(--flint-page-ink); }
+.flint-form-background .datagrid-scroll { background: var(--flint-surface); border-radius: .75rem; }
+.flint-form-background .datagrid-table { color: var(--flint-ink); }
+.flint-form-background .datagrid-table :is(td, th) { padding: 1rem; border-color: var(--flint-border); }
+.flint-form-background .datagrid-table th { background: var(--flint-surface-muted); color: var(--flint-muted); }
+.flint-editor-dialog {
+  --editor-pad: clamp(1rem, 2.2vw, 2rem);
+  --flint-page-ink: var(--flint-ink);
+  --flint-page-muted: var(--flint-muted);
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-dialog-radius);
+  box-shadow: var(--flint-dialog-shadow);
+  color: var(--flint-ink);
+  background: var(--flint-surface);
+  padding: 0;
+  width: min(37rem, 95vw);
+  max-height: calc(100dvh - 2rem);
+  overscroll-behavior: contain;
+  scroll-padding-block: 5rem;
+}
+.flint-editor-dialog::backdrop { background: rgb(5 12 25 / 43%); }
+.flint-editor-dialog[data-wide] { width: min(61rem, 95vw); }
+.flint-editor-dialog .flint-edit { max-width: none; padding-inline: var(--editor-pad); }
+.flint-editor-dialog .flint-heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--flint-surface);
+  padding-block: var(--editor-pad) 1rem;
+  margin: 0;
+}
+.flint-editor-dialog .flint-heading h1 { font-size: 1.6rem; flex: 1; }
+.flint-editor-dialog .flint-form { border: 0; padding: 0; gap: 1.25rem; }
+.flint-editor-dialog .flint-editor-actions { position: sticky; bottom: 0; z-index: 1; padding-block-end: var(--editor-pad); }
+/* A popup disappearing on blur must not move the button under the pointer. */
+.flint-editor-dialog .flint-form-section:not([hidden]):has(.flint-choice-picker) { min-block-size: min(19rem, 45dvh); }
+.flint-editor-dialog .flint-choice-popup ul { max-height: min(10rem, 25dvh); }
+.flint-editor-dialog .flint-section-fields { align-content: start; }
+.flint-record-detail .flint-detail-actions { position: sticky; bottom: 0; }
+.flint-record-detail[data-surface="drawer"], .flint-editor-dialog[data-surface="drawer"] {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(32rem, 100%);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100%;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+  padding: 0;
+}
+.flint-record-detail[data-surface="drawer"]::backdrop { background: rgb(5 12 25 / 15%); }
+.flint-record-detail[data-surface="drawer"] {
+  padding-inline: 1.5rem;
+  scroll-padding-block: 6rem;
+}
+.flint-record-detail[data-surface="drawer"][open] { display: flex; flex-direction: column; }
+.flint-record-detail[data-surface="drawer"] > header {
+  position: sticky;
+  top: 0;
+  background: var(--flint-surface);
+  padding-block: 1.5rem 1rem;
+  z-index: 1;
+}
+.flint-record-detail[data-surface="drawer"] h2 { font-size: 1.6rem; overflow-wrap: anywhere; }
+.flint-record-detail[data-surface="drawer"] dl { display: flex; flex-direction: column; padding-bottom: 1.25rem; }
+.flint-record-detail[data-surface="drawer"] dl > div:not([data-featured]) {
+  display: grid;
+  grid-template-columns: minmax(6rem, .8fr) minmax(0, 1.2fr);
+  gap: .75rem;
+  align-items: baseline;
+}
+.flint-record-detail[data-surface="drawer"] dt { overflow-wrap: anywhere; }
+.flint-record-detail [data-featured] { order: -1; }
+.flint-record-detail [data-featured] :is(.datagrid-image-trigger, .datagrid-image) { width: 100%; height: auto; }
+.flint-record-detail[data-surface="drawer"] .flint-detail-actions { margin-top: auto; padding-block: 1.25rem; }
+.flint-record-detail[data-surface="drawer"] .flint-button { flex: 1; }
+.flint-list tr:has([data-viewing]) { background: var(--flint-hover); box-shadow: inset .2rem 0 var(--flint-accent-text); }
+body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidden; }
+@media (min-width: 78rem) {
+  .flint-layout[data-sidebar="open"] .flint-editor-dialog[data-surface="modal"] { inset-inline-start: 14.5rem; }
+  .flint-main:has(.flint-record-detail[data-surface="drawer"][open]) { padding-inline-end: 33rem; }
+}
+@media (max-width: 47rem) {
+  dialog.flint-editor-dialog:is([data-surface]), dialog.flint-record-detail:is([data-surface], [open]) {
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .flint-editor-actions { gap: .4rem; }
+  .flint-editor-actions .flint-button { min-height: 44px; }
+  .flint-editor-dialog .flint-editor-actions { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+}
+
+/* Keep the action bar at the lower edge of a full-height sheet. */
+.flint-editor-dialog[data-surface="drawer"] .flint-edit,
+.flint-editor-dialog[data-surface="drawer"] .flint-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  flex: 1;
+}
+.flint-editor-dialog[data-surface="drawer"] .flint-editor-actions { margin-block-start: auto; }
+@media (max-width: 47rem) {
+  .flint-editor-dialog .flint-edit, .flint-editor-dialog .flint-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    flex: 1;
+  }
+  .flint-editor-dialog .flint-editor-actions { margin-block-start: auto; }
+  .flint-editor-dialog .flint-notifications { inset-block: auto 5.5rem; max-height: 25dvh; }
+}
