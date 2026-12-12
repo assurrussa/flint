@@ -81,6 +81,11 @@ type inventoryCounter struct {
 }
 
 func TestUpdateUsesDecodedFieldValues(t *testing.T) {
+	resourceDatabases(t, checkDecodedFieldValues)
+}
+
+func resourceDatabases(t *testing.T, check func(*testing.T, string, db.Driver)) {
+	t.Helper()
 	for _, fixture := range []struct {
 		name, env string
 		driver    db.Driver
@@ -99,7 +104,7 @@ func TestUpdateUsesDecodedFieldValues(t *testing.T) {
 					t.Skip("Set " + fixture.env + " to a disposable database.")
 				}
 			}
-			checkDecodedFieldValues(t, dsn, fixture.driver)
+			check(t, dsn, fixture.driver)
 		})
 	}
 }

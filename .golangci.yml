@@ -95,6 +95,7 @@ linters:
             - github.com/redis/go-redis/v9
             - github.com/boombuler/barcode
             - github.com/assurrussa/gouploads
+            - github.com/assurrussa/laravel-go-audit
             - github.com/assurrussa/laravel-go-uploads
             - github.com/assurrussa/outbox
             - github.com/google/uuid$

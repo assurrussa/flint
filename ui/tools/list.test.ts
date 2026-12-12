@@ -392,6 +392,22 @@ test('an unconfirmed delete blocks repeated writes until a successful refresh', 
   assert.deepEqual(visits, ['reload'])
 })
 
+test('the history reload does not request the manual refresh notice over the open card', async t => {
+  mockBrowser(t, 200, {})
+  const { router } = mockRouter(41)
+  const headers: Array<string | undefined> = []
+  const reload = router.reload
+  router.reload = options => {
+    headers.push(options?.headers?.['X-Flint-Refresh'])
+    reload(options)
+  }
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  await actions.refresh(props, false)
+  await actions.refresh(props)
+  assert.deepEqual(headers, [undefined, '1'])
+})
+
 test('resource navigation keeps the selected order with or without filters', () => {
   const sort = { key: 'name', direction: 'descending' } as const
   assert.equal(pageURL({ ...props, sort }), '/admin/categories?sort=-name&filter.name=Office+supplies')

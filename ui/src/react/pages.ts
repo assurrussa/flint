@@ -1,3 +1,4 @@
+export { AuditLogPage } from './AuditLogPage.tsx'
 export { IndexPage as AdministratorGridPage } from './IndexPage.tsx'
 export { InvitationSettingsPage } from './InvitationSettingsPage.tsx'
 export { NotificationPreferencesPage } from './NotificationPreferencesPage.tsx'

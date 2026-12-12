@@ -144,6 +144,7 @@ func (h resourceHandler) indexRows(
 		fileInfo := h.fileLinks(r, &record)
 		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: fileInfo}
 		h.putActionLinks(r, &row, record)
+		h.putHistoryLinks(r, &row, record)
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 			h.inlineAction(r, &row, record)

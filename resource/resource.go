@@ -272,6 +272,7 @@ type RecordDetail struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	CanViewHistory    bool                       `json:"-"`
 	RecordActions     []RecordActionState        `json:"-"`
 	Repeaters         map[string][]FormRow       `json:"repeaters,omitempty"`
 	InlineValues      map[string]any             `json:"-"`

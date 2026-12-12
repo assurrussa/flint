@@ -2,6 +2,10 @@
 
 ## Try Flint locally
 
+For the [history development branch](resource-history.md#connect-one-journal),
+place the unpublished audit module in `../laravel-go-audit` beside the Flint
+checkout. Installing the published Flint module does not include this candidate.
+
 If you want to see the panel before installing it into your app, clone the
 repository and run this from its root:
 

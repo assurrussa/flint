@@ -5,6 +5,7 @@ import { type Component, computed, onMounted, onScopeDispose, toRaw, ref, shallo
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
+import { createViewReporter } from '../shared/history.ts'
 import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import ActionButtons from './ActionButtons.vue'
 import ActionDialog from './ActionDialog.vue'
@@ -59,6 +60,7 @@ const changes = computed(() => recordChanges(props.resource, state.value.conflic
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const catalog = computed(() => actionCatalog(props))
 const viewedID = ref<string>()
+const reportView = createViewReporter()
 const viewed = computed(() => viewedRecord(props, viewedID.value))
 const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>()
 function detailFields(fields: typeof readableDetail.value) {
@@ -182,6 +184,7 @@ function navigate(url: string) { router.get(url, {}, { preserveScroll: true }) }
 onMounted(() => { if (props.openRecord) view(props.openRecord) })
 watch(() => props.openRecord?.id, () => { if (props.openRecord) view(props.openRecord) })
 watch(() => viewed.value?.id, (id, _, cleanup) => {
+  reportView(viewed.value)
   if (!id || !dialog.value) return dialog.value?.close()
   const restore = feedbackWithin(dialog.value)
   if (restore) cleanup(restore)
@@ -397,7 +400,7 @@ function actionLabel(kind: RowAction) {
       </header>
       <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, readableDetail)" />
       <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout" :relations-url="viewed.relationsUrl"
-                    :fields="readableDetail" v-slot="{ group }">
+                    :fields="readableDetail" :history-url="viewed.historyUrl" :refresh-record="() => actions.refresh(props, false)" v-slot="{ group }">
         <dl :data-columns="group.columns">
           <div v-for="item in detailFields(group.fields)" :key="item.field.key"
                :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">

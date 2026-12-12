@@ -32,6 +32,7 @@ var (
 )
 
 type panelOperations struct {
+	auditLog           bool
 	serverUnavailable  atomic.Bool
 	serverRuntimes     []func(context.Context, func(context.Context) error) error
 	app                *config.Config
@@ -83,6 +84,7 @@ func (p *Panel) operationContextFor(
 	if err := p.directHostPolicy(ctx, principal); err != nil {
 		return nil, nil, AccessObservation{}, err
 	}
+	ctx = p.withJournal(ctx, principal, false)
 	if p.config.Access == nil {
 		return ctx, operations, AccessObservation{}, nil
 	}
