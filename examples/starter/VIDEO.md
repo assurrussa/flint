@@ -122,9 +122,34 @@ The Dokploy compose file passes these settings to the admin web process.
 To exercise the same upload form against a separate process locally, build
 the Starter web assets, set `FLINT_PLAYWRIGHT_PACKAGE` and point
 `FLINT_TEST_UPLOAD_GATEWAY_BIN` at the standalone GoWebSockets executable.
-Run `go test -run '^TestExternalUploadRealtimeAfterSignIn$' .` from
-`examples/starter`. The browser tests check delivery, HTTP fallback and
-session revocation on React and Vue.
+Run the following from `examples/starter` with a disposable local SQLite
+database per test. For PostgreSQL or MySQL, use the isolated database
+setup below and run one client and mode per fresh database.
+
+```sh
+go test -race -count=1 -v -run '^TestExternalUploadRealtimeAfterSignIn$' .
+```
+
+React and Vue each exercise delivery, a lost notification, a blocked
+WebSocket, cross-user subscription denial and native logout. A second
+administrator must successfully subscribe to their own channel before
+their request for the owner's channel receives HTTP 403. Blocking every
+WebSocket attempt must still allow the HTTP receipt to progress from
+202 to 200 and the saved file to match the original bytes.
+
+The Go test passes a single scenario name to Playwright. To verify the
+logout assertion before the matrix, run the separate negative control on
+SQLite with the same Playwright module and gateway executable.
+
+```sh
+go test -tags=uploadcontrol -race -count=1 -v -run '^TestExternalUploadRevocationControl$' .
+```
+
+The control keeps the React session active. It must fail with
+`The gateway delivered a private hint after logout.` and `2 !== 1`.
+A setup error or timeout does not count. Ordinary test builds exclude this
+control. With logout enabled, the original socket must answer ping and
+receive only the first hint.
 
 ## Connect Media Resizer
 
