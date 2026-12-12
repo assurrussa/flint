@@ -19,7 +19,8 @@ import { Shell } from './Shell.tsx'
 import { Icon } from './Icon.tsx'
 import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
-import { formBackground, formSections, invalidSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
+import { FieldGroup } from './FieldGroup.tsx'
+import { formBackground, formLayout, formSections, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
 import '../shared/presentation.css'
 
@@ -174,10 +175,12 @@ function Editor(props: FormProps) {
   const focusedValidation = useRef(0)
   const [background] = useState(() => formBackground(resource))
   const dialog = useRef<HTMLDialogElement>(null)
-  const sections = formSections(props, language, state.tus)
+  const layout = formLayout(props)
+  const sections = formSections(props, language, state.tus, state.values)
   const [selected, select] = useState(sections[0]!.key)
-  const active = sections.find(section => section.key === selected) ?? sections[0]!
-  const tabs = sections.length > 1
+  const shown = sections.filter(shownSection)
+  const active = shown.find(section => section.key === selected) ?? shown[0] ?? sections[0]!
+  const tabs = shown.length > 1
   const photo = previewField(resource, active)
   const file = photo && state.files[photo.key]
   const current = photo && state.values[photo.key]
@@ -185,7 +188,7 @@ function Editor(props: FormProps) {
   const [image, setImage] = useState<PreviewImage | null>(null)
   const viewer = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
-    if (tabs && form.current) return revealInvalidTab(form.current, select)
+    if (form.current) return revealInvalidTab(form.current, select)
   }, [tabs])
   useLayoutEffect(() => watchPreview(file, current, setSrc), [file, current])
   useLayoutEffect(() => {
@@ -223,7 +226,7 @@ function Editor(props: FormProps) {
       }}>
         {tabs && <div role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
           onKeyDown={event => moveTab(event.nativeEvent, select)}>
-          {sections.map((section, i) => <button key={section.key} type="button" role="tab"
+          {sections.map((section, i) => <button key={section.key} type="button" role="tab" hidden={!shownSection(section)}
             id={'flint-tab-' + i} aria-controls={'flint-section-' + i} aria-selected={active === section}
             tabIndex={active === section ? 0 : -1} value={section.key} onClick={() => select(section.key)}>
             {section.label}
@@ -237,17 +240,23 @@ function Editor(props: FormProps) {
           <div key={section.key} data-tab-key={section.key} id={'flint-section-' + i} role={tabs ? 'tabpanel' : undefined}
             aria-labelledby={tabs ? 'flint-tab-' + i : undefined} hidden={section !== active}
             className="flint-form-section">
-            <div className="flint-section-fields">
-              {section.fields.map(field => (
-                <EditorField key={field.key} previewAside={field === photo && !!src && !file} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]} mediaUpload={props.richTextUploads?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
-                  error={localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={state.busy || !props.submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
-                  readOnlyFile={mode === 'edit' && !field.update}
-                  removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
-                  pending={editor.pendingUpload(field.key)} onAdopt={() => editor.adoptPendingUpload(field.key)}
-                  processingRequired={props.tusUploads?.[field.key]?.processingRequired}
-                  retryProcessing={props.fileProcessing?.[field.key]?.retryUrl ? () => void editor.retrySavedProcessing(field.key) : undefined}
-                  selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} savedProcessing={state.savedProcessing[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} canProcess={!!props.tusUploads?.[field.key]?.processingMetadata} onFile={(file, processing) => editor.setFile(field.key, file, processing)} />
-              ))}
+            <div className="flint-section-groups">
+              {section.groups.map((group, n) => <FieldGroup key={n} group={group}>
+                <div className="flint-section-fields" data-columns={group.columns}>
+                  {group.fields.map(field => (
+                    <div key={field.key} hidden={field.concealed} className="flint-form-control">
+                      <EditorField previewAside={field === photo && !!src && !file} field={field} choices={props.choices?.[field.key]} images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]} mediaUpload={props.richTextUploads?.[field.key]} searchUrl={props.choiceSearchUrls?.[field.key]} value={state.values[field.key]}
+                        error={field.inactive ? undefined : localizedError(language, state.errors[field.key], state.errorCodes[field.key], state.errorParams[field.key])} disabled={!!field.inactive || state.busy || !props.submitUrl || ((mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key])}
+                        readOnlyFile={mode === 'edit' && !field.update}
+                        removal={editor.fileRemovalState(field)} toggleRemoval={() => editor.toggleFileRemoval(field)}
+                        pending={editor.pendingUpload(field.key)} onAdopt={() => editor.adoptPendingUpload(field.key)}
+                        processingRequired={props.tusUploads?.[field.key]?.processingRequired}
+                        retryProcessing={props.fileProcessing?.[field.key]?.retryUrl ? () => void editor.retrySavedProcessing(field.key) : undefined}
+                        selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} savedProcessing={state.savedProcessing[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} canProcess={!!props.tusUploads?.[field.key]?.processingMetadata} onFile={(file, processing) => editor.setFile(field.key, file, processing)} />
+                    </div>
+                  ))}
+                </div>
+              </FieldGroup>)}
             </div>
             {active === section && photo && src && <button className="flint-form-image" type="button"
               aria-label={t('Open image: {name}', { name: localized(language, photo.label, photo.labels) })}
@@ -270,7 +279,7 @@ function Editor(props: FormProps) {
             <Icon name="trash" />{t(resource.softDelete ? 'Move to trash' : 'Delete')}
           </button>}
           <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>
-          {props.submitUrl && <button className="flint-button" type="submit"
+          {props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
             disabled={state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>{t('Save')}</button>}
         </footer>
       </form>
@@ -282,7 +291,7 @@ function Editor(props: FormProps) {
         <h1>{background.title}</h1>
         <DataGrid columns={background.columns} rows={background.rows} emptyLabel={t('No records found.')} />
       </div>
-      <dialog ref={dialog} className="flint-editor-dialog" data-surface={background.surface}
+      <dialog ref={dialog} className="flint-editor-dialog" data-surface={background.surface} data-size={layout?.size}
         data-wide={!!resource.presentation?.previewField || undefined} aria-labelledby="flint-editor-title">
         {content}
       </dialog>

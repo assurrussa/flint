@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import type { GridLayout, GridSort } from '../datagrid/contract.ts'
+import { DataGrid } from '../datagrid/react/DataGrid.tsx'
+import type { ShellProps } from '../shared/contracts.ts'
+import { confirmGalleryReset, galleryDraft, galleryGrid, galleryNotification } from '../shared/gallery.ts'
+import '../shared/gallery.css'
+import '../shared/list.css'
+import { useLocale } from './locale.ts'
+import { Shell } from './Shell.tsx'
+import { HtmlEditor } from './HtmlEditor.tsx'
+import { RichTextField } from './RichTextField.tsx'
+
+export function GalleryPage(props: ShellProps) {
+  const { t } = useLocale()
+  const [draft, setDraft] = useState(() => galleryDraft(t))
+  const [sort, setSort] = useState<GridSort>()
+  const [layout, setLayout] = useState<GridLayout>({})
+  async function reset(trigger: EventTarget) {
+    if (!await confirmGalleryReset(t, trigger)) return
+    setDraft(galleryDraft(t))
+    setSort(undefined)
+    setLayout({})
+  }
+  return <Shell {...props} title={t('Component gallery')}>
+    <header className="flint-heading"><h1>{t('Component gallery')}</h1></header>
+    <div className="flint-gallery">
+      <section className="flint-panel flint-section">
+        <h2>{t('Controls')}</h2>
+        <p className="flint-field-hint">{t('Changes to the examples stay on this page.')}</p>
+        <div className="flint-gallery-buttons">
+          <button type="button" className="flint-button" onClick={() => galleryNotification(t)}>{t('Show notification')}</button>
+          <button type="button" className="flint-button flint-button-secondary" onClick={event => void reset(event.currentTarget)}>{t('Reset example')}</button>
+          <button type="button" className="flint-button" disabled>{t('Disabled')}</button>
+        </div>
+        <div className="flint-field">
+          <label htmlFor="gallery-product">{t('Product')}</label>
+          <input id="gallery-product" value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
+        </div>
+        <div className="flint-field">
+          <label htmlFor="gallery-sku">SKU</label>
+          <input id="gallery-sku" readOnly aria-invalid="true" aria-describedby="gallery-error" value="" />
+          <p className="flint-field-error" id="gallery-error">{t('This field is required.')}</p>
+        </div>
+      </section>
+      <section className="flint-gallery-table flint-list flint-panel flint-section">
+        <h2>{t('Data table')}</h2>
+        <DataGrid {...galleryGrid(t, sort)} sort={sort} onSort={setSort} layout={layout} onLayoutChange={setLayout}
+          resizeLabel={column => t('Resize {name}', { name: column.label })} label={t('Data table')} emptyLabel={t('No records found.')} />
+      </section>
+      <section className="flint-panel flint-section">
+        <h2>HTML</h2>
+        <HtmlEditor id="gallery-html" label="HTML" value={draft.html} change={html => setDraft(current => ({ ...current, html }))} />
+      </section>
+      <section className="flint-panel flint-section">
+        <h2>{t('Formatted text')}</h2>
+        <label className="flint-sr-only" id="gallery-body-label" htmlFor="gallery-body">{t('Formatted text')}</label>
+        <RichTextField id="gallery-body" value={draft.body} required={false} disabled={false}
+          change={body => setDraft(current => ({ ...current, body }))} />
+      </section>
+    </div>
+  </Shell>
+}

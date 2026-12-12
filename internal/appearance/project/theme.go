@@ -18,15 +18,19 @@ func validateMode(fields map[string]string, key string, mode *appearance.ModeThe
 	if !validColor(mode.Link, false) {
 		fields[key+"link"] = invalidColor
 	}
-	if bg := mode.Background; bg != nil {
+	validateBackground(fields, key+"background.", mode.Background)
+}
+
+func validateBackground(fields map[string]string, key string, bg *appearance.Background) {
+	if bg != nil {
 		switch bg.Fill {
 		case fillPalette, fillSolid, fillGradient:
 		default:
-			fields[key+"background.fill"] = "Choose a supported background fill."
+			fields[key+"fill"] = "Choose a supported background fill."
 		}
-		validateStops(fields, key+"background.", bg.Fill, bg.Start, bg.End)
+		validateStops(fields, key, bg.Fill, bg.Start, bg.End)
 		if bg.Intensity != nil && (*bg.Intensity < 0 || *bg.Intensity > 100) {
-			fields[key+"background.intensity"] = "Choose an intensity from 0 to 100."
+			fields[key+"intensity"] = "Choose an intensity from 0 to 100."
 		}
 	}
 }
@@ -48,13 +52,7 @@ func normalizeMode(mode *appearance.ModeTheme) *appearance.ModeTheme {
 		Accent: strings.ToUpper(mode.Accent),
 		Link:   strings.ToUpper(mode.Link),
 	}
-	if bg := mode.Background; bg != nil && bg.Fill != fillPalette {
-		start, end := normalizeStops(bg.Fill, bg.Start, bg.End)
-		result.Background = &appearance.Background{Fill: bg.Fill, Start: start, End: end}
-		if bg.Intensity != nil {
-			result.Background.Intensity = new(*bg.Intensity)
-		}
-	}
+	result.Background = normalizeBackground(mode.Background)
 	if result == (appearance.ModeTheme{}) {
 		return nil
 	}
@@ -71,4 +69,16 @@ func normalizeStops(fill, start, end string) (normalizedStart, normalizedEnd str
 	}
 
 	return strings.ToUpper(start), strings.ToUpper(end)
+}
+
+func normalizeBackground(bg *appearance.Background) *appearance.Background {
+	if bg == nil || bg.Fill == fillPalette {
+		return nil
+	}
+	start, end := normalizeStops(bg.Fill, bg.Start, bg.End)
+	result := &appearance.Background{Fill: bg.Fill, Start: start, End: end}
+	if bg.Intensity != nil {
+		result.Intensity = new(*bg.Intensity)
+	}
+	return result
 }

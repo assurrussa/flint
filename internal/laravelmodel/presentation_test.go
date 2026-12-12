@@ -135,3 +135,95 @@ func TestPresentationRespectsFieldVisibility(t *testing.T) {
 		}
 	}
 }
+
+func TestAdvancedFormDeclarations(t *testing.T) {
+	t.Parallel()
+	for _, p := range []resource.Presentation{
+		{ViewLayout: &resource.FormLayout{Size: "large"}},
+		{EditLayout: &resource.FormLayout{Columns: 4}},
+		{CreateLayout: &resource.FormLayout{Tabs: []resource.FormTab{{
+			Key: "main", Title: "Main", Fields: []string{"title"},
+			Sections: []resource.FormSection{{Title: "Duplicate", Fields: []string{"title"}}},
+		}}}},
+		{Duplicate: []string{"photo"}},
+		{Inline: []string{"photo"}},
+		{Rules: map[string]resource.FieldRules{"title": {EditableWhen: &resource.When{Field: "missing"}}}},
+		{Rules: map[string]resource.FieldRules{"title": {VisibleWhen: &resource.When{Field: "title"}}}},
+	} {
+		def := presentationExample()
+		def.Presentation = p
+		if _, err := laravelmodel.Compile(def, options()); err == nil {
+			t.Fatalf("expected invalid form configuration to be rejected: %+v", p)
+		}
+	}
+}
+
+func TestOperationLayoutIsSnapshot(t *testing.T) {
+	t.Parallel()
+	def := presentationExample()
+	def.Fields[1] = fields.Text("subtitle", "Subtitle", fields.Column("details_subtitle"), fields.Editable())
+	def.Presentation = resource.Presentation{
+		EditLayout: &resource.FormLayout{
+			Size: "xl", Tabs: []resource.FormTab{{
+				Key: "article", Title: "Article",
+				Sections: []resource.FormSection{{
+					Title: "Content", Titles: map[string]string{"ru": "Текст"}, Fields: []string{"title", "subtitle"},
+				}},
+			}},
+		},
+		Rules:  map[string]resource.FieldRules{"subtitle": {EditableWhen: &resource.When{Field: "title", Equals: "Published"}}},
+		Inline: []string{"title"}, Duplicate: []string{"title"},
+	}
+	compiled, err := laravelmodel.Compile(def, options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*resource.Presentation{&def.Presentation, compiled.Definition().Presentation} {
+		p.EditLayout.Tabs[0].Sections[0].Fields[0] = "changed"
+		p.EditLayout.Tabs[0].Sections[0].Titles["ru"] = "changed"
+		p.Rules["subtitle"].EditableWhen.Equals = "changed"
+		p.Inline[0], p.Duplicate[0] = "changed", "changed"
+	}
+	got := compiled.Definition().Presentation
+	tab := got.EditLayout.Tabs[0]
+	if tab.Fields == nil || tab.Sections[0].Fields[0] != "title" || tab.Sections[0].Titles["ru"] != "Текст" ||
+		got.Rules["subtitle"].EditableWhen.Equals != "Published" || got.Inline[0] != "title" || got.Duplicate[0] != "title" {
+		t.Fatalf("shared mutable layout or missing direct fields: %+v", got)
+	}
+}
+
+func TestGridPresentationClonesAndChecksPublicFields(t *testing.T) {
+	t.Parallel()
+	def := presentationExample()
+	def.Fields[0].Filter = true
+	def.Fields[0].Sortable = true
+	layout := resource.GridLayout{Columns: []resource.GridColumn{{Key: "title", Pin: "left", Width: 150}}, Density: "compact"}
+	preset := resource.GridView{
+		ID: "test", Name: "Example", Sort: "-title",
+		Filters: map[string]string{"title": "Office"}, Layout: &layout,
+	}
+	def.Presentation.Grid = &resource.GridPresentation{Layout: layout, Views: []resource.GridView{preset}}
+	compiled, err := laravelmodel.Compile(def, options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout.Columns[0].Key = "invalid"
+	preset.Filters["title"] = "Changed"
+	saved := compiled.Definition().Presentation.Grid
+	if saved.Layout.Columns[0].Key != "title" || saved.Views[0].Layout.Columns[0].Key != "title" ||
+		saved.Views[0].Filters["title"] != "Office" {
+		t.Fatal("registered grid retained caller-owned values")
+	}
+	for _, invalid := range []resource.GridPresentation{
+		{Layout: layout},
+		{Layout: resource.GridLayout{Density: "tiny"}},
+		{Views: []resource.GridView{{ID: "a", Name: "A", Filters: map[string]string{"bad": "x"}}}},
+		{Views: []resource.GridView{{ID: "a", Name: "A", PageSize: 999}}},
+		{Views: []resource.GridView{{ID: "a", Name: "A", Sort: "photo"}}},
+	} {
+		def.Presentation.Grid = &invalid
+		if _, err := laravelmodel.Compile(def, options()); err == nil {
+			t.Fatalf("accepted invalid grid %+v", invalid)
+		}
+	}
+}

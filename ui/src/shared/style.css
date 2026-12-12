@@ -1,11 +1,16 @@
 @import './tokens.css';
 @import './controls.css';
 @import './auth.css';
+@import './display.css';
 
 :root {
   --flint-header-height: 3.625rem;
   --flint-panel-padding: clamp(.85rem, 1.75vw, 1.15rem);
-  font: 14px/1.45 system-ui, sans-serif;
+  --flint-density-y: var(--flint-personal-padding, var(--flint-project-padding, .5rem));
+  --flint-dialog-radius: var(--flint-project-radius, 14px);
+  font-size: var(--flint-personal-size, var(--flint-project-size, 14px));
+  font-family: var(--flint-project-font, system-ui, sans-serif);
+  line-height: 1.45;
   color: var(--flint-ink);
   /* The gradient tint can add a second layer. A shorthand would
      put the fallback color on the first layer, invalidating both. */
@@ -15,7 +20,7 @@
   background-attachment: fixed;
 }
 @media (max-width: 47rem), (pointer: coarse) {
-  :root { font-size: 15px; }
+  :root { font-size: max(15px, var(--flint-personal-size, var(--flint-project-size, 15px))); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -42,8 +47,11 @@ button, input, textarea, select { font: inherit; }
 .flint-layout[data-sidebar="compact"] { grid-template-columns: 4.25rem minmax(0, 1fr); }
 .flint-sidebar, .flint-menu {
   --flint-focus: var(--flint-nav-ink);
-  background: var(--flint-nav-background);
-  color: var(--flint-nav-ink);
+  --flint-nav-ink: var(--flint-sidebar-text);
+  --flint-nav-accent: var(--flint-sidebar-highlight);
+  --flint-nav-active: var(--flint-sidebar-selection);
+  background: var(--flint-sidebar-fill);
+  color: var(--flint-sidebar-text);
 }
 .flint-sidebar {
   grid-row: 1 / -1;
@@ -108,7 +116,7 @@ button, input, textarea, select { font: inherit; }
   display: flex;
   gap: .5rem;
   min-block-size: 2.375rem;
-  padding: .3rem .6rem;
+  padding: var(--flint-personal-nav, var(--flint-project-nav, .3rem)) .6rem;
   text-decoration: none;
 }
 .flint-nav-group-label {
@@ -141,9 +149,9 @@ button, input, textarea, select { font: inherit; }
   top: 0;
   z-index: 1;
   container: flint-header / inline-size;
-  background: var(--flint-surface);
+  background: var(--flint-header-fill);
   border-bottom: 1px solid var(--flint-border);
-  color: var(--flint-ink);
+  color: var(--flint-header-text);
 }
 .flint-topbar:has(.flint-header-actions details[open]) { z-index: 3; }
 .flint-topbar-inner {
@@ -174,12 +182,15 @@ button, input, textarea, select { font: inherit; }
 .flint-icon-button:hover, :is(.flint-account, .flint-locale) summary:hover,
 :is(.flint-account, .flint-locale)[open] summary { background: var(--flint-hover); }
 .auth-utilities :is(.flint-icon-button:hover, summary:hover, details[open] summary) { color: var(--flint-ink); }
+.flint-topbar :is(.flint-icon-button:hover, summary:hover, details[open] summary) {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
 :is(.flint-icon-button, .flint-header-menu, .flint-locale) svg { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
 .flint-search-trigger {
   white-space: nowrap;
   border-color: var(--flint-border);
   border-radius: var(--flint-control-radius);
-  color: var(--flint-muted);
+  color: var(--flint-header-secondary);
   font-weight: 500;
   padding-inline: .65rem;
 }
@@ -190,7 +201,7 @@ button, input, textarea, select { font: inherit; }
 .flint-icon-button kbd {
   border: 1px solid var(--flint-border);
   border-radius: .3rem;
-  color: var(--flint-muted);
+  color: inherit;
   font-size: .67rem;
   padding: .03rem .25rem;
   white-space: nowrap;
@@ -235,8 +246,8 @@ button, input, textarea, select { font: inherit; }
 .flint-account-identity { display: grid; text-align: start; min-width: 0; line-height: 1.18; }
 .flint-account-identity > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flint-account-identity > strong { font-size: .9rem; }
-.flint-account-identity > span { color: var(--flint-muted); font-size: .8rem; }
-.flint-account-identity > small { color: var(--flint-muted); font-size: .725rem; }
+.flint-account-identity > span { color: var(--flint-header-secondary); font-size: .8rem; }
+.flint-account-identity > small { color: var(--flint-header-secondary); font-size: .725rem; }
 .flint-header-menu {
   background: var(--flint-surface);
   color: var(--flint-ink);

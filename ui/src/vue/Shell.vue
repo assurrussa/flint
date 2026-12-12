@@ -2,6 +2,7 @@
 import { Head } from '@inertiajs/vue3'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 
+import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { currentLocale } from '../shared/locale.ts'
@@ -22,6 +23,7 @@ const hasSidebar = computed(() => !!configured.value.sidebar?.length)
 const { t } = useLocale()
 const sidebarState = computed(() => hasSidebar.value ? closed.value ? 'compact' : 'open' : 'none')
 
+watch(() => props.workspace, () => receiveDisplay(props), { immediate: true })
 watch(() => props.appearance, currentAppearance.receive, { immediate: true })
 watch(() => [props.locale, props.localeRevision, props.feedbackMessages], () => currentLocale.receive(props), { immediate: true })
 watch([dialog, trigger], ([menu, button], _, cleanup) => {

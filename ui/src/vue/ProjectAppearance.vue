@@ -9,6 +9,8 @@ import { localizedError } from '../shared/locale.ts'
 import { reloadSettingsDraft } from '../shared/settingsDraft.ts'
 import AppearanceColorField from './AppearanceColorField.vue'
 import AppearanceFillField from './AppearanceFillField.vue'
+import DesignControls from './DesignControls.vue'
+import SurfaceControls from './SurfaceControls.vue'
 import AppearancePreview from './AppearancePreview.vue'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -142,8 +144,10 @@ const bothStops = ['start', 'end'] as const
               {{ t('Reset background') }}
             </button>
           </div>
+          <SurfaceControls :editor="editor" :mode="mode" :draft="state.draft" />
         </fieldset>
 
+        <DesignControls :editor="editor" :draft="state.draft" :busy="busy" />
         <fieldset class="flint-primary-colors" :disabled="busy">
           <legend>{{ t('Primary button fill') }}</legend>
           <div class="flint-fill-options">

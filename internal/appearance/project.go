@@ -91,6 +91,7 @@ func readProject(ctx context.Context, forSave bool) (Project, error) {
 		Start:    row.Start,
 		End:      row.End,
 		Revision: strconv.FormatInt(row.Revision, 10),
+		Design:   overrides.Design,
 		Light:    overrides.Light,
 		Dark:     overrides.Dark,
 	}, nil

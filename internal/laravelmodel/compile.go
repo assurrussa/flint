@@ -66,6 +66,7 @@ type Options[T any] struct {
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
+	DuplicateForm(ctx context.Context, id string, filters map[string]string) (resource.Record, error)
 	CreateForm(ctx context.Context, filters map[string]string) (resource.Record, error)
 	ValidateListQuery(query resource.Query) error
 	Pagination() datagrid.Pagination
@@ -103,6 +104,7 @@ type binding struct {
 	index      []int
 	typ        reflect.Type
 	relation   bool
+	ruleDriver bool
 	choices    map[string]string
 }
 
@@ -233,6 +235,12 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		return nil, err
 	}
 	if err := compilePresentation(&descriptor, def.Presentation, def.OverflowActions); err != nil {
+		return nil, err
+	}
+	if err := validateGridQueries(descriptor, paging); err != nil {
+		return nil, err
+	}
+	if err := validateFormFeatures(descriptor, fields); err != nil {
 		return nil, err
 	}
 	initial, err := compileInitialValues(fields, filters)

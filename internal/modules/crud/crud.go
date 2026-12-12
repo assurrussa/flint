@@ -95,18 +95,7 @@ func installResource(
 	createID := id + ".create"
 	editID := id + ".edit"
 	path := "/" + definition.Key
-	h := resourceHandler{resource: compiled, resources: resources, base: path}
-	for _, field := range definition.Fields {
-		if field.Read && !field.HideOnDetail && field.RichTextUpload != nil {
-			h.detailFields = append(h.detailFields, field)
-		}
-		if field.Upload != nil {
-			h.fileFields = append(h.fileFields, field)
-			if field.Upload.Mode == resource.TUS {
-				h.hasTUS = true
-			}
-		}
-	}
+	h := handlerFor(compiled, resources, definition, path)
 	canList := func(r *web.Request) error { return compiled.Authorize(r, resource.List) }
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{
@@ -204,4 +193,22 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}/restore", Handler: h.restore})
 	}
+}
+
+func handlerFor(
+	compiled laravelmodel.Compiled, resources map[string]laravelmodel.Compiled, definition resource.Descriptor, path string,
+) resourceHandler {
+	h := resourceHandler{resource: compiled, resources: resources, base: path}
+	for _, field := range definition.Fields {
+		if field.Read && !field.HideOnDetail && field.RichTextUpload != nil {
+			h.detailFields = append(h.detailFields, field)
+		}
+		if field.Upload != nil {
+			h.fileFields = append(h.fileFields, field)
+			if field.Upload.Mode == resource.TUS {
+				h.hasTUS = true
+			}
+		}
+	}
+	return h
 }

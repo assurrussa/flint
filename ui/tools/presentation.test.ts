@@ -78,3 +78,33 @@ test('disposal revokes a draft image URL and arbitrary remote previews stay empt
   dispose?.()
   await assert.rejects(fetch(src))
 })
+
+test('per-operation layouts preserve general fields, conditions, and independent group columns', () => {
+  const props: FormProps = { mode: 'edit', resource: resource([field('active', { kind: 'boolean' }), field('name'), field('title')]) }
+  const visible = { field: 'active', equals: 'true' }
+  props.resource.presentation = {
+    editLayout: { size: 'lg', columns: 2, tabs: [{ key: 'details', title: 'Details', fields: ['active'],
+      sections: [{ title: 'Info', titles: {ru: 'Данные'}, columns: 3, fields: ['title'], collapsible: true, collapsed: true }] }] },
+    rules: { title: { visibleWhen: visible, requiredWhen: visible } },
+  }
+  const groups = formSections(props, 'ru', {}, { active: false })
+  assert.equal(groups[0].fields[0].key, 'name')
+  assert.equal(groups[1].groups[0].columns, 2)
+  const section = groups[1].groups[1]
+  assert.equal(section.title, 'Данные')
+  assert.equal(section.columns, 3)
+  assert.equal(section.fields[0].inactive, true)
+  assert.equal(section.fields[0].concealed, true)
+  assert.equal(formSections(props, 'ru', {}, { active: true })[1].groups[1].fields[0].required, true)
+  assert.equal(formSections({ ...props, mode: 'create' }, 'en').length, 1)
+})
+
+test('numeric conditions use the same canonical int64 text as the server', () => {
+  const props: FormProps = { mode: 'create', resource: resource([field('id', { kind: 'integer' }), field('note')]) }
+  props.resource.presentation = {
+    rules: { note: { visibleWhen: { field: 'id', equals: '9007199254740993' } } },
+  }
+  const controls = (id: string) => formSections(props, 'en', {}, { id })[0].fields[1]
+  assert.equal(controls('+09007199254740993').concealed, false)
+  assert.equal(controls('9007199254740992').concealed, true)
+})

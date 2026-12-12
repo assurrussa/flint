@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row extends GridRow">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { changeColumn, gridHeaders, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
 import { nextSort, type GridColumn, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
 import Pager from './Pager.vue'
@@ -13,18 +14,39 @@ const slots = defineSlots<{
   actions?: (slot: { row: Row }) => unknown
 }>()
 const actions = computed(() => !!slots.actions || (!!props.onAction && props.rows.some(row => row.actions?.length)))
+const scroll = ref<HTMLDivElement>()
+const current = computed(() => normalizeGridLayout(props.columns, props.layout))
+const headers = computed(() => gridHeaders(props.columns, current.value))
+const pinKey = computed(() => JSON.stringify(headers.value.map(head => [head.column.key, head.pin])))
+watch([scroll, () => props.rows.length > 0, pinKey, actions], ([element, populated], _, cleanup) => {
+  if (element && populated) {
+    const stop = observePins(element)
+    if (stop) cleanup(stop)
+  }
+}, { flush: 'post' })
+function resize(key: string) {
+  return (width?: number) => props.onLayoutChange?.(changeColumn(current.value, key, { width }))
+}
 </script>
 
 <template>
-  <div class="datagrid-scroll" :aria-busy="busy ?? false">
+  <div ref="scroll" class="datagrid-scroll" :aria-busy="busy ?? false"
+       :data-density="current.density" :data-sticky-header="current.stickyHeader || undefined">
     <table v-if="rows.length" class="datagrid-table" :aria-label="label">
       <thead>
         <tr>
           <th v-if="slots.leadingCell" scope="col" class="datagrid-leading"><slot name="leadingHeader" /></th>
-          <th v-for="column in columns" :key="column.key" scope="col" :aria-sort="sort?.key === column.key ? sort.direction : undefined">
+          <th v-for="{ column, pin, width, header } in headers" :key="column.key" scope="col" :aria-label="onLayoutChange ? column.label : undefined"
+              :data-grid-column="column.key" :data-grid-pin="pin" :style="header" :aria-sort="sort?.key === column.key ? sort.direction : undefined">
             <button v-if="column.sortable && onSort" class="datagrid-sort" type="button" :disabled="busy"
                     @click="onSort?.(nextSort(column.key, sort))">{{ column.label }}<span class="datagrid-sort-indicator" aria-hidden="true" /></button>
             <template v-else>{{ column.label }}</template>
+            <span v-if="onLayoutChange && !busy" class="datagrid-resize" tabindex="0" role="separator" aria-orientation="vertical"
+                  :aria-label="resizeLabel?.(column) ?? 'Resize ' + column.label"
+                  :aria-valuemin="minWidth" :aria-valuemax="maxWidth" :aria-valuenow="width"
+                  @pointerdown="resizeWithPointer($event, $event.currentTarget as HTMLElement, resize(column.key))"
+                  @keydown="resizeWithKeys($event, $event.currentTarget as HTMLElement, resize(column.key))"
+                  @dblclick="resize(column.key)()" />
           </th>
           <th v-if="actions" scope="col" class="datagrid-actions">{{ actionsLabel ?? 'Actions' }}</th>
         </tr>
@@ -32,7 +54,8 @@ const actions = computed(() => !!slots.actions || (!!props.onAction && props.row
       <tbody>
         <tr v-for="row in rows" :key="row.id">
           <td v-if="slots.leadingCell" class="datagrid-leading"><slot name="leadingCell" :row="row" /></td>
-          <td v-for="column in columns" :key="column.key">
+          <td v-for="{ column, pin, position } in headers" :key="column.key" :data-grid-column="column.key"
+              :data-grid-pin="pin" :style="position">
             <slot name="cell" :row="row" :column="column">
               <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.imageAlt ?? column.label" />
               <template v-else>{{ String(row.values[column.key] ?? '') }}</template>

@@ -1,10 +1,10 @@
 /* Same geometry for a resource action, account form and server-rendered login. */
 :root {
-  --flint-control-height: max(34px, 2.4rem);
-  --flint-control-radius: 7px;
+  --flint-control-height: var(--flint-personal-height, var(--flint-project-height, max(34px, 2.4rem)));
+  --flint-control-radius: var(--flint-project-radius, 7px);
   --flint-control-font: 1rem;
   --flint-field-font: var(--flint-control-font);
-  --flint-form-gap: .7rem;
+  --flint-form-gap: var(--flint-personal-gap, var(--flint-project-gap, .7rem));
 }
 
 :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action) {
@@ -121,7 +121,7 @@
 }
 @media (pointer: coarse) {
   :root {
-    --flint-control-height: max(44px, 2.4rem);
+    --flint-control-height: max(44px, var(--flint-personal-height, var(--flint-project-height, 2.4rem)));
     /* Keep iOS from zooming in when an editable field receives focus. */
     --flint-field-font: max(16px, 1rem);
   }

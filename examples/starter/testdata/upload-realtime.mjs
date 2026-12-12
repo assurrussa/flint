@@ -195,6 +195,18 @@ async function checkFileUpload(page, payload, edit) {
   const subscribed = Promise.withResolvers()
   const published = Promise.withResolvers()
   const pong = Promise.withResolvers()
+  const httpOnly = rejectAuth || offline
+  // A ready receipt closes the connector. A poll can win the race with the
+  // post-commit notification, including a poll started before worker release.
+  // Pass through the real responses, holding only the final one in tests
+  // that require a frame on the original socket.
+  if (!httpOnly && !revoke) {
+    await page.route(statusPath, async route => {
+      const response = await route.fetch({ maxRedirects: 0 })
+      if (response.status() === 200) await published.promise
+      await route.fulfill({ response })
+    })
+  }
   let probeSocket
   let unsubscribed = false
   let awaitingPong = false
@@ -255,7 +267,6 @@ async function checkFileUpload(page, payload, edit) {
   } else {
     assert.equal(transport.status(), rejectAuth ? 403 : 200, 'Unexpected private channel authorization result.')
   }
-  const httpOnly = rejectAuth || offline
   if (!httpOnly) await deadline(subscribed.promise, 'Private socket subscription did not complete.')
   const updates = field.getByText(httpOnly ? 'Checking status over HTTP' : 'WebSocket connected', { exact: true })
   // A disconnected Pusher client may keep retrying for its full connection timeout.
@@ -322,20 +333,23 @@ async function checkFileUpload(page, payload, edit) {
       return
     } finally { await logout.close() }
   }
-  const ready = page.waitForResponse(response => response.url() === statusPath && response.status() === 200)
-  trace('Transport confirmed, releasing worker')
-  if (!httpOnly) assert.equal(uploadHints, 0, 'An upload hint arrived before worker release.')
-  const release = await page.request.post(origin + '/__flint-video-fixture/release', {
-    headers: { 'X-Fixture-Release': releaseToken },
-  })
-  assert.ok(release.ok(), 'The finalization worker was not released.')
-  if (!httpOnly) {
+  async function releaseWorker() {
+    trace('Transport confirmed, releasing worker')
+    if (!httpOnly) assert.equal(uploadHints, 0, 'An upload hint arrived before worker release.')
+    const release = await page.request.post(origin + '/__flint-video-fixture/release', {
+      headers: { 'X-Fixture-Release': releaseToken },
+    })
+    assert.ok(release.ok(), 'The finalization worker was not released.')
+    if (httpOnly) return
     trace('Worker released, waiting for socket')
     const signal = await deadline(published.promise, 'The finalizer did not publish a socket hint.')
     assert.deepEqual(JSON.parse(signal.data), {}, 'The hint should not carry file data.')
     trace('UploadUpdated received')
   }
-  assert.equal((await ready).status(), 200)
+  await Promise.all([
+    page.waitForResponse(response => response.url() === statusPath && response.status() === 200, { timeout: 30000 }),
+    releaseWorker(),
+  ])
   trace('Authoritative receipt ready')
   if (offline) {
     assert.equal(authorizations, 0, 'A blocked WebSocket must not authorize a channel.')

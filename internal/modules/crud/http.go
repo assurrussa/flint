@@ -3,6 +3,7 @@ package crud
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -25,6 +26,7 @@ const (
 )
 
 type resourceHandler struct {
+	focused      *resource.Record
 	resource     laravelmodel.Compiled
 	resources    map[string]laravelmodel.Compiled
 	base         string
@@ -63,6 +65,27 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
 		query.Filters,
 	)
+	if p := definition.Presentation; p != nil && len(p.Duplicate) != 0 && page.CanCreate &&
+		panelweb.MutationURL(r.Context(), collection) != "" {
+		params, _ := url.ParseQuery(formQuery(query))
+		for i := range rows {
+			params.Set("copyFrom", rows[i].ID)
+			rows[i].DuplicateURL = collection + "/create?" + params.Encode()
+		}
+	}
+	options := make(map[string][]resource.Choice)
+	for i, row := range rows {
+		if row.InlineURL != "" {
+			maps.Copy(options, page.Records[i].Choices)
+		}
+	}
+	if len(options) > 0 {
+		props["inlineChoices"] = options
+	}
+	if h.focused != nil {
+		items, _, _, _ := h.indexRows(r, []resource.Record{*h.focused}, definition.Versioned, false)
+		props["openRecord"] = items[0]
+	}
 	if selection := formQuery(query); selection != "" {
 		props["formQuery"] = selection
 	}
@@ -114,6 +137,7 @@ func (h resourceHandler) indexRows(
 		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: fileInfo}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
+			h.inlineAction(r, &row, record)
 			for _, action := range record.Actions {
 				target := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/actions/"+action.Key)
 				if target != "" {
@@ -146,6 +170,15 @@ func (h resourceHandler) indexRows(
 	}
 
 	return rows, hasRestore, hasUpdate, hasDelete
+}
+
+func (h resourceHandler) inlineAction(r *web.Request, row *panelweb.ResourceListRow, record resource.Record) {
+	if len(record.InlineValues) == 0 || record.Revision == "" {
+		return
+	}
+	if target := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)); target != "" {
+		row.InlineValues, row.InlineURL, row.Revision = record.InlineValues, target, record.Revision
+	}
 }
 
 func bulkUpdateActions(
@@ -198,6 +231,9 @@ func listQuery(r *web.Request) (resource.Query, error) {
 		return resource.Query{}, resource.ErrInvalidQuery
 	}
 	query := resource.Query{Page: 1, Filters: make(map[string]string)}
+	if values := params["view"]; len(values) == 1 && len(values[0]) <= 128 {
+		query.View = values[0]
+	}
 	for _, field := range []struct {
 		key  string
 		dest *int
@@ -250,7 +286,13 @@ func listQuery(r *web.Request) (resource.Query, error) {
 
 func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	selection := h.formSelection(r)
-	record, err := h.resource.CreateForm(r, selection.Filters)
+	var record resource.Record
+	var err error
+	if id := r.URL.Query().Get("copyFrom"); id != "" {
+		record, err = h.resource.DuplicateForm(r, id, selection.Filters)
+	} else {
+		record, err = h.resource.CreateForm(r, selection.Filters)
+	}
 	if err != nil {
 		return h.resourceError(r, err)
 	}
