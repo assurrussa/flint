@@ -92,6 +92,33 @@ func (s *store[T]) createValues() map[string]any {
 	return values
 }
 
+// An edit can display retired options, but a new record may only submit
+// current choices. Keep the create default if no saved choice survives.
+// An explicit null or empty selection still overrides the default.
+func (b binding) duplicateFormValue(raw any) (any, bool) {
+	value := b.initialFormValue(raw)
+	if b.choices == nil || value == nil {
+		return value, true
+	}
+	switch selected := value.(type) {
+	case string:
+		_, available := b.choices[selected]
+		return selected, available
+	case []string:
+		seen := make(map[string]bool)
+		available := slices.DeleteFunc(selected, func(key string) bool {
+			if _, ok := b.choices[key]; !ok || seen[key] {
+				return true
+			}
+			seen[key] = true
+			return false
+		})
+		return available, len(selected) == 0 || len(available) != 0
+	default:
+		return nil, false
+	}
+}
+
 // DuplicateForm reads only a visible, live record. It neither requires update
 // permission nor writes the source. Creation still follows ordinary POST.
 func (s *store[T]) DuplicateForm(ctx context.Context, id string, filters map[string]string) (resource.Record, error) {
@@ -115,11 +142,11 @@ func (s *store[T]) DuplicateForm(ctx context.Context, id string, filters map[str
 			continue
 		}
 		value, err := raw.FieldByIndexErr(field.index)
-		if err == nil {
-			values[field.field.Key] = field.initialFormValue(value.Interface())
-		} else {
+		if err != nil {
 			// Match the null shown for a nil embedded parent, overriding any create default.
 			values[field.field.Key] = nil
+		} else if selected, ok := field.duplicateFormValue(value.Interface()); ok {
+			values[field.field.Key] = selected
 		}
 	}
 	return s.formChoices(ctx, s.scoped(ctx), resource.Create, raw, filters, resource.Record{Values: values})

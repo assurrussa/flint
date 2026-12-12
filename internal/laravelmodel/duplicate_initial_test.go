@@ -108,3 +108,50 @@ func TestDuplicateRejectsCustomWireDecoders(t *testing.T) {
 		}
 	}
 }
+
+func TestDuplicateFormUsesOnlyCurrentChoices(t *testing.T) {
+	ctx := relationDB(t).Context(t.Context())
+	if _, err := db.Exec(ctx, `CREATE TABLE duplicate_sources (
+		id INTEGER PRIMARY KEY, title TEXT, flag BOOLEAN DEFAULT 0, detail TEXT, sizes TEXT,
+		optional_sizes TEXT, price INTEGER DEFAULT 0, decoded TEXT DEFAULT '', "limit" INTEGER DEFAULT 0
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO duplicate_sources (id, title, detail, sizes, optional_sizes) VALUES
+		(1, 'XL', 'XS', '["XL","M","XS","S","M"]', '["XL"]'),
+		(2, 'S', NULL, '[]', NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	choices := []resource.Choice{{Value: "S", Label: "Small"}, {Value: "M", Label: "Medium"}}
+	compiled, err := duplicateSourceResource(
+		fields.Select("title", "Title", choices, fields.Editable(), fields.Initial("M")),
+		fields.Select("detail", "Detail", choices, fields.Editable()),
+		fields.MultiSelect("sizes", "Sizes", choices, fields.Editable(), fields.Initial([]string{"S"})),
+		fields.MultiSelect("optional_sizes", "Optional sizes", choices, fields.Editable(), fields.Initial([]string{"M"})),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		"1": `{"optional_sizes":["M"],"sizes":["M","S"],"title":"M"}`,
+		"2": `{"detail":null,"optional_sizes":null,"sizes":[],"title":"S"}`,
+	} {
+		form, err := compiled.DuplicateForm(ctx, id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := json.Marshal(form.Values)
+		if err != nil || string(body) != want {
+			t.Errorf("duplicate %s: got %s, %v; want %s", id, body, err, want)
+		}
+		for key, options := range form.Choices {
+			if len(options) != len(choices) {
+				t.Errorf("duplicate %s: %s includes retired choices: %v", id, key, options)
+			}
+		}
+	}
+	edit, err := compiled.Form(ctx, "1", resource.Update)
+	if err != nil || edit.Values["title"] != "XL" || len(edit.Choices["title"]) != 3 {
+		t.Fatalf("edit must retain the saved selection: %+v, %v", edit, err)
+	}
+}
