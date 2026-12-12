@@ -251,7 +251,7 @@ func (m *manager[T, R]) attachRows(ctx context.Context, parent *T, ids []string)
 	if n != len(ids) {
 		return resource.ErrForbidden
 	}
-	return nil
+	return m.logLinks(ctx, parent, "relation.attached", ids)
 }
 
 func (m *manager[T, R]) Detach(ctx context.Context, parentID, id string) error {
@@ -280,6 +280,6 @@ func (m *manager[T, R]) Detach(ctx context.Context, parentID, id string) error {
 		if n != 1 {
 			return errors.New("relation requires unique parent and target pairs")
 		}
-		return nil
+		return m.logLinks(tx, parent, "relation.detached", []string{id})
 	})
 }

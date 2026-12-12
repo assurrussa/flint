@@ -236,6 +236,8 @@ export interface RecordData {
 
 export interface ListRecord extends RecordData {
   relationsUrl?: string
+  historyUrl?: string
+  historyViewUrl?: string
   detachUrl?: string
   canAttach?: boolean
   inlineValues?: Record<string, FieldValue>

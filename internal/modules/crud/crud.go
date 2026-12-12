@@ -27,7 +27,7 @@ func New(registrations ...panelweb.Registration) panelweb.Module {
 // InstallResources installs routes on the CRUD module in the provided slice.
 // Each handler and the panel's direct operations share the same resource catalogue.
 func InstallResources(
-	modules []panelweb.Module, checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload,
+	modules []panelweb.Module, checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload, history bool,
 ) (map[string]laravelmodel.Compiled, error) {
 	provider := slices.IndexFunc(modules, panelweb.ProvidesCRUD)
 	if provider >= 0 {
@@ -45,7 +45,7 @@ func InstallResources(
 			return nil, fmt.Errorf("module %q declares resources and requires flint.crud (install flint.CRUD())", owner.ID)
 		}
 		for _, registration := range owner.Resources {
-			if err := installRegistration(&modules[provider], registration, resources, checkComponents, profiles); err != nil {
+			if err := installRegistration(&modules[provider], registration, resources, checkComponents, profiles, history); err != nil {
 				return nil, fmt.Errorf("module %q: %w", owner.ID, err)
 			}
 		}
@@ -61,7 +61,7 @@ func InstallResources(
 
 func installRegistration(
 	module *panelweb.Module, registration panelweb.Registration, resources map[string]laravelmodel.Compiled,
-	checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload,
+	checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload, history bool,
 ) error {
 	compiled, err := panelweb.CompileRegistration(registration, profiles)
 	if err != nil {
@@ -74,6 +74,9 @@ func installRegistration(
 	order := len(resources)
 	resources[definition.Key] = compiled
 	installResource(module, compiled, definition, order, resources)
+	if history && compiled.HasHistory() {
+		handlerFor(compiled, resources, definition, "/"+definition.Key).installHistoryRoutes(module)
+	}
 	return nil
 }
 

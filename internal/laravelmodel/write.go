@@ -8,6 +8,7 @@ import (
 	"maps"
 	"reflect"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -64,7 +65,7 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 			}
 		}
 
-		return s.after(ctx, resource.Create, row, nil)
+		return s.after(ctx, resource.Create, row, nil, audit.Entry{})
 	})
 }
 
@@ -72,10 +73,12 @@ func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db
 	if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
 		return err
 	}
-	if len(s.relations) != 0 && !s.HasReactiveForm() {
+	if s.historyEnabled(ctx) || len(s.relations) != 0 && !s.HasReactiveForm() {
 		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
 			return err
 		}
+	}
+	if len(s.relations) != 0 && !s.HasReactiveForm() {
 		if err := s.validateRelations(ctx, values); err != nil {
 			return err
 		}
@@ -113,7 +116,12 @@ func (s *store[T]) update(
 	if err := s.checkGroups(mutation, nil); err != nil {
 		return resource.UpdateOutcome{}, err
 	}
-	operations := s.operationsFor(mutation)
+	var plan writePlan[T]
+	if restore, ok := ctx.Value(restoreKey{}).(restoreVersion); ok {
+		plan.restore = &restore
+		ctx = context.WithValue(ctx, restoreKey{}, nil)
+	}
+	operations := s.operationsFor(mutation, plan)
 	if len(mutation.StoredFiles) != 0 {
 		after := operations.AfterWrite
 		operations.AfterWrite = func(ctx context.Context, row T) (resource.Record, error) {
@@ -168,16 +176,13 @@ func (s *store[T]) claimReplacements(ctx context.Context, id string, mutation re
 	return nil
 }
 
-func (s *store[T]) updateOperations() recordupdate.Store[T] {
-	return s.operationsFor(resource.Mutation{})
-}
-
-func (s *store[T]) operationsFor(input resource.Mutation) recordupdate.Store[T] {
-	return recordupdate.Store[T]{
+func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) recordupdate.Store[T] {
+	var before audit.Entry
+	ops := recordupdate.Store[T]{
 		Prepare: s.prepareUpdate(input),
 		Lock: func(ctx context.Context, id string) (T, error) {
 			builder := s.trashScope(s.scoped(ctx), false)
-			if len(s.relations) != 0 || s.HasReactiveForm() {
+			if len(s.relations) != 0 || s.HasReactiveForm() || s.historyEnabled(ctx) {
 				var empty T
 				if err := s.checkMutationConnection(ctx, builder); err != nil {
 					return empty, err
@@ -186,16 +191,30 @@ func (s *store[T]) operationsFor(input resource.Mutation) recordupdate.Store[T] 
 			return s.findOn(ctx, builder, id, true, true)
 		},
 		Authorize: func(ctx context.Context, row *T) error {
-			return s.authorize(ctx, resource.Update, row)
+			if err := s.authorize(ctx, resource.Update, row); err != nil {
+				return err
+			}
+			return s.verifyHistoryRestore(ctx, *row, input, plan)
 		},
 		Revision:         s.version,
 		DiscardUnchanged: s.dropUnchanged,
 		Project:          s.projectWithRows,
 		Write:            s.writeUpdate,
 		AfterWrite: func(ctx context.Context, row T) (resource.Record, error) {
-			return s.after(ctx, resource.Update, row, nil)
+			return s.after(ctx, resource.Update, row, plan.checkScope, before)
 		},
 	}
+	if s.HasHistory() {
+		ops.Write = func(ctx context.Context, row *T, changes map[string]any, revision int64) error {
+			entry, err := s.updateHistory(ctx, *row, plan)
+			if err != nil {
+				return err
+			}
+			before = entry
+			return s.writeUpdate(ctx, row, changes, revision)
+		}
+	}
+	return ops
 }
 
 func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64) error {
@@ -260,16 +279,26 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 		if err != nil {
 			return err
 		}
+		entry, err := s.historyBefore(ctx, row, audit.Deleted)
+		if err != nil {
+			return err
+		}
 		if err := remove(ctx, &row); err != nil {
 			return err
 		}
 
-		return s.notify(ctx, resource.Delete, row)
+		if err := s.notify(ctx, resource.Delete, row); err != nil {
+			return err
+		}
+		if s.historyEnabled(ctx) {
+			return Journal(ctx).Append(ctx, entry)
+		}
+		return nil
 	})
 }
 
 func (s *store[T]) after(
-	ctx context.Context, operation resource.Operation, row T, checkScope func(*T) error,
+	ctx context.Context, operation resource.Operation, row T, checkScope func(context.Context, *T) error, before audit.Entry,
 ) (resource.Record, error) {
 	id, err := s.id(reflect.ValueOf(row))
 	if err != nil {
@@ -280,7 +309,7 @@ func (s *store[T]) after(
 	reload := func() (T, error) {
 		written, err := s.findWritten(ctx, id, operation)
 		if err == nil && checkScope != nil {
-			err = checkScope(&written)
+			err = checkScope(ctx, &written)
 		}
 		return written, err
 	}
@@ -295,12 +324,16 @@ func (s *store[T]) after(
 		// Project the row after the hook. A host-only create that leaves the
 		// viewer's scope still commits, but must not return its former fields.
 		scoped, err = reload()
-		if operation == resource.Create && accesscheck.From(ctx) == nil && errors.Is(err, resource.ErrNotFound) {
+		if operation == resource.Create && accesscheck.From(ctx) == nil && !s.historyEnabled(ctx) &&
+			errors.Is(err, resource.ErrNotFound) {
 			return resource.Record{ID: id}, nil
 		}
 		if err != nil {
 			return resource.Record{}, err
 		}
+	}
+	if err := s.historyAfter(ctx, scoped, before); err != nil {
+		return resource.Record{}, err
 	}
 	if err := s.checkVisibility(ctx, &scoped); errors.Is(err, resource.ErrNotFound) {
 		// Permission to write does not grant permission to read the resulting record.
@@ -320,6 +353,12 @@ func (s *store[T]) notify(ctx context.Context, operation resource.Operation, row
 }
 
 func (s *store[T]) prepareDelete(ctx context.Context, id, revision string) (T, error) {
+	if s.historyEnabled(ctx) {
+		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
+			var empty T
+			return empty, err
+		}
+	}
 	row, err := s.find(ctx, id, true)
 	if err != nil {
 		return row, err

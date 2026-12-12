@@ -8,6 +8,8 @@ github.com/assurrussa/gossoclient v0.7.0 h1:hZWswjwTORlKKyjt2nfOHyPThlsjBvIEpgfb
 github.com/assurrussa/gossoclient v0.7.0/go.mod h1:zDhWaEmq3AyNY+oTCTso2rO7X1TXqCNknlY4+0B1Dz0=
 github.com/assurrussa/gowebsocket v0.4.0 h1:tyTyOwHVCU2WPS/KLHuzobbgAPpBFwK1mwIHRRDkg+4=
 github.com/assurrussa/gowebsocket v0.4.0/go.mod h1:X+YR0u92I4g66KrtZEqZOAZtQ89+joxWXHcxdR6VwfI=
+github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649 h1:wo1kbf2QZH1pWL1TrBMLPoNeCC8ti+rjBjgJLzrfw+I=
+github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649/go.mod h1:m5c1aK6TRHbAqjzCKG1xK2Cz4TDOEnlzLvtOmNycBP8=
 github.com/assurrussa/locker v0.1.0 h1:5DA98bBzXXjCbELdjnhOMOLtLdsqgGJU+rV3s+qblqw=
 github.com/assurrussa/locker v0.1.0/go.mod h1:W/af6TUahZTGwuidWk+tGY10UWtHXWFUyqFTV1HHizI=
 github.com/assurrussa/outbox v0.15.0 h1:ccuecT2Y0uBdgu9GXw0/UhW2FEocfv3j90DBdFGp6oM=

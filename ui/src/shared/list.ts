@@ -208,11 +208,11 @@ export function createListActions(router: ListRouter) {
     for (const listener of listeners) listener()
   }
 
-  async function refresh(props: ListProps) {
+  async function refresh(props: ListProps, explicit = true) {
     if (state.busy) return
     update({ busy: true, error: false, message: '', conflict: undefined })
     const source = window.location.href
-    const result = await refreshList(router, props, () => listeners.size > 0, true)
+    const result = await refreshList(router, props, () => listeners.size > 0, explicit)
     update({ busy: false, needsRefresh: result.status !== 'loaded' && state.needsRefresh })
     if (!listeners.size || result.status === 'failed' && window.location.href !== source) return
     if (result.status === 'loaded') {

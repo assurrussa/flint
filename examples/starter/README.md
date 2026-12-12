@@ -108,6 +108,12 @@ In **Demo products**, search for `Riverside` or `DEMO-LAMP` to find
 **Signal Lamp**, or open **Filters** and enter `Riverside` under **Stores**
 to match the exact related name.
 
+### Review product and order changes
+
+The independent catalogue with Access enables [history and audit](../../docs/resource-history.md)
+by default. Run the migrations, then open a product and choose **History**.
+Use `FLINT_DEMO_AUDIT=false` to disable recording and hide both screens.
+
 ### Build an order
 
 1. In **Demo orders**, create a record and select **Northwind Works**. Click

@@ -29,6 +29,8 @@ type boundGroup[T any] interface {
 		ctx context.Context, draft *Draft[T], input resource.Mutation, search *resource.FormSearch,
 	) ([]resource.FormRow, groupWriter[T], error)
 	detail(ctx context.Context, parent T) ([]resource.FormRow, error)
+	historyRows(ctx context.Context, parent T) ([]map[string]any, error)
+	historyFields(ctx context.Context, parent T) ([]resource.Field, map[string]bool, error)
 }
 
 type groupWriter[T any] func(context.Context, T) error

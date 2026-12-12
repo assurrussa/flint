@@ -83,6 +83,10 @@ func demoOrders(editable bool) flint.Registration {
 		options.Authorize = authorizeDemoOrder
 		options.AuthorizeEdit = canEditDemoOrder
 		options.RecordActions = demoOrderActions()
+		options.History = flint.History[models.DemoOrder]().
+			Fields(orderStatusKey, fulfillmentKey, "total", cancelReasonKey).
+			Repeaters(orderItemsKey).AuthorizeArchivedRow(archivedOrderItem).TrackActions().AuthorizeView(viewHistory[models.DemoOrder]).
+			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoOrder])
 	}
 	return flint.Model(definition, options)
 }
@@ -188,4 +192,11 @@ func demoOrderTotal(_ context.Context, d flint.Draft[models.DemoOrder]) (int64, 
 		total += item.Amount
 	}
 	return total, nil
+}
+
+func archivedOrderItem(ctx context.Context, order models.DemoOrder, group, _ string) error {
+	if group != orderItemsKey {
+		return resource.ErrForbidden
+	}
+	return viewHistory(ctx, order)
 }
