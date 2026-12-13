@@ -73,7 +73,7 @@ func authorizeProduct(ctx context.Context, operation resource.Operation, product
 	switch operation {
 	case resource.List, resource.Create, resource.Update, resource.Restore:
 		return nil
-	case resource.Export:
+	case resource.Export, resource.Import:
 		return resource.ErrForbidden
 	case resource.Delete:
 		// Example row-level rule. Flint checks it again on the actual delete.

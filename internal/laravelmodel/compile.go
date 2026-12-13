@@ -36,7 +36,7 @@ type Options[T any] struct {
 	// publisher of an admitted upload. Use the supplied query and its writer;
 	// the worker does not have a request or a current principal.
 	MediaScope func(*model.Builder[T]) *model.Builder[T]
-	// Authorize grants an operation by returning nil. List, Export and Create receive
+	// Authorize grants an operation by returning nil. List, Export, Import and Create receive
 	// no record. Return resource.ErrForbidden for an ordinary denial.
 	Authorize func(context.Context, resource.Operation, *T) error
 	// AuthorizeEdit further restricts ordinary editing and legacy updates.
@@ -48,6 +48,8 @@ type Options[T any] struct {
 	History *HistoryOptions[T]
 	// Export declares the readable scalar columns and allowed formats for full-list downloads.
 	Export *ExportOptions[T]
+	// Import opts into read-only validation and matching of spreadsheet rows.
+	Import *ImportOptions[T]
 	// AccessScopes resolves a stored row or a write candidate with validated fields
 	// to its exact scope followed by verified ancestors. Omit for panel-wide records.
 	AccessScopes func(ctx context.Context, row T) ([]rbac.ScopeRef, error)
@@ -83,6 +85,7 @@ type Options[T any] struct {
 // Compiled provides typed updates and compatibility for existing JSON mutations.
 type Compiled interface {
 	resource.Compiled
+	importResource
 	ExportFormats() []excel.Format
 	ExportLimits() (int, int64)
 	AuthorizeExport(ctx context.Context) (string, error)
@@ -210,6 +213,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	if err := compiled.bindExport(); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+	if err := compiled.bindImport(); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	return compiled, nil

@@ -199,6 +199,9 @@ var russianNotices = map[string]string{
 	"Project appearance saved.":                            "Оформление проекта сохранено.",
 	"The project appearance changed since you opened it.":  "Оформление проекта изменилось с момента открытия.",
 
+	"Invalid import file or column mapping.":    "Проверьте файл и сопоставление столбцов.",
+	"The import exceeds the configured limits.": "Файл превышает установленные ограничения импорта.",
+
 	unknownMutation:   "Результат не подтверждён. Проверьте запись перед повторной попыткой.",
 	RefreshFailed:     "Не удалось обновить список.",
 	deletedStaleList:  "Запись удалена. Не удалось обновить список.",
