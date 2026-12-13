@@ -5,6 +5,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { createMCPClients, grantView, type MCPClientsScreen } from '../shared/mcpClients.ts'
 import { useLocale } from './locale.ts'
+import { MCPResources } from './MCPResources.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
 export function MCPClientsPage({ mcpClients: screen, ...shell }: ShellProps & { mcpClients: MCPClientsScreen }) {
@@ -19,7 +20,9 @@ export function MCPClientsPage({ mcpClients: screen, ...shell }: ShellProps & { 
       <div className="flint-actions">
         <p className="flint-field-hint">{t(!screen.canIssue ? 'Your account cannot grant new access.'
           : screen.previousUrl ? 'Grant access on the first page.'
+          : screen.proposalsUrl ? 'Grant access for 30 days. You must approve each proposed change in Flint.'
           : 'Give an AI assistant read-only access to selected resources for 30 days.')}</p>
+        {screen.proposalsUrl && idle && <Link className="flint-button flint-button-secondary" href={screen.proposalsUrl}>{t('MCP proposals')}</Link>}
         {screen.canIssue && idle && (screen.previousUrl
           ? <Link className="flint-button flint-button-secondary" href={screen.issueUrl}>{t('First page')}</Link>
           : <button type="button" className="flint-button" onClick={controller.open}>{t('Grant access')}</button>)}
@@ -38,17 +41,7 @@ export function MCPClientsPage({ mcpClients: screen, ...shell }: ShellProps & { 
           </select>
           <p className="flint-field-hint">{t('This replaces any previous access for this client on all devices.')}</p>
         </div>
-        <fieldset className="flint-mcp-resources flint-field" disabled={state.busy}>
-          <legend>{t('Resources')}</legend>
-          {state.client.resources.map(item => <div key={item.key}>
-            <label><input type="checkbox" name="resources" value={item.key} checked={state.resources.includes(item.key)}
-              onChange={event => controller.select(item.key, event.currentTarget.checked)} />{item.key}</label>
-            {!!item.list?.length && <p className="flint-field-hint">{t('List fields')} · {item.list.join(', ')}</p>}
-            {!!item.detail?.length && <p className="flint-field-hint">{t('Record fields')} · {item.detail.join(', ')}</p>}
-            {!!item.filters?.length && <p className="flint-field-hint">{t('Filters')} · {item.filters.join(', ')}</p>}
-            {!!item.sorts?.length && <p className="flint-field-hint">{t('Sort fields')} · {item.sorts.join(', ')}</p>}
-          </div>)}
-        </fieldset>
+        <MCPResources options={state.client.resources} state={state} select={controller.select} />
         <div className="flint-field">
           <label htmlFor="mcp-current">{t('Current password')}</label>
           <input key={state.client.id} id="mcp-current" name="current" type="password" required autoComplete="current-password" />
@@ -73,6 +66,8 @@ export function MCPClientsPage({ mcpClients: screen, ...shell }: ShellProps & { 
             <div>
               <h3>{grant.name}</h3><p>{grant.clientId}</p>
               <p>{grant.resources.join(', ')}</p>
+              {view.create && <p>{t('Creation proposals')} · {view.create}</p>}
+              {view.update && <p>{t('Update proposals')} · {view.update}</p>}
             </div>
             <div>
               <span className="flint-record-badge" data-tone={view.tone}>{view.status}</span>

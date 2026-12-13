@@ -18,6 +18,9 @@ interface Proposal {
   resource: string
   id?: string
   keyName: string
+  sourceKind?: 'key' | 'remote'
+  sourceName?: string
+  clientId?: string
   createdAt: string
   expiresAt: string
   status: keyof typeof statuses
@@ -30,6 +33,7 @@ export interface MCPProposalsScreen {
   previousUrl?: string
   nextUrl?: string
   back: string
+  backLabel?: string
 }
 
 interface Change {
@@ -55,9 +59,12 @@ interface Decision {
 
 export function proposalView(item: Proposal, language: Language) {
   const status = statuses[item.status]
+  const name = item.sourceName ?? item.keyName
   return {
     operation: translate(language, item.operation === 'create' ? 'Create record' : 'Update record'),
-    source: translate(language, 'MCP key · {name}', { name: item.keyName }),
+    source: item.sourceKind === 'remote'
+      ? translate(language, 'MCP client · {name}', { name: item.clientId ? `${name} (${item.clientId})` : name })
+      : translate(language, 'MCP key · {name}', { name }),
     record: item.id ? `${item.resource} #${item.id}` : item.resource,
     created: monitorTime(item.createdAt, true, language),
     expires: translate(language, 'Expires {time}', { time: monitorTime(item.expiresAt, true, language) }),

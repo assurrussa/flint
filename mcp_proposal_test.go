@@ -32,13 +32,14 @@ import (
 
 type mcpProposalFixture struct {
 	mcpFixture
-	journal                *audit.Journal
-	reader                 *flint.MCPReader
-	key                    issuedMCPKey
-	second                 *http.Cookie
-	rewrite                bool
-	expireDuringValidation bool
-	beforeScopedRead       func()
+	journal                            *audit.Journal
+	reader                             *flint.MCPReader
+	key                                issuedMCPKey
+	second                             *http.Cookie
+	rewrite                            bool
+	expireDuringValidation             bool
+	denyUpdate, revokeDuringValidation bool
+	beforeScopedRead                   func()
 }
 
 func (f *mcpProposalFixture) registration() flint.Registration {
@@ -66,7 +67,16 @@ func (f *mcpProposalFixture) registration() flint.Registration {
 		}
 		return nil
 	}
+	opts.AuthorizeEdit = func(context.Context, historyProduct) error {
+		if f.denyUpdate {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
 	opts.ValidateUpdate = func(context.Context, historyProduct) (validation.Errors, error) {
+		if f.revokeDuringValidation {
+			f.denyUpdate = true
+		}
 		if f.expireDuringValidation {
 			f.app.Travel(15 * time.Minute)
 		}
@@ -77,13 +87,21 @@ func (f *mcpProposalFixture) registration() flint.Registration {
 
 func newMCPProposalFixture(t *testing.T, dsn string, driver db.Driver) *mcpProposalFixture {
 	t.Helper()
+	return proposalFixtureFor(t, dsn, driver, nil)
+}
+
+func proposalFixtureFor(t *testing.T, dsn string, driver db.Driver, remote *flint.MCPRemoteConfig) *mcpProposalFixture {
+	t.Helper()
 	f := &mcpProposalFixture{journal: audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})}
-	f.scope = &mcpPartition{current: "north"}
+	f.scope = &mcpPartition{current: "north", remote: remote}
 	spec := flint.MCPResource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "team", "name", "price"},
 		ProposeCreate: []string{"name", "team", "price"}, ProposeUpdate: []string{"price", "name"},
 	}
 	mod := flint.MCPModule(flint.MCPConfig{Scope: f.scope}, testMCPPackage{}, spec)
+	if remote != nil {
+		mod = flint.MCPRemoteModule(flint.MCPConfig{Scope: f.scope}, *remote, testMCPPackage{}, spec)
+	}
 	f.p = flint.NewWithModules(flint.Config{
 		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}, Journal: f.journal,
 	}, flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod)
@@ -125,7 +143,12 @@ func newMCPProposalFixture(t *testing.T, dsn string, driver db.Driver) *mcpPropo
 	}})
 	f.cookie = signInForInvitation(t, f.app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
 	f.second = signInForInvitation(t, f.app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
-	f.key, f.reader = f.issueProposals(t)
+	if remote != nil {
+		f.permissions(t, flint.MCPUse, flint.MCPRemote, flint.MCPPropose)
+	}
+	if remote == nil || remote.Stdio && remote.StdioReadOnly == nil {
+		f.key, f.reader = f.issueProposals(t)
+	}
 	return f
 }
 

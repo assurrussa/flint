@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -64,25 +65,28 @@ func (s *mcpService) remoteSettings(mod *Module) {
 }
 
 type remoteClientView struct {
-	ID        string        `json:"id"`
-	Name      string        `json:"name"`
-	Resources []MCPResource `json:"resources"`
-	Revision  string        `json:"revision"`
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	Resources []mcpOption `json:"resources"`
+	Revision  string      `json:"revision"`
 }
 
 type remoteGrantView struct {
-	ID         string     `json:"id"`
-	ClientID   string     `json:"clientId"`
-	Name       string     `json:"name"`
-	Resources  []string   `json:"resources"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	ExpiresAt  time.Time  `json:"expiresAt"`
-	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
-	Status     string     `json:"status"`
-	RevokeURL  string     `json:"revokeUrl,omitempty"`
+	ProposeCreate map[string][]string `json:"proposeCreate,omitempty"`
+	ProposeUpdate map[string][]string `json:"proposeUpdate,omitempty"`
+	ID            string              `json:"id"`
+	ClientID      string              `json:"clientId"`
+	Name          string              `json:"name"`
+	Resources     []string            `json:"resources"`
+	CreatedAt     time.Time           `json:"createdAt"`
+	ExpiresAt     time.Time           `json:"expiresAt"`
+	LastUsedAt    *time.Time          `json:"lastUsedAt,omitempty"`
+	Status        string              `json:"status"`
+	RevokeURL     string              `json:"revokeUrl,omitempty"`
 }
 
 type remoteScreen struct {
+	ProposalsURL          string             `json:"proposalsUrl,omitempty"`
 	ResourceURL           string             `json:"resourceUrl"`
 	Grants                []remoteGrantView  `json:"grants"`
 	Clients               []remoteClientView `json:"clients"`
@@ -157,6 +161,11 @@ func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, sc
 		}
 		if len(view.Resources) > 0 {
 			screen.Clients = append(screen.Clients, view)
+			for _, opt := range view.Resources {
+				if hasProposals(opt.MCPResource) {
+					screen.ProposalsURL = PanelURL(r, mcpProposalsPath)
+				}
+			}
 		}
 	}
 	screen.CanIssue = len(screen.Clients) > 0
@@ -184,9 +193,8 @@ func (s *mcpService) remoteOption(ctx context.Context, a adminauth.Account, clie
 		if err != nil {
 			return view, err
 		}
-		spec := s.spec(key)
-		spec.ProposeCreate, spec.ProposeUpdate = nil, nil
-		view.Resources = append(view.Resources, spec)
+		spec := client.restrict(s.spec(key))
+		view.Resources = append(view.Resources, s.proposalOption(ctx, spec))
 	}
 	enc, err := crypt.From(ctx)
 	if err != nil {
@@ -197,7 +205,7 @@ func (s *mcpService) remoteOption(ctx context.Context, a adminauth.Account, clie
 		return view, err
 	}
 	mac := hmac.New(sha256.New, enc.Keys()[0])
-	_, _ = mac.Write([]byte(operationHash("flint/mcp/consent/v1", strconv.FormatInt(a.ID, 10),
+	_, _ = mac.Write([]byte(operationHash("flint/mcp/consent/v2", strconv.FormatInt(a.ID, 10),
 		strconv.FormatInt(a.SecurityVersion, 10), client.Name, binding, partition, string(data))))
 	view.Revision = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	return view, nil
@@ -229,11 +237,13 @@ func (s *mcpService) grantView(r *web.Request, row mcpRemoteRow, a adminauth.Acc
 			out.Status = "invalid"
 		case screen == nil:
 			out.Status = mcpActive
+			out.operations(grant.Resources)
 		default:
 			status, effective := screen.status(row, grant, s.remote.clientKey(row.ClientID))
 			out.Status = status
 			if status == mcpActive {
 				out.Resources = effective
+				out.operations(s.grantedOperations(screen, row.ClientID, grant, effective))
 			}
 		}
 	}
@@ -254,7 +264,7 @@ func (screen *remoteScreen) status(row mcpRemoteRow, grant mcpGrant, key string)
 		}
 		var effective []string
 		for _, spec := range client.Resources {
-			if _, ok := grant.effective(spec); ok {
+			if _, ok := grant.effective(spec.MCPResource); ok {
 				effective = append(effective, spec.Key)
 			}
 		}
@@ -263,6 +273,42 @@ func (screen *remoteScreen) status(row mcpRemoteRow, grant mcpGrant, key string)
 		}
 	}
 	return mcpSuspended, nil
+}
+
+func (out *remoteGrantView) operations(specs []MCPResource) {
+	out.ProposeCreate = make(map[string][]string)
+	out.ProposeUpdate = make(map[string][]string)
+	for _, spec := range specs {
+		if len(spec.ProposeCreate) != 0 {
+			out.ProposeCreate[spec.Key] = spec.ProposeCreate
+		}
+		if len(spec.ProposeUpdate) != 0 {
+			out.ProposeUpdate[spec.Key] = spec.ProposeUpdate
+		}
+	}
+}
+
+func (s *mcpService) grantedOperations(screen *remoteScreen, id string, grant mcpGrant, reads []string) []MCPResource {
+	var specs []MCPResource
+	for _, client := range screen.Clients {
+		if client.ID != id {
+			continue
+		}
+		for _, option := range client.Resources {
+			if !slices.Contains(reads, option.Key) {
+				continue
+			}
+			issued := grant.issued(option.Key)
+			spec := MCPResource{Key: option.Key, ProposeUpdate: intersectFields(option.ProposeUpdate, issued.ProposeUpdate)}
+			if len(option.ProposeCreate) > 0 && slices.Equal(option.ProposeCreate, issued.ProposeCreate) &&
+				grant.CreateContracts[option.Key] == s.createContract(option.Key) &&
+				!slices.ContainsFunc(option.CreateRequires, func(key string) bool { return !slices.Contains(reads, key) }) {
+				spec.ProposeCreate = option.ProposeCreate
+			}
+			specs = append(specs, spec)
+		}
+	}
+	return specs
 }
 
 func (s *mcpService) createRemote(r *web.Request) *web.Response {

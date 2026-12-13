@@ -34,6 +34,10 @@ const (
 )
 
 func (s *mcpService) proposalRoutes(mod *Module, identity func(*web.Request) error) {
+	parent := mcpDestination
+	if !s.localProposals {
+		parent = remoteDestination
+	}
 	list := Route{
 		Method: http.MethodGet, Path: mcpProposalsPath, Page: proposalPage,
 		Permission: MCPPropose, Authorize: identity, Handler: s.listProposals,
@@ -49,7 +53,7 @@ func (s *mcpService) proposalRoutes(mod *Module, identity func(*web.Request) err
 		}
 	}
 	mod.Routes = append(mod.Routes, list.WithNavigation(Navigation{
-		ID: proposalDestination, Parent: mcpDestination, Hidden: true,
+		ID: proposalDestination, Parent: parent, Hidden: true,
 		Title: "MCP proposals", Titles: map[string]string{"ru": "Предложения MCP"},
 	}),
 		detail.WithNavigation(Navigation{
@@ -60,6 +64,7 @@ func (s *mcpService) proposalRoutes(mod *Module, identity func(*web.Request) err
 }
 
 type proposalScreen struct {
+	BackLabel   string            `json:"backLabel"`
 	Items       []proposalSummary `json:"items"`
 	ReviewURL   string            `json:"reviewUrl,omitempty"`
 	PreviousURL string            `json:"previousUrl,omitempty"`
@@ -68,6 +73,9 @@ type proposalScreen struct {
 }
 
 type proposalSummary struct {
+	SourceKind string             `json:"sourceKind"`
+	SourceName string             `json:"sourceName"`
+	ClientID   string             `json:"clientId,omitempty"`
 	ProposalID string             `json:"proposalId"`
 	Operation  resource.Operation `json:"operation"`
 	Resource   string             `json:"resource"`
@@ -94,6 +102,7 @@ type proposalViewer struct {
 	account    adminauth.Account
 	generation uint64
 	partition  string
+	bindings   map[string]string
 }
 
 func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, error) {
@@ -114,7 +123,7 @@ func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, er
 	if err != nil {
 		return nil, viewer, err
 	}
-	return ctx, proposalViewer{s, account, generation, partition}, nil
+	return ctx, proposalViewer{s, account, generation, partition, make(map[string]string)}, nil
 }
 
 func (v proposalViewer) rows(ctx context.Context) *db.Query {
@@ -125,6 +134,12 @@ func (v proposalViewer) rows(ctx context.Context) *db.Query {
 }
 
 func (v proposalViewer) open(ctx context.Context, row mcpProposalRow) (*mcpCall, error) {
+	if row.SourceKind == sourceRemote {
+		return v.openRemote(ctx, row)
+	}
+	if !v.service.localProposals || !row.belongsTo(mcpSource{kind: sourceKey, id: row.KeyID}) {
+		return nil, resource.ErrNotFound
+	}
 	key, err := mcpKeys(ctx).WhereEq("id", row.KeyID).WhereEq(mcpAccount, v.account.ID).First[mcpKey](ctx)
 	if db.IsNotFound(err) {
 		return nil, resource.ErrNotFound
@@ -143,6 +158,41 @@ func (v proposalViewer) open(ctx context.Context, row mcpProposalRow) (*mcpCall,
 		return nil, err
 	}
 	return &mcpCall{service: v.service, key: key, grant: grant, generation: v.generation}, nil
+}
+
+// Browser review authenticates the current employee independently. Only the
+// stored deadline survives the originating request, never its bearer token.
+func (v proposalViewer) openRemote(ctx context.Context, proposal mcpProposalRow) (*mcpCall, error) {
+	s := v.service
+	if !s.remoteProposals || !proposal.belongsTo(mcpSource{kind: sourceRemote, id: proposal.SourceID}) {
+		return nil, resource.ErrNotFound
+	}
+	if err := s.remotePermission(ctx); err != nil {
+		return nil, err
+	}
+	row, err := remoteGrants(ctx).WhereEq("id", proposal.SourceID).WhereEq(mcpAccount, v.account.ID).First[mcpRemoteRow](ctx)
+	if db.IsNotFound(err) {
+		return nil, resource.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.SecurityVersion != v.account.SecurityVersion || row.ClientKey != s.remote.clientKey(row.ClientID) {
+		return nil, resource.ErrNotFound
+	}
+	grant, err := s.remoteProjection(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	if grant.Partition != v.partition {
+		return nil, resource.ErrNotFound
+	}
+	session := &mcpRemoteSession{row: row, generation: v.generation, browser: true, propose: true}
+	call := &mcpCall{service: s, remote: session, grant: grant, generation: v.generation}
+	if err = call.finishRemote(ctx); err != nil {
+		return nil, err
+	}
+	return call, nil
 }
 
 func (v proposalViewer) lookup(ctx context.Context, id string) (mcpProposalRow, *mcpCall, error) {
@@ -169,7 +219,9 @@ func (call *mcpCall) summary(ctx context.Context, row mcpProposalRow) (proposalR
 	if row.ResultID != "" {
 		id = row.ResultID
 	}
+	src := call.source()
 	summary := proposalSummary{
+		SourceKind: src.kind, SourceName: src.name, ClientID: src.clientID,
 		ProposalID: row.ID, Operation: data.Candidate.Operation, Resource: data.Resource, ID: id, KeyName: call.key.Name,
 		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), ExpiresAt: time.UnixMilli(row.ExpiresAt).UTC(),
 		Status: row.status(ctx), ReviewPath: call.service.panel.URL(mcpProposalsPath + "/" + row.ID),
@@ -190,7 +242,10 @@ func (s *mcpService) listProposals(r *web.Request) *web.Response {
 	}
 	screen := proposalScreen{
 		Items: []proposalSummary{}, PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(),
-		Back: PanelURL(r, mcpSettings),
+		Back: PanelURL(r, mcpSettings), BackLabel: "MCP keys",
+	}
+	if !s.localProposals {
+		screen.Back, screen.BackLabel = PanelURL(r, remoteSettingsPath), "MCP clients"
 	}
 	visible := make([]string, 0, len(rows.Items()))
 	for _, row := range rows.Items() {
@@ -220,6 +275,17 @@ func (v proposalViewer) finishList(ctx context.Context, visible []string) error 
 	if err := v.service.checkPartition(ctx, actor, v.partition); err != nil {
 		return err
 	}
+	if len(v.bindings) != 0 {
+		sub, err := v.service.remote.ResolveAccount(ctx, actor)
+		if err != nil || !validMCPLabel(sub, 4096) {
+			return resource.ErrForbidden
+		}
+		for key, identity := range v.bindings {
+			if operationHash(key, sub) != identity {
+				return resource.ErrForbidden
+			}
+		}
+	}
 	accounts := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).
 		WhereEq("id", v.account.ID).WhereEq(remoteSecurityVersion, v.account.SecurityVersion).WhereNull("deleted_at")
 	generations := db.Table(panelstore.Table(ctx, panelstore.AccessGeneration)).
@@ -240,6 +306,10 @@ func (v proposalViewer) item(ctx context.Context, row mcpProposalRow) (proposalS
 		return proposalSummary{}, err
 	}
 	review, err := call.summary(ctx, row)
+	if err == nil && call.remote != nil {
+		r := call.remote.row
+		v.bindings[r.ClientKey] = r.IdentityKey
+	}
 	return review.proposalSummary, err
 }
 
@@ -258,7 +328,7 @@ func (s *mcpService) showProposal(r *web.Request) *web.Response {
 	}
 	if !r.ExpectsJSON() || r.Header.Get("X-Inertia") != "" {
 		return inertia.Render(proposalPage, inertia.Props{proposalProp: proposalScreen{
-			Items: []proposalSummary{}, ReviewURL: review.ReviewPath, Back: PanelURL(r, mcpProposalsPath),
+			Items: []proposalSummary{}, ReviewURL: review.ReviewPath, Back: PanelURL(r, mcpProposalsPath), BackLabel: "MCP proposals",
 		}})
 	}
 	for i, change := range review.Changes {

@@ -6,6 +6,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { createMCPClients, grantView, type MCPClientsScreen } from '../shared/mcpClients.ts'
 import { useLocale } from './locale.ts'
+import MCPResources from './MCPResources.vue'
 import SettingsFrame from './SettingsFrame.vue'
 
 const props = defineProps<ShellProps & { mcpClients: MCPClientsScreen }>()
@@ -28,7 +29,9 @@ const idle = computed(() => !state.value.client && !state.value.busy)
       <div class="flint-actions">
         <p class="flint-field-hint">{{ t(!mcpClients.canIssue ? 'Your account cannot grant new access.'
           : mcpClients.previousUrl ? 'Grant access on the first page.'
+          : mcpClients.proposalsUrl ? 'Grant access for 30 days. You must approve each proposed change in Flint.'
           : 'Give an AI assistant read-only access to selected resources for 30 days.') }}</p>
+        <Link v-if="mcpClients.proposalsUrl && idle" class="flint-button flint-button-secondary" :href="mcpClients.proposalsUrl">{{ t('MCP proposals') }}</Link>
         <template v-if="mcpClients.canIssue && idle">
           <Link v-if="mcpClients.previousUrl" class="flint-button flint-button-secondary" :href="mcpClients.issueUrl">{{ t('First page') }}</Link>
           <button v-else type="button" class="flint-button" @click="controller.open">{{ t('Grant access') }}</button>
@@ -45,17 +48,7 @@ const idle = computed(() => !state.value.client && !state.value.busy)
           </select>
           <p class="flint-field-hint">{{ t('This replaces any previous access for this client on all devices.') }}</p>
         </div>
-        <fieldset class="flint-mcp-resources flint-field" :disabled="state.busy">
-          <legend>{{ t('Resources') }}</legend>
-          <div v-for="item in state.client.resources" :key="item.key">
-            <label><input type="checkbox" name="resources" :value="item.key" :checked="state.resources.includes(item.key)"
-              @change="controller.select(item.key, ($event.currentTarget as HTMLInputElement).checked)">{{ item.key }}</label>
-            <p v-if="item.list?.length" class="flint-field-hint">{{ t('List fields') }} · {{ item.list.join(', ') }}</p>
-            <p v-if="item.detail?.length" class="flint-field-hint">{{ t('Record fields') }} · {{ item.detail.join(', ') }}</p>
-            <p v-if="item.filters?.length" class="flint-field-hint">{{ t('Filters') }} · {{ item.filters.join(', ') }}</p>
-            <p v-if="item.sorts?.length" class="flint-field-hint">{{ t('Sort fields') }} · {{ item.sorts.join(', ') }}</p>
-          </div>
-        </fieldset>
+        <MCPResources :options="state.client.resources" :state="state" :select="controller.select" />
         <div class="flint-field">
           <label for="mcp-current">{{ t('Current password') }}</label>
           <input :key="state.client.id" id="mcp-current" name="current" type="password" required autocomplete="current-password">
@@ -78,6 +71,8 @@ const idle = computed(() => !state.value.client && !state.value.busy)
           <div>
             <h3>{{ grant.name }}</h3><p>{{ grant.clientId }}</p>
             <p>{{ grant.resources.join(', ') }}</p>
+            <p v-if="view.create">{{ t('Creation proposals') }} · {{ view.create }}</p>
+            <p v-if="view.update">{{ t('Update proposals') }} · {{ view.update }}</p>
           </div>
           <div>
             <span class="flint-record-badge" :data-tone="view.tone">{{ view.status }}</span>

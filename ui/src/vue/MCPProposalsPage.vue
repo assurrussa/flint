@@ -31,7 +31,7 @@ const changes = computed(() => review.value?.changes.map(item => changeView(item
     <header class="flint-heading flint-proposal-heading">
       <h1>{{ title }}</h1>
       <Link :href="mcpProposals.back" class="flint-button flint-button-secondary">
-        <Icon name="back" />{{ t(mcpProposals.reviewUrl ? 'MCP proposals' : 'MCP keys') }}
+        <Icon name="back" />{{ t(mcpProposals.backLabel || (mcpProposals.reviewUrl ? 'MCP proposals' : 'MCP keys')) }}
       </Link>
     </header>
     <template v-if="!mcpProposals.reviewUrl">
