@@ -142,6 +142,13 @@ func main() {{
         remote.WithStdio().New(flintmcp.Config{{}}, orders, products).ID != "flint.mcp" {{
         panic("missing remote MCP module")
     }}
+    developer := flintmcp.Developer().Authorize(func(context.Context, string) (flintmcp.DeveloperAccess, error) {{
+        return flintmcp.DeveloperAccess{{}}, flintmcp.ErrInvalidToken
+    }}).Resources("products").ClientContract().New()
+    if developer.ID != "flint.mcp-dev" || developer.Package == nil ||
+        len(developer.Migrations) != 0 || len(developer.Routes) != 0 {{
+        panic("invalid developer MCP module")
+    }}
 }}
 '''
         (standalone / "main.go").write_text(program, encoding="utf-8")
