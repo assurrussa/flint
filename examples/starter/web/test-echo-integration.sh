@@ -15,7 +15,7 @@ cp "$flint"/examples/starter/web/testdata/realtime/* "$work/"
 cd "$work"
 export GOWORK=off
 go mod init example.test/echo-fixture
-go mod edit -go=1.27.4
+go mod edit -go=1.27.5
 if [ -n "$ws" ]; then
     go mod edit \
         -require=github.com/assurrussa/flint@v0.0.0 \

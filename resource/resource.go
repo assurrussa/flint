@@ -16,6 +16,8 @@ type Operation string
 const (
 	// List permits viewing the scoped collection.
 	List Operation = "list"
+	// Export permits downloading the explicitly configured collection fields.
+	Export Operation = "export"
 	// Create permits creating a record.
 	Create Operation = "create"
 	// Update permits viewing an edit form and changing its record.

@@ -1,4 +1,4 @@
-import { currentLocale, translate, type Language } from './locale.ts'
+import { currentLocale, recordCount, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
 import { requestJSON } from './request.ts'
 import type { ListRecord } from './contracts.ts'
@@ -15,6 +15,8 @@ interface EventSummary {
   id: string
   kind: string
   action?: string
+  exportFormat?: string
+  exportRows?: number
   restoredFrom?: string
   actor: string
   source: string
@@ -82,6 +84,10 @@ const eventNames = new Map([
 ])
 
 export function eventTitle(event: EventSummary, language: Language) {
+  if (event.kind === 'resource.export') {
+    const count = event.exportRows === undefined ? '' : recordCount(language, event.exportRows)
+    return [translate(language, 'Export'), event.exportFormat?.toUpperCase(), count].filter(Boolean).join(' · ')
+  }
   if (event.kind === 'record.version_restored') {
     return event.restoredFrom
       ? translate(language, 'Version restored from #{number}', { number: event.restoredFrom })

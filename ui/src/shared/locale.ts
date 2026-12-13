@@ -10,6 +10,8 @@ export type Parameters = Record<string, string | number>
 
 const russian: Record<string, string> = {
   'Audit log': 'Журнал аудита',
+  'Export': 'Экспорт',
+  'All matching records': 'Все записи по фильтрам',
   'History': 'История',
   'Date and time': 'Дата и время',
   'From date (UTC)': 'С даты (UTC)',

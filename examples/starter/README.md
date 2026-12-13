@@ -4,7 +4,7 @@ This application owns its login form, users, database, and React homepage. It in
 
 ## Run the example
 
-From the repository root, use Go 1.27.4 and Node 24:
+From the repository root, use Go 1.27.5 and Node 24:
 
 ```sh
 make starter-assets

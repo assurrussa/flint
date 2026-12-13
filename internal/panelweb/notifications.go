@@ -179,6 +179,7 @@ var russianNotices = map[string]string{
 	"Check the highlighted field.":                         "Проверьте выделенное поле.",
 	"Check the highlighted fields ({count}).":              "Проверьте выделенные поля ({count}).",
 	"Check the filters and page number.":                   "Проверьте фильтры и номер страницы.",
+	"The export is too large. Narrow the filters.":         "Файл слишком большой. Уточните фильтры и повторите экспорт.",
 	"A delete request cannot contain field values.":        "Запрос на удаление не должен содержать значения полей.",
 	"Invalid panel request.":                               "Некорректный запрос панели.",
 	"The panel request is too large.":                      "Запрос панели слишком большой.",

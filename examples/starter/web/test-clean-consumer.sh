@@ -80,7 +80,7 @@ original = f"{module}/examples/starter"
 for path in consumer.rglob("*.go"):
     path.write_text(path.read_text(encoding="utf-8").replace(original, "example.test/flint-consumer"), encoding="utf-8")
 (consumer / "go.mod").write_text(
-    f"module example.test/flint-consumer\n\ngo 1.27.4\n\n"
+    f"module example.test/flint-consumer\n\ngo 1.27.5\n\n"
     f"require (\n\t{module} {version}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
     encoding="utf-8",
 )

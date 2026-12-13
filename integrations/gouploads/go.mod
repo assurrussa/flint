@@ -1,6 +1,6 @@
 module github.com/assurrussa/flint/integrations/gouploads
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/assurrussa/flint v0.0.0-20261211202310-3bc13a0923b8
@@ -21,6 +21,7 @@ require (
 	github.com/assurrussa/gocache v0.2.2 // indirect
 	github.com/assurrussa/godi v0.11.1 // indirect
 	github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649 // indirect
+	github.com/assurrussa/laravel-go-excel v0.0.0-20261213064355-eb2522622e32 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/sqlite v0.17.2 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.41.11 // indirect
@@ -58,6 +59,7 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/joho/godotenv v1.5.1 // indirect
+	github.com/ka1hung/sheetio v0.1.0 // indirect
 	github.com/kazhuravlev/options-gen v0.58.0 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 // indirect
@@ -90,10 +92,10 @@ require (
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/dig v1.19.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
