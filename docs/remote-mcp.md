@@ -62,6 +62,11 @@ enabled. `FLINT_MCP` independently controls local keys and the stdio command.
 Both transports default to off. Disabling either keeps its stored data.
 A custom client bundle must include `Flint/Settings/MCPClients` for remote
 access and the [applicable local pages](mcp.md) for stdio.
+Rebuild custom bundles with the matching SDK. The panel checks the form
+revision against the current client, identity binding, partition and visible
+fields. A stale revision returns HTTP 409. Loss of access to the client or
+account can return HTTP 403. Neither response replaces an existing grant.
+Reload the form and review the permissions before confirming.
 
 ## Embed the integration
 
@@ -111,8 +116,9 @@ Every request rechecks the binding, grant, account and permissions. Fields,
 filters and sorts remain limited to the intersection of the confirmed and
 current declarations. Removing a role can suspend access while leaving
 personal revocation available. The response is buffered until a final
-check against the writer. Data already delivered to the client cannot be
-recalled.
+check against the writer and the application policies for the resources
+in the response. Row visibility is checked during the query. The final
+check does not reload records. Data already delivered cannot be recalled.
 
 ## Introspection profile
 
@@ -147,11 +153,16 @@ Neither a panel cookie nor a personal MCP key authorizes this route.
 | 403 with insufficient scope | Request the indicated scope |
 | Other 403 | Check HTTPS, host, origin, client registration, binding, grant, issuance time and current panel permissions |
 | 405 | Use POST for the MCP endpoint |
+| 413 | Reduce the request body to 64 KiB or less |
 | 429 | Back off. The process accepts 16 simultaneous calls and 120 per minute per registered client ID |
-| 503 | Check provider availability, timeout and server diagnostics |
+| 503 | Check provider availability, request deadlines and server diagnostics |
 
 Requests have a five-second budget, a 64 KiB input limit, a 256 KiB response
-limit and at most 25 records per page. Keep Authorization headers, tokens,
+limit and at most 25 records per page. Custom HTTP middleware must preserve
+read and write deadline support. A Go response writer wrapper can expose
+the underlying writer with `Unwrap() http.ResponseWriter`. At a trusted TLS
+proxy, forward the public host and port unchanged and configure the host
+application to trust only that proxy. Keep Authorization headers, tokens,
 arguments, query strings and response bodies out of proxy and application
 logs. The panel audits issuance and revocation. Tool diagnostics include the
 grant ID, outcome, duration and row count.

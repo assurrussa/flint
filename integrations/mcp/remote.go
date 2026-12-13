@@ -158,7 +158,10 @@ func (p remotePackage) Register(app *laravel.Registrar) error {
 			return next(r)
 		})
 		router.Handle(metadataPrefix+u.Path, metadata).Middleware(gate)
-		router.Handle(u.Path, newEndpoint(spec, u)).Middleware(gate).Limits(web.Limits{Body: maxInput})
+		// The SDK's MaxBytesReader needs one extra byte to distinguish a
+		// full request from an oversized one. An earlier Laravel read error
+		// would be reported as malformed JSON (400) instead of 413.
+		router.Handle(u.Path, newEndpoint(spec, u)).Middleware(gate).Limits(web.Limits{Body: maxInput + 1})
 	})
 	return nil
 }

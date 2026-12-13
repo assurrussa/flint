@@ -6,6 +6,7 @@ const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const settings = page => page.getByRole('navigation', { name: 'Settings', exact: true });
 const rows = page => page.locator('.flint-mcp-list li');
 const password = 'directory-fixture-password';
+const privateData = /directory-fixture-password|oauth-subject-fixture|introspection-fixture/;
 
 async function capture(page, info, name) {
   const path = info.outputPath(name + '.png');
@@ -35,6 +36,7 @@ async function grant(page, form) {
   expect(response.headers()['cache-control']).toContain('no-store');
   expect(response.headers()['x-inertia']).toBeUndefined();
   const result = await response.json();
+  expect(privateData.test(JSON.stringify(result))).toBe(false);
   expect(result).not.toHaveProperty('token');
   expect(result.grant).toMatchObject({ clientId: 'inventory', resources: ['demo-products'] });
   await expect(form).toHaveCount(0);
@@ -50,7 +52,15 @@ test('remote clients receive explicit, replaceable read access under the panel p
   await expect(settings(page).getByRole('link', { name: 'MCP keys' })).toHaveCount(0);
   const link = settings(page).getByRole('link', { name: 'MCP clients', exact: true });
   await expect(link).toHaveAttribute('href', clientsPath);
+  const opening = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === clientsPath);
   await link.click();
+  // Inspect the actual props before Inertia encrypts the history entry.
+  const response = await opening;
+  expect(response.headers()['x-inertia']).toBe('true');
+  const envelope = await response.json();
+  expect(envelope.encryptHistory).toBe(true);
+  expect(privateData.test(JSON.stringify(envelope))).toBe(false);
+  expect(envelope.props.mcpClients.clients[0].revision).toMatch(/.+/);
   await expect(link).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText('https://panel.example.test/mcp')).toBeVisible();
   expect((await page.request.post(clientsPath, { data: {} })).status()).toBe(419);
@@ -75,10 +85,9 @@ test('remote clients receive explicit, replaceable read access under the panel p
   await expect(rows(page).nth(1)).toContainText('Access revoked');
   await expect(button(rows(page).nth(1), 'Revoke')).toHaveCount(0);
   await expect(button(page, 'Revoke')).toHaveCount(1);
-  // No passwords, OAuth subjects or provider credentials in rendered data or history.
-  expect(await page.evaluate(() => !/directory-fixture-password|oauth-subject-fixture|introspection-fixture/.test(
+  expect(await page.evaluate(pattern => new RegExp(pattern).test(
     JSON.stringify([history.state, localStorage, sessionStorage, document.documentElement.innerHTML])
-  ))).toBe(true);
+  ), privateData.source)).toBe(false);
 
   await button(page, 'Revoke').click();
   const dialog = page.getByRole('dialog', { name: 'Revoke access' });
@@ -87,9 +96,25 @@ test('remote clients receive explicit, replaceable read access under the panel p
   await button(page, 'Revoke').click();
   await button(dialog, 'Revoke').click();
   await expect(rows(page).first()).toContainText('Access revoked');
-  await page.reload();
-  await expect(button(page, 'Revoke')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
+  const draft = await openForm(page);
+  await draft.getByLabel('Current password').fill(password);
+  await settings(page).getByRole('link', { name: 'Interface', exact: true }).click();
+  await expect(page).toHaveURL(/\/panel\/settings\/interface$/);
+  for (let visit = 0; visit < 2; visit++) {
+    if (visit) {
+      await page.goForward();
+      await expect(page).toHaveURL(/\/panel\/settings\/interface$/);
+    }
+    await page.goBack();
+    await expect(page).toHaveURL(/\/panel\/settings\/mcp-clients$/);
+    await expect(rows(page).first()).toContainText('Access revoked');
+    await expect(button(page, 'Revoke')).toHaveCount(0);
+    await expect(draft).toHaveCount(0);
+  }
+  await page.reload();
+  await expect(rows(page).first()).toContainText('Access revoked');
+  await expect(button(page, 'Revoke')).toHaveCount(0);
   await page.locator('.flint-locale summary').click();
   await button(page, 'Русский').click();
   await expect(page.getByRole('heading', { name: 'Клиенты MCP' })).toBeVisible();
@@ -122,4 +147,30 @@ test('a client can still be revoked after losing the right to grant access', asy
   await button(page.getByRole('dialog', { name: 'Revoke access' }), 'Revoke').click();
   await expect(rows(page).filter({ hasText: 'Access suspended' })).toHaveCount(0);
   await expect(page.getByText('Access revoked on all devices.')).toBeVisible();
+});
+
+test('switching languages relabels the second factor without discarding the selection', async ({ page }) => {
+  await signInDirectory(page);
+  await page.goto('/panel/settings/interface');
+  // The browser employee has no second factor. Override only the two label props.
+  await page.route('**' + clientsPath, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const screen = data.props.mcpClients;
+    screen.codeLabel = 'Recovery code';
+    screen.codeLabels = { en: 'Recovery code', ru: 'Резервный код' };
+    await route.fulfill({ response, json: data });
+  }, { times: 1 });
+  await settings(page).getByRole('link', { name: 'MCP clients', exact: true }).click();
+  const form = await openForm(page);
+  await form.getByRole('checkbox').check();
+  await expect(form.getByLabel('Recovery code')).toBeVisible();
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'Русский').click();
+  await expect(page.getByLabel('Резервный код')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'demo-products' })).toBeChecked();
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'English').click();
+  await expect(form.getByLabel('Recovery code')).toBeVisible();
+  await expect(form.getByRole('checkbox')).toBeChecked();
 });

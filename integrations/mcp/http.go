@@ -82,6 +82,12 @@ func newEndpoint(spec RemoteSpec, u *url.URL) *endpoint {
 
 func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
+	if !boundRequestIO(ctx, w) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if origins := r.Header.Values("Origin"); len(origins) > 1 || len(origins) == 1 && !strings.EqualFold(origins[0], e.origin) {
 		w.WriteHeader(http.StatusForbidden)
 		return
@@ -102,8 +108,6 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), timeout)
-	defer cancel()
 	reader, status := e.authorize(ctx, w.Header(), r.Header.Values("Authorization"))
 	if status != 0 {
 		w.WriteHeader(status)
@@ -118,6 +122,17 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	request.Header.Del("Authorization")
 	request.Header.Del("Cookie")
 	e.serveRead(w, request, reader)
+}
+
+// Context cancellation alone cannot interrupt a blocked body read or write.
+// Let net/http reset the deadlines after its final flush and body drain.
+func boundRequestIO(ctx context.Context, w http.ResponseWriter) bool {
+	if ctx.Value(http.LocalAddrContextKey) == nil {
+		return true // In-process dispatch has no network connection.
+	}
+	deadline, _ := ctx.Deadline()
+	controller := http.NewResponseController(w)
+	return controller.SetReadDeadline(deadline) == nil && controller.SetWriteDeadline(deadline) == nil
 }
 
 func requestHeadersValid(header http.Header) bool {
@@ -213,6 +228,9 @@ func (e *endpoint) serveRead(w http.ResponseWriter, r *http.Request, reader remo
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true, PropagateRequestCancellation: true,
 		MaxRequestBodyBytes: maxInput, Logger: slog.New(slog.DiscardHandler),
+		// A trusted HTTPS proxy can connect over loopback. Only the exact
+		// configured authority already checked by the Laravel gate qualifies.
+		DisableLocalhostProtection: strings.EqualFold("https://"+r.Host, e.origin),
 	})
 	out := &replyBuffer{header: make(http.Header), status: http.StatusOK}
 	handler.ServeHTTP(out, r)
