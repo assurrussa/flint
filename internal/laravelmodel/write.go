@@ -40,33 +40,38 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 		modelValue.FieldByIndex(s.revision.index).SetInt(1)
 	}
 
+	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
+		return s.createInTransaction(ctx, row, values, mutation, writePlan[T]{})
+	})
+}
+
+func (s *store[T]) createInTransaction(
+	ctx context.Context, row T, values db.Values, mutation resource.Mutation, plan writePlan[T],
+) (resource.Record, error) {
 	create := s.options.Create
 	if create == nil {
 		create = model.Create[T]
 	}
+	writes, err := s.prepareCreate(ctx, &row, values, mutation)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	if err := s.validateCreateCandidate(ctx, row, values); err != nil {
+		return resource.Record{}, err
+	}
+	if err := create(ctx, &row); err != nil {
+		return resource.Record{}, err
+	}
+	if err := persistGroups(ctx, row, writes); err != nil {
+		return resource.Record{}, err
+	}
+	if len(mutation.StoredFiles) != 0 {
+		if err := s.admitFiles(ctx, row, mutation); err != nil {
+			return resource.Record{}, err
+		}
+	}
 
-	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
-		writes, err := s.prepareCreate(ctx, &row, values, mutation)
-		if err != nil {
-			return resource.Record{}, err
-		}
-		if err := s.validateCreateCandidate(ctx, row, values); err != nil {
-			return resource.Record{}, err
-		}
-		if err := create(ctx, &row); err != nil {
-			return resource.Record{}, err
-		}
-		if err := persistGroups(ctx, row, writes); err != nil {
-			return resource.Record{}, err
-		}
-		if len(mutation.StoredFiles) != 0 {
-			if err := s.admitFiles(ctx, row, mutation); err != nil {
-				return resource.Record{}, err
-			}
-		}
-
-		return s.after(ctx, resource.Create, row, nil, audit.Entry{})
-	})
+	return s.after(ctx, resource.Create, row, plan.checkScope, audit.Entry{Action: plan.action, GroupID: plan.group})
 }
 
 func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db.Values) error {
@@ -324,7 +329,7 @@ func (s *store[T]) after(
 		// Project the row after the hook. A host-only create that leaves the
 		// viewer's scope still commits, but must not return its former fields.
 		scoped, err = reload()
-		if operation == resource.Create && accesscheck.From(ctx) == nil && !s.historyEnabled(ctx) &&
+		if operation == resource.Create && checkScope == nil && accesscheck.From(ctx) == nil && !s.historyEnabled(ctx) &&
 			errors.Is(err, resource.ErrNotFound) {
 			return resource.Record{ID: id}, nil
 		}

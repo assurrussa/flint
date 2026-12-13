@@ -48,7 +48,7 @@ type Options[T any] struct {
 	History *HistoryOptions[T]
 	// Export declares the readable scalar columns and allowed formats for full-list downloads.
 	Export *ExportOptions[T]
-	// Import opts into read-only validation and matching of spreadsheet rows.
+	// Import enables spreadsheet previews. Writing additionally requires AllowApply.
 	Import *ImportOptions[T]
 	// AccessScopes resolves a stored row or a write candidate with validated fields
 	// to its exact scope followed by verified ancestors. Omit for panel-wide records.

@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
@@ -93,7 +94,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 	if err := h.putImport(r, props); err != nil {
-		return h.resourceError(r, err)
+		return h.importError(r, err, importing.Report{})
 	}
 	if selection := formQuery(query); selection != "" {
 		props["formQuery"] = selection

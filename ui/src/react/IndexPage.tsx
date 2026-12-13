@@ -460,7 +460,8 @@ export function IndexPage(props: ListProps) {
         </footer>}
       </dialog>
       {importTrigger && props.importPreviewUrl && !!props.importFormats?.length &&
-        <ImportDialog key={props.importPreviewUrl} trigger={importTrigger} close={() => setImportTrigger(undefined)}
+        <ImportDialog key={props.importPreviewUrl} trigger={importTrigger} applyUrl={props.importApplyUrl}
+          close={refresh => { setImportTrigger(undefined); if (refresh) void actions.refresh(props, false) }}
           url={props.importPreviewUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} />}
       {actionForm && <ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
         change={actions.changeActionField} submit={() => void actions.submitAction(props)} />}

@@ -18,6 +18,8 @@ const (
 	AdminSessions     = "admin_sessions"
 	AdminEmailIndex   = "admin_email_uq"
 	AdminExpiryIndex  = "admin_exp_idx"
+	ImportResults     = "import_results"
+	ImportExpiryIndex = "import_exp_idx"
 
 	maxIdentifierBytes = 63
 )
@@ -33,7 +35,7 @@ func ValidatePrefix(prefix string) error {
 		return fmt.Errorf("flint: invalid table prefix %q", prefix)
 	}
 	names := []string{
-		Workspace, ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions,
+		Workspace, ProjectAppearance, PersonalTheme, Locale, AdminAccounts, AdminSessions, ImportResults,
 		"admin_factor", "admin_codes", "admin_proofs", "admin_spent", "admin_audit", "admin_outbox",
 		"admin_sso_link", "admin_mail_cap", "admin_invites",
 	}
@@ -42,7 +44,7 @@ func ValidatePrefix(prefix string) error {
 			return fmt.Errorf("flint: table prefix %q exceeds the identifier limit for %s", prefix, name)
 		}
 	}
-	for _, name := range []string{AdminEmailIndex, AdminExpiryIndex, "mail_budget_exp_idx"} {
+	for _, name := range []string{AdminEmailIndex, AdminExpiryIndex, ImportExpiryIndex, "mail_budget_exp_idx"} {
 		if len(prefix)+len(name) > maxIdentifierBytes {
 			return fmt.Errorf("flint: table prefix %q exceeds the identifier limit for %s", prefix, name)
 		}

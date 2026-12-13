@@ -231,12 +231,14 @@ test('an order operator can confirm but cannot cancel without the separate permi
     await operator.goto('/panel/demo-products');
     await expect(row(operator, 'Signal Lamp')).toBeVisible();
     await expect(button(operator, 'Import')).toHaveCount(0);
-    const deniedPreview = await operator.request.post('/panel/demo-products/import/preview', {
-      headers: { 'X-CSRF-TOKEN': await operator.locator('meta[name="csrf-token"]').getAttribute('content') },
-      multipart: { format: 'csv', file: { name: 'catalog.csv', mimeType: 'text/csv',
-        buffer: Buffer.from('name,sku,price,seller\nSignal Lamp,DEMO-LAMP,80,Northwind Works\n') } },
-    });
-    expect(deniedPreview.status()).toBe(403);
+    for (const operation of ['preview', 'apply']) {
+      const deniedImport = await operator.request.post('/panel/demo-products/import/' + operation, {
+        headers: { 'X-CSRF-TOKEN': await operator.locator('meta[name="csrf-token"]').getAttribute('content') },
+        multipart: { format: 'csv', file: { name: 'catalog.csv', mimeType: 'text/csv',
+          buffer: Buffer.from('name,sku,price,seller\nSignal Lamp,DEMO-LAMP,80,Northwind Works\n') } },
+      });
+      expect(deniedImport.status()).toBe(403);
+    }
   } finally {
     await operator.close();
   }

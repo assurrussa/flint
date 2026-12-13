@@ -53,16 +53,18 @@ func seedDemoCatalog(ctx context.Context) error {
 		return err
 	}
 
+	// An import may have renamed or trashed the seeded lamp. Its key stays reserved.
+	const lampSKU = "DEMO-LAMP"
+	reserved, err := model.Query[models.DemoProduct]().WhereEq("seller_id", seller.ID).WhereEq("sku", lampSKU).Exists(ctx)
+	if err != nil || reserved {
+		return err
+	}
 	lamp, created, err := model.FirstOrCreate[models.DemoProduct](ctx, db.Values{nameColumn: "Signal Lamp"},
-		db.Values{"seller_id": seller.ID, "price": 250_000})
+		db.Values{"seller_id": seller.ID, "price": 250_000, "sku": lampSKU})
 	if err != nil || !created {
 		return err
 	}
 
-	detail := models.DemoProductDetail{SKU: "DEMO-LAMP"}
-	if err := model.CreateRelated(ctx, &lamp, "detail", &detail); err != nil {
-		return err
-	}
 	if err := model.Attach(ctx, &lamp, "stores", stores...); err != nil {
 		return err
 	}
