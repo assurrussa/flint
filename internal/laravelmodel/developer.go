@@ -45,6 +45,7 @@ type DeveloperField struct {
 	Filterable            bool   `json:"filterable"`
 	Upload                bool   `json:"upload,omitempty"`
 	Preview               string `json:"preview,omitempty"`
+	SavedFileStatus       bool   `json:"savedFileStatus,omitempty"`
 	Relation              bool   `json:"relation,omitempty"`
 	RelationKind          string `json:"relationKind,omitempty"`
 	Target                string `json:"target,omitempty"`
@@ -134,11 +135,18 @@ func (s *store[T]) developerPlan(all map[string]Compiled) DeveloperPlan {
 		}
 	}
 	for _, f := range d.Filters {
-		if !slices.ContainsFunc(d.Fields, func(field resource.Field) bool { return !field.Read && field.Key == f.Key }) {
+		if s.developerFilterVisible(f.Key) {
 			data.Filters = append(data.Filters, DeveloperFilter{Key: f.Key, Label: f.Label, Kind: f.Kind})
 		}
 	}
 	return &developerPlan{data: data}
+}
+
+// A toggle's public key may coincide with a different, private field.
+func (s *store[T]) developerFilterVisible(key string) bool {
+	return !slices.ContainsFunc(s.descriptor.Fields, func(field resource.Field) bool {
+		return field.Key == key && !field.Read
+	})
 }
 
 func developerTarget(all map[string]Compiled, target reflect.Type) string {
@@ -161,7 +169,9 @@ func (s *store[T]) developerFields(all map[string]Compiled) []DeveloperField {
 			continue
 		}
 		f := developerField(b)
-		f.Filterable = slices.ContainsFunc(s.filters, func(filter filterBinding[T]) bool { return filter.fieldKey == f.Key })
+		f.Filterable = slices.ContainsFunc(s.filters, func(filter filterBinding[T]) bool {
+			return filter.fieldKey == f.Key && s.developerFilterVisible(filter.descriptor.Key)
+		})
 		if b.relation {
 			for _, rel := range s.relations {
 				if rel.field.field.Key == f.Key {
@@ -190,6 +200,7 @@ func developerField(b binding) DeveloperField {
 	}
 	if f.Upload != nil {
 		out.Upload, out.Preview = true, f.Upload.Preview
+		out.SavedFileStatus = f.Upload.Processing != nil
 	}
 	return out
 }

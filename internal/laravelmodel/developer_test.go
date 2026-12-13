@@ -59,6 +59,7 @@ func developerProducts(t *testing.T) map[string]laravelmodel.Compiled {
 			fields.Text("category.name", "Dealer name", fields.Searchable(), fields.Filterable()),
 		},
 		Presentation: resource.Presentation{
+			TitleField: "category.name",
 			ViewLayout: &resource.FormLayout{Tabs: []resource.FormTab{
 				{Key: "dealer", Title: "Dealer", Fields: []string{"category.name"}},
 			}},
@@ -85,7 +86,7 @@ func TestDeveloperRelations(t *testing.T) {
 	}
 	d = plan.Describe(func(string) bool { return true }, true)
 	if len(d.Fields) != 3 || d.Fields[1].Target != "partners" || !d.Fields[1].Filterable || !d.Fields[1].Searchable ||
-		d.Fields[2].Target != "partners" || len(d.Filters) != 2 ||
+		d.Fields[2].Target != "partners" || d.Presentation.TitleField != "category.name" || len(d.Filters) != 2 ||
 		!slices.Equal(d.FieldComponents(), []string{"name-widget"}) {
 		t.Fatalf("allowed relations: %+v", d)
 	}
@@ -269,4 +270,54 @@ func TestDeveloperFilters(t *testing.T) {
 	if !d.Fields[0].Filterable || d.Fields[0].Searchable || len(d.Filters) != 2 || d.Filters[1].Kind != resource.Search {
 		t.Fatalf("expected exact field filter and standalone search: %+v", d)
 	}
+}
+
+func TestDeveloperHiddenToggleAlias(t *testing.T) {
+	t.Parallel()
+	private := fields.Text("size", "Size")
+	private.Read = false
+	source, err := initialProductForm(
+		fields.Boolean("active", "Active", fields.ToggleFilter("size", "Only active", nil)), private,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := laravelmodel.CompileDeveloper(source, nil).Describe(func(string) bool { return true }, false)
+	if len(d.Fields) != 1 || d.Fields[0].Filterable || len(d.Filters) != 0 {
+		t.Fatalf("hidden filter advertised: %+v", d)
+	}
+	checkDeveloperExcludes(t, d, "Only active", "size")
+	if tabs := d.Presentation.EditLayout.Tabs; len(tabs) != 1 || tabs[0].Title != "General" || len(tabs[0].Fields) != 0 {
+		t.Fatalf("unexpected empty editor layout: %+v", tabs)
+	}
+}
+
+func TestDeveloperSavedFileLayout(t *testing.T) {
+	t.Parallel()
+	upload := resource.Upload{
+		Disk: "private", Directory: "secret", MaxBytes: 1024, Preview: resource.Image, MediaTypes: []string{"image/jpeg"},
+	}
+	plain := fields.File("original", "Original", upload, fields.Column("vendor"))
+	upload.Processing = struct{ resource.FileProcessor }{} // No processor methods may be called.
+	managed := fields.File("photo", "Photo", upload, fields.Column("method"))
+	plain.Update, managed.Update = false, false
+	def := resource.Definition[quoteForm]{
+		Key: "images", Title: "Images", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+		Fields: []resource.Field{plain, managed},
+		Presentation: resource.Presentation{
+			PreviewField: "photo",
+			Tabs:         []resource.FormTab{{Key: "media", Title: "Media", Fields: []string{"original", "photo"}}},
+		},
+	}
+	source := developerModel(t, def, developerOptions[quoteForm]())
+	d := laravelmodel.CompileDeveloper(source, nil).Describe(func(string) bool { return true }, false)
+	tabs := d.Presentation.EditLayout.Tabs
+	if d.Presentation.PreviewField != "photo" || d.Fields[0].SavedFileStatus || !d.Fields[1].SavedFileStatus {
+		t.Fatalf("unexpected file presentation: %+v", d)
+	}
+	if len(tabs) != 1 || tabs[0].Key != "media" || !slices.Equal(tabs[0].Fields, []string{"photo"}) ||
+		d.Fields[1].Update || !slices.Equal(d.Presentation.CreateLayout.Tabs[0].Fields, []string{"original", "photo"}) {
+		t.Fatalf("expected only the saved processing status in edit: %+v", d)
+	}
+	checkDeveloperExcludes(t, d, "private", "secret", "method", "jpeg")
 }

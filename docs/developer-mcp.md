@@ -91,7 +91,10 @@ declares a read-only catalogue. The starter exposes `demo-products` and
 `demo-sellers`. Turning off `FLINT_DEMO_CATALOG` leaves just the client tool.
 
 The form description preserves tab and section order and places unassigned
-controls in General. Computed fields, dynamic choices and conditions are
+controls in General. It includes the heading and image preview keys when
+those fields are visible. A field with `savedFileStatus: true` can appear in
+the edit layout to show processing status for an existing file, even when
+`update` is false. Computed fields, dynamic choices and conditions are
 marked without evaluating them. Repeaters describe the child controls, item
 bounds and reorder support. No initial values, choices, formulas, stored
 rows, storage paths or internal columns are included. Declared create and
