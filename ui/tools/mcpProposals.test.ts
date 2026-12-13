@@ -190,3 +190,43 @@ test('a fast browser clock uses the fresh server date or stops after a single re
   assert.equal(controller.getState().review?.status, 'applied')
   assert.deepEqual(calls, Array(5).fill('GET'))
 })
+
+test('MCP countdown follows the server even when the browser is an hour behind or partly ahead', async t => {
+  const expires = Date.parse(proposal.expiresAt)
+  const server = expires - 60_000
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: server - 3_600_000 })
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    calls.push(init.method!)
+    if (calls.length % 2 === 0) return Response.json({ ...proposal, status: 'expired' })
+    return Response.json(proposal, { headers: { Date: new Date(server).toUTCString() } })
+  })
+  for (const skew of [-3_600_000, 30_000]) {
+    t.mock.timers.setTime(server + skew)
+    const controller = createMCPReview(path)
+    await controller.refresh()
+    assert.equal(controller.getState().remaining, '1:00')
+    t.mock.timers.tick(60_000)
+    await setImmediate()
+    assert.equal(controller.getState().review?.status, 'expired')
+    await controller.decide('apply')
+  }
+  assert.deepEqual(calls, Array(4).fill('GET'))
+})
+
+test('a stale MCP response at the server deadline never enables a decision or loops', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse(proposal.createdAt) })
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    calls.push(init.method!)
+    if (calls.length > 2) throw new Error('Unexpected extra request')
+    return Response.json(proposal, { headers: { Date: new Date(proposal.expiresAt).toUTCString() } })
+  })
+  const controller = createMCPReview(path)
+  await controller.refresh()
+  assert.ok(controller.getState().error)
+  assert.ok(!controller.getState().canApply && !controller.getState().canReject)
+  t.mock.timers.tick(60_000)
+  await controller.decide('reject')
+  assert.deepEqual(calls, ['GET', 'GET'])
+})

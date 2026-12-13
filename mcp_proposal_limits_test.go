@@ -19,6 +19,60 @@ func proposalValues() map[string]any {
 	return map[string]any{"name": "Private proposal", "price": "0", "team": "north"}
 }
 
+func TestProposalUnselectedResourceIsHidden(t *testing.T) {
+	f := newMCPProposalFixture(t, "", nil)
+	ctx := f.app.Context()
+	// Simulate a grant issued before the selected resource was renamed.
+	keys := db.Table("guard_mcp_keys").WhereEq("id", f.key.Key.ID)
+	stored, err := keys.First[struct{ GrantJSON string }](ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := strings.ReplaceAll(stored.GrantJSON, `"reports"`, `"retired"`)
+	if n, err := keys.Update(ctx, db.Values{"grant_json": grant}); err != nil || n != 1 {
+		t.Fatal("replace grant", n, err)
+	}
+	for _, name := range []string{exportKey, "missing"} {
+		if _, err = f.reader.ProposeCreate(ctx, name, proposalValues(), "create"); !errors.Is(err, resource.ErrNotFound) {
+			t.Fatal("unselected create resource", name, err)
+		}
+		_, err = f.reader.ProposeUpdate(ctx, name, "1", map[string]any{"price": "0"}, "update")
+		if !errors.Is(err, resource.ErrNotFound) {
+			t.Fatal("unselected update resource", name, err)
+		}
+	}
+}
+
+func TestProposalRevocationReleasesPendingBudgetAndPage(t *testing.T) {
+	f := newMCPProposalFixture(t, "", nil)
+	ctx := f.app.Context()
+	f.app.Travel(0)
+	earlier, err := f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "earlier")
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := f.card(t, f.cookie, earlier, "pending")
+	f.post(t, f.cookie, card.RejectURL, card.decision()).AssertOK()
+	key, other := f.issueProposals(t)
+	for i := range 25 {
+		if i%10 == 0 {
+			f.app.Travel(time.Minute)
+		}
+		if _, err = other.ProposeCreate(ctx, exportKey, proposalValues(), strconv.Itoa(i)); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	f.post(t, f.cookie, key.Key.RevokeURL, "{}").AssertOK()
+	path := "/panel/mcp/proposals"
+	page := sendAdminCookieRequest(t, f.app.Client.WithoutRedirects(), http.MethodGet, path, nil, f.cookie).AssertOK()
+	if !strings.Contains(page.Body, earlier.ProposalID) {
+		t.Error("revoked proposals displaced a visible proposal from page one")
+	}
+	if _, err = f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "later"); err != nil {
+		t.Fatal("revoked key still consumes the pending budget", err)
+	}
+}
+
 func TestProposalBudgetsAndRetention(t *testing.T) {
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()

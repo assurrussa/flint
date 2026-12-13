@@ -120,7 +120,8 @@ func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, er
 
 func (v proposalViewer) rows(ctx context.Context) *db.Query {
 	owner := operationHash(strconv.FormatInt(v.account.ID, 10), v.partition)
-	return proposalRows(ctx).WhereEq(proposalOwner, owner).WhereNe(opStatus, proposalUnchanged).
+	return activeProposalRows(ctx, v.account.ID, v.account.SecurityVersion).
+		WhereEq(proposalOwner, owner).WhereNe(opStatus, proposalUnchanged).
 		WhereGt(opPurge, date.Now(ctx).UnixMilli())
 }
 
@@ -169,11 +170,12 @@ func (call *mcpCall) summary(ctx context.Context, row mcpProposalRow) (proposalR
 	if row.ResultID != "" {
 		id = row.ResultID
 	}
-	return proposalReview{proposalSummary: proposalSummary{
+	summary := proposalSummary{
 		ProposalID: row.ID, Operation: data.Candidate.Operation, Resource: data.Resource, ID: id, KeyName: call.key.Name,
 		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), ExpiresAt: time.UnixMilli(row.ExpiresAt).UTC(),
 		Status: row.status(ctx), ReviewPath: call.service.panel.URL(mcpProposalsPath + "/" + row.ID),
-	}, Title: title, Changes: data.Candidate.Changes}, nil
+	}
+	return proposalReview{proposalSummary: summary, Title: title, Changes: data.Candidate.Changes}, nil
 }
 
 func (s *mcpService) listProposals(r *web.Request) *web.Response {

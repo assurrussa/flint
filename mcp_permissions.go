@@ -150,15 +150,15 @@ func (s *mcpService) grantProposals(ctx context.Context, grant *mcpGrant, form m
 
 func (call *mcpCall) permitted(ctx context.Context, key string, op resource.Operation) ([]string, error) {
 	s := call.service
+	issued := call.grant.issued(key)
 	plan := s.proposals[key]
-	if plan == nil {
+	if issued.Key == "" || plan == nil {
 		return nil, resource.ErrNotFound
 	}
 	if err := s.proposalPermission(ctx); err != nil {
 		return nil, err
 	}
 	current := s.spec(key)
-	issued := call.grant.issued(key)
 	detail := intersectFields(current.Detail, issued.Detail)
 	fields := intersectFields(intersectFields(current.ProposeUpdate, issued.ProposeUpdate), detail)
 	if op == resource.Create {

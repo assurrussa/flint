@@ -123,6 +123,7 @@ export function createMCPReview(url?: string) {
   async function load(signal: AbortSignal, notice = '', rechecked = false): Promise<void> {
     if (!url || signal.aborted) return
     try {
+      const started = Date.now()
       const { response, data } = await requestJSON<Review & Decision>(url, 'GET', undefined, {}, signal)
       if (signal.aborted) return
       if (!response.ok || response.redirected) {
@@ -136,23 +137,20 @@ export function createMCPReview(url?: string) {
       }
       const now = Date.now()
       if (review.status === 'pending') {
-        deadline = Date.parse(review.expiresAt ?? '')
-        if (!(deadline > now)) {
-          // The response may have crossed the deadline in transit. Read once
-          // more without exposing controls or consuming another decision.
+        const expires = Date.parse(review.expiresAt ?? '')
+        const server = Date.parse(response.headers.get('Date') ?? '')
+        // Use the same local deadline for the timer and both actions. Count
+        // the request time against the server's remaining window.
+        deadline = Number.isFinite(server) ? started + (expires - server) : expires
+        if (!(deadline > now) || (!rechecked && expires <= now)) {
+          // Recheck once if either clock suggests expiry during delivery.
           if (!rechecked) {
             update({ busy: true, error: '' })
             await load(signal, notice, true)
             return
           }
-          // The browser clock can be ahead. Avoid a loop when the server's
-          // time is missing or also disagrees with the pending status.
-          const server = Date.parse(response.headers.get('Date') ?? '')
-          if (!(deadline > server)) {
-            update({ busy: false, error: unavailable })
-            return
-          }
-          deadline = now + (deadline - server)
+          update({ busy: false, error: unavailable })
+          return
         }
         if (proof) decision = { proof, applyUrl, rejectUrl }
       }
