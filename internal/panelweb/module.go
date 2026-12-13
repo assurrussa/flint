@@ -88,6 +88,7 @@ type Route struct {
 	// The handler and its callbacks must not write or redirect to a live action.
 	ReadOnlyView bool
 	binary       bool
+	uploadLimit  int64
 	navigation   *Navigation
 	prepare      func(*web.Request, func(string) string) (*web.Request, *web.Response)
 }

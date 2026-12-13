@@ -227,6 +227,16 @@ test('an order operator can confirm but cannot cancel without the separate permi
     await post(operator, record + '/actions/cancel', { revision: '1', confirmed: true, values: { reason: 'stock' } }, 403);
     await confirm(operator, menu, 'Confirm order');
     await expect(draft.locator('[data-tone="info"]')).toHaveText('Confirmed');
+
+    await operator.goto('/panel/demo-products');
+    await expect(row(operator, 'Signal Lamp')).toBeVisible();
+    await expect(button(operator, 'Import')).toHaveCount(0);
+    const deniedPreview = await operator.request.post('/panel/demo-products/import/preview', {
+      headers: { 'X-CSRF-TOKEN': await operator.locator('meta[name="csrf-token"]').getAttribute('content') },
+      multipart: { format: 'csv', file: { name: 'catalog.csv', mimeType: 'text/csv',
+        buffer: Buffer.from('name,sku,price,seller\nSignal Lamp,DEMO-LAMP,80,Northwind Works\n') } },
+    });
+    expect(deniedPreview.status()).toBe(403);
   } finally {
     await operator.close();
   }

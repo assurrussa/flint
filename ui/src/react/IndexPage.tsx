@@ -7,6 +7,7 @@ import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { actionCatalog, fieldBadge, recordActionControls } from '../shared/recordActions.ts'
 import { ActionDialog } from './ActionDialog.tsx'
+import { ImportDialog } from './ImportDialog.tsx'
 import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, prepareExport, recordChanges, listFilters, type ListFilter, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
@@ -76,7 +77,11 @@ export function IndexPage(props: ListProps) {
   const [actions] = useState(() => createListActions(router))
   const { busy, error, message, needsRefresh, conflict, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
   const [navigating, setNavigating] = useState(false)
-  useLayoutEffect(() => watchListNavigation(router, setNavigating), [])
+  const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
+  useLayoutEffect(() => watchListNavigation(router, pending => {
+    if (pending) setImportTrigger(undefined)
+    setNavigating(pending)
+  }), [])
   const exportBusy = busy || layoutState.busy || navigating
   const changes = recordChanges(resource, conflict)
   const catalog = useMemo(() => actionCatalog(props), [props.recordActions, props.gridScroll?.data])
@@ -282,6 +287,11 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
+          {props.importPreviewUrl && !!props.importFormats?.length &&
+            <button type="button" className="flint-button flint-button-secondary" aria-haspopup="dialog"
+              disabled={exportBusy} onClick={event => setImportTrigger(event.currentTarget)}>
+              <Icon name="upload" />{t('Import')}
+            </button>}
           {props.exportUrl && !!props.exportFormats?.length && <>
             <button type="button" className="flint-button flint-button-secondary" popoverTarget={exportID} disabled={exportBusy}>
               <Icon name="download" />{t('Export')}<Icon name="down" />
@@ -449,6 +459,9 @@ export function IndexPage(props: ListProps) {
           </a>}
         </footer>}
       </dialog>
+      {importTrigger && props.importPreviewUrl && !!props.importFormats?.length &&
+        <ImportDialog key={props.importPreviewUrl} trigger={importTrigger} close={() => setImportTrigger(undefined)}
+          url={props.importPreviewUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} />}
       {actionForm && <ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
         change={actions.changeActionField} submit={() => void actions.submitAction(props)} />}
       <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
