@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -27,6 +28,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	flintmcp "github.com/assurrussa/flint/integrations/mcp"
+	"github.com/assurrussa/flint/resource"
 )
 
 func developerEnvironment(dir, token string) map[string]string {
@@ -240,7 +242,8 @@ func checkDeveloperProducts(ctx context.Context, t *testing.T, session *mcp.Clie
 func checkProductDeveloperLayout(t *testing.T, product flint.DeveloperResource) {
 	t.Helper()
 	p := product.Presentation
-	if p.View != "drawer" || p.Create != "modal" || p.Edit != "page" || len(p.EditLayout.Tabs) != 2 {
+	if p.View != "drawer" || p.Create != "modal" || p.Edit != "page" || len(p.EditLayout.Tabs) != 2 ||
+		p.TitleField != "name" || p.PreviewField != "photo" {
 		t.Fatal("unexpected product editor presentation")
 	}
 	tab := p.EditLayout.Tabs[0]
@@ -254,6 +257,50 @@ func checkProductDeveloperLayout(t *testing.T, product flint.DeveloperResource) 
 		}
 	}
 	t.Fatal("expected seller selector and permitted relation target")
+}
+
+func TestDeveloperMCPSellerRevocation(t *testing.T) {
+	access := flintmcp.DeveloperAccess{Subject: "product-editor", Resources: []string{"demo-products", "demo-sellers"}}
+	revoke := false
+	module := flintmcp.Developer().Resources(access.Resources...).
+		Authorize(func(context.Context, string) (flintmcp.DeveloperAccess, error) {
+			current := access
+			if revoke {
+				// Revoke only the linked target after the initial check of Describe.
+				access.Resources = []string{"demo-products"}
+			}
+			return current, nil
+		}).New()
+	env := config.NewEnv(developerEnvironment(t.TempDir(), "fixture"))
+	options, panel := bootstrap.BuildWithExtras(env, bootstrap.DemoVideo{}, []flint.Module{module})
+	app, err := laravel.New(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Close() })
+	ctx := app.Context(t.Context())
+	session, err := panel.OpenDeveloperMCP(ctx, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoke = true
+	if d, err := session.Describe(ctx, "demo-products"); !errors.Is(err, resource.ErrNotFound) || d.Key != "" {
+		t.Fatalf("released metadata after seller revocation: %v %v", d, err)
+	}
+	d, err := session.Describe(ctx, "demo-products")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(d)
+	if err != nil || bytes.Contains(data, []byte("demo-sellers")) || bytes.Contains(data, []byte("seller.name")) {
+		t.Fatalf("restricted seller metadata: %s %v", data, err)
+	}
+	for _, field := range d.Fields {
+		if field.Key == "seller" && field.Relation && field.Target == "" {
+			return
+		}
+	}
+	t.Fatal("missing seller selector after revocation")
 }
 
 // Add orders only to this host. The executable's normal developer module
