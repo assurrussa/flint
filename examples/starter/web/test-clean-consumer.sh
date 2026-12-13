@@ -9,6 +9,11 @@ trap 'rm -rf "$temporary"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Keep Go itself outside the disposable module cache. Automatic toolchain
+# downloads are read-only even when test dependencies use -modcacherw.
+toolchain="$(go env GOROOT)"
+export PATH="$toolchain/bin:$PATH"
+
 module=github.com/assurrussa/flint
 fixture=v0.0.0-flint.0
 consumer="$temporary/consumer"
