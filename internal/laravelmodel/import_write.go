@@ -77,13 +77,23 @@ func (s *store[T]) checkLockedImport(ctx context.Context, line *importLine) erro
 	if err != nil {
 		return err
 	}
-	if err := s.checkImportedRow(ctx, line, &row); err != nil {
+	if err := s.checkImportSource(ctx, line, &row); err != nil {
 		return err
 	}
 	if err := s.authorize(ctx, resource.Update, &row); err != nil {
 		return err
 	}
 	return s.checkRevision(ctx, row, strconv.FormatInt(line.revision, 10))
+}
+
+func (s *store[T]) checkImportSource(ctx context.Context, line *importLine, row *T) error {
+	if err := s.checkImportedRow(ctx, line, row); err != nil {
+		return err
+	}
+	if line.stored != s.options.Import.storedDigest(row) {
+		return importing.ErrStale
+	}
+	return nil
 }
 
 func (s *store[T]) writeImport(ctx context.Context, lines []*importLine) (importReceipt, error) {
@@ -135,11 +145,12 @@ func (s *store[T]) writeImportLine(ctx context.Context, line *importLine, plan w
 		record, err := s.createInTransaction(ctx, row, line.values, mutation, plan)
 		return record.ID, importCreated, err
 	}
-	// Recheck the locked revision and key after all preceding transactional hooks.
+	// Recheck the locked source after preceding hooks, before discarding
+	// unchanged values. A hook must not silently turn a write into a no-op.
 	ops := s.operationsFor(mutation, plan)
 	expected := strconv.FormatInt(line.revision, 10)
 	outcome, err := recordupdate.Run(ctx, ops, line.id, expected, func(row T) (map[string]any, error) {
-		if err := plan.checkScope(ctx, &row); err != nil {
+		if err := s.checkImportSource(ctx, line, &row); err != nil {
 			return nil, err
 		}
 		return line.values, s.validateRelations(ctx, line.values)

@@ -78,7 +78,35 @@ func checkLegacySKUs(t *testing.T, app *laraveltest.Client) {
 	if err := productSKUMigration(t, "2026_12_13_100001_copy_demo_product_skus").Run(ctx); err != nil {
 		t.Fatal(err)
 	}
+	checkLegacySKUIndex(t, app)
 	checkCustomDetails(t, app, productSKUMigration(t, "2026_12_13_100003_retire_demo_product_details"))
+}
+
+func checkLegacySKUIndex(t *testing.T, app *laraveltest.Client) {
+	t.Helper()
+	ctx := app.Context()
+	index := productSKUMigration(t, "2026_12_13_100002_index_demo_product_skus")
+	if dialect := db.From(ctx).Dialect(); dialect == db.MySQL || dialect == db.MariaDB {
+		// The real migration must resume after the index DDL implicitly committed.
+		if err := index.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	// A partial unique index leaves the SKUs of trashed products available.
+	// Refuse both a name collision and a differently named partial index.
+	const partial = " ON demo_products (seller_id, sku) WHERE deleted_at IS NULL"
+	for _, name := range []string{"demo_products_seller_sku_unique", "active_product_skus"} {
+		if _, err := db.Exec(ctx, "CREATE UNIQUE INDEX "+name+partial); err != nil {
+			t.Fatal(err)
+		}
+		if err := index.Run(ctx); err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatalf("expected refusal naming the partial index %s, got %v", name, err)
+		}
+		if _, err := db.Exec(ctx, "DROP INDEX "+name); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func checkCustomDetails(t *testing.T, app *laraveltest.Client, migration db.Migration) {

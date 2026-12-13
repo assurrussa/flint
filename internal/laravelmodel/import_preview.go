@@ -291,6 +291,7 @@ func (s *store[T]) checkImportCandidate(ctx context.Context, l *importLine, matc
 			}
 			l.id = id
 			l.revision, _ = s.version(candidate)
+			l.stored = o.storedDigest(&candidate)
 		}
 		if s.isTrashed(candidate) {
 			l.conflict(field, "trashed_match", "A matching record is in the trash.")

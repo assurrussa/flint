@@ -166,6 +166,10 @@ func checkStaleProductApply(t *testing.T, app *laraveltest.Client, browser start
 			header + "Pending,UNSAVED,1,Northwind Works\nRevised lamp,DEMO-LAMP,23,Northwind Works\n",
 			"UPDATE demo_products SET revision = revision + 1 WHERE name = 'Revised lamp'",
 		},
+		{
+			header + "Pending,UNSAVED,1,Northwind Works\nRevised lamp,DEMO-LAMP,23,Northwind Works\n",
+			"UPDATE demo_products SET price = 45 WHERE name = 'Revised lamp'",
+		},
 		{header + "New supply,UNSAVED,2,Original seller\n", "UPDATE demo_sellers SET name = 'Moved seller' WHERE id = 11"},
 	} {
 		apply := confirmedProducts(t, browser, token, change.csv)

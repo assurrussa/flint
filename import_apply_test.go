@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -12,9 +14,11 @@ import (
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
+	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
@@ -30,6 +34,7 @@ type importPolicy struct {
 	deny    resource.Operation
 	hook    func(context.Context, resource.Operation, historyProduct) error
 	invalid bool
+	replica string
 }
 
 func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
@@ -38,6 +43,21 @@ func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
 	cfg := flint.Config{
 		BasePath: "/manage", Journal: j,
 		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+	}
+	if policy.replica != "" {
+		cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "staff", Subject: "staff"}, true, nil
+		}
+		cfg.AuthorizePrincipal = func(ctx context.Context, _ flint.Principal) error {
+			ok, err := db.Table("current_staff").WhereEq("id", 1).Exists(ctx)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return resource.ErrForbidden
+			}
+			return nil
+		}
 	}
 	def := flint.Resource[historyProduct]{
 		Key: applyKey, Title: "Catalog", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
@@ -67,6 +87,9 @@ func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
 	}
 	p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
 	app := appearanceAppOptions(t, p, "fixture_")
+	if policy.replica != "" {
+		app.Env = app.Env.With(map[string]string{"DB_READ_HOSTS": policy.replica, "DB_STICKY": "false"})
+	}
 	app.Migrations = j.Migrations()
 	c := laraveltest.New(t, app)
 	c.Command("migrate --force").AssertSuccessful()
@@ -86,6 +109,43 @@ func confirmFile(t *testing.T, h historyFixture, file string) flint.ImportApplyR
 	}
 	req.Mapping = preview.Mapping
 	return flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation}
+}
+
+func TestImportChecksStaffOnWriter(t *testing.T) {
+	url := "sqlite://" + filepath.Join(t.TempDir(), "replica.sqlite")
+	replica, err := db.Open(db.Config{URL: url}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = replica.Close() })
+	h := applyFixture(t, &importPolicy{replica: url})
+	for _, ctx := range []context.Context{replica.Context(h.actor()), db.Writer(h.actor())} {
+		if _, err := db.Exec(ctx, "CREATE TABLE current_staff (id INTEGER PRIMARY KEY)"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, "INSERT INTO current_staff (id) VALUES (1)"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := confirmFile(t, h, applyFile)
+	if _, err := db.Exec(h.actor(), "DELETE FROM current_staff"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := db.Table("current_staff").Exists(db.TrackWrites(h.actor())); err != nil || !ok {
+		t.Fatalf("expected a stale staff grant on the replica: %v", err)
+	}
+	if _, err := h.panel.PreviewImport(db.TrackWrites(h.actor()), applyKey, in.Request); !errors.Is(err, resource.ErrForbidden) {
+		t.Errorf("preview after staff revocation: %v", err)
+	}
+	if _, err := h.panel.ApplyImport(db.TrackWrites(h.actor()), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
+		t.Errorf("apply after staff revocation: %v", err)
+	}
+	for _, endpoint := range []string{"preview", "apply"} {
+		h.client.Post("/manage/catalog/import/"+endpoint, nil).AssertStatus(http.StatusForbidden)
+	}
+	if n, err := db.Table("history_products").Count(db.Writer(h.actor())); err != nil || n != 3 {
+		t.Fatalf("unexpected write after staff revocation: %d products, %v", n, err)
+	}
 }
 
 func TestApplyImportOutsideHTTP(t *testing.T) {
@@ -153,10 +213,10 @@ func TestApplyImportRequiresVerifiedInputsAndCurrentPolicy(t *testing.T) {
 			t.Fatalf("revoked %s: %v", op, err)
 		}
 	}
-	checkImportRollback(t, h)
+	checkImportRollback(t, h, 1)
 }
 
-func checkImportRollback(t *testing.T, h historyFixture) {
+func checkImportRollback(t *testing.T, h historyFixture, thirdRevision int64) {
 	t.Helper()
 	for _, table := range []string{"audit_events", "audit_versions", "fixture_import_results"} {
 		if n, err := db.Table(table).Count(h.actor()); err != nil || n != 0 {
@@ -164,9 +224,28 @@ func checkImportRollback(t *testing.T, h historyFixture) {
 		}
 	}
 	rows, err := model.Query[historyProduct]().OrderBy("id").Get(h.actor())
-	if err != nil || len(rows) != 3 || rows[0].Revision != 1 || rows[0].Price != 10 {
+	if err != nil || len(rows) != 3 || rows[0].Revision != 1 || rows[0].Price != 10 ||
+		rows[2].Revision != thirdRevision || rows[2].Price != 20 {
 		t.Fatalf("partial writes: %+v %v", rows, err)
 	}
+}
+
+func TestApplyImportRejectsEarlyHookChangingNextRow(t *testing.T) {
+	h := applyFixture(t, &importPolicy{hook: func(ctx context.Context, _ resource.Operation, row historyProduct) error {
+		if row.ID == 1 {
+			// The next update would appear unchanged, leaving no revision or audit event.
+			_, err := db.Exec(ctx, "UPDATE history_products SET price=88 WHERE id=3")
+			return err
+		}
+		return nil
+	}})
+	in := confirmFile(t, h, "name,price\nOne,99\nThree,88\n")
+	got, err := h.panel.ApplyImport(h.actor(), applyKey, in)
+	if !errors.Is(err, flint.ErrImportStale) || len(got.Rows) != 2 ||
+		got.Rows[0].Status != "not_applied" || got.Rows[1].Status != "conflict" {
+		t.Fatalf("expected rollback on second row: %+v %v", got, err)
+	}
+	checkImportRollback(t, h, 1)
 }
 
 func failImportWrite(ctx context.Context, op resource.Operation, stage string) error {
@@ -251,7 +330,7 @@ func TestApplyImportRollsBackEntireFile(t *testing.T) {
 				got.Rows[conflictRow].Status != "conflict" || got.Errors[0].Number != conflictRow+2) {
 				t.Fatalf("later hook changed earlier record: %+v %v", got, err)
 			}
-			checkImportRollback(t, h)
+			checkImportRollback(t, h, 1)
 			failure = ""
 			clearFailure()
 			if _, err := h.panel.ApplyImport(ctx, applyKey, in); err != nil {
@@ -276,7 +355,7 @@ func TestApplyImportCountsAllErrors(t *testing.T) {
 		len(got.Rows) != 101 || got.Rows[100].Status != "invalid" {
 		t.Fatalf("truncated error count: %+v %v", got, err)
 	}
-	checkImportRollback(t, h)
+	checkImportRollback(t, h, 1)
 }
 
 func TestApplyImportChecksLastRevision(t *testing.T) {
@@ -295,7 +374,7 @@ func TestApplyImportChecksLastRevision(t *testing.T) {
 	if !errors.Is(err, flint.ErrImportStale) || got.Total != 66 || got.Created != 0 {
 		t.Fatalf("stale: %+v %v", got, err)
 	}
-	checkImportRollback(t, h)
+	checkImportRollback(t, h, 2)
 }
 
 func TestConcurrentApplyImport(t *testing.T) {
