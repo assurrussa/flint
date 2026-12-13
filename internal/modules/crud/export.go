@@ -18,10 +18,17 @@ import (
 
 const exportPath = "/export"
 
+// A stateless host can authorize requests without resolving a principal.
+// With a journal, every generated file must have an identified actor.
+func exportIdentityAvailable(r *web.Request) bool {
+	journal, actor, _ := laravelmodel.ExportJournal(r)
+	return journal == nil || (actor.Namespace != "" && actor.Subject != "")
+}
+
 func (h resourceHandler) putExport(r *web.Request, props inertia.Props, query resource.Query) error {
 	formats := h.resource.ExportFormats()
 	target := panelweb.MutationURL(r.Context(), h.collectionURL(r)+exportPath)
-	if len(formats) == 0 || target == "" {
+	if len(formats) == 0 || target == "" || !exportIdentityAvailable(r) {
 		return nil
 	}
 	if _, err := h.resource.AuthorizeExport(r); err != nil {
@@ -55,6 +62,9 @@ func exportRequest(r *web.Request) (exporting.Request, error) {
 }
 
 func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
+	if !exportIdentityAvailable(r) {
+		return h.resourceError(r, resource.ErrForbidden)
+	}
 	req, err := exportRequest(r)
 	if err != nil {
 		return h.resourceError(r, err)
@@ -64,6 +74,10 @@ func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
 		const message = "The export is too large. Narrow the filters."
 		if !r.ExpectsJSON() && panelweb.FlashNotice(r, panelweb.Notice(r, "warning", message)) {
 			selection := resource.Query{Filters: req.Filters, Sort: req.Sort}
+			if len(selection.Filters) == 0 && selection.Sort.Key == "" {
+				// An empty URL would reapply the user's default saved view.
+				selection.View = "~"
+			}
 			target := panelweb.ListPageURL(h.collectionURL(r), selection, 0)
 			return web.Redirect(target.String()).WithStatus(http.StatusSeeOther)
 		}

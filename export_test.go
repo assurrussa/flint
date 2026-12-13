@@ -101,21 +101,26 @@ func newReportFixture(t *testing.T, journalEnabled bool, registration flint.Regi
 	if journalEnabled {
 		c.Command("migrate --force").AssertSuccessful()
 	}
-	for _, q := range []string{
-		"CREATE TABLE history_products (id INTEGER PRIMARY KEY, price INTEGER, revision INTEGER, name TEXT, secret TEXT, team TEXT)",
-		"INSERT INTO history_products VALUES " +
-			"(1,10,1,'One','private','north'),(2,30,1,'Two','private','south'),(3,20,1,'Three','secret','north')",
-	} {
-		if _, err := db.Exec(c.Context(), q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	seedReports(t, c.Context())
 	if err := p.StartAccess(c.Context()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.StopAccess)
 	waitForAccess(t, p)
 	return historyFixture{client: c, panel: p, journal: j}
+}
+
+func seedReports(t *testing.T, ctx context.Context) {
+	t.Helper()
+	for _, q := range []string{
+		"CREATE TABLE history_products (id INTEGER PRIMARY KEY, price INTEGER, revision INTEGER, name TEXT, secret TEXT, team TEXT)",
+		"INSERT INTO history_products VALUES " +
+			"(1,10,1,'One','private','north'),(2,30,1,'Two','private','south'),(3,20,1,'Three','secret','north')",
+	} {
+		if _, err := db.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestExportScopedCollection(t *testing.T) {
@@ -228,6 +233,40 @@ func TestExportHTTPPermissionsAndSelection(t *testing.T) {
 	h.client.Post(exportPath, url.Values{"format": {"csv"}, "fields": {"secret"}}).AssertStatus(http.StatusBadRequest)
 }
 
+func TestExportStateless(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		journal *audit.Journal
+	}{
+		{name: "host_policy"},
+		{name: "journal_requires_principal", journal: audit.New(audit.Config{})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := flint.Config{BasePath: "/manage", Authorize: func(*web.Request) error { return nil }, Journal: tc.journal}
+			reports := reportResource(10000, nil, func(context.Context) error { return nil })
+			p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(reports))
+			opts := appearanceAppOptions(t, p, "fixture_")
+			if tc.journal != nil {
+				opts.Migrations = tc.journal.Migrations()
+			}
+			c := laraveltest.New(t, opts)
+			if tc.journal != nil {
+				c.Command("migrate --force").AssertSuccessful()
+			}
+			seedReports(t, c.Context())
+			list := c.Get("/manage/reports").AssertOK()
+			result := c.Post(exportPath, url.Values{"format": {"csv"}})
+			if tc.journal != nil {
+				result.AssertStatus(http.StatusForbidden)
+				list.AssertDontSee("exportUrl")
+				return
+			}
+			list.AssertSee("exportUrl")
+			result.AssertOK().AssertSee("1,One,10").AssertDontSee("2,Two,30")
+		})
+	}
+}
+
 func TestExportCleanupAndAuditFailure(t *testing.T) {
 	h := exportFixture(t, true, 10000)
 	ctx := h.actor()
@@ -308,6 +347,9 @@ func TestExportLimitFeedback(t *testing.T) {
 		AssertStatus(http.StatusSeeOther).
 		AssertHeader("Location", "/manage/reports"+selection)
 	h.client.Get("/manage/reports" + selection).AssertOK().AssertSee("The export is too large.")
+	h.client.WithoutRedirects().Post(exportPath, input).
+		AssertStatus(http.StatusSeeOther).AssertHeader("Location", "/manage/reports?view=~")
+	h.client.Get("/manage/reports?view=~").AssertOK().AssertSee("The export is too large.")
 	h.client.WithHeader("Accept", "application/json").Post(exportPath, input).
 		AssertStatus(http.StatusUnprocessableEntity).AssertSee("Narrow the filters.")
 }

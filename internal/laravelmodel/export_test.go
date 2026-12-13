@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	excel "github.com/assurrussa/laravel-go-excel"
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
@@ -267,7 +269,7 @@ func checkFilteredOrders(t *testing.T, dsn string, driver db.Driver) {
 		t.Fatalf("ignored bad filter: %v", err)
 	}
 	checkMismatchedExportScope(t, ctx)
-	checkExportNestedQuery(t, ctx)
+	checkExportConnections(t, ctx)
 }
 
 func checkMismatchedExportScope(t *testing.T, ctx context.Context) {
@@ -301,10 +303,46 @@ func expectOrderCSV(t *testing.T, ctx context.Context, c laravelmodel.Compiled, 
 	}
 }
 
-func checkExportNestedQuery(t *testing.T, ctx context.Context) {
+func checkExportConnections(t *testing.T, ctx context.Context) {
+	t.Helper()
+	checkExportNestedQuery(t, ctx, nil, resource.Query{})
+	orders := db.From(ctx)
+	checkExportNestedQuery(t, ctx, orders, resource.Query{})
+	// Only the caller's transaction can see this row. Opening another
+	// transaction on the same pool would silently produce an empty export.
+	if err := db.Transaction(ctx, func(tx context.Context) error {
+		if err := model.Create(tx, &exportOrder{Org: "a", Status: "draft"}); err != nil {
+			return err
+		}
+		checkExportNestedQuery(t, tx, orders, resource.Query{Filters: map[string]string{"status": "draft"}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A host can pin the order query to a tenant database even when the
+	// caller has an active transaction on an unrelated connection.
+	other, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "other.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close() })
+	if err := db.Transaction(other.Context(ctx), func(tx context.Context) error {
+		checkExportNestedQuery(t, tx, orders, resource.Query{})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkExportNestedQuery(t *testing.T, ctx context.Context, orders *db.DB, query resource.Query) {
 	t.Helper()
 	def, _ := exportDefinition()
 	opts := orgExportOptions("org/a")
+	if orders != nil {
+		opts.Scope = func(_ context.Context, q *model.Builder[exportOrder]) *model.Builder[exportOrder] {
+			return q.On(orders)
+		}
+	}
 	opts.AccessScopes = func(ctx context.Context, _ exportOrder) ([]rbac.ScopeRef, error) {
 		_, err := db.Exec(ctx, "SELECT 1")
 		return nil, err
@@ -319,7 +357,7 @@ func checkExportNestedQuery(t *testing.T, ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	_, err = c.Export(ctx, resource.Query{}, excel.CSV, scope, io.Discard, 10)
+	_, err = c.Export(ctx, query, excel.CSV, scope, io.Discard, 10)
 	if !errors.Is(err, db.ErrCursorOpen) {
 		t.Fatalf("nested query inside an export cursor: %v", err)
 	}

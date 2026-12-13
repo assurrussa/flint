@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { Field, ListProps, ListRecord, RecordAction } from '../src/shared/contracts.ts'
-import { createListActions, entryValue, formQuerySuffix, listFilters, pageURL, recordChanges, rowActionGroups, selectableRows } from '../src/shared/list.ts'
+import { createListActions, entryValue, formQuerySuffix, listFilters, pageURL, recordChanges, rowActionGroups, selectableRows, watchListNavigation } from '../src/shared/list.ts'
 import { recordDetailProps, viewedRecord } from '../src/shared/recordDetail.ts'
 import { actionCatalog, actionFields, actionPayload, fieldBadge, recordActionControls } from '../src/shared/recordActions.ts'
 
@@ -11,6 +11,32 @@ const props: ListProps = {
   filters: { name: 'Office supplies' }, page: 3, pageSize: 20, total: 41,
 }
 const row: ListRecord = { id: '41', deleteUrl: '/admin/categories/41', revision: '3', values: { name: 'Office supplies' } }
+
+test('export waits for the last list visit and ignores background requests', () => {
+  const events = new EventTarget()
+  const router = {
+    on(name: string, listener: EventListener) {
+      events.addEventListener(name, listener)
+      return () => events.removeEventListener(name, listener)
+    },
+  } as unknown as Parameters<typeof watchListNavigation>[0]
+  const emit = (name: string, id: string, options = {}) =>
+    events.dispatchEvent(new CustomEvent(name, { detail: { visit: { id, ...options } } }))
+  let pending = false
+  const stop = watchListNavigation(router, value => { pending = value })
+  emit('start', 'reload', { async: true })
+  emit('start', 'prefetch', { prefetch: true })
+  assert.equal(pending, false)
+  emit('start', 'filter')
+  emit('start', 'sort')
+  emit('finish', 'filter', { interrupted: true })
+  assert.equal(pending, true)
+  emit('finish', 'sort', { cancelled: true })
+  assert.equal(pending, false)
+  stop()
+  emit('start', 'after unmount')
+  assert.equal(pending, false)
+})
 
 test('stock form links use the server query and the visible position for infinite lists', () => {
   const query = 'filter.name=Office+supplies&perPage=20&sort=-name'

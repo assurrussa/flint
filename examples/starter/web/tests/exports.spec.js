@@ -27,6 +27,7 @@ else:
 test('exports every page of filtered orders and logs each generated file once', async ({ page }, info) => {
   test.setTimeout(60_000);
   await signInDirectory(page);
+  await test.step('wait for applied filters before offering a download', () => checkPendingFilters(page));
   const headers = { Accept: 'application/json', 'X-CSRF-TOKEN': await csrf(page) };
   const rows = [];
   for (let quantity = 1; quantity <= 27; quantity++) {
@@ -100,6 +101,34 @@ test('exports every page of filtered orders and logs each generated file once', 
   }
   await expect(events).not.toContainText('Private destination');
 });
+
+async function checkPendingFilters(page) {
+  await page.goto(orders);
+  const trigger = button(page, 'Export');
+  const form = page.locator('form.flint-list-export');
+  await expect(trigger).toBeEnabled();
+  await expect(form).toHaveAttribute('action', orders + '/export');
+
+  const release = Promise.withResolvers();
+  await page.route(url => url.pathname === orders && url.searchParams.get('filter.status') === 'draft', async route => {
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  await button(page, 'Filters').click();
+  await page.locator('#filter-status').selectOption('draft');
+  await button(page, 'Apply filters').click();
+  try {
+    await expect(trigger).toBeDisabled();
+    await expect(form.locator('button[value="csv"]')).toBeDisabled();
+    await expect(form.locator('button[value="xlsx"]')).toBeDisabled();
+  } finally {
+    release.resolve();
+  }
+  await expect(form).toHaveAttribute('action', orders + '/export?filter.status=draft');
+  await expect(trigger).toBeEnabled();
+  await trigger.click();
+  await expect(button(form, 'CSV')).toBeEnabled();
+}
 
 test('role preview disables exports even for a role with export permission', async ({ page }) => {
   await signInDirectory(page);
