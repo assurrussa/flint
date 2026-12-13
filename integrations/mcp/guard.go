@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/mcpwire"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -32,6 +33,8 @@ func publicError(err error) toolError {
 		return "conflict"
 	case errors.Is(err, flint.ErrMCPLimited):
 		return "rate_limited"
+	case errors.Is(err, mcpwire.ErrResultTooLarge):
+		return "result_too_large"
 	case errors.Is(err, resource.ErrNotFound), errors.Is(err, flint.ErrOperationUnavailable):
 		return "not_found"
 	case errors.Is(err, flint.ErrUnauthenticated):

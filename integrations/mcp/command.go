@@ -12,11 +12,12 @@ import (
 	"go.laravel.com/console"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/mcpwire"
 )
 
 const (
-	maxInput  = 64 << 10
-	maxResult = 256 << 10
+	maxInput  = mcpwire.MaxInput
+	maxResult = mcpwire.MaxResult
 	timeout   = 5 * time.Second
 )
 
