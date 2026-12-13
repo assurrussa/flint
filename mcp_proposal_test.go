@@ -25,6 +25,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -279,6 +280,7 @@ func (f *mcpProposalFixture) checkCreate(t *testing.T) string {
 	}
 	f.status(t, p, "pending")
 	first := f.card(t, f.cookie, p, "pending")
+	f.upgradeKeyProposal(t, p, values)
 	second := f.card(t, f.second, p, "pending")
 	f.post(t, f.second, first.ApplyURL, first.decision()).AssertStatus(403)
 	f.post(t, f.cookie, first.ApplyURL, `{"proof":"`+first.Proof+`","values":{}}`).AssertStatus(400)
@@ -303,6 +305,36 @@ func (f *mcpProposalFixture) checkCreate(t *testing.T) string {
 	f.post(t, f.cookie, card.ApplyURL, card.decision()).AssertStatus(409)
 	f.check(t, 149900, 1, 1)
 	return id
+}
+
+// Recreate the pre-upgrade schema with a live, encrypted row and an open
+// browser card. The caller will submit that original proof after migration.
+func (f *mcpProposalFixture) upgradeKeyProposal(t *testing.T, p flint.MCPProposal, values map[string]any) {
+	t.Helper()
+	ctx := panelstore.WithPrefix(f.app.Context(), bootstrapGuardPrefix)
+	const table = "guard_mcp_proposals"
+	if err := schema.Alter(ctx, table, func(b *schema.Blueprint) {
+		b.DropIndex("guard_mcp_source_time_idx")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"source_kind", "source_id"} {
+		if err := schema.Alter(ctx, table, func(b *schema.Blueprint) { b.DropColumn(column) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mod := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, flint.MCPResource{ProposeUpdate: []string{"price"}})
+	migration := mod.Migrations[len(mod.Migrations)-1]
+	for range 2 {
+		if err := migration.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	same, err := f.reader.ProposeCreate(ctx, exportKey, values, "new")
+	if err != nil || same.ProposalID != p.ProposalID {
+		t.Fatal("lost pre-upgrade proposal", err)
+	}
+	f.status(t, p, "pending")
 }
 
 func (f *mcpProposalFixture) confirmTogether(t *testing.T, first, second mcpCard) {

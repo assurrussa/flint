@@ -63,7 +63,7 @@ type mcpInput struct {
 }
 
 func (call *mcpCall) owner() string {
-	return operationHash(call.key.actor().Subject, call.grant.Partition)
+	return operationHash(mcpActor(call.source().account).Subject, call.grant.Partition)
 }
 
 func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow, error) {
@@ -90,8 +90,13 @@ func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow,
 		return mcpProposalRow{}, resource.ErrInvalidQuery
 	}
 	owner := call.owner()
+	src := call.source()
+	hash := operationHash(owner, call.key.ID, in.requestID)
+	if call.remote != nil {
+		hash = operationHash("flint/mcp/remote/v1", owner, src.kind, src.id, call.remote.row.ClientKey, in.requestID)
+	}
 	return mcpProposalRow{
-		OwnerHash: owner, KeyID: call.key.ID, RequestHash: operationHash(owner, call.key.ID, in.requestID),
+		OwnerHash: owner, KeyID: call.key.ID, SourceKind: src.kind, SourceID: src.id, RequestHash: hash,
 		Digest: operationHash(in.key, string(in.op), in.id, string(encoded)), Status: proposalPending,
 	}, nil
 }
@@ -150,7 +155,7 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 			return MCPProposal{}, err
 		}
 	}
-	if err = row.budget(ctx, call.key); err != nil {
+	if err = call.budget(ctx, row); err != nil {
 		return MCPProposal{}, err
 	}
 	candidate, err := call.service.proposals[in.key].Prepare(ctx, in.op, in.id, in.values)
@@ -175,7 +180,7 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 		return MCPProposal{}, err
 	}
 	if row.Status == proposalPending {
-		if err = adminauth.Audit(ctx, call.key.AccountID, "mcp_proposal_created", "accepted"); err != nil {
+		if err = adminauth.Audit(ctx, call.source().account, "mcp_proposal_created", "accepted"); err != nil {
 			return MCPProposal{}, err
 		}
 	}
@@ -199,7 +204,7 @@ func (call *mcpCall) response(ctx context.Context, row mcpProposalRow, data mcpP
 
 func (call *mcpCall) review(ctx context.Context, row mcpProposalRow) (mcpProposalData, string, error) {
 	var empty mcpProposalData
-	if row.OwnerHash != call.owner() || row.KeyID != call.key.ID {
+	if row.OwnerHash != call.owner() || !row.belongsTo(call.source()) {
 		return empty, "", resource.ErrNotFound
 	}
 	data, err := row.decode(ctx)
@@ -248,7 +253,7 @@ func (reader *MCPReader) ProposalStatus(ctx context.Context, id string) (MCPProp
 	if !validProposalID(id) || len(call.service.proposals) == 0 {
 		return MCPProposalStatus{}, resource.ErrNotFound
 	}
-	row, err := findProposal(ctx, proposalRows(ctx).WhereEq("id", id).WhereEq(proposalKey, call.key.ID))
+	row, err := findProposal(ctx, proposalRows(ctx).WhereEq("id", id).WhereEq(proposalOwner, call.owner()))
 	if err != nil {
 		return MCPProposalStatus{}, err
 	}
