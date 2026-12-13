@@ -16,6 +16,7 @@ const pages = {
   'Flint/UIGallery': 'GalleryPage',
   'Flint/Monitor/QueueJobs': 'MonitorPage',
   'Flint/Monitor/Queues': 'MonitorPage',
+  'Flint/Operations': 'OperationsPage',
   'Flint/Monitor/Workflows': 'MonitorPage',
   'Flint/Resources/Form': 'FormPage',
   'Flint/Resources/Index': 'IndexPage',

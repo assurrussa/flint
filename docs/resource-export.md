@@ -6,6 +6,10 @@ status or fulfillment and sort by total. Choose **Export → CSV** or
 includes every matching order across pages in list order, even when you
 start on page two. Selecting rows for a bulk action does not change it.
 
+To keep working while a file is generated, use [background operations](background-operations.md).
+The same filters, column order and selection limits apply. Each download
+checks whether the visible rows and their exported values still match.
+
 ![Export all 27 matching orders from page two in Vue](starter-export-vue.png)
 
 The four default columns are `id`, `status`, `fulfillment` and `total`. Status and

@@ -85,7 +85,7 @@ func demoOrders(editable bool) flint.Registration {
 		options.AuthorizeEdit = canEditDemoOrder
 		options.RecordActions = demoOrderActions()
 		options.Export = flint.Export[models.DemoOrder]().
-			Fields("id", orderStatusKey, fulfillmentKey, "total").Formats(excel.CSV, excel.XLSX)
+			Fields("id", orderStatusKey, fulfillmentKey, "total").Formats(excel.CSV, excel.XLSX).AllowQueue()
 		options.History = flint.History[models.DemoOrder]().
 			Fields(orderStatusKey, fulfillmentKey, "total", cancelReasonKey).
 			Repeaters(orderItemsKey).AuthorizeArchivedRow(archivedOrderItem).TrackActions().AuthorizeView(viewHistory[models.DemoOrder]).

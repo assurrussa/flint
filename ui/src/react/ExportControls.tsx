@@ -40,6 +40,11 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
     else exporter.start()
     requestAnimationFrame(() => trigger.current?.focus())
   }
+  const queueButtons = list.exportQueueUrl && formats.map(format =>
+    <button key={'queue-' + format} type="button" className={ids ? 'flint-button flint-button-secondary' : 'flint-list-action'}
+      disabled={busy || ids?.size === 0} onClick={() => { menu.current?.hidePopover(); void exporter.queue(list, format) }}>
+      <Icon name="queue" />{t('Queue {format}', { format: format.toUpperCase() })}
+    </button>)
   return <>
     {ids ? <div className="flint-list-bulk flint-export-selection" role="group" aria-label={t('Export selected records')}>
       <strong aria-live="polite">{t('Selected {count} of {limit}', { count: ids.size, limit: limit! })}</strong>
@@ -47,6 +52,7 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
         disabled={busy} onClick={configure}>{t('Columns ({count})', { count: (fields ?? keys).length })}</button>
       {formats.map(format => <button key={format} type="button" className="flint-button" disabled={busy || !ids.size}
         onClick={() => void exporter.download(list, format)}>{format.toUpperCase()}</button>)}
+      {queueButtons}
       <button type="button" className="flint-button flint-button-secondary" disabled={busy || !ids.size}
         onClick={exporter.clear}>{t('Clear selection')}</button>
       <button type="button" className="flint-button flint-button-secondary" onClick={switchMode}>{t('Exit')}</button>
@@ -66,6 +72,8 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
           disabled={busy} onClick={configure}>{t('Configure columns')}</button>}
         {!!limit && list.exportContext && <button type="button" className="flint-list-action"
           disabled={busy} onClick={switchMode}>{t('Select records')}</button>}
+        {queueButtons}
+        {state.error && <p role="alert">{state.message}</p>}
       </form>
     </>}
     <dialog ref={dialog} className="flint-grid-dialog flint-export-dialog" aria-label={t('Export columns')}>

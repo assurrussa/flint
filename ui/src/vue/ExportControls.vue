@@ -45,6 +45,12 @@ function switchMode() {
       :disabled="busy" @click="configure">{{ t('Columns ({count})', { count: (state.fields ?? keys).length }) }}</button>
     <button v-for="format in list.exportFormats" :key="format" type="button" class="flint-button"
       :disabled="busy || !state.ids.size" @click="exporter.download(list, format)">{{ format.toUpperCase() }}</button>
+    <template v-if="list.exportQueueUrl">
+      <button v-for="format in list.exportFormats" :key="'queue-' + format" type="button" class="flint-button flint-button-secondary"
+              :disabled="busy || !state.ids.size" @click="exporter.queue(list, format)">
+        <Icon name="queue" />{{ t('Queue {format}', { format: format.toUpperCase() }) }}
+      </button>
+    </template>
     <button type="button" class="flint-button flint-button-secondary" :disabled="busy || !state.ids.size"
       @click="exporter.clear">{{ t('Clear selection') }}</button>
     <button type="button" class="flint-button flint-button-secondary" @click="switchMode">{{ t('Exit') }}</button>
@@ -65,6 +71,13 @@ function switchMode() {
               :disabled="busy" @click="configure">{{ t('Configure columns') }}</button>
       <button v-if="list.exportMaxSelected && list.exportContext" type="button" class="flint-list-action"
               :disabled="busy" @click="switchMode">{{ t('Select records') }}</button>
+      <template v-if="list.exportQueueUrl">
+        <button v-for="format in list.exportFormats" :key="'queue-' + format" type="button" class="flint-list-action"
+                :disabled="busy" @click="menu?.hidePopover(); exporter.queue(list, format)">
+          <Icon name="queue" />{{ t('Queue {format}', { format: format.toUpperCase() }) }}
+        </button>
+      </template>
+      <p v-if="state.error" role="alert">{{ state.message }}</p>
     </form>
   </template>
   <dialog ref="dialog" class="flint-grid-dialog flint-export-dialog" :aria-label="t('Export columns')">

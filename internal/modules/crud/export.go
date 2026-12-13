@@ -48,6 +48,9 @@ func (h resourceHandler) putExport(
 	}
 	selection := resource.Query{Filters: query.Filters, Sort: query.Sort}
 	props["exportUrl"] = panelweb.ListPageURL(target, selection, 0).String()
+	if panelweb.OperationsEnabled(r) && h.resource.CanQueueExport() {
+		props["exportQueueUrl"] = panelweb.ListPageURL(target+"/queue", selection, 0).String()
+	}
 	props["exportFormats"] = formats
 	props["exportFields"] = h.resource.ExportFields()
 	props["exportMaxSelected"] = h.resource.ExportMaxSelected()
@@ -62,7 +65,8 @@ func (h resourceHandler) putExport(
 	return nil
 }
 
-func exportRequest(r *web.Request) (exporting.Request, error) {
+// ExportRequest decodes the shared synchronous and queued export form.
+func ExportRequest(r *web.Request) (exporting.Request, error) {
 	q, err := listQuery(r)
 	if err != nil || r.ParseForm() != nil {
 		return exporting.Request{}, resource.ErrInvalidQuery
@@ -110,7 +114,7 @@ func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
 	if !exportIdentityAvailable(r) {
 		return h.resourceError(r, resource.ErrForbidden)
 	}
-	req, err := exportRequest(r)
+	req, err := ExportRequest(r)
 	if err != nil {
 		return h.resourceError(r, err)
 	}

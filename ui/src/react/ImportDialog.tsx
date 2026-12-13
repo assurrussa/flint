@@ -8,25 +8,31 @@ import '../shared/importPreview.css'
 export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement, close: (refresh: boolean) => void }) {
   const { language, t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
-  const [controller] = useState(() => createImportPreview(props))
+  const [background, setBackground] = useState(false)
+  const [controller] = useState(() => createImportPreview({ ...props, queued: () => props.close(false) }))
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
   const { columns, preview, report } = state
   const view = importView(state, props, language)
   const dismiss = () => controller.close(props.close)
   useLayoutEffect(() => {
     const close = openFormDialog(dialog.current!, dismiss, props.trigger)
+    void controller.open()
     return () => { controller.dispose(); close() }
   }, [])
 
   return <dialog ref={dialog} className="flint-editor-dialog flint-import" data-surface="modal" data-size="lg"
     aria-labelledby="flint-import-title">
     <div className="flint-edit">
-      <header className="flint-heading"><h1 id="flint-import-title">{t(report ? 'Import report' : 'Import preview')}</h1></header>
+      <header className="flint-heading"><h1 id="flint-import-title">{t(report || props.operation?.reportUrl ? 'Import report' : 'Import preview')}</h1></header>
       <form className="flint-form" onSubmit={event => { event.preventDefault(); void controller.preview() }}>
-        {!view.committed && <div className="flint-field">
+        {props.queueUrl && <label className="flint-filter-toggle">
+          <input type="checkbox" checked={background} disabled={view.locked || state.hasFile}
+            onChange={event => setBackground(event.currentTarget.checked)} />{t('Preview in background')}
+        </label>}
+        {!props.operation && !view.committed && <div className="flint-field">
           <label htmlFor="flint-import-file">{t('Choose a file')}</label>
           <input id="flint-import-file" type="file" accept={view.accept} aria-describedby="flint-import-hint" disabled={view.locked}
-            onChange={event => void controller.select(event.currentTarget.files?.[0])} />
+            onChange={event => void controller.select(event.currentTarget.files?.[0], background)} />
           <small id="flint-import-hint">{view.formats}{view.limit && ' · ' + view.limit} · {t(props.applyUrl
             ? 'Review the file before applying changes.' : 'Preview only. No records will change.')}</small>
         </div>}
@@ -46,8 +52,9 @@ export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement
             </div>)}
           </div>
         </section>}
+        {view.confirmBefore && <p>{view.confirmBefore}</p>}
         {state.error && <p role="alert" className="flint-field-error">{t(state.error)}</p>}
-        {state.busy && <p role="status">{t(state.applying ? 'Applying import…' : 'Checking file…')}</p>}
+        {state.busy && <p role="status">{t(state.queuing ? 'Queuing…' : state.applying ? 'Applying import…' : 'Checking file…')}</p>}
         {(preview || report) && <>
           <dl className="flint-import-summary" aria-live="polite">
             {view.summary?.map(([label, count]) => <div key={label}><dt>{t(label)}</dt><dd>{count}</dd></div>)}
@@ -102,8 +109,8 @@ export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement
         </>}
         <footer className="flint-actions flint-editor-actions">
           <button type="button" className="flint-button flint-button-secondary" disabled={state.applying} onClick={dismiss}>{t('Close')}</button>
-          {!view.committed && !state.retry && <button type="submit" className={view.canApply ? 'flint-button flint-button-secondary' : 'flint-button'}
-            disabled={!state.hasFile || state.busy || !view.complete}>{t('Preview')}</button>}
+          {view.showPreview && !state.retry && <button type="submit" className={view.canApply ? 'flint-button flint-button-secondary' : 'flint-button'}
+            disabled={!view.canPreview || state.busy || !view.complete}>{t('Preview')}</button>}
           {view.canApply && <button type="button" className="flint-button" disabled={state.busy}
             onClick={event => void controller.apply(event.currentTarget)}>{t(state.retry ? 'Retry' : 'Apply import')}</button>}
         </footer>

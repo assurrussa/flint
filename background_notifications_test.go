@@ -1,0 +1,216 @@
+package flint_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	excel "github.com/assurrussa/laravel-go-excel"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
+	"go.laravel.com/notification"
+	"go.laravel.com/queue"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
+)
+
+type noticeFixture struct {
+	historyFixture
+	built     []flint.OperationNotice
+	delivered []string
+	canExport bool
+	verified  bool
+	fail      bool
+}
+
+func (f *noticeFixture) Send(_ context.Context, msg *mail.Email) error {
+	if f.fail {
+		return errors.New("synthetic mail failure")
+	}
+	f.delivered = append(f.delivered, msg.To[0].Email+" "+msg.Subject)
+	return nil
+}
+
+func (f *noticeFixture) contacts(_ context.Context, p flint.Principal) (map[string]flint.NotificationContact, error) {
+	if p.Namespace != "staff" || p.Subject != "staff" {
+		return nil, resource.ErrForbidden
+	}
+	out := map[string]flint.NotificationContact{
+		"telegram": {Name: "fixture-tg", Value: "verified-chat"},
+	}
+	if f.verified {
+		out["mail"] = flint.NotificationContact{Name: "mail", Value: mail.Addr("staff@example.test")}
+	}
+	return out, nil
+}
+
+func (f *noticeFixture) build(_ context.Context, notice flint.OperationNotice) (notification.Messages, error) {
+	f.built = append(f.built, notice)
+	if notice.Channel == flint.NotificationMail {
+		return notification.Messages{Mail: mail.Message{Subject: notice.Event, Text: notice.URL}}, nil
+	}
+	return notification.Messages{Channels: []any{telegramText{Text: notice.URL}}}, nil
+}
+
+func newNoticeFixture(t *testing.T) *noticeFixture {
+	t.Helper()
+	f := &noticeFixture{canExport: true, verified: true}
+	def, opts := reportDefinition(10_000, nil, func(context.Context) error {
+		if !f.canExport {
+			return resource.ErrForbidden
+		}
+		return nil
+	})
+	opts.AccessScopes, opts.AccessScopeQuery = nil, nil
+	opts.Export.Scope(nil).AllowQueue()
+	cfg := flint.Config{
+		BasePath: "/manage",
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "staff", Subject: "staff"}, true, nil
+		},
+		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+		Notifications: &flint.NotificationPreferencesConfig{
+			Headless: true, VerifiedContacts: f.contacts,
+			Kinds: []flint.NotificationKind{
+				{ID: "export.ready", Title: "Ready", Channels: []string{"mail", "telegram"}, Default: "mail"},
+				{ID: "export.failed", Title: "Failed", Channels: []string{"mail"}, Default: "mail"},
+			},
+		},
+	}
+	f.panel = flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Notify: f.build}))
+	app := appearanceAppOptions(t, f.panel, "notice_")
+	app.Env = app.Env.With(map[string]string{
+		"QUEUE_CONNECTION": "database", "MAIL_MAILER": "host", "MAIL_FROM_ADDRESS": "host@example.test",
+	})
+	app.Configure = func(c *config.Config, _ *config.Env) {
+		c.Filesystems.Disks["local"] = config.LocalDisk{Root: t.TempDir()}
+	}
+	app.Migrations = []db.Migration{{Name: "0001_01_01_000002_create_jobs_table", Run: queue.CreateTables}}
+	app.Mailers = map[string]mail.Transport{"host": f}
+	app.NotificationChannels = []notification.Channel{notification.NewChannel("fixture-tg", func(v string) string { return v },
+		func(_ context.Context, chat string, msg telegramText) error {
+			f.delivered = append(f.delivered, chat+" "+msg.Text)
+			return nil
+		})}
+	f.client = laraveltest.New(t, app)
+	f.client.Command("migrate --force").AssertSuccessful()
+	seedReports(t, f.client.Context())
+	return f
+}
+
+func (f *noticeFixture) submit(t *testing.T, key, id string) string {
+	t.Helper()
+	op, err := f.panel.QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
+		IdempotencyKey: key, Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{id}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
+	return op.ID
+}
+
+func (f *noticeFixture) retry(t *testing.T) {
+	t.Helper()
+	f.client.Travel(3 * time.Minute)
+	if err := f.client.Tick("flint.operations"); err != nil {
+		t.Fatal(err)
+	}
+	f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
+}
+
+func TestOperationNoticeUsesLatestChannelOnRetry(t *testing.T) {
+	f := newNoticeFixture(t)
+	f.fail = true
+	id := f.submit(t, "queue", "1")
+	if len(f.built) != 1 || f.built[0].Channel != "mail" || len(f.delivered) != 0 {
+		t.Fatalf("unexpected first attempt %+v, delivered %v", f.built, f.delivered)
+	}
+	job := flint.OperationNoticeJob{ID: id}
+	if err := job.Handle(f.client.Context()); err != nil || len(f.built) != 1 {
+		t.Fatalf("duplicate job bypassed backoff: %v, %+v", err, f.built)
+	}
+	if err := f.panel.SetNotificationPreference(f.actor(), "export.ready", flint.NotificationTelegram); err != nil {
+		t.Fatal(err)
+	}
+	f.retry(t)
+	if err := job.Handle(f.client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantURL := "/manage/operations#" + id
+	if len(f.built) != 2 || !slices.Equal(f.delivered, []string{"verified-chat " + wantURL}) {
+		t.Fatalf("retry attempts %+v, delivered %v", f.built, f.delivered)
+	}
+	for _, n := range f.built {
+		if n.IdempotencyKey != id || n.Event != "export.ready" || n.URL != wantURL ||
+			n.Operation.ID != id || n.Operation.Attempt != 1 || n.Operation.Rows != 1 {
+			t.Fatalf("bad notice %+v", n)
+		}
+	}
+}
+
+func TestOperationNoticeRevokedBeforeRetry(t *testing.T) {
+	for _, change := range []string{"address", "access", "off"} {
+		t.Run(change, func(t *testing.T) {
+			f := newNoticeFixture(t)
+			f.fail = true
+			f.submit(t, "revoked", "1")
+			f.fail = false
+			switch change {
+			case "address":
+				f.verified = false
+			case "access":
+				f.canExport = false
+			case "off":
+				if err := f.panel.SetNotificationPreference(f.actor(), "export.ready", flint.NotificationOff); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.retry(t)
+			n, err := db.Table("notice_op_deliveries").Count(f.client.Context())
+			if err != nil || n != 0 || len(f.built) != 1 || len(f.delivered) != 0 {
+				t.Fatalf("after revocation: queued %d, built %+v, delivered %v, %v", n, f.built, f.delivered, err)
+			}
+		})
+	}
+}
+
+func TestOperationNoticeFailureMail(t *testing.T) {
+	f := newNoticeFixture(t)
+	id := f.submit(t, "empty", "99")
+	if !slices.Equal(f.delivered, []string{"staff@example.test export.failed"}) || len(f.built) != 1 ||
+		f.built[0].Operation.ID != id || f.built[0].Operation.Code != "selection_empty" {
+		t.Fatalf("failure mail %+v, delivered %v", f.built, f.delivered)
+	}
+}
+
+func TestOperationNoticeRecoversAbandonedDelivery(t *testing.T) {
+	f := newNoticeFixture(t)
+	f.fail = true
+	id := f.submit(t, "recovery", "3")
+	// The next worker claims the pending row and exits before sending.
+	until := f.client.Now().Add(2 * time.Minute).UnixMilli()
+	n, err := db.Table("notice_op_deliveries").WhereEq("id", id).Update(f.client.Context(), db.Values{
+		"lease": "abandoned", "attempt": 2, "next_at": until, "dispatch_at": until,
+	})
+	if err != nil || n != 1 {
+		t.Fatalf("abandoned claim: %d, %v", n, err)
+	}
+	f.fail = false
+	job := flint.OperationNoticeJob{ID: id}
+	if err := job.Handle(f.client.Context()); err != nil || len(f.delivered) != 0 {
+		t.Fatalf("live lease bypassed: %v, %v", f.delivered, err)
+	}
+	f.retry(t)
+	if !slices.Equal(f.delivered, []string{"staff@example.test export.ready"}) || len(f.built) != 2 ||
+		f.built[1].IdempotencyKey != id || f.built[1].Operation.Attempt != 1 {
+		t.Fatalf("recovered notices %+v, delivered %v", f.built, f.delivered)
+	}
+}

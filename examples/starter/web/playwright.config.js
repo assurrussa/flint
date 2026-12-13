@@ -7,7 +7,8 @@ const relations = process.env.FLINT_TEST_RELATIONS === '1';
 const orders = process.env.FLINT_TEST_ORDERS === '1';
 const actions = process.env.FLINT_TEST_ACTIONS === '1';
 const imports = process.env.FLINT_TEST_IMPORTS === '1';
-const adminDirectory = actions || imports || orders || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const operations = process.env.FLINT_TEST_OPERATIONS === '1';
+const adminDirectory = operations || actions || imports || orders || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
@@ -39,12 +40,13 @@ export default defineConfig({
     relations ? {testMatch: '**/relation-manager.spec.js'} :
     actions ? {testMatch: ['**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js']} :
     imports ? {testMatch: '**/imports.spec.js'} :
+    operations ? {testMatch: '**/operations.spec.js'} :
     orders ? {testMatch: '**/orders.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
         '**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js',
-        '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
+        '**/operations.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
   fullyParallel: false,
   timeout: 30_000,
@@ -64,6 +66,12 @@ export default defineConfig({
       APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
       APP_URL: `http://${host}:${port}`,
       FLINT_TEST_PORT: String(port),
+      FLINT_BACKGROUND_OPERATIONS: operations ? 'auto' : 'false',
+      ...(operations && {
+        FLINT_TEST_OPERATIONS: '1', FLINT_STARTER_VIDEO: 'false',
+        FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_AUDIT: 'true', FILESYSTEM_DISK: 'local',
+        QUEUE_CONNECTION: 'database', DB_QUEUE_CONNECTION: '',
+      }),
       FLINT_MONITOR_DEMO: monitoring ? 'true' : 'false',
       ...(monitoring && {
         FLINT_BASE_PATH: process.env.FLINT_TEST_MONITOR_BASE ?? '/admin',

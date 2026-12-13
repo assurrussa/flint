@@ -498,7 +498,7 @@ function actionLabel(kind: RowAction) {
       </footer>
     </dialog>
     <ImportDialog v-if="importTrigger && importPreviewUrl && importFormats?.length" :key="importPreviewUrl"
-      :trigger="importTrigger" :url="importPreviewUrl" :formats="importFormats" :max-bytes="importMaxBytes"
+      :trigger="importTrigger" :url="importPreviewUrl" :queue-url="importQueueUrl" :formats="importFormats" :max-bytes="importMaxBytes"
       :apply-url="importApplyUrl" @close="closeImport" />
     <ActionDialog v-if="state.actionForm" :draft="state.actionForm" :busy="state.busy" @cancel="actions.cancelAction"
                   @change="actions.changeActionField" @submit="actions.submitAction(props)" />
