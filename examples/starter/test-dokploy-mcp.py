@@ -1,0 +1,42 @@
+"""Check the rendered Dokploy services without starting containers or loading .env."""
+
+import itertools
+import json
+import os
+import subprocess
+
+
+def render(flags):
+    env = {key: os.environ[key] for key in ("HOME", "PATH") if key in os.environ}
+    env.update(
+        APP_URL="https://panel.example.com",
+        APP_KEY="fixture-only",
+        POSTGRES_PASSWORD="fixture-only",
+        FLINT_MCP_TOKEN="must-not-be-forwarded",
+        **flags,
+    )
+    data = subprocess.check_output(
+        ["docker", "compose", "--env-file", os.devnull, "-p", "flint-test",
+         "-f", "compose.dokploy.yaml", "config", "--format", "json"],
+        env=env,
+    )
+    return json.loads(data)["services"]
+
+
+def check(flags):
+    services = render(flags)
+    for name, service in services.items():
+        values = service.get("environment", {})
+        if "FLINT_MCP_TOKEN" in values:
+            raise SystemExit(f"{name} must not receive a personal key")
+    for name in ("admin", "worker"):
+        for key in ("FLINT_MCP", "FLINT_MCP_PROPOSALS"):
+            if services[name]["environment"].get(key) != flags.get(key, "false"):
+                raise SystemExit(f"{name} does not forward {key} correctly for {flags}")
+            if key in services["postgres"]["environment"]:
+                raise SystemExit(f"postgres must not receive {key}")
+
+
+check({})
+for local, proposals in itertools.product(("false", "true"), repeat=2):
+    check({"FLINT_MCP": local, "FLINT_MCP_PROPOSALS": proposals})
