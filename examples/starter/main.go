@@ -4,26 +4,45 @@ package main
 import (
 	"log"
 	"os"
+	"slices"
 
 	"go.laravel.com/config"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	flintmcp "github.com/assurrussa/flint/integrations/mcp"
 	"github.com/assurrussa/flint/integrations/mediaresizer"
 )
 
 func main() {
 	log.SetFlags(0)
 	env := config.ReadEnv(".")
+	if slices.Contains(os.Args[1:], "flint:mcp") {
+		env = env.With(map[string]string{"LOG_CHANNEL": "stderr"})
+	}
 	video, err := optionalVideo(env)
 	if err != nil {
 		log.Fatal(err)
 	}
 	if video == nil {
-		os.Exit(bootstrap.RunWithDemoVideo(env, savedStarterMedia()))
+		os.Exit(bootstrap.RunPanel(bootstrap.BuildWithExtras(env, savedStarterMedia(), optionalMCP(env))))
 	}
-	if err := runVideo(env, video); err != nil {
-		log.Fatal(err)
+	options := video.starterOptions(env)
+	os.Exit(bootstrap.RunPanel(options, video.panel))
+}
+
+func optionalMCP(env *config.Env) []flint.Module {
+	if !env.Bool("FLINT_MCP", false) {
+		return nil
 	}
+	return []flint.Module{flintmcp.New(flintmcp.Config{},
+		flintmcp.Resource("demo-orders").
+			List("id", "status", "total").
+			Detail("id", "status", "fulfillment", "total").
+			Filters("fulfillment").Sorts("id", "total").PageSize(25),
+		flintmcp.Resource("demo-products").
+			List("id", "name", "price").Detail("id", "name", "price").PageSize(25),
+	)}
 }
 
 func savedStarterMedia() bootstrap.DemoVideo {
@@ -51,9 +70,4 @@ func optionalVideo(env *config.Env) (*videoRuntime, error) {
 		video.live = new(uploadRealtime)
 	}
 	return video, err
-}
-
-func runVideo(env *config.Env, video *videoRuntime) error {
-	options := video.starterOptions(env)
-	return video.panel.Run(options)
 }

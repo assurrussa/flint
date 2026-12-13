@@ -54,10 +54,11 @@ returns `flint.ErrOperationUnavailable`. A denied list operation returns
 An absent, trashed or out-of-scope row returns `resource.ErrNotFound`.
 
 Treat Go callers as trusted host code. `ListRecords` can include storage keys
-and values intended for different screens. An external adapter such as a
-future MCP module must explicitly select its resources, operations and
-fields, recheck the caller's grants and restrict the output to that selection.
-Registering a resource or displaying a button grants no external access.
+and values intended for different screens. The [MCP module](mcp.md) compiles
+separate scalar projections from the registered model bindings. `Panel.OpenMCP`
+binds a reader to a personal key. Each call intersects the stored grant with
+the running declarations, checks current access on the writer and applies
+the model's row scope. Registering a model alone grants no external access.
 
 `Panel.ReadProjectAppearance` and `Panel.SaveProjectAppearance` use the same built-in module as the browser. The Go caller supplies an application context carrying an authenticated `Principal`. Panel membership and the configured shared host policy check admission on every call. The appearance module checks the same edit policy for both entry points. The HTTP adapter owns request decoding, statuses and notifications. Go callers receive the result and typed errors.
 

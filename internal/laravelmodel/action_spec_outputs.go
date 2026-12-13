@@ -63,10 +63,23 @@ func (s *store[T]) reservedActionFields() map[string]bool {
 }
 
 func (s *store[T]) reservedActionColumns() map[string]bool {
+	reserved := s.reservedModelColumns()
+	reserved[s.key.field.Column] = true
+	return reserved
+}
+
+func (s *store[T]) reservedModelColumns() map[string]bool {
 	reserved := map[string]bool{
-		s.key.field.Column: true, s.revision.field.Column: true,
-		deletedAtColumn: true, "created_at": true, "updated_at": true,
+		s.revision.field.Column: true,
+		deletedAtColumn:         true, "created_at": true, "updated_at": true,
 	}
+	// A host may declare a local relation key as a plain field without a Flint selector.
+	for f := range reflect.TypeFor[T]().Fields() {
+		reserveActionRelationKeys(reserved, f)
+	}
+	// A primary key may also identify the parent in a relationship. It is
+	// still safe for reads unless declared under multiple field aliases.
+	delete(reserved, s.key.field.Column)
 	seen := make(map[string]bool, len(s.fields))
 	for _, f := range s.fields {
 		column := f.field.Column
@@ -74,10 +87,6 @@ func (s *store[T]) reservedActionColumns() map[string]bool {
 			reserved[column] = true
 		}
 		seen[column] = true
-	}
-	// A host may declare a local relation key as a plain field without a Flint selector.
-	for f := range reflect.TypeFor[T]().Fields() {
-		reserveActionRelationKeys(reserved, f)
 	}
 	return reserved
 }

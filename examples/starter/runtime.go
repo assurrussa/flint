@@ -86,7 +86,7 @@ func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
 	if v.processingOnly {
 		queueTitle = "Photo processing"
 	}
-	options, panel := bootstrap.Build(env, demo, flint.QueueSnapshotSource{
+	options, panel := bootstrap.BuildWithExtras(env, demo, optionalMCP(env), flint.QueueSnapshotSource{
 		Backend: "Outbox", Title: queueTitle, Read: v.integration.QueueSnapshot,
 	})
 	v.panel = panel

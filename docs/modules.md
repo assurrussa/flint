@@ -10,6 +10,7 @@ A host registers Flint once with Laravel and passes the features it wants to `Ne
 | [NavigationBadges](#sidebar-icons-counts-and-labels) | Optional icons and host-supplied counts or labels for visible sidebar links |
 | [Workspace](workspace.md) | Per-account views, display, navigation and widget settings with one migration |
 | [BackgroundOperations](background-operations.md) | Personal operation history, background exports and imports. Requires a durable Laravel queue, private disk and worker |
+| [flintmcp.New](mcp.md) | Personal keys and the local `flint:mcp` read command. Requires independent authentication, built-in Access, Settings and registered models |
 | [RecordNavigation, DashboardWidgets](navigation-dashboard.md) | Resource search, badge refresh and dashboard providers selected by the host |
 | PersonalTheme, Locale, ProjectAppearance | Independent controls and their own Laravel migrations |
 | Settings and Profile | UI and slots; independent authentication supplies a profile with sign-out if the host has not provided one |

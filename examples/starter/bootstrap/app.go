@@ -63,7 +63,16 @@ func OptionsWithDemoVideo(env *config.Env, video DemoVideo, queueSnapshots ...fl
 
 // Build returns the application options and the panel whose runtime the HTTP process owns.
 func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapshotSource) (laravel.Options, *flint.Panel) {
-	return build(env, video, func(modules []flint.Module) []flint.Module { return modules }, queueSnapshots...)
+	return BuildWithExtras(env, video, nil, queueSnapshots...)
+}
+
+// BuildWithExtras installs optional integrations owned by the executable.
+func BuildWithExtras(env *config.Env, video DemoVideo, extras []flint.Module,
+	queueSnapshots ...flint.QueueSnapshotSource,
+) (laravel.Options, *flint.Panel) {
+	return build(env, video, func(modules []flint.Module) []flint.Module {
+		return append(modules, extras...)
+	}, queueSnapshots...)
 }
 
 // BuildWithModules lets a host compose the starter modules before the panel

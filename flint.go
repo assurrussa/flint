@@ -322,6 +322,9 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			return err
 		}
 		handler.config.AdminSecurity = prepared
+		if mcp := handler.operations.mcp; mcp != nil {
+			mcp.security = prepared
+		}
 		if err := handler.configureIndependentSession(registrar, prefix); err != nil {
 			return err
 		}
@@ -490,6 +493,9 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		return nil, fmt.Errorf("flint: %w", err)
 	}
 	operations.resources = resources
+	if err := p.installMCP(modules, operations); err != nil {
+		return nil, err
+	}
 	if err := p.installBackground(modules, operations); err != nil {
 		return nil, err
 	}

@@ -1,0 +1,337 @@
+package laravelmodel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/resource"
+)
+
+const maxReadPage = 100
+
+// ReadSpec is an explicit ceiling for external reads. A nil field list
+// disables that operation. No model registration grants access by default.
+type ReadSpec struct {
+	Key      string   `json:"key"`
+	List     []string `json:"list,omitempty"`
+	Detail   []string `json:"detail,omitempty"`
+	Filters  []string `json:"filters,omitempty"`
+	Sorts    []string `json:"sorts,omitempty"`
+	PageSize int      `json:"pageSize,omitempty"`
+}
+
+// ReadField describes one visible scalar or a permitted input filter.
+// Choice keys are filter inputs. Select fields return display labels.
+type ReadField struct {
+	Key        string            `json:"key"`
+	Label      string            `json:"label"`
+	Kind       string            `json:"kind"`
+	Currency   string            `json:"currency,omitempty"`
+	MinorUnits bool              `json:"minorUnits,omitempty"`
+	Nullable   bool              `json:"nullable,omitempty"`
+	Choices    []resource.Choice `json:"choices,omitempty"`
+}
+
+// ReadCatalog only includes capabilities enabled for the caller.
+type ReadCatalog struct {
+	Key      string      `json:"key"`
+	Title    string      `json:"title"`
+	List     []ReadField `json:"list,omitempty"`
+	Detail   []ReadField `json:"detail,omitempty"`
+	Filters  []ReadField `json:"filters,omitempty"`
+	Sorts    []string    `json:"sorts,omitempty"`
+	PageSize int         `json:"pageSize,omitempty"`
+}
+
+// ReadPage contains no navigation URLs, editor data or action descriptors.
+type ReadPage struct {
+	Items    []map[string]any `json:"items"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"pageSize"`
+	HasNext  bool             `json:"hasNext"`
+}
+
+// ReadPlan binds an immutable read ceiling to a registered model. Authorize
+// guards catalog visibility. List and Read enforce their own policy checks.
+type ReadPlan interface {
+	Catalog() ReadCatalog
+	Authorize(ctx context.Context) error
+	List(ctx context.Context, query resource.Query) (ReadPage, error)
+	Read(ctx context.Context, id string) (map[string]any, error)
+}
+
+type readProjection[T any] struct {
+	store    *store[T]
+	list     []binding
+	detail   []binding
+	filters  []ReadField
+	sorts    []string
+	pageSize int
+}
+
+// CompileRead validates an external read against the original bindings.
+// Public descriptors omit the formatters and types needed for this check.
+func CompileRead(source Compiled, spec ReadSpec) (ReadPlan, error) {
+	reader, ok := source.(interface {
+		compileRead(spec ReadSpec) (ReadPlan, error)
+	})
+	if !ok {
+		return nil, fmt.Errorf("unknown read resource %q", spec.Key)
+	}
+	return reader.compileRead(spec)
+}
+
+func (s *store[T]) compileRead(spec ReadSpec) (ReadPlan, error) {
+	if spec.Key != s.descriptor.Key || spec.List == nil && spec.Detail == nil {
+		return nil, fmt.Errorf("resource %q requires an explicit read projection", spec.Key)
+	}
+	// Reserve revisions, lifecycle columns, relation keys and aliases (e.g.
+	// the disk key of an upload published under a second text field).
+	reserved := s.reservedModelColumns()
+	available := make(map[string]binding, len(s.fields))
+	for _, b := range s.fields {
+		// A dynamic select gets its labels from a draft-only callback. Its
+		// stored choice key is not a display value for an external reader.
+		// A select on the primary key also conflicts with returning exact IDs.
+		if b.field.Kind == resource.Select && (b.choices == nil || b.field.Column == s.key.field.Column) {
+			continue
+		}
+		if !reserved[b.field.Column] && b.readablePrimitive() && b.field.Kind != resource.MultiSelect {
+			available[b.field.Key] = b
+		}
+	}
+	list, err := readBindings(available, spec.List, false)
+	if err != nil {
+		return nil, err
+	}
+	detail, err := readBindings(available, spec.Detail, true)
+	if err != nil {
+		return nil, err
+	}
+	p := &readProjection[T]{store: s.scalarReadStore(), list: list, detail: detail}
+	if err := p.compileQuery(spec, available); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// Skip automatic panel preloads, which can include entire child collections.
+// Preserve the host's Scope and any relations a row scope resolver may inspect.
+// Only the copy loses presentation bindings. Other users of the store keep them.
+func (s *store[T]) scalarReadStore() *store[T] {
+	if s.options.AccessScopes != nil || len(s.relations)+len(s.projectedRelations)+len(s.managers) == 0 {
+		return s
+	}
+	scalar := *s
+	scalar.relations, scalar.projectedRelations, scalar.managers = nil, nil, nil
+	return &scalar
+}
+
+func readBindings(available map[string]binding, keys []string, detail bool) ([]binding, error) {
+	if keys != nil && len(keys) == 0 {
+		return nil, errors.New("an enabled read operation requires fields")
+	}
+	fields := make([]binding, 0, len(keys))
+	for i, key := range keys {
+		b, ok := available[key]
+		if !ok || slices.Contains(keys[:i], key) || detail && b.field.HideOnDetail || !detail && b.field.HideOnIndex {
+			return nil, fmt.Errorf("invalid or duplicate read field %q", key)
+		}
+		fields = append(fields, b)
+	}
+	return fields, nil
+}
+
+func (p *readProjection[T]) compileQuery(spec ReadSpec, available map[string]binding) error {
+	if len(p.list) == 0 {
+		if spec.PageSize != 0 || spec.Filters != nil || spec.Sorts != nil {
+			return errors.New("read query options require list fields")
+		}
+		return nil
+	}
+	paging := p.store.pagination
+	_, size, err := paging.Resolve(1, spec.PageSize, "")
+	if err != nil || size > 25 || paging.Strategy == datagrid.Cursor {
+		return errors.New("unsupported read pagination")
+	}
+	p.pageSize = size
+	for i, key := range spec.Sorts {
+		if !slices.Contains(spec.List, key) || !available[key].field.Sortable || slices.Contains(spec.Sorts[:i], key) {
+			return fmt.Errorf("invalid or duplicate read sort %q", key)
+		}
+	}
+	p.sorts = slices.Clone(spec.Sorts)
+	for i, key := range spec.Filters {
+		if slices.Contains(spec.Filters[:i], key) || !slices.Contains(spec.List, key) && !slices.Contains(spec.Detail, key) {
+			return fmt.Errorf("invalid or duplicate read filter %q", key)
+		}
+		filter, err := p.store.readFilter(available[key])
+		if err != nil {
+			return err
+		}
+		p.filters = append(p.filters, filter)
+	}
+	return nil
+}
+
+func (s *store[T]) readFilter(b binding) (ReadField, error) {
+	for _, compiled := range s.filters {
+		f := compiled.descriptor
+		if f.Key != b.field.Key || f.Key == trashKey || f.Kind == resource.Search || f.Key == resource.Search {
+			continue
+		}
+		// A named field toggle may reuse the public key of another field.
+		// Matching that key alone would allow filtering an undisclosed value.
+		if f.Kind == resource.Toggle && slices.ContainsFunc(s.fields, func(other binding) bool {
+			return other.field.ToggleFilter.Key == f.Key && other.field.Key != f.Key
+		}) {
+			continue
+		}
+		field := ReadField{Key: f.Key, Kind: f.Kind, Label: f.Label}
+		// A typed scope can take a boolean or number even when the displayed
+		// field with the same key has string choices.
+		if f.Kind == resource.Text || f.Kind == resource.Select {
+			field.Choices = b.field.Options
+		}
+		return field, nil
+	}
+	return ReadField{}, fmt.Errorf("unknown or unavailable read filter %q", b.field.Key)
+}
+
+func readFields(fields []binding) []ReadField {
+	out := make([]ReadField, 0, len(fields))
+	for _, b := range fields {
+		f := b.field
+		out = append(out, ReadField{
+			Key: f.Key, Label: f.Label, Kind: f.Kind, Nullable: f.Nullable || f.Kind == resource.Select,
+			Currency: f.Currency, MinorUnits: f.Currency != "",
+		})
+	}
+	return out
+}
+
+func (p *readProjection[T]) Catalog() ReadCatalog {
+	filters := slices.Clone(p.filters)
+	for i := range filters {
+		filters[i].Choices = slices.Clone(filters[i].Choices)
+	}
+	return ReadCatalog{
+		Key: p.store.descriptor.Key, Title: p.store.descriptor.Title,
+		List: readFields(p.list), Detail: readFields(p.detail), Filters: filters,
+		Sorts: slices.Clone(p.sorts), PageSize: p.pageSize,
+	}
+}
+
+func (p *readProjection[T]) Authorize(ctx context.Context) error {
+	return p.store.Authorize(ctx, resource.List)
+}
+
+func (p *readProjection[T]) accepts(q resource.Query) bool {
+	if q.View != "" || q.PageURL != nil || q.Cursor != "" || q.Page < 0 || q.Page > maxReadPage ||
+		q.PageSize != 0 && q.PageSize != p.pageSize || q.Sort != (resource.Sort{}) && !slices.Contains(p.sorts, q.Sort.Key) {
+		return false
+	}
+	for key, value := range q.Filters {
+		i := slices.IndexFunc(p.filters, func(f ReadField) bool { return f.Key == key })
+		if i < 0 || value == "" {
+			return false
+		}
+		choices := p.filters[i].Choices
+		if len(choices) != 0 && !slices.ContainsFunc(choices, func(c resource.Choice) bool { return c.Value == value }) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPage, error) {
+	if len(p.list) == 0 {
+		return ReadPage{}, resource.ErrForbidden
+	}
+	if err := p.Authorize(ctx); err != nil {
+		return ReadPage{}, err
+	}
+	if !p.accepts(q) {
+		return ReadPage{}, resource.ErrInvalidQuery
+	}
+	q.PageSize = p.pageSize
+	result, err := p.store.readPage(ctx, q, func() (*model.Builder[T], error) {
+		return p.store.filter(ctx, q.Filters, false)
+	})
+	if err != nil {
+		return ReadPage{}, err
+	}
+	next := result.Navigation.Next || result.Page*result.PageSize < result.Total
+	out := ReadPage{
+		Page: result.Page, PageSize: result.PageSize, HasNext: next && result.Page < maxReadPage,
+		Items: make([]map[string]any, 0, len(result.Rows)),
+	}
+	for i := range result.Rows {
+		if err := p.store.checkVisibility(ctx, &result.Rows[i]); err != nil {
+			return ReadPage{}, err
+		}
+		item, err := p.values(result.Rows[i], p.list)
+		if err != nil {
+			return ReadPage{}, err
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
+}
+
+func (p *readProjection[T]) Read(ctx context.Context, id string) (map[string]any, error) {
+	if len(p.detail) == 0 {
+		return nil, resource.ErrForbidden
+	}
+	row, err := p.store.detailRow(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return p.values(*row, p.detail)
+}
+
+func (p *readProjection[T]) values(row T, fields []binding) (map[string]any, error) {
+	v := reflect.ValueOf(row)
+	values := make(map[string]any, len(fields))
+	for _, b := range fields {
+		if b.field.Column == p.store.key.field.Column {
+			id, err := p.store.id(v)
+			if err != nil {
+				return nil, err
+			}
+			values[b.field.Key] = id
+			continue
+		}
+		raw, err := v.FieldByIndexErr(b.index)
+		if err != nil {
+			values[b.field.Key] = nil
+			continue
+		}
+		scalar, err := detailValue(b.readScalar(raw))
+		if err != nil {
+			return nil, err
+		}
+		values[b.field.Key] = scalar
+	}
+	return values, nil
+}
+
+func (b binding) readScalar(raw reflect.Value) any {
+	value := b.publicValue(raw)
+	if b.field.Kind != resource.Select {
+		return value
+	}
+	// A stored key can outlive its label. Only a current label is public,
+	// so even a non-nullable column can produce null for an external reader.
+	key, ok := value.(string)
+	if label, exists := b.choices[key]; ok && exists {
+		return label
+	}
+	return nil
+}
