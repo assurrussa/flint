@@ -197,9 +197,16 @@ format and, on success, the number of data rows. Visibility requires the
 original audit scope and current list and export access. Exporting leaves
 record versions and revision numbers unchanged.
 
+A confirmed [import](resource-import.md) records one creation or update
+event per changed record, all with the same group ID. With `TrackActions()`,
+the action is `import`. The starter tracks product name and price. A match
+with no changes keeps its revision and adds no event. A journal failure
+rolls back the entire file, and retrieving a committed report adds no events.
+
 The starter uses `catalog.history.view` and `catalog.history.restore` for its
 resource policies. Set `FLINT_DEMO_AUDIT=false` to disable this integration.
-Omitting the panel journal and log module keeps stored data intact.
+Product imports then offer preview only. Omitting the panel journal and log
+module keeps stored data intact.
 
 Retention is disabled by default. A trusted maintenance command can set
 `audit.Config.Retention` and call `journal.Prune(ctx, batch)` until the count

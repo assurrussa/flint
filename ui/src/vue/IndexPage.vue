@@ -60,6 +60,10 @@ const actions = createListActions(router)
 const state = shallowRef(actions.getState())
 const navigating = ref(false)
 const importTrigger = ref<HTMLButtonElement>()
+function closeImport(refresh: boolean) {
+  importTrigger.value = undefined
+  if (refresh) void actions.refresh(props, false)
+}
 onScopeDispose(watchListNavigation(router, pending => {
   if (pending) importTrigger.value = undefined
   navigating.value = pending
@@ -483,7 +487,7 @@ function actionLabel(kind: RowAction) {
     </dialog>
     <ImportDialog v-if="importTrigger && importPreviewUrl && importFormats?.length" :key="importPreviewUrl"
       :trigger="importTrigger" :url="importPreviewUrl" :formats="importFormats" :max-bytes="importMaxBytes"
-      @close="importTrigger = undefined" />
+      :apply-url="importApplyUrl" @close="closeImport" />
     <ActionDialog v-if="state.actionForm" :draft="state.actionForm" :busy="state.busy" @cancel="actions.cancelAction"
                   @change="actions.changeActionField" @submit="actions.submitAction(props)" />
     <ImagePreview ref="imagePreview" />

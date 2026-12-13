@@ -19,7 +19,7 @@ The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
 [form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md),
 [record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md),
-[import previews](docs/resource-import.md)
+[CSV and XLSX imports](docs/resource-import.md)
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
 
 ## Workflows
@@ -89,9 +89,11 @@ Use [resource exports](docs/resource-export.md) to download all matching
 orders in CSV or XLSX. The host selects the fields and grants export
 permission separately from viewing or editing an order.
 
-In **Demo products**, [preview a CSV or XLSX import](docs/resource-import.md)
-to map columns, check prices and see which products match by seller and SKU.
-Both clients report conflicts and row errors without changing the catalogue.
+In **Demo products**, [import a CSV or XLSX file](docs/resource-import.md).
+Map columns and check matches by seller and SKU without changing the catalogue.
+Confirm a clean preview to save the whole file in one transaction and see
+each row's result. On an existing starter, [migrate the catalogue](docs/resource-import.md#upgrade-the-starter-catalogue)
+before accepting writes.
 
 For a complete example with the host's existing sign-in, see
 [Add a product resource](docs/installation.md#add-products-to-the-same-panel)

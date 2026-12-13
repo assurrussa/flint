@@ -15,6 +15,7 @@ type DemoProduct struct {
 	ID        int64
 	Name      string
 	SellerID  int64
+	SKU       *string
 	Price     int64 // kopecks
 	PhotoKey  string
 	VideoKey  string
@@ -50,7 +51,8 @@ type DemoSeller struct {
 // TableName returns the example table for sellers.
 func (DemoSeller) TableName() string { return "demo_sellers" }
 
-// DemoProductDetail is the optional detail record for a catalog product.
+// DemoProductDetail reads the SKU projection for a catalog product.
+// Its ID is the product ID. All writes go through DemoProduct.
 type DemoProductDetail struct {
 	ID        int64
 	ProductID int64
