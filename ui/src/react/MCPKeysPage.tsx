@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react'
 import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 
 import type { ShellProps } from '../shared/contracts.ts'
+import { localized } from '../shared/locale.ts'
 import { createMCPKeys, mcpKeyView, missingReads, type MCPKeysScreen } from '../shared/mcpKeys.ts'
 import { useLocale } from './locale.ts'
 import { SettingsFrame } from './SettingsFrame.tsx'
@@ -67,7 +68,7 @@ export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKey
           <input id="mcp-current" name="current" type="password" required autoComplete="current-password" />
         </div>
         {screen.codeLabel && <div className="flint-field">
-          <label htmlFor="mcp-code">{screen.codeLabel}</label>
+          <label htmlFor="mcp-code">{localized(language, screen.codeLabel, screen.codeLabels)}</label>
           <input id="mcp-code" name="code" required maxLength={32} autoComplete="one-time-code" />
         </div>}
         <div className="flint-actions">

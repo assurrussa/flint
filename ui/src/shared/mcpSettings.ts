@@ -1,11 +1,13 @@
 import type { Router } from '@inertiajs/core'
 
+import type { Localized } from './contracts.ts'
 import { readNotification } from './feedback.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
 export interface MCPSettings {
   canIssue: boolean
   codeLabel?: string
+  codeLabels?: Localized
   sendCodeUrl?: string
   issueUrl: string
   pageSize: number

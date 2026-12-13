@@ -2,6 +2,7 @@ package flint
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -129,9 +130,44 @@ func (row mcpRemoteRow) checkCurrent(ctx context.Context, generation uint64) err
 
 type mcpRemoteForm struct {
 	ClientID  string   `json:"clientId"`
+	Revision  string   `json:"revision"`
 	Resources []string `json:"resources"`
 	Current   string   `json:"current"`
 	Code      string   `json:"code"`
+}
+
+// Build the grant from the same authorized options as the form. Recheck
+// inside the issuance transaction before retiring any previous grant.
+func (s *mcpService) remoteSelection(ctx context.Context, a adminauth.Account, client MCPRemoteClient,
+	form mcpRemoteForm,
+) (mcpGrant, string, error) {
+	var grant mcpGrant
+	actor := mcpActor(a.ID)
+	partition, err := s.partition(ctx, actor)
+	if err != nil {
+		return grant, "", err
+	}
+	binding, err := s.remote.binding(ctx, actor, client.ID)
+	if err != nil {
+		return grant, "", err
+	}
+	view, err := s.remoteOption(ctx, a, client, binding, partition)
+	if err != nil {
+		return grant, "", err
+	}
+	if !hmac.Equal([]byte(view.Revision), []byte(form.Revision)) {
+		return grant, "", ErrAccessConflict
+	}
+	grant.Partition = partition
+	for _, spec := range view.Resources {
+		if slices.Contains(form.Resources, spec.Key) {
+			grant.Resources = append(grant.Resources, spec)
+		}
+	}
+	if len(grant.Resources) == 0 || len(grant.Resources) != len(form.Resources) {
+		return grant, "", resource.ErrInvalidQuery
+	}
+	return grant, binding, nil
 }
 
 func (s *mcpService) issueRemote(ctx context.Context, account adminauth.Account, generation uint64,
@@ -147,20 +183,14 @@ func (s *mcpService) issueRemote(ctx context.Context, account adminauth.Account,
 			return row, "", resource.ErrForbidden
 		}
 	}
-	request := mcpIssueForm{Resources: form.Resources}
-	grant, err := s.selectGrant(ctx, account, request)
-	if err != nil {
-		return row, "", err
-	}
-	binding, err := s.remote.binding(ctx, mcpActor(account.ID), client.ID)
-	if err != nil {
+	if _, _, err = s.remoteSelection(ctx, account, client, form); err != nil {
 		return row, "", err
 	}
 	var id [16]byte
 	_, _ = rand.Read(id[:])
 	row = mcpRemoteRow{
 		ID: hex.EncodeToString(id[:]), Name: client.Name, ClientID: client.ID, ClientKey: s.remote.clientKey(client.ID),
-		IdentityKey: binding, AccountID: account.ID, SecurityVersion: account.SecurityVersion,
+		AccountID: account.ID, SecurityVersion: account.SecurityVersion,
 	}
 	var replaced string
 	ctx = adminauth.WithOperation(ctx)
@@ -173,13 +203,11 @@ func (s *mcpService) issueRemote(ctx context.Context, account adminauth.Account,
 		if !ok {
 			return ErrAccessConflict
 		}
-		fresh, e := s.selectGrant(tx, account, request)
+		fresh, binding, e := s.remoteSelection(tx, account, client, form)
 		if e != nil {
 			return e
 		}
-		if fresh.Partition != grant.Partition {
-			return ErrAccessConflict
-		}
+		row.IdentityKey = binding
 		replaced, e = row.replace(tx, fresh, s.security)
 		return e
 	}

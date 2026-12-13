@@ -85,18 +85,19 @@ type mcpOption struct {
 }
 
 type mcpScreen struct {
-	ProposalsURL string       `json:"proposalsUrl,omitempty"`
-	Keys         []mcpKeyView `json:"keys"`
-	Resources    []mcpOption  `json:"resources"`
-	CanIssue     bool         `json:"canIssue"`
-	IssueURL     string       `json:"issueUrl"`
-	CodeLabel    string       `json:"codeLabel,omitempty"`
-	SendCodeURL  string       `json:"sendCodeUrl,omitempty"`
-	Back         string       `json:"back"`
-	BackLabel    string       `json:"backLabel"`
-	PreviousURL  string       `json:"previousUrl,omitempty"`
-	NextURL      string       `json:"nextUrl,omitempty"`
-	PageSize     int          `json:"pageSize"`
+	ProposalsURL string            `json:"proposalsUrl,omitempty"`
+	Keys         []mcpKeyView      `json:"keys"`
+	Resources    []mcpOption       `json:"resources"`
+	CanIssue     bool              `json:"canIssue"`
+	IssueURL     string            `json:"issueUrl"`
+	CodeLabel    string            `json:"codeLabel,omitempty"`
+	CodeLabels   map[string]string `json:"codeLabels,omitempty"`
+	SendCodeURL  string            `json:"sendCodeUrl,omitempty"`
+	Back         string            `json:"back"`
+	BackLabel    string            `json:"backLabel"`
+	PreviousURL  string            `json:"previousUrl,omitempty"`
+	NextURL      string            `json:"nextUrl,omitempty"`
+	PageSize     int               `json:"pageSize"`
 	partition    string
 	needsMFA     bool
 	unavailable  bool
@@ -246,7 +247,7 @@ func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, 
 	screen.CanIssue = len(screen.Resources) > 0
 	if factor.CodeLabel != "" {
 		screen.needsMFA = true
-		screen.CodeLabel = authText(panelweb.NoticeLocale(r), factor.CodeLabel)
+		screen.CodeLabel, screen.CodeLabels = mcpCodeLabels(r, factor.CodeLabel)
 	}
 	if factor.SendCode {
 		screen.SendCodeURL = PanelURL(r, mcpCode)
@@ -343,6 +344,12 @@ func (s *mcpService) revoke(r *web.Request) *web.Response {
 		return mcpError(r, err)
 	}
 	return web.JSON(map[string]bool{"ok": true})
+}
+
+// Keep the localized string for existing bundles. New clients can switch
+// language without reloading a credential form or a one-time key.
+func mcpCodeLabels(r *web.Request, label string) (string, map[string]string) {
+	return authText(panelweb.NoticeLocale(r), label), map[string]string{"en": label, "ru": authText("ru", label)}
 }
 
 func mcpError(r *web.Request, err error) *web.Response {
