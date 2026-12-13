@@ -9,15 +9,29 @@ interface PersonalKey {
   id: string
   name: string
   resources: string[]
+  proposeCreate?: Record<string, string[]>
+  proposeUpdate?: Record<string, string[]>
   createdAt: string
   expiresAt: string
   status: 'active' | 'suspended' | 'unavailable' | 'revoked' | 'expired' | 'invalid'
   revokeUrl?: string
 }
 
+interface KeyResource {
+  key: string
+  list?: string[]
+  detail?: string[]
+  filters?: string[]
+  sorts?: string[]
+  proposeCreate?: string[]
+  proposeUpdate?: string[]
+  createRequires?: string[]
+}
+
 export interface MCPKeysScreen {
   keys: PersonalKey[]
-  resources: Array<{ key: string; list?: string[]; detail?: string[]; filters?: string[]; sorts?: string[] }>
+  resources: KeyResource[]
+  proposalsUrl?: string
   canIssue: boolean
   codeLabel?: string
   sendCodeUrl?: string
@@ -27,6 +41,14 @@ export interface MCPKeysScreen {
   nextUrl?: string
   back: string
   backLabel: string
+}
+
+function grantSummary(grant?: Record<string, string[]>) {
+  return Object.entries(grant ?? {}).map(([resource, fields]) => `${resource} (${fields.join(', ')})`).join(' · ')
+}
+
+export function missingReads(item: KeyResource, resources: string[]) {
+  return (item.createRequires ?? []).filter(key => !resources.includes(key))
 }
 
 const status = {
@@ -43,6 +65,8 @@ export function mcpKeyView(key: PersonalKey, language: Language) {
   return {
     status: translate(language, badge.label),
     tone: badge.tone,
+    create: grantSummary(key.proposeCreate),
+    update: grantSummary(key.proposeUpdate),
     issued: translate(language, 'Issued {time}', { time: monitorTime(key.createdAt, true, language) }),
     expires: translate(language, 'Expires {time}', { time: monitorTime(key.expiresAt, true, language) }),
   }
@@ -61,7 +85,8 @@ const uncertain = 'Could not verify the result. Reload the key list before tryin
 // mounted page only. Never mutate the props that Inertia stores in history.
 export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>) {
   const listeners = new Set<() => void>()
-  let state = { keys: screen.keys, nextUrl: screen.nextUrl, creating: false, token: '', busy: false, error: '', notice: '' }
+  const empty = { resources: [] as string[], proposeCreate: [] as string[], proposeUpdate: [] as string[] }
+  let state = { ...empty, keys: screen.keys, nextUrl: screen.nextUrl, creating: false, token: '', busy: false, error: '', notice: '' }
   let pending: AbortController | undefined
   function update(change: Partial<typeof state>) {
     state = { ...state, ...change }
@@ -70,7 +95,7 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
   function close() {
     pending?.abort()
     pending = undefined
-    update({ creating: false, token: '', busy: false, notice: '', error: '' })
+    update({ ...empty, creating: false, token: '', busy: false, notice: '', error: '' })
   }
 
   async function post(url: string, body: object, success: (result: MCPResponse) => void) {
@@ -109,7 +134,20 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
         close()
       }
     },
-    open() { update({ creating: true, error: '', notice: '' }) },
+    open() { update({ ...empty, creating: true, error: '', notice: '' }) },
+    select(kind: keyof typeof empty, key: string, checked: boolean) {
+      if (pending || !state.creating) return
+      const selected = checked ? [...state[kind], key] : state[kind].filter(value => value !== key)
+      const next = { ...state, [kind]: selected }
+      // Never restore proposal grants when a required read is unchecked and reselected.
+      const resources = screen.resources.filter(item => next.resources.includes(item.key))
+      update({
+        resources: resources.map(item => item.key),
+        proposeCreate: resources.filter(item => item.proposeCreate?.length && next.proposeCreate.includes(item.key) &&
+          !missingReads(item, next.resources).length).map(item => item.key),
+        proposeUpdate: resources.filter(item => item.proposeUpdate?.length && next.proposeUpdate.includes(item.key)).map(item => item.key),
+      })
+    },
     close,
     submit(form: EventTarget | null, submitter: HTMLElement | null) {
       if (!(form instanceof HTMLFormElement) || pending || !state.creating) return
@@ -123,9 +161,12 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
           update({ notice: 'Check your email for a verification code.' })
         })
       }
-      const resources = input.getAll('resources')
+      const { resources, proposeCreate, proposeUpdate } = state
       if (!resources.length) return update({ error: 'Select at least one resource.' })
-      return post(screen.issueUrl, { name: String(input.get('name')).trim(), resources, current, code: input.get('code') ?? '' }, data => {
+      return post(screen.issueUrl, {
+        name: String(input.get('name')).trim(), resources, current, code: input.get('code') ?? '',
+        ...(proposeCreate.length && { proposeCreate }), ...(proposeUpdate.length && { proposeUpdate }),
+      }, data => {
         if (!data.token || !data.key) return update({ error: uncertain })
         form.reset()
         const keys = [data.key, ...state.keys]

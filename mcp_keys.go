@@ -41,8 +41,9 @@ type mcpKey struct {
 }
 
 type mcpGrant struct {
-	Partition string        `json:"partition,omitempty"`
-	Resources []MCPResource `json:"resources"`
+	Partition       string            `json:"partition,omitempty"`
+	Resources       []MCPResource     `json:"resources"`
+	CreateContracts map[string]string `json:"createContracts,omitempty"`
 }
 
 type mcpCredential struct{ id, digest string }
@@ -122,6 +123,14 @@ func (s *mcpService) validateKey(ctx context.Context, credential mcpCredential) 
 		key.RevokedAt != 0 || key.ExpiresAt <= date.Now(ctx).Unix() {
 		return key, grant, ErrUnauthenticated
 	}
+	return s.verifyStoredKey(ctx, key)
+}
+
+func (s *mcpService) verifyStoredKey(ctx context.Context, key mcpKey) (mcpKey, mcpGrant, error) {
+	var grant mcpGrant
+	if key.RevokedAt != 0 || key.ExpiresAt <= date.Now(ctx).Unix() {
+		return key, grant, ErrUnauthenticated
+	}
 	account, err := adminauth.Find(ctx, key.AccountID)
 	if err != nil && !db.IsNotFound(err) {
 		return key, grant, ErrAccessUnavailable
@@ -188,8 +197,9 @@ func (key mcpKey) checkCurrent(ctx context.Context, generation uint64) error {
 	return ctx.Err()
 }
 
-func (s *mcpService) selectGrant(ctx context.Context, account adminauth.Account, selected []string) (mcpGrant, error) {
+func (s *mcpService) selectGrant(ctx context.Context, account adminauth.Account, form mcpIssueForm) (mcpGrant, error) {
 	var grant mcpGrant
+	selected := form.Resources
 	if len(selected) == 0 || len(selected) > len(s.specs) {
 		return grant, resource.ErrInvalidQuery
 	}
@@ -200,10 +210,14 @@ func (s *mcpService) selectGrant(ctx context.Context, account adminauth.Account,
 		if err := s.plans[spec.Key].Authorize(ctx); err != nil {
 			return grant, err
 		}
+		spec.ProposeCreate, spec.ProposeUpdate = nil, nil
 		grant.Resources = append(grant.Resources, spec)
 	}
 	if len(grant.Resources) != len(selected) {
 		return grant, resource.ErrInvalidQuery
+	}
+	if err := s.grantProposals(ctx, &grant, form); err != nil {
+		return grant, err
 	}
 	var err error
 	grant.Partition, err = s.partition(ctx, (mcpKey{AccountID: account.ID}).actor())
@@ -211,10 +225,12 @@ func (s *mcpService) selectGrant(ctx context.Context, account adminauth.Account,
 }
 
 type mcpIssueForm struct {
-	Name      string   `json:"name"`
-	Resources []string `json:"resources"`
-	Current   string   `json:"current"`
-	Code      string   `json:"code"`
+	ProposeCreate []string `json:"proposeCreate"`
+	ProposeUpdate []string `json:"proposeUpdate"`
+	Name          string   `json:"name"`
+	Resources     []string `json:"resources"`
+	Current       string   `json:"current"`
+	Code          string   `json:"code"`
 }
 
 func (s *mcpService) issue(ctx context.Context, account adminauth.Account, generation uint64,
@@ -224,7 +240,7 @@ func (s *mcpService) issue(ctx context.Context, account adminauth.Account, gener
 	if form.Name == "" || !utf8.ValidString(form.Name) || utf8.RuneCountInString(form.Name) > 80 {
 		return mcpKey{}, "", resource.ErrInvalidQuery
 	}
-	grant, err := s.selectGrant(ctx, account, form.Resources)
+	grant, err := s.selectGrant(ctx, account, form)
 	if err != nil {
 		return mcpKey{}, "", err
 	}
@@ -253,6 +269,15 @@ func (s *mcpService) issue(ctx context.Context, account adminauth.Account, gener
 		}
 		if !ok {
 			return ErrAccessConflict
+		}
+		if len(form.ProposeCreate)+len(form.ProposeUpdate) > 0 {
+			current, err := s.selectGrant(tx, account, form)
+			if err != nil {
+				return err
+			}
+			if current.Partition != grant.Partition {
+				return ErrAccessConflict
+			}
 		}
 		return key.insert(tx, s.security)
 	}

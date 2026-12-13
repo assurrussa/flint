@@ -85,6 +85,7 @@ linters:
             - $gostd
             - golang.org/x/mod
             - golang.org/x/image
+            - golang.org/x/text/currency$
             - go.laravel.com
             - github.com/assurrussa/flint
             - github.com/assurrussa/gocache

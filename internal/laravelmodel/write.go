@@ -76,7 +76,9 @@ func (s *store[T]) createInTransaction(
 		}
 	}
 
-	return s.after(ctx, resource.Create, row, plan.checkScope, audit.Entry{Action: plan.action, GroupID: plan.group})
+	return s.after(ctx, resource.Create, row, plan.checkScope, audit.Entry{
+		Action: plan.action, GroupID: plan.group, Metadata: plan.metadata,
+	})
 }
 
 func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db.Values) error {
@@ -93,6 +95,10 @@ func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db
 			return err
 		}
 	}
+	return s.checkCreateValues(ctx, row, values)
+}
+
+func (s *store[T]) checkCreateValues(ctx context.Context, row T, values db.Values) error {
 	if err := s.checkFormRules(resource.Create, row, values); err != nil {
 		return err
 	}

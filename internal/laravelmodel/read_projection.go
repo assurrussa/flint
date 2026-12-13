@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"go.laravel.com/model"
+	"golang.org/x/text/currency"
 
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/resource"
@@ -15,38 +16,44 @@ import (
 
 const maxReadPage = 100
 
-// ReadSpec is an explicit ceiling for external reads. A nil field list
+// ReadSpec is an explicit ceiling for external operations. A nil field list
 // disables that operation. No model registration grants access by default.
 type ReadSpec struct {
-	Key      string   `json:"key"`
-	List     []string `json:"list,omitempty"`
-	Detail   []string `json:"detail,omitempty"`
-	Filters  []string `json:"filters,omitempty"`
-	Sorts    []string `json:"sorts,omitempty"`
-	PageSize int      `json:"pageSize,omitempty"`
+	Key           string   `json:"key"`
+	List          []string `json:"list,omitempty"`
+	Detail        []string `json:"detail,omitempty"`
+	ProposeCreate []string `json:"proposeCreate,omitempty"`
+	ProposeUpdate []string `json:"proposeUpdate,omitempty"`
+	Filters       []string `json:"filters,omitempty"`
+	Sorts         []string `json:"sorts,omitempty"`
+	PageSize      int      `json:"pageSize,omitempty"`
 }
 
 // ReadField describes one visible scalar or a permitted input filter.
 // Choice keys are filter inputs. Select fields return display labels.
 type ReadField struct {
-	Key        string            `json:"key"`
-	Label      string            `json:"label"`
-	Kind       string            `json:"kind"`
-	Currency   string            `json:"currency,omitempty"`
-	MinorUnits bool              `json:"minorUnits,omitempty"`
-	Nullable   bool              `json:"nullable,omitempty"`
-	Choices    []resource.Choice `json:"choices,omitempty"`
+	Key            string            `json:"key"`
+	Label          string            `json:"label"`
+	Kind           string            `json:"kind"`
+	Currency       string            `json:"currency,omitempty"`
+	MinorUnits     bool              `json:"minorUnits,omitempty"`
+	FractionDigits *int              `json:"fractionDigits,omitempty"`
+	Target         string            `json:"target,omitempty"`
+	Nullable       bool              `json:"nullable,omitempty"`
+	Choices        []resource.Choice `json:"choices,omitempty"`
 }
 
 // ReadCatalog only includes capabilities enabled for the caller.
 type ReadCatalog struct {
-	Key      string      `json:"key"`
-	Title    string      `json:"title"`
-	List     []ReadField `json:"list,omitempty"`
-	Detail   []ReadField `json:"detail,omitempty"`
-	Filters  []ReadField `json:"filters,omitempty"`
-	Sorts    []string    `json:"sorts,omitempty"`
-	PageSize int         `json:"pageSize,omitempty"`
+	Key           string      `json:"key"`
+	Title         string      `json:"title"`
+	List          []ReadField `json:"list,omitempty"`
+	Detail        []ReadField `json:"detail,omitempty"`
+	ProposeCreate []ReadField `json:"proposeCreate,omitempty"`
+	ProposeUpdate []ReadField `json:"proposeUpdate,omitempty"`
+	Filters       []ReadField `json:"filters,omitempty"`
+	Sorts         []string    `json:"sorts,omitempty"`
+	PageSize      int         `json:"pageSize,omitempty"`
 }
 
 // ReadPage contains no navigation URLs, editor data or action descriptors.
@@ -207,13 +214,24 @@ func (s *store[T]) readFilter(b binding) (ReadField, error) {
 func readFields(fields []binding) []ReadField {
 	out := make([]ReadField, 0, len(fields))
 	for _, b := range fields {
-		f := b.field
-		out = append(out, ReadField{
-			Key: f.Key, Label: f.Label, Kind: f.Kind, Nullable: f.Nullable || f.Kind == resource.Select,
-			Currency: f.Currency, MinorUnits: f.Currency != "",
-		})
+		out = append(out, b.readField())
 	}
 	return out
+}
+
+func (b binding) readField() ReadField {
+	f := b.field
+	field := ReadField{
+		Key: f.Key, Label: f.Label, Kind: f.Kind, Nullable: f.Nullable || f.Kind == resource.Select,
+		Currency: f.Currency, MinorUnits: f.Currency != "",
+	}
+	if f.Currency != "" {
+		if unit, err := currency.ParseISO(f.Currency); err == nil {
+			digits, _ := currency.Standard.Rounding(unit)
+			field.FractionDigits = &digits
+		}
+	}
+	return field
 }
 
 func (p *readProjection[T]) Catalog() ReadCatalog {

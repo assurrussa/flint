@@ -59,34 +59,45 @@ func (s *mcpService) settings(mod Module) Module {
 			Destination: mcpDestination, Authorize: identity, Handler: s.revoke,
 		},
 	}
+	if len(s.proposals) != 0 {
+		s.proposalRoutes(&mod, identity)
+	}
 	return mod
 }
 
 type mcpKeyView struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Resources []string  `json:"resources"`
-	CreatedAt time.Time `json:"createdAt"`
-	ExpiresAt time.Time `json:"expiresAt"`
-	Status    string    `json:"status"`
-	RevokeURL string    `json:"revokeUrl,omitempty"`
+	ProposeCreate map[string][]string `json:"proposeCreate,omitempty"`
+	ProposeUpdate map[string][]string `json:"proposeUpdate,omitempty"`
+	ID            string              `json:"id"`
+	Name          string              `json:"name"`
+	Resources     []string            `json:"resources"`
+	CreatedAt     time.Time           `json:"createdAt"`
+	ExpiresAt     time.Time           `json:"expiresAt"`
+	Status        string              `json:"status"`
+	RevokeURL     string              `json:"revokeUrl,omitempty"`
+}
+
+type mcpOption struct {
+	MCPResource
+	CreateRequires []string `json:"createRequires,omitempty"`
 }
 
 type mcpScreen struct {
-	Keys        []mcpKeyView  `json:"keys"`
-	Resources   []MCPResource `json:"resources"`
-	CanIssue    bool          `json:"canIssue"`
-	IssueURL    string        `json:"issueUrl"`
-	CodeLabel   string        `json:"codeLabel,omitempty"`
-	SendCodeURL string        `json:"sendCodeUrl,omitempty"`
-	Back        string        `json:"back"`
-	BackLabel   string        `json:"backLabel"`
-	PreviousURL string        `json:"previousUrl,omitempty"`
-	NextURL     string        `json:"nextUrl,omitempty"`
-	PageSize    int           `json:"pageSize"`
-	partition   string
-	needsMFA    bool
-	unavailable bool
+	ProposalsURL string       `json:"proposalsUrl,omitempty"`
+	Keys         []mcpKeyView `json:"keys"`
+	Resources    []mcpOption  `json:"resources"`
+	CanIssue     bool         `json:"canIssue"`
+	IssueURL     string       `json:"issueUrl"`
+	CodeLabel    string       `json:"codeLabel,omitempty"`
+	SendCodeURL  string       `json:"sendCodeUrl,omitempty"`
+	Back         string       `json:"back"`
+	BackLabel    string       `json:"backLabel"`
+	PreviousURL  string       `json:"previousUrl,omitempty"`
+	NextURL      string       `json:"nextUrl,omitempty"`
+	PageSize     int          `json:"pageSize"`
+	partition    string
+	needsMFA     bool
+	unavailable  bool
 }
 
 // Evaluate every key against the same access view. A key for a different
@@ -105,7 +116,7 @@ func (screen *mcpScreen) keyStatus(grant mcpGrant, verifiedMFA bool) string {
 		return "unavailable"
 	}
 	for _, current := range screen.Resources {
-		if _, ok := grant.effective(current); ok {
+		if _, ok := grant.effective(current.MCPResource); ok {
 			return mcpActive
 		}
 	}
@@ -121,6 +132,18 @@ func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScr
 	invalid := json.Unmarshal([]byte(key.GrantJSON), &grant) != nil
 	for _, spec := range grant.Resources {
 		out.Resources = append(out.Resources, spec.Key)
+		if len(spec.ProposeCreate) > 0 {
+			if out.ProposeCreate == nil {
+				out.ProposeCreate = make(map[string][]string)
+			}
+			out.ProposeCreate[spec.Key] = spec.ProposeCreate
+		}
+		if len(spec.ProposeUpdate) > 0 {
+			if out.ProposeUpdate == nil {
+				out.ProposeUpdate = make(map[string][]string)
+			}
+			out.ProposeUpdate[spec.Key] = spec.ProposeUpdate
+		}
 	}
 	switch {
 	case key.RevokedAt != 0:
@@ -172,12 +195,12 @@ func (s *mcpService) show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	screen := mcpScreen{
-		Keys: make([]mcpKeyView, 0, len(rows.Items())), Resources: []MCPResource{}, IssueURL: PanelURL(r, mcpSettings),
+		Keys: make([]mcpKeyView, 0, len(rows.Items())), Resources: []mcpOption{}, IssueURL: PanelURL(r, mcpSettings),
 		PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(), PageSize: page.Size,
 	}
 	// A failing resource policy must never block access to personal revocation.
 	if err = s.issuanceOptions(r, account, &screen); err != nil {
-		screen.Resources, screen.unavailable = []MCPResource{}, true
+		screen.Resources, screen.unavailable = []mcpOption{}, true
 	}
 	for _, key := range rows.Items() {
 		screen.Keys = append(screen.Keys, key.view(r, account, &screen))
@@ -212,7 +235,11 @@ func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, 
 		if err != nil {
 			return err
 		}
-		screen.Resources = append(screen.Resources, spec)
+		option := s.proposalOption(ctx, spec)
+		if hasProposals(option.MCPResource) {
+			screen.ProposalsURL = PanelURL(r, mcpProposalsPath)
+		}
+		screen.Resources = append(screen.Resources, option)
 	}
 	screen.CanIssue = len(screen.Resources) > 0
 	if factor.CodeLabel != "" {
