@@ -231,7 +231,28 @@ func remoteStarter(t *testing.T, combined bool) (managedTestBrowser, *oauthFixtu
 func grantInventory(t *testing.T, b managedTestBrowser) string {
 	t.Helper()
 	ctx := t.Context()
-	body := `{"clientId":"inventory","resources":["demo-products"],"current":"` + browserPassword + `","code":""}`
+	page := b.request(ctx, t, http.MethodGet, clientSettings, nil, "", "", http.StatusOK)
+	_, script, found := strings.Cut(string(page), `<script data-page="app" type="application/json">`)
+	payload, _, closed := strings.Cut(script, "</script>")
+	var screen struct {
+		Props struct {
+			Clients struct {
+				Options []struct {
+					ID       string `json:"id"`
+					Revision string `json:"revision"`
+				} `json:"clients"`
+			} `json:"mcpClients"`
+		} `json:"props"`
+	}
+	if !found || !closed || json.Unmarshal([]byte(payload), &screen) != nil || len(screen.Props.Clients.Options) != 1 {
+		t.Fatal("expected one remote client")
+	}
+	option := screen.Props.Clients.Options[0]
+	if option.ID != "inventory" || option.Revision == "" {
+		t.Fatal("missing inventory revision")
+	}
+	body := `{"clientId":"inventory","revision":"` + option.Revision +
+		`","resources":["demo-products"],"current":"` + browserPassword + `","code":""}`
 	data := b.request(ctx, t, http.MethodPost, clientSettings, strings.NewReader(body), "application/json",
 		b.csrf(ctx, t, clientSettings), http.StatusOK)
 	var result struct {
@@ -276,17 +297,18 @@ func checkInventory(t *testing.T, session *mcp.ClientSession) {
 	}
 }
 
+const readProductRequest = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+		"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+		"io.modelcontextprotocol/clientInfo":{"name":"inventory","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}},
+		"name":"flint_read_record","arguments":{"resource":"demo-products","id":"17"}}}`
+
 // Reuse the very same token without letting the client's OAuth flow reacquire one.
-func (o *oauthFixture) readWithCurrentToken(t *testing.T, want int) {
+func (o *oauthFixture) readWithCurrentToken(t *testing.T, body string, want int) {
 	t.Helper()
 	o.mu.Lock()
 	token, checks := o.token, o.checks
 	o.mu.Unlock()
-	const read = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
-		"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
-		"io.modelcontextprotocol/clientInfo":{"name":"inventory","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}},
-		"name":"flint_read_record","arguments":{"resource":"demo-products","id":"17"}}}`
-	r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, o.resource, strings.NewReader(read))
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, o.resource, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,14 +343,19 @@ func TestStarterRemoteMCP(t *testing.T) {
 			issued := time.Now().Unix()
 			waitManagedMedia(t, "clock did not advance", func() bool { return time.Now().Unix() > issued })
 			checkInventory(t, o.connect(t))
-			o.readWithCurrentToken(t, http.StatusOK)
+			// Whitespace keeps every request valid JSON. Only its size varies.
+			const limit = 64 << 10
+			full := readProductRequest + strings.Repeat(" ", limit-len(readProductRequest))
+			o.readWithCurrentToken(t, full, http.StatusOK)
+			o.readWithCurrentToken(t, full+" ", http.StatusRequestEntityTooLarge)
+			o.readWithCurrentToken(t, full+strings.Repeat(" ", 3*limit), http.StatusRequestEntityTooLarge)
 			b.request(t.Context(), t, http.MethodPost, revoke, strings.NewReader("{}"), "application/json",
 				b.csrf(t.Context(), t, clientSettings), http.StatusOK)
-			o.readWithCurrentToken(t, http.StatusForbidden)
+			o.readWithCurrentToken(t, readProductRequest, http.StatusForbidden)
 			if grantInventory(t, b) == revoke {
 				t.Fatal("reissued grant reused its ID")
 			}
-			o.readWithCurrentToken(t, http.StatusForbidden)
+			o.readWithCurrentToken(t, readProductRequest, http.StatusForbidden)
 			issued = time.Now().Unix()
 			waitManagedMedia(t, "clock did not advance", func() bool { return time.Now().Unix() > issued })
 			checkInventory(t, o.connect(t))

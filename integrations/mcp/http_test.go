@@ -2,10 +2,12 @@
 package flintmcp
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -81,6 +83,7 @@ func TestRemoteMetadata(t *testing.T) {
 	client.Get(resourceURL).AssertStatus(http.StatusMethodNotAllowed)
 	client.WithHeader("X-Forwarded-Proto", "https").Get("http://panel.example.com/api/mcp").AssertStatus(http.StatusForbidden)
 	client.Get("https://other.example.com/api/mcp").AssertStatus(http.StatusForbidden)
+	client.PostJSON("https://panel.example.com:8443/api/mcp", nil).AssertStatus(http.StatusForbidden)
 	const metadata = "https://panel.example.com/.well-known/oauth-protected-resource/api/mcp"
 	client.PostJSON(resourceURL, nil).AssertStatus(http.StatusUnauthorized).
 		AssertHeader("WWW-Authenticate", `Bearer resource_metadata="`+metadata+`", scope="flint.read"`)
@@ -280,6 +283,102 @@ func TestRemoteCancellation(t *testing.T) {
 	}
 }
 
+func TestRemoteSlowBody(t *testing.T) {
+	e := testEndpoint(t, new(remoteProbe))
+	done := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 250*time.Millisecond)
+		defer cancel()
+		e.ServeHTTP(w, r.WithContext(ctx))
+		close(done)
+	}))
+	defer server.Close()
+	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if err := conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	req := remoteRequest(t, readMessage)
+	if _, err := fmt.Fprint(conn, "POST /api/mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: 8\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Expect", "100-continue")
+	if err := req.Header.Write(conn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fmt.Fprint(conn, "\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	// The server is waiting on a body read. Keep the connection open
+	// without sending more bytes, so only a network deadline can stop it.
+	reply, err := http.ReadResponse(bufio.NewReader(conn), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = reply.Body.Close()
+	if reply.StatusCode != http.StatusContinue {
+		t.Fatalf("request did not reach the body read: %d", reply.StatusCode)
+	}
+	select {
+	case <-done:
+		if len(e.slots) != 0 {
+			t.Fatal("slow request did not release its slot")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("request body read outlived the deadline")
+	}
+}
+
+func TestRemoteNetworkDeadlines(t *testing.T) {
+	e := testEndpoint(t, new(remoteProbe))
+	// Network middleware must expose the underlying ResponseWriter.
+	req := remoteRequest(t, readMessage)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{})))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("missing network deadline support: %d", w.Code)
+	}
+
+	// A subsequent host request on the same connection must still work
+	// after the MCP request's read and write deadlines have passed.
+	const budget = 200 * time.Millisecond
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Peer", r.RemoteAddr)
+		if r.URL.Path == "/healthz" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), budget)
+		defer cancel()
+		e.ServeHTTP(w, r.WithContext(ctx))
+	}))
+	defer server.Close()
+	get := func(path string, status int) string {
+		t.Helper()
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := server.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != status {
+			t.Fatalf("%s: got %d, want %d", path, res.StatusCode, status)
+		}
+		return res.Header.Get("Peer")
+	}
+	first := get("/api/mcp", http.StatusMethodNotAllowed)
+	time.Sleep(budget)
+	if first == "" || first != get("/healthz", http.StatusNoContent) {
+		t.Fatal("MCP deadline affected connection reuse")
+	}
+}
+
 func TestRemoteLimits(t *testing.T) {
 	e := testEndpoint(t, new(remoteProbe))
 	w := httptest.NewRecorder()
@@ -340,6 +439,8 @@ func TestRemoteSDK(t *testing.T) {
 	p := &remoteProbe{probe: probe{create: true, update: true}}
 	e := testEndpoint(t, p)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A local reverse proxy preserves the configured public host.
+		r.Host = "panel.example.com"
 		r.Header.Set("Authorization", "Bearer token")
 		e.ServeHTTP(w, r)
 	}))
