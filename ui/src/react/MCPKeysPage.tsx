@@ -3,8 +3,9 @@ import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 
 import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
-import { createMCPKeys, mcpKeyView, missingReads, type MCPKeysScreen } from '../shared/mcpKeys.ts'
+import { createMCPKeys, mcpKeyView, type MCPKeysScreen } from '../shared/mcpKeys.ts'
 import { useLocale } from './locale.ts'
+import { MCPResources } from './MCPResources.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
 export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKeys: MCPKeysScreen }) {
@@ -35,34 +36,7 @@ export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKey
           <label htmlFor="mcp-name">{t('Key name')}</label>
           <input id="mcp-name" name="name" maxLength={80} required autoFocus />
         </div>
-        <fieldset className="flint-mcp-resources flint-field" disabled={state.busy}>
-          <legend>{t('Resources')}</legend>
-          {screen.resources.map(item => <div key={item.key}>
-            <label><input type="checkbox" name="resources" value={item.key} checked={state.resources.includes(item.key)}
-              onChange={event => controller.select('resources', item.key, event.currentTarget.checked)} />{item.key}</label>
-            {!!item.list?.length && <p className="flint-field-hint">{t('List fields')} · {item.list.join(', ')}</p>}
-            {!!item.detail?.length && <p className="flint-field-hint">{t('Record fields')} · {item.detail.join(', ')}</p>}
-            {!!item.filters?.length && <p className="flint-field-hint">{t('Filters')} · {item.filters.join(', ')}</p>}
-            {!!item.sorts?.length && <p className="flint-field-hint">{t('Sort fields')} · {item.sorts.join(', ')}</p>}
-            {state.resources.includes(item.key) && <div className="flint-mcp-grants">
-              {!!item.proposeCreate?.length && <>
-                <label><input type="checkbox" name="proposeCreate" value={item.key} checked={state.proposeCreate.includes(item.key)}
-                  disabled={!!missingReads(item, state.resources).length}
-                  onChange={event => controller.select('proposeCreate', item.key, event.currentTarget.checked)} />
-                  {t('Allow creation proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeCreate.join(', ') })}
-                </label>
-                {!!missingReads(item, state.resources).length && <p className="flint-field-hint">
-                  {t('Select {resources} to allow creation proposals.', { resources: missingReads(item, state.resources).join(', ') })}
-                </p>}
-              </>}
-              {!!item.proposeUpdate?.length && <label>
-                <input type="checkbox" name="proposeUpdate" value={item.key} checked={state.proposeUpdate.includes(item.key)}
-                  onChange={event => controller.select('proposeUpdate', item.key, event.currentTarget.checked)} />
-                {t('Allow update proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeUpdate.join(', ') })}
-              </label>}
-            </div>}
-          </div>)}
-        </fieldset>
+        <MCPResources options={screen.resources} state={state} select={controller.select} />
         <div className="flint-field">
           <label htmlFor="mcp-current">{t('Current password')}</label>
           <input id="mcp-current" name="current" type="password" required autoComplete="current-password" />

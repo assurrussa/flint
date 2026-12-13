@@ -37,14 +37,14 @@ func (r ResourceSpec) Detail(fields ...string) ResourceSpec {
 	return r
 }
 
-// ProposeCreate allows personal keys to request a creation for panel review.
+// ProposeCreate declares all input fields for a creation proposal.
 func (r ResourceSpec) ProposeCreate(fields ...string) ResourceSpec {
 	r.invalid = r.invalid || r.spec.ProposeCreate != nil || len(fields) == 0
 	r.spec.ProposeCreate = append([]string{}, fields...)
 	return r
 }
 
-// ProposeUpdate allows personal keys to request changes for panel review.
+// ProposeUpdate declares the fields accepted in an update proposal.
 func (r ResourceSpec) ProposeUpdate(fields ...string) ResourceSpec {
 	r.invalid = r.invalid || r.spec.ProposeUpdate != nil || len(fields) == 0
 	r.spec.ProposeUpdate = append([]string{}, fields...)

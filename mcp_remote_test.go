@@ -120,6 +120,11 @@ func TestRemoteMCPActiveResources(t *testing.T) {
 
 func (f mcpFixture) remoteForm(t *testing.T) string {
 	t.Helper()
+	return f.remoteClientForm(t, "stock")
+}
+
+func (f mcpFixture) remoteClientForm(t *testing.T, id string) string {
+	t.Helper()
 	client := f.app.Client.WithoutRedirects()
 	page := sendAdminCookieRequest(t, client, http.MethodGet, remotePath, nil, f.cookie).AssertOK()
 	var screen struct {
@@ -136,8 +141,8 @@ func (f mcpFixture) remoteForm(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for _, option := range screen.Props.Clients.Options {
-		if option.ID == "stock" && option.Revision != "" {
-			return strings.Replace(remoteBody, "{", `{"revision":"`+option.Revision+`",`, 1)
+		if option.ID == id && option.Revision != "" {
+			return strings.Replace(strings.Replace(remoteBody, "stock", id, 1), "{", `{"revision":"`+option.Revision+`",`, 1)
 		}
 	}
 	t.Fatal("missing stock grant revision")
@@ -146,7 +151,12 @@ func (f mcpFixture) remoteForm(t *testing.T) string {
 
 func (f mcpFixture) remoteIssue(t *testing.T) (remoteReceipt, flint.MCPIdentity) {
 	t.Helper()
-	resp := f.post(t, f.cookie, remotePath, f.remoteForm(t)).AssertOK()
+	return f.issueRemoteForm(t, f.remoteForm(t))
+}
+
+func (f mcpFixture) issueRemoteForm(t *testing.T, body string) (remoteReceipt, flint.MCPIdentity) {
+	t.Helper()
+	resp := f.post(t, f.cookie, remotePath, body).AssertOK()
 	var receipt remoteReceipt
 	if json.Unmarshal([]byte(resp.Body), &receipt) != nil || receipt.Grant.ID == "" ||
 		receipt.Grant.ExpiresAt.Sub(receipt.Grant.CreatedAt) != 30*24*time.Hour ||
@@ -348,6 +358,8 @@ func TestRemoteMCPStartup(t *testing.T) {
 	for _, clients := range [][]flint.MCPRemoteClient{
 		nil,
 		{{ID: "a", Name: "A", Read: []string{"unknown"}}},
+		{{ID: "a", Name: "A", Read: []string{exportKey}, ProposeCreate: []string{exportKey}}},
+		{{ID: "a", Name: "A", Read: []string{exportKey}, ProposeUpdate: []string{"private-reports"}}},
 		{{ID: "a", Name: "A", Read: []string{exportKey, exportKey}}},
 		{{ID: "a", Name: "A", Read: []string{exportKey}}, {ID: "a", Name: "B", Read: []string{exportKey}}},
 	} {

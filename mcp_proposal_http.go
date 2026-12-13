@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.laravel.com/crypt"
@@ -35,6 +34,10 @@ const (
 )
 
 func (s *mcpService) proposalRoutes(mod *Module, identity func(*web.Request) error) {
+	parent := mcpDestination
+	if !s.localProposals {
+		parent = remoteDestination
+	}
 	list := Route{
 		Method: http.MethodGet, Path: mcpProposalsPath, Page: proposalPage,
 		Permission: MCPPropose, Authorize: identity, Handler: s.listProposals,
@@ -50,7 +53,7 @@ func (s *mcpService) proposalRoutes(mod *Module, identity func(*web.Request) err
 		}
 	}
 	mod.Routes = append(mod.Routes, list.WithNavigation(Navigation{
-		ID: proposalDestination, Parent: mcpDestination, Hidden: true,
+		ID: proposalDestination, Parent: parent, Hidden: true,
 		Title: "MCP proposals", Titles: map[string]string{"ru": "Предложения MCP"},
 	}),
 		detail.WithNavigation(Navigation{
@@ -61,6 +64,7 @@ func (s *mcpService) proposalRoutes(mod *Module, identity func(*web.Request) err
 }
 
 type proposalScreen struct {
+	BackLabel   string            `json:"backLabel"`
 	Items       []proposalSummary `json:"items"`
 	ReviewURL   string            `json:"reviewUrl,omitempty"`
 	PreviousURL string            `json:"previousUrl,omitempty"`
@@ -69,6 +73,9 @@ type proposalScreen struct {
 }
 
 type proposalSummary struct {
+	SourceKind string             `json:"sourceKind"`
+	SourceName string             `json:"sourceName"`
+	ClientID   string             `json:"clientId,omitempty"`
 	ProposalID string             `json:"proposalId"`
 	Operation  resource.Operation `json:"operation"`
 	Resource   string             `json:"resource"`
@@ -95,6 +102,7 @@ type proposalViewer struct {
 	account    adminauth.Account
 	generation uint64
 	partition  string
+	bindings   map[string]string
 }
 
 func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, error) {
@@ -115,17 +123,23 @@ func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, er
 	if err != nil {
 		return nil, viewer, err
 	}
-	return ctx, proposalViewer{s, account, generation, partition}, nil
+	return ctx, proposalViewer{s, account, generation, partition, make(map[string]string)}, nil
 }
 
 func (v proposalViewer) rows(ctx context.Context) *db.Query {
 	owner := operationHash(strconv.FormatInt(v.account.ID, 10), v.partition)
-	return activeProposalRows(ctx, v.account.ID, v.account.SecurityVersion).
+	return v.service.activeProposalRows(ctx, v.account.ID, v.account.SecurityVersion).
 		WhereEq(proposalOwner, owner).WhereNe(opStatus, proposalUnchanged).
 		WhereGt(opPurge, date.Now(ctx).UnixMilli())
 }
 
 func (v proposalViewer) open(ctx context.Context, row mcpProposalRow) (*mcpCall, error) {
+	if row.SourceKind == sourceRemote {
+		return v.openRemote(ctx, row)
+	}
+	if !v.service.localProposals || !row.belongsTo(mcpSource{kind: sourceKey, id: row.KeyID}) {
+		return nil, resource.ErrNotFound
+	}
 	key, err := mcpKeys(ctx).WhereEq("id", row.KeyID).WhereEq(mcpAccount, v.account.ID).First[mcpKey](ctx)
 	if db.IsNotFound(err) {
 		return nil, resource.ErrNotFound
@@ -144,6 +158,41 @@ func (v proposalViewer) open(ctx context.Context, row mcpProposalRow) (*mcpCall,
 		return nil, err
 	}
 	return &mcpCall{service: v.service, key: key, grant: grant, generation: v.generation}, nil
+}
+
+// Browser review authenticates the current employee independently. Only the
+// stored deadline survives the originating request, never its bearer token.
+func (v proposalViewer) openRemote(ctx context.Context, proposal mcpProposalRow) (*mcpCall, error) {
+	s := v.service
+	if !s.remoteProposals || !proposal.belongsTo(mcpSource{kind: sourceRemote, id: proposal.SourceID}) {
+		return nil, resource.ErrNotFound
+	}
+	if err := s.remotePermission(ctx); err != nil {
+		return nil, err
+	}
+	row, err := remoteGrants(ctx).WhereEq("id", proposal.SourceID).WhereEq(mcpAccount, v.account.ID).First[mcpRemoteRow](ctx)
+	if db.IsNotFound(err) {
+		return nil, resource.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.SecurityVersion != v.account.SecurityVersion || row.ClientKey != s.remote.clientKey(row.ClientID) {
+		return nil, resource.ErrNotFound
+	}
+	grant, err := s.remoteProjection(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	if grant.Partition != v.partition {
+		return nil, resource.ErrNotFound
+	}
+	session := &mcpRemoteSession{row: row, generation: v.generation, browser: true, propose: true}
+	call := &mcpCall{service: s, remote: session, grant: grant, generation: v.generation}
+	if err = call.finishRemote(ctx); err != nil {
+		return nil, err
+	}
+	return call, nil
 }
 
 func (v proposalViewer) lookup(ctx context.Context, id string) (mcpProposalRow, *mcpCall, error) {
@@ -170,7 +219,9 @@ func (call *mcpCall) summary(ctx context.Context, row mcpProposalRow) (proposalR
 	if row.ResultID != "" {
 		id = row.ResultID
 	}
+	src := call.source()
 	summary := proposalSummary{
+		SourceKind: src.kind, SourceName: src.name, ClientID: src.clientID,
 		ProposalID: row.ID, Operation: data.Candidate.Operation, Resource: data.Resource, ID: id, KeyName: call.key.Name,
 		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), ExpiresAt: time.UnixMilli(row.ExpiresAt).UTC(),
 		Status: row.status(ctx), ReviewPath: call.service.panel.URL(mcpProposalsPath + "/" + row.ID),
@@ -191,9 +242,12 @@ func (s *mcpService) listProposals(r *web.Request) *web.Response {
 	}
 	screen := proposalScreen{
 		Items: []proposalSummary{}, PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(),
-		Back: PanelURL(r, mcpSettings),
+		Back: PanelURL(r, mcpSettings), BackLabel: "MCP keys",
 	}
-	visible := make(map[string]bool)
+	if !s.localProposals {
+		screen.Back, screen.BackLabel = PanelURL(r, remoteSettingsPath), "MCP clients"
+	}
+	visible := make([]string, 0, len(rows.Items()))
 	for _, row := range rows.Items() {
 		summary, e := viewer.item(ctx, row)
 		if isPolicyDenial(e) || errors.Is(e, resource.ErrNotFound) {
@@ -202,7 +256,7 @@ func (s *mcpService) listProposals(r *web.Request) *web.Response {
 		if e != nil {
 			return mcpError(r, e)
 		}
-		visible[row.KeyID] = true
+		visible = append(visible, row.ID)
 		screen.Items = append(screen.Items, summary)
 	}
 	if err = viewer.finishList(ctx, visible); err != nil {
@@ -211,9 +265,9 @@ func (s *mcpService) listProposals(r *web.Request) *web.Response {
 	return inertia.Render(proposalPage, inertia.Props{proposalProp: screen})
 }
 
-// A later row may be slow. Check every key in the buffered result in one
+// A later row may be slow. Check every source in the buffered result in one
 // writer observation before releasing any of the summaries.
-func (v proposalViewer) finishList(ctx context.Context, visible map[string]bool) error {
+func (v proposalViewer) finishList(ctx context.Context, visible []string) error {
 	if len(visible) == 0 {
 		return nil
 	}
@@ -221,17 +275,22 @@ func (v proposalViewer) finishList(ctx context.Context, visible map[string]bool)
 	if err := v.service.checkPartition(ctx, actor, v.partition); err != nil {
 		return err
 	}
-	args := []any{v.account.ID, date.Now(ctx).Unix(), v.account.SecurityVersion, v.generation}
-	for id := range visible {
-		args = append(args, id)
+	if len(v.bindings) != 0 {
+		sub, err := v.service.remote.ResolveAccount(ctx, actor)
+		if err != nil || !validMCPLabel(sub, 4096) {
+			return resource.ErrForbidden
+		}
+		for key, identity := range v.bindings {
+			if operationHash(key, sub) != identity {
+				return resource.ErrForbidden
+			}
+		}
 	}
-	query := "SELECT COUNT(*) FROM " + panelstore.Table(ctx, mcpTable) + " k JOIN " +
-		panelstore.Table(ctx, panelstore.AdminAccounts) + " a ON a.id=k.account_id JOIN " +
-		panelstore.Table(ctx, panelstore.AccessGeneration) + " g ON g.singleton_id=1 " +
-		"WHERE k.account_id=? AND k.revoked_at=0 AND k.expires_at>? AND a.deleted_at IS NULL " +
-		"AND k.security_version=a.security_version AND a.security_version=? AND g.generation=? " +
-		"AND k.id IN (?" + strings.Repeat(",?", len(visible)-1) + ")"
-	count, err := db.SelectOne[int](db.Writer(ctx), query, args...)
+	accounts := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).
+		WhereEq("id", v.account.ID).WhereEq(remoteSecurityVersion, v.account.SecurityVersion).WhereNull("deleted_at")
+	generations := db.Table(panelstore.Table(ctx, panelstore.AccessGeneration)).
+		WhereEq("singleton_id", 1).WhereEq("generation", v.generation)
+	count, err := v.rows(ctx).WhereIn("id", visible).WhereExists(accounts).WhereExists(generations).Count(ctx)
 	if err != nil {
 		return err
 	}
@@ -247,6 +306,10 @@ func (v proposalViewer) item(ctx context.Context, row mcpProposalRow) (proposalS
 		return proposalSummary{}, err
 	}
 	review, err := call.summary(ctx, row)
+	if err == nil && call.remote != nil {
+		r := call.remote.row
+		v.bindings[r.ClientKey] = r.IdentityKey
+	}
 	return review.proposalSummary, err
 }
 
@@ -265,7 +328,7 @@ func (s *mcpService) showProposal(r *web.Request) *web.Response {
 	}
 	if !r.ExpectsJSON() || r.Header.Get("X-Inertia") != "" {
 		return inertia.Render(proposalPage, inertia.Props{proposalProp: proposalScreen{
-			Items: []proposalSummary{}, ReviewURL: review.ReviewPath, Back: PanelURL(r, mcpProposalsPath),
+			Items: []proposalSummary{}, ReviewURL: review.ReviewPath, Back: PanelURL(r, mcpProposalsPath), BackLabel: "MCP proposals",
 		}})
 	}
 	for i, change := range review.Changes {
@@ -292,7 +355,11 @@ func (row mcpProposalRow) proof(r *web.Request) (string, error) {
 		return "", err
 	}
 	mac := hmac.New(sha256.New, enc.Keys()[0])
-	_, _ = mac.Write([]byte(operationHash("flint/mcp/review/v1", r.Session().ID(), row.ID, row.KeyID, row.OwnerHash,
+	version, source := "flint/mcp/review/v1", row.KeyID
+	if row.SourceKind == sourceRemote {
+		version, source = "flint/mcp/review/remote/v1", row.SourceID
+	}
+	_, _ = mac.Write([]byte(operationHash(version, r.Session().ID(), row.ID, source, row.OwnerHash,
 		row.Payload, strconv.FormatInt(row.ExpiresAt, 10))))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }
@@ -349,7 +416,7 @@ func (call *mcpCall) decide(ctx context.Context, viewed mcpProposalRow, want str
 	d.mutationDenied = false
 	ctx = accesscheck.Bind(ctx, d)
 	ctx = context.WithValue(ctx, operationAccessKey{}, s.panel)
-	ctx = s.panel.withJournal(adminauth.WithOperation(ctx), call.key.actor(), true)
+	ctx = s.panel.withJournal(adminauth.WithOperation(ctx), mcpActor(call.source().account), true)
 	var result MCPProposalStatus
 	err = db.Transaction(ctx, func(tx context.Context) error {
 		if e := call.lock(tx); e != nil {
@@ -381,7 +448,7 @@ func (call *mcpCall) decide(ctx context.Context, viewed mcpProposalRow, want str
 }
 
 func (call *mcpCall) transition(ctx context.Context, row *mcpProposalRow, data mcpProposalData, want string) error {
-	finish := func(status, id string) error { return row.decide(ctx, status, id, call.key.AccountID) }
+	finish := func(status, id string) error { return row.decide(ctx, status, id, call.source().account) }
 	if row.status(ctx) == proposalExpired {
 		return finish(proposalExpired, "")
 	}

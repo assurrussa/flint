@@ -2,14 +2,16 @@ import type { Router } from '@inertiajs/core'
 
 import { confirmAction } from './feedback.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
-import { mcpRequests, type MCPSettings, type ReadResource } from './mcpSettings.ts'
+import {
+  emptyConsent, grantSummary, mcpRequests, selectConsent, type MCPConsent, type MCPResourceOption, type MCPSettings,
+} from './mcpSettings.ts'
 import { monitorTime } from './monitor.ts'
 
 interface MCPClient {
   id: string
   name: string
   revision: string
-  resources: ReadResource[]
+  resources: MCPResourceOption[]
 }
 
 interface Grant {
@@ -17,6 +19,8 @@ interface Grant {
   clientId: string
   name: string
   resources: string[]
+  proposeCreate?: Record<string, string[]>
+  proposeUpdate?: Record<string, string[]>
   createdAt: string
   expiresAt: string
   lastUsedAt?: string
@@ -52,6 +56,8 @@ export function grantView(grant: Grant, language: Language) {
   return {
     status: translate(language, badge.label),
     tone: badge.tone,
+    create: grant.status === 'active' ? grantSummary(grant.proposeCreate) : '',
+    update: grant.status === 'active' ? grantSummary(grant.proposeUpdate) : '',
     issued: date('Granted {time}', grant.createdAt),
     expires: date('Expires {time}', grant.expiresAt),
     lastUsed: grant.lastUsedAt ? date('Last used {time}', grant.lastUsedAt) : translate(language, 'Never used'),
@@ -62,7 +68,7 @@ const uncertain = 'Could not verify the result. Reload the client list before tr
 
 export function createMCPClients(screen: MCPClientsScreen, router: Pick<Router, 'on'>) {
   const listeners = new Set<() => void>()
-  const empty = { client: undefined as MCPClient | undefined, resources: [] as string[], error: '', notice: '' }
+  const empty = { client: undefined as MCPClient | undefined, ...emptyConsent(), error: '', notice: '' }
   let state = { ...empty, grants: screen.grants, nextUrl: screen.nextUrl, busy: false }
   const requests = mcpRequests<ClientResponse>(router, update, close, uncertain)
   function update(change: Partial<typeof state>) {
@@ -93,22 +99,21 @@ export function createMCPClients(screen: MCPClientsScreen, router: Pick<Router, 
     open() { choose(screen.clients[0]?.id) },
     choose,
     close,
-    select(key: string, checked: boolean) {
+    select(kind: keyof MCPConsent, key: string, checked: boolean) {
       if (!state.client || state.busy) return
-      const resources = state.client.resources.map(item => item.key)
-        .filter(name => name === key ? checked : state.resources.includes(name))
-      update({ resources, error: '' })
+      update({ ...selectConsent(state.client.resources, state, kind, key, checked), error: '' })
     },
     submit(form: EventTarget | null, submitter: HTMLElement | null) {
       if (!(form instanceof HTMLFormElement) || state.busy || !state.client) return
       if (screen.sendCodeUrl && submitter?.getAttribute('name') === 'sendCode') {
         return requests.sendCode(form, screen.sendCodeUrl)
       }
-      const { client, resources } = state
+      const { client, resources, proposeCreate, proposeUpdate } = state
       if (!resources.length) return update({ error: 'Select at least one resource.' })
       const input = new FormData(form)
       return requests.post(screen.issueUrl, {
         clientId: client.id, revision: client.revision, resources,
+        ...(proposeCreate.length && { proposeCreate }), ...(proposeUpdate.length && { proposeUpdate }),
         current: input.get('current'), code: input.get('code') ?? '',
       }, data => {
         if (!data.grant || data.grant.clientId !== client.id) return update({ error: uncertain })

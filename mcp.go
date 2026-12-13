@@ -57,7 +57,7 @@ func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Mod
 	for i, spec := range owned {
 		owned[i].ProposeCreate, owned[i].ProposeUpdate = slices.Clone(spec.ProposeCreate), slices.Clone(spec.ProposeUpdate)
 		if hasProposals(spec) && len(migrations) == 1 {
-			migrations = append(migrations, mcpProposalMigration())
+			migrations = append(migrations, mcpProposalMigration(), proposalSourceMigration())
 		}
 		owned[i].List, owned[i].Detail = slices.Clone(spec.List), slices.Clone(spec.Detail)
 		owned[i].Filters, owned[i].Sorts = slices.Clone(spec.Filters), slices.Clone(spec.Sorts)
@@ -69,14 +69,17 @@ func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Mod
 }
 
 type mcpService struct {
-	remote    *MCPRemoteConfig
-	panel     *Panel
-	security  AdminSecurityConfig
-	scope     OperationScope
-	specs     []MCPResource
-	plans     map[string]laravelmodel.ReadPlan
-	proposals map[string]laravelmodel.ProposalPlan
-	models    map[string]laravelmodel.Compiled
+	localSpecs                      []MCPResource
+	reviewOrigin                    string
+	localProposals, remoteProposals bool
+	remote                          *MCPRemoteConfig
+	panel                           *Panel
+	security                        AdminSecurityConfig
+	scope                           OperationScope
+	specs                           []MCPResource
+	plans                           map[string]laravelmodel.ReadPlan
+	proposals                       map[string]laravelmodel.ProposalPlan
+	models                          map[string]laravelmodel.Compiled
 }
 
 func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
@@ -106,20 +109,18 @@ func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
 			}
 			s.plans[spec.Key] = plan
 		}
-		if s.remote != nil {
-			if err := s.validateRemote(); err != nil {
-				return err
-			}
+		if err := s.configureProposals(); err != nil {
+			return err
 		}
 		mod = panelweb.CloneModule(mod)
 		if s.stdio() {
-			if err := s.installProposals(); err != nil {
-				return err
-			}
 			mod = s.settings(mod)
 		}
 		if s.remote != nil {
 			s.remoteSettings(&mod)
+		}
+		if len(s.proposals) != 0 {
+			s.proposalRoutes(&mod, mcpSettingsIdentity)
 		}
 		ops.mcp = s
 		modules[i] = mod
@@ -335,6 +336,14 @@ func (reader *MCPReader) Catalog(ctx context.Context) ([]MCPCatalogEntry, error)
 		}
 		out = append(out, entry)
 		if call.remote != nil {
+			call.remote.mu.Lock()
+			if len(entry.ProposeCreate) != 0 {
+				call.remote.returned[remoteOperation{current.Key, resource.Create}] = true
+			}
+			if len(entry.ProposeUpdate) != 0 {
+				call.remote.returned[remoteOperation{current.Key, resource.Update}] = true
+			}
+			call.remote.mu.Unlock()
 			disclosed = append(disclosed, current.Key)
 		}
 	}

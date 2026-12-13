@@ -1,9 +1,39 @@
 # MCP for Flint
 
 Use [Remote MCP](../../docs/remote-mcp.md#embed-the-integration) to serve
-read-only tools over HTTPS with an external OAuth provider. Register
+reads and opt-in proposals over HTTPS with an external OAuth provider. Register
 `remote.New(cfg, resources...)` for HTTP alone or
-`remote.WithStdio().New(cfg, resources...)` for both transports.
+`remote.WithStdio().New(cfg, resources...)` for both transports with all
+declared resources available for personal keys. To limit those keys to reads
+of specific resources, use `remote.WithStdioReadOnly("products").New(cfg, resources...)`.
+
+## Remote proposals
+
+Declare the permitted **fields** on the resource and the permitted
+**resource keys** on each OAuth client. For a pricing assistant:
+
+```go
+products := flintmcp.Resource("products").
+    List("id", "name", "price").Detail("id", "name", "price").
+    ProposeUpdate("price")
+pricing := flintmcp.Client("pricing", "Pricing assistant").
+    Read("products").ProposeUpdate("products")
+remote := flintmcp.Remote("https://panel.example.com/mcp").
+    OAuth("https://auth.example.com", verifyAccessToken).
+    Accounts(resolveAccount).Clients(pricing)
+modules = append(modules, remote.New(flintmcp.Config{}, products))
+```
+
+Configure the journal, model history and revisions, and run migrations.
+The employee needs `mcp.use`, `mcp.remote`, `mcp.propose` and the matching
+resource permissions. Select each operation explicitly in **Settings →
+MCP clients**. Existing read grants stay read-only until replaced.
+
+The initial OAuth challenge requests `flint.read`. Configure the assistant
+to request `flint.read flint.propose` to discover the proposal tools.
+Each pending proposal contains a `reviewUrl` based on the application's
+trusted public `APP_URL` and a panel-relative `reviewPath`. Only the employee
+who granted access can apply or reject it in Flint.
 
 ## Local clients
 

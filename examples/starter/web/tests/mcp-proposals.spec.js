@@ -2,22 +2,33 @@ import { expect, test } from '@playwright/test';
 import { signInDirectory } from './support.js';
 
 const keys = '/panel/settings/mcp-keys';
+const clients = '/panel/settings/mcp-clients';
+const remote = process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = '/panel/mcp/proposals';
 const products = '/panel/demo-products';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
 async function openProposal(page, record) {
-  await page.goto(keys);
+  await page.goto(remote ? clients : keys);
+  if (remote) {
+    await expect(page.getByRole('link', { name: 'MCP keys', exact: true })).toHaveCount(0);
+  }
   await page.getByRole('link', { name: 'MCP proposals', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(proposals + '$'));
+  if (remote) {
+    const back = page.locator('.flint-proposal-heading').getByRole('link', { name: 'MCP clients', exact: true });
+    await expect(back).toHaveAttribute('href', clients);
+  }
   const item = page.locator('li[data-proposal-id]').filter({ hasText: record });
-  await expect(item).toContainText('Catalogue review');
+  const source = remote ? 'Inventory assistant (inventory)' : 'Catalogue review';
+  await expect(item).toContainText(source);
   const link = item.getByRole('link', { name: 'View', exact: true });
   const path = await link.getAttribute('href');
   expect(path).toMatch(/^\/panel\/mcp\/proposals\/p_[a-z0-9]+$/);
   await link.click();
   await expect(button(page, 'Apply')).toBeEnabled();
   await expect(button(page, 'Reject')).toBeEnabled();
+  await expect(page.locator('article.flint-proposal')).toContainText(source);
   expect(await page.evaluate(() => {
     const serialized = JSON.stringify([history.state, sessionStorage, localStorage, location.href]);
     return !serialized.includes('"proof"') && !serialized.includes('flint_mcp_');
@@ -37,12 +48,13 @@ async function terminal(page, status) {
   await expect(button(page, 'Reject')).toHaveCount(0);
 }
 
-test('personal keys opt into create and update separately and require seller reads', async ({ page }) => {
-  await signInDirectory(page);
-  await page.goto(keys);
-  await button(page, 'Create key').click();
-  const form = page.getByRole('form', { name: 'Create key' });
-  await form.getByLabel('Key name').fill('Stock assistant');
+async function grantPriceUpdates(page) {
+  const path = remote ? clients : keys;
+  const action = remote ? 'Grant access' : 'Create key';
+  await page.goto(path);
+  await button(page, action).click();
+  const form = page.getByRole('form', { name: action });
+  if (!remote) await form.getByLabel('Key name').fill('Stock assistant');
   await form.getByLabel('Current password').fill('directory-fixture-password');
   const products = form.getByRole('checkbox', { name: 'demo-products', exact: true });
   const sellers = form.getByRole('checkbox', { name: 'demo-sellers', exact: true });
@@ -57,16 +69,24 @@ test('personal keys opt into create and update separately and require seller rea
   await sellers.uncheck();
   await expect(create).not.toBeChecked();
   await update.check();
-  const issued = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(keys));
-  await button(form, 'Create key').click();
+  const issued = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(path));
+  await button(form, action).click();
   expect((await issued).status()).toBe(200);
-  await button(page, 'Close').click();
+  if (remote) await expect(form).toHaveCount(0);
+  else await button(page, 'Close').click();
   await page.reload();
-  const row = page.locator('.flint-mcp-list li').filter({ hasText: 'Stock assistant' });
+  const row = page.locator('.flint-mcp-list li').filter({ hasText: remote ? 'Inventory assistant' : 'Stock assistant' }).first();
   await expect(row).toContainText('Update proposals');
   await expect(row).not.toContainText('Creation proposals');
   await expect(row).not.toContainText('demo-sellers');
-});
+}
+
+if (!remote) {
+  test('personal keys opt into create and update separately and require seller reads', async ({ page }) => {
+    await signInDirectory(page);
+    await grantPriceUpdates(page);
+  });
+}
 
 test('mobile create recovers a committed decision after losing the response', async ({ page }) => {
   await signInDirectory(page);
@@ -140,3 +160,33 @@ test('a newer edit invalidates the reviewed price', async ({ page }) => {
   expect(String(current.values.price)).toBe('240000');
   expect(Number(current.revision)).toBe(Number(lamp.revision) + 1);
 });
+
+// Revoke the fixture grant only after testing all its pending proposals.
+if (remote) {
+  test('revocation blocks an open review and a new grant cannot revive it', async ({ page, context }) => {
+    await signInDirectory(page);
+    const [sample] = await product(page, 'Revocation sample');
+    const path = await openProposal(page, 'demo-products #' + sample.id);
+    const settings = await context.newPage();
+    await settings.goto(clients);
+    const issued = settings.locator('.flint-mcp-list li').first();
+    await expect(issued).toContainText('Creation proposals');
+    await expect(issued).toContainText('Update proposals');
+    await button(issued, 'Revoke').click();
+    await button(settings.getByRole('dialog', { name: 'Revoke access' }), 'Revoke').click();
+    await expect(issued).toContainText('Access revoked');
+    await expect(issued).not.toContainText('Creation proposals');
+    await expect(issued).not.toContainText('Update proposals');
+    const decision = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(path + '/apply'));
+    await button(page, 'Apply').click();
+    expect([403, 404]).toContain((await decision).status());
+    await expect(page.locator('article.flint-proposal')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toBeVisible();
+    await grantPriceUpdates(settings);
+    await settings.close();
+    expect([403, 404]).toContain((await page.request.get(path)).status());
+    const [unchanged] = await product(page, 'Revocation sample');
+    expect(unchanged.values.price).toBe(sample.values.price);
+    expect(unchanged.revision).toBe(sample.revision);
+  });
+}

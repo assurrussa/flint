@@ -13,16 +13,59 @@ export interface MCPSettings {
   pageSize: number
   previousUrl?: string
   nextUrl?: string
+  proposalsUrl?: string
   back: string
   backLabel: string
 }
 
-export interface ReadResource {
+export interface MCPResourceOption {
   key: string
   list?: string[]
   detail?: string[]
   filters?: string[]
   sorts?: string[]
+  proposeCreate?: string[]
+  proposeUpdate?: string[]
+  createRequires?: string[]
+}
+
+export interface MCPConsent {
+  resources: string[]
+  proposeCreate: string[]
+  proposeUpdate: string[]
+}
+
+export interface MCPResourcesProps {
+  options: MCPResourceOption[]
+  state: MCPConsent & { busy: boolean }
+  select: (kind: keyof MCPConsent, key: string, checked: boolean) => void
+}
+
+export function emptyConsent(): MCPConsent {
+  return { resources: [], proposeCreate: [], proposeUpdate: [] }
+}
+
+export function missingReads(item: MCPResourceOption, resources: string[]) {
+  return (item.createRequires ?? []).filter(key => !resources.includes(key))
+}
+
+// Both personal keys and OAuth clients need explicit consent for each operation.
+// Removing a required read clears dependent grants, even if it is later reselected.
+export function selectConsent(options: MCPResourceOption[], current: MCPConsent,
+  kind: keyof MCPConsent, key: string, checked: boolean): MCPConsent {
+  const selected = checked ? [...current[kind], key] : current[kind].filter(value => value !== key)
+  const next = { ...current, [kind]: selected }
+  const resources = options.filter(item => next.resources.includes(item.key))
+  return {
+    resources: resources.map(item => item.key),
+    proposeCreate: resources.filter(item => item.proposeCreate?.length && next.proposeCreate.includes(item.key) &&
+      !missingReads(item, next.resources).length).map(item => item.key),
+    proposeUpdate: resources.filter(item => item.proposeUpdate?.length && next.proposeUpdate.includes(item.key)).map(item => item.key),
+  }
+}
+
+export function grantSummary(grant?: Record<string, string[]>) {
+  return Object.entries(grant ?? {}).map(([resource, fields]) => `${resource} (${fields.join(', ')})`).join(' · ')
 }
 
 type Feedback = { busy?: boolean, error?: string, notice?: string }
