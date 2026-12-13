@@ -1,0 +1,307 @@
+package flint
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/schema"
+
+	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/assurrussa/flint/resource"
+)
+
+const (
+	mcpDigestColumn = "digest"
+	mcpTable        = "mcp_keys"
+	mcpPrefix       = "flint_mcp_"
+	mcpLifetime     = 30 * 24 * time.Hour
+	mcpAccount      = "account_id"
+	mcpRevoked      = "revoked_at"
+)
+
+type mcpKey struct {
+	ID, Name, Digest, GrantJSON                                 string
+	AccountID, SecurityVersion, CreatedAt, ExpiresAt, RevokedAt int64
+	VerifiedMFA                                                 bool
+}
+
+type mcpGrant struct {
+	Partition string        `json:"partition,omitempty"`
+	Resources []MCPResource `json:"resources"`
+}
+
+type mcpCredential struct{ id, digest string }
+
+func mcpMigration() db.Migration {
+	return db.Migration{Name: "2026_12_13_210000_create_flint_mcp_keys", Run: func(ctx context.Context) error {
+		table := panelstore.Table(ctx, mcpTable)
+		if exists, err := schema.HasTable(ctx, table); err != nil {
+			return err
+		} else if !exists {
+			if err = schema.Create(ctx, table, func(t *schema.Blueprint) {
+				t.String("id").Length(32).Primary()
+				t.BigInteger(mcpAccount)
+				t.String("name").Length(80)
+				t.String(mcpDigestColumn).Length(64)
+				t.BigInteger("security_version")
+				t.Boolean("verified_mfa")
+				t.LongText("grant_json")
+				t.BigInteger("created_at")
+				t.BigInteger("expires_at")
+				t.BigInteger(mcpRevoked).Default(0)
+			}); err != nil {
+				return err
+			}
+		}
+		index := panelstore.Table(ctx, "mcp_owner_idx")
+		if exists, err := schema.HasIndex(ctx, table, index); err != nil || exists {
+			return err
+		}
+		return schema.Alter(ctx, table, func(t *schema.Blueprint) {
+			t.Index(mcpAccount, "created_at").Name(index)
+		})
+	}}
+}
+
+func mcpKeys(ctx context.Context) *db.Query {
+	return db.Table(panelstore.Table(ctx, mcpTable)).On(db.From(ctx).Writer())
+}
+
+func (key mcpKey) actor() Principal {
+	return Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(key.AccountID, 10)}
+}
+
+func mcpDigest(token string) string {
+	digest := sha256.Sum256([]byte("flint/mcp/key/v1\x00" + token))
+	return hex.EncodeToString(digest[:])
+}
+
+func validKeyID(id string) bool {
+	if len(id) != 32 || strings.ToLower(id) != id {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
+
+func parseMCPCredential(token string) (mcpCredential, error) {
+	raw, ok := strings.CutPrefix(token, mcpPrefix)
+	if !ok || len(raw) != 32+1+43 {
+		return mcpCredential{}, ErrUnauthenticated
+	}
+	id, secret, _ := strings.Cut(raw, ".")
+	b, err := base64.RawURLEncoding.Strict().DecodeString(secret)
+	if err != nil || len(b) != 32 || !validKeyID(id) {
+		return mcpCredential{}, ErrUnauthenticated
+	}
+	return mcpCredential{id, mcpDigest(token)}, nil
+}
+
+func (s *mcpService) validateKey(ctx context.Context, credential mcpCredential) (mcpKey, mcpGrant, error) {
+	var grant mcpGrant
+	key, err := mcpKeys(ctx).WhereEq("id", credential.id).First[mcpKey](ctx)
+	if err != nil && !db.IsNotFound(err) {
+		return key, grant, ErrAccessUnavailable
+	}
+	if key.ID != credential.id || subtle.ConstantTimeCompare([]byte(key.Digest), []byte(credential.digest)) != 1 ||
+		key.RevokedAt != 0 || key.ExpiresAt <= date.Now(ctx).Unix() {
+		return key, grant, ErrUnauthenticated
+	}
+	account, err := adminauth.Find(ctx, key.AccountID)
+	if err != nil && !db.IsNotFound(err) {
+		return key, grant, ErrAccessUnavailable
+	}
+	if err != nil || account.SecurityVersion != key.SecurityVersion {
+		return key, grant, ErrUnauthenticated
+	}
+	if !key.VerifiedMFA {
+		required, err := adminauth.RequiresSessionMFA(ctx, s.security, account.ID)
+		if err != nil {
+			return key, grant, ErrAccessUnavailable
+		}
+		if required {
+			return key, grant, ErrUnauthenticated
+		}
+	}
+	if err = json.Unmarshal([]byte(key.GrantJSON), &grant); err != nil || len(grant.Resources) == 0 {
+		return key, grant, ErrAccessUnavailable
+	}
+	return key, grant, nil
+}
+
+func (s *mcpService) partition(ctx context.Context, actor Principal) (string, error) {
+	if s.scope == nil {
+		return "", nil
+	}
+	value, err := s.scope.Current(ctx, actor)
+	if err != nil {
+		return "", err
+	}
+	if value == "" || !utf8.ValidString(value) {
+		return "", resource.ErrForbidden
+	}
+	return value, nil
+}
+
+func (s *mcpService) checkPartition(ctx context.Context, actor Principal, expected string) error {
+	actual, err := s.partition(ctx, actor)
+	if err != nil {
+		return err
+	}
+	if actual != expected {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+// This is the final authorization observation before releasing a buffered
+// response. Never use an old transaction or wait for a replica to catch up.
+func (key mcpKey) checkCurrent(ctx context.Context, generation uint64) error {
+	query := "SELECT EXISTS (SELECT 1 FROM " + panelstore.Table(ctx, mcpTable) + " k JOIN " +
+		panelstore.Table(ctx, panelstore.AdminAccounts) + " a ON a.id = k.account_id JOIN " +
+		panelstore.Table(ctx, panelstore.AccessGeneration) + " g ON g.singleton_id = 1 " +
+		"WHERE k.id = ? AND k.account_id = ? AND k.revoked_at = 0 AND k.expires_at > ? " +
+		"AND a.deleted_at IS NULL AND a.security_version = ? AND g.generation = ?)"
+	ok, err := db.SelectOne[bool](db.Writer(ctx), query,
+		key.ID, key.AccountID, date.Now(ctx).Unix(), key.SecurityVersion, generation)
+	if err != nil {
+		return err
+	}
+	if !ok || key.ExpiresAt <= date.Now(ctx).Unix() {
+		return resource.ErrForbidden
+	}
+	return ctx.Err()
+}
+
+func (s *mcpService) selectGrant(ctx context.Context, account adminauth.Account, selected []string) (mcpGrant, error) {
+	var grant mcpGrant
+	if len(selected) == 0 || len(selected) > len(s.specs) {
+		return grant, resource.ErrInvalidQuery
+	}
+	for _, spec := range s.specs {
+		if !slices.Contains(selected, spec.Key) {
+			continue
+		}
+		if err := s.plans[spec.Key].Authorize(ctx); err != nil {
+			return grant, err
+		}
+		grant.Resources = append(grant.Resources, spec)
+	}
+	if len(grant.Resources) != len(selected) {
+		return grant, resource.ErrInvalidQuery
+	}
+	var err error
+	grant.Partition, err = s.partition(ctx, (mcpKey{AccountID: account.ID}).actor())
+	return grant, err
+}
+
+type mcpIssueForm struct {
+	Name      string   `json:"name"`
+	Resources []string `json:"resources"`
+	Current   string   `json:"current"`
+	Code      string   `json:"code"`
+}
+
+func (s *mcpService) issue(ctx context.Context, account adminauth.Account, generation uint64,
+	form mcpIssueForm,
+) (mcpKey, string, error) {
+	form.Name = strings.TrimSpace(form.Name)
+	if form.Name == "" || !utf8.ValidString(form.Name) || utf8.RuneCountInString(form.Name) > 80 {
+		return mcpKey{}, "", resource.ErrInvalidQuery
+	}
+	grant, err := s.selectGrant(ctx, account, form.Resources)
+	if err != nil {
+		return mcpKey{}, "", err
+	}
+	encoded, err := json.Marshal(grant)
+	if err != nil {
+		return mcpKey{}, "", err
+	}
+	var id [16]byte
+	var secret [32]byte
+	_, _ = rand.Read(id[:])
+	_, _ = rand.Read(secret[:])
+	key := mcpKey{
+		ID: hex.EncodeToString(id[:]), Name: form.Name, AccountID: account.ID, SecurityVersion: account.SecurityVersion,
+		GrantJSON: string(encoded),
+	}
+	token := mcpPrefix + key.ID + "." + base64.RawURLEncoding.EncodeToString(secret[:])
+	key.Digest = mcpDigest(token)
+	lock := func(tx context.Context) error {
+		if err := rbacsql.LockGeneration(tx); err != nil {
+			return err
+		}
+		ok, err := db.Table(panelstore.Table(tx, panelstore.AccessGeneration)).On(db.From(tx).Writer()).
+			WhereEq("singleton_id", 1).WhereEq("generation", generation).Exists(tx)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrAccessConflict
+		}
+		return nil
+	}
+	ctx = adminauth.WithOperation(ctx)
+	err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, lock, func(tx context.Context) error {
+		return key.insert(tx, s.security)
+	})
+	if err != nil {
+		return mcpKey{}, "", err
+	}
+	adminauth.LogSecurity(ctx, "mcp_key_issued", "accepted")
+	return key, token, nil
+}
+
+func (key *mcpKey) insert(ctx context.Context, security AdminSecurityConfig) error {
+	mfa, err := adminauth.RequiresSessionMFA(ctx, security, key.AccountID)
+	if err != nil {
+		return err
+	}
+	now := date.Now(ctx)
+	key.VerifiedMFA, key.CreatedAt, key.ExpiresAt = mfa, now.Unix(), now.Add(mcpLifetime).Unix()
+	err = mcpKeys(ctx).Insert(ctx, db.Values{
+		"id": key.ID, "name": key.Name, mcpDigestColumn: key.Digest, mcpAccount: key.AccountID, "security_version": key.SecurityVersion,
+		"verified_mfa": key.VerifiedMFA, "grant_json": key.GrantJSON, "created_at": key.CreatedAt, "expires_at": key.ExpiresAt,
+	})
+	if err != nil {
+		return err
+	}
+	return adminauth.Audit(ctx, key.AccountID, "mcp_key_issued", "accepted")
+}
+
+func revokeMCPKey(ctx context.Context, accountID int64, id string) error {
+	if !validKeyID(id) {
+		return resource.ErrNotFound
+	}
+	ctx = adminauth.WithOperation(ctx)
+	err := db.Transaction(ctx, func(tx context.Context) error {
+		n, err := mcpKeys(tx).WhereEq(mcpAccount, accountID).WhereEq("id", id).WhereEq(mcpRevoked, 0).
+			Update(tx, db.Values{mcpRevoked: date.Now(tx).Unix()})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return resource.ErrNotFound
+		}
+		return adminauth.Audit(tx, accountID, "mcp_key_revoked", "accepted")
+	})
+	if err == nil {
+		adminauth.LogSecurity(ctx, "mcp_key_revoked", "accepted")
+	}
+	return err
+}

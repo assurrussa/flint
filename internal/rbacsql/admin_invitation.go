@@ -16,12 +16,21 @@ func LockInvitationOwner(ctx context.Context, ownerID int64) error {
 	return lockCurrentOwner(ctx, ownerID, false)
 }
 
-func lockCurrentOwner(ctx context.Context, ownerID int64, lockOwnershipChanges bool) error {
-	if !db.InTransaction(ctx) || ownerID <= 0 {
+// LockGeneration takes the catalogue writer lock before an account lock.
+func LockGeneration(ctx context.Context) error {
+	if !db.InTransaction(ctx) {
 		return rbac.ErrDenied
 	}
 	table := panelstore.Table(ctx, generationTable)
-	if _, err := db.Exec(db.Writer(ctx), "UPDATE "+table+" SET generation = generation WHERE singleton_id = 1"); err != nil {
+	_, err := db.Exec(db.Writer(ctx), "UPDATE "+table+" SET generation = generation WHERE singleton_id = 1")
+	return err
+}
+
+func lockCurrentOwner(ctx context.Context, ownerID int64, lockOwnershipChanges bool) error {
+	if ownerID <= 0 {
+		return rbac.ErrDenied
+	}
+	if err := LockGeneration(ctx); err != nil {
 		return err
 	}
 	// CLI owner designation also takes the setup lock when Access is disabled.

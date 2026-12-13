@@ -1,0 +1,322 @@
+package flint
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/resource"
+)
+
+// MCPUse is the global permission for issuing and using personal MCP keys.
+const MCPUse = "mcp.use"
+
+// MCPConfig binds a key to an application partition when the host selects one.
+// Scope.Current must derive it from trusted state. Restore verifies membership
+// and returns a child of the supplied context, preserving its cancellation.
+type MCPConfig struct {
+	Scope OperationScope
+}
+
+// MCPResource declares the upper limit on one model's external read surface.
+type MCPResource = laravelmodel.ReadSpec
+
+// MCPCatalogEntry describes the effective capabilities of a single resource.
+type MCPCatalogEntry = laravelmodel.ReadCatalog
+
+// MCPField describes one projected scalar or accepted filter.
+type MCPField = laravelmodel.ReadField
+
+// MCPPage is a projected page without panel controls or editor state.
+type MCPPage = laravelmodel.ReadPage
+
+type mcpPackage struct {
+	laravel.Package
+	cfg   MCPConfig
+	specs []MCPResource
+}
+
+// MCPModule connects a transport package to the panel's optional personal key
+// service. Applications normally use integrations/mcp.New.
+func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Module {
+	owned := slices.Clone(specs)
+	for i, spec := range owned {
+		owned[i].List, owned[i].Detail = slices.Clone(spec.List), slices.Clone(spec.Detail)
+		owned[i].Filters, owned[i].Sorts = slices.Clone(spec.Filters), slices.Clone(spec.Sorts)
+	}
+	return Module{
+		ID: "flint.mcp", Requires: []string{panelweb.SettingsID},
+		Package: mcpPackage{command, cfg, owned}, Migrations: []db.Migration{mcpMigration()},
+	}
+}
+
+type mcpService struct {
+	panel    *Panel
+	security AdminSecurityConfig
+	scope    OperationScope
+	specs    []MCPResource
+	plans    map[string]laravelmodel.ReadPlan
+	models   map[string]laravelmodel.Compiled
+}
+
+func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
+	for i, mod := range modules {
+		pkg, ok := mod.Package.(mcpPackage)
+		if !ok {
+			continue
+		}
+		if !p.config.IndependentAuth || !p.setupUsesBuiltInAccess() || p.config.Authorize != nil {
+			return errors.New("flint: MCP requires independent authentication, built-in Access and CLI-compatible admission")
+		}
+		if pkg.Package == nil || len(pkg.specs) == 0 {
+			return errors.New("flint: MCP requires a command package and at least one declared resource")
+		}
+		s := &mcpService{
+			panel: p, scope: pkg.cfg.Scope, specs: pkg.specs,
+			plans: make(map[string]laravelmodel.ReadPlan), models: ops.resources,
+		}
+		for _, spec := range pkg.specs {
+			model := ops.resources[spec.Key]
+			if model == nil || s.plans[spec.Key] != nil {
+				return fmt.Errorf("flint: unknown or duplicate MCP resource %q", spec.Key)
+			}
+			plan, err := laravelmodel.CompileRead(model, spec)
+			if err != nil {
+				return fmt.Errorf("flint: MCP resource %q: %w", spec.Key, err)
+			}
+			s.plans[spec.Key] = plan
+		}
+		ops.mcp = s
+		modules[i] = s.settings(panelweb.CloneModule(mod))
+	}
+	return nil
+}
+
+func intersectFields(current, granted []string) []string {
+	var allowed []string
+	for _, key := range current {
+		if slices.Contains(granted, key) {
+			allowed = append(allowed, key)
+		}
+	}
+	return allowed
+}
+
+// Recompile only the intersection. In particular, an emptied projection
+// disables its operation and must never mean "read all fields".
+func effectiveMCP(current, granted MCPResource) MCPResource {
+	out := MCPResource{
+		Key:  current.Key,
+		List: intersectFields(current.List, granted.List), Detail: intersectFields(current.Detail, granted.Detail),
+	}
+	if len(out.List) != 0 {
+		out.Filters = intersectFields(intersectFields(current.Filters, granted.Filters), slices.Concat(out.List, out.Detail))
+		out.Sorts = intersectFields(intersectFields(current.Sorts, granted.Sorts), out.List)
+		out.PageSize = current.PageSize
+	}
+	return out
+}
+
+// MCPReader is bound to one panel and credential. It never caches an
+// authorization decision, membership, model data or the cleartext token.
+type MCPReader struct {
+	ops        *panelOperations
+	credential mcpCredential
+}
+
+// OpenMCP verifies a local client's personal key before transport startup.
+func (p *Panel) OpenMCP(ctx context.Context, token string) (*MCPReader, error) {
+	ops := p.operations.Load()
+	if ops == nil || ops.app != config.From(ctx) {
+		return nil, ErrPanelNotRegistered
+	}
+	if ops.mcp == nil {
+		return nil, ErrOperationUnavailable
+	}
+	credential, err := parseMCPCredential(token)
+	if err != nil {
+		return nil, err
+	}
+	reader := &MCPReader{ops, credential}
+	if _, _, err = reader.begin(ctx); err != nil {
+		return nil, err
+	}
+	return reader, nil
+}
+
+type mcpCall struct {
+	service    *mcpService
+	key        mcpKey
+	grant      mcpGrant
+	generation uint64
+}
+
+func (s *mcpService) authorize(ctx context.Context, actor Principal) (context.Context, uint64, error) {
+	if err := s.panel.directHostPolicy(ctx, actor); err != nil {
+		return nil, 0, err
+	}
+	d, err := s.panel.operationDecision(ctx, actor)
+	if err != nil {
+		return nil, 0, err
+	}
+	d.mutationDenied = true
+	ctx = accesscheck.Bind(ctx, d)
+	// A custom admission or business policy may narrow, but cannot replace,
+	// the built-in membership and global grant required for personal keys.
+	allowed, err := d.view.Allows(MCPUse)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !allowed || !d.view.index.Member(actor) {
+		return nil, 0, resource.ErrForbidden
+	}
+	if err = d.Check(ctx, MCPUse); err != nil {
+		return nil, 0, err
+	}
+	return ctx, d.view.observation.Generation, nil
+}
+
+func (reader *MCPReader) begin(ctx context.Context) (context.Context, *mcpCall, error) {
+	ops := reader.ops
+	s := ops.mcp
+	if ops.app != config.From(ctx) || s.panel.operations.Load() != ops {
+		return nil, nil, ErrPanelNotRegistered
+	}
+	if !accesscheck.AllowsMutation(ctx) || db.InTransaction(ctx) {
+		return nil, nil, resource.ErrForbidden
+	}
+	ctx = panelstore.WithPrefix(operationWriter(ctx), ops.prefix)
+	key, grant, err := s.validateKey(ctx, reader.credential)
+	if err != nil {
+		return nil, nil, err
+	}
+	actor := key.actor()
+	ctx = WithPrincipal(ctx, actor)
+	if s.scope != nil {
+		deadline, bounded := ctx.Deadline()
+		ctx, err = s.scope.Restore(ctx, actor, grant.Partition)
+		if err != nil {
+			return nil, nil, err
+		}
+		if ctx == nil || !s.panel.isVerifiedAccess(ctx, actor) || db.InTransaction(ctx) {
+			return nil, nil, resource.ErrForbidden
+		}
+		if restored, ok := ctx.Deadline(); bounded && (!ok || restored.After(deadline)) {
+			return nil, nil, resource.ErrForbidden
+		}
+		ctx = panelstore.WithPrefix(operationWriter(ctx), ops.prefix)
+	}
+	if err = s.checkPartition(ctx, actor, grant.Partition); err != nil {
+		return nil, nil, err
+	}
+	ctx, generation, err := s.authorize(ctx, actor)
+	if err != nil {
+		return nil, nil, err
+	}
+	return ctx, &mcpCall{s, key, grant, generation}, nil
+}
+
+func (call *mcpCall) plan(current MCPResource) (laravelmodel.ReadPlan, error) {
+	for _, grant := range call.grant.Resources {
+		if grant.Key != current.Key {
+			continue
+		}
+		spec := effectiveMCP(current, grant)
+		if len(spec.List)+len(spec.Detail) == 0 {
+			break
+		}
+		return laravelmodel.CompileRead(call.service.models[spec.Key], spec)
+	}
+	return nil, resource.ErrNotFound
+}
+
+func (call *mcpCall) lookup(key string) (laravelmodel.ReadPlan, error) {
+	for _, current := range call.service.specs {
+		if current.Key == key {
+			return call.plan(current)
+		}
+	}
+	return nil, resource.ErrNotFound
+}
+
+func (call *mcpCall) finish(ctx context.Context) error {
+	if err := call.service.checkPartition(ctx, call.key.actor(), call.grant.Partition); err != nil {
+		return err
+	}
+	return call.key.checkCurrent(ctx, call.generation)
+}
+
+// Catalog reports accessible operations without fetching any model rows.
+func (reader *MCPReader) Catalog(ctx context.Context) ([]MCPCatalogEntry, error) {
+	ctx, call, err := reader.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MCPCatalogEntry, 0, len(call.service.specs))
+	for _, current := range call.service.specs {
+		plan, err := call.plan(current)
+		if err == nil {
+			err = plan.Authorize(ctx)
+		}
+		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, plan.Catalog())
+	}
+	if err = call.finish(ctx); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// List reads a page of visible records using only approved query controls.
+func (reader *MCPReader) List(ctx context.Context, key string, query resource.Query) (MCPPage, error) {
+	ctx, call, err := reader.begin(ctx)
+	if err != nil {
+		return MCPPage{}, err
+	}
+	plan, err := call.lookup(key)
+	if err != nil {
+		return MCPPage{}, err
+	}
+	page, err := plan.List(ctx, query)
+	if err != nil {
+		return MCPPage{}, err
+	}
+	if err = call.finish(ctx); err != nil {
+		return MCPPage{}, err
+	}
+	return page, nil
+}
+
+// Read returns only the declared detail values of a visible active row.
+func (reader *MCPReader) Read(ctx context.Context, key, id string) (map[string]any, error) {
+	ctx, call, err := reader.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := call.lookup(key)
+	if err != nil {
+		return nil, err
+	}
+	row, err := plan.Read(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err = call.finish(ctx); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
