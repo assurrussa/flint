@@ -2,19 +2,90 @@ package crud
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	excel "github.com/assurrussa/laravel-go-excel"
+	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/importing"
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/resource"
 )
+
+type failingImport struct {
+	laravelmodel.Compiled
+	admission error
+	preview   error
+}
+
+func (f failingImport) ImportFormats() []excel.Format { return []excel.Format{excel.CSV} }
+
+func (f failingImport) ImportMaxBytes() int64 { return 1024 }
+
+func (f failingImport) PrepareImport(context.Context) (func(importing.Request) (importing.Preview, error), error) {
+	if f.admission != nil {
+		return nil, f.admission
+	}
+	return func(importing.Request) (importing.Preview, error) {
+		return importing.Preview{}, f.preview
+	}, nil
+}
+
+func TestImportUnavailablePolicyHidesUnderlyingErrors(t *testing.T) {
+	const private = "private-policy-data"
+	for _, tc := range []struct {
+		name      string
+		list      bool
+		admission bool
+		cause     error
+	}{
+		{"list admission", true, true, resource.ErrForbidden},
+		{"preview admission", false, true, &resource.ValidationError{Fields: map[string]string{"name": private}}},
+		{"record", false, false, &resource.ConflictError{Current: resource.Record{ID: private}}},
+		{"limit", false, false, importing.ErrLimit},
+		{"mapping", false, false, importing.ErrInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := errors.Join(rbac.ErrUnavailable, tc.cause)
+			f := failingImport{preview: err}
+			if tc.admission {
+				f.admission = err
+			}
+			h := resourceHandler{resource: f, base: "/products"}
+			kernel := &web.Kernel{Handler: func(r *web.Request) *web.Response {
+				if tc.list {
+					if err := h.putImport(r, inertia.Props{}); err != nil {
+						return h.resourceError(r, err)
+					}
+					return web.Text("ok")
+				}
+				if err := r.ParseInput(); err != nil {
+					return web.Fail(err)
+				}
+				return h.previewImport(r)
+			}}
+			req := importMultipart(t, map[string]string{"format": "csv"}, 1, "name\nLamp")
+			if tc.list {
+				req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/products", nil)
+			}
+			rec := httptest.NewRecorder()
+			kernel.ServeHTTP(rec, req)
+			if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), private) {
+				t.Fatalf("unexpected response: %d %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
 
 func TestImportMultipart(t *testing.T) {
 	const input = "Item\nLamp"

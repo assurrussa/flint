@@ -604,6 +604,10 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 	var coded interface{ FieldErrorCodes() map[string]string }
 	var conflict *resource.ConflictError
 	switch {
+	case errors.Is(err, rbac.ErrUnavailable):
+		// A policy failure can wrap a validation error or a record conflict.
+		// Its details are not authorized for the caller.
+		return web.Abort(http.StatusServiceUnavailable)
 	case errors.As(err, &validation):
 		response := panelweb.MutationError{
 			Message: panelweb.CheckFieldsMessage,
@@ -637,8 +641,6 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 			message = "The record changed. Review it before deleting."
 		}
 		return h.mutationFailure(r, http.StatusConflict, response, panelweb.Notice(r, "warning", message))
-	case errors.Is(err, rbac.ErrUnavailable):
-		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, resource.ErrActionUnavailable):
 		return panelweb.CodedResponseError(r, http.StatusConflict, "action_unavailable",
 			"This action is no longer available. Refresh the list.")

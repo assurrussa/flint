@@ -12,6 +12,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -24,7 +25,7 @@ func (h resourceHandler) putImport(r *web.Request, props inertia.Props) error {
 		return nil
 	}
 	if _, err := h.resource.PrepareImport(r); err != nil {
-		if errors.Is(err, resource.ErrForbidden) {
+		if errors.Is(err, resource.ErrForbidden) && !errors.Is(err, rbac.ErrUnavailable) {
 			return nil
 		}
 		return err
@@ -43,6 +44,8 @@ func (h resourceHandler) previewImport(r *web.Request) *web.Response {
 	result, err := readImport(r, h.resource.ImportMaxBytes(), preview)
 	var response *web.Response
 	switch {
+	case errors.Is(err, rbac.ErrUnavailable):
+		response = h.resourceError(r, err)
 	case errors.Is(err, importing.ErrLimit):
 		response = panelweb.CodedResponseError(r, http.StatusRequestEntityTooLarge,
 			"import_limit", "The import exceeds the configured limits.")

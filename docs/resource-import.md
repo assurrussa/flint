@@ -78,10 +78,13 @@ options.Import = flint.Import[models.DemoProduct]().
   `AllowUpdate` or both. Multiple matches, a match in the trash or a
   repeated key in the file cause a conflict on every affected row.
   Flint never falls back to matching by product name.
-- `Unique` checks each listed scalar field separately. File duplicates use
-  exact decoded values. Checks against visible records, including those in
-  the trash, use the database column's collation. Two new names that differ
-  only in case can still collide when saved to a case-insensitive column.
+- `Unique` checks each listed scalar field separately against the file and
+  visible records, including those in the trash. SQLite, PostgreSQL and
+  MySQL also compare distinct text spellings in the file using the target
+  column's collation. For example, a case-insensitive name column flags
+  both `Torch` and `TORCH` even if neither exists in the catalogue.
+  This comparison uses JSON table functions and window functions on those
+  databases. Other drivers check exact decoded values within the file.
   Use visible, unformatted list columns for scalar match and uniqueness checks.
 
 The declaration creates no database constraint. The starter stores the SKU in
@@ -94,8 +97,12 @@ resource and list access to each lookup resource. The host's
 with a nil record. Use `.Authorize(func(context.Context) error)` on the
 import builder for an additional policy. This policy is required without
 Access. Each row must pass the configured create or update policy, scope
-checks, form rules and model validation. Keep these callbacks free of side
-effects. Role preview blocks import. Omitting `Import` leaves the button,
+checks, form rules and model validation. Like the edit form, an update
+checks editing rules only for changed values. A match with no changes still
+counts as an update. A denied seller looks the same as a missing seller.
+If the access service fails, the whole preview fails without returning
+partial results. Keep these callbacks free of side effects.
+Role preview blocks import. Omitting `Import` leaves the button,
 permission and route unregistered.
 
 ## Call the preview from Go

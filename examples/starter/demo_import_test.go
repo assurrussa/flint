@@ -66,12 +66,42 @@ Missing article,,1250,Northwind Works
 	}
 	checkImportTextLimits(t, browser, token)
 	checkImportDuplicateValidation(t, browser, token)
+	checkImportNameCollation(t, app, browser, token)
 	checkImportLegacySKU(t, browser, token)
 	checkImportFileLimits(t, browser, token)
 	// A late parse failure must also leave earlier valid rows untouched.
 	previewProducts(t, browser, token, valid+"broken,row\n").wantStatus(t, http.StatusUnprocessableEntity)
 	if !reflect.DeepEqual(before, importSnapshot(t, app)) {
 		t.Fatal("import preview changed products, revisions, details, sellers or journal")
+	}
+}
+
+func checkImportNameCollation(t *testing.T, app *laraveltest.Client, browser starterBrowser, token string) {
+	t.Helper()
+	// Ask the actual column how it compares case. This also covers a MySQL
+	// installation configured with a binary collation.
+	foldsCase, err := db.Table("demo_products").WhereEq("name", "signal lamp").Exists(app.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file strings.Builder
+	_, _ = file.WriteString("name,sku,price,seller\nNew torch,ONE,1,Northwind Works\n")
+	for i := range 63 {
+		_, _ = fmt.Fprintf(&file, "Spacer %d,X-%d,1,Northwind Works\n", i, i)
+	}
+	_, _ = file.WriteString("NEW TORCH,TWO,1,Northwind Works\nNew torch,THREE,1,Northwind Works\n")
+	got := importResult(t, previewProducts(t, browser, token, file.String()))
+	want := []int{2, 67}
+	if foldsCase {
+		want = []int{2, 66, 67}
+	}
+	if got.Conflicts != len(want) || got.Create != 66-len(want) || got.ErrorCount != len(want) || len(got.Errors) != len(want) {
+		t.Fatalf("wrong duplicate names for case folding %t: %+v", foldsCase, got.Errors)
+	}
+	for i, row := range want {
+		if e := got.Errors[i]; e.Number != row || e.Field != "name" || e.Code != "duplicate_value" {
+			t.Fatalf("expected duplicate names on rows %v, got %+v", want, got.Errors)
+		}
 	}
 }
 
