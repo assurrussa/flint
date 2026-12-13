@@ -340,7 +340,7 @@ Redeploy with environment file creation enabled so the web process runs
 the migrations. If automatic migration is disabled, run
 `flint-starter migrate --force` before starting the updated services.
 Check `printenv FLINT_MCP FLINT_MCP_PROPOSALS` in both services and
-`flint-starter list | grep -F 'flint:mcp'` in `admin`. Supply
+`flint-starter list | grep -E '(^|[[:space:]])flint:mcp([[:space:]]|$)'` in `admin`. Supply
 `FLINT_MCP_TOKEN` only to the individual stdio process. Keep it out of
 Dokploy's shared environment. From the repository root, `make test-dokploy-mcp`
 checks the Compose configuration with synthetic values.
@@ -512,6 +512,15 @@ access token or grant expires. A refreshed token does not extend this time.
 Revoking or replacing the grant makes its pending proposals inaccessible.
 The local and remote switches are independent. Enabling remote proposals
 alone keeps seller reads and proposals unavailable to personal keys.
+
+## Developer MCP
+
+Follow [Connect an IDE to the starter](../../docs/developer-mcp.md#connect-an-ide-to-the-starter)
+to inspect the local product and seller forms or the selected React or Vue
+build. The command is `go run . flint:mcp-dev`. It requires an explicit
+`APP_ENV=local`, `FLINT_MCP_DEV=true`, a developer key fingerprint and
+a separate launcher credential. Keep these developer settings out of Dokploy.
+Both login modes work. The command needs no sample data or MCP migrations.
 
 ## Local MCP client
 

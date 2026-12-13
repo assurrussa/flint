@@ -62,7 +62,7 @@ func TestStarterMCPStdio(t *testing.T) {
 	cmd.Env = slices.Concat(env, []string{"LOG_CHANNEL=stdout", "LOG_LEVEL=debug", "FLINT_MCP_TOKEN=" + issued.Token})
 	checkMCPStart(ctx, t, binary, dir, env, cmd.Env)
 	if runtime.GOOS != "windows" {
-		checkMCPInterrupt(ctx, t, binary, dir, cmd.Env)
+		checkMCPInterrupt(ctx, t, binary, dir, mcpCommand, cmd.Env)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "starter-test", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
@@ -106,7 +106,7 @@ func checkMCPStart(ctx context.Context, t *testing.T, binary, dir string, env, w
 	}
 	list := exec.CommandContext(ctx, binary, "list") // #nosec G204 G702 -- local starter test build.
 	list.Dir, list.Env = dir, slices.Concat(env, []string{"FLINT_MCP=false"})
-	if output, err := list.Output(); err != nil || bytes.Contains(output, []byte(mcpCommand)) {
+	if output, err := list.Output(); err != nil || slices.Contains(strings.Fields(string(output)), mcpCommand) {
 		t.Fatalf("disabled MCP command discovery: %v", err)
 	}
 	for _, tc := range []struct {
@@ -134,11 +134,11 @@ func checkMCPStart(ctx context.Context, t *testing.T, binary, dir string, env, w
 
 // Keep stdin open while signalling the video-enabled starter. Laravel should
 // cancel the long-running command and report its normal interrupt exit code.
-func checkMCPInterrupt(ctx context.Context, t *testing.T, binary, dir string, env []string) {
+func checkMCPInterrupt(ctx context.Context, t *testing.T, binary, dir, command string, env []string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, mcpCommand) // #nosec G204 G702 -- local starter test build.
+	cmd := exec.CommandContext(ctx, binary, command) // #nosec G204 G702 -- local starter test build.
 	cmd.Dir, cmd.Env = dir, slices.Concat(env, []string{"FLINT_STARTER_VIDEO=true"})
 	client := mcp.NewClient(&mcp.Implementation{Name: "interrupt-test", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
@@ -192,7 +192,9 @@ func mcpBrowser(t *testing.T, dir string, proposals bool) (managedTestBrowser, [
 	}
 	options, panel := bootstrap.BuildWithExtras(env, bootstrap.DemoVideo{}, extras)
 	setup := laraveltest.New(t, options)
-	setup.Command("list").AssertSuccessful().AssertOutputContains(mcpCommand)
+	if !slices.Contains(strings.Fields(setup.Command("list").AssertSuccessful().Stdout), mcpCommand) {
+		t.Fatal("missing personal MCP command")
+	}
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("db:seed demo-catalog --force").AssertSuccessful()
 	// signInManagedBrowser uses the second address. Only the first account is an owner.
