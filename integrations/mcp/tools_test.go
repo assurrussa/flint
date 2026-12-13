@@ -170,6 +170,14 @@ func (r *blockedReader) Catalog(ctx context.Context) ([]flint.MCPCatalogEntry, e
 	return nil, ctx.Err()
 }
 
+func TestReadDeadlineStopsActiveRead(t *testing.T) {
+	r := &blockedReader{started: make(chan struct{})}
+	client, _ := connect(t.Context(), t, r)
+	// Wait for the actual middleware deadline rather than simulating an error
+	// from a storage driver. A blocked read must not return partial content.
+	assertError(t, invoke(t, client, catalogTool, `{}`), "timeout")
+}
+
 func TestCommandCancellationStopsActiveRead(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()

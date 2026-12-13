@@ -91,6 +91,38 @@ test('personal MCP keys are shown once, scoped at issue and revoked individually
   await expect(button(row(page, 'Orders'), 'Revoke')).toBeEnabled();
 });
 
+test('a key can still be revoked when access is suspended or cannot be verified', async ({ page }) => {
+  await signInDirectory(page);
+  await page.goto(keysPath);
+  const name = 'Access check';
+  await issue(page, await openForm(page, name), 'demo-products');
+  await button(page, 'Close').click();
+  const key = row(page, name);
+  for (const [status, label] of [['suspended', 'Access suspended'], ['unavailable', 'Could not verify access']]) {
+    await settings(page).getByRole('link', { name: 'Interface', exact: true }).click();
+    await expect(page).toHaveURL(/\/panel\/settings\/interface$/);
+    // The Go suite covers the policy change. Substitute only the resulting
+    // screen state here and keep the issued key and revocation route real.
+    await page.route('**' + keysPath, async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const screen = data.props.mcpKeys;
+      screen.canIssue = false;
+      screen.resources = [];
+      screen.keys.find(item => item.name === name).status = status;
+      await route.fulfill({ response, json: data });
+    }, { times: 1 });
+    await settings(page).getByRole('link', { name: 'MCP keys', exact: true }).click();
+    await expect(key.getByText(label, { exact: true })).toHaveAttribute('data-tone', 'warning');
+    await expect(button(page, 'Create key')).toHaveCount(0);
+    await expect(button(key, 'Revoke')).toBeEnabled();
+  }
+  await button(key, 'Revoke').click();
+  await button(page.getByRole('dialog', { name: 'Revoke key' }), 'Revoke').click();
+  await expect(key).toContainText('Key revoked');
+  await expect(button(key, 'Revoke')).toHaveCount(0);
+});
+
 test('leaving the key screen dismisses a late response', async ({ page }) => {
   await signInDirectory(page);
   await page.goto(keysPath);
