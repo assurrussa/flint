@@ -117,6 +117,22 @@ test('the issue form stays closed when unavailable or on a history page', () => 
   }
 })
 
+test('only active grants show proposal permissions even when the previous fields are still in memory', () => {
+  const grant = {
+    id: '123', name: 'Stock', clientId: 'stock', resources: ['products'],
+    createdAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T00:00:00Z',
+    proposeCreate: { products: ['name', 'price'] }, proposeUpdate: { products: ['price'] },
+  }
+  const active = grantView({ ...grant, status: 'active' }, 'en')
+  assert.equal(active.create, 'products (name, price)')
+  assert.equal(active.update, 'products (price)')
+  for (const status of ['revoked', 'expired', 'suspended', 'unavailable', 'invalid'] as const) {
+    const view = grantView({ ...grant, status }, 'en')
+    assert.equal(view.create, '')
+    assert.equal(view.update, '')
+  }
+})
+
 test('grant badges and last use distinguish warnings, revocation and expiry in both languages', () => {
   const row = { id: '123', name: 'Stock', clientId: 'stock', resources: ['products'],
     createdAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T00:00:00Z' }

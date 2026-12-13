@@ -56,8 +56,8 @@ export function grantView(grant: Grant, language: Language) {
   return {
     status: translate(language, badge.label),
     tone: badge.tone,
-    create: grantSummary(grant.proposeCreate),
-    update: grantSummary(grant.proposeUpdate),
+    create: grant.status === 'active' ? grantSummary(grant.proposeCreate) : '',
+    update: grant.status === 'active' ? grantSummary(grant.proposeUpdate) : '',
     issued: date('Granted {time}', grant.createdAt),
     expires: date('Expires {time}', grant.expiresAt),
     lastUsed: grant.lastUsedAt ? date('Last used {time}', grant.lastUsedAt) : translate(language, 'Never used'),

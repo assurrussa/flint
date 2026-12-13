@@ -560,6 +560,8 @@ and the grant and proposal tests.
 | `TestMCPProposals` | `FLINT_TEST_MCP_PROPOSALS_POSTGRES_URL` | `FLINT_TEST_MCP_PROPOSALS_MYSQL_URL` |
 | `TestRemoteMCPGrant` | `FLINT_TEST_MCP_REMOTE_POSTGRES_URL` | `FLINT_TEST_MCP_REMOTE_MYSQL_URL` |
 | `TestRemoteMCPProposals` | `FLINT_TEST_MCP_REMOTE_PROPOSALS_POSTGRES_URL` | `FLINT_TEST_MCP_REMOTE_PROPOSALS_MYSQL_URL` |
+| `TestRemoteMCPMixedBudget` | `FLINT_TEST_MCP_MIXED_PROPOSALS_POSTGRES_URL` | `FLINT_TEST_MCP_MIXED_PROPOSALS_MYSQL_URL` |
+| `TestRemoteMCPReadOnlyStdio` | `FLINT_TEST_MCP_READ_ONLY_STDIO_POSTGRES_URL` | `FLINT_TEST_MCP_READ_ONLY_STDIO_MYSQL_URL` |
 
 To test the independent starter's Access page on all three supported databases, set `FLINT_TEST_STARTER_ACCESS_POSTGRES_URL` and `FLINT_TEST_STARTER_ACCESS_MYSQL_URL` to separate, empty disposable databases, then run `go -C examples/starter test -count=1 -v -run '^TestIndependentStarterAccess$' .`. SQLite runs automatically. The SQL catalogue suite (`go test -count=1 -v ./internal/rbacsql -run '^TestStore$'`) uses its own empty databases via `FLINT_TEST_RBAC_POSTGRES_URL` and `FLINT_TEST_RBAC_MYSQL_URL`.
 

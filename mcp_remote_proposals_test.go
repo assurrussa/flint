@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
@@ -56,36 +57,77 @@ func (f mcpFixture) connectRemote(t *testing.T, token flint.MCPIdentity, create,
 	return reader
 }
 
-func TestRemoteMCPProposals(t *testing.T) {
+func TestMCPReviewOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		origin, env string
+		valid       bool
+	}{
+		{"https://panel.example:8443/", "testing", true},
+		{"http://127.0.0.1:17001", "local", true},
+		{"http://127.0.0.1:17001", "testing", false},
+		{"http://panel.example", "local", false},
+		{"https://panel.example:", "testing", false},
+		{"https://panel.example:0", "testing", false},
+		{"https://panel.example:65536", "testing", false},
+		{"https://user@panel.example", "testing", false},
+		{"https://panel.example/panel", "testing", false},
+		{"https://panel.example?redirect=1", "testing", false},
+		{"https://panel.example#panel", "testing", false},
+	} {
+		t.Run(tc.env+" "+tc.origin, func(t *testing.T) {
+			f := proposalPanelFor(proposalRemoteConfig())
+			opts := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
+			opts.Env = opts.Env.With(map[string]string{"APP_ENV": tc.env, "APP_URL": tc.origin})
+			app, err := laravel.New(opts)
+			if app != nil {
+				t.Cleanup(func() { _ = app.Close() })
+			}
+			if tc.valid && err != nil || !tc.valid && (err == nil || !strings.Contains(err.Error(), "APP_URL")) {
+				t.Fatalf("unexpected startup result for %s: %v", tc.origin, err)
+			}
+		})
+	}
+}
+
+func runRemoteProposalDBs(
+	t *testing.T, prefix string, cfg *flint.MCPRemoteConfig, check func(*testing.T, *mcpProposalFixture),
+) {
+	t.Helper()
 	for _, tc := range []struct {
 		name, env string
 		driver    db.Driver
 	}{
 		{"sqlite", "", nil},
-		{"postgres", "FLINT_TEST_MCP_REMOTE_PROPOSALS_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_MCP_REMOTE_PROPOSALS_MYSQL_URL", mysql.Driver},
+		{"postgres", prefix + "_POSTGRES_URL", postgres.Driver},
+		{"mysql", prefix + "_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dsn := os.Getenv(tc.env)
 			if tc.env != "" && dsn == "" {
 				t.Skip("provide isolated fixture " + tc.env)
 			}
-			f := proposalFixtureFor(t, dsn, tc.driver, proposalRemoteConfig())
-			if exists, err := schema.HasTable(f.app.Context(), "guard_mcp_keys"); err != nil || exists {
-				t.Fatal("HTTP-only installed personal keys", err)
-			}
-			_, token := f.proposalToken(t, "stock", grantsBoth)
-			f.reader = f.connectRemote(t, token, true, true)
-			id := f.checkRemoteCreation(t, token)
-			f.checkValidationWithdrawal(t, id)
-			f.checkUpdate(t, id)
-			f.checkConflicts(t, id)
-			if tc.env != "" {
-				f.checkLockDeadline(t, id)
-			}
-			f.checkRemoteReissue(t, id)
+			check(t, proposalFixtureFor(t, dsn, tc.driver, cfg))
 		})
 	}
+}
+
+func TestRemoteMCPProposals(t *testing.T) {
+	runRemoteProposalDBs(t, "FLINT_TEST_MCP_REMOTE_PROPOSALS", proposalRemoteConfig(), func(t *testing.T, f *mcpProposalFixture) {
+		t.Helper()
+		if exists, err := schema.HasTable(f.app.Context(), "guard_mcp_keys"); err != nil || exists {
+			t.Fatal("HTTP-only installed personal keys", err)
+		}
+		_, token := f.proposalToken(t, "stock", grantsBoth)
+		f.reader = f.connectRemote(t, token, true, true)
+		id := f.checkRemoteCreation(t, token)
+		f.checkValidationWithdrawal(t, id)
+		f.checkUpdate(t, id)
+		f.checkConflicts(t, id)
+		if db.From(f.app.Context()).Dialect() != db.SQLite {
+			f.checkLockDeadline(t, id)
+		}
+		f.checkRemoteReissue(t, id)
+	})
 }
 
 func (f *mcpProposalFixture) checkRemoteCreation(t *testing.T, token flint.MCPIdentity) string {
@@ -187,6 +229,24 @@ func TestRemoteMCPProposalConsent(t *testing.T) {
 	}
 }
 
+func TestRemoteMCPDisclosurePolicy(t *testing.T) {
+	f := proposalFixtureFor(t, "", nil, proposalRemoteConfig())
+	ctx := f.app.Context()
+	_, token := f.proposalToken(t, "stock", grantsBoth)
+	reader := f.connectRemote(t, token, true, true)
+	if _, err := reader.List(ctx, exportKey, resource.Query{}); err != nil {
+		t.Fatal(err)
+	}
+	f.denyCreate = true
+	if err := reader.CheckRemote(ctx); err != nil {
+		t.Fatal("a change in create policy blocked ordinary reads", err)
+	}
+	reader.DiscloseProposalTools()
+	if err := reader.CheckRemote(ctx); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("released the tool list after create access was lost", err)
+	}
+}
+
 func TestRemoteMCPProposalDeadline(t *testing.T) {
 	for _, limit := range []string{"token", "grant"} {
 		t.Run(limit, func(t *testing.T) {
@@ -227,23 +287,42 @@ func TestRemoteMCPProposalDeadline(t *testing.T) {
 func TestRemoteMCPMixedBudget(t *testing.T) {
 	cfg := proposalRemoteConfig()
 	cfg.Stdio = true
-	f := proposalFixtureFor(t, "", nil, cfg)
+	runRemoteProposalDBs(t, "FLINT_TEST_MCP_MIXED_PROPOSALS", cfg, checkMixedBudget)
+}
+
+func checkMixedBudget(t *testing.T, f *mcpProposalFixture) {
+	t.Helper()
 	ctx := f.app.Context()
+	local, err := f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "local")
+	if err != nil {
+		t.Fatal(err)
+	}
 	receipt, token := f.proposalToken(t, "stock", grantsBoth)
 	remote := f.connectRemote(t, token, true, true)
-	for i := range 25 {
+	var last flint.MCPProposal
+	for i := range 24 {
 		if i%10 == 0 {
 			f.app.Travel(time.Minute)
 		}
-		if _, err := remote.ProposeCreate(ctx, exportKey, proposalValues(), strconv.Itoa(i)); err != nil {
+		if last, err = remote.ProposeCreate(ctx, exportKey, proposalValues(), strconv.Itoa(i)); err != nil {
 			t.Fatal(i, err)
 		}
 	}
-	if _, err := f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "0"); !errors.Is(err, flint.ErrMCPLimited) {
+	if _, err = f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "0"); !errors.Is(err, flint.ErrMCPLimited) {
 		t.Fatal("personal key bypasses owner's limit", err)
 	}
+	checkPage := func(hasRemote bool) {
+		t.Helper()
+		path := "/panel/mcp/proposals"
+		page := sendAdminCookieRequest(t, f.app.Client.WithoutRedirects(), http.MethodGet, path, nil, f.cookie).AssertOK()
+		if !strings.Contains(page.Body, local.ProposalID) || strings.Contains(page.Body, last.ProposalID) != hasRemote {
+			t.Fatalf("wrong mixed proposal list, expected remote visibility %t", hasRemote)
+		}
+	}
+	checkPage(true)
 	f.post(t, f.cookie, receipt.Grant.RevokeURL, "{}").AssertOK()
-	if _, err := f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "0"); err != nil {
+	checkPage(false)
+	if _, err = f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "0"); err != nil {
 		t.Fatal("revoked slots", err)
 	}
 }
@@ -272,7 +351,11 @@ func (f *mcpProposalFixture) checkValidationWithdrawal(t *testing.T, id string) 
 func TestRemoteMCPReadOnlyStdio(t *testing.T) {
 	cfg := proposalRemoteConfig()
 	cfg.Stdio, cfg.StdioReadOnly = true, []string{exportKey}
-	f := proposalFixtureFor(t, "", nil, cfg)
+	runRemoteProposalDBs(t, "FLINT_TEST_MCP_READ_ONLY_STDIO", cfg, checkReadOnlyStdio)
+}
+
+func checkReadOnlyStdio(t *testing.T, f *mcpProposalFixture) {
+	t.Helper()
 	form := `{"name":"Local","resources":["reports"],"proposeUpdate":["reports"],"current":"` + mcpPassword + `"}`
 	f.post(t, f.cookie, mcpPath, form).AssertStatus(http.StatusForbidden)
 	key := f.issue(t)

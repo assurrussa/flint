@@ -39,12 +39,19 @@ type mcpProposalFixture struct {
 	rewrite                            bool
 	expireDuringValidation             bool
 	denyUpdate, revokeDuringValidation bool
+	denyCreate                         bool
 	beforeScopedRead                   func()
 }
 
 func (f *mcpProposalFixture) registration() flint.Registration {
 	def, opts := reportDefinition(1024, nil, nil)
 	opts.Export = nil
+	opts.Authorize = func(_ context.Context, op resource.Operation, _ *historyProduct) error {
+		if op == resource.Create && f.denyCreate {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
 	visible := opts.AccessScopeQuery
 	opts.AccessScopeQuery = func(ctx context.Context, scopes []flint.ScopeRef) (*db.Query, error) {
 		if db.InTransaction(ctx) && f.beforeScopedRead != nil {
@@ -90,8 +97,7 @@ func newMCPProposalFixture(t *testing.T, dsn string, driver db.Driver) *mcpPropo
 	return proposalFixtureFor(t, dsn, driver, nil)
 }
 
-func proposalFixtureFor(t *testing.T, dsn string, driver db.Driver, remote *flint.MCPRemoteConfig) *mcpProposalFixture {
-	t.Helper()
+func proposalPanelFor(remote *flint.MCPRemoteConfig) *mcpProposalFixture {
 	f := &mcpProposalFixture{journal: audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})}
 	f.scope = &mcpPartition{current: "north", remote: remote}
 	spec := flint.MCPResource{
@@ -105,6 +111,12 @@ func proposalFixtureFor(t *testing.T, dsn string, driver db.Driver, remote *flin
 	f.p = flint.NewWithModules(flint.Config{
 		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}, Journal: f.journal,
 	}, flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod)
+	return f
+}
+
+func proposalFixtureFor(t *testing.T, dsn string, driver db.Driver, remote *flint.MCPRemoteConfig) *mcpProposalFixture {
+	t.Helper()
+	f := proposalPanelFor(remote)
 	opts := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
 	opts.Migrations = f.journal.Migrations()
 	if dsn != "" {

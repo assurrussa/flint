@@ -80,6 +80,8 @@ switches default to off. Disabling a transport keeps its stored data.
 | `flint_propose_update` | `resource.demo-products.update` | Update proposals for product prices |
 | `flint_propose_create` | `resource.demo-products.create`, `resource.demo-sellers.list` | Seller reads and creation proposals for products |
 
+![Proposal permissions for Inventory in React](starter-mcp-remote-permissions-react.png)
+
 Configure the assistant to request **`flint.read flint.propose`** when
 connecting. The initial OAuth challenge requests only `flint.read`. A
 read-only token hides proposal tools and fields. Calling an otherwise
@@ -113,6 +115,8 @@ and the panel-relative `reviewPath`, including any custom prefix. The link
 grants no access. Sign in with the same account and partition, check the
 client, record and proposed values, then choose **Apply** or **Reject**.
 An unchanged price returns `unchanged` without a link.
+
+[Review a proposed price on a phone in Vue](starter-mcp-remote-review-mobile-vue.png).
 
 The deadline is the earliest of 15 minutes after submission, the grant's
 expiry and the original access token's expiry. Refreshing a token cannot
