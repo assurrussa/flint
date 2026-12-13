@@ -33,6 +33,7 @@ type proposalFixture struct {
 	models                           map[string]laravelmodel.Compiled
 	hooks                            int
 	changePrice, denyEdit, staleHook bool
+	revokeDuringValidation           bool
 }
 
 func proposalModel(t *testing.T) *proposalFixture {
@@ -85,7 +86,13 @@ func (f *proposalFixture) product(t *testing.T) laravelmodel.Compiled {
 			}
 			return nil
 		},
-		ValidateCreate: validate, ValidateUpdate: validate,
+		ValidateCreate: validate,
+		ValidateUpdate: func(ctx context.Context, row proposalProduct) (validation.Errors, error) {
+			if f.revokeDuringValidation {
+				f.denyEdit = true
+			}
+			return validate(ctx, row)
+		},
 		AuthorizeEdit: func(context.Context, proposalProduct) error {
 			if f.denyEdit {
 				return resource.ErrForbidden
@@ -355,4 +362,28 @@ func TestProposalRechecksExactSourceAndRights(t *testing.T) {
 		t.Fatalf("unexpected writes: %d", f.hooks)
 	}
 	historyEvents(t, ctx, j, 0)
+}
+
+func TestProposalRechecksEditPolicyAfterValidation(t *testing.T) {
+	ctx, journal := journalFixture(t, proposalDB(t))
+	f := proposalModel(t)
+	plan := f.compile(t)
+	row := proposalProduct{Name: "X", Price: 120, Revision: 1, CategoryID: 1}
+	if err := model.Create(ctx, &row); err != nil {
+		t.Fatal(err)
+	}
+	change, err := plan.Prepare(ctx, resource.Update, "1", map[string]any{"price": "115"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.revokeDuringValidation = true
+	_, err = applyProposal(ctx, plan, change)
+	if !f.denyEdit || !errors.Is(err, resource.ErrForbidden) || f.hooks != 0 {
+		t.Fatalf("revoked during validation: denied=%t, hooks=%d, err=%v", f.denyEdit, f.hooks, err)
+	}
+	stored, err := model.Query[proposalProduct]().Find(ctx, "1")
+	if err != nil || stored.Price != 120 || stored.Revision != 1 {
+		t.Fatal("denied proposal changed the record", stored, err)
+	}
+	historyEvents(t, ctx, journal, 0)
 }
