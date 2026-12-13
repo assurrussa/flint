@@ -225,18 +225,22 @@ func (reader *MCPReader) begin(ctx context.Context) (context.Context, *mcpCall, 
 	return ctx, &mcpCall{s, key, grant, generation}, nil
 }
 
-func (call *mcpCall) plan(current MCPResource) (laravelmodel.ReadPlan, error) {
-	for _, grant := range call.grant.Resources {
-		if grant.Key != current.Key {
-			continue
+func (grant mcpGrant) effective(current MCPResource) (MCPResource, bool) {
+	for _, issued := range grant.Resources {
+		if issued.Key == current.Key {
+			spec := effectiveMCP(current, issued)
+			return spec, len(spec.List)+len(spec.Detail) != 0
 		}
-		spec := effectiveMCP(current, grant)
-		if len(spec.List)+len(spec.Detail) == 0 {
-			break
-		}
-		return laravelmodel.CompileRead(call.service.models[spec.Key], spec)
 	}
-	return nil, resource.ErrNotFound
+	return MCPResource{}, false
+}
+
+func (call *mcpCall) plan(current MCPResource) (laravelmodel.ReadPlan, error) {
+	spec, ok := call.grant.effective(current)
+	if !ok {
+		return nil, resource.ErrNotFound
+	}
+	return laravelmodel.CompileRead(call.service.models[spec.Key], spec)
 }
 
 func (call *mcpCall) lookup(key string) (laravelmodel.ReadPlan, error) {
@@ -267,7 +271,7 @@ func (reader *MCPReader) Catalog(ctx context.Context) ([]MCPCatalogEntry, error)
 		if err == nil {
 			err = plan.Authorize(ctx)
 		}
-		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+		if isPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
 			continue
 		}
 		if err != nil {

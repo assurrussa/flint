@@ -11,7 +11,7 @@ interface PersonalKey {
   resources: string[]
   createdAt: string
   expiresAt: string
-  status: 'active' | 'revoked' | 'expired' | 'invalid'
+  status: 'active' | 'suspended' | 'unavailable' | 'revoked' | 'expired' | 'invalid'
   revokeUrl?: string
 }
 
@@ -22,15 +22,27 @@ export interface MCPKeysScreen {
   codeLabel?: string
   sendCodeUrl?: string
   issueUrl: string
+  pageSize: number
+  previousUrl?: string
+  nextUrl?: string
   back: string
   backLabel: string
 }
 
-const status = { active: 'Active key', revoked: 'Key revoked', expired: 'Key expired', invalid: 'Key invalid' }
+const status = {
+  active: { label: 'Active key', tone: 'success' },
+  suspended: { label: 'Access suspended', tone: 'warning' },
+  unavailable: { label: 'Could not verify access', tone: 'warning' },
+  revoked: { label: 'Key revoked', tone: 'neutral' },
+  expired: { label: 'Key expired', tone: 'neutral' },
+  invalid: { label: 'Key invalid', tone: 'neutral' },
+}
 
 export function mcpKeyView(key: PersonalKey, language: Language) {
+  const badge = status[key.status]
   return {
-    status: translate(language, status[key.status]),
+    status: translate(language, badge.label),
+    tone: badge.tone,
     issued: translate(language, 'Issued {time}', { time: monitorTime(key.createdAt, true, language) }),
     expires: translate(language, 'Expires {time}', { time: monitorTime(key.expiresAt, true, language) }),
   }
@@ -40,6 +52,7 @@ interface MCPResponse {
   ok?: boolean
   token?: string
   key?: PersonalKey
+  nextUrl?: string
 }
 
 const uncertain = 'Could not verify the result. Reload the key list before trying again.'
@@ -48,7 +61,7 @@ const uncertain = 'Could not verify the result. Reload the key list before tryin
 // mounted page only. Never mutate the props that Inertia stores in history.
 export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>) {
   const listeners = new Set<() => void>()
-  let state = { keys: screen.keys, creating: false, token: '', busy: false, error: '', notice: '' }
+  let state = { keys: screen.keys, nextUrl: screen.nextUrl, creating: false, token: '', busy: false, error: '', notice: '' }
   let pending: AbortController | undefined
   function update(change: Partial<typeof state>) {
     state = { ...state, ...change }
@@ -115,7 +128,12 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
       return post(screen.issueUrl, { name: String(input.get('name')).trim(), resources, current, code: input.get('code') ?? '' }, data => {
         if (!data.token || !data.key) return update({ error: uncertain })
         form.reset()
-        update({ creating: false, token: data.token, keys: [data.key, ...state.keys] })
+        const keys = [data.key, ...state.keys]
+        const overflow = keys.length > screen.pageSize
+        update({
+          creating: false, token: data.token, keys: keys.slice(0, screen.pageSize),
+          nextUrl: overflow ? data.nextUrl ?? state.nextUrl : state.nextUrl,
+        })
       })
     },
     async copy() {
@@ -134,7 +152,7 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
       const source = state
       if (!await confirmAction({
         title: translate(language, 'Revoke key'),
-        message: translate(language, 'Clients using “{name}” will lose access immediately.', { name: key.name }),
+        message: translate(language, 'Revoke “{name}” permanently? Clients will need a new key.', { name: key.name }),
         confirmLabel: translate(language, 'Revoke'), cancelLabel: translate(language, 'Cancel'), danger: true,
       }) || state !== source) return
       return post(key.revokeUrl, {}, data => {

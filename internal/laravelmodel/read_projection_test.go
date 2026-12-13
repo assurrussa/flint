@@ -135,7 +135,23 @@ func TestReadProjectionRejectsHiddenFilterAlias(t *testing.T) {
 	}
 }
 
-func TestReadProjectionKeepsDisplayLabelsSeparateFromFilterValues(t *testing.T) {
+func TestReadProjectionRejectsDraftChoiceKeys(t *testing.T) {
+	s, err := laravelmodel.Compile(quoteDefinition())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, spec := range []laravelmodel.ReadSpec{
+		{Key: "quotes", List: []string{"method"}},
+		{Key: "quotes", Detail: []string{"method"}},
+	} {
+		if _, err := laravelmodel.CompileRead(s, spec); err == nil {
+			t.Fatal("exposed a draft-dependent choice key")
+		}
+	}
+}
+
+func readChoicePlan(t *testing.T, filter crud.Filter[detailItem]) (context.Context, laravelmodel.ReadPlan) {
+	t.Helper()
 	ctx := relationDB(t).Context(t.Context())
 	if _, err := db.Exec(ctx, `CREATE TABLE detail_items (
 		id TEXT PRIMARY KEY COLLATE NOCASE, name TEXT, alias TEXT, active BOOLEAN, title TEXT,
@@ -160,11 +176,7 @@ func TestReadProjectionKeepsDisplayLabelsSeparateFromFilterValues(t *testing.T) 
 	}, laravelmodel.Options[detailItem]{
 		Scope:     func(_ context.Context, q *model.Builder[detailItem]) *model.Builder[detailItem] { return q },
 		Authorize: func(context.Context, resource.Operation, *detailItem) error { return nil },
-		Filters: []crud.Option[detailItem]{crud.WithFilters(
-			crud.Scope("status", "Status", func(q *model.Builder[detailItem], value string) *model.Builder[detailItem] {
-				return q.WhereEq("status", value)
-			}),
-		)},
+		Filters:   []crud.Option[detailItem]{crud.WithFilters(filter)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +187,38 @@ func TestReadProjectionKeepsDisplayLabelsSeparateFromFilterValues(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	return ctx, plan
+}
+
+func TestReadProjectionTypedFilterOnSelect(t *testing.T) {
+	filterByStatus := crud.Toggle("status", "Active", func(q *model.Builder[detailItem], on bool) *model.Builder[detailItem] {
+		if on {
+			return q.WhereEq("status", "on")
+		}
+		return q.WhereNe("status", "on")
+	})
+	ctx, plan := readChoicePlan(t, filterByStatus)
+	filter := plan.Catalog().Filters[0]
+	if filter.Kind != resource.Toggle || len(filter.Choices) != 0 {
+		t.Fatalf("toggle inherited the display field's choices: %+v", filter)
+	}
+	for value, count := range map[string]int{"true": 1, "false": 0} {
+		page, err := plan.List(ctx, resource.Query{Filters: map[string]string{"status": value}})
+		if err != nil || len(page.Items) != count {
+			t.Fatalf("toggle %s: %+v, %v", value, page, err)
+		}
+	}
+	query := resource.Query{Filters: map[string]string{"status": "on"}}
+	if _, err := plan.List(ctx, query); !errors.Is(err, resource.ErrInvalidQuery) {
+		t.Fatalf("accepted select key as a toggle: %v", err)
+	}
+}
+
+func TestReadProjectionKeepsDisplayLabelsSeparateFromFilterValues(t *testing.T) {
+	filter := crud.Scope("status", "Status", func(q *model.Builder[detailItem], value string) *model.Builder[detailItem] {
+		return q.WhereEq("status", value)
+	})
+	ctx, plan := readChoicePlan(t, filter)
 	plan.Catalog().Filters[0].Choices[0].Value = "mutated"
 	if plan.Catalog().Filters[0].Choices[0].Value != "on" {
 		t.Fatal("choice metadata can change the compiled plan")
@@ -194,6 +238,76 @@ func TestReadProjectionKeepsDisplayLabelsSeparateFromFilterValues(t *testing.T) 
 	}
 	if _, err := plan.Read(ctx, "abc"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("accepted inexact id: %v", err)
+	}
+}
+
+func TestReadProjectionSkipsPanelRelationsAndKeepsScopePreloads(t *testing.T) {
+	ctx := relationDB(t).Context(t.Context())
+	category := relatedCategory{Name: "Visible", Available: true}
+	if err := model.Create(ctx, &category); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(ctx, &relatedProduct{CategoryID: &category.ID}); err != nil {
+		t.Fatal(err)
+	}
+	def, opts := relatedResource(nil)
+	def.Fields = []resource.Field{fields.Integer("id", "ID"), fields.Text("category.name", "Category")}
+	opts.Relations = nil
+	compile := func() (laravelmodel.Compiled, laravelmodel.ReadPlan) {
+		t.Helper()
+		source, err := laravelmodel.Compile(def, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := laravelmodel.CompileRead(source, laravelmodel.ReadSpec{
+			Key: def.Key, List: []string{"id"}, Detail: []string{"id"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return source, plan
+	}
+	source, scalar := compile()
+	// An application may explicitly preload a relation in its own query.
+	loaded := false
+	opts.Scope = func(_ context.Context, q *model.Builder[relatedProduct]) *model.Builder[relatedProduct] {
+		return q.WithQuery("category", func(c *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+			loaded = true
+			return c.WhereEq("available", true)
+		})
+	}
+	_, explicit := compile()
+	if _, err := explicit.Read(ctx, "1"); err != nil || !loaded {
+		t.Fatal("lost an explicit host preload", err)
+	}
+	// An access scope resolver can depend on the original row's relations.
+	opts.Scope = func(_ context.Context, q *model.Builder[relatedProduct]) *model.Builder[relatedProduct] { return q }
+	opts.AccessScopes = func(_ context.Context, row relatedProduct) ([]rbac.ScopeRef, error) {
+		if row.Category == nil || row.Category.ID != category.ID {
+			return nil, resource.ErrForbidden
+		}
+		return []rbac.ScopeRef{{Kind: "category", ID: "1"}}, nil
+	}
+	opts.AccessScopeQuery = func(context.Context, []rbac.ScopeRef) (*db.Query, error) {
+		return db.Table("related_categories").WhereColumn("related_categories.id", "=", "related_products.category_id"), nil
+	}
+	_, scoped := compile()
+	grants := exportGrants{"resource.products.list": {{Kind: "category", ID: "1"}}}
+	if row, err := scoped.Read(accesscheck.Bind(ctx, grants), "1"); err != nil || row["id"] != "1" {
+		t.Fatal("row scope resolver lost the relation", err)
+	}
+	// Compiling a scalar plan must leave the panel's bindings intact.
+	if row, err := source.ReadRecord(ctx, "1"); err != nil || row.Values["category.name"] != category.Name {
+		t.Fatal("panel lost a projected relation", err)
+	}
+	if _, err := db.Exec(ctx, "DROP TABLE related_categories"); err != nil {
+		t.Fatal(err)
+	}
+	if page, err := scalar.List(ctx, resource.Query{}); err != nil || len(page.Items) != 1 || page.Items[0]["id"] != "1" {
+		t.Fatal("scalar list queried an unrelated table", err)
+	}
+	if row, err := scalar.Read(ctx, "1"); err != nil || row["id"] != "1" {
+		t.Fatal("scalar detail queried an unrelated table", err)
 	}
 }
 
