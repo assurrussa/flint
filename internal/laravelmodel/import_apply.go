@@ -66,6 +66,7 @@ func (o *ImportOptions[T]) initializeMatch(row *T, line *importLine) {
 func (o *ImportOptions[T]) lineDigest(line *importLine) [32]byte {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%d:%s:%d:%s:%d:", line.Number, line.Status, len(line.id), line.id, line.revision)
+	_, _ = h.Write(line.stored[:])
 	for _, key := range o.fields {
 		field := o.columns[key]
 		column := field.field.Column
@@ -86,18 +87,24 @@ func importDigest(lines []*importLine) [32]byte {
 	return [32]byte(h.Sum(nil))
 }
 
-// Remember the row as its own writer and hook left it. A later hook may
-// change an imported column with raw SQL without advancing the revision.
+// Compare imported columns before and after each write. A host may change
+// them with raw SQL without advancing the revision. Keep NULL distinct from "".
 // Projection keys are verified separately against their mapped columns.
 func (o *ImportOptions[T]) storedDigest(row *T) [32]byte {
 	h := sha256.New()
 	v := reflect.ValueOf(row).Elem()
 	for _, key := range o.fields {
 		column := o.columns[key]
-		if column.projection == nil {
-			value := importValue(v, column.binding)
-			_, _ = fmt.Fprintf(h, "%d:%s", len(value), value)
+		if column.projection != nil {
+			continue
 		}
+		field, err := v.FieldByIndexErr(column.index)
+		if err != nil || !reflect.Indirect(field).IsValid() {
+			_, _ = h.Write([]byte("-:"))
+			continue
+		}
+		value := importScalar(field)
+		_, _ = fmt.Fprintf(h, "%d:%s", len(value), value)
 	}
 	return [32]byte(h.Sum(nil))
 }

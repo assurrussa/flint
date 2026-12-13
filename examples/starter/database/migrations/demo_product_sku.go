@@ -3,6 +3,7 @@ package migrations
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -13,6 +14,7 @@ import (
 const (
 	productTable = "demo_products"
 	detailTable  = "demo_product_details"
+	skuColumn    = "sku"
 )
 
 type legacyProductSKU struct {
@@ -59,7 +61,7 @@ func checkDemoDetailSchema(ctx context.Context) error {
 	}
 	for _, column := range columns {
 		switch column.Name {
-		case "id", "product_id", "sku":
+		case "id", "product_id", skuColumn:
 		default:
 			return fmt.Errorf("migrate custom column %s.%s before upgrading the catalogue", detailTable, column.Name)
 		}
@@ -99,11 +101,11 @@ func addDemoProductSKU(ctx context.Context) error {
 	if _, err := legacyProductSKUs(ctx); err != nil {
 		return err
 	}
-	if exists, err := schema.HasColumn(ctx, productTable, "sku"); err != nil || exists {
+	if exists, err := schema.HasColumn(ctx, productTable, skuColumn); err != nil || exists {
 		return err
 	}
 	return schema.Alter(ctx, productTable, func(table *schema.Blueprint) {
-		sku := table.String("sku").Nullable()
+		sku := table.String(skuColumn).Nullable()
 		switch db.From(ctx).Dialect() {
 		case db.MySQL, db.MariaDB:
 			sku.Charset("utf8mb4").Collation("utf8mb4_bin")
@@ -120,8 +122,8 @@ func copyDemoProductSKUs(ctx context.Context) error {
 		return err
 	}
 	for _, row := range rows {
-		product := db.Table(productTable).WhereEq("id", row.ProductID).WhereNull("sku")
-		if _, err := product.Update(ctx, db.Values{"sku": row.SKU}); err != nil {
+		product := db.Table(productTable).WhereEq("id", row.ProductID).WhereNull(skuColumn)
+		if _, err := product.Update(ctx, db.Values{skuColumn: row.SKU}); err != nil {
 			return err
 		}
 	}
@@ -147,11 +149,33 @@ func verifyDemoProductSKUs(ctx context.Context) error {
 }
 
 func indexDemoProductSKUs(ctx context.Context) error {
-	if exists, err := schema.HasUnique(ctx, productTable, "seller_id", "sku"); err != nil || exists {
+	const name = "demo_products_seller_sku_unique"
+	columns := []string{"seller_id", skuColumn}
+	indexes, err := schema.Indexes(ctx, productTable)
+	if err != nil {
 		return err
 	}
+	// Only MySQL and MariaDB can commit this DDL before recording the migration.
+	// Other unique indexes may cover just active rows or report a different
+	// constraint name to the catalogue writer. Leave them for the owner to move.
+	dialect := db.From(ctx).Dialect()
+	installed := false
+	for _, index := range indexes {
+		if !index.Unique || len(index.Columns) != 2 ||
+			!slices.Contains(index.Columns, columns[0]) || !slices.Contains(index.Columns, columns[1]) {
+			continue
+		}
+		if (dialect == db.MySQL || dialect == db.MariaDB) && index.Name == name && slices.Equal(index.Columns, columns) {
+			installed = true
+			continue
+		}
+		return fmt.Errorf("resolve existing unique index %s on demo_products before upgrading the catalogue", index.Name)
+	}
+	if installed {
+		return nil
+	}
 	return schema.Alter(ctx, productTable, func(table *schema.Blueprint) {
-		table.Unique("seller_id", "sku").Name("demo_products_seller_sku_unique")
+		table.Unique(columns...).Name(name)
 	})
 }
 

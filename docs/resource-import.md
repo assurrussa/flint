@@ -53,6 +53,9 @@ Its technical `id` now equals `product_id`. Migrate any external references
 to old detail IDs before upgrading. The migration stops if another table
 has a foreign key to the old table or if it has custom columns. Move those
 relationships and values before retrying.
+Check for custom unique indexes on `demo_products(seller_id, sku)` as well.
+The migration stops on an existing custom index, including a partial index
+that would leave keys in the trash unprotected.
 
 Run `go run . migrate` from `examples/starter` before starting the updated
 application. The [SKU migrations](../examples/starter/database/migrations/demo_product_sku.go)
@@ -136,6 +139,8 @@ Access. Each row must pass the configured create or update policy, scope
 checks, form rules and model validation. Like the edit form, an update
 checks editing rules only for changed values. A match with no changes still
 counts as an update in preview. A denied seller looks the same as a missing seller.
+Go and HTTP import requests use the primary database for admission and
+catalogue checks, so a lagging replica cannot restore a revoked staff grant.
 If the access service fails, the whole preview fails without returning
 partial results. Keep these callbacks free of side effects.
 Role preview blocks import. Omitting `Import` leaves the button,
@@ -192,7 +197,9 @@ List filters and selection do not affect the lookup.
 
 A clean preview gives the same principal **15 minutes** to start an import.
 The signature binds the panel, resource, file bytes, format, mapping and
-the full set of operations, resolved keys, matched records and revisions.
+the full set of operations, resolved keys, matched records, their current
+imported fields and revisions. If another writer changes one of those fields
+without increasing the revision, the confirmation still becomes stale.
 Flint rechecks permissions, validates the file again and verifies the matches
 under lock. After all transactional hooks have run, Flint checks the stored
 record IDs, matching keys, imported values, permissions and revisions again.
