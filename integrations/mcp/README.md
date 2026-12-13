@@ -1,5 +1,10 @@
 # MCP for Flint
 
+Use [Developer MCP](../../docs/developer-mcp.md) to inspect declarations from
+an IDE. Register `flintmcp.Developer().Authorize(verifyDeveloper).Resources("products").ClientContract().New()`
+in the local host. The separate `flint:mcp-dev` command works with either
+login mode and does not require personal keys, Settings or MCP migrations.
+
 Use [Remote MCP](../../docs/remote-mcp.md#embed-the-integration) to serve
 reads and opt-in proposals over HTTPS with an external OAuth provider. Register
 `remote.New(cfg, resources...)` for HTTP alone or

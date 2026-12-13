@@ -18,7 +18,7 @@ import (
 func main() {
 	log.SetFlags(0)
 	env := config.ReadEnv(".")
-	if slices.Contains(os.Args[1:], "flint:mcp") {
+	if slices.Contains(os.Args[1:], "flint:mcp") || slices.Contains(os.Args[1:], developerMCPCommand) {
 		env = env.With(map[string]string{"LOG_CHANNEL": "stderr"})
 	}
 	video, err := optionalVideo(env)
@@ -29,6 +29,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	developer, err := optionalDeveloperMCP(env)
+	if err != nil {
+		log.Fatal(err)
+	}
+	extras = append(extras, developer...)
 	if video == nil {
 		os.Exit(bootstrap.RunPanel(bootstrap.BuildWithExtras(env, savedStarterMedia(), extras)))
 	}

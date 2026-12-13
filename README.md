@@ -27,6 +27,10 @@ Connect an assistant with a [local MCP key](docs/mcp.md) or
 reads and opt into [proposals to create or update records](docs/remote-mcp.md#propose-a-change).
 Only the employee who granted access can apply or reject a proposal in Flint.
 
+For IDE assistance, [Developer MCP](docs/developer-mcp.md) describes the
+registered resources, form layouts, relationships and active React or Vue
+build. It runs locally with a separate credential and has no record tools.
+
 ## Workflows
 
 Each optional workflow lives in its own Go package under [`workflows/`](workflows).
