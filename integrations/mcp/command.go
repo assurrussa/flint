@@ -7,7 +7,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/console"
@@ -59,7 +58,7 @@ func (cmd command) Run(ctx context.Context, c *console.Console) error {
 	}
 	log := slog.New(slog.NewTextHandler(c.Stderr(), nil))
 	server := newServer(ctx, reader, log)
-	if err := server.Run(ctx, &mcp.StdioTransport{MaxLineLength: maxInput}); err != nil && ctx.Err() == nil {
+	if err := server.Run(ctx, stdioTransport(os.Stdin, os.Stdout)); err != nil && ctx.Err() == nil {
 		return errors.New("flint: MCP transport failed")
 	}
 	return ctx.Err()
