@@ -34,6 +34,9 @@ func (h resourceHandler) putImport(r *web.Request, props inertia.Props) error {
 		return err
 	}
 	props["importPreviewUrl"] = target
+	if panelweb.OperationsEnabled(r) && h.resource.CanQueueImport() {
+		props["importQueueUrl"] = target + "/queue"
+	}
 	if h.resource.CanApplyImport() {
 		props["importApplyUrl"] = panelweb.MutationURL(r.Context(), h.collectionURL(r)+importApplyPath)
 	}
@@ -98,6 +101,13 @@ func importFailure(status int, code, message string, report importing.Report) *w
 		body["report"] = report
 	}
 	return web.JSON(body).WithStatus(status)
+}
+
+// ReadImport decodes one bounded preview upload. The reader is only valid during run.
+func ReadImport(
+	r *web.Request, limit int64, run func(importing.Request) (importing.Preview, error),
+) (importing.Preview, error) {
+	return readImport(r, limit, run)
 }
 
 func readImport(

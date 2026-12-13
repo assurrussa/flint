@@ -1,0 +1,181 @@
+# Background exports and imports
+
+Use **My operations** to follow a job, reopen an import preview, review the
+result of a confirmed import or download a private export. Closing the tab
+leaves accepted commands in the database. Both embedded clients display an
+unread count and poll while jobs are active. Hidden tabs pause polling.
+
+In the [starter](../examples/starter/README.md), run the application migrations,
+start the web process, then run `go run . queue:work` in a second terminal
+with the same settings. Open **Demo orders → Export** and queue a CSV or XLSX,
+or choose **Preview in background** before selecting a file in **Demo products**.
+The starter uses `FLINT_BACKGROUND_OPERATIONS=auto` for its editable catalogue
+and database queue. Set it to `false` to keep only synchronous operations.
+
+![Two completed order exports in My operations in React](starter-operations-react.png)
+
+## Add to a Laravel Go application
+
+Declare the module once. Add `AllowQueue()` to the relevant resource declarations
+before calling `flint.Model`. The [export](resource-export.md) and
+[import](resource-import.md) declarations keep their existing limits and policies.
+
+```go
+orders.Export = flint.Export[Order]().
+    Fields("id", "status", "fulfillment", "total").
+    Formats(excel.CSV, excel.XLSX).
+    Authorize(canExportOrders).
+    AllowQueue()
+
+products.Import.AllowQueue() // Uses the existing import mapping and permissions.
+
+modules := append(flint.StandardModules(), catalogModule,
+    flint.BackgroundOperations(flint.OperationsConfig{
+        Connection: "database",
+        Disk:       "local",
+        Retention:  24 * time.Hour,
+    }),
+)
+panel := flint.NewWithModules(config, modules...)
+options.Packages = append(options.Packages, panel)
+```
+
+Here `catalogModule` registers the resulting models. An application using
+`flint.CRUD(...)` directly can add the same operations module to its own
+module list. A writable import additionally needs `AllowApply()`, history,
+a revision field and a journal on the same primary database.
+
+- Install the application's Laravel queue tables and run the normal migration
+  command. Flint registers its own prefixed tables for operations, private
+  objects and external delivery. The module reserves the path `/operations`
+  under the panel base. Rebuild custom clients with the SDK containing
+  `Flint/Operations`.
+- Configure the same application key, table prefix, module, resources, queue
+  and private disk in all processes. The optional `Queue` field selects a
+  named queue. Run a matching [Laravel worker](https://github.com/laravel/go-framework/blob/v0.3.0/docs/queues.md#running-the-worker).
+  The module rejects the synchronous and discard drivers.
+- Share the private disk across processes. The local disk in the Dokploy
+  example mounts `storage/app/private/flint-operations` into both containers.
+  A host using object storage must enforce private bucket access. Disks with
+  a public file URL configured on S3 or Laravel Cloud are rejected. Keep the
+  original disk and key available until all outstanding results expire.
+- Personal notifications work with no provider. Follow the
+  [channel guide](notification-preferences.md) to configure verified
+  delivery through Laravel Notifications. A channel failure only retries
+  delivery.
+
+## Identity and data scope
+
+Use independent Flint accounts with Access or a verified host principal
+with a transport-independent admission policy. A request-only authorization
+callback cannot authorize a worker. For host identities validate the active
+account in `AuthorizePrincipal`. A queued command never extends a session.
+Role preview cannot launch jobs or open private results.
+
+When the application selects an organization outside the identity, implement
+`OperationsConfig.Scope`. Its `Current(ctx, principal)` returns the trusted
+nonempty partition key for the current request. Its
+`Restore(ctx, principal, partition)` verifies current membership on the
+primary database and returns the application context with the original
+partition bound for the host's policies and queries. Both methods return
+errors when the partition cannot be established. A host using multiple
+partitions must configure this adapter even when local record IDs overlap.
+The adapter must preserve the panel database and application context.
+It cannot authorize an otherwise forbidden resource or replace an export's
+exact resource scope.
+
+For CLI commands, bind the verified principal and host context explicitly.
+Keep one command key across retries of the same user action.
+
+```go
+ctx = flint.WithPrincipal(app.Context(ctx), principal)
+op, err := panel.QueueExport(ctx, "demo-orders", flint.QueueExportRequest{
+    IdempotencyKey: requestID,
+    Request: flint.ExportRequest{
+        Format:    excel.XLSX,
+        RecordIDs: []string{"17", "42"},
+        Fields:    []string{"total", "status", "id"},
+    },
+})
+if err != nil {
+    return err
+}
+```
+
+Pass `op.ID` to `ReadOperation`. Use `ListOperations(ctx, flint.OperationQuery{})`
+to read the newest 25 operations and `After: page.Next` for the next page.
+The maximum page size is 100. Call `MarkOperationRead` to acknowledge a result.
+The states are `queued`, `running`, `ready`, `failed` and `expired`.
+`Processed` counts work in the current attempt. A nil `Total` means that
+the total is unknown. A selected export can finish with fewer rows than
+requested. `Skipped` gives the difference without identifying hidden rows.
+
+Call `OpenExport(ctx, op.ID)` to retrieve a ready export and close the returned
+stream after copying it. Closing the stream permits subsequent downloads.
+The file reflects the writer query at execution time. Each open rechecks
+permissions, scope, ordered row IDs and projected values, even when the ID
+column was omitted. This costs a second query and a file integrity check.
+If the projection changed, `ErrExportStale` requires a fresh export. A failed
+or expired operation never releases bytes.
+
+## Preview and confirm an import
+
+```go
+preview, err := panel.QueueImportPreview(ctx, "demo-products",
+    flint.QueueImportPreviewRequest{IdempotencyKey: uploadID, Request: source})
+```
+
+Supply the same `flint.ImportRequest` as for a synchronous preview. Wait for
+`ready` and call `ReadImportPreview(ctx, preview.ID)`. The result may still
+need a mapping or corrections. To reuse the private source, queue a new
+preview with a new key, `PreviewID: preview.ID` and just `Request.Mapping`.
+This supersedes the previous confirmation.
+
+Present the checked plan and obtain an explicit decision. Only after
+acceptance and with `CanApply` true, submit the following command.
+
+```go
+apply, err := panel.QueueImportApply(ctx, preview.ID,
+    flint.QueueImportApplyRequest{IdempotencyKey: decisionID, Confirmed: true})
+```
+
+The worker must start writing within **15 minutes** of the valid preview.
+Time waiting in the queue and acquiring row locks counts. An expired or
+changed plan requires a new preview and decision. Each application rechecks
+the complete source, matching records, relationships and revisions under
+the [existing transactional contract](resource-import.md#confirmation-and-retries).
+A successful commit publishes the operation, receipt, journal and requested
+delivery together. Use `ReadImportReport(ctx, apply.ID)` to read the receipt
+for up to 24 hours after commit, subject to current access. The private source
+remains available to the verification code for that period.
+
+![Report for a confirmed product import in Vue](starter-operations-report-vue.png)
+
+## Recovery and retention
+
+The application persists the command before handing its ID to Laravel. An
+identical retry returns its original ID. Reusing a key with different input
+returns `ErrOperationConflict`. Send an `Idempotency-Key` header and the normal
+CSRF credentials for browser submissions. The embedded clients use the
+server-provided URLs and expect HTTP 202. Do not send account or disk names.
+
+Each worker runs bounded maintenance on startup and every minute. Database
+claims coordinate concurrent workers. Interrupted jobs can restart from the
+beginning with a new attempt and a separate temporary object. The current
+attempt alone can commit a result. A transient error permits up to three
+execution attempts. The audit records the final export outcome once when a
+journal is installed.
+
+Keep the worker's temporary directory private. On Unix the export scratch
+file is unlinked before writing, so a terminated worker releases it on exit.
+On Windows configure temporary directory cleanup for interrupted processes.
+
+Exports and preview results expire after 24 hours by default, independently
+of physical cleanup. Summaries and command keys remain for seven days or the
+configured result lifetime, whichever is longer. A worker also prunes expired
+import receipts in batches, even when no new files are imported.
+
+A stopped worker delays physical cleanup and recovery. After restart, monitor
+the queue, application logs and storage capacity. Disabling the module removes
+access and stops maintenance without dropping its tables. Drain pending work
+and allow private objects to be cleaned up before permanently removing the module.

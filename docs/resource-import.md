@@ -6,6 +6,10 @@ the file against the current catalogue. It leaves products, related records,
 revisions, history and the audit log unchanged. Once all rows pass,
 **Apply import** lets you confirm the whole file in React or Vue.
 
+With [background operations](background-operations.md#preview-and-confirm-an-import),
+reopen the preview in **My operations**. Confirming it queues a separate job.
+The worker must start writing within the original 15-minute window.
+
 ## Try the seeded catalogue
 
 Save this as UTF-8 `products.csv` and choose it in the dialog.

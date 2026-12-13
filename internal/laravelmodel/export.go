@@ -28,6 +28,9 @@ var ErrExportLimit = errors.New("flint: export limit exceeded")
 type ExportSelection struct {
 	RecordIDs []string
 	Fields    []string
+	// Observe receives each accepted row, including its key even when hidden
+	// from the file. It runs inside the cursor and must never issue SQL.
+	Observe func(id string, row excel.Row)
 }
 
 // exportProjection belongs to one cursor. Its columns may reference the
@@ -36,6 +39,7 @@ type exportProjection struct {
 	keys      []string
 	columns   []binding
 	remaining map[string]bool
+	observe   func(string, excel.Row)
 }
 
 // ExportOptions declares the allowed projection for one resource's list operation.
@@ -48,6 +52,7 @@ type ExportOptions[T any] struct {
 	maxRows      int
 	maxBytes     int64
 	limitsSet    bool
+	queue        bool
 }
 
 // Fields declares the readable list fields in file order.
@@ -60,6 +65,17 @@ func (o *ExportOptions[T]) Fields(keys ...string) *ExportOptions[T] {
 func (o *ExportOptions[T]) Formats(formats ...excel.Format) *ExportOptions[T] {
 	o.formats = slices.Clone(formats)
 	return o
+}
+
+// AllowQueue enables background exports when the panel installs BackgroundOperations.
+// The host's policies and scope must also work outside a browser request.
+func (o *ExportOptions[T]) AllowQueue() *ExportOptions[T] {
+	o.queue = true
+	return o
+}
+
+func (s *store[T]) CanQueueExport() bool {
+	return s.options.Export != nil && s.options.Export.queue
 }
 
 // Authorize adds a host policy. This policy is required when Access is absent.
@@ -202,7 +218,7 @@ func (s *store[T]) AuthorizeExport(ctx context.Context) (string, error) {
 
 func (s *store[T]) exportProjection(selection ExportSelection) (exportProjection, error) {
 	o := s.options.Export
-	p := exportProjection{keys: o.keys, columns: o.columns}
+	p := exportProjection{keys: o.keys, columns: o.columns, observe: selection.Observe}
 	if keys := selection.Fields; keys != nil {
 		if len(keys) == 0 || len(keys) > len(o.keys) {
 			return exportProjection{}, resource.ErrInvalidQuery
@@ -237,27 +253,50 @@ func (s *store[T]) exportProjection(selection ExportSelection) (exportProjection
 	return p, nil
 }
 
-// Export consumes the trusted scope returned by AuthorizeExport in this operation.
-// Output is provisional until the entire write succeeds.
-func (s *store[T]) Export(
-	ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
-) (int, error) {
+// ValidateExport prepares the same authorized query as Export without opening a cursor.
+func (s *store[T]) ValidateExport(
+	ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string,
+) error {
+	_, _, err := s.prepareExport(ctx, q, selection, format, scope)
+	return err
+}
+
+func (s *store[T]) prepareExport(
+	ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string,
+) (*model.Builder[T], exportProjection, error) {
 	o := s.options.Export
-	if o == nil || !slices.Contains(o.formats, format) || limit <= 0 || limit > o.maxRows {
-		return 0, resource.ErrInvalidQuery
+	if o == nil || !slices.Contains(o.formats, format) {
+		return nil, exportProjection{}, resource.ErrInvalidQuery
 	}
 	projection, err := s.exportProjection(selection)
 	if err != nil {
-		return 0, err
+		return nil, exportProjection{}, err
 	}
 	builder, err := s.ordered(q.Sort, func() (*model.Builder[T], error) {
 		return s.exportQuery(ctx, q.Filters, scope)
 	})
 	if err != nil {
-		return 0, err
+		return nil, exportProjection{}, err
 	}
 	if selection.RecordIDs != nil {
 		builder = builder.WhereIn(s.key.field.Column, selection.RecordIDs)
+	}
+	return builder, projection, nil
+}
+
+// Export consumes the trusted scope returned by AuthorizeExport in this operation.
+// A nil destination scans the same rows for verification without encoding a file.
+// Output is provisional until the entire write succeeds.
+func (s *store[T]) Export(
+	ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
+) (int, error) {
+	maxRows, _ := s.ExportLimits()
+	if limit <= 0 || limit > maxRows || (dst == nil && selection.Observe == nil) {
+		return 0, resource.ErrInvalidQuery
+	}
+	builder, projection, err := s.prepareExport(ctx, q, selection, format, scope)
+	if err != nil {
+		return 0, err
 	}
 	if s.options.AccessScopes == nil && selection.RecordIDs == nil {
 		return s.writeExport(ctx, builder, projection, format, scope, dst, limit)
@@ -300,6 +339,14 @@ func (s *store[T]) writeExport(
 		}
 		return record, err
 	})
+	if dst == nil {
+		for _, err := range rows {
+			if err != nil {
+				return 0, err
+			}
+		}
+		return count, ctx.Err()
+	}
 	if p.remaining != nil {
 		// Peek once on the same cursor. An empty explicit selection has no
 		// file, even if the headers alone would exceed the byte budget.
@@ -379,11 +426,15 @@ func (s *store[T]) exportRow(ctx context.Context, row T, scope string, p exportP
 		}
 	}
 	value := reflect.ValueOf(row)
-	if p.remaining != nil {
-		id, err := s.id(value)
+	var id string
+	if p.remaining != nil || p.observe != nil {
+		var err error
+		id, err = s.id(value)
 		if err != nil {
 			return nil, err
 		}
+	}
+	if p.remaining != nil {
 		if !p.remaining[id] {
 			// The SQL collation may equate different keys. A zero-width
 			// projection is never a data row, even without an ID column.
@@ -391,8 +442,16 @@ func (s *store[T]) exportRow(ctx context.Context, row T, scope string, p exportP
 		}
 		delete(p.remaining, id)
 	}
-	cells := make(excel.Row, len(p.columns))
-	for i, b := range p.columns {
+	cells, err := s.exportCells(value, p.columns)
+	if err == nil && p.observe != nil {
+		p.observe(id, cells)
+	}
+	return cells, err
+}
+
+func (s *store[T]) exportCells(value reflect.Value, columns []binding) (excel.Row, error) {
+	cells := make(excel.Row, len(columns))
+	for i, b := range columns {
 		if b.field.Column == s.key.field.Column {
 			id, err := s.id(value)
 			if err != nil {

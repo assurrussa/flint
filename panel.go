@@ -17,6 +17,7 @@ import (
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
+	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
@@ -162,6 +163,12 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		state.authorized = true
 		principal, _ := PrincipalFrom(r)
 		ctx := h.panel.withJournal(r.Context(), principal, true)
+		if cfg := h.operations.background; cfg != nil && cfg.Scope != nil && accesscheck.AllowsMutation(ctx) {
+			partition, scopeErr := cfg.Scope.Current(operationWriter(ctx), principal)
+			if scopeErr == nil && partition != "" {
+				ctx = exporting.WithPartition(ctx, partition)
+			}
+		}
 		r = r.WithContext(context.WithValue(ctx, verifiedUploadRequest{}, accessIdentity{h.panel, principal}))
 		if panelweb.IsFileRoute(route.Route) || isPanelMutation(r) || (h.isAccessRoute(route) && r.Method == http.MethodPost) {
 			return next(r)
@@ -357,6 +364,9 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	}
 	if state.HasModule(panelweb.SettingsID) {
 		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
+	}
+	if state.Props[operationCenterProp] != nil {
+		r = panelweb.WithOperations(r)
 	}
 	r = panelweb.WithNavigationBack(r, panelweb.StateData(state).Back)
 	r = panelweb.WithNoticeLocale(r, state.Locale)

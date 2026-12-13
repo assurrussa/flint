@@ -117,16 +117,48 @@ func (s *store[T]) PrepareImportApply(ctx context.Context) (func(importing.Apply
 		return nil, err
 	}
 	return func(in importing.ApplyRequest) (importing.Report, error) {
-		return s.applyImport(db.Writer(ctx), in)
+		writer := db.Writer(ctx)
+		confirmation, lines, err := s.parseImport(writer, in)
+		if err != nil {
+			return importing.Report{}, err
+		}
+		return s.transactImport(writer, confirmation, lines)
 	}, nil
+}
+
+// ReadImportReport reauthorizes a committed import without a path to a new write.
+func (s *store[T]) ReadImportReport(ctx context.Context, in importing.ApplyRequest) (importing.Report, error) {
+	ctx = db.Writer(ctx)
+	if !s.CanQueueImport() || !s.CanApplyImport() || !s.historyEnabled(ctx) {
+		return importing.Report{}, resource.ErrForbidden
+	}
+	if err := s.authorizeImport(ctx); err != nil {
+		return importing.Report{}, err
+	}
+	confirmation, lines, err := s.parseImport(ctx, in)
+	if err != nil {
+		return importing.Report{}, err
+	}
+	return db.TransactionValue(ctx, func(tx context.Context) (importing.Report, error) {
+		saved, err := importing.ReadReceipt(tx, confirmation)
+		if err != nil {
+			return importing.Report{}, err
+		}
+		if err := s.authorizeImport(tx); err != nil {
+			return importing.Report{}, err
+		}
+		return s.replayImport(tx, lines, saved)
+	})
 }
 
 // Parse the bounded file before opening the transaction. Only the decoded
 // input survives the read. No client-supplied ID, revision or operation is used.
-func (s *store[T]) applyImport(ctx context.Context, in importing.ApplyRequest) (importing.Report, error) {
+func (s *store[T]) parseImport(
+	ctx context.Context, in importing.ApplyRequest,
+) (importing.Confirmation, []*importLine, error) {
 	o := s.options.Import
 	if !slices.Contains(o.formats, in.Format) || in.Confirmation == "" {
-		return importing.Report{}, importing.ErrInvalid
+		return importing.Confirmation{}, nil, importing.ErrInvalid
 	}
 	var lines []*importLine
 	mapping, err := importing.Read(ctx, in.Request, o.inputFields(), o.maxRows, o.maxBytes, func(row importing.Row) error {
@@ -134,17 +166,17 @@ func (s *store[T]) applyImport(ctx context.Context, in importing.ApplyRequest) (
 		return nil
 	})
 	if err != nil {
-		return importing.Report{}, err
+		return importing.Confirmation{}, nil, err
 	}
 	if !mapping.Ready {
-		return importing.Report{}, importing.ErrInvalid
+		return importing.Confirmation{}, nil, importing.ErrInvalid
 	}
 	in.Mapping = mapping.Mapping
 	confirmation, err := importing.Verify(ctx, s.descriptor.Key, in.Request, in.Confirmation)
 	if err != nil {
-		return importing.Report{}, err
+		return importing.Confirmation{}, nil, err
 	}
-	return s.transactImport(ctx, confirmation, lines)
+	return confirmation, lines, nil
 }
 
 func (s *store[T]) transactImport(
@@ -159,11 +191,23 @@ func (s *store[T]) transactImport(
 		if err := s.authorizeImport(tx); err != nil {
 			return importing.Report{}, err
 		}
-		if len(saved) != 0 {
-			return s.replayImport(tx, lines, saved)
+		var result importing.Report
+		if len(saved) == 0 {
+			claimed = true
+			result, err = s.commitImport(tx, confirmation, lines)
+		} else {
+			result, err = s.replayImport(tx, lines, saved)
 		}
-		claimed = true
-		return s.commitImport(tx, confirmation, lines)
+		if err != nil {
+			return importing.Report{}, err
+		}
+		if len(saved) != 0 {
+			importing.Progress(tx, result.Total)
+		}
+		if err := importing.Complete(tx, result, confirmation); err != nil {
+			return importing.Report{}, err
+		}
+		return result, nil
 	})
 	if errors.Is(err, rbac.ErrUnavailable) {
 		return importing.Report{}, rbac.ErrUnavailable
@@ -195,7 +239,11 @@ func (s *store[T]) commitImport(
 	if err := s.checkImportPlan(ctx, lines, confirmation); err != nil {
 		return importing.Report{}, err
 	}
-	receipt, err := s.writeImport(ctx, lines)
+	// Waiting for catalogue and relation locks can exhaust the original preview window.
+	if !confirmation.CanStartWrite(ctx) {
+		return importing.Report{}, importing.ErrStale
+	}
+	receipt, err := s.writeImport(ctx, lines, confirmation)
 	if err != nil {
 		return importing.Report{}, err
 	}

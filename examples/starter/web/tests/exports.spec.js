@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { grantOrderReports, previewOrderReports, readRows, signInDirectory } from './support.js';
 
 const orders = '/panel/demo-orders';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -19,24 +18,6 @@ test.beforeEach(async ({ page }) => {
     ownerCookies = await page.context().cookies();
   }
 });
-
-// Inspect actual downloads with an independent reader. The order sheet uses
-// inline text cells for identifiers and codes, and numeric cells for totals.
-function readRows(path, format) {
-  return JSON.parse(execFileSync('python3', ['-c', `
-import csv, json, sys, zipfile, xml.etree.ElementTree as ET
-path, fmt = sys.argv[1:]
-if fmt == 'csv':
-    with open(path, encoding="utf-8-sig", newline="") as file:
-        print(json.dumps(list(csv.reader(file))))
-else:
-    with zipfile.ZipFile(path) as archive:
-        sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
-        assert not sheet.findall(".//{*}f")
-        print(json.dumps([["".join(c.itertext()) for c in row.findall("{*}c")]
-                          for row in sheet.findall(".//{*}row")]))
-`, path, format], { encoding: 'utf8' }));
-}
 
 async function downloadRows(page, scope, format) {
   const pending = page.waitForEvent('download');
@@ -293,31 +274,6 @@ async function checkPendingFilters(page) {
 
 async function checkReadOnlyExport(page, browser) {
   const [row] = await createOrders(page, 'pickup', 7, 7);
-  await page.getByRole('tab', { name: 'Members' }).click();
-  const member = page.getByRole('region', { name: 'Members', exact: true }).getByText('flint-admin/2', { exact: true });
-  await expect(button(page, 'Add member')).toBeVisible();
-  if (!await member.count()) {
-    await page.getByLabel('Member namespace', { exact: true }).fill('flint-admin');
-    await page.getByLabel('Member subject', { exact: true }).fill('2');
-    await button(page, 'Add member').click();
-    await expect(member).toBeVisible();
-  }
-  await page.getByRole('tab', { name: 'Assignments' }).click();
-  const assignments = page.getByRole('region', { name: 'Assigned roles' });
-  await expect(assignments).toBeVisible();
-  // The combined suite grants this disposable account update access in actions.spec.js.
-  const operator = assignments.getByRole('listitem').filter({ hasText: 'Order operator · Entire panel' });
-  if (await operator.count()) {
-    await button(operator, 'Revoke role').click();
-    await button(page.getByRole('dialog'), 'Revoke role').click();
-    await expect(operator).toHaveCount(0);
-  }
-  await assignments.getByLabel('Member', { exact: true }).selectOption({ label: 'flint-admin/2' });
-  await assignments.getByLabel('Role', { exact: true }).selectOption('reports');
-  await assignments.getByLabel('Scope', { exact: true }).selectOption('panel');
-  await button(assignments, 'Assign role').click();
-  await expect(assignments.getByText('Order reports · Entire panel', { exact: true })).toBeVisible();
-
   const reader = await browser.newPage({ baseURL: new URL(page.url()).origin });
   try {
     await signInDirectory(reader, 'directory-member@example.test');
@@ -335,34 +291,9 @@ async function checkReadOnlyExport(page, browser) {
 }
 
 test('a read-only member can export orders while role preview blocks the same permission', async ({ page, browser }) => {
-  await page.goto('/panel/access');
-  await button(page, 'Create role').click();
-  await page.getByLabel('Role ID').fill('reports');
-  await page.getByLabel('Role name').fill('Order reports');
-  for (const suffix of ['demo-orders.list', 'demo-orders.export', 'demo-sellers.list', 'demo-products.list']) {
-    await page.getByRole('checkbox', { name: 'resource.' + suffix }).check();
-  }
-  await button(page, 'Save').click();
-  await expect(page.getByRole('region', { name: 'Roles', exact: true })
-    .getByRole('listitem').filter({ hasText: 'Order reports' })).toBeVisible();
+  await grantOrderReports(page);
   await checkReadOnlyExport(page, browser);
-  // The editor reads committed roles, while the picker uses the locally
-  // published access snapshot and loads it only once when opened.
-  await expect.poll(async () => {
-    const role = await page.request.get('/panel/access/preview?role=reports', { headers: { Accept: 'application/json' } });
-    return role.status();
-  }).toBe(200);
-  await page.locator('.flint-account summary').click();
-  await button(page, 'Role preview').click();
-  const picker = page.getByRole('dialog', { name: 'Role preview' });
-  await picker.getByRole('radio', { name: 'Order reports' }).check();
-  await button(picker, 'Open preview').click();
-  await expect(page).toHaveURL(/\/panel\/access\/preview\/view\/reports\//);
-  const preview = page.url() + '/demo-orders';
-  await page.goto(preview);
-  await expect(page.locator('.flint-layout-notice')).toContainText('Role preview: Order reports');
-  await expect(page.getByRole('heading', { name: 'Demo orders' })).toBeVisible();
-  await expect(button(page, 'Export')).toHaveCount(0);
+  const preview = await previewOrderReports(page);
   const response = await page.request.post(preview + '/export', { form: { format: 'csv', _token: await csrf(page) } });
   expect(response.status()).toBe(403);
 });

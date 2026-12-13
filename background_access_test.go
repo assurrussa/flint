@@ -1,0 +1,211 @@
+package flint_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	excel "github.com/assurrussa/laravel-go-excel"
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
+)
+
+func TestQueuedExportRevokedBeforeWorker(t *testing.T) {
+	f := newNoticeFixture(t)
+	op, err := f.panel.QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
+		IdempotencyKey: "before-worker", Request: flint.ExportRequest{Format: excel.CSV},
+	})
+	if err != nil || op.Status != flint.OperationQueued {
+		t.Fatalf("queue: %+v, %v", op, err)
+	}
+	f.canExport = false
+	f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
+	result, err := f.panel.ReadOperation(f.actor(), op.ID)
+	if err != nil || result.Status != flint.OperationFailed || result.Code != "forbidden" ||
+		result.Attempt != 1 || result.Processed != 0 || result.Rows != 0 {
+		t.Fatalf("revoked job: %+v, %v", result, err)
+	}
+	if n, err := db.Table("notice_op_objects").Count(f.actor()); err != nil || n != 0 {
+		t.Fatalf("private objects: %d, %v", n, err)
+	}
+	f.canExport = true
+	f.client.GetJSON("/manage/operations/" + op.ID + "/download").AssertStatus(http.StatusNotFound).
+		AssertHeaderMissing("Content-Disposition")
+}
+
+func TestQueuedExportRevokedAfterReady(t *testing.T) {
+	f := newNoticeFixture(t)
+	id := f.submit(t, "before-download", "1")
+	path := "/manage/operations/" + id + "/download"
+	f.client.Get(path).AssertOK().AssertSee("1,One,10").AssertHeader("Cache-Control", "private, no-store")
+	f.canExport = false
+	f.client.GetJSON(path).AssertStatus(http.StatusForbidden).AssertJSONPath("code", "forbidden").
+		AssertHeaderMissing("Content-Disposition").AssertDontSee("1,One,10")
+	if file, err := f.panel.OpenExport(f.actor(), id); file != nil || !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("revoked download: %v, %v", file, err)
+	}
+}
+
+func TestQueuedExportHiddenIDChanges(t *testing.T) {
+	h := operationFixture(t, nil, "", nil)
+	ctx := h.actor()
+	op, err := h.panel.QueueExport(ctx, exportKey, flint.QueueExportRequest{
+		IdempotencyKey: "price-only", Request: flint.ExportRequest{
+			Format: excel.CSV, Fields: []string{"price"}, RecordIDs: []string{"1", "2"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.client.Command("queue:work --stop-when-empty").AssertSuccessful()
+	path := "/backoffice/operations/" + op.ID + "/download"
+	before := h.client.Get(path).AssertOK().Body
+	// Swap the visible row without changing the selected CSV cells or row count.
+	const swap = "UPDATE history_products SET price=10, team=CASE id WHEN 1 THEN 'south' ELSE 'north' END WHERE id IN (1,2)"
+	if _, err := db.Exec(ctx, swap); err != nil {
+		t.Fatal(err)
+	}
+	list := h.client.Get("/backoffice/reports").AssertOK()
+	after := h.client.Post(list.Prop[string]("exportUrl"), url.Values{
+		"format": {"csv"}, "mode": {"selected"}, "fields": {`["price"]`}, "ids": {`["1","2"]`},
+		"exportContext": {list.Prop[string]("exportContext")},
+	}).AssertOK().Body
+	if before != "price\n10\n" || after != before {
+		t.Fatalf("expected identical CSV: before %q, after %q", before, after)
+	}
+	h.client.GetJSON(path).AssertStatus(http.StatusConflict).AssertJSONPath("code", "export_stale").
+		AssertHeaderMissing("Content-Disposition")
+	result, err := h.panel.ReadOperation(ctx, op.ID)
+	if err != nil || result.Status != flint.OperationExpired || result.Code != "export_stale" {
+		t.Fatalf("replaced row: %+v, %v", result, err)
+	}
+}
+
+func TestQueuedExportRejectsLossyFilter(t *testing.T) {
+	h := operationFixture(t, nil, "", nil)
+	ctx := h.actor()
+	req := flint.QueueExportRequest{
+		IdempotencyKey: "filter",
+		Request: flint.ExportRequest{
+			Format: excel.CSV, Filters: map[string]string{"name": "\xff"},
+		},
+	}
+	if _, err := h.panel.QueueExport(ctx, exportKey, req); !errors.Is(err, resource.ErrInvalidQuery) {
+		t.Errorf("invalid filter from Go: %v", err)
+	}
+	h.client.WithHeader("Idempotency-Key", "http-filter").Post(
+		"/backoffice/reports/export/queue?filter.name=%FF", url.Values{"format": {"csv"}},
+	).AssertStatus(http.StatusUnprocessableEntity)
+	if page, err := h.panel.ListOperations(ctx, flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
+		t.Fatalf("invalid filters created operations: %+v, %v", page, err)
+	}
+	// A literal replacement character is valid input and must keep its own meaning.
+	req.Request.Filters["name"] = "\ufffd"
+	if _, err := h.panel.QueueExport(ctx, exportKey, req); err != nil {
+		t.Fatalf("valid Unicode filter: %v", err)
+	}
+}
+
+func TestQueuedExportSelectionLimitHTTP(t *testing.T) {
+	h := operationFixture(t, nil, "", nil)
+	list := h.client.Get("/backoffice/reports").AssertOK().AssertProp("exportMaxSelected", 500)
+	path := list.Prop[string]("exportQueueUrl")
+	ids := make([]string, 501)
+	for i := range ids {
+		ids[i] = strconv.Itoa(i + 1)
+	}
+	input := func(n int) url.Values {
+		t.Helper()
+		encoded, err := json.Marshal(ids[:n])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return url.Values{
+			"format": {"csv"}, "mode": {"selected"}, "ids": {string(encoded)},
+			"exportContext": {list.Prop[string]("exportContext")},
+		}
+	}
+	h.client.WithHeader("Idempotency-Key", "limit").Post(path, input(501)).
+		AssertStatus(http.StatusRequestEntityTooLarge).AssertJSONPath("code", "export_limit")
+	if page, err := h.panel.ListOperations(h.actor(), flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
+		t.Fatalf("rejected command created an operation: %+v, %v", page, err)
+	}
+	h.client.WithHeader("Idempotency-Key", "limit").Post(path, input(500)).
+		AssertStatus(http.StatusAccepted).AssertJSONPath("status", flint.OperationQueued).AssertJSONPath("total", 500)
+}
+
+func TestQueuedExportWithoutModule(t *testing.T) {
+	def, opts := reportDefinition(10000, nil, nil)
+	opts.Export.AllowQueue()
+	h := newReportFixture(t, false, flint.Model(def, opts))
+	h.client.Get("/manage/reports").AssertOK().AssertDontSee("exportQueueUrl").AssertDontSee("operationCenter")
+	form := url.Values{"format": {"csv"}}
+	h.client.Post(exportPath, form).AssertOK().AssertSee("1,One,10")
+	h.client.WithHeader("Idempotency-Key", "disabled").Post(exportPath+"/queue", form).AssertStatus(http.StatusNotFound)
+	h.client.GetJSON("/manage/operations").AssertStatus(http.StatusNotFound)
+	_, err := h.panel.QueueExport(h.actor(), exportKey, flint.QueueExportRequest{
+		IdempotencyKey: "disabled", Request: flint.ExportRequest{Format: excel.CSV},
+	})
+	if !errors.Is(err, flint.ErrOperationUnavailable) {
+		t.Fatalf("queue without module: %v", err)
+	}
+}
+
+func TestBackgroundOperationsRejectUnsafeConfiguration(t *testing.T) {
+	cfg := flint.Config{AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil }}
+	for _, driver := range []string{"sync", "discard"} {
+		t.Run(driver, func(t *testing.T) {
+			module := flint.BackgroundOperations(flint.OperationsConfig{Connection: driver})
+			assertStartupError(t, flint.NewWithModules(cfg, flint.Dashboard(), module), "require a durable queue")
+		})
+	}
+	t.Run("public disk", func(t *testing.T) {
+		module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Disk: "public"})
+		assertStartupError(t, flint.NewWithModules(cfg, flint.Dashboard(), module), "require private storage")
+	})
+}
+
+func TestBackgroundRejectsPublicBucket(t *testing.T) {
+	const publicURL = "https://public.example.test"
+	for name, disk := range map[string]config.Disk{
+		"cloud": config.CloudDisk{URL: publicURL, Bucket: "files", Endpoint: "https://example.test"},
+		"s3":    config.S3Disk{URL: publicURL, Bucket: "files", Region: "us-west-2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := flint.Config{AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil }}
+			module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Disk: "files"})
+			opts := appearanceAppOptions(t, flint.NewWithModules(cfg, flint.Dashboard(), module), "files_")
+			opts.Configure = func(c *config.Config, _ *config.Env) { c.Filesystems.Disks["files"] = disk }
+			app, err := laravel.New(opts)
+			if app != nil {
+				t.Cleanup(func() { _ = app.Close() })
+			}
+			if err == nil || !strings.Contains(err.Error(), "require private storage") {
+				t.Fatalf("public bucket should fail at startup: %v", err)
+			}
+		})
+	}
+}
+
+func TestBackgroundStartupContracts(t *testing.T) {
+	module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"})
+	cfg := flint.Config{AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil }}
+	def, opts := reportDefinition(10000, nil, nil)
+	def.Key = "operations"
+	catalog := flint.CRUD(flint.Model(def, opts))
+	assertStartupError(t, flint.NewWithModules(cfg, catalog, module), "reserve /operations")
+	cfg.ClientFS = testClient(9)
+	assertStartupError(t, flint.NewWithModules(cfg, flint.Dashboard(), module), "Flint/Operations")
+	httpOnly := flint.Config{Authorize: func(*web.Request) error { return nil }}
+	assertStartupError(t, flint.NewWithModules(httpOnly, flint.Dashboard(), module), "require AuthorizePrincipal or Access")
+}

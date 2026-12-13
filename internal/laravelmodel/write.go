@@ -59,6 +59,11 @@ func (s *store[T]) createInTransaction(
 	if err := s.validateCreateCandidate(ctx, row, values); err != nil {
 		return resource.Record{}, err
 	}
+	if plan.beforeWrite != nil {
+		if err := plan.beforeWrite(); err != nil {
+			return resource.Record{}, err
+		}
+	}
 	if err := create(ctx, &row); err != nil {
 		return resource.Record{}, err
 	}
@@ -204,25 +209,24 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 		Revision:         s.version,
 		DiscardUnchanged: s.dropUnchanged,
 		Project:          s.projectWithRows,
-		Write:            s.writeUpdate,
+		Write: func(ctx context.Context, row *T, changes map[string]any, revision int64) error {
+			if s.HasHistory() {
+				entry, err := s.updateHistory(ctx, *row, plan)
+				if err != nil {
+					return err
+				}
+				before = entry
+			}
+			return s.writeUpdate(ctx, row, changes, revision, plan)
+		},
 		AfterWrite: func(ctx context.Context, row T) (resource.Record, error) {
 			return s.after(ctx, resource.Update, row, plan.checkScope, before)
 		},
 	}
-	if s.HasHistory() {
-		ops.Write = func(ctx context.Context, row *T, changes map[string]any, revision int64) error {
-			entry, err := s.updateHistory(ctx, *row, plan)
-			if err != nil {
-				return err
-			}
-			before = entry
-			return s.writeUpdate(ctx, row, changes, revision)
-		}
-	}
 	return ops
 }
 
-func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64) error {
+func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64, plan writePlan[T]) error {
 	if err := s.validateRichTextImages(ctx, row, changes); err != nil {
 		return err
 	}
@@ -232,6 +236,11 @@ func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]a
 	update := s.options.Update
 	if update == nil {
 		update = model.Update[T]
+	}
+	if plan.beforeWrite != nil {
+		if err := plan.beforeWrite(); err != nil {
+			return err
+		}
 	}
 
 	return update(ctx, row, changes)

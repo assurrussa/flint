@@ -490,6 +490,9 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		return nil, fmt.Errorf("flint: %w", err)
 	}
 	operations.resources = resources
+	if err := p.installBackground(modules, operations); err != nil {
+		return nil, err
+	}
 	operations.auditLog = slices.ContainsFunc(modules, func(m Module) bool { return m.ID == auditModuleID })
 	if operations.auditLog && p.config.Journal == nil {
 		return nil, errors.New("flint: AuditLog requires Config.Journal")
