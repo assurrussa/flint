@@ -98,8 +98,9 @@ per tool call, accepts one JSON message per line up to 64 KiB excluding
 the line ending and checks the 256 KiB result
 budget including both text and structured content. An oversized result
 fails as a whole with `result_too_large`. Narrow the filter or ask the host
-to reduce the page size. Missing, deleted and out-of-scope IDs return
-`not_found`.
+to reduce the page size. A proposal whose diff exceeds the output budget
+is rejected before storage, even when only the previous value is large.
+Missing, deleted and out-of-scope IDs return `not_found`.
 
 ## Propose a change
 
@@ -187,6 +188,8 @@ Use a nonblank `requestId` of up to 128 characters. Retry the same operation
 and inputs with that ID and key to recover the result for 24 hours from
 submission. Different inputs with the same ID conflict. New requests are
 limited to 10 per minute per key and 25 pending per account and partition.
+Revoked and expired keys release their pending slots.
+
 Flint encrypts proposal snapshots with the application key. After 24 hours
 they become inaccessible. New submissions prune up to 100 old rows at a
 time. The resource's audit history has its own retention policy.

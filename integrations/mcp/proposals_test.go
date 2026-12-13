@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/mcpwire"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -30,6 +31,9 @@ func (p *probe) ProposeUpdate(
 	_ context.Context, key, id string, values map[string]any, requestID string,
 ) (flint.MCPProposal, error) {
 	p.calls.Add(1)
+	if id == "oversized" {
+		return flint.MCPProposal{}, errors.Join(mcpwire.ErrResultTooLarge, errors.New(privateValue))
+	}
 	if key != "products" || id != "17" || requestID != privateValue || values["price"] != "9007199254740993" {
 		return flint.MCPProposal{}, resource.ErrInvalidQuery
 	}
@@ -124,6 +128,8 @@ func TestProposalTools(t *testing.T) {
 			t.Fatalf("%s returned inconsistent data", tc.name)
 		}
 	}
+	large := prefix + `"id":"oversized","values":{"price":"10"}}`
+	assertError(t, invoke(t, client, updateTool, large), "result_too_large")
 	assertError(t, invoke(t, client, statusTool, `{"proposalId":"conflict"}`), "conflict")
 	assertError(t, invoke(t, client, statusTool, `{"proposalId":"limited"}`), "rate_limited")
 	if strings.Contains(logs.String(), privateValue) {
