@@ -40,3 +40,18 @@ def check(flags):
 check({})
 for local, proposals in itertools.product(("false", "true"), repeat=2):
     check({"FLINT_MCP": local, "FLINT_MCP_PROPOSALS": proposals})
+
+
+remote = {"FLINT_MCP_REMOTE": "true"}
+for setting in ("URL", "ISSUER", "CLIENT_ID", "ACCOUNTS", "INTROSPECTION_URL",
+                "INTROSPECTION_CLIENT_ID", "INTROSPECTION_CLIENT_SECRET"):
+    remote[f"FLINT_MCP_REMOTE_{setting}"] = f"test-{setting}"
+
+for flags in ({}, remote, {**remote, "FLINT_MCP": "true"}):
+    services = render(flags)
+    for key in remote:
+        default = "false" if key == "FLINT_MCP_REMOTE" else ""
+        if services["admin"]["environment"].get(key) != flags.get(key, default):
+            raise SystemExit(f"admin does not forward {key} correctly")
+        if any(key in services[name]["environment"] for name in ("worker", "postgres")):
+            raise SystemExit(f"{key} must be confined to the HTTP service")
