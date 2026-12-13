@@ -23,6 +23,7 @@ const pages = {
   'Flint/Settings/Appearance': 'AppearancePage',
   'Flint/Settings/Index': 'SettingsPage',
   'Flint/Settings/AdminInvitations': 'InvitationSettingsPage',
+  'Flint/Settings/MCPClients': 'MCPClientsPage',
   'Flint/Settings/MCPKeys': 'MCPKeysPage',
   'Flint/MCP/Proposals': 'MCPProposalsPage',
   'Flint/Settings/Notifications': 'NotificationPreferencesPage',

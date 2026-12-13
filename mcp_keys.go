@@ -84,7 +84,11 @@ func mcpKeys(ctx context.Context) *db.Query {
 }
 
 func (key mcpKey) actor() Principal {
-	return Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(key.AccountID, 10)}
+	return mcpActor(key.AccountID)
+}
+
+func mcpActor(id int64) Principal {
+	return Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(id, 10)}
 }
 
 func mcpDigest(token string) string {
@@ -131,23 +135,10 @@ func (s *mcpService) verifyStoredKey(ctx context.Context, key mcpKey) (mcpKey, m
 	if key.RevokedAt != 0 || key.ExpiresAt <= date.Now(ctx).Unix() {
 		return key, grant, ErrUnauthenticated
 	}
-	account, err := adminauth.Find(ctx, key.AccountID)
-	if err != nil && !db.IsNotFound(err) {
-		return key, grant, ErrAccessUnavailable
+	if err := s.checkMCPAccount(ctx, key.AccountID, key.SecurityVersion, key.VerifiedMFA); err != nil {
+		return key, grant, err
 	}
-	if err != nil || account.SecurityVersion != key.SecurityVersion {
-		return key, grant, ErrUnauthenticated
-	}
-	if !key.VerifiedMFA {
-		required, err := adminauth.RequiresSessionMFA(ctx, s.security, account.ID)
-		if err != nil {
-			return key, grant, ErrAccessUnavailable
-		}
-		if required {
-			return key, grant, ErrUnauthenticated
-		}
-	}
-	if err = json.Unmarshal([]byte(key.GrantJSON), &grant); err != nil || len(grant.Resources) == 0 {
+	if err := json.Unmarshal([]byte(key.GrantJSON), &grant); err != nil || len(grant.Resources) == 0 {
 		return key, grant, ErrAccessUnavailable
 	}
 	return key, grant, nil
@@ -327,4 +318,24 @@ func revokeMCPKey(ctx context.Context, accountID int64, id string) error {
 		adminauth.LogSecurity(ctx, "mcp_key_revoked", "accepted")
 	}
 	return err
+}
+
+func (s *mcpService) checkMCPAccount(ctx context.Context, id, version int64, verified bool) error {
+	account, err := adminauth.Find(ctx, id)
+	if err != nil && !db.IsNotFound(err) {
+		return ErrAccessUnavailable
+	}
+	if err != nil || account.SecurityVersion != version {
+		return ErrUnauthenticated
+	}
+	if !verified {
+		required, err := adminauth.RequiresSessionMFA(ctx, s.security, account.ID)
+		if err != nil {
+			return ErrAccessUnavailable
+		}
+		if required {
+			return ErrUnauthenticated
+		}
+	}
+	return nil
 }

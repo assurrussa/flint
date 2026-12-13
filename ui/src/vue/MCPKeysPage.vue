@@ -3,6 +3,7 @@ import { Link, router } from '@inertiajs/vue3'
 import { computed, shallowRef, watch } from 'vue'
 
 import type { ShellProps } from '../shared/contracts.ts'
+import { localized } from '../shared/locale.ts'
 import { createMCPKeys, mcpKeyView, missingReads, type MCPKeysScreen } from '../shared/mcpKeys.ts'
 import { useLocale } from './locale.ts'
 import SettingsFrame from './SettingsFrame.vue'
@@ -74,7 +75,7 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
           <input id="mcp-current" name="current" type="password" required autocomplete="current-password">
         </div>
         <div v-if="mcpKeys.codeLabel" class="flint-field">
-          <label for="mcp-code">{{ mcpKeys.codeLabel }}</label>
+          <label for="mcp-code">{{ localized(locale.language, mcpKeys.codeLabel, mcpKeys.codeLabels) }}</label>
           <input id="mcp-code" name="code" required maxlength="32" autocomplete="one-time-code">
         </div>
         <div class="flint-actions">

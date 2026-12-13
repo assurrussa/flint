@@ -1,5 +1,5 @@
-// Package flintmcp exposes explicitly selected Flint model resources to a local
-// MCP client. Install New alongside the panel's CRUD and settings modules.
+// Package flintmcp exposes selected Flint model resources to MCP clients.
+// Install New or Remote alongside the panel's CRUD and settings modules.
 package flintmcp
 
 import (
@@ -74,13 +74,18 @@ func (r ResourceSpec) PageSize(size int) ResourceSpec {
 
 // New registers personal key management and the flint:mcp stdio command.
 func New(cfg Config, resources ...ResourceSpec) flint.Module {
+	specs, err := declarations(resources)
+	return flint.MCPModule(cfg, command{invalid: err}, specs...)
+}
+
+func declarations(resources []ResourceSpec) ([]flint.MCPResource, error) {
 	specs := make([]flint.MCPResource, len(resources))
-	cmd := command{}
+	var err error
 	for i, r := range resources {
 		if r.invalid {
-			cmd.invalid = errors.New("flint: MCP options must be specified once with nonempty selections and positive page size")
+			err = errors.New("flint: MCP options must be specified once with nonempty selections and positive page size")
 		}
 		specs[i] = r.spec
 	}
-	return flint.MCPModule(cfg, cmd, specs...)
+	return specs, err
 }

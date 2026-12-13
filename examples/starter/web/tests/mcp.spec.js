@@ -56,6 +56,13 @@ test('personal MCP keys are shown once, scoped at issue and revoked individually
   await button(first, 'Create key').click();
   await expect(page.getByRole('alert')).toContainText('Select at least one resource.');
   await issue(page, first, 'demo-products');
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'Русский').click();
+  await expect(button(page, 'Скопировать ключ')).toBeVisible();
+  await expect(secret(page)).toBeVisible();
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'English').click();
+  await expect(secret(page)).toBeVisible();
   await button(page, 'Copy key').click();
   await expect(page.getByText('Key copied.', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.copiedMCPKey)).toBe(true);

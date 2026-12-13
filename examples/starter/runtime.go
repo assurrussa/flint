@@ -80,13 +80,13 @@ func (v *videoRuntime) options() bootstrap.DemoVideo {
 	return demo
 }
 
-func (v *videoRuntime) starterOptions(env *config.Env) laravel.Options {
+func (v *videoRuntime) starterOptions(env *config.Env, extras ...flint.Module) laravel.Options {
 	demo := v.options()
 	queueTitle := "Upload finalization"
 	if v.processingOnly {
 		queueTitle = "Photo processing"
 	}
-	options, panel := bootstrap.BuildWithExtras(env, demo, optionalMCP(env), flint.QueueSnapshotSource{
+	options, panel := bootstrap.BuildWithExtras(env, demo, extras, flint.QueueSnapshotSource{
 		Backend: "Outbox", Title: queueTitle, Read: v.integration.QueueSnapshot,
 	})
 	v.panel = panel
