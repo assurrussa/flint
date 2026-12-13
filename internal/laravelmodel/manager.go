@@ -122,6 +122,7 @@ type ManagerPage struct {
 
 type boundManager[T any] interface {
 	Manager
+	developerKind() string
 	describe(ctx context.Context, parent *T, writable bool) (ManagerInfo, error)
 	projection(ctx context.Context, conn *db.DB) (managerProjection[T], error)
 	mutable() bool
@@ -129,6 +130,7 @@ type boundManager[T any] interface {
 
 type manager[T, R any] struct {
 	spec    Collection[T, R]
+	kind    string
 	parent  *store[T]
 	target  *store[R]
 	foreign binding
@@ -210,10 +212,11 @@ func (m *manager[T, R]) mutable() bool {
 	return m.spec.create || m.spec.edit || m.spec.attach != nil || m.spec.detach != nil
 }
 
-func (m *manager[T, R]) Key() string         { return m.spec.name }
-func (m *manager[T, R]) Target() Compiled    { return m.target }
-func (m *manager[T, R]) Columns() []string   { return slices.Clone(m.spec.columns) }
-func (m *manager[T, R]) ParentField() string { return m.foreign.field.Key }
+func (m *manager[T, R]) Key() string           { return m.spec.name }
+func (m *manager[T, R]) developerKind() string { return m.kind }
+func (m *manager[T, R]) Target() Compiled      { return m.target }
+func (m *manager[T, R]) Columns() []string     { return slices.Clone(m.spec.columns) }
+func (m *manager[T, R]) ParentField() string   { return m.foreign.field.Key }
 
 func (m *manager[T, R]) validate() (err error) {
 	// Laravel reports bad relation tags and incompatible key mappings by panic.
@@ -246,6 +249,7 @@ func (m *manager[T, R]) validate() (err error) {
 		seen[col] = true
 	}
 	kind, options, _ := strings.Cut(field.Tag.Get("model"), ",")
+	m.kind = kind
 	switch kind {
 	case "has_many":
 		if c.attach != nil || c.detach != nil {

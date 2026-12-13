@@ -532,6 +532,9 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	if err := p.compileAccess(operations, registry); err != nil {
 		return nil, err
 	}
+	if err := p.installDeveloper(registry.ordered, operations, bundle); err != nil {
+		return nil, err
+	}
 	return &panelHandler{
 		panel: p, config: p.config, version: bundle.version, registry: registry, operations: operations,
 		invitation: invitation,

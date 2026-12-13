@@ -24,6 +24,7 @@ type Group[T any] interface {
 type boundGroup[T any] interface {
 	groupKey() string
 	metadata() resource.Repeater
+	developerGroup(all map[string]Compiled) DeveloperRepeater
 	dependencies() []string
 	prepare(
 		ctx context.Context, draft *Draft[T], input resource.Mutation, search *resource.FormSearch,
