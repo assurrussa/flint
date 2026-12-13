@@ -10,14 +10,15 @@ const props = defineProps<ImportOptions & { trigger: HTMLButtonElement }>()
 const emit = defineEmits<{ close: [refresh: boolean] }>()
 const { locale, t } = useLocale()
 const dialog = ref<HTMLDialogElement>()
-const controller = createImportPreview(props)
+const background = ref(false)
+const controller = createImportPreview({ ...props, queued: () => emit('close', false) })
 const state = shallowRef(controller.getState())
 onScopeDispose(controller.subscribe(() => { state.value = controller.getState() }))
 const view = computed(() => importView(state.value, props, locale.value.language))
 const preview = computed(() => state.value.preview)
 const dismiss = () => controller.close(refresh => emit('close', refresh))
 let close: (() => void) | undefined
-onMounted(() => { close = openFormDialog(dialog.value!, dismiss, props.trigger) })
+onMounted(() => { close = openFormDialog(dialog.value!, dismiss, props.trigger); void controller.open() })
 onScopeDispose(() => { controller.dispose(); close?.() })
 </script>
 
@@ -25,12 +26,15 @@ onScopeDispose(() => { controller.dispose(); close?.() })
   <dialog ref="dialog" class="flint-editor-dialog flint-import" data-surface="modal" data-size="lg"
           aria-labelledby="flint-import-title">
     <div class="flint-edit">
-      <header class="flint-heading"><h1 id="flint-import-title">{{ t(state.report ? 'Import report' : 'Import preview') }}</h1></header>
+      <header class="flint-heading"><h1 id="flint-import-title">{{ t(state.report || operation?.reportUrl ? 'Import report' : 'Import preview') }}</h1></header>
       <form class="flint-form" @submit.prevent="controller.preview()">
-        <div v-if="!view.committed" class="flint-field">
+        <label v-if="queueUrl" class="flint-filter-toggle">
+          <input v-model="background" type="checkbox" :disabled="view.locked || state.hasFile">{{ t('Preview in background') }}
+        </label>
+        <div v-if="!operation && !view.committed" class="flint-field">
           <label for="flint-import-file">{{ t('Choose a file') }}</label>
           <input id="flint-import-file" type="file" :accept="view.accept" aria-describedby="flint-import-hint" :disabled="view.locked"
-                 @change="controller.select(($event.currentTarget as HTMLInputElement).files?.[0])">
+                 @change="controller.select(($event.currentTarget as HTMLInputElement).files?.[0], background)">
           <small id="flint-import-hint">{{ view.formats }}{{ view.limit ? ' · ' + view.limit : '' }} · {{ t(applyUrl
             ? 'Review the file before applying changes.' : 'Preview only. No records will change.') }}</small>
         </div>
@@ -50,8 +54,9 @@ onScopeDispose(() => { controller.dispose(); close?.() })
             </div>
           </div>
         </section>
+        <p v-if="view.confirmBefore">{{ view.confirmBefore }}</p>
         <p v-if="state.error" role="alert" class="flint-field-error">{{ t(state.error) }}</p>
-        <p v-if="state.busy" role="status">{{ t(state.applying ? 'Applying import…' : 'Checking file…') }}</p>
+        <p v-if="state.busy" role="status">{{ t(state.queuing ? 'Queuing…' : state.applying ? 'Applying import…' : 'Checking file…') }}</p>
         <template v-if="preview || state.report">
           <dl class="flint-import-summary" aria-live="polite">
             <div v-for="[label, count] in view.summary" :key="label"><dt>{{ t(label) }}</dt><dd>{{ count }}</dd></div>
@@ -105,8 +110,8 @@ onScopeDispose(() => { controller.dispose(); close?.() })
         </template>
         <footer class="flint-actions flint-editor-actions">
           <button type="button" class="flint-button flint-button-secondary" :disabled="state.applying" @click="dismiss">{{ t('Close') }}</button>
-          <button v-if="!view.committed && !state.retry" type="submit" class="flint-button" :class="{ 'flint-button-secondary': view.canApply }"
-                  :disabled="!state.hasFile || state.busy || !view.complete">{{ t('Preview') }}</button>
+          <button v-if="view.showPreview && !state.retry" type="submit" class="flint-button" :class="{ 'flint-button-secondary': view.canApply }"
+                  :disabled="!view.canPreview || state.busy || !view.complete">{{ t('Preview') }}</button>
           <button v-if="view.canApply" type="button" class="flint-button" :disabled="state.busy"
                   @click="controller.apply($event.currentTarget as HTMLButtonElement)">{{ t(state.retry ? 'Retry' : 'Apply import') }}</button>
         </footer>

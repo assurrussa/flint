@@ -94,6 +94,7 @@ func (s *store[T]) previewImport(
 			}
 		}
 		start = len(lines)
+		importing.Progress(ctx, start)
 		return ctx.Err()
 	}
 	result, err := importing.Read(ctx, req, fields, o.maxRows, o.maxBytes, func(row importing.Row) error {

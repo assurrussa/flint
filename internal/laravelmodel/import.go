@@ -19,6 +19,8 @@ type importResource interface {
 	ImportFormats() []excel.Format
 	ImportMaxBytes() int64
 	CanApplyImport() bool
+	CanQueueImport() bool
+	ReadImportReport(ctx context.Context, req importing.ApplyRequest) (importing.Report, error)
 	PrepareImportApply(ctx context.Context) (func(importing.ApplyRequest) (importing.Report, error), error)
 	PrepareImport(ctx context.Context) (func(importing.Request) (importing.Preview, error), error)
 	bindImportTargets(resources map[string]Compiled) error
@@ -51,6 +53,7 @@ type ImportOptions[T any] struct {
 	relations             []importResolution
 	lengths               []importLength
 	create, update, apply bool
+	queue                 bool
 	createMatches         []importAlias
 	formats               []excel.Format
 	policy                func(context.Context) error
@@ -114,6 +117,12 @@ func (o *ImportOptions[T]) AllowUpdate() *ImportOptions[T] {
 // revisions, history and database uniqueness for the declared match key.
 func (o *ImportOptions[T]) AllowApply() *ImportOptions[T] {
 	o.apply = true
+	return o
+}
+
+// AllowQueue enables background previews and, with AllowApply, confirmed imports.
+func (o *ImportOptions[T]) AllowQueue() *ImportOptions[T] {
+	o.queue = true
 	return o
 }
 
@@ -291,6 +300,10 @@ func (s *store[T]) ImportMaxBytes() int64 {
 		return 0
 	}
 	return s.options.Import.maxBytes
+}
+
+func (s *store[T]) CanQueueImport() bool {
+	return s.options.Import != nil && s.options.Import.queue
 }
 
 // PrepareImport binds validation to the same authorized context as the requesting transport.

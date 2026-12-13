@@ -27,13 +27,14 @@ BROWSER_ORDERS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:or
 BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:actions
 # Start fresh directory fixtures to stay within the normal owner sign-in limits.
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
+BROWSER_OPERATIONS = $(BROWSER_ENV) FLINT_TEST_OPERATIONS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MONITORING = $(BROWSER_ENV) FLINT_TEST_MONITORING=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MESSAGES = $(BROWSER_ENV) FLINT_TEST_MESSAGES=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
-	test-ui test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-actions test-browser-imports test-browser-monitoring test-browser-messages \
+	test-ui test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-actions test-browser-imports test-browser-operations test-browser-monitoring test-browser-messages \
 	test-datagrid test-starter-uploads test-starter-video test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
@@ -42,7 +43,7 @@ help:
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, lint-install, browser-install' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
-	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-imports, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-consumer' \
+	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-imports, test-browser-operations, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures' \
@@ -174,6 +175,10 @@ test-browser-imports:
 	$(BROWSER_ASSETS)
 	$(BROWSER_IMPORTS)
 
+test-browser-operations:
+	$(BROWSER_ASSETS)
+	$(BROWSER_OPERATIONS)
+
 test-browser-monitoring:
 	$(BROWSER_ASSETS)
 	$(BROWSER_MONITORING)
@@ -189,7 +194,7 @@ test-integration-db:
 	    for prefix in FLINT_TEST FLINT_TEST_STARTER_ACCESS FLINT_TEST_STARTER_CATALOG FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
 	      FLINT_TEST_PREFS FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_DUPLICATE \
 	      FLINT_TEST_INVITE_WORKFLOW FLINT_TEST_WORKFLOW_MONITOR \
-	      FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL; do \
+	      FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_OPERATIONS; do \
 	      var="$${prefix}_$${engine}_URL"; \
 	      if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; missing=1; fi; \
 	    done; \
@@ -261,6 +266,7 @@ check-common:
 	  $(BROWSER_ORDERS); \
 	  $(BROWSER_ACTIONS); \
 	  $(BROWSER_IMPORTS); \
+	  $(BROWSER_OPERATIONS); \
 	  $(BROWSER_MONITORING); \
 	  $(BROWSER_MESSAGES); \
 	  $(BROWSER_NOTIFICATIONS)

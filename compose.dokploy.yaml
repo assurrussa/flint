@@ -34,6 +34,7 @@ x-starter-env: &starter-env
   FLINT_DEMO_MESSAGES: ${FLINT_DEMO_MESSAGES:-true}
   FLINT_WORKFLOW_MONITOR: ${FLINT_WORKFLOW_MONITOR:-true}
   FLINT_QUEUE_MONITOR: ${FLINT_QUEUE_MONITOR:-true}
+  FLINT_BACKGROUND_OPERATIONS: ${FLINT_BACKGROUND_OPERATIONS:-auto}
   QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
   WORKFLOW_STORE: ${WORKFLOW_STORE:-database}
   FLINT_MFA_MODE: ${FLINT_MFA_MODE:-required}
@@ -126,6 +127,7 @@ services:
       - demo_product_photos:/app/storage/app/private/demo-product-photos
       - demo_product_videos:/app/storage/app/private/demo-product-videos
       - video_spool:/app/storage/app/video-spool
+      - flint-operations:/app/storage/app/private/flint-operations
     expose:
       - "8080"
     healthcheck:
@@ -155,6 +157,8 @@ services:
         condition: service_healthy
         restart: true
     environment: *starter-env
+    volumes:
+      - flint-operations:/app/storage/app/private/flint-operations
     networks:
       - default
 
@@ -164,6 +168,7 @@ volumes:
   demo_product_photos:
   demo_product_videos:
   video_spool:
+  flint-operations:
 
 networks:
   dokploy-network:

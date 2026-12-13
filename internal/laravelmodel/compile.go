@@ -90,7 +90,9 @@ type Compiled interface {
 	ExportFields() []string
 	ExportMaxSelected() int
 	ExportLimits() (int, int64)
+	CanQueueExport() bool
 	AuthorizeExport(ctx context.Context) (string, error)
+	ValidateExport(ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string) error
 	Export(
 		ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
 	) (int, error)

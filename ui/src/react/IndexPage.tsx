@@ -474,7 +474,7 @@ export function IndexPage(props: ListProps) {
       {importTrigger && props.importPreviewUrl && !!props.importFormats?.length &&
         <ImportDialog key={props.importPreviewUrl} trigger={importTrigger} applyUrl={props.importApplyUrl}
           close={refresh => { setImportTrigger(undefined); if (refresh) void actions.refresh(props, false) }}
-          url={props.importPreviewUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} />}
+          url={props.importPreviewUrl} queueUrl={props.importQueueUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} />}
       {actionForm && <ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
         change={actions.changeActionField} submit={() => void actions.submitAction(props)} />}
       <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />

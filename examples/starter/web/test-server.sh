@@ -4,7 +4,12 @@ set -eu
 starter=$(pwd -P)
 sandbox="$(mktemp -d "${TMPDIR:-/tmp}/flint-browser.XXXXXXXX")"
 pid=
+worker=
 cleanup() {
+    if [ -n "$worker" ]; then
+        kill "$worker" 2>/dev/null || true
+        wait "$worker" 2>/dev/null || true
+    fi
     if [ -n "$pid" ]; then
         kill "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
@@ -40,4 +45,13 @@ if [ "${FLINT_TEST_ADMIN_DIRECTORY:-0}" = 1 ]; then
 fi
 "$app" serve --host=127.0.0.1 --port="$FLINT_TEST_PORT" &
 pid=$!
+if [ "${FLINT_TEST_OPERATIONS:-0}" = 1 ]; then
+    # Replace the real worker after its first job. Subsequent requests must
+    # recover state using the same SQLite database and private storage.
+    "$app" queue:work --sleep=1 --max-jobs=1 &
+    worker=$!
+    wait "$worker"
+    "$app" queue:work --sleep=1 &
+    worker=$!
+fi
 wait "$pid"

@@ -19,6 +19,7 @@ const versionRestored = "record.version_restored"
 // the same operation key but captures a fresh locked row for each write.
 type writePlan[T any] struct {
 	checkScope    func(context.Context, *T) error
+	beforeWrite   func() error
 	action, group string
 	restore       *restoreVersion
 }

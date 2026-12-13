@@ -1,0 +1,39 @@
+.flint-operations-link { position: relative; text-decoration: none; }
+.flint-operations-label { display: none; }
+@container flint-header (width > 60rem) {
+  .flint-operations-label { display: inline; font-size: .875rem; white-space: nowrap; }
+  .flint-operations-link:has(strong) { padding-inline-end: 1.5rem; }
+}
+.flint-operations-link :is(strong, .flint-operations-active) {
+  background: var(--flint-accent);
+  border-radius: 2rem;
+  color: var(--flint-accent-ink);
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: .1rem;
+}
+.flint-operations-link strong { font-size: .725rem; line-height: 1rem; min-width: 1rem; padding-inline: .18rem; text-align: center; }
+.flint-operations-link .flint-operations-active { block-size: .5rem; inline-size: .5rem; }
+.flint-operations { list-style: none; margin: 0; padding: 0; }
+.flint-operations > li {
+  align-items: center;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1.4fr) minmax(12rem, 1fr) minmax(11rem, auto);
+  overflow-wrap: anywhere;
+  padding: 1rem 1.25rem;
+  scroll-margin-block-start: calc(var(--flint-header-height) + 1rem);
+}
+.flint-operations > li:target { background: var(--flint-surface-muted); }
+.flint-operations > li + li { border-block-start: 1px solid var(--flint-border); }
+.flint-operations > li[data-unread="true"] { box-shadow: inset .2rem 0 var(--flint-accent); }
+.flint-operations :is(h2, p) { margin: 0; }
+.flint-operations h2 { font-size: 1rem; }
+.flint-operations small { color: var(--flint-muted); display: block; margin-top: .25rem; }
+.flint-operations p { font-variant-numeric: tabular-nums; margin-block-start: .35rem; }
+.flint-operations progress { accent-color: var(--flint-accent); width: 100%; }
+.flint-operations .flint-actions { align-items: end; flex-direction: column; gap: .35rem; }
+@media (max-width: 60rem) {
+  .flint-operations > li { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .flint-operations .flint-actions { align-items: center; flex-direction: row; flex-wrap: wrap; }
+}

@@ -127,6 +127,7 @@ func build(
 	demoMessages := surfaces.messages
 	modules, auditMigrations := catalogueHistory(env, &panel, modules, surfaces.editableProducts)
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
+	modules, backgroundErr := backgroundModules(env, surfaces.editableProducts, modules)
 	modules = append(modules, demoNavigation(panel.IndependentAuth))
 	modules = append(modules, workspaceModules(env, panel.IndependentAuth, surfaces)...)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
@@ -167,8 +168,8 @@ func build(
 		Seeders:    seeders.All,
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
 		Register: func(registrar *laravel.Registrar) error {
-			if adminErr != nil {
-				return adminErr
+			if err := errors.Join(adminErr, backgroundErr); err != nil {
+				return err
 			}
 			disks := registrar.Config().Filesystems
 			if err := validateDemoMedia(photoUploads, demoMessages, video, disks); err != nil {
@@ -241,6 +242,16 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 		baseWeb(route, cfg)
 		pilot.webRoutes(route)
 	}
+}
+
+func backgroundModules(env *config.Env, editable bool, modules []flint.Module) ([]flint.Module, error) {
+	background, err := starterOperations(env, editable)
+	if !background {
+		return modules, err
+	}
+	return append(modules, flint.BackgroundOperations(flint.OperationsConfig{
+		Connection: databaseDriver, Disk: "local", Retention: 24 * time.Hour,
+	})), nil
 }
 
 func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAvailability) []flint.Module {

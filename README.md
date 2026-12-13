@@ -19,7 +19,7 @@ The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
 [form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md),
 [record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md),
-[CSV and XLSX imports](docs/resource-import.md)
+[CSV and XLSX imports](docs/resource-import.md), [background operations](docs/background-operations.md)
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
 
 ## Workflows

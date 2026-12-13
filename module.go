@@ -65,6 +65,7 @@ type (
 type registeredRoute struct {
 	Route
 	name     string
+	module   string
 	document bool
 }
 
@@ -253,7 +254,7 @@ func (reg *registry) addRoutes(module Module) error {
 		}
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
 		reg.registerRoute(registeredRoute{
-			Route: route, name: name,
+			Route: route, name: name, module: module.ID,
 		})
 	}
 

@@ -57,6 +57,68 @@ return notification.Queue(ctx, ReportReady{Channel: target.Channel}, target.Rout
 
 `ReportReady` implements `Messages(notification.Routes) (notification.Messages, error)`. Return `notification.Messages{Mail: yourMailable}` for native mail; for Telegram return `notification.Messages{Channels: []any{yourRegisteredTelegramPayload}}`. The framework selects the registered delivery implementation by payload type. Keep native channel name, payload and route type consistent; use Laravel's fakes to assert the intended dispatch. Replacing a Telegram integration changes the host binding/payload, not the preferences or event call sites.
 
+## Send a background operation notice
+
+**My operations** works with no mailer or Telegram provider. To send a separate
+notice, register the events you want in `Config.Notifications` and provide
+`OperationsConfig.Notify` when installing `BackgroundOperations`. The available
+events are `export.ready`, `export.failed`, `import.preview.ready`,
+`import.preview.failed`, `import.apply.ready` and `import.apply.failed`.
+A ready preview may still contain validation errors. Applying changes requires
+the owner's confirmation.
+
+This example uses Laravel mail and the optional [NotifyHub Telegram
+channel](../notifyhub/README.md). Install the channel on the worker, and have
+`contactsFor` return a verified `mail.Address` for mail and a Telegram-only
+`notifyhub.Route` under `notifyhub.Name` for Telegram. Set `siteOrigin` to the
+trusted application origin without a trailing slash.
+
+```go
+prefs.Kinds = append(prefs.Kinds,
+    flint.NotificationKind{ID: "export.ready", Title: "Export ready",
+        Channels: []string{"mail", "telegram"}, Default: "mail"},
+    flint.NotificationKind{ID: "export.failed", Title: "Export failed",
+        Channels: []string{"mail", "telegram"}, Default: "mail"},
+)
+operations := flint.BackgroundOperations(flint.OperationsConfig{
+    Connection: "database", Disk: "local",
+    Notify: func(_ context.Context, n flint.OperationNotice) (notification.Messages, error) {
+        subject := "Export ready"
+        if n.Event == "export.failed" {
+            subject = "Export failed"
+        }
+        text := subject + ". Open My operations at " + siteOrigin + n.URL
+        switch n.Channel {
+        case flint.NotificationMail:
+            return notification.Messages{Mail: mail.Message{Subject: subject, Text: text}}, nil
+        case flint.NotificationTelegram:
+            return notification.Messages{Channels: []any{notifyhub.Message{
+                Event: n.Event, IdempotencyKey: n.IdempotencyKey,
+                ExpiresAt: n.Operation.ExpiresAt, TelegramText: text,
+            }}}, nil
+        default:
+            return notification.Messages{}, flint.ErrNotificationNoRoute
+        }
+    },
+})
+```
+
+Use `prefs` and `operations` in the same panel. Migrate the application and run
+its normal `queue:work` command on the configured connection and queue. A terminal
+operation records the delivery request in the same transaction. The queued job
+carries only the operation ID. Before each attempt Flint restores the owner,
+checks current access, resolves preferences and verified contacts again, then
+calls `notification.Send` with one payload. Revocation or opting out stops
+delivery. The link opens the panel, where downloading requires authorization.
+
+The worker retries failed deliveries up to five attempts in total. Delivery
+failure leaves the operation and its result intact. Forward the stable
+`IdempotencyKey` to providers that support it. A crash after provider acceptance
+can produce duplicate messages on channels such as ordinary SMTP.
+
+Run `go test -count=1 . -run '^TestOperationNotice'` to exercise a local
+database queue, fake transports, changed preferences and revoked access.
+
 ## What a member sees
 
 **Profile → Settings → Notifications** (or the Settings navigation): each event offers **Project default**, verified allowed channels, and **Off** for optional events. Save applies to that event and signed-in account only. Project default removes the stored override, so updated defaults apply without data rewrites. Two tabs changing different events do not overwrite each other; for the same event the last successful write wins. If an explicit channel becomes disallowed or a contact is revoked, resolution returns `ErrNotificationNoRoute` instead of silently picking another. An event changed from optional to required no longer honors an old Off selection. The database contains a principal key, event ID and selected channel only.

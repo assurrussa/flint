@@ -46,6 +46,11 @@ func results(ctx context.Context) *db.Query {
 	return db.Table(panelstore.Table(ctx, panelstore.ImportResults))
 }
 
+// CanStartWrite checks the original preview deadline, independently of receipt replay.
+func (c Confirmation) CanStartWrite(ctx context.Context) bool {
+	return c.id != "" && date.Now(ctx).Before(c.issued.Add(confirmationLifetime))
+}
+
 // Claim must run before catalogue reads in the write transaction. An insertion
 // serializes concurrent confirmations. A nil result requires Finish in the
 // same transaction, or the caller must roll back the entire import.
@@ -53,21 +58,28 @@ func Claim(ctx context.Context, c Confirmation) ([]byte, error) {
 	if !db.InTransaction(ctx) || c.id == "" {
 		return nil, ErrInvalid
 	}
-	deadline := c.issued.Add(confirmationLifetime)
-	if date.Now(ctx).Before(deadline) {
+	if c.CanStartWrite(ctx) {
 		created, err := results(ctx).InsertOrIgnore(ctx, db.Values{
-			"id": c.id, resultColumn: "", expiryColumn: deadline.Unix(),
+			"id": c.id, resultColumn: "", expiryColumn: c.issued.Add(confirmationLifetime).Unix(),
 		})
 		if err != nil {
 			return nil, err
 		}
 		if created == 1 {
 			// Waiting on another transaction's rollback can exhaust this proof.
-			if !date.Now(ctx).Before(deadline) {
+			if !c.CanStartWrite(ctx) {
 				return nil, ErrStale
 			}
 			return nil, nil
 		}
+	}
+	return ReadReceipt(ctx, c)
+}
+
+// ReadReceipt returns only a committed, unexpired receipt. It never claims a new write.
+func ReadReceipt(ctx context.Context, c Confirmation) ([]byte, error) {
+	if !db.InTransaction(ctx) || c.id == "" {
+		return nil, ErrInvalid
 	}
 	// A locking read sees the winning transaction's committed payload even
 	// when an earlier consistent read used a MySQL repeatable-read snapshot.
@@ -87,8 +99,8 @@ func Claim(ctx context.Context, c Confirmation) ([]byte, error) {
 	return []byte(row.Payload), nil
 }
 
-// Finish stores only the caller's replay data and removes a bounded batch of
-// old receipts. No cleanup task or server-side file storage is needed.
+// Finish stores only the caller's replay data and prunes old receipts even
+// when the optional background worker is disabled.
 func Finish(ctx context.Context, c Confirmation, data []byte) error {
 	if !db.InTransaction(ctx) || c.id == "" || len(data) == 0 {
 		return ErrInvalid
@@ -103,6 +115,12 @@ func Finish(ctx context.Context, c Confirmation, data []byte) error {
 	if count != 1 {
 		return errors.New("flint: import result has no pending claim")
 	}
+	return PruneReceipts(ctx)
+}
+
+// PruneReceipts removes one bounded batch, rechecking expiry at deletion.
+func PruneReceipts(ctx context.Context) error {
+	now := date.Now(ctx)
 	rows, err := results(ctx).Select("id").WhereLe(expiryColumn, now.Unix()).
 		OrderBy(expiryColumn).OrderBy("id").Limit(100).Get[struct{ ID string }](ctx)
 	if err != nil || len(rows) == 0 {
