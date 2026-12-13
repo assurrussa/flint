@@ -1,6 +1,6 @@
 module github.com/assurrussa/flint/examples/starter
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/assurrussa/flint v0.0.0
@@ -9,6 +9,7 @@ require (
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/gowebsocket v0.4.0
 	github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649
+	github.com/assurrussa/laravel-go-excel v0.0.0-20261213082006-e4e407ce1e71
 	github.com/assurrussa/laravel-go-uploads v0.2.0
 	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697
 	github.com/assurrussa/outbox v0.17.0
@@ -49,7 +50,7 @@ require (
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/georgysavva/scany/v2 v2.1.4 // indirect
 	github.com/gertd/go-pluralize v0.2.1 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-playground/locales v0.14.1 // indirect
@@ -67,6 +68,7 @@ require (
 	github.com/jackc/pgx/v5 v5.12.0 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/joho/godotenv v1.5.1 // indirect
+	github.com/ka1hung/sheetio v0.1.0 // indirect
 	github.com/kazhuravlev/options-gen v0.58.0 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 // indirect
@@ -101,10 +103,10 @@ require (
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/dig v1.19.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect

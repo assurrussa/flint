@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 )
@@ -27,6 +28,8 @@ type Entry struct {
 	Actor        string   `json:"actor"`
 	Source       string   `json:"source"`
 	Outcome      string   `json:"outcome"`
+	ExportFormat string   `json:"exportFormat,omitempty"`
+	ExportRows   *int     `json:"exportRows,omitempty"`
 	Resource     string   `json:"resource"`
 	RecordID     string   `json:"recordId"`
 	Revision     string   `json:"revision,omitempty"`
@@ -77,6 +80,16 @@ func Summaries(events []audit.Entry) []Entry {
 	rows := make([]Entry, 0, len(events))
 	for _, e := range events {
 		row := summary(e)
+		if e.Kind == exporting.Event && e.RecordID == "" {
+			if format, _ := e.Metadata["format"].(string); format == "csv" || format == "xlsx" {
+				row.ExportFormat = format
+			}
+			if count, ok := e.Metadata["rows"].(json.Number); ok && e.Outcome == audit.Success {
+				if n, err := strconv.Atoi(count.String()); err == nil && n >= 0 {
+					row.ExportRows = &n
+				}
+			}
+		}
 		if e.Kind == "record.version_restored" {
 			id, _ := e.Metadata["source_event_id"].(string)
 			if src, ok := versions[id]; ok && src.ID < e.ID && src.Resource == e.Resource && src.RecordID == e.RecordID &&

@@ -213,6 +213,11 @@ test('an order operator can confirm but cannot cancel without the separate permi
   try {
     await signInDirectory(operator, 'directory-member@example.test');
     await operator.goto(orders);
+    await expect(button(operator, 'Export')).toHaveCount(0);
+    const denied = await operator.request.post(orders + '/export', { form: {
+      _token: await operator.locator('meta[name="csrf-token"]').getAttribute('content'), format: 'csv',
+    } });
+    expect(denied.status()).toBe(403);
     const draft = row(operator, '2,600.00');
     const edit = await draft.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href');
     const record = edit.split('/edit')[0];

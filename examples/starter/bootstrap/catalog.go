@@ -309,7 +309,7 @@ func demoCatalogPermission[T any](ctx context.Context, operation resource.Operat
 		return resource.ErrForbidden
 	}
 	switch operation {
-	case resource.List, resource.Create, resource.Update, resource.Delete, resource.Restore:
+	case resource.List, resource.Export, resource.Create, resource.Update, resource.Delete, resource.Restore:
 		return nil // The resource's built-in Access policy checks each permission.
 	default:
 		return resource.ErrForbidden

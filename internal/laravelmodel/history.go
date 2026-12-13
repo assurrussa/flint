@@ -190,11 +190,15 @@ func (s *store[T]) bindHistoryFields(h *HistoryOptions[T]) error {
 	return nil
 }
 
-// The snapshot stores form primitives. A custom detail formatter or wire
-// encoder may intentionally withhold the original value from a reader.
 func (b binding) historyField() bool {
+	return !b.field.HideOnDetail && b.readablePrimitive()
+}
+
+// Snapshots and downloads must not bypass a formatter or wire encoder
+// which might intentionally withhold the original value from a reader.
+func (b binding) readablePrimitive() bool {
 	f := b.field
-	if !f.Read || f.HideOnDetail || f.Upload != nil || f.Kind == resource.RichText ||
+	if !f.Read || f.Upload != nil || f.Kind == resource.RichText ||
 		f.Kind == resource.HTML || f.Component != "" || f.Display != "" || f.ListText != nil ||
 		b.relation || b.projection != nil {
 		return false
@@ -209,14 +213,7 @@ func (b binding) historyField() bool {
 
 func (s *store[T]) historyScope(ctx context.Context, row T) (string, error) {
 	if s.options.AccessScopes != nil {
-		scopes, err := s.options.AccessScopes(ctx, row)
-		if err != nil {
-			return "", err
-		}
-		if len(scopes) == 0 || scopes[0].Global() || !scopes[0].Valid() {
-			return "", resource.ErrForbidden
-		}
-		return scopes[0].Kind + "/" + scopes[0].ID, nil
+		return s.exactScope(ctx, row)
 	}
 	if scope := s.options.History.scope; scope != nil {
 		key, err := scope(ctx, row)

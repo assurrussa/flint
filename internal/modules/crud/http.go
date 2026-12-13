@@ -89,6 +89,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		props["openRecord"] = items[0]
 	}
 	h.putRecordActions(r, props, rows)
+	if err := h.putExport(r, props, query); err != nil {
+		return h.resourceError(r, err)
+	}
 	if selection := formQuery(query); selection != "" {
 		props["formQuery"] = selection
 	}

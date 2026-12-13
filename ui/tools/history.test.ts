@@ -157,6 +157,18 @@ test('audit grid projects only summary fields and uses stable, translated event 
   assert.equal(versionLabel(first, 'ru'), 'Версия 1')
 })
 
+test('export summaries describe collection size without exposing private metadata or inventing a row ID', () => {
+  const event = { ...first, kind: 'resource.export', resource: 'demo-orders', recordId: '', outcome: 'success',
+    exportFormat: 'xlsx', exportRows: 0, metadata: { search: 'private' } }
+  const data = auditGrid({ url: '/audit', entries: [event] }, 'en')
+  assert.equal(data.rows[0].values.event, 'Export · XLSX · 0 records')
+  assert.equal(data.rows[0].values.record, 'demo-orders')
+  assert.doesNotMatch(JSON.stringify(data.rows), /private/)
+  assert.equal(eventTitle({ ...event, exportFormat: 'csv', exportRows: 21 }, 'ru'), 'Экспорт · CSV · 21 запись')
+  assert.equal(eventTitle({ ...event, exportRows: undefined, outcome: 'denied' }, 'en'), 'Export · XLSX')
+  assert.equal(eventTitle({ ...event, kind: 'record.created' }, 'en'), 'Record created')
+})
+
 test('timeline and audit use localized labels without changing source and outcome keys', () => {
   for (const [source, sourceLabel, outcome, outcomeLabel] of [
     ['panel', 'Админка', 'success', 'Успешно'],
