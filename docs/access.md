@@ -54,12 +54,15 @@ An enabled [collection export](resource-export.md) registers
 and export access in the requested scope. A read-only operator may hold
 both without receiving update access. Role preview disables downloads.
 
-An enabled [import preview](resource-import.md) registers
+An enabled [import](resource-import.md) registers
 `flint.ResourcePermission(key, resource.Import)`. In the starter, grant
 `resource.demo-products.list`, `resource.demo-products.import` and
 `resource.demo-sellers.list`. Each row also needs the corresponding
 `resource.demo-products.create` or `resource.demo-products.update` permission.
-Role preview hides **Import** and blocks direct preview requests.
+The same grants apply to preview and confirmation. Flint rechecks current
+access on apply and before returning a saved report on retry. A signed
+confirmation cannot grant access. The host enables writes separately with
+`AllowApply()`. Role preview hides **Import** and blocks both endpoints.
 
 For a scoped model, supply both `ModelOptions.AccessScopes` and `ModelOptions.AccessScopeQuery`. The first resolves the exact scope of a stored record or validated write candidate and any ancestors verified by the host. Use trusted application data when resolving containment. The second converts the reader's typed grants into a correlated `EXISTS` subquery for the model. For example, it can join an organization grant to a team through the membership table inside the subquery. Flint applies it together with the host's existing `Scope` before count and pagination. A model with neither callback requires a global assignment. The list grant also governs the visibility of individual records. A visible record with a denied edit returns 403, and an out-of-scope record returns 404. Creation checks the target, and a move checks both scopes. A successful write returns only the record ID if the caller lacks read access to the result.
 

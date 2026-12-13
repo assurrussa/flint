@@ -31,7 +31,7 @@ Lamp case,demo-lamp,0,Northwind Works
 New fixture,0001,1000000000,Northwind Works
 Desk Mat,NEW-MAT,12000,Northwind Works
 Cable Clip,NEW-CLIP,12000,Northwind Works
-Ambiguous,SHARED,12500,Northwind Works
+Repeated early,DUP,12500,Northwind Works
 Trashed SKU,RETIRED,12500,Northwind Works
 Retired product,NEW-SKU,12500,Northwind Works
 Repeated once,DUP,1600,Northwind Works
@@ -53,7 +53,7 @@ Missing article,,1250,Northwind Works
 		codes[problem.Number] = problem.Code
 	}
 	want := map[int]string{
-		6: "unique_conflict", 7: "unique_conflict", 8: "ambiguous_match", 9: "trashed_match", 10: "unique_conflict",
+		6: "unique_conflict", 7: "unique_conflict", 8: "duplicate_key", 9: "trashed_match", 10: "unique_conflict",
 		11: "duplicate_key", 12: "duplicate_key", 13: "unavailable_relation", 14: "validation_failed", 15: "field_required",
 	}
 	if !maps.Equal(codes, want) {
@@ -128,12 +128,12 @@ func checkImportFileLimits(t *testing.T, browser starterBrowser, token string) {
 func checkImportLegacySKU(t *testing.T, browser starterBrowser, token string) {
 	t.Helper()
 	const csv = "name,sku,price,seller\n" +
-		"Revised old item, PADDED ,100,Northwind Works\n" +
-		"Unclear item, BOTH ,100,Northwind Works\n" +
+		"Revised old item, 0012 ,100,Original seller\n" +
+		"Retired item, RETIRED ,100,Northwind Works\n" +
 		"Revised lamp, DEMO-LAMP ,100,Northwind Works\n"
 	got := importResult(t, previewProducts(t, browser, token, csv))
 	if got.Update != 2 || got.Conflicts != 1 || len(got.Errors) != 1 ||
-		got.Errors[0].Number != 3 || got.Errors[0].Code != "ambiguous_match" {
+		got.Errors[0].Number != 3 || got.Errors[0].Code != "trashed_match" {
 		t.Fatalf("unexpected matches for padded SKUs: %+v", got)
 	}
 }
@@ -196,22 +196,10 @@ func seedImportConflicts(t *testing.T, app *laraveltest.Client) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The legacy fixture inserts ID 11 without advancing the PostgreSQL sequence.
-	for i, item := range []struct{ name, sku string }{
-		{"First duplicate", "SHARED"},
-		{"Second duplicate", "SHARED"},
-		{"Retired product", "RETIRED"},
-		{"Original padded", " PADDED "},
-		{"Ambiguous padded", " BOTH "},
-		{"Ambiguous trimmed", "BOTH"},
-	} {
-		product := models.DemoProduct{ID: int64(1000 + i), Name: item.name, SellerID: seller.ID, Revision: 1}
-		if err := model.Create(ctx, &product); err != nil {
-			t.Fatal(err)
-		}
-		if err := model.Create(ctx, &models.DemoProductDetail{ProductID: product.ID, SKU: item.sku}); err != nil {
-			t.Fatal(err)
-		}
+	sku := "RETIRED"
+	product := models.DemoProduct{Name: "Retired product", SellerID: seller.ID, SKU: &sku, Revision: 1}
+	if err := model.Create(ctx, &product); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, "UPDATE demo_products SET deleted_at = CURRENT_TIMESTAMP WHERE name = 'Retired product'"); err != nil {
 		t.Fatal(err)

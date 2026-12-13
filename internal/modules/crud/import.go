@@ -16,7 +16,10 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-const importPreviewPath = "/import/preview"
+const (
+	importPreviewPath = "/import/preview"
+	importApplyPath   = "/import/apply"
+)
 
 func (h resourceHandler) putImport(r *web.Request, props inertia.Props) error {
 	formats := h.resource.ImportFormats()
@@ -31,6 +34,9 @@ func (h resourceHandler) putImport(r *web.Request, props inertia.Props) error {
 		return err
 	}
 	props["importPreviewUrl"] = target
+	if h.resource.CanApplyImport() {
+		props["importApplyUrl"] = panelweb.MutationURL(r.Context(), h.collectionURL(r)+importApplyPath)
+	}
 	props["importFormats"] = formats
 	props["importMaxBytes"] = h.resource.ImportMaxBytes()
 	return nil
@@ -38,34 +44,76 @@ func (h resourceHandler) putImport(r *web.Request, props inertia.Props) error {
 
 func (h resourceHandler) previewImport(r *web.Request) *web.Response {
 	preview, err := h.resource.PrepareImport(r)
-	if err != nil {
-		return h.resourceError(r, err).WithHeader("Cache-Control", "private, no-store")
+	var result importing.Preview
+	if err == nil {
+		result, err = readImport(r, h.resource.ImportMaxBytes(), preview)
 	}
-	result, err := readImport(r, h.resource.ImportMaxBytes(), preview)
+	if err != nil {
+		return h.importError(r, err, importing.Report{})
+	}
+	return web.JSON(result).WithHeader("Cache-Control", "private, no-store")
+}
+
+func (h resourceHandler) applyImport(r *web.Request) *web.Response {
+	apply, err := h.resource.PrepareImportApply(r)
+	var report importing.Report
+	if err == nil {
+		report, err = readImportUpload(r, h.resource.ImportMaxBytes(), true, apply)
+	}
+	if err != nil {
+		return h.importError(r, err, report)
+	}
+	return web.JSON(report).WithHeader("Cache-Control", "private, no-store")
+}
+
+// Never serialize an arbitrary policy error as a record or form. Diagnostics
+// from the import engine have already been restricted to public input fields.
+func (h resourceHandler) importError(r *web.Request, err error, report importing.Report) *web.Response {
 	var response *web.Response
+	var conflict *resource.ConflictError
+	var validation *resource.ValidationError
 	switch {
 	case errors.Is(err, rbac.ErrUnavailable):
-		response = h.resourceError(r, err)
+		response = web.Abort(http.StatusServiceUnavailable)
+	case errors.Is(err, resource.ErrForbidden):
+		response = h.resourceError(r, resource.ErrForbidden)
+	case errors.Is(err, resource.ErrNotFound):
+		response = h.resourceError(r, resource.ErrNotFound)
 	case errors.Is(err, importing.ErrLimit):
 		response = panelweb.CodedResponseError(r, http.StatusRequestEntityTooLarge,
 			"import_limit", "The import exceeds the configured limits.")
-	case errors.Is(err, importing.ErrInvalid):
-		response = panelweb.CodedResponseError(r, http.StatusUnprocessableEntity,
-			"invalid_import", "Invalid import file or column mapping.")
-	case err != nil:
-		response = h.resourceError(r, err)
+	case errors.Is(err, importing.ErrStale), errors.As(err, &conflict):
+		response = importFailure(http.StatusConflict, "import_stale", "Preview the file again before applying it.", report)
+	case errors.Is(err, importing.ErrInvalid), errors.As(err, &validation):
+		response = importFailure(http.StatusUnprocessableEntity, "invalid_import", "Invalid import file or column mapping.", report)
 	default:
-		response = web.JSON(result)
+		response = web.Fail(err)
 	}
 	return response.WithHeader("Cache-Control", "private, no-store")
 }
 
-// Laravel enforces the route's multipart budget and removes its temporary
-// files on request completion. Check the file itself before opening it.
+func importFailure(status int, code, message string, report importing.Report) *web.Response {
+	body := map[string]any{"code": code, "message": message}
+	if report.Total > 0 {
+		body["report"] = report
+	}
+	return web.JSON(body).WithStatus(status)
+}
+
 func readImport(
 	r *web.Request, limit int64, preview func(importing.Request) (importing.Preview, error),
 ) (importing.Preview, error) {
-	var zero importing.Preview
+	return readImportUpload(r, limit, false, func(req importing.ApplyRequest) (importing.Preview, error) {
+		return preview(req.Request)
+	})
+}
+
+// Laravel removes the bounded multipart upload on request completion.
+// The apply client sends CSRF in the header, keeping the three-field limit.
+func readImportUpload[R any](
+	r *web.Request, limit int64, applying bool, run func(importing.ApplyRequest) (R, error),
+) (R, error) {
+	var zero R
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "multipart/form-data" || r.URL.RawQuery != "" {
 		return zero, importing.ErrInvalid
@@ -74,7 +122,18 @@ func readImport(
 	if err := r.BindInto(&form); err != nil {
 		return zero, importing.ErrInvalid
 	}
+	var confirmation string
+	if applying {
+		var ok bool
+		confirmation, ok = form["confirmation"].(string)
+		if !ok || confirmation == "" {
+			return zero, importing.ErrInvalid
+		}
+	}
 	for key, value := range form {
+		if applying && key == "confirmation" {
+			continue
+		}
 		if key == "_token" {
 			if _, ok := value.(string); !ok {
 				return zero, importing.ErrInvalid
@@ -108,5 +167,5 @@ func readImport(
 	}
 	defer func() { _ = file.Close() }()
 	req.Reader = file
-	return preview(req)
+	return run(importing.ApplyRequest{Request: req, Confirmation: confirmation})
 }

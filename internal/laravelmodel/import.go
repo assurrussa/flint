@@ -18,6 +18,8 @@ import (
 type importResource interface {
 	ImportFormats() []excel.Format
 	ImportMaxBytes() int64
+	CanApplyImport() bool
+	PrepareImportApply(ctx context.Context) (func(importing.ApplyRequest) (importing.Report, error), error)
 	PrepareImport(ctx context.Context) (func(importing.Request) (importing.Preview, error), error)
 	bindImportTargets(resources map[string]Compiled) error
 	importLookup(key string, source any) (importLookup, string, error)
@@ -30,15 +32,16 @@ type (
 		key   string
 		chars int
 	}
-	importLookup func(context.Context, []string) (map[string]string, error)
+	importLookup func(context.Context, []string, bool) (map[string]string, error)
 )
 
 type importColumn struct {
 	key string
 	binding
-	target   Compiled
-	resolve  importLookup
-	maxChars int
+	target      Compiled
+	resolve     importLookup
+	maxChars    int
+	createMatch *binding
 }
 
 // ImportOptions declares a bounded model-backed preview. Configuration is frozen at registration.
@@ -47,7 +50,8 @@ type ImportOptions[T any] struct {
 	aliases               []importAlias
 	relations             []importResolution
 	lengths               []importLength
-	create, update        bool
+	create, update, apply bool
+	createMatches         []importAlias
 	formats               []excel.Format
 	policy                func(context.Context) error
 	maxRows               int
@@ -106,6 +110,20 @@ func (o *ImportOptions[T]) AllowUpdate() *ImportOptions[T] {
 	return o
 }
 
+// AllowApply opts into confirmed, transactional writes. The model must have
+// revisions, history and database uniqueness for the declared match key.
+func (o *ImportOptions[T]) AllowApply() *ImportOptions[T] {
+	o.apply = true
+	return o
+}
+
+// CreateMatchField initializes the nullable text column underlying a read-only
+// MatchField projection on creation only. It never enables general form writes.
+func (o *ImportOptions[T]) CreateMatchField(key, column string) *ImportOptions[T] {
+	o.createMatches = append(o.createMatches, importAlias{key, column})
+	return o
+}
+
 // Formats restricts the input formats. The default accepts CSV and XLSX.
 func (o *ImportOptions[T]) Formats(formats ...excel.Format) *ImportOptions[T] {
 	o.formats = append([]excel.Format{}, formats...)
@@ -147,6 +165,9 @@ func (s *store[T]) bindImport() error {
 		o.columns[key] = &importColumn{key: key, binding: b}
 	}
 	if err := o.validateKeys(); err != nil {
+		return err
+	}
+	if err := s.bindImportApply(); err != nil {
 		return err
 	}
 	for _, limit := range o.lengths {
@@ -274,38 +295,49 @@ func (s *store[T]) ImportMaxBytes() int64 {
 
 // PrepareImport binds validation to the same authorized context as the requesting transport.
 func (s *store[T]) PrepareImport(ctx context.Context) (func(importing.Request) (importing.Preview, error), error) {
+	if err := s.authorizeImport(ctx); err != nil {
+		return nil, err
+	}
+	return func(req importing.Request) (importing.Preview, error) {
+		if !slices.Contains(s.options.Import.formats, req.Format) {
+			return importing.Preview{}, importing.ErrInvalid
+		}
+		return s.previewImport(ctx, req, s.options.Import.inputFields())
+	}, nil
+}
+
+func (s *store[T]) authorizeImport(ctx context.Context) error {
 	o := s.options.Import
 	if o == nil || !accesscheck.AllowsMutation(ctx) || accesscheck.From(ctx) == nil && o.policy == nil {
-		return nil, resource.ErrForbidden
+		return resource.ErrForbidden
 	}
 	for _, op := range []resource.Operation{resource.List, resource.Import} {
 		if err := s.Authorize(ctx, op); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if o.policy != nil {
 		if err := o.policy(ctx); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for _, spec := range o.relations {
 		target := o.columns[spec.key].target
 		if target == nil {
-			return nil, resource.ErrForbidden
+			return resource.ErrForbidden
 		}
 		if err := target.Authorize(ctx, resource.List); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return func(req importing.Request) (importing.Preview, error) {
-		if !slices.Contains(o.formats, req.Format) {
-			return importing.Preview{}, importing.ErrInvalid
-		}
-		fields := make([]importing.Field, 0, len(o.fields))
-		for _, key := range o.fields {
-			f := o.columns[key].field
-			fields = append(fields, importing.Field{Key: key, Label: f.Label, Labels: f.Labels})
-		}
-		return s.previewImport(ctx, req, fields)
-	}, nil
+	return nil
+}
+
+func (o *ImportOptions[T]) inputFields() []importing.Field {
+	fields := make([]importing.Field, 0, len(o.fields))
+	for _, key := range o.fields {
+		f := o.columns[key].field
+		fields = append(fields, importing.Field{Key: key, Label: f.Label, Labels: f.Labels})
+	}
+	return fields
 }

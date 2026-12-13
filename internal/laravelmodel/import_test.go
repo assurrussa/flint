@@ -214,3 +214,53 @@ func TestImportMatchesStoredScalarsAndReportsEmptyValidationErrors(t *testing.T)
 		t.Fatalf("unexpected preview: %+v, %v", p, err)
 	}
 }
+
+type importDetail struct {
+	ID, ProductID int64
+	SKU           string
+}
+
+type keyedProduct struct {
+	ID, Revision int64
+	SKU          *string
+	Detail       *importDetail `model:"has_one,foreign_key=product_id"`
+}
+
+func TestApplyImportRequiresADeclaredModelKey(t *testing.T) {
+	def := resource.Definition[keyedProduct]{
+		Key: "catalog", Title: "Catalog", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+		Fields: []resource.Field{fields.Text("detail.sku", "SKU")},
+	}
+	spec := func() *laravelmodel.ImportOptions[keyedProduct] {
+		return new(laravelmodel.ImportOptions[keyedProduct]).Fields("sku").MatchField("sku", "detail.sku").
+			MatchBy("sku").AllowUpdate().AllowApply()
+	}
+	opts := laravelmodel.Options[keyedProduct]{
+		Scope:     func(_ context.Context, q *model.Builder[keyedProduct]) *model.Builder[keyedProduct] { return q },
+		Authorize: func(context.Context, resource.Operation, *keyedProduct) error { return nil },
+		History:   laravelmodel.History[keyedProduct](),
+	}
+	for _, invalid := range []*laravelmodel.ImportOptions[keyedProduct]{
+		spec(), spec().CreateMatchField("sku", "id"), spec().CreateMatchField("sku", "revision"),
+		spec().CreateMatchField("sku", "unknown"), spec().CreateMatchField("other", "sku"),
+		spec().CreateMatchField("sku", "sku").CreateMatchField("sku", "sku"),
+	} {
+		opts.Import = invalid
+		if _, err := laravelmodel.Compile(def, opts); err == nil {
+			t.Fatal("accepted an invalid match source")
+		}
+	}
+	opts.Import = spec().CreateMatchField("sku", "sku")
+	if _, err := laravelmodel.Compile(def, opts); err != nil {
+		t.Fatalf("update-only import: %v", err)
+	}
+	opts.History = nil
+	if _, err := laravelmodel.Compile(def, opts); err == nil {
+		t.Fatal("missing history accepted")
+	}
+	opts.History = laravelmodel.History[keyedProduct]()
+	def.Concurrency = resource.Concurrency{LastWriteWins: true}
+	if _, err := laravelmodel.Compile(def, opts); err == nil {
+		t.Fatal("missing revision accepted")
+	}
+}

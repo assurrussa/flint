@@ -1,9 +1,10 @@
-# Preview a CSV or XLSX import
+# Preview and apply a CSV or XLSX import
 
 In the [independent starter](../examples/starter/README.md#run-the-example),
 sign in as an owner and open **Demo products → Import**. The preview checks
 the file against the current catalogue. It leaves products, related records,
-revisions, history and the audit log unchanged. There is no save step.
+revisions, history and the audit log unchanged. Once all rows pass,
+**Apply import** lets you confirm the whole file in React or Vue.
 
 ## Try the seeded catalogue
 
@@ -21,10 +22,8 @@ With the original seed data, row 2 predicts **Update**, row 3 **Create**,
 row 4 **Conflict** and row 5 **Invalid**. Desk Mat already owns that name
 and has no SKU. The starter requires all four values, an exact seller name
 and an integer price from 0 to 1,000,000,000 kopecks. SKUs are case-sensitive.
-The preview checks the trimmed input and the exact spelling from the file,
-so an older SKU with surrounding spaces can still match. If both spellings
-identify different products, the row is a conflict. File duplicates use the
-trimmed SKU. In XLSX, store SKUs as text to keep leading zeroes.
+The starter trims surrounding whitespace from SKUs before matching and
+checking for duplicates. In XLSX, store SKUs as text to keep leading zeroes.
 
 React and Vue suggest columns by matching public field keys and localized
 labels, ignoring case and surrounding header spaces. For example, rename
@@ -32,14 +31,40 @@ labels, ignoring case and surrounding header spaces. For example, rename
 **Product** and choose **Preview**. Each field needs a different column.
 Ambiguous matches stay open for selection. Extra columns are ignored.
 
-Changing a mapping clears the previous results. Each preview sends the
-original file again. Closing the dialog discards the selection. The server
-keeps no import file between requests.
+To try a successful run, remove rows 4 and 5, select the revised file and
+choose **Apply import**. Check the totals and confirm. The report shows
+one updated product and one created product. Closing the report refreshes
+the current list with its filters intact.
+
+Changing the file or mapping clears the previous confirmation. Preview and
+apply each send the original file. The server keeps no file between requests.
+Closing the dialog discards the selection and confirmation.
 
 ![Vue preview with manual column mapping and two row errors](starter-import-vue.png)
 
 Run `make test-browser-imports` from the repository root to try both
 clients with disposable starter databases.
+
+## Upgrade the starter catalogue
+
+Pause catalogue writes from all processes and back up the database. The
+`demo_product_details` table becomes a read-only view for `detail.sku`.
+Its technical `id` now equals `product_id`. Migrate any external references
+to old detail IDs before upgrading. The migration stops if another table
+has a foreign key to the old table or if it has custom columns. Move those
+relationships and values before retrying.
+
+Run `go run . migrate` from `examples/starter` before starting the updated
+application. The [SKU migrations](../examples/starter/database/migrations/demo_product_sku.go)
+check all legacy details, including products in the trash. If a detail
+has no product, an invalid or blank SKU, or a duplicate seller and SKU
+after trimming, correct the records identified by the error and rerun
+the migration. The steps support restarting after interrupted MySQL DDL.
+
+The migration copies and verifies the trimmed SKUs in `demo_products.sku`.
+Products without details retain a null SKU. A case-sensitive unique index
+on `(seller_id, sku)` reserves keys even in the trash. Write SKUs through
+the product model.
 
 ## Enable a model resource
 
@@ -56,6 +81,9 @@ options.Import = flint.Import[models.DemoProduct]().
     Unique("name").
     MaxLength(255, "name", "sku").
     AllowCreate().AllowUpdate()
+
+// Add these only when the resource and journal are ready for writes.
+options.Import.CreateMatchField("sku", "sku").AllowApply()
 ```
 
 - `Fields` declares required inputs in display order. Use text, textarea,
@@ -73,6 +101,9 @@ options.Import = flint.Import[models.DemoProduct]().
   and SKU match the 255-character columns declared by the starter.
 - `MatchField` names a `has_one` text projection for matching only.
   Here `sku` reads `detail.sku` without making the relationship editable.
+  For writable imports, pair each such projection with `CreateMatchField`.
+  It initializes the underlying directly mapped `*string` column when
+  creating a record. Keep this column out of the resource's ordinary fields.
 - `MatchBy` uses the resolved seller and SKU together. No match predicts
   creation and one active match predicts an update. Enable `AllowCreate`,
   `AllowUpdate` or both. Multiple matches, a match in the trash or a
@@ -87,9 +118,14 @@ options.Import = flint.Import[models.DemoProduct]().
   databases. Other drivers check exact decoded values within the file.
   Use visible, unformatted list columns for scalar match and uniqueness checks.
 
-The declaration creates no database constraint. The starter stores the SKU in
-`demo_product_details` and the seller in `demo_products`. This preview
-cannot reserve their combination or guarantee a later write.
+`AllowCreate` and `AllowUpdate` alone enable predictions only. To enable
+`AllowApply`, configure a revision column, [resource history](resource-history.md)
+and `Config.Journal` on the same database. Custom writers must use the supplied
+transaction and declare `TransactionalWriters()` on history. The host must
+enforce match and unique keys with database constraints. Run migrations
+after enabling writes. Flint registers one receipt table per panel using
+its configured table prefix. Setting `FLINT_DEMO_AUDIT=false` leaves the
+starter with preview only.
 
 With [Access](access.md), the actor needs list and import grants on the
 resource and list access to each lookup resource. The host's
@@ -99,24 +135,39 @@ import builder for an additional policy. This policy is required without
 Access. Each row must pass the configured create or update policy, scope
 checks, form rules and model validation. Like the edit form, an update
 checks editing rules only for changed values. A match with no changes still
-counts as an update. A denied seller looks the same as a missing seller.
+counts as an update in preview. A denied seller looks the same as a missing seller.
 If the access service fails, the whole preview fails without returning
 partial results. Keep these callbacks free of side effects.
 Role preview blocks import. Omitting `Import` leaves the button,
-permission and route unregistered.
+permission and routes unregistered.
 
-## Call the preview from Go
+## Preview and apply from Go
 
 Use `flint.WithPrincipal` with the registered application's context and
 an already verified principal. Hosts with an HTTP-only admission policy
 need `Config.AuthorizePrincipal` for direct Go calls.
 Import `github.com/assurrussa/laravel-go-excel` as `excel`. The caller owns
-the `io.ReaderAt` and supplies its actual byte length.
+the `io.ReaderAt` and supplies its actual byte length. Keep the source
+unchanged across both calls.
 
 ```go
-func previewProducts(ctx context.Context, panel *flint.Panel, src io.ReaderAt, size int64) (flint.ImportPreview, error) {
+func previewProducts(
+    ctx context.Context, panel *flint.Panel, src io.ReaderAt, size int64,
+) (flint.ImportPreview, error) {
     return panel.PreviewImport(ctx, "demo-products", flint.ImportRequest{
         Reader: src, Size: size, Format: excel.CSV,
+    })
+}
+
+// Call only after the user approves this specific preview.
+func applyProducts(
+    ctx context.Context, panel *flint.Panel, src io.ReaderAt, size int64, approved flint.ImportPreview,
+) (flint.ImportReport, error) {
+    return panel.ApplyImport(ctx, "demo-products", flint.ImportApplyRequest{
+        Request: flint.ImportRequest{
+            Reader: src, Size: size, Format: excel.CSV, Mapping: approved.Mapping,
+        },
+        Confirmation: approved.Confirmation,
     })
 }
 ```
@@ -126,13 +177,38 @@ A nil `Mapping` requests automatic suggestions. If `Ready` is false, inspect
 complete one-based mapping such as
 `map[string]int{"name": 1, "sku": 2, "price": 3, "seller": 4}`.
 `Ready` indicates complete mapping. Inspect `Conflicts`, `Invalid` and
-`Errors` for row problems even when the Go error is nil.
+`Errors` for row problems even when the Go error is nil. Offer to apply
+only when `Confirmation` is nonempty.
 
-The embedded clients use the server-provided `importPreviewUrl` under the
-configured panel prefix. POST `multipart/form-data` to
-`/{resource}/import/preview` with the current CSRF token, one `file`,
-`format` (`csv` or `xlsx`) and optionally `mapping` as a JSON object string.
-The list's filters and selection do not affect the lookup.
+The embedded clients use `importPreviewUrl` and, when enabled, `importApplyUrl`
+under the configured panel prefix. POST `multipart/form-data` to
+`/{resource}/import/preview` with one `file`, `format` (`csv` or `xlsx`) and
+optionally `mapping` as a JSON object string. POST the same file and format,
+the preview's `mapping` and signed `confirmation` to `/{resource}/import/apply`.
+Send the current CSRF token in the `X-CSRF-Token` header for both requests.
+List filters and selection do not affect the lookup.
+
+## Confirmation and retries
+
+A clean preview gives the same principal **15 minutes** to start an import.
+The signature binds the panel, resource, file bytes, format, mapping and
+the full set of operations, resolved keys, matched records and revisions.
+Flint rechecks permissions, validates the file again and verifies the matches
+under lock. After all transactional hooks have run, Flint checks the stored
+record IDs, matching keys, imported values, permissions and revisions again.
+The records, revisions, journal and receipt commit together.
+A failure rolls back the whole file.
+
+If the response is lost, choose **Retry** or resend the identical request
+with the same confirmation. A committed import returns the original report
+for **24 hours**, subject to current access and matching keys. The receipt
+stores the report and internal record IDs for reauthorization. Each successful
+new import removes up to 100 expired receipts.
+
+An expired or mismatched confirmation, changed record or seller lookup,
+or a concurrent uniqueness conflict can return `flint.ErrImportStale`
+(HTTP 409). Preview again and review the current result before confirming.
+Flint never silently changes a planned creation into an update.
 
 ## File limits and results
 
@@ -149,11 +225,15 @@ The list's filters and selection do not affect the lookup.
   the first 50 rows and separately returns the first 100 errors, with
   source row numbers, public fields where available, codes and messages.
   **Only rows with issues** filters the displayed sample.
+- A successful `ImportReport` lists every source row in order as `created`,
+  `updated` or `unchanged`. Unchanged rows retain their revision and add no
+  journal event. An apply error can include a report with zero writes,
+  statuses `conflict`, `invalid` or `not_applied` and up to 100 errors.
+  When errors are present, `errorCount` counts all of them.
 - An invalid file or mapping (`flint.ErrInvalidImport`, HTTP 422) or a
   limit violation (`flint.ErrImportLimit`, HTTP 413) discards partial
   results. Handle `flint.ErrOperationUnavailable` for an unregistered
   operation and `resource.ErrForbidden` for denied access.
 
-Applying an import is future work. A write must recheck access, matches
-and revisions, enforce database uniqueness and commit with history and
-audit in the same transaction.
+See the [paginated CSV report in React](starter-import-report-react.png)
+and the [mobile XLSX report in Vue](starter-import-report-vue.png).

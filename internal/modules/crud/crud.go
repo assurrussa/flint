@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -58,6 +59,15 @@ func InstallResources(
 	}
 	if err := laravelmodel.BindImports(resources); err != nil {
 		return nil, err
+	}
+	for _, compiled := range resources {
+		if compiled.CanApplyImport() {
+			if !history {
+				return nil, fmt.Errorf("resource %q requires a journal for import writes", compiled.Definition().Key)
+			}
+			modules[provider].Migrations = append(modules[provider].Migrations, importing.Migration())
+			break
+		}
 	}
 	return resources, nil
 }
@@ -138,6 +148,10 @@ func installResource(
 	if len(compiled.ImportFormats()) != 0 {
 		preview := panelweb.UploadRoute(path+importPreviewPath, h.previewImport, compiled.ImportMaxBytes())
 		module.Routes = append(module.Routes, preview)
+		if compiled.CanApplyImport() {
+			apply := panelweb.UploadRoute(path+importApplyPath, h.applyImport, compiled.ImportMaxBytes())
+			module.Routes = append(module.Routes, apply)
+		}
 	}
 	var createChoices, editChoices, readFiles, readRichTextImages bool
 	for _, field := range definition.Fields {

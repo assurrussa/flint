@@ -45,19 +45,21 @@ type Problem struct {
 // Preview contains a sample for mapping and totals for the entire file.
 // Ready means that every declared field is mapped, even if some rows failed.
 type Preview struct {
-	Headers    []string       `json:"headers"`
-	Sample     []string       `json:"sample"`
-	Fields     []Field        `json:"fields"`
-	Mapping    map[string]int `json:"mapping"`
-	Ready      bool           `json:"ready"`
-	Total      int            `json:"total"`
-	Create     int            `json:"create"`
-	Update     int            `json:"update"`
-	Conflicts  int            `json:"conflicts"`
-	Invalid    int            `json:"invalid"`
-	Rows       []Row          `json:"rows"`
-	Errors     []Problem      `json:"errors"`
-	ErrorCount int            `json:"errorCount"`
+	// Confirmation binds a clean, complete preview to its source and actor.
+	Confirmation string         `json:"confirmation,omitempty"`
+	Headers      []string       `json:"headers"`
+	Sample       []string       `json:"sample"`
+	Fields       []Field        `json:"fields"`
+	Mapping      map[string]int `json:"mapping"`
+	Ready        bool           `json:"ready"`
+	Total        int            `json:"total"`
+	Create       int            `json:"create"`
+	Update       int            `json:"update"`
+	Conflicts    int            `json:"conflicts"`
+	Invalid      int            `json:"invalid"`
+	Rows         []Row          `json:"rows"`
+	Errors       []Problem      `json:"errors"`
+	ErrorCount   int            `json:"errorCount"`
 }
 
 // Add counts a validated row and keeps the first 50 rows and 100 problems independently.
@@ -81,13 +83,19 @@ func (p *Preview) Add(row Row, problems []Problem) {
 		p.Rows = append(p.Rows, row)
 	}
 	p.ErrorCount += len(problems)
+	p.Errors = AppendProblems(p.Errors, problems)
+}
+
+// AppendProblems bounds diagnostic size for both previews and rejected imports.
+func AppendProblems(dst, problems []Problem) []Problem {
 	for _, problem := range problems {
-		if len(p.Errors) >= 100 {
+		if len(dst) >= 100 {
 			break
 		}
 		problem.Message = excerpt(problem.Message, 256)
-		p.Errors = append(p.Errors, problem)
+		dst = append(dst, problem)
 	}
+	return dst
 }
 
 func excerpt(value string, limit int) string {

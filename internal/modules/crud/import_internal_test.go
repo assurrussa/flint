@@ -183,3 +183,31 @@ func importMultipart(t *testing.T, fields map[string]string, files int, data str
 	r.Header.Set("Content-Type", w.FormDataContentType())
 	return r
 }
+
+func (f failingImport) PrepareImportApply(context.Context) (func(importing.ApplyRequest) (importing.Report, error), error) {
+	return nil, f.admission
+}
+
+func TestApplyImportNeverDisplaysPolicyRecords(t *testing.T) {
+	const secret = "private-product"
+	for _, tc := range []struct {
+		cause error
+		want  int
+	}{
+		{resource.ErrForbidden, http.StatusForbidden},
+		{resource.ErrNotFound, http.StatusNotFound},
+		{rbac.ErrUnavailable, http.StatusServiceUnavailable},
+	} {
+		err := errors.Join(tc.cause, &resource.ConflictError{Current: resource.Record{ID: secret}},
+			&resource.ValidationError{Fields: map[string]string{"name": secret}})
+		h := resourceHandler{resource: failingImport{admission: err}, base: "/products"}
+		kernel := &web.Kernel{Handler: h.applyImport}
+		req := importMultipart(t, map[string]string{"format": "csv", "confirmation": "example"}, 1, "name\nLamp")
+		req.Header.Set("Accept", "application/json")
+		rec := httptest.NewRecorder()
+		kernel.ServeHTTP(rec, req)
+		if rec.Code != tc.want || strings.Contains(rec.Body.String(), secret) {
+			t.Fatalf("unsafe error: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+}

@@ -117,14 +117,14 @@ The audit page requires `audit.view`, the journal's own policy and current
 list and export permission for the same resource and original scope.
 The order history remains unchanged.
 
-## Reading files and future imports
+## Reading and importing files
 
 [Laravel Go Excel](https://github.com/assurrussa/laravel-go-excel) also
 offers `excel.Read` and per-cell validation for standalone applications.
 A site, API or worker can supply an iterator or use `laravel.Rows` with
 an authorized model query. The standalone package has no panel policies.
 
-For a Flint resource, use [import preview](resource-import.md) to map
-columns and validate rows against the catalogue. The starter previews
-products and exports orders. Applying an import, choosing individual
-export records or columns, and queued processing remain future work.
+The starter [imports products](resource-import.md) and exports orders.
+Map columns, preview the entire file and confirm a clean import to save
+all changes together. Selecting individual export records or columns and
+queued processing remain future work.
