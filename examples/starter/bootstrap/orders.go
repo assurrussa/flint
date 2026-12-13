@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 
+	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -83,6 +84,8 @@ func demoOrders(editable bool) flint.Registration {
 		options.Authorize = authorizeDemoOrder
 		options.AuthorizeEdit = canEditDemoOrder
 		options.RecordActions = demoOrderActions()
+		options.Export = flint.Export[models.DemoOrder]().
+			Fields("id", orderStatusKey, fulfillmentKey, "total").Formats(excel.CSV, excel.XLSX)
 		options.History = flint.History[models.DemoOrder]().
 			Fields(orderStatusKey, fulfillmentKey, "total", cancelReasonKey).
 			Repeaters(orderItemsKey).AuthorizeArchivedRow(archivedOrderItem).TrackActions().AuthorizeView(viewHistory[models.DemoOrder]).

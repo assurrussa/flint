@@ -1,13 +1,13 @@
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, router } from '@inertiajs/react'
-import { Fragment, type ComponentType, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type FormEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { actionCatalog, fieldBadge, recordActionControls } from '../shared/recordActions.ts'
 import { ActionDialog } from './ActionDialog.tsx'
-import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, listFilters, type ListFilter, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, prepareExport, recordChanges, listFilters, type ListFilter, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
@@ -55,6 +55,7 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
 export function IndexPage(props: ListProps) {
   const { resource, rows = [], filters = {}, pageSize, total } = props
   const formSuffix = formQuerySuffix(props)
+  const exportID = useId()
   useEffect(() => restoreListFocus(resource), [resource])
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
@@ -74,6 +75,9 @@ export function IndexPage(props: ListProps) {
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [actions] = useState(() => createListActions(router))
   const { busy, error, message, needsRefresh, conflict, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
+  const [navigating, setNavigating] = useState(false)
+  useLayoutEffect(() => watchListNavigation(router, setNavigating), [])
+  const exportBusy = busy || layoutState.busy || navigating
   const changes = recordChanges(resource, conflict)
   const catalog = useMemo(() => actionCatalog(props), [props.recordActions, props.gridScroll?.data])
   const [viewedID, setViewedID] = useState<string>()
@@ -278,6 +282,18 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
+          {props.exportUrl && !!props.exportFormats?.length && <>
+            <button type="button" className="flint-button flint-button-secondary" popoverTarget={exportID} disabled={exportBusy}>
+              <Icon name="download" />{t('Export')}<Icon name="down" />
+            </button>
+            <form id={exportID} popover="auto" className="flint-list-popover flint-list-export" aria-label={t('Export')}
+              method="post" action={props.exportUrl} onSubmit={event => prepareExport(event.currentTarget)}>
+              <input type="hidden" name="_token" />
+              <p>{t('All matching records')}</p>
+              {props.exportFormats.map(format => <button key={format} type="submit" className="flint-list-action"
+                name="format" value={format} disabled={exportBusy}>{format.toUpperCase()}</button>)}
+            </form>
+          </>}
           {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
         </div>
         {selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>

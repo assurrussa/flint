@@ -36,12 +36,12 @@ export default defineConfig({
   ...(preferences ? {testMatch: '**/notification-preferences.spec.js'} :
     messages ? {testMatch: ['**/richtext.spec.js', '**/richtext_media.spec.js']} : monitoring ? {testMatch: '**/monitoring.spec.js'} :
     relations ? {testMatch: '**/relation-manager.spec.js'} :
-    actions ? {testMatch: ['**/actions.spec.js', '**/history.spec.js']} :
+    actions ? {testMatch: ['**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js']} :
     orders ? {testMatch: '**/orders.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
-        '**/actions.spec.js', '**/history.spec.js', '**/orders.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
+        '**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/orders.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
   fullyParallel: false,
   timeout: 30_000,

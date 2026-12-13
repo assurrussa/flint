@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/history"
 	"github.com/assurrussa/flint/resource"
 )
@@ -105,12 +106,21 @@ func (p *Panel) listAudit(ctx context.Context, ops *panelOperations, f AuditFilt
 }
 
 func auditVisibility(ops *panelOperations, j *audit.Journal) audit.Policy {
-	type subject struct{ resource, id, scope, lifetime string }
+	type subject struct {
+		resource, id, scope, lifetime string
+		collection                    bool
+	}
 	// Cache only this page's subject checks. Never retain an access decision
 	// across requests, even for the same principal.
 	known := make(map[subject]error)
 	return func(ctx context.Context, e audit.Entry) error {
-		key := subject{e.Resource, e.RecordID, e.Scope, e.Lifecycle}
+		// A collection event has no record identity. Never share an access
+		// decision with another kind of record-less event.
+		collection := e.Kind == exporting.Event
+		if collection && (e.RecordID != "" || e.Action != "export" || e.HasVersion || e.Lifecycle != "" || e.Revision != "") {
+			return audit.ErrForbidden
+		}
+		key := subject{e.Resource, e.RecordID, e.Scope, e.Lifecycle, collection}
 		if err, ok := known[key]; ok {
 			return err
 		}
@@ -125,11 +135,11 @@ func auditVisibility(ops *panelOperations, j *audit.Journal) audit.Policy {
 	}
 }
 
-func checkAuditEntry(ctx context.Context, ops *panelOperations, j *audit.Journal, e audit.Entry) error {
+func checkAuditScope(ctx context.Context, original string) error {
 	d := accesscheck.From(ctx)
 	var scopes []ScopeRef
-	if e.Scope != "" {
-		kind, id, ok := strings.Cut(e.Scope, "/")
+	if original != "" {
+		kind, id, ok := strings.Cut(original, "/")
 		scope := ScopeRef{Kind: kind, ID: id}
 		if !ok || !scope.Valid() {
 			return audit.ErrForbidden
@@ -137,7 +147,31 @@ func checkAuditEntry(ctx context.Context, ops *panelOperations, j *audit.Journal
 		scopes = []ScopeRef{scope}
 	}
 	if err := d.Check(ctx, AuditView, scopes...); err != nil {
+		if errors.Is(err, resource.ErrForbidden) {
+			return audit.ErrForbidden
+		}
 		return err
+	}
+	return nil
+}
+
+func checkAuditEntry(ctx context.Context, ops *panelOperations, j *audit.Journal, e audit.Entry) error {
+	if err := checkAuditScope(ctx, e.Scope); err != nil {
+		return err
+	}
+	if e.Kind == exporting.Event {
+		model := ops.resources[e.Resource]
+		if model == nil {
+			return audit.ErrForbidden
+		}
+		scope, err := model.AuthorizeExport(ctx)
+		if err != nil {
+			return err
+		}
+		if scope != e.Scope {
+			return audit.ErrForbidden
+		}
+		return nil
 	}
 	if e.Resource == "" && e.RecordID == "" {
 		return nil

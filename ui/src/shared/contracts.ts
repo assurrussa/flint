@@ -289,6 +289,8 @@ export interface ListProps extends ShellProps {
   pageSize: number
   total: number
   gridPager?: GridPagerData
+  exportUrl?: string
+  exportFormats?: string[]
   bulkTrashUrl?: string
   bulkRestoreUrl?: string
   bulkUpdates?: BulkUpdateAction[]

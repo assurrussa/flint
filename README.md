@@ -18,7 +18,7 @@ checkout. Create your first Flint account as shown in the [starter sign-in steps
 The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
 [form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md),
-[record and bulk actions](docs/resource-actions.md)
+[record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md)
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
 
 ## Workflows
@@ -31,7 +31,7 @@ Each optional workflow lives in its own Go package under [`workflows/`](workflow
 
 ## Add Flint to a Laravel application
 
-Use Go 1.27.4 and Laravel Go v0.3.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
+Use Go 1.27.5 and Laravel Go v0.3.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
 
 ```go
 panel := flint.NewWithModules(flint.Config{
@@ -83,6 +83,10 @@ form, policies and allowed changes once in Go for both embedded clients.
 [Record history](docs/resource-history.md) lets staff compare changes made by
 the application and the panel, then restore selected fields when authorized.
 The optional audit log lists events without loading their snapshots.
+
+Use [resource exports](docs/resource-export.md) to download all matching
+orders in CSV or XLSX. The host selects the fields and grants export
+permission separately from viewing or editing an order.
 
 For a complete example with the host's existing sign-in, see
 [Add a product resource](docs/installation.md#add-products-to-the-same-panel)
@@ -401,7 +405,7 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
-From the repository root, use Go 1.27.4, Node 24, npm, Python 3 (for the
+From the repository root, use Go 1.27.5, Node 24, npm, Python 3 (for the
 clean consumer check), and GNU Make (including macOS's system make).
 
 ```sh

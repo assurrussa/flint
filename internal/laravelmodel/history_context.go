@@ -29,3 +29,8 @@ func Journal(ctx context.Context) *audit.Journal {
 	j, _, _ := historyJournal(ctx)
 	return j
 }
+
+// ExportJournal resolves the verified operation identity independently of record history.
+func ExportJournal(ctx context.Context) (*audit.Journal, audit.Actor, string) {
+	return historyJournal(ctx)
+}

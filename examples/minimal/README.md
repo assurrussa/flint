@@ -2,7 +2,7 @@
 
 Start with your Laravel application, then add Flint as a package. This example serves its own home page at `/` and mounts the embedded Flint UI at `/admin`. [main.go](main.go) is the application and the integration. [preview.go](preview.go) provides only a local preview sign-in using Laravel's memory sessions and CSRF middleware.
 
-From the Flint repository root (Go 1.27.4 and OpenSSL):
+From the Flint repository root (Go 1.27.5 and OpenSSL):
 
 ```sh
 make minimal-react

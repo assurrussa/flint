@@ -69,7 +69,7 @@ if not flint_version:
         standalone.mkdir()
         module = flint + "/integrations/" + name
         (standalone / "go.mod").write_text(
-            f"module example.test/{name}\n\ngo 1.27.4\n\nrequire {module} {candidate}\n", encoding="utf-8",
+            f"module example.test/{name}\n\ngo 1.27.5\n\nrequire {module} {candidate}\n", encoding="utf-8",
         )
         (standalone / "main.go").write_text(
             f'package main\n\nimport _ "{module}"\n\nfunc main() {{}}\n', encoding="utf-8",
@@ -81,7 +81,7 @@ if native_checkout := os.environ.get("FLINT_UPLOAD_TEST_GOUPLOADS_SOURCE"):
     pack(Path(native_checkout), native, version)
     requirements.append((native, version))
 (app / "go.mod").write_text(
-    "module example.test/flint-upload-consumer\n\ngo 1.27.4\n\nrequire (\n"
+    "module example.test/flint-upload-consumer\n\ngo 1.27.5\n\nrequire (\n"
     + "".join(f"\t{module} {version}\n" for module, version in requirements)
     + ")\n",
     encoding="utf-8",

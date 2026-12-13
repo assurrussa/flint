@@ -3,9 +3,33 @@ import type { GridSort } from '../datagrid/contract.ts'
 
 import type { BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
+import { csrfToken } from './csrf.ts'
 import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
 import { actionError, actionPayload, type ActionControl, type ActionDraft, type ActionValidation } from './recordActions.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
+
+// The server supplies the export URL with the next list. Keep the previous
+// selection unavailable during navigation, including interrupted visits.
+export function watchListNavigation(router: Pick<Router, 'on'>, setPending: (pending: boolean) => void) {
+  const visits = new Set<string>()
+  const start = router.on('start', ({ detail: { visit } }) => {
+    if (visit.async || visit.prefetch) return
+    visits.add(visit.id)
+    setPending(true)
+  })
+  const finish = router.on('finish', ({ detail: { visit } }) => {
+    if (visits.delete(visit.id) && !visits.size) setPending(false)
+  })
+  return () => { start(); finish() }
+}
+
+// The CSRF token can rotate while a list remains mounted. Let the browser
+// handle the resulting file download without buffering it in the client.
+export function prepareExport(form: HTMLFormElement) {
+  const token = form.elements.namedItem('_token')
+  if (token instanceof HTMLInputElement) token.value = csrfToken()
+  form.hidePopover()
+}
 
 export function resourceFilters(resource: Resource) {
   return resource.filters ?? resource.fields.filter(field => field.filter)
