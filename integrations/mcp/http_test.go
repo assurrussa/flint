@@ -123,9 +123,12 @@ type remoteProbe struct {
 	subject string
 	denial  error
 	checks  atomic.Int32
+	listed  atomic.Int32
 }
 
 func (p *remoteProbe) RemoteGrantID() string { return "grant" }
+
+func (p *remoteProbe) DiscloseProposalTools() { p.listed.Add(1) }
 
 func (p *remoteProbe) ProposalScopeRequired(operation, key string) bool {
 	return operation == "status" && (p.create || p.update) && key == "" ||
@@ -486,6 +489,19 @@ func connectRemote(t *testing.T, e *endpoint) *mcp.ClientSession {
 	}
 	t.Cleanup(func() { _ = session.Close() })
 	return session
+}
+
+func TestRemoteSDKDisclosure(t *testing.T) {
+	p := &remoteProbe{probe: probe{create: true, update: true}}
+	e := testEndpoint(t, p)
+	e.verify = allowProposals
+	session := connectRemote(t, e)
+	if got := invoke(t, session, readTool, `{"resource":"orders","id":"17"}`); got.IsError || p.listed.Load() != 0 {
+		t.Fatal("ordinary read disclosed proposal tools", got)
+	}
+	if _, err := session.ListTools(t.Context(), nil); err != nil || p.listed.Load() != 1 {
+		t.Fatal("did not track the advertised tools", err)
+	}
 }
 
 func TestRemoteSDK(t *testing.T) {

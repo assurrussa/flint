@@ -8,7 +8,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -19,6 +18,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/mcpwire"
 )
 
 // Identity contains the verified attributes of a user access token.
@@ -147,14 +147,8 @@ var endpointPath = regexp.MustCompile(`^(/[a-zA-Z0-9_.~-]+)+$`)
 // Host or forwarded headers, and must address exactly the registered route.
 func httpsURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
-		raw != "https://"+u.Host+u.Path || strings.HasSuffix(u.Host, ":") {
+	if err != nil || u.Scheme != "https" || !mcpwire.ValidAuthority(u) || raw != "https://"+u.Host+u.Path {
 		return nil, errors.New("flint: invalid remote MCP HTTPS URL")
-	}
-	if port := u.Port(); port != "" {
-		if n, e := strconv.ParseUint(port, 10, 16); e != nil || n == 0 {
-			return nil, errors.New("flint: invalid remote MCP port")
-		}
 	}
 	return u, nil
 }
