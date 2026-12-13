@@ -1,22 +1,28 @@
 package crud
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
-const exportPath = "/export"
+const (
+	exportPath    = "/export"
+	exportModeKey = "mode"
+)
 
 // A stateless host can authorize requests without resolving a principal.
 // With a journal, every generated file must have an identified actor.
@@ -25,13 +31,16 @@ func exportIdentityAvailable(r *web.Request) bool {
 	return journal == nil || (actor.Namespace != "" && actor.Subject != "")
 }
 
-func (h resourceHandler) putExport(r *web.Request, props inertia.Props, query resource.Query) error {
+func (h resourceHandler) putExport(
+	r *web.Request, props inertia.Props, query resource.Query, rows []panelweb.ResourceListRow,
+) error {
 	formats := h.resource.ExportFormats()
 	target := panelweb.MutationURL(r.Context(), h.collectionURL(r)+exportPath)
 	if len(formats) == 0 || target == "" || !exportIdentityAvailable(r) {
 		return nil
 	}
-	if _, err := h.resource.AuthorizeExport(r); err != nil {
+	scope, err := h.resource.AuthorizeExport(r)
+	if err != nil {
 		if errors.Is(err, resource.ErrForbidden) {
 			return nil
 		}
@@ -40,6 +49,16 @@ func (h resourceHandler) putExport(r *web.Request, props inertia.Props, query re
 	selection := resource.Query{Filters: query.Filters, Sort: query.Sort}
 	props["exportUrl"] = panelweb.ListPageURL(target, selection, 0).String()
 	props["exportFormats"] = formats
+	props["exportFields"] = h.resource.ExportFields()
+	props["exportMaxSelected"] = h.resource.ExportMaxSelected()
+	key := exporting.SelectionContext(r, h.resource.Definition().Key, scope, query.Filters)
+	props["exportContext"] = key
+	// InfiniteScroll appends rows without replacing top-level page props.
+	if h.resource.Pagination().Style == datagrid.LoadMore {
+		for i := range rows {
+			rows[i].ExportContext = key
+		}
+	}
 	return nil
 }
 
@@ -53,12 +72,38 @@ func exportRequest(r *web.Request) (exporting.Request, error) {
 			return exporting.Request{}, resource.ErrInvalidQuery
 		}
 	}
-	for key, values := range r.PostForm {
-		if (key != "format" && key != "_token") || len(values) != 1 {
-			return exporting.Request{}, resource.ErrInvalidQuery
+	req := exporting.Request{Format: excel.Format(r.PostForm.Get("format")), Filters: q.Filters, Sort: q.Sort}
+	if err := exportSelection(r, &req); err != nil {
+		return exporting.Request{}, err
+	}
+	return req, nil
+}
+
+// The arrays travel in single controls so an empty selection cannot disappear
+// when the browser serializes the form. Older clients send only the format.
+func exportSelection(r *web.Request, req *exporting.Request) error {
+	form := r.PostForm
+	for key, values := range form {
+		switch key {
+		case "format", "_token", exportModeKey, "ids", "fields", "exportContext":
+			if len(values) != 1 {
+				return resource.ErrInvalidQuery
+			}
+		default:
+			return resource.ErrInvalidQuery
 		}
 	}
-	return exporting.Request{Format: excel.Format(r.PostForm.Get("format")), Filters: q.Filters, Sort: q.Sort}, nil
+	if form.Has("fields") && (json.Unmarshal([]byte(form.Get("fields")), &req.Fields) != nil || req.Fields == nil) {
+		return resource.ErrInvalidQuery
+	}
+	if !form.Has(exportModeKey) && !form.Has("ids") && !form.Has("exportContext") {
+		return nil
+	}
+	if form.Get(exportModeKey) != "selected" || form.Get("exportContext") == "" ||
+		json.Unmarshal([]byte(form.Get("ids")), &req.RecordIDs) != nil || req.RecordIDs == nil {
+		return resource.ErrInvalidQuery
+	}
+	return nil
 }
 
 func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
@@ -69,7 +114,13 @@ func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	file, err := exporting.Prepare(r, h.resource, req)
+	file, err := exporting.Prepare(r, h.resource, req, r.PostForm.Get("exportContext"))
+	if errors.Is(err, exporting.ErrSelectionEmpty) {
+		return panelweb.PanelRejection(r, http.StatusConflict, "No records are available. Refresh your selection.")
+	}
+	if errors.Is(err, exporting.ErrSelectionChanged) {
+		return panelweb.PanelRejection(r, http.StatusConflict, "The list changed. Refresh your selection.")
+	}
 	if errors.Is(err, laravelmodel.ErrExportLimit) {
 		const message = "The export is too large. Narrow the filters."
 		if !r.ExpectsJSON() && panelweb.FlashNotice(r, panelweb.Notice(r, "warning", message)) {
@@ -90,6 +141,7 @@ func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
 	return web.StreamDownload(file.Name, func(dst io.Writer) error {
 		_, err := io.Copy(dst, file)
 		return err
-	}).WithHeader("Content-Type", file.ContentType).WithHeader("Cache-Control", "private, no-store").
+	}).WithHeader("X-Flint-Export-Rows", strconv.Itoa(file.Rows)).WithHeader("X-Flint-Export-Skipped", strconv.Itoa(file.Skipped)).
+		WithHeader("Content-Type", file.ContentType).WithHeader("Cache-Control", "private, no-store").
 		WithHeader("X-Content-Type-Options", "nosniff")
 }

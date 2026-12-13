@@ -17,6 +17,7 @@ interface EventSummary {
   action?: string
   exportFormat?: string
   exportRows?: number
+  exportSkipped?: number
   restoredFrom?: string
   actor: string
   source: string
@@ -86,7 +87,8 @@ const eventNames = new Map([
 export function eventTitle(event: EventSummary, language: Language) {
   if (event.kind === 'resource.export') {
     const count = event.exportRows === undefined ? '' : recordCount(language, event.exportRows)
-    return [translate(language, 'Export'), event.exportFormat?.toUpperCase(), count].filter(Boolean).join(' · ')
+    const skipped = event.exportSkipped ? translate(language, 'Skipped {count}', { count: event.exportSkipped }) : ''
+    return [translate(language, 'Export'), event.exportFormat?.toUpperCase(), count, skipped].filter(Boolean).join(' · ')
   }
   if (event.kind === 'record.version_restored') {
     return event.restoredFrom

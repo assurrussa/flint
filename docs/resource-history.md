@@ -193,7 +193,9 @@ both selected UTC calendar days. The Go filter's `Until` is exclusive.
 
 An enabled [collection export](resource-export.md#what-the-journal-records)
 writes one `resource.export` event without a record ID. Its header shows the
-format and, on success, the number of data rows. Visibility requires the
+format and, on success, the number of data rows. When selected records have
+become unavailable, the header also shows how many were skipped. Individual
+IDs, filter values and cell contents stay out of the event. Visibility requires the
 original audit scope and current list and export access. Exporting leaves
 record versions and revision numbers unchanged.
 

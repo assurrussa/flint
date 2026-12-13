@@ -86,8 +86,9 @@ the application and the panel, then restore selected fields when authorized.
 The optional audit log lists events without loading their snapshots.
 
 Use [resource exports](docs/resource-export.md) to download all matching
-orders in CSV or XLSX. The host selects the fields and grants export
-permission separately from viewing or editing an order.
+orders or select orders across pages. Choose columns and arrange them
+before downloading CSV or XLSX. The host limits the available fields and
+grants export permission separately from viewing or editing an order.
 
 In **Demo products**, [import a CSV or XLSX file](docs/resource-import.md).
 Map columns and check matches by seller and SKU without changing the catalogue.
