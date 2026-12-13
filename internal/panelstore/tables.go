@@ -16,6 +16,7 @@ const (
 	Locale            = "user_locale"
 	AdminAccounts     = "admin_accounts"
 	AdminSessions     = "admin_sessions"
+	AccessGeneration  = "rbac_gen"
 	AdminEmailIndex   = "admin_email_uq"
 	AdminExpiryIndex  = "admin_exp_idx"
 	ImportResults     = "import_results"

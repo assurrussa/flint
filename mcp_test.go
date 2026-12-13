@@ -1,0 +1,367 @@
+package flint_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
+)
+
+const (
+	mcpPath       = "/panel/settings/mcp-keys"
+	mcpPassword   = "bootstrap-operator-test-password"
+	mcpStaffEmail = "operator@example.test"
+)
+
+type testMCPPackage struct{}
+
+func (testMCPPackage) Register(*laravel.Registrar) error { return nil }
+
+type mcpPartition struct {
+	current   string
+	beforeRow func()
+	detach    bool
+}
+
+func (s *mcpPartition) Current(context.Context, flint.Principal) (string, error) {
+	return s.current, nil
+}
+
+func (s *mcpPartition) Restore(ctx context.Context, _ flint.Principal, _ string) (context.Context, error) {
+	if s.detach {
+		return context.WithoutCancel(ctx), nil
+	}
+	return ctx, nil
+}
+
+func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.AdminSecurityConfig) *flint.Panel {
+	def, opts := reportDefinition(1024, func() {
+		if hook := scope.beforeRow; hook != nil {
+			scope.beforeRow = nil
+			hook()
+		}
+	}, nil)
+	opts.Export = nil
+	opts.Authorize = func(ctx context.Context, op resource.Operation, _ *historyProduct) error {
+		if op != resource.List {
+			return errors.New("unexpected mutation policy")
+		}
+		return flint.From(ctx).CheckAccess(ctx, "reports.related")
+	}
+	extra := def
+	extra.Key = "private-reports"
+	module := flint.MCPModule(flint.MCPConfig{Scope: scope}, testMCPPackage{}, spec,
+		flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
+	// Even an unconditional business rule must not substitute for mcp.use.
+	policies := &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{
+		flint.MCPUse: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+			return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: time.Now()}, nil
+		},
+	}}
+	return flint.NewWithModules(flint.Config{
+		BasePath: "/panel", IndependentAuth: true, AdminSecurity: security,
+		Access: &flint.AccessConfig{Permissions: []string{"reports.related"}, Policies: policies},
+	}, flint.Dashboard(), flint.Settings(), flint.CRUD(flint.Model(def, opts), flint.Model(extra, opts)), module)
+}
+
+type mcpFixture struct {
+	p             *flint.Panel
+	app           *laraveltest.Client
+	member, owner flint.Principal
+	cookie        *http.Cookie
+	scope         *mcpPartition
+}
+
+func (f mcpFixture) change(t *testing.T, change flint.AccessChange) {
+	t.Helper()
+	ctx := flint.WithPrincipal(f.app.Context(), f.owner)
+	current, err := f.p.ReadAccess(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change.ExpectedGeneration = current.Generation
+	gen, err := f.p.ChangeAccess(ctx, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitAccessGeneration(t, f.p, gen)
+}
+
+func (f mcpFixture) permissions(t *testing.T, permissions ...string) {
+	t.Helper()
+	f.change(t, flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{
+		ID: "mcp", Name: "MCP", Permissions: permissions,
+	}})
+}
+
+func mcpSetup(t *testing.T, dsn string, driver db.Driver) (mcpFixture, laravel.Options) {
+	t.Helper()
+	scope := &mcpPartition{current: "north"}
+	p := testMCPPanel(scope, flint.MCPResource{
+		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "price"}, Filters: []string{"name"},
+	}, flint.AdminSecurityConfig{})
+	opts := appearanceAppOptions(t, p, bootstrapGuardPrefix)
+	if dsn != "" {
+		opts.Drivers = []db.Driver{driver}
+		opts.Env = opts.Env.With(map[string]string{"DATABASE_URL": dsn})
+	}
+	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
+	app := laraveltest.New(t, opts)
+	app.Command("migrate --force").AssertSuccessful()
+	seedReports(t, app.Context())
+	f := mcpFixture{
+		p: p, app: app, scope: scope, owner: bootstrapAdmin(t, app, recoveryEmail),
+		member: bootstrapAdmin(t, app, mcpStaffEmail),
+	}
+	startInvitationTestAccess(t, app.Context(), p)
+	f.change(t, flint.AccessChange{Operation: flint.AccessAddMember, Principal: f.member})
+	f.permissions(t, flint.MCPUse, "reports.related")
+	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
+		Principal: f.member, RoleID: "mcp",
+	}})
+	f.change(t, flint.AccessChange{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
+		ID: "north", Name: "North", Permissions: []string{flint.ResourcePermission(exportKey, resource.List)},
+	}})
+	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
+		Principal: f.member, RoleID: "north", Scope: flint.ScopeRef{Kind: "team", ID: "north"},
+	}})
+	f.cookie = signInForInvitation(t, app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
+	return f, opts
+}
+
+func (f mcpFixture) post(t *testing.T, cookie *http.Cookie, path, body string) *webtest.Response {
+	t.Helper()
+	client := f.app.Client.WithoutRedirects()
+	page := sendAdminCookieRequest(t, client, http.MethodGet, mcpPath, nil, cookie).AssertOK()
+	if strings.Contains(page.Body, "flint_mcp_") {
+		t.Fatal("token in settings document")
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, recoveryOrigin+path, strings.NewReader(body))
+	req.AddCookie(cookie)
+	req.Header.Set("X-CSRF-TOKEN", page.Request.Session().Token())
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	return client.Do(req)
+}
+
+type issuedMCPKey struct {
+	Token string `json:"token"`
+	Key   struct {
+		ID        string    `json:"id"`
+		RevokeURL string    `json:"revokeUrl"`
+		ExpiresAt time.Time `json:"expiresAt"`
+		CreatedAt time.Time `json:"createdAt"`
+	} `json:"key"`
+}
+
+func (f mcpFixture) issue(t *testing.T) issuedMCPKey {
+	t.Helper()
+	body := "{\"name\":\"Client\",\"resources\":[\"reports\"],\"current\":\"" + mcpPassword + "\"}"
+	resp := f.post(t, f.cookie, mcpPath, body).AssertOK()
+	var result issuedMCPKey
+	if json.Unmarshal([]byte(resp.Body), &result) != nil || result.Token == "" || result.Key.ID == "" ||
+		result.Key.ExpiresAt.Sub(result.Key.CreatedAt) != 30*24*time.Hour {
+		t.Fatal("invalid key response")
+	}
+	stored, err := db.Table("guard_mcp_keys").WhereEq("id", result.Key.ID).First[struct{ Digest, GrantJSON string }](f.app.Context())
+	if err != nil || len(stored.Digest) != 64 || strings.Contains(stored.Digest+stored.GrantJSON, result.Token) {
+		t.Fatal("key storage is invalid", err)
+	}
+	return result
+}
+
+func TestMCPAccess(t *testing.T) {
+	for _, tc := range []struct {
+		name, env string
+		driver    db.Driver
+	}{
+		{"sqlite", "", nil},
+		{"postgres", "FLINT_TEST_MCP_POSTGRES_URL", postgres.Driver},
+		{"mysql", "FLINT_TEST_MCP_MYSQL_URL", mysql.Driver},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dsn := os.Getenv(tc.env)
+			if tc.env != "" && dsn == "" {
+				t.Skip("provide an isolated database: " + tc.env)
+			}
+			f, _ := mcpSetup(t, dsn, tc.driver)
+			checkMCPAccess(t, f)
+		})
+	}
+}
+
+func checkMCPAccess(t *testing.T, f mcpFixture) {
+	t.Helper()
+	ctx := f.app.Context()
+	f.post(t, f.cookie, mcpPath, `{"name":"Client","resources":["reports"],"current":"wrong"}`).AssertStatus(422)
+	f.post(t, f.cookie, mcpPath, `{"name":"Client","resources":["private-reports"],"current":"wrong"}`).AssertStatus(403)
+	first := f.issue(t)
+	second := f.issue(t)
+	for _, token := range []string{"", first.Token[:43] + second.Token[43:]} {
+		if _, err := f.p.OpenMCP(ctx, token); !errors.Is(err, flint.ErrUnauthenticated) {
+			t.Fatal("accepted forged key", err)
+		}
+	}
+	r, err := f.p.OpenMCP(ctx, first.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := r.Catalog(ctx)
+	if err != nil || len(catalog) != 1 || catalog[0].Key != exportKey {
+		t.Fatal("catalogue", err)
+	}
+	page, err := r.List(ctx, exportKey, resource.Query{})
+	if err != nil || len(page.Items) != 2 || page.Items[0]["id"] != "1" || len(page.Items[0]) != 2 {
+		t.Fatal("list projection", err)
+	}
+	if _, err = r.Read(ctx, "private-reports", "1"); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatal("unselected resource", err)
+	}
+	for _, id := range []string{"2", "9"} {
+		if _, err = r.Read(ctx, exportKey, id); !errors.Is(err, resource.ErrNotFound) {
+			t.Fatal("hidden record", err)
+		}
+	}
+	row, err := r.Read(ctx, exportKey, "1")
+	if err != nil || len(row) != 2 || row["price"] != "10" {
+		t.Fatal("detail", err)
+	}
+	f.scope.current = "south"
+	if _, err = r.Read(ctx, exportKey, "1"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("changed membership", err)
+	}
+	f.scope.current = "north"
+	owner := signInForInvitation(t, f.app.Client.WithoutRedirects(), recoveryEmail, mcpPassword)
+	f.post(t, owner, first.Key.RevokeURL, "{}").AssertStatus(404)
+	f.scope.beforeRow = func() { f.post(t, f.cookie, first.Key.RevokeURL, "{}").AssertOK() }
+	if result, err := r.Read(ctx, exportKey, "1"); err == nil || result != nil {
+		t.Fatal("released row after concurrent revocation")
+	}
+	if _, err = r.Catalog(ctx); !errors.Is(err, flint.ErrUnauthenticated) {
+		t.Fatal("revoked key", err)
+	}
+	checkMCPGrantChanges(t, f, second)
+}
+
+func checkMCPGrantChanges(t *testing.T, f mcpFixture, second issuedMCPKey) {
+	t.Helper()
+	ctx := f.app.Context()
+	r, err := f.p.OpenMCP(ctx, second.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.scope.beforeRow = func() { f.permissions(t, flint.MCPUse) }
+	if page, err := r.List(ctx, exportKey, resource.Query{}); err == nil || len(page.Items) > 0 {
+		t.Fatal("returned rows after role change")
+	}
+	if catalog, err := r.Catalog(ctx); err != nil || len(catalog) != 0 {
+		t.Fatal("missing nested authorization", err)
+	}
+	f.permissions(t, "reports.related")
+	if _, err = r.Catalog(ctx); err == nil {
+		t.Fatal("access survived removal of mcp.use")
+	}
+	f.post(t, f.cookie, mcpPath, `{"name":"Client","resources":["reports"],"current":"`+mcpPassword+`"}`).AssertStatus(403)
+	f.post(t, f.cookie, second.Key.RevokeURL, "{}").AssertOK()
+	f.permissions(t, flint.MCPUse, "reports.related")
+	third := f.issue(t)
+	r, err = f.p.OpenMCP(ctx, third.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.change(t, flint.AccessChange{Operation: flint.AccessRemoveMember, Principal: f.member})
+	if _, err = r.Catalog(ctx); err == nil {
+		t.Fatal("access survived membership removal")
+	}
+}
+
+func TestMCPGrantCeilingAndWriter(t *testing.T) {
+	f, opts := mcpSetup(t, "", nil)
+	key := f.issue(t)
+	opts.Env = opts.Env.With(map[string]string{
+		"DB_READ_HOSTS": "sqlite://" + filepath.Join(t.TempDir(), "empty.sqlite"), "DB_STICKY": "false",
+	})
+	spec := flint.MCPResource{
+		Key: exportKey, List: []string{"id", "price"}, Detail: []string{"id", "price", "name"}, Sorts: []string{"price"},
+	}
+	p := testMCPPanel(f.scope, spec, flint.AdminSecurityConfig{})
+	opts.Packages = []laravel.Package{p}
+	client := laraveltest.New(t, opts)
+	ctx := client.Context()
+	// A separate CLI application has no access runtime and its replica is empty.
+	r, err := p.OpenMCP(ctx, key.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := r.Catalog(ctx)
+	if err != nil || len(catalog) != 1 || len(catalog[0].List) != 1 || len(catalog[0].Detail) != 2 ||
+		len(catalog[0].Sorts)+len(catalog[0].Filters) != 0 {
+		t.Fatal("grant expanded after restart", err)
+	}
+	page, err := r.List(ctx, exportKey, resource.Query{})
+	if err != nil || len(page.Items) != 2 || len(page.Items[0]) != 1 || page.Items[0]["id"] != "1" {
+		t.Fatal("list ceiling", err)
+	}
+	query := resource.Query{Sort: resource.Sort{Key: "price", Direction: resource.Ascending}}
+	if _, err = r.List(ctx, exportKey, query); err == nil {
+		t.Fatal("new sort silently enabled")
+	}
+	_, err = db.Exec(f.app.Context(), "UPDATE guard_admin_accounts SET security_version = security_version + 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.Read(ctx, exportKey, "1"); !errors.Is(err, flint.ErrUnauthenticated) {
+		t.Fatal("stale version admitted", err)
+	}
+}
+
+func TestMCPStricterMFA(t *testing.T) {
+	f, opts := mcpSetup(t, "", nil)
+	key := f.issue(t)
+	p := testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id"}},
+		flint.AdminSecurityConfig{MFA: flint.MFARequired})
+	opts.Packages = []laravel.Package{p}
+	client := laraveltest.New(t, opts)
+	if _, err := p.OpenMCP(client.Context(), key.Token); !errors.Is(err, flint.ErrUnauthenticated) {
+		t.Fatal("accepted a password-only key after requiring MFA", err)
+	}
+}
+
+func TestMCPExpiry(t *testing.T) {
+	f, _ := mcpSetup(t, "", nil)
+	key := f.issue(t)
+	reader, err := f.p.OpenMCP(f.app.Context(), key.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bounded, cancel := context.WithTimeout(f.app.Context(), 5*time.Second)
+	defer cancel()
+	f.scope.detach = true
+	if _, err = reader.Catalog(bounded); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("scope detached the deadline", err)
+	}
+	f.scope.detach = false
+	f.scope.beforeRow = func() { f.app.Travel(30 * 24 * time.Hour) }
+	if item, err := reader.Read(f.app.Context(), exportKey, "1"); err == nil || item != nil {
+		t.Fatal("released a record after expiry")
+	}
+	if _, err = reader.Catalog(f.app.Context()); !errors.Is(err, flint.ErrUnauthenticated) {
+		t.Fatal("expired key admitted", err)
+	}
+}

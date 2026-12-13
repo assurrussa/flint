@@ -46,6 +46,28 @@
 .flint-settings-controls .flint-mode { display: grid; gap: .3rem; max-inline-size: 28rem; }
 .flint-settings-controls .flint-mode select { min-width: 0; }
 
+.flint-mcp-keys :is(h3, p) { margin: 0; }
+.flint-mcp-keys h3 { font-size: 1rem; }
+.flint-mcp-keys > .flint-actions { justify-content: space-between; }
+.flint-mcp-keys > .flint-actions p { flex: 1 1 20rem; color: var(--flint-page-muted); }
+.flint-mcp-resources { display: grid; gap: .7rem; border: 0; margin: 0; padding: 0; min-width: 0; }
+.flint-mcp-resources legend { font-weight: 600; margin-bottom: .4rem; padding: 0; }
+.flint-mcp-resources label:has(input) { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
+.flint-mcp-resources input { flex: none; }
+.flint-mcp-resources p { padding-inline-start: 1.7rem; }
+.flint-mcp-token {
+  background: var(--flint-surface-muted);
+  border-radius: var(--flint-control-radius);
+  padding: .75rem;
+  user-select: all;
+  min-width: 0;
+}
+.flint-mcp-list { list-style: none; padding: 0; }
+.flint-mcp-list li { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; padding: var(--flint-panel-padding); }
+.flint-mcp-list li + li { border-top: 1px solid var(--flint-border); }
+.flint-mcp-list li > div { flex: 1 1 13rem; min-width: 0; }
+.flint-mcp-list :is(p, time) { display: block; margin-top: .24rem; color: var(--flint-muted); font-size: .9rem; }
+
 @container flint-main (max-width: 36rem) {
   .flint-settings:has(> .flint-settings-nav) { grid-template-columns: minmax(0, 1fr); }
   .flint-settings-nav { display: flex; flex-wrap: wrap; gap: .65rem 1rem; }
