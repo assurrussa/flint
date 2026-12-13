@@ -152,7 +152,7 @@ test('asks for confirmation if the catalog price changed after the preview', asy
   await catalog.goto(products);
   await catalog.getByRole('row').filter({ hasText: 'Signal Lamp' }).getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(catalog).toHaveURL(/\/panel\/demo-products\/\d+\/edit$/);
-  await catalog.getByLabel('Price (kopecks)', { exact: true }).fill('275025');
+  await catalog.getByLabel('Price', { exact: true }).fill('275025');
   await button(catalog, 'Save').click();
   await expect(catalog).toHaveURL(new RegExp(products + '$'));
   await catalog.close();

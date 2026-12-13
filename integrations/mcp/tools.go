@@ -18,6 +18,7 @@ const (
 )
 
 type reader interface {
+	proposer
 	Catalog(ctx context.Context) ([]flint.MCPCatalogEntry, error)
 	List(ctx context.Context, key string, query resource.Query) (flint.MCPPage, error)
 	Read(ctx context.Context, key, id string) (map[string]any, error)
@@ -82,6 +83,7 @@ func newServer(ctx context.Context, r reader, log *slog.Logger) *mcp.Server {
 			item, err := r.Read(ctx, in.Resource, in.ID)
 			return result(ctx, item, 1, err)
 		})
+	addProposalTools(s, r)
 	return s
 }
 

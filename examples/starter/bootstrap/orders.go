@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"unicode/utf8"
 
 	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
@@ -25,6 +26,9 @@ const (
 
 func validateDemoPrice(_ context.Context, product models.DemoProduct) (validation.Errors, error) {
 	var invalid validation.Errors
+	if utf8.RuneCountInString(product.Name) > 255 {
+		invalid.Add(demoCatalogNameKey, "Enter a product name of at most 255 characters.")
+	}
 	if product.Price < 0 || product.Price > models.MaxDemoPrice {
 		invalid.Add(demoPriceKey, "Enter a price from 0 to 1,000,000,000 kopecks.")
 	}

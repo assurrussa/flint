@@ -1,0 +1,17 @@
+.flint-proposal-heading { flex-wrap: wrap; }
+.flint-proposal {
+  display: grid;
+  gap: .85rem;
+  grid-template-columns: minmax(0, 1fr);
+  max-inline-size: 48rem;
+  overflow-wrap: anywhere;
+}
+.flint-proposal header { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; }
+.flint-proposal header h2 { margin: 0 0 .25rem; }
+.flint-proposal p { color: var(--flint-muted); margin: 0; font-size: .9rem; }
+.flint-proposal strong { display: inline-block; margin-inline-start: .75rem; font-variant-numeric: tabular-nums; }
+.flint-proposal table { table-layout: fixed; inline-size: 100%; border-collapse: collapse; }
+.flint-proposal :is(td, th) { padding: .65rem .4rem; text-align: start; border-block-end: 1px solid var(--flint-border); }
+.flint-proposal thead { background: var(--flint-surface-muted); font-size: .9rem; }
+.flint-proposal td { font-variant-numeric: tabular-nums; white-space: pre-wrap; }
+.flint-proposal td:last-child { font-weight: 600; }

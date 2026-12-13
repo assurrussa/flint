@@ -21,6 +21,7 @@ type writePlan[T any] struct {
 	checkScope    func(context.Context, *T) error
 	beforeWrite   func() error
 	action, group string
+	metadata      map[string]any
 	restore       *restoreVersion
 }
 
@@ -78,7 +79,7 @@ func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry) 
 		if err != nil {
 			return err
 		}
-		entry.Action, entry.GroupID = before.Action, before.GroupID
+		entry.Action, entry.GroupID, entry.Metadata = before.Action, before.GroupID, before.Metadata
 		before = entry
 	}
 	scope, err := s.historyScope(ctx, row)
@@ -108,7 +109,7 @@ func (s *store[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) 
 	if err != nil {
 		return audit.Entry{}, err
 	}
-	entry.Action, entry.GroupID = plan.action, plan.group
+	entry.Action, entry.GroupID, entry.Metadata = plan.action, plan.group, plan.metadata
 	if plan.restore != nil {
 		entry.Kind = versionRestored
 		entry.Action = "restore_version"

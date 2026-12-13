@@ -5,7 +5,7 @@ import { emptyRelationValue } from '../shared/choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, PendingUpload, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
-import { entryValue } from '../shared/list.ts'
+import { currencyInputHint, entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import { useLocale } from './locale.ts'
@@ -49,11 +49,12 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
   const id = prefix + `field-${field.key}`
   const errorID = error ? `${id}-error` : undefined
   const Custom = field.component ? customFields[field.component] : undefined
+  const hint = !Custom && !choices && field.kind === 'integer' && currencyInputHint(field.currency, language)
   const attributes = {
     id,
     'aria-invalid': !!error,
     'aria-required': field.required,
-    'aria-describedby': errorID,
+    'aria-describedby': [hint && `${id}-hint`, errorID].filter(Boolean).join(' ') || undefined,
     disabled,
   }
   const multi = field.kind === 'multiselect'
@@ -101,6 +102,7 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
             : <input {...attributes} type="text" value={String(value ?? '')}
                 inputMode={field.kind === 'integer' ? 'numeric' : undefined}
                 onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />}
+      {hint && <p id={`${id}-hint`} className="flint-field-hint">{hint}</p>}
       {!field.upload && !choices && field.nullable && !field.required && value != null && (
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>
           {t('Clear value')}

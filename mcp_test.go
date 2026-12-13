@@ -258,6 +258,12 @@ func checkMCPAccess(t *testing.T, f mcpFixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if create, update := r.ProposalTools(); create || update {
+		t.Fatal("read-only key gained proposal tools")
+	}
+	if _, err = r.ProposeUpdate(ctx, exportKey, "1", map[string]any{"price": "200"}, "read-only"); err == nil {
+		t.Fatal("read-only key prepared a change")
+	}
 	catalog, err := r.Catalog(ctx)
 	if err != nil || len(catalog) != 1 || catalog[0].Key != exportKey {
 		t.Fatal("catalogue", err)

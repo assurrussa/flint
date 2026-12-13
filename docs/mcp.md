@@ -1,9 +1,11 @@
-# Read Flint records from a local MCP client
+# Use Flint from a local MCP client
 
 A local client launches the application's `flint:mcp` command over stdio.
 It can discover selected model resources, list visible records and read an
-active record. The command has no write tools or network listener. The
-[Go integration](../integrations/mcp) owns the SDK dependency. Applications
+active record. With explicit permission it can also propose a creation or an
+update. Only the key owner can apply a proposal in the panel. The command has
+no network listener. The [Go integration](../integrations/mcp) owns the SDK
+dependency. Applications
 that only import Flint do not need the SDK.
 
 ## Try the starter
@@ -87,7 +89,8 @@ The result contains `items`, `page`, `pageSize` and `hasNext`. Pass an ID
 from the list to `flint_read_record`, for example
 `{"resource":"demo-orders","id":"17"}`. IDs are strings. The starter stores
 prices and totals in kopecks. An order total of `"360000"` means RUB 3,600.
-The client cannot request the delivery address, order items or seller fields.
+Orders never expose the delivery address or order items. Seller lookup
+requires a separate selection when proposals are enabled.
 
 The server accepts pages 1 through 100, at most 25 records per page and
 one sort with direction `ascending` or `descending`. It allows five seconds
@@ -95,8 +98,101 @@ per tool call, accepts one JSON message per line up to 64 KiB excluding
 the line ending and checks the 256 KiB result
 budget including both text and structured content. An oversized result
 fails as a whole with `result_too_large`. Narrow the filter or ask the host
-to reduce the page size. Missing, deleted and out-of-scope IDs return
-`not_found`.
+to reduce the page size. A proposal whose diff exceeds the output budget
+is rejected before storage, even when only the previous value is large.
+Missing, deleted and out-of-scope IDs return `not_found`.
+
+## Propose a change
+
+The starter ships with proposals off. To try both operations, follow the
+[starter setup](#try-the-starter) with `FLINT_MCP=true`,
+`FLINT_MCP_PROPOSALS=true` and the default `FLINT_DEMO_AUDIT=true`. Rerun
+`go run . migrate` in the starter, rebuild the executable and restart both
+the panel and the local command. The module adds the prefixed
+`mcp_proposals` table only when a resource declares proposals.
+
+Grant members global `mcp.use` and `mcp.propose` plus the resource permissions
+below. Issue a new key under **Settings → MCP keys**. Existing keys retain
+their original read access. Select each operation separately.
+
+| Goal | Select when issuing the key | Required resource permissions |
+| --- | --- | --- |
+| Suggest a price | Read products and propose updates | `resource.demo-products.list`, `resource.demo-products.update` |
+| Suggest a new product | Read products, read sellers and propose creation | `resource.demo-products.list`, `resource.demo-products.create`, `resource.demo-sellers.list` |
+
+Check `flint_catalog` for the effective `proposeCreate` and `proposeUpdate`
+fields. A read-only key exposes just the three read tools. A key with either
+operation also exposes `flint_proposal_status` and the corresponding proposal
+tool. No tool accepts a decision.
+
+For `flint_propose_create`, first list `demo-sellers`. This projection contains
+only `id` and `name`. Use the chosen seller's **string ID** from that list.
+For example, if the chosen seller has ID `"1"`, send
+
+```json
+{
+  "resource": "demo-products",
+  "requestId": "studio-lamp-001",
+  "values": {"name": "Studio lamp", "price": "48900", "seller": "1"}
+}
+```
+
+For `flint_propose_update`, read the product and send the field to change.
+For a price of RUB 1,299 on product 17, send
+
+```json
+{
+  "resource": "demo-products",
+  "id": "17",
+  "requestId": "catalogue-price-0001",
+  "values": {"price": "129900"}
+}
+```
+
+Send integers as exact decimal strings and booleans as JSON booleans. For
+money, read `currency`, `minorUnits` and `fractionDigits` from the field in
+the catalogue. For instance, `"129900"` represents RUB 1,299.00 with two
+fraction digits, JPY 129,900 with zero or KWD 129.900 with three. Flint
+does no currency conversion. The starter sets the product field to RUB.
+
+A pending result includes `proposalId`, `operation`, `status`, `changes`,
+`expiresAt` and the panel-relative `reviewPath`. An update with no difference
+returns `unchanged` without a review link. To check a pending proposal, call
+`flint_proposal_status` with `{"proposalId":"<returned ID>"}` using the same
+key. It returns only the ID and current status.
+
+### Review in the panel
+
+Open the returned link or go to **Settings → MCP keys → MCP proposals** in the
+same account and partition. Check the key name, resource, record, seller
+name and ID where applicable, and each proposed value. Review an update
+against its original values. Within **15 minutes**, choose **Apply** or
+**Reject**. The private review request binds the decision to this browser
+session and the displayed snapshot. If the response is lost, the client
+checks the current status before offering another decision.
+
+![Reviewing the old and proposed price of a Desk Mat in React](starter-mcp-update-react.png)
+
+The [mobile Vue example](starter-mcp-create-mobile-vue.png) shows a new
+product with its seller and price before the first save.
+
+Applying rechecks the account, key, permissions, scope, record revision,
+original values, related records and model validation. A stale proposal
+cannot overwrite another edit. Review the current record and send a new
+request. A successful write, its history entry with `proposal_id`, the
+decision and the security audit commit together. A second click cannot
+apply the change twice. Final statuses are `applied`, `rejected`, `expired`
+and `stale`. Inaccessible records and revoked keys cannot be reviewed.
+
+Use a nonblank `requestId` of up to 128 characters. Retry the same operation
+and inputs with that ID and key to recover the result for 24 hours from
+submission. Different inputs with the same ID conflict. New requests are
+limited to 10 per minute per key and 25 pending per account and partition.
+Revoked and expired keys release their pending slots.
+
+Flint encrypts proposal snapshots with the application key. After 24 hours
+they become inaccessible. New submissions prune up to 100 old rows at a
+time. The resource's audit history has its own retention policy.
 
 ## Connect a host model
 
@@ -111,9 +207,13 @@ modules = append(modules, flintmcp.New(flintmcp.Config{},
         List("id", "status", "total").
         Detail("id", "status", "fulfillment", "total").
         Filters("fulfillment").Sorts("id", "total").PageSize(25),
+    flintmcp.Resource("demo-sellers").
+        List("id", "name").Detail("id", "name").PageSize(25),
     flintmcp.Resource("demo-products").
         List("id", "name", "price").
-        Detail("id", "name", "price").PageSize(25),
+        Detail("id", "name", "price").
+        ProposeCreate("name", "price", "seller").
+        ProposeUpdate("price").PageSize(25),
 ))
 panel := flint.NewWithModules(config, modules...)
 return panel.Run(options)
@@ -131,10 +231,27 @@ sortable list fields. Choose inputs according to each filter's own type.
 Free search, trash filters and cursor pagination are unavailable.
 Choose a page size allowed by the resource's counted or simple pagination.
 
+Omit both proposal methods for read-only access. For proposals, configure
+`Config.Journal`, record revisions and history on the model. Use editable,
+non-nullable text, textarea, integer or boolean fields visible in `Detail`
+and tracked unmasked in history. The model's validation runs during preview
+and again on apply. Keep preview callbacks free of side effects. Reactive
+forms and repeaters are unsupported. Declare the complete creation input,
+including every required field. Updates can use any nonempty subset of
+the declared update fields.
+
+Creation can also use an existing `BelongsTo` field. Register one matching
+target resource with its ID and text title field in both `List` and
+`Detail`. The key must explicitly include that target. Flint checks its
+row policy and the relation's allowed choices. Changing the creation
+contract can require a fresh key. Changing a relation on update is
+unsupported.
+
 Enable `Config.IndependentAuth` and built-in `Config.Access` with no external
 source. Use `AuthorizePrincipal` for additional admission rules that must
 also run in the CLI. HTTP-only `Config.Authorize` is incompatible. A custom
-bundle must include the `Flint/Settings/MCPKeys` page. Run the application's
+bundle must include `Flint/Settings/MCPKeys` and, when proposals are
+enabled, `Flint/MCP/Proposals`. Run the application's
 migrations after enabling the module. Route application logs to stderr
 when launching the command. Only protocol messages may go to stdout.
 

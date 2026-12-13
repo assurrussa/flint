@@ -20,6 +20,9 @@ import (
 // MCPUse is the global permission for issuing and using personal MCP keys.
 const MCPUse = "mcp.use"
 
+// MCPPropose permits a member to request review of explicitly enabled changes.
+const MCPPropose = "mcp.propose"
+
 // MCPConfig binds a key to an application partition when the host selects one.
 // Scope.Current must derive it from trusted state. Restore verifies membership
 // and returns a child of the supplied context, preserving its cancellation.
@@ -27,7 +30,7 @@ type MCPConfig struct {
 	Scope OperationScope
 }
 
-// MCPResource declares the upper limit on one model's external read surface.
+// MCPResource declares the upper limit on one model's external operations.
 type MCPResource = laravelmodel.ReadSpec
 
 // MCPCatalogEntry describes the effective capabilities of a single resource.
@@ -48,24 +51,30 @@ type mcpPackage struct {
 // MCPModule connects a transport package to the panel's optional personal key
 // service. Applications normally use integrations/mcp.New.
 func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Module {
+	migrations := []db.Migration{mcpMigration()}
 	owned := slices.Clone(specs)
 	for i, spec := range owned {
+		owned[i].ProposeCreate, owned[i].ProposeUpdate = slices.Clone(spec.ProposeCreate), slices.Clone(spec.ProposeUpdate)
+		if hasProposals(spec) && len(migrations) == 1 {
+			migrations = append(migrations, mcpProposalMigration())
+		}
 		owned[i].List, owned[i].Detail = slices.Clone(spec.List), slices.Clone(spec.Detail)
 		owned[i].Filters, owned[i].Sorts = slices.Clone(spec.Filters), slices.Clone(spec.Sorts)
 	}
 	return Module{
 		ID: "flint.mcp", Requires: []string{panelweb.SettingsID},
-		Package: mcpPackage{command, cfg, owned}, Migrations: []db.Migration{mcpMigration()},
+		Package: mcpPackage{command, cfg, owned}, Migrations: migrations,
 	}
 }
 
 type mcpService struct {
-	panel    *Panel
-	security AdminSecurityConfig
-	scope    OperationScope
-	specs    []MCPResource
-	plans    map[string]laravelmodel.ReadPlan
-	models   map[string]laravelmodel.Compiled
+	panel     *Panel
+	security  AdminSecurityConfig
+	scope     OperationScope
+	specs     []MCPResource
+	plans     map[string]laravelmodel.ReadPlan
+	proposals map[string]laravelmodel.ProposalPlan
+	models    map[string]laravelmodel.Compiled
 }
 
 func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
@@ -94,6 +103,9 @@ func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
 				return fmt.Errorf("flint: MCP resource %q: %w", spec.Key, err)
 			}
 			s.plans[spec.Key] = plan
+		}
+		if err := s.installProposals(); err != nil {
+			return err
 		}
 		ops.mcp = s
 		modules[i] = s.settings(panelweb.CloneModule(mod))
@@ -129,8 +141,9 @@ func effectiveMCP(current, granted MCPResource) MCPResource {
 // MCPReader is bound to one panel and credential. It never caches an
 // authorization decision, membership, model data or the cleartext token.
 type MCPReader struct {
-	ops        *panelOperations
-	credential mcpCredential
+	ops            *panelOperations
+	credential     mcpCredential
+	create, update bool
 }
 
 // OpenMCP verifies a local client's personal key before transport startup.
@@ -146,9 +159,16 @@ func (p *Panel) OpenMCP(ctx context.Context, token string) (*MCPReader, error) {
 	if err != nil {
 		return nil, err
 	}
-	reader := &MCPReader{ops, credential}
-	if _, _, err = reader.begin(ctx); err != nil {
+	reader := &MCPReader{ops: ops, credential: credential}
+	ctx, call, err := reader.begin(ctx)
+	if err != nil {
 		return nil, err
+	}
+	if len(ops.mcp.proposals) != 0 {
+		reader.create, reader.update = call.tools(ctx)
+		if err := call.finish(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return reader, nil
 }
@@ -277,7 +297,14 @@ func (reader *MCPReader) Catalog(ctx context.Context) ([]MCPCatalogEntry, error)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, plan.Catalog())
+		entry := plan.Catalog()
+		if reader.create {
+			entry.ProposeCreate = call.fields(ctx, current.Key, resource.Create)
+		}
+		if reader.update {
+			entry.ProposeUpdate = call.fields(ctx, current.Key, resource.Update)
+		}
+		out = append(out, entry)
 	}
 	if err = call.finish(ctx); err != nil {
 		return nil, err
