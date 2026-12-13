@@ -292,6 +292,22 @@ func TestDeveloperHiddenToggleAlias(t *testing.T) {
 	}
 }
 
+func TestDeveloperHiddenSearchAlias(t *testing.T) {
+	t.Parallel()
+	private := fields.Text("search", "Private", fields.Column("size"))
+	private.Read = false
+	source, err := initialProductForm(fields.Text("name", "Name", fields.Searchable(), fields.Filterable()), private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := laravelmodel.CompileDeveloper(source, nil).Describe(func(string) bool { return true }, false)
+	if len(d.Fields) != 1 || d.Fields[0].Searchable || !d.Fields[0].Filterable ||
+		len(d.Filters) != 1 || d.Filters[0].Key != "name" {
+		t.Fatalf("expected only the public name filter: %+v", d)
+	}
+	checkDeveloperExcludes(t, d, "Private", `"search"`)
+}
+
 func TestDeveloperSavedFileLayout(t *testing.T) {
 	t.Parallel()
 	upload := resource.Upload{

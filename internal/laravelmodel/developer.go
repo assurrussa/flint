@@ -142,7 +142,7 @@ func (s *store[T]) developerPlan(all map[string]Compiled) DeveloperPlan {
 	return &developerPlan{data: data}
 }
 
-// A toggle's public key may coincide with a different, private field.
+// A filter key, including the shared search key, may coincide with a private field.
 func (s *store[T]) developerFilterVisible(key string) bool {
 	return !slices.ContainsFunc(s.descriptor.Fields, func(field resource.Field) bool {
 		return field.Key == key && !field.Read
@@ -164,11 +164,13 @@ func developerTarget(all map[string]Compiled, target reflect.Type) string {
 
 func (s *store[T]) developerFields(all map[string]Compiled) []DeveloperField {
 	fields := make([]DeveloperField, 0, len(s.fields))
+	searchVisible := s.developerFilterVisible(resource.Search)
 	for _, b := range s.fields {
 		if !b.field.Read {
 			continue
 		}
 		f := developerField(b)
+		f.Searchable = b.field.Searchable && searchVisible
 		f.Filterable = slices.ContainsFunc(s.filters, func(filter filterBinding[T]) bool {
 			return filter.fieldKey == f.Key && s.developerFilterVisible(filter.descriptor.Key)
 		})
@@ -195,7 +197,7 @@ func developerField(b binding) DeveloperField {
 		Key: f.Key, Label: f.Label, Kind: f.Kind, Component: f.Component,
 		Currency: f.Currency, MinorUnits: f.Currency != "", HideOnIndex: f.HideOnIndex, HideOnDetail: f.HideOnDetail,
 		Create: f.Create, Update: f.Update, Required: f.Required, Nullable: f.Nullable,
-		Sortable: f.Sortable, Searchable: f.Searchable,
+		Sortable: f.Sortable,
 		Relation: b.relation || b.projection != nil, ChoiceSearch: f.ChoiceSearchColumn != "",
 	}
 	if f.Upload != nil {
