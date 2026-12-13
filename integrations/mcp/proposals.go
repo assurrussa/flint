@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"time"
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -22,6 +23,48 @@ type proposer interface {
 	ProposeCreate(ctx context.Context, key string, values map[string]any, requestID string) (flint.MCPProposal, error)
 	ProposeUpdate(ctx context.Context, key, id string, values map[string]any, requestID string) (flint.MCPProposal, error)
 	ProposalStatus(ctx context.Context, proposalID string) (flint.MCPProposalStatus, error)
+}
+
+type proposalAccess struct {
+	create, update bool
+	missingScope   func(operation, key string)
+}
+
+// Inspect the SDK's decoded tool name. An arbitrary MCP-Name header cannot
+// trigger an OAuth challenge. Never dispatch a disabled operation.
+func (a proposalAccess) allow(name string, raw json.RawMessage) bool {
+	if !uniqueProposalKeys(raw, true) {
+		return false
+	}
+	if a.missingScope == nil {
+		return name == createTool && a.create || name == updateTool && a.update || name == statusTool && (a.create || a.update)
+	}
+	var input struct {
+		Resource   string `json:"resource"`
+		ProposalID string `json:"proposalId"`
+	}
+	if json.Unmarshal(raw, &input) != nil {
+		return false
+	}
+	switch {
+	case name == statusTool && input.ProposalID != "":
+		a.missingScope("status", "")
+	case name == createTool && input.Resource != "":
+		a.missingScope("create", input.Resource)
+	case name == updateTool && input.Resource != "":
+		a.missingScope("update", input.Resource)
+	}
+	return false
+}
+
+// Keep the local result and its SDK-inferred schema independent of HTTP URLs.
+type localProposal struct {
+	ProposalID string                    `json:"proposalId,omitempty"`
+	Operation  string                    `json:"operation"`
+	Status     string                    `json:"status"`
+	Changes    []flint.MCPProposalChange `json:"changes,omitempty"`
+	ReviewPath string                    `json:"reviewPath,omitempty"`
+	ExpiresAt  *time.Time                `json:"expiresAt,omitempty"`
 }
 
 type proposalInput struct {
@@ -86,26 +129,25 @@ func proposalTool(name, description, schema string) *mcp.Tool {
 	}
 }
 
-func addProposalTools(s *mcp.Server, r proposer) {
-	create, update := r.ProposalTools()
-	if !create && !update {
+func addProposalTools[T any](s *mcp.Server, r proposer, access proposalAccess, project func(flint.MCPProposal) T) {
+	if !access.create && !access.update {
 		return
 	}
-	if create {
+	if access.create {
 		mcp.AddTool(s, proposalTool(createTool, "Propose one new record. Only panel approval creates it.", createSchema),
-			func(ctx context.Context, _ *mcp.CallToolRequest, in proposalInput) (*mcp.CallToolResult, flint.MCPProposal, error) {
+			func(ctx context.Context, _ *mcp.CallToolRequest, in proposalInput) (*mcp.CallToolResult, T, error) {
 				p, err := r.ProposeCreate(ctx, in.Resource, in.Values, in.RequestID)
-				return result(ctx, p, 1, err)
+				return result(ctx, project(p), 1, err)
 			})
 	}
-	if update {
+	if access.update {
 		mcp.AddTool(s, proposalTool(updateTool, "Propose a change to one record. Only panel approval applies it.", updateSchema),
-			func(ctx context.Context, _ *mcp.CallToolRequest, in proposalInput) (*mcp.CallToolResult, flint.MCPProposal, error) {
+			func(ctx context.Context, _ *mcp.CallToolRequest, in proposalInput) (*mcp.CallToolResult, T, error) {
 				p, err := r.ProposeUpdate(ctx, in.Resource, in.ID, in.Values, in.RequestID)
-				return result(ctx, p, 1, err)
+				return result(ctx, project(p), 1, err)
 			})
 	}
-	mcp.AddTool(s, tool(statusTool, "Check the status of a proposal submitted with this key."),
+	mcp.AddTool(s, tool(statusTool, "Check a proposal submitted under this authorization."),
 		func(ctx context.Context, _ *mcp.CallToolRequest, in statusInput) (*mcp.CallToolResult, flint.MCPProposalStatus, error) {
 			if in.ProposalID == "" {
 				return nil, flint.MCPProposalStatus{}, errInvalidRequest
