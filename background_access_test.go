@@ -91,6 +91,31 @@ func TestQueuedExportHiddenIDChanges(t *testing.T) {
 	}
 }
 
+func TestQueuedExportRejectsLossyFilter(t *testing.T) {
+	h := operationFixture(t, nil, "", nil)
+	ctx := h.actor()
+	req := flint.QueueExportRequest{
+		IdempotencyKey: "filter",
+		Request: flint.ExportRequest{
+			Format: excel.CSV, Filters: map[string]string{"name": "\xff"},
+		},
+	}
+	if _, err := h.panel.QueueExport(ctx, exportKey, req); !errors.Is(err, resource.ErrInvalidQuery) {
+		t.Errorf("invalid filter from Go: %v", err)
+	}
+	h.client.WithHeader("Idempotency-Key", "http-filter").Post(
+		"/backoffice/reports/export/queue?filter.name=%FF", url.Values{"format": {"csv"}},
+	).AssertStatus(http.StatusUnprocessableEntity)
+	if page, err := h.panel.ListOperations(ctx, flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
+		t.Fatalf("invalid filters created operations: %+v, %v", page, err)
+	}
+	// A literal replacement character is valid input and must keep its own meaning.
+	req.Request.Filters["name"] = "\ufffd"
+	if _, err := h.panel.QueueExport(ctx, exportKey, req); err != nil {
+		t.Fatalf("valid Unicode filter: %v", err)
+	}
+}
+
 func TestQueuedExportSelectionLimitHTTP(t *testing.T) {
 	h := operationFixture(t, nil, "", nil)
 	list := h.client.Get("/backoffice/reports").AssertOK().AssertProp("exportMaxSelected", 500)

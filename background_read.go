@@ -41,7 +41,7 @@ func (p *Panel) MarkOperationRead(ctx context.Context, id string) error {
 
 func operationCounts(ctx context.Context, owner operationOwner) (active, unread int, err error) {
 	active, err = operationTable(ctx).WhereEq(opOwner, owner.key).
-		WhereIn(opStatus, []string{OperationQueued, OperationRunning}).Count(ctx)
+		WhereIn(opStatus, []string{OperationQueued, OperationRunning, operationRetry}).Count(ctx)
 	if err != nil {
 		return 0, 0, err
 	}

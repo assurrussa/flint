@@ -397,6 +397,21 @@ func TestQueuedImportRollbackAndRetry(t *testing.T) {
 	if op.Attempt != 1 || op.Unread {
 		t.Fatalf("unexpected failed publication: %+v", op)
 	}
+	// An already dispatched duplicate must not consume the remaining retry
+	// budget while the failed transaction is waiting for its next attempt.
+	for range 2 {
+		if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := f.panel.ListOperations(f.actor(), flint.OperationQuery{})
+	if err != nil || page.Active != 1 {
+		t.Fatalf("expected one active operation waiting to retry: %+v, %v", page, err)
+	}
+	op, err = f.panel.ReadOperation(f.actor(), apply)
+	if err != nil || op.Status != flint.OperationQueued || op.Attempt != 1 || op.Processed != 0 {
+		t.Fatalf("duplicate bypassed retry delay: %+v, %v", op, err)
+	}
 	checkImportRollback(t, f.historyFixture, 1)
 	if _, err := db.Exec(f.actor(), "DROP TRIGGER reject_ready"); err != nil {
 		t.Fatal(err)

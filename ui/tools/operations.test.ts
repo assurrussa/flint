@@ -319,3 +319,52 @@ test('a terminal count cannot strand a queued row and an access refusal clears s
   assert.equal(requests.mock.callCount(), 1)
   stop()
 })
+
+for (const scenario of ['temporary failure', 'clock skew', 'access revoked', 'persistent failure']) {
+  test(`expiry refresh handles ${scenario} without polling idle results forever`, async t => {
+    const tab = Object.assign(new EventTarget(), { hidden: false, querySelector: () => null })
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: tab })
+    const now = Date.UTC(2026, 11, 13, 12)
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now })
+    const skew = scenario === 'clock skew'
+    const expires = now + (skew ? -60000 : 2000)
+    const ready = { ...operation, status: 'ready' as const, expiresAt: new Date(expires).toISOString(), downloadUrl: '/download' }
+    const page = { ...center, active: 0, items: [ready] }
+    let calls = 0
+    t.mock.method(globalThis, 'fetch', async () => {
+      calls++
+      if (scenario === 'access revoked') return new Response(null, { status: 403 })
+      if (skew && calls === 1) return Response.json(page, { headers: { Date: new Date(expires - 60000).toUTCString() } })
+      if (scenario === 'persistent failure' || calls === 1) return new Response(null, { status: 503 })
+      return Response.json({ ...page, items: [{ ...ready, status: 'expired', downloadUrl: undefined }] })
+    })
+    const controller = createOperations(center, page)
+    const stop = controller.start()
+    t.after(() => { stop(); Reflect.deleteProperty(globalThis, 'document') })
+    async function tick(delay: number) {
+      t.mock.timers.tick(delay)
+      await setImmediate()
+    }
+    await tick(2600)
+    assert.equal(calls, 1)
+    await tick(9000)
+    if (skew) {
+      assert.equal(calls, 1)
+      await tick(52000)
+    }
+    if (scenario === 'access revoked') {
+      assert.deepEqual(controller.getState().page.items, [])
+    } else if (scenario === 'persistent failure') {
+      for (let i = 0; i < 5; i++) await tick(60000)
+      assert.ok(calls > 1 && calls <= 4)
+    } else {
+      assert.equal(calls, 2)
+      assert.equal(controller.getState().page.items[0].status, 'expired')
+      assert.equal(controller.getState().page.items[0].downloadUrl, undefined)
+      assert.equal(controller.getState().error, undefined)
+    }
+    const final = calls
+    await tick(120000)
+    assert.equal(calls, final)
+  })
+}
