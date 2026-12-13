@@ -10,7 +10,7 @@ import { actionCatalog, recordActionControls, type ActionControl } from '../shar
 import ActionButtons from './ActionButtons.vue'
 import ActionDialog from './ActionDialog.vue'
 import RecordValue from './RecordValue.vue'
-import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, prepareExport, recordChanges, listFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize } from '../shared/list.ts'
+import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, prepareExport, recordChanges, listFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
@@ -57,6 +57,9 @@ const filterCount = computed(() => Object.keys(props.filters ?? {}).length - (se
 const filtersOpen = ref(filterCount.value > 0)
 const actions = createListActions(router)
 const state = shallowRef(actions.getState())
+const navigating = ref(false)
+onScopeDispose(watchListNavigation(router, pending => { navigating.value = pending }))
+const exportBusy = computed(() => state.value.busy || layoutState.value.busy || navigating.value)
 const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const catalog = computed(() => actionCatalog(props))
@@ -239,7 +242,7 @@ function actionLabel(kind: RowAction) {
           <Icon name="refresh" />{{ t('Refresh') }}
         </button>
         <template v-if="exportUrl && exportFormats?.length">
-          <button type="button" class="flint-button flint-button-secondary" :popovertarget="exportID" :disabled="state.busy">
+          <button type="button" class="flint-button flint-button-secondary" :popovertarget="exportID" :disabled="exportBusy">
             <Icon name="download" />{{ t('Export') }}<Icon name="down" />
           </button>
           <form :id="exportID" popover="auto" class="flint-list-popover flint-list-export" :aria-label="t('Export')"
@@ -247,7 +250,7 @@ function actionLabel(kind: RowAction) {
             <input type="hidden" name="_token">
             <p>{{ t('All matching records') }}</p>
             <button v-for="format in exportFormats" :key="format" type="submit" class="flint-list-action"
-                    name="format" :value="format" :disabled="state.busy">{{ format.toUpperCase() }}</button>
+                    name="format" :value="format" :disabled="exportBusy">{{ format.toUpperCase() }}</button>
           </form>
         </template>
         <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy" />

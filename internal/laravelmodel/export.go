@@ -187,15 +187,24 @@ func (s *store[T]) Export(
 	if err != nil {
 		return 0, err
 	}
-	// A scoped export calls the host's AccessScopes inside the cursor. A
-	// transaction makes nested SQL fail with db.ErrCursorOpen instead of
-	// waiting for a second connection from an exhausted pool.
-	if s.options.AccessScopes != nil && !db.InTransaction(ctx) {
-		return db.TransactionValue(ctx, func(tx context.Context) (int, error) {
-			return s.writeExport(tx, builder, format, scope, dst, limit)
-		})
+	if s.options.AccessScopes == nil {
+		return s.writeExport(ctx, builder, format, scope, dst, limit)
 	}
-	return s.writeExport(ctx, builder, format, scope, dst, limit)
+	// Scope may pin a tenant connection with On. Bind both the cursor and
+	// AccessScopes to its transaction so nested SQL fails with db.ErrCursorOpen
+	// instead of waiting for another connection from an exhausted pool.
+	conn, err := s.scopeConnection(ctx, builder)
+	if err != nil {
+		return 0, err
+	}
+	conn = conn.Within(ctx)
+	write := func(tx context.Context) (int, error) {
+		return s.writeExport(tx, builder.On(db.From(tx)), format, scope, dst, limit)
+	}
+	if conn.InTransaction() {
+		return write(conn.Context(ctx))
+	}
+	return db.TransactionValue(conn.Context(ctx), write)
 }
 
 func (s *store[T]) writeExport(

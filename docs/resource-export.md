@@ -52,7 +52,8 @@ export declaration leaves the permission, button and route unregistered.
   selection. The server checks both permissions for that scope, restricts
   the SQL query and verifies the first scope of every returned row.
   Resolve `AccessScopes` from the loaded model. A nested query on the
-  cursor's transaction fails with `db.ErrCursorOpen`.
+  cursor's transaction fails with `db.ErrCursorOpen`. This also applies
+  when the host scope selects a tenant database with `On`.
 - By default each synchronous file is limited to 100,000 data rows and
   32 MiB encoded. Both arguments to `Limits` must be positive. A limit
   error rejects the whole file. The browser returns to the filtered list
@@ -90,7 +91,9 @@ event after gaining access to the bytes.
 The embedded clients use a native POST to the server-provided
 `exportUrl` under the configured panel prefix, with the current CSRF
 token and one format from `exportFormats`. Only validated filters and
-sort order travel in the query. Role preview blocks this operation.
+sort order travel in the query. While a new list selection loads, both
+clients disable export to prevent downloading the previous selection.
+Role preview blocks this operation.
 The server finishes a private temporary file before sending the response,
 releases the database cursor, then streams the file to the browser.
 Request completion removes it. Allow temporary disk space for concurrent
@@ -100,6 +103,9 @@ after a process crash.
 ## What the journal records
 
 Without a journal, resource permissions and file generation work normally.
+With a journal, a host using only `Config.Authorize` must also configure
+`ResolvePrincipal` to identify the actor. Without an identified actor the
+panel hides the button and rejects direct downloads with HTTP 403.
 When a journal is configured, Flint records one `resource.export` event
 per operation with actor, resource, scope, source, outcome and format.
 Success records the generated row count, including zero. It means the
