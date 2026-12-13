@@ -18,6 +18,8 @@ const (
 	List Operation = "list"
 	// Export permits downloading the explicitly configured collection fields.
 	Export Operation = "export"
+	// Import permits previewing explicitly declared input fields.
+	Import Operation = "import"
 	// Create permits creating a record.
 	Create Operation = "create"
 	// Update permits viewing an edit form and changing its record.

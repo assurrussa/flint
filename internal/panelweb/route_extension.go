@@ -14,6 +14,32 @@ func FileRoute(path string, handler web.Handler, readOnlyView bool) Route {
 
 func IsFileRoute(route Route) bool { return route.binary }
 
+// UploadRoute receives one bounded multipart file and a small set of controls.
+func UploadRoute(path string, handler web.Handler, maxBytes int64) Route {
+	return Route{Method: http.MethodPost, Path: path, Handler: handler, uploadLimit: maxBytes}
+}
+
+// LimitUpload narrows host limits before session/CSRF middleware or Laravel reads the body.
+func LimitUpload(r *web.Request, route Route) {
+	if route.uploadLimit == 0 {
+		return
+	}
+	limits := r.Limits()
+	if budget := route.uploadLimit + 64<<10; limits.Uploads < 0 || limits.Uploads > budget {
+		limits.Uploads = budget
+	}
+	if limits.Body < 0 || limits.Body > 16<<10 {
+		limits.Body = 16 << 10
+	}
+	if limits.Files < 0 || limits.Files > 1 {
+		limits.Files = 1
+	}
+	if limits.Fields < 0 || limits.Fields > 3 {
+		limits.Fields = 3
+	}
+	r.SetLimits(limits)
+}
+
 // RouteSource is an immutable route declaration presented to module extensions.
 type RouteSource struct {
 	Route

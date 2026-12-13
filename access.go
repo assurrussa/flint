@@ -725,6 +725,9 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 }
 
 func registerResourcePermissions(keys map[string]bool, key string, compiled laravelmodel.Compiled) {
+	if len(compiled.ImportFormats()) != 0 {
+		keys[ResourcePermission(key, resource.Import)] = true
+	}
 	if len(compiled.ExportFormats()) != 0 {
 		keys[ResourcePermission(key, resource.Export)] = true
 	}

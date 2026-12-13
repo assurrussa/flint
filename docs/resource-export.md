@@ -124,10 +124,7 @@ offers `excel.Read` and per-cell validation for standalone applications.
 A site, API or worker can supply an iterator or use `laravel.Rows` with
 an authorized model query. The standalone package has no panel policies.
 
-Flint currently downloads the complete filtered selection. Selecting
-columns or individual records, importing products with a mapping preview
-and confirmation, and queued processing with progress and retention are
-future steps. A product import must first resolve the seller and the
-uniqueness of `detail.sku`, which lives in the product detail table.
-Use the existing create and update policies, validation, revision checks
-and transactional history when implementing the write.
+For a Flint resource, use [import preview](resource-import.md) to map
+columns and validate rows against the catalogue. The starter previews
+products and exports orders. Applying an import, choosing individual
+export records or columns, and queued processing remain future work.

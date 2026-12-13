@@ -9,6 +9,7 @@ import { createViewReporter } from '../shared/history.ts'
 import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import ActionButtons from './ActionButtons.vue'
 import ActionDialog from './ActionDialog.vue'
+import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
 import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, prepareExport, recordChanges, listFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
@@ -58,7 +59,11 @@ const filtersOpen = ref(filterCount.value > 0)
 const actions = createListActions(router)
 const state = shallowRef(actions.getState())
 const navigating = ref(false)
-onScopeDispose(watchListNavigation(router, pending => { navigating.value = pending }))
+const importTrigger = ref<HTMLButtonElement>()
+onScopeDispose(watchListNavigation(router, pending => {
+  if (pending) importTrigger.value = undefined
+  navigating.value = pending
+}))
 const exportBusy = computed(() => state.value.busy || layoutState.value.busy || navigating.value)
 const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
@@ -240,6 +245,10 @@ function actionLabel(kind: RowAction) {
         </button>
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="actions.refresh(props)">
           <Icon name="refresh" />{{ t('Refresh') }}
+        </button>
+        <button v-if="importPreviewUrl && importFormats?.length" type="button" class="flint-button flint-button-secondary"
+                aria-haspopup="dialog" :disabled="exportBusy" @click="importTrigger = $event.currentTarget as HTMLButtonElement">
+          <Icon name="upload" />{{ t('Import') }}
         </button>
         <template v-if="exportUrl && exportFormats?.length">
           <button type="button" class="flint-button flint-button-secondary" :popovertarget="exportID" :disabled="exportBusy">
@@ -472,6 +481,9 @@ function actionLabel(kind: RowAction) {
         </a>
       </footer>
     </dialog>
+    <ImportDialog v-if="importTrigger && importPreviewUrl && importFormats?.length" :key="importPreviewUrl"
+      :trigger="importTrigger" :url="importPreviewUrl" :formats="importFormats" :max-bytes="importMaxBytes"
+      @close="importTrigger = undefined" />
     <ActionDialog v-if="state.actionForm" :draft="state.actionForm" :busy="state.busy" @cancel="actions.cancelAction"
                   @change="actions.changeActionField" @submit="actions.submitAction(props)" />
     <ImagePreview ref="imagePreview" />

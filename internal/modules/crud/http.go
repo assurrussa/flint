@@ -92,6 +92,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if err := h.putExport(r, props, query); err != nil {
 		return h.resourceError(r, err)
 	}
+	if err := h.putImport(r, props); err != nil {
+		return h.resourceError(r, err)
+	}
 	if selection := formQuery(query); selection != "" {
 		props["formQuery"] = selection
 	}

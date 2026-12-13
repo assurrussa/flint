@@ -56,6 +56,9 @@ func InstallResources(
 	if err := laravelmodel.BindManagers(resources); err != nil {
 		return nil, err
 	}
+	if err := laravelmodel.BindImports(resources); err != nil {
+		return nil, err
+	}
 	return resources, nil
 }
 
@@ -131,6 +134,10 @@ func installResource(
 		download := panelweb.FileRoute(path+exportPath, h.exportRecords, false)
 		download.Method = http.MethodPost
 		module.Routes = append(module.Routes, download)
+	}
+	if len(compiled.ImportFormats()) != 0 {
+		preview := panelweb.UploadRoute(path+importPreviewPath, h.previewImport, compiled.ImportMaxBytes())
+		module.Routes = append(module.Routes, preview)
 	}
 	var createChoices, editChoices, readFiles, readRichTextImages bool
 	for _, field := range definition.Fields {
