@@ -191,6 +191,12 @@ access before pagination. Removed and inaccessible subjects are hidden.
 The log omits arbitrary metadata and snapshot payloads. Date filters include
 both selected UTC calendar days. The Go filter's `Until` is exclusive.
 
+An enabled [collection export](resource-export.md#what-the-journal-records)
+writes one `resource.export` event without a record ID. Its header shows the
+format and, on success, the number of data rows. Visibility requires the
+original audit scope and current list and export access. Exporting leaves
+record versions and revision numbers unchanged.
+
 The starter uses `catalog.history.view` and `catalog.history.restore` for its
 resource policies. Set `FLINT_DEMO_AUDIT=false` to disable this integration.
 Omitting the panel journal and log module keeps stored data intact.

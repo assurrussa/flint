@@ -86,26 +86,9 @@ func (s *store[T]) readPage(
 	if err != nil {
 		return datagrid.Page[T]{}, resource.ErrInvalidQuery
 	}
-	column, err := s.sortColumn(query.Sort)
+	builder, err := s.ordered(query.Sort, source)
 	if err != nil {
 		return datagrid.Page[T]{}, err
-	}
-	builder, err := source()
-	if err != nil {
-		return datagrid.Page[T]{}, err
-	}
-	if column != "" || s.pagination.Strategy == datagrid.Cursor {
-		builder = builder.Reorder()
-	}
-	if column != "" {
-		if query.Sort.Direction == resource.Descending {
-			builder = builder.OrderByDesc(column)
-		} else {
-			builder = builder.OrderBy(column)
-		}
-	}
-	if column != s.key.field.Column {
-		builder = builder.OrderBy(s.key.field.Column)
 	}
 	builder, err = s.withRelations(ctx, builder)
 	if err != nil {
@@ -122,6 +105,32 @@ func (s *store[T]) readPage(
 	}
 
 	return result, nil
+}
+
+// ordered keeps list, collection and export ordering stable before any paging.
+func (s *store[T]) ordered(sort resource.Sort, source func() (*model.Builder[T], error)) (*model.Builder[T], error) {
+	column, err := s.sortColumn(sort)
+	if err != nil {
+		return nil, err
+	}
+	builder, err := source()
+	if err != nil {
+		return nil, err
+	}
+	if column != "" || s.pagination.Strategy == datagrid.Cursor {
+		builder = builder.Reorder()
+	}
+	if column != "" {
+		if sort.Direction == resource.Descending {
+			builder = builder.OrderByDesc(column)
+		} else {
+			builder = builder.OrderBy(column)
+		}
+	}
+	if column != s.key.field.Column {
+		builder = builder.OrderBy(s.key.field.Column)
+	}
+	return builder, nil
 }
 
 func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {

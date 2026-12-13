@@ -127,6 +127,11 @@ func installResource(
 		panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
+	if len(compiled.ExportFormats()) != 0 {
+		download := panelweb.FileRoute(path+exportPath, h.exportRecords, false)
+		download.Method = http.MethodPost
+		module.Routes = append(module.Routes, download)
+	}
 	var createChoices, editChoices, readFiles, readRichTextImages bool
 	for _, field := range definition.Fields {
 		readFiles = readFiles || (field.Read && field.Upload != nil)

@@ -14,6 +14,7 @@ export const icons = {
   back: 'M19 12H5m6-6-6 6 6 6',
   plus: 'M12 5v14M5 12h14',
   upload: 'M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5',
+  download: 'M12 4v12m-5-5 5 5 5-5M4 15v5h16v-5',
   check: 'm5 12 5 5L19 7',
   'circle-x': 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM9 9l6 6m0-6-6 6',
   filters: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4',

@@ -17,6 +17,18 @@ func (s *store[T]) permissionKey(operation resource.Operation) string {
 	return accesscheck.ResourcePermission(s.descriptor.Key, string(operation))
 }
 
+// exactScope returns the stored row's own partition, never an ancestor.
+func (s *store[T]) exactScope(ctx context.Context, row T) (string, error) {
+	scopes, err := s.options.AccessScopes(ctx, row)
+	if err != nil {
+		return "", err
+	}
+	if len(scopes) == 0 || scopes[0].Global() || !scopes[0].Valid() {
+		return "", resource.ErrForbidden
+	}
+	return scopes[0].Kind + "/" + scopes[0].ID, nil
+}
+
 func (s *store[T]) authorize(ctx context.Context, operation resource.Operation, row *T) error {
 	if err := s.authorizeResource(ctx, operation, row); err != nil {
 		return err
