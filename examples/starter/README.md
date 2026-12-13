@@ -472,6 +472,16 @@ Download from the table; edit an image attachment to find **Preview image**.
 placements from the post and save before detaching a file that is still used.
 The host owns the disk, retention and cleanup.
 
+## Local MCP client
+
+The [MCP guide](../../docs/mcp.md#try-the-starter) walks through connecting
+a local client to demo orders and products. Set `FLINT_MCP=true` with the
+independent login, built-in Access and demo catalogue enabled. Run
+`go run . migrate` from `examples/starter` and restart the panel. Open
+**Settings → MCP keys** to issue a personal key. Supply `FLINT_MCP_TOKEN`
+only to the process launched by the client with the `flint:mcp` argument.
+The module is off by default.
+
 ## Run the checks
 
 Run `go -C examples/starter test .` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
@@ -487,6 +497,12 @@ Run `make test-browser-operations` from the repository root to exercise
 background exports and confirmed imports in both clients. Each test server
 uses a temporary SQLite database and replaces its Laravel queue worker
 after the first job.
+
+Run `make test-browser-mcp` for personal key issuance and revocation in
+React and Vue. Run `go -C examples/starter test -count=1 -run '^TestStarterMCPStdio$' .`
+for the SDK client and starter executable. The root package's `TestMCPAccess`
+uses SQLite and two separate disposable databases configured with
+`FLINT_TEST_MCP_POSTGRES_URL` and `FLINT_TEST_MCP_MYSQL_URL`.
 
 To test the independent starter's Access page on all three supported databases, set `FLINT_TEST_STARTER_ACCESS_POSTGRES_URL` and `FLINT_TEST_STARTER_ACCESS_MYSQL_URL` to separate, empty disposable databases, then run `go -C examples/starter test -count=1 -v -run '^TestIndependentStarterAccess$' .`. SQLite runs automatically. The SQL catalogue suite (`go test -count=1 -v ./internal/rbacsql -run '^TestStore$'`) uses its own empty databases via `FLINT_TEST_RBAC_POSTGRES_URL` and `FLINT_TEST_RBAC_MYSQL_URL`.
 
