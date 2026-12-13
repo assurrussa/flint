@@ -34,6 +34,7 @@ const (
 type remoteReader interface {
 	reader
 	RemoteGrantID() string
+	DiscloseProposalTools()
 	ProposalScopeRequired(operation, resourceKey string) bool
 	CheckRemote(ctx context.Context) error
 }
@@ -234,6 +235,7 @@ func (e *endpoint) serveTools(w http.ResponseWriter, r *http.Request, session *h
 	var access proposalAccess
 	if session.propose {
 		access.create, access.update = session.ProposalTools()
+		access.listed = session.DiscloseProposalTools
 	} else {
 		access.missingScope = func(operation, key string) {
 			if session.ProposalScopeRequired(operation, key) {

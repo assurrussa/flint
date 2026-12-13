@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -27,6 +28,7 @@ type proposer interface {
 
 type proposalAccess struct {
 	create, update bool
+	listed         func()
 	missingScope   func(operation, key string)
 }
 
@@ -39,22 +41,43 @@ func (a proposalAccess) allow(name string, raw json.RawMessage) bool {
 	if a.missingScope == nil {
 		return name == createTool && a.create || name == updateTool && a.update || name == statusTool && (a.create || a.update)
 	}
-	var input struct {
-		Resource   string `json:"resource"`
-		ProposalID string `json:"proposalId"`
-	}
-	if json.Unmarshal(raw, &input) != nil {
-		return false
-	}
-	switch {
-	case name == statusTool && input.ProposalID != "":
-		a.missingScope("status", "")
-	case name == createTool && input.Resource != "":
-		a.missingScope("create", input.Resource)
-	case name == updateTool && input.Resource != "":
-		a.missingScope("update", input.Resource)
-	}
+	a.challenge(name, raw)
 	return false
+}
+
+// Hidden tools have no registered SDK validator. Check their argument shape
+// before asking the employee to authorize a retry. Exact keys matter here.
+func (a proposalAccess) challenge(name string, raw json.RawMessage) {
+	var input map[string]any
+	if json.Unmarshal(raw, &input) != nil {
+		return
+	}
+	if name == statusTool {
+		if id, _ := input["proposalId"].(string); len(input) == 1 && id != "" {
+			a.missingScope("status", "")
+		}
+		return
+	}
+	key, _ := input["resource"].(string)
+	requestID, _ := input["requestId"].(string)
+	values, _ := input["values"].(map[string]any)
+	if key == "" || strings.TrimSpace(requestID) == "" || utf8.RuneCountInString(requestID) > 128 || len(values) == 0 {
+		return
+	}
+	for _, value := range values {
+		switch value.(type) {
+		case string, bool:
+		default:
+			return
+		}
+	}
+	id, _ := input["id"].(string)
+	switch {
+	case name == createTool && len(input) == 3:
+		a.missingScope("create", key)
+	case name == updateTool && len(input) == 4 && id != "":
+		a.missingScope("update", key)
+	}
 }
 
 // Keep the local result and its SDK-inferred schema independent of HTTP URLs.

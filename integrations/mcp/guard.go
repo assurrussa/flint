@@ -68,6 +68,9 @@ func result[T any](ctx context.Context, out T, rows int, err error) (*mcp.CallTo
 func guard(parent context.Context, log *slog.Logger, access proposalAccess) mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if method == "tools/list" && access.listed != nil {
+				access.listed()
+			}
 			call, ok := req.(*mcp.CallToolRequest)
 			if !ok {
 				return next(ctx, method, req)

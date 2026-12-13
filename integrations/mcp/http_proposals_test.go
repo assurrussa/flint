@@ -161,6 +161,39 @@ func TestRemoteProposalChallenge(t *testing.T) {
 	}
 }
 
+func TestRemoteProposalChallengeRequiresValidArguments(t *testing.T) {
+	p := &remoteProbe{probe: probe{create: true, update: true}}
+	e := testEndpoint(t, p)
+	args := strings.Replace(remoteCreateArgs, privateValue, strings.Repeat("я", 128), 1)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, proposalRequest(t, createTool, args))
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Header().Get("WWW-Authenticate"), proposeScope) {
+		t.Fatal("a valid create request must be eligible for additional authorization")
+	}
+	for i, tc := range []struct{ name, args string }{
+		{statusTool, `{"proposalId":"p_one","actor":"other"}`},
+		{createTool, strings.Replace(remoteCreateArgs, `"values"`, `"id":"1","values"`, 1)},
+		{createTool, strings.Replace(remoteCreateArgs, `"Mat"`, "null", 1)},
+		{updateTool, `{"resource":"products"}`},
+		{updateTool, `{"resource":"products","id":"17","requestId":"retry","values":{}}`},
+		{updateTool, strings.Replace(remoteUpdateArgs, `"17"`, `""`, 1)},
+		{updateTool, strings.Replace(remoteUpdateArgs, `"9007199254740993"`, "9007199254740993", 1)},
+		{updateTool, strings.Replace(remoteUpdateArgs, privateValue, strings.Repeat("я", 129), 1)},
+		{updateTool, strings.Replace(remoteUpdateArgs, privateValue, " ", 1)},
+		{updateTool, strings.Replace(remoteUpdateArgs, `"resource"`, `"Resource"`, 1)},
+	} {
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, proposalRequest(t, tc.name, tc.args))
+		if w.Code != http.StatusOK || w.Header().Get("WWW-Authenticate") != "" ||
+			!strings.Contains(w.Body.String(), "invalid_request") || strings.Contains(w.Body.String(), privateValue) {
+			t.Fatalf("%s case %d: malformed arguments must fail without requesting more access", tc.name, i)
+		}
+	}
+	if p.calls.Load() != 0 {
+		t.Fatal("invalid request reached the panel")
+	}
+}
+
 func TestRemoteProposalFinalCheck(t *testing.T) {
 	p := &remoteProbe{probe: probe{update: true}, denial: flint.ErrAccessDenied}
 	e := testEndpoint(t, p)
