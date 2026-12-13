@@ -33,6 +33,11 @@ that only import Flint do not need the SDK.
    and the starter's `.env`. The command checks that the launcher supplied
    the token before Laravel exports variables from the file.
 
+![Selecting an order reporting key in the React starter](starter-mcp-react.png)
+
+The [mobile Vue form](starter-mcp-mobile-vue.png) shows the same selections.
+The server checks the chosen resources again when you submit the form.
+
 For clients that start in the starter directory, the command portion of a
 stdio configuration looks like this. Configure secret injection separately
 using the client's own settings.
@@ -115,9 +120,11 @@ Use the key of any registered host model and its public field keys. Omit
 `List` or `Detail` to disable that operation. Registration validates each
 projection against its screen and rejects unknown or duplicate selections.
 Only eligible scalar bindings are available. Relations, file keys, rich
-text, revisions, lifecycle columns and panel controls stay outside this
-projection. Use registered filters on projected fields and sortable list
-fields. Free search, trash filters and cursor pagination are unavailable.
+text, dynamic selects, revisions, lifecycle columns and panel controls
+stay outside this projection. A dynamic select needs an editor callback
+to resolve its label. Use registered filters on projected fields and
+sortable list fields. Choose inputs according to each filter's own type.
+Free search, trash filters and cursor pagination are unavailable.
 Choose a page size allowed by the resource's counted or simple pagination.
 
 Enable `Config.IndependentAuth` and built-in `Config.Access` with no external
@@ -134,6 +141,9 @@ verify membership and derive a child of the supplied context with the same
 identity, cancellation and deadline. Flint compares `Current` with the stored
 partition before and after the read. The model's query scopes and list
 policies still enforce row visibility. A client cannot select a tenant.
+Flint skips automatic panel relationship loading for plain scalar reads.
+It preserves explicit host preloads and any relationships that a configured
+`AccessScopes` resolver may need to authorize the row.
 
 ## Key lifecycle
 
@@ -150,6 +160,13 @@ can further restrict access. Removing `mcp.use` blocks existing connections.
 A member who still has panel access can revoke a personal key after losing
 that permission. Revoke the key permanently if it must remain unusable
 after a role is restored.
+
+Settings shows your keys in groups of 25, newest first. Create keys on the
+first page and revoke them on any page. **Access suspended** means current
+permissions, MFA or the available projections prevent a read. **Could not
+verify access** means the panel cannot assess the key in this session,
+for example when a policy service is unavailable or the key belongs to
+another partition. Both states keep the revoke button available.
 
 Each call consults the writer. Flint checks the account security version,
 MFA requirements and key status, then checks revocation, expiry, account and

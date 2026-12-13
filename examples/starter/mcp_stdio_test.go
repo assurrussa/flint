@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +23,12 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/resource"
 )
 
 const keySettings = "/admin/settings/mcp-keys"
@@ -31,9 +38,10 @@ const mcpCommand = "flint:mcp"
 func TestStarterMCPStdio(t *testing.T) {
 	dir := t.TempDir()
 	binary := mcpTestBinary(t, dir)
-	browser, env := mcpBrowser(t, dir)
+	browser, env, setMCPUse := mcpBrowser(t, dir)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
+	browser.request(ctx, t, http.MethodGet, "/admin/demo-products/create", nil, "", "", http.StatusForbidden)
 	csrf := browser.csrf(ctx, t, keySettings)
 	body := `{"name":"Local reader","resources":["demo-orders","demo-products"],"current":"` + browserPassword + `"}`
 	data := browser.request(ctx, t, http.MethodPost, keySettings, strings.NewReader(body), "application/json", csrf, http.StatusOK)
@@ -63,17 +71,29 @@ func TestStarterMCPStdio(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = session.Close() })
 	checkMCPDemo(ctx, t, session)
+	setMCPUse(false)
+	checkMCPCatalogDenied(ctx, t, session, "forbidden")
+	setMCPUse(true)
+	checkMCPDemo(ctx, t, session)
 	browser.request(ctx, t, http.MethodPost, issued.Key.RevokeURL, strings.NewReader("{}"), "application/json", csrf, http.StatusOK)
-	reply, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "flint_catalog"})
-	if err != nil || !reply.IsError || reply.StructuredContent != nil {
-		t.Fatalf("revocation not enforced on the established connection: %v", err)
-	}
+	checkMCPCatalogDenied(ctx, t, session, "unauthenticated")
 	if err := session.Close(); err != nil || !cmd.ProcessState.Success() {
 		t.Fatalf("MCP did not exit cleanly on EOF: %v", err)
 	}
 	if strings.Contains(diagnostics.String(), issued.Token) || strings.Contains(diagnostics.String(), "Desk Mat") ||
 		!strings.Contains(diagnostics.String(), "tool=flint_catalog") {
 		t.Fatal("unexpected MCP diagnostics")
+	}
+}
+
+func checkMCPCatalogDenied(ctx context.Context, t *testing.T, session *mcp.ClientSession, code string) {
+	t.Helper()
+	reply, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "flint_catalog"})
+	if err != nil || !reply.IsError || reply.StructuredContent != nil || len(reply.Content) != 1 {
+		t.Fatalf("revocation not enforced on the established connection: %v", err)
+	}
+	if text, ok := reply.Content[0].(*mcp.TextContent); !ok || text.Text != code {
+		t.Fatalf("expected only %q after revocation", code)
 	}
 }
 
@@ -152,7 +172,7 @@ func mcpTestBinary(t *testing.T, dir string) string {
 	return path
 }
 
-func mcpBrowser(t *testing.T, dir string) (managedTestBrowser, []string) {
+func mcpBrowser(t *testing.T, dir string) (managedTestBrowser, []string, func(bool)) {
 	t.Helper()
 	var app *laravel.App
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { app.ServeHTTP(w, r) }))
@@ -170,8 +190,12 @@ func mcpBrowser(t *testing.T, dir string) (managedTestBrowser, []string) {
 	setup.Command("list").AssertSuccessful().AssertOutputContains(mcpCommand)
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("db:seed demo-catalog --force").AssertSuccessful()
-	setup.Command("flint:admin:create video-owner@example.test", laraveltest.Answer("Administrator password", browserPassword),
-		laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()
+	// signInManagedBrowser uses the second address. Only the first account is an owner.
+	const owner, reader = "mcp-owner@example.test", "video-owner@example.test"
+	for _, email := range []string{owner, reader} {
+		setup.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", browserPassword),
+			laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()
+	}
 	var err error
 	app, err = laravel.New(options)
 	if err != nil {
@@ -180,11 +204,55 @@ func mcpBrowser(t *testing.T, dir string) (managedTestBrowser, []string) {
 	t.Cleanup(func() { _ = app.Close() })
 	ctx := app.Context(t.Context())
 	startManagedPanelRuntime(ctx, t, panel)
+	setMCPUse := mcpReaderRole(panelstore.WithPrefix(ctx, values["FLINT_TABLE_PREFIX"]), t, panel, owner, reader)
 	child := make([]string, 0, len(values))
 	for key, value := range values {
 		child = append(child, key+"="+value)
 	}
-	return signInManagedBrowser(t, ctx, server, origin), child
+	return signInManagedBrowser(t, ctx, server, origin), child, setMCPUse
+}
+
+func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, reader string) func(bool) {
+	t.Helper()
+	principal := func(email string) flint.Principal {
+		t.Helper()
+		account, err := adminauth.FindEmail(ctx, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return flint.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}
+	}
+	manager, member := flint.WithPrincipal(ctx, principal(owner)), principal(reader)
+	generation := p.AccessStatus().Generation
+	change := func(input flint.AccessChange) {
+		t.Helper()
+		input.ExpectedGeneration = generation
+		next, err := p.ChangeAccess(manager, input)
+		if err != nil {
+			t.Fatalf("%s: %v", input.Operation, err)
+		}
+		generation = next
+	}
+	change(flint.AccessChange{Operation: flint.AccessAddMember, Principal: member})
+	const role = "mcp-reader"
+	setMCPUse := func(enabled bool) {
+		t.Helper()
+		grants := []string{
+			flint.ResourcePermission("demo-orders", resource.List), flint.ResourcePermission("demo-products", resource.List),
+			flint.ResourcePermission("demo-sellers", resource.List),
+		}
+		if enabled {
+			grants = append(grants, flint.MCPUse)
+		}
+		change(flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{ID: role, Name: role, Permissions: grants}})
+	}
+	setMCPUse(true)
+	change(flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
+		Principal: member, RoleID: role,
+	}})
+	// Only the first browser visit needs the web snapshot. The CLI must see each later commit immediately.
+	waitManagedMedia(t, "reader grants were not published", func() bool { return p.AccessStatus().Generation >= generation })
+	return setMCPUse
 }
 
 func checkMCPDemo(ctx context.Context, t *testing.T, session *mcp.ClientSession) {
@@ -202,14 +270,11 @@ func checkMCPDemo(ctx context.Context, t *testing.T, session *mcp.ClientSession)
 		"resource": "demo-orders", "filters": map[string]string{"fulfillment": "pickup"},
 		"sort": map[string]string{"key": "id", "direction": "descending"},
 	}
-	const list = "flint_list_records"
-	var orders struct {
-		Items []map[string]string `json:"items"`
+	orders := mcpItems(ctx, t, session, query)
+	if len(orders) != 1 {
+		t.Fatalf("got %d pickup orders, want 1", len(orders))
 	}
-	if err := json.Unmarshal(callMCP(ctx, t, session, list, query), &orders); err != nil || len(orders.Items) != 1 {
-		t.Fatalf("pickup order list: %v", err)
-	}
-	row := orders.Items[0]
+	row := orders[0]
 	if len(row) != 3 || row["id"] == "" || row["total"] != "360000" || row["status"] == "" {
 		t.Fatal("unexpected order fields")
 	}
@@ -219,10 +284,41 @@ func checkMCPDemo(ctx context.Context, t *testing.T, session *mcp.ClientSession)
 		len(order) != 4 || order["id"] != row["id"] || order["total"] != row["total"] || order["fulfillment"] != "Pickup" {
 		t.Fatalf("unexpected order detail: %v", err)
 	}
-	products := callMCP(ctx, t, session, list, map[string]string{"resource": "demo-products"})
-	if !bytes.Contains(products, []byte("Desk Mat")) || bytes.Contains(products, []byte("Northwind Works")) {
-		t.Fatal("unexpected product projection")
+	checkMCPProducts(ctx, t, session)
+}
+
+func checkMCPProducts(ctx context.Context, t *testing.T, session *mcp.ClientSession) {
+	t.Helper()
+	query := map[string]string{"resource": "demo-products"}
+	var product map[string]string
+	for _, row := range mcpItems(ctx, t, session, query) {
+		if len(row) != 3 || row["id"] == "" || row["name"] == "" || row["price"] == "" {
+			t.Fatal("unexpected product projection")
+		}
+		if row["name"] == "Desk Mat" {
+			product = row
+		}
 	}
+	if product["price"] != "150000" {
+		t.Fatal("missing seeded product or unexpected price")
+	}
+	query["id"] = product["id"]
+	var detail map[string]string
+	data := callMCP(ctx, t, session, "flint_read_record", query)
+	if err := json.Unmarshal(data, &detail); err != nil || !maps.Equal(detail, product) {
+		t.Fatalf("unexpected product detail: %v", err)
+	}
+}
+
+func mcpItems(ctx context.Context, t *testing.T, session *mcp.ClientSession, query any) []map[string]string {
+	t.Helper()
+	var page struct {
+		Items []map[string]string `json:"items"`
+	}
+	if err := json.Unmarshal(callMCP(ctx, t, session, "flint_list_records", query), &page); err != nil {
+		t.Fatal(err)
+	}
+	return page.Items
 }
 
 func callMCP(ctx context.Context, t *testing.T, session *mcp.ClientSession, name string, args any) []byte {
