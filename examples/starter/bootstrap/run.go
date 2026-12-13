@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/console"
+
+	"github.com/assurrussa/flint"
 )
 
 // Run executes Laravel's commands and closes the optional embedded gateway
@@ -17,11 +20,13 @@ func Run(env *config.Env) int {
 
 // RunWithDemoVideo executes the starter with the supplied media bindings.
 func RunWithDemoVideo(env *config.Env, video DemoVideo) int {
-	options, panel := Build(env, video)
-	return reportRunError(panel.Run(options))
+	return RunPanel(Build(env, video))
 }
 
-func reportRunError(err error) int {
+// RunPanel preserves Laravel exit codes and reports command errors directly
+// to stderr, even when the host filters informational log messages.
+func RunPanel(options laravel.Options, panel *flint.Panel) int {
+	err := panel.Run(options)
 	if err == nil {
 		return 0
 	}

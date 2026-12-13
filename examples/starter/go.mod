@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/assurrussa/flint v0.0.0
 	github.com/assurrussa/flint/integrations/gouploads v0.0.0
+	github.com/assurrussa/flint/integrations/mcp v0.0.0
 	github.com/assurrussa/flint/integrations/mediaresizer v0.0.0
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/gowebsocket v0.4.0
@@ -14,6 +15,7 @@ require (
 	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697
 	github.com/assurrussa/outbox v0.17.0
 	github.com/google/uuid v1.6.0
+	github.com/modelcontextprotocol/go-sdk v1.8.0
 	go.laravel.com v0.3.0
 )
 
@@ -62,6 +64,7 @@ require (
 	github.com/gofiber/schema v1.8.3 // indirect
 	github.com/gofiber/utils/v2 v2.5.3 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
+	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
@@ -86,11 +89,14 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rs/cors v1.11.1 // indirect
 	github.com/savsgio/gotils v0.0.0-20250924091648-bce9a52d7761 // indirect
+	github.com/segmentio/asm v1.2.1 // indirect
+	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/sethvargo/go-retry v0.3.0 // indirect
 	github.com/tinylib/msgp v1.6.4 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasthttp v1.74.0 // indirect
 	github.com/vgarvardt/pgx-google-uuid/v5 v5.6.0 // indirect
+	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect
@@ -112,6 +118,7 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/grpc v1.83.2 // indirect
@@ -125,5 +132,7 @@ require (
 replace github.com/assurrussa/flint => ../..
 
 replace github.com/assurrussa/flint/integrations/gouploads => ../../integrations/gouploads
+
+replace github.com/assurrussa/flint/integrations/mcp => ../../integrations/mcp
 
 replace github.com/assurrussa/flint/integrations/mediaresizer => ../../integrations/mediaresizer

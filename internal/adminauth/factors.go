@@ -423,8 +423,31 @@ func (*rejectedReauthError) Error() string { return "flint: email reauthenticati
 // accountSecurityUpdate commits a failed email proof's attempt budget without
 // running the protected mutation. Callers must require freshness before writes.
 func accountSecurityUpdate(ctx context.Context, a Account, apply func(context.Context) error) error {
+	return protectedUpdate(ctx, a, nil, apply)
+}
+
+// WithFreshAccount serializes an authenticated action with updates to both
+// the access catalogue and account. Only an invalid email proof may commit
+// its attempt counter without also committing the action.
+func WithFreshAccount(ctx context.Context, a Account, s Settings, password, code string,
+	lockAccess, apply func(context.Context) error,
+) error {
+	return protectedUpdate(ctx, a, lockAccess, func(tx context.Context) error {
+		if err := RequireFresh(tx, a, password, code, ReauthID(a), s); err != nil {
+			return err
+		}
+		return apply(tx)
+	})
+}
+
+func protectedUpdate(ctx context.Context, a Account, before, apply func(context.Context) error) error {
 	var rejected bool
 	err := db.Transaction(ctx, func(tx context.Context) error {
+		if before != nil {
+			if err := before(tx); err != nil {
+				return err
+			}
+		}
 		if err := lockAccount(tx, a); err != nil {
 			return err
 		}

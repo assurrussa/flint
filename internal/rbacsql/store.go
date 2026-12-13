@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	generationTable  = "rbac_gen"
+	generationTable  = panelstore.AccessGeneration
 	membersTable     = "rbac_members"
 	rolesTable       = "rbac_roles"
 	permissionsTable = "rbac_perms"

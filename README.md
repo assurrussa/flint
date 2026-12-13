@@ -19,7 +19,8 @@ The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
 [form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md),
 [record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md),
-[CSV and XLSX imports](docs/resource-import.md), [background operations](docs/background-operations.md)
+[CSV and XLSX imports](docs/resource-import.md), [background operations](docs/background-operations.md),
+[local MCP reads and personal keys](docs/mcp.md)
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
 
 ## Workflows
@@ -432,8 +433,8 @@ formatting rules that `make fmt-check` verifies.
 `make check` runs the Go suite (including the minimal example and SQLite),
 format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
 clean consumer that installs the packaged module and both SDKs. Go tests,
-vet and lint cover the root, starter, GoUploads and Media Resizer modules.
-Two further clean builds each require a single integration to check that
+vet and lint cover the root, starter, GoUploads, Media Resizer and MCP modules.
+Three further clean builds each require a single integration to check that
 its declared dependencies work without the checkout's local replacements.
 The consumer
 checks the independent guest Inertia screen and its private initialization boundary, and verifies
