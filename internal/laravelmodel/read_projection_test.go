@@ -150,7 +150,7 @@ func TestReadProjectionRejectsDraftChoiceKeys(t *testing.T) {
 	}
 }
 
-func readChoicePlan(t *testing.T, filter crud.Filter[detailItem]) (context.Context, laravelmodel.ReadPlan) {
+func readChoiceContext(t *testing.T, rows ...detailItem) context.Context {
 	t.Helper()
 	ctx := relationDB(t).Context(t.Context())
 	if _, err := db.Exec(ctx, `CREATE TABLE detail_items (
@@ -159,10 +159,17 @@ func readChoicePlan(t *testing.T, filter crud.Filter[detailItem]) (context.Conte
 	)`); err != nil {
 		t.Fatal(err)
 	}
-	row := detailItem{ID: "ABC", Status: "on", Active: new(false), Secret: "protected"}
-	if err := model.Create(ctx, &row); err != nil {
-		t.Fatal(err)
+	for i := range rows {
+		if err := model.Create(ctx, &rows[i]); err != nil {
+			t.Fatal(err)
+		}
 	}
+	return ctx
+}
+
+func readChoicePlan(t *testing.T, filter crud.Filter[detailItem]) (context.Context, laravelmodel.ReadPlan) {
+	t.Helper()
+	ctx := readChoiceContext(t, detailItem{ID: "ABC", Status: "on", Active: new(false), Secret: "protected"})
 	s, err := laravelmodel.Compile(resource.Definition[detailItem]{
 		Key: "items", Title: "Items",
 		Fields: []resource.Field{
@@ -238,6 +245,57 @@ func TestReadProjectionKeepsDisplayLabelsSeparateFromFilterValues(t *testing.T) 
 	}
 	if _, err := plan.Read(ctx, "abc"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("accepted inexact id: %v", err)
+	}
+}
+
+func TestReadProjectionHidesRetiredChoiceKeys(t *testing.T) {
+	ctx := readChoiceContext(t,
+		detailItem{ID: "A", Status: "old-code", Alias: new("old-code")},
+		detailItem{ID: "B", Alias: new("")},
+		detailItem{ID: "C", Status: "on"},
+		detailItem{ID: "D", Status: "on", Alias: new("on")},
+	)
+	choices := []resource.Choice{{Value: "on", Label: "Active"}}
+	s, err := laravelmodel.Compile(resource.Definition[detailItem]{
+		Key: "items", Title: "Items",
+		Fields: []resource.Field{
+			fields.Select("id", "ID", choices),
+			fields.Select("status", "Status", choices),
+			fields.Select("alias", "Alias", choices),
+		},
+	}, laravelmodel.Options[detailItem]{
+		Scope:     func(_ context.Context, q *model.Builder[detailItem]) *model.Builder[detailItem] { return q },
+		Authorize: func(context.Context, resource.Operation, *detailItem) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := laravelmodel.CompileRead(s, laravelmodel.ReadSpec{Key: "items", List: []string{"id"}}); err == nil {
+		t.Error("select on the primary key can expose a stored code as an ID")
+	}
+	keys := []string{"status", "alias"}
+	plan, err := laravelmodel.CompileRead(s, laravelmodel.ReadSpec{Key: "items", List: keys, Detail: keys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := plan.Catalog(); !c.List[0].Nullable || !c.Detail[0].Nullable {
+		t.Error("select output must allow a missing label even for a required field")
+	}
+	want := []map[string]any{
+		{"status": nil, "alias": nil},
+		{"status": nil, "alias": nil},
+		{"status": "Active", "alias": nil},
+		{"status": "Active", "alias": "Active"},
+	}
+	page, err := plan.List(ctx, resource.Query{})
+	if err != nil || !reflect.DeepEqual(page.Items, want) {
+		t.Errorf("unexpected choice list: %+v, %v", page, err)
+	}
+	for i, id := range []string{"A", "B", "C", "D"} {
+		row, err := plan.Read(ctx, id)
+		if err != nil || !reflect.DeepEqual(row, want[i]) {
+			t.Errorf("unexpected choice detail %s: %+v, %v", id, row, err)
+		}
 	}
 }
 

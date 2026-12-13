@@ -98,7 +98,8 @@ func (s *store[T]) compileRead(spec ReadSpec) (ReadPlan, error) {
 	for _, b := range s.fields {
 		// A dynamic select gets its labels from a draft-only callback. Its
 		// stored choice key is not a display value for an external reader.
-		if b.field.Kind == resource.Select && b.choices == nil {
+		// A select on the primary key also conflicts with returning exact IDs.
+		if b.field.Kind == resource.Select && (b.choices == nil || b.field.Column == s.key.field.Column) {
 			continue
 		}
 		if !reserved[b.field.Column] && b.readablePrimitive() && b.field.Kind != resource.MultiSelect {
@@ -208,7 +209,8 @@ func readFields(fields []binding) []ReadField {
 	for _, b := range fields {
 		f := b.field
 		out = append(out, ReadField{
-			Key: f.Key, Label: f.Label, Kind: f.Kind, Nullable: f.Nullable, Currency: f.Currency, MinorUnits: f.Currency != "",
+			Key: f.Key, Label: f.Label, Kind: f.Kind, Nullable: f.Nullable || f.Kind == resource.Select,
+			Currency: f.Currency, MinorUnits: f.Currency != "",
 		})
 	}
 	return out
@@ -311,15 +313,25 @@ func (p *readProjection[T]) values(row T, fields []binding) (map[string]any, err
 			values[b.field.Key] = nil
 			continue
 		}
-		value := b.publicValue(raw)
-		if b.choices != nil {
-			value = b.choiceDisplay(value)
-		}
-		scalar, err := detailValue(value)
+		scalar, err := detailValue(b.readScalar(raw))
 		if err != nil {
 			return nil, err
 		}
 		values[b.field.Key] = scalar
 	}
 	return values, nil
+}
+
+func (b binding) readScalar(raw reflect.Value) any {
+	value := b.publicValue(raw)
+	if b.field.Kind != resource.Select {
+		return value
+	}
+	// A stored key can outlive its label. Only a current label is public,
+	// so even a non-nullable column can produce null for an external reader.
+	key, ok := value.(string)
+	if label, exists := b.choices[key]; ok && exists {
+		return label
+	}
+	return nil
 }
