@@ -66,12 +66,29 @@ export function proposalView(item: Proposal, language: Language) {
   }
 }
 
+const invisible = /^ +| +$| {2,}|[^\S ]|[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu
+
+function needsQuotes(value?: FieldValue) {
+  return typeof value === 'string' && (value === '' || value === '—' || /["\\]/.test(value) || value.search(invisible) >= 0)
+}
+
+// Quote both sides of an ambiguous change. Keep JSON escapes reversible,
+// including separate UTF-16 escapes for characters outside the BMP.
+function quotedText(value: string) {
+  const text = JSON.stringify(value).slice(1, -1).replace(invisible, match =>
+    match.split('').map(unit => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0')).join(''))
+  return '"' + text + '"'
+}
+
 export function changeView(change: Change, language: Language) {
-  const format = (value?: FieldValue) => display(value, language, change.currency, change.fractionDigits)
+  const quote = needsQuotes(change.before) || needsQuotes(change.after)
+  const format = (value?: FieldValue) => quote && typeof value === 'string'
+    ? quotedText(value) : display(value, language, change.currency, change.fractionDigits)
   const after = format(change.after)
+  const title = change.displayAfter && needsQuotes(change.displayAfter) ? quotedText(change.displayAfter) : change.displayAfter
   return {
     field: change.field, label: change.label || change.field, before: format(change.before),
-    after: change.displayAfter ? `${change.displayAfter} (#${after})` : after,
+    after: title ? `${title} (#${after})` : after,
   }
 }
 

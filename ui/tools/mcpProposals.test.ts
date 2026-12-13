@@ -66,6 +66,30 @@ test('MCP reviews display exact localized money, reference IDs, and plain intege
   assert.equal(currencyInputHint(undefined, 'en'), undefined)
 })
 
+test('MCP review distinguishes cleared text, literal punctuation and invisible changes', () => {
+  const row = (before: string, after: string) => changeView({ field: 'note', label: 'Note', before, after }, 'ru')
+  const cleared = row('—', '')
+  assert.equal(cleared.before, '"—"')
+  assert.equal(cleared.after, '""')
+  assert.equal(row('', '—').after, '"—"')
+  for (const [before, after] of [
+    ['a', 'a\u200b'], ['a\\u200b', 'a\u200b'], ['a\nb', 'a\\nb'], ['"', '\\'],
+    ['a', ' a '], ['a b', 'a  b'], ['a b', 'a\u00a0b'], ['x', 'x\u202ey'],
+    ['x', 'x\u0085'], ['x', 'x\u{e0061}'],
+  ]) {
+    const change = row(before, after)
+    assert.notEqual(change.before, change.after)
+    assert.equal(JSON.parse(change.before), before)
+    assert.equal(JSON.parse(change.after), after)
+    assert.doesNotMatch(change.after, /[^\S ]|[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u)
+  }
+  assert.equal(row('x', ' x ').after, '"\\u0020x\\u0020"')
+  assert.equal(row('a', 'Студийная лампа').after, 'Студийная лампа')
+  assert.equal(changeView({ field: 'note', label: 'Note', after: '' }, 'en').after, '""')
+  const seller = changeView({ field: 'seller', label: 'Seller', after: '42', displayAfter: 'Shop\u202e' }, 'en')
+  assert.equal(seller.after, '"Shop\\u202e" (#42)')
+})
+
 test('a lost MCP decision response triggers a read only, even when another button is pressed', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(proposal.createdAt) })
   const controller = createMCPReview(path)

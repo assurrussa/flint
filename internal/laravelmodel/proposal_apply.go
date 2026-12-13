@@ -46,6 +46,13 @@ func (p *proposalPlan[T]) Apply(
 	plan.metadata = map[string]any{"proposal_id": proposalID}
 	var started bool
 	plan.beforeWrite = func() error {
+		// Validation may outlive an external row-level grant. Check the
+		// locked source again before the final key and deadline checks.
+		if c.Operation == resource.Update {
+			if err := p.store.authorize(ctx, resource.Update, &original); err != nil {
+				return err
+			}
+		}
 		if err := beforeWrite(); err != nil {
 			return err
 		}
