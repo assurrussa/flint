@@ -23,6 +23,8 @@ import (
 )
 
 const (
+	mcpSuspended   = "suspended"
+	mcpUnavailable = "unavailable"
 	mcpSettings    = "/settings/mcp-keys"
 	mcpCode        = mcpSettings + "/code"
 	mcpDestination = "flint.settings.mcp-keys"
@@ -83,18 +85,19 @@ type mcpOption struct {
 }
 
 type mcpScreen struct {
-	ProposalsURL string       `json:"proposalsUrl,omitempty"`
-	Keys         []mcpKeyView `json:"keys"`
-	Resources    []mcpOption  `json:"resources"`
-	CanIssue     bool         `json:"canIssue"`
-	IssueURL     string       `json:"issueUrl"`
-	CodeLabel    string       `json:"codeLabel,omitempty"`
-	SendCodeURL  string       `json:"sendCodeUrl,omitempty"`
-	Back         string       `json:"back"`
-	BackLabel    string       `json:"backLabel"`
-	PreviousURL  string       `json:"previousUrl,omitempty"`
-	NextURL      string       `json:"nextUrl,omitempty"`
-	PageSize     int          `json:"pageSize"`
+	ProposalsURL string            `json:"proposalsUrl,omitempty"`
+	Keys         []mcpKeyView      `json:"keys"`
+	Resources    []mcpOption       `json:"resources"`
+	CanIssue     bool              `json:"canIssue"`
+	IssueURL     string            `json:"issueUrl"`
+	CodeLabel    string            `json:"codeLabel,omitempty"`
+	CodeLabels   map[string]string `json:"codeLabels,omitempty"`
+	SendCodeURL  string            `json:"sendCodeUrl,omitempty"`
+	Back         string            `json:"back"`
+	BackLabel    string            `json:"backLabel"`
+	PreviousURL  string            `json:"previousUrl,omitempty"`
+	NextURL      string            `json:"nextUrl,omitempty"`
+	PageSize     int               `json:"pageSize"`
 	partition    string
 	needsMFA     bool
 	unavailable  bool
@@ -107,20 +110,20 @@ func (screen *mcpScreen) keyStatus(grant mcpGrant, verifiedMFA bool) string {
 		return mcpActive
 	}
 	if screen.unavailable {
-		return "unavailable"
+		return mcpUnavailable
 	}
 	if !screen.CanIssue || !verifiedMFA && screen.needsMFA {
-		return "suspended"
+		return mcpSuspended
 	}
 	if screen.partition != grant.Partition {
-		return "unavailable"
+		return mcpUnavailable
 	}
 	for _, current := range screen.Resources {
 		if _, ok := grant.effective(current.MCPResource); ok {
 			return mcpActive
 		}
 	}
-	return "suspended"
+	return mcpSuspended
 }
 
 func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScreen) mcpKeyView {
@@ -244,7 +247,7 @@ func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, 
 	screen.CanIssue = len(screen.Resources) > 0
 	if factor.CodeLabel != "" {
 		screen.needsMFA = true
-		screen.CodeLabel = authText(panelweb.NoticeLocale(r), factor.CodeLabel)
+		screen.CodeLabel, screen.CodeLabels = mcpCodeLabels(r, factor.CodeLabel)
 	}
 	if factor.SendCode {
 		screen.SendCodeURL = PanelURL(r, mcpCode)
@@ -298,6 +301,14 @@ func (s *mcpService) create(r *web.Request) *web.Response {
 }
 
 func (s *mcpService) sendCode(r *web.Request) *web.Response {
+	return s.sendMCPCode(r, false)
+}
+
+func (s *mcpService) sendRemoteCode(r *web.Request) *web.Response {
+	return s.sendMCPCode(r, true)
+}
+
+func (s *mcpService) sendMCPCode(r *web.Request, remote bool) *web.Response {
 	a, failure := mcpRequest(r)
 	if failure != nil {
 		return failure
@@ -309,6 +320,9 @@ func (s *mcpService) sendCode(r *web.Request) *web.Response {
 		return failure
 	}
 	ctx, _, err := s.issuanceContext(r, a)
+	if err == nil && remote {
+		err = s.remotePermission(ctx)
+	}
 	if err == nil {
 		err = adminauth.BeginReauth(ctx, s.security, a, form.Current)
 	}
@@ -330,6 +344,12 @@ func (s *mcpService) revoke(r *web.Request) *web.Response {
 		return mcpError(r, err)
 	}
 	return web.JSON(map[string]bool{"ok": true})
+}
+
+// Keep the localized string for existing bundles. New clients can switch
+// language without reloading a credential form or a one-time key.
+func mcpCodeLabels(r *web.Request, label string) (string, map[string]string) {
+	return authText(panelweb.NoticeLocale(r), label), map[string]string{"en": label, "ru": authText("ru", label)}
 }
 
 func mcpError(r *web.Request, err error) *web.Response {

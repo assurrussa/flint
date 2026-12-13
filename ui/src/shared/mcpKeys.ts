@@ -1,9 +1,9 @@
 import type { Router } from '@inertiajs/core'
 
-import { confirmAction, readNotification } from './feedback.ts'
+import { confirmAction } from './feedback.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
-import { rejectionNotice, requestJSON } from './request.ts'
+import { mcpRequests, type MCPSettings, type ReadResource } from './mcpSettings.ts'
 
 interface PersonalKey {
   id: string
@@ -17,30 +17,16 @@ interface PersonalKey {
   revokeUrl?: string
 }
 
-interface KeyResource {
-  key: string
-  list?: string[]
-  detail?: string[]
-  filters?: string[]
-  sorts?: string[]
+interface KeyResource extends ReadResource {
   proposeCreate?: string[]
   proposeUpdate?: string[]
   createRequires?: string[]
 }
 
-export interface MCPKeysScreen {
+export interface MCPKeysScreen extends MCPSettings {
   keys: PersonalKey[]
   resources: KeyResource[]
   proposalsUrl?: string
-  canIssue: boolean
-  codeLabel?: string
-  sendCodeUrl?: string
-  issueUrl: string
-  pageSize: number
-  previousUrl?: string
-  nextUrl?: string
-  back: string
-  backLabel: string
 }
 
 function grantSummary(grant?: Record<string, string[]>) {
@@ -87,36 +73,14 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
   const listeners = new Set<() => void>()
   const empty = { resources: [] as string[], proposeCreate: [] as string[], proposeUpdate: [] as string[] }
   let state = { ...empty, keys: screen.keys, nextUrl: screen.nextUrl, creating: false, token: '', busy: false, error: '', notice: '' }
-  let pending: AbortController | undefined
+  const requests = mcpRequests<MCPResponse>(router, update, close, uncertain)
   function update(change: Partial<typeof state>) {
     state = { ...state, ...change }
     listeners.forEach(listener => listener())
   }
   function close() {
-    pending?.abort()
-    pending = undefined
+    requests.abort()
     update({ ...empty, creating: false, token: '', busy: false, notice: '', error: '' })
-  }
-
-  async function post(url: string, body: object, success: (result: MCPResponse) => void) {
-    if (pending) return
-    pending = new AbortController()
-    const { signal } = pending
-    update({ busy: true, error: '', notice: '' })
-    try {
-      const { response, data } = await requestJSON<MCPResponse>(url, 'POST', body, {}, signal)
-      if (signal.aborted) return
-      if (response.ok && !response.redirected) success(data)
-      else update({ error: typeof data.notification === 'string' ? data.notification :
-        readNotification(data.notification)?.message ?? rejectionNotice(response.status, response.headers)?.message ?? uncertain })
-    } catch {
-      if (!signal.aborted) update({ error: uncertain })
-    } finally {
-      if (!signal.aborted) {
-        pending = undefined
-        update({ busy: false })
-      }
-    }
   }
 
   return {
@@ -125,18 +89,10 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    start() {
-      const off = router.on('navigate', close)
-      window.addEventListener('pagehide', close)
-      return () => {
-        window.removeEventListener('pagehide', close)
-        off()
-        close()
-      }
-    },
+    start: requests.start,
     open() { update({ ...empty, creating: true, error: '', notice: '' }) },
     select(kind: keyof typeof empty, key: string, checked: boolean) {
-      if (pending || !state.creating) return
+      if (state.busy || !state.creating) return
       const selected = checked ? [...state[kind], key] : state[kind].filter(value => value !== key)
       const next = { ...state, [kind]: selected }
       // Never restore proposal grants when a required read is unchecked and reselected.
@@ -150,20 +106,15 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
     },
     close,
     submit(form: EventTarget | null, submitter: HTMLElement | null) {
-      if (!(form instanceof HTMLFormElement) || pending || !state.creating) return
+      if (!(form instanceof HTMLFormElement) || state.busy || !state.creating) return
       const input = new FormData(form)
       const current = input.get('current')
       if (screen.sendCodeUrl && submitter?.getAttribute('name') === 'sendCode') {
-        const password = form.elements.namedItem('current')
-        if (!(password instanceof HTMLInputElement) || !password.reportValidity()) return
-        return post(screen.sendCodeUrl, { current }, data => {
-          if (!data.ok) return update({ error: uncertain })
-          update({ notice: 'Check your email for a verification code.' })
-        })
+        return requests.sendCode(form, screen.sendCodeUrl)
       }
       const { resources, proposeCreate, proposeUpdate } = state
       if (!resources.length) return update({ error: 'Select at least one resource.' })
-      return post(screen.issueUrl, {
+      return requests.post(screen.issueUrl, {
         name: String(input.get('name')).trim(), resources, current, code: input.get('code') ?? '',
         ...(proposeCreate.length && { proposeCreate }), ...(proposeUpdate.length && { proposeUpdate }),
       }, data => {
@@ -188,7 +139,7 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
       }
     },
     async revoke(key: PersonalKey) {
-      if (!key.revokeUrl || pending) return
+      if (!key.revokeUrl || state.busy) return
       const { language } = currentLocale.getState()
       const source = state
       if (!await confirmAction({
@@ -196,7 +147,7 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
         message: translate(language, 'Revoke “{name}” permanently? Clients will need a new key.', { name: key.name }),
         confirmLabel: translate(language, 'Revoke'), cancelLabel: translate(language, 'Cancel'), danger: true,
       }) || state !== source) return
-      return post(key.revokeUrl, {}, data => {
+      return requests.post(key.revokeUrl, {}, data => {
         if (!data.ok) return update({ error: uncertain })
         update({ keys: state.keys.map(item => item.id === key.id ? { ...item, status: 'revoked', revokeUrl: undefined } : item),
           notice: 'Key revoked.' })

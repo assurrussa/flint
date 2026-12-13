@@ -119,7 +119,11 @@ if not flint_version:
         if name == "mcp":
             program = f'''package main
 
-import flintmcp "{module}"
+import (
+    "context"
+    "github.com/assurrussa/flint"
+    flintmcp "{module}"
+)
 
 func main() {{
     orders := flintmcp.Resource("orders").List("id").Detail("id", "status").Sorts("id").PageSize(25)
@@ -127,6 +131,16 @@ func main() {{
         ProposeCreate("name", "price").ProposeUpdate("price")
     if flintmcp.New(flintmcp.Config{{}}, orders, products).ID != "flint.mcp" {{
         panic("missing MCP module")
+    }}
+    remote := flintmcp.Remote("https://panel.example.com/mcp").
+        OAuth("https://auth.example.com", func(context.Context, string) (flintmcp.Identity, error) {{
+            return flintmcp.Identity{{}}, flintmcp.ErrInvalidToken
+        }}).
+        Accounts(func(context.Context, flint.Principal) (string, error) {{ return "", flint.ErrAccessDenied }}).
+        Clients(flintmcp.Client("inventory", "Inventory assistant").Read("products"))
+    if remote.New(flintmcp.Config{{}}, products).ID != "flint.mcp" ||
+        remote.WithStdio().New(flintmcp.Config{{}}, orders, products).ID != "flint.mcp" {{
+        panic("missing remote MCP module")
     }}
 }}
 '''

@@ -1,5 +1,8 @@
 # Use Flint from a local MCP client
 
+For HTTPS clients, see [remote reads with OAuth](remote-mcp.md). Personal
+keys and proposals belong to the local command.
+
 A local client launches the application's `flint:mcp` command over stdio.
 It can discover selected model resources, list visible records and read an
 active record. With explicit permission it can also propose a creation or an

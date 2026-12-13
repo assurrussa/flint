@@ -484,6 +484,15 @@ Download from the table; edit an image attachment to find **Preview image**.
 placements from the post and save before detaching a file that is still used.
 The host owns the disk, retention and cleanup.
 
+## Remote MCP client
+
+Follow [Remote MCP with OAuth](../../docs/remote-mcp.md#try-the-starter) to
+connect a registered client over HTTPS. The starter can expose demo product
+reads with `FLINT_MCP_REMOTE=true`, an external introspection endpoint and
+a trusted mapping from Flint account IDs to subjects. It defaults to off.
+Dokploy passes the remote settings to `admin` alone. Use **Settings → MCP
+clients** to grant or revoke access. A local key cannot authenticate here.
+
 ## Local MCP client
 
 The [MCP guide](../../docs/mcp.md#try-the-starter) walks through connecting

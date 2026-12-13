@@ -186,7 +186,11 @@ func mcpBrowser(t *testing.T, dir string, proposals bool) (managedTestBrowser, [
 		"FLINT_DEMO_MESSAGES": "false", "FLINT_DEMO_PRODUCT_UPLOADS": "false", "FLINT_BACKGROUND_OPERATIONS": "false",
 	}
 	env := config.NewEnv(values)
-	options, panel := bootstrap.BuildWithExtras(env, bootstrap.DemoVideo{}, optionalMCP(env))
+	extras, err := optionalMCP(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options, panel := bootstrap.BuildWithExtras(env, bootstrap.DemoVideo{}, extras)
 	setup := laraveltest.New(t, options)
 	setup.Command("list").AssertSuccessful().AssertOutputContains(mcpCommand)
 	setup.Command("migrate --force").AssertSuccessful()
@@ -197,7 +201,6 @@ func mcpBrowser(t *testing.T, dir string, proposals bool) (managedTestBrowser, [
 		setup.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", browserPassword),
 			laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()
 	}
-	var err error
 	app, err = laravel.New(options)
 	if err != nil {
 		t.Fatal(err)

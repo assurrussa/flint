@@ -256,8 +256,11 @@ func TestSeedMCPBrowserProposals(t *testing.T) {
 		"FLINT_DEMO_MESSAGES": "false", "FLINT_BACKGROUND_OPERATIONS": "false",
 	}
 	env := config.NewEnv(values)
-	options, panel := bootstrap.BuildWithExtras(env, bootstrap.DemoVideo{}, optionalMCP(env))
-	var err error
+	extras, err := optionalMCP(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options, panel := bootstrap.BuildWithExtras(env, bootstrap.DemoVideo{}, extras)
 	app, err = laravel.New(options)
 	if err != nil {
 		t.Fatal(err)
