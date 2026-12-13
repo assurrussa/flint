@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/assurrussa/flint/internal/importing"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -97,6 +98,11 @@ func (s *store[T]) resolveNames(
 	result := make(map[string]string, len(rows))
 	for _, row := range rows {
 		if err := s.checkAccess(ctx, resource.List, &row); err != nil {
+			// Keep a row-level denial indistinguishable from a missing
+			// relationship. An unavailable access decision aborts the preview.
+			if !errors.Is(err, rbac.ErrUnavailable) && importDenied(err) {
+				continue
+			}
 			return nil, err
 		}
 		v := reflect.ValueOf(row)
@@ -111,4 +117,8 @@ func (s *store[T]) resolveNames(
 		result[name] = id
 	}
 	return result, nil
+}
+
+func importDenied(err error) bool {
+	return errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound)
 }

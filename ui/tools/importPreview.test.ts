@@ -163,3 +163,36 @@ test('import limits, server errors and malformed responses never leave an old pr
   assert.equal(controller.getState().error, undefined)
   assert.equal(controller.getState().preview?.total, 53)
 })
+
+test('malformed JSON cannot replace the current mapping or crash either preview renderer', async t => {
+  const controller = createImportPreview(options)
+  const invalid = [
+    { fields: 'name' }, { fields: [null] }, { headers: 'name' }, { sample: [null, null] },
+    { mapping: [] }, { mapping: { name: 1, price: 1 } }, { mapping: { name: 99, price: 2 } },
+    { rows: [null] }, { rows: [{ ...result.rows[0], values: null }] },
+    { rows: [{ ...result.rows[0], status: 'unknown' }] }, { errors: [null] },
+    { errors: [{ ...result.errors[0], message: {} }] }, { total: {} },
+  ]
+  const responses = [result, ...invalid.map(patch => ({ ...result, ...patch })), result]
+  t.mock.method(globalThis, 'fetch', async () => Response.json(responses.shift()))
+  await controller.select(file)
+  const before = controller.getState().columns
+  for (const patch of invalid) {
+    await controller.preview()
+    const state = controller.getState()
+    assert.equal(state.error, 'Could not load the import preview.', JSON.stringify(patch))
+    assert.equal(state.columns, before)
+    assert.equal(importView(state, options, 'ru').rows, undefined)
+  }
+  await controller.preview()
+  assert.equal(controller.getState().error, undefined)
+  assert.equal(controller.getState().preview?.total, 53)
+})
+
+test('a proxy upload limit without a JSON body shows the file limit message', async t => {
+  const controller = createImportPreview(options)
+  t.mock.method(globalThis, 'fetch', async () => new Response('Payload too large', { status: 413 }))
+  await controller.select(file)
+  assert.equal(controller.getState().error, 'The import exceeds the configured limits.')
+  assert.equal(controller.getState().busy, false)
+})

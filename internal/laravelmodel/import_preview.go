@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/importing"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -46,9 +47,14 @@ func (l *importLine) conflict(field, code, message string) {
 
 // Keep the first occurrence until EOF so a duplicate in a later batch
 // invalidates both rows. Only the displayed sample retains its cell values.
-type importSeen map[string]*importLine
+type importSeen struct {
+	matches importValues
+	unique  map[string]importValues
+}
 
-func (seen importSeen) track(id, field, code, message string, line *importLine) {
+type importValues map[string]*importLine
+
+func (seen importValues) track(id, field, code, message string, line *importLine) {
 	first, exists := seen[id]
 	if !exists {
 		seen[id] = line
@@ -66,7 +72,10 @@ func (s *store[T]) previewImport(
 ) (importing.Preview, error) {
 	o := s.options.Import
 	ctx = db.Writer(ctx)
-	seen := make(importSeen)
+	seen := importSeen{matches: make(importValues), unique: make(map[string]importValues, len(o.unique))}
+	for _, key := range o.unique {
+		seen.unique[key] = make(importValues)
+	}
 	var lines []*importLine
 	start := 0
 	flush := func() error {
@@ -97,6 +106,9 @@ func (s *store[T]) previewImport(
 		return importing.Preview{}, err
 	}
 	if err := flush(); err != nil {
+		return importing.Preview{}, err
+	}
+	if err := o.checkFileCollations(ctx, seen.unique); err != nil {
 		return importing.Preview{}, err
 	}
 	for _, line := range lines {
@@ -185,11 +197,11 @@ func (o *ImportOptions[T]) decodeLine(line *importLine, relations map[string]map
 
 func (o *ImportOptions[T]) trackDuplicates(line *importLine, seen importSeen) {
 	if id := importKey(o.match, line.keys); id != "" {
-		seen.track(id, o.match[len(o.match)-1], "duplicate_key", "The file repeats this match key.", line)
+		seen.matches.track(id, o.match[len(o.match)-1], "duplicate_key", "The file repeats this match key.", line)
 	}
 	for _, key := range o.unique {
 		if value := line.keys[key]; value != "" {
-			seen.track(key+":"+value, key, "duplicate_value", "The file repeats this unique value.", line)
+			seen.unique[key].track(value, key, "duplicate_value", duplicateValueMessage, line)
 		}
 	}
 }
@@ -272,8 +284,18 @@ func (s *store[T]) validateImport(ctx context.Context, op resource.Operation, ca
 		if s.descriptor.Versioned {
 			reflect.ValueOf(&candidate).Elem().FieldByIndex(s.revision.index).SetInt(1)
 		}
-	} else if err := s.authorize(ctx, op, &candidate); err != nil {
-		return err
+	}
+	if op == resource.Update {
+		if err := s.authorize(ctx, op, &candidate); err != nil {
+			return err
+		}
+		// Mirror recordupdate.Run without dropping inputs needed later by
+		// uniqueness checks. Unchanged fields are not edits to locked controls.
+		changes = maps.Clone(changes)
+		s.dropUnchanged(candidate, changes)
+		if len(changes) == 0 {
+			return nil
+		}
 	}
 	s.assign(reflect.ValueOf(&candidate).Elem(), changes, op, true)
 	for _, permission := range []resource.Operation{resource.List, resource.Import, op} {
@@ -288,7 +310,10 @@ func (s *store[T]) validateImport(ctx context.Context, op resource.Operation, ca
 }
 
 func (o *ImportOptions[T]) importProblem(l *importLine, err error) error {
-	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+	if errors.Is(err, rbac.ErrUnavailable) {
+		return err
+	}
+	if importDenied(err) {
 		l.problem("", "operation_denied", "This operation is unavailable.")
 		return nil
 	}

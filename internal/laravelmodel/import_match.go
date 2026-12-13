@@ -150,6 +150,16 @@ func sameSpelling(input, padded map[string]string) bool {
 // another record's ID or values. Use one statement per field and batch.
 func (s *store[T]) checkImportUnique(ctx context.Context, batch []*importLine, matches [][]T) error {
 	o := s.options.Import
+	// A conflict on one field must not hide violations on later fields.
+	var candidates []int
+	for i, line := range batch {
+		if line.Status == string(resource.Create) || line.Status == string(resource.Update) {
+			candidates = append(candidates, i)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
 	for _, key := range o.unique {
 		base, err := s.importQuery(ctx)
 		if err != nil {
@@ -157,10 +167,8 @@ func (s *store[T]) checkImportUnique(ctx context.Context, batch []*importLine, m
 		}
 		var conflicts *db.Query
 		column := o.columns[key].field.Column
-		for i, line := range batch {
-			if line.Status != string(resource.Create) && line.Status != string(resource.Update) {
-				continue
-			}
+		for _, i := range candidates {
+			line := batch[i]
 			q := base.WhereEq(column, line.values[column])
 			if existing := matches[i]; len(existing) == 1 {
 				id := reflect.ValueOf(existing[0]).FieldByIndex(s.key.index)
@@ -168,17 +176,15 @@ func (s *store[T]) checkImportUnique(ctx context.Context, batch []*importLine, m
 			}
 			// The arithmetic context lets PostgreSQL infer an integer bind
 			// parameter even when every arm of the UNION is parameterized.
-			check := q.Select().SelectRaw("? + 0 AS input_index", i)
+			check := q.Select().SelectRaw("? + 0 AS input_index", i).Distinct()
 			if conflicts == nil {
 				conflicts = check
 			} else {
 				conflicts = conflicts.UnionAll(check)
 			}
 		}
-		if conflicts != nil {
-			if err := markImportConflicts(ctx, conflicts, batch, key); err != nil {
-				return err
-			}
+		if err := markImportConflicts(ctx, conflicts, batch, key); err != nil {
+			return err
 		}
 	}
 	return nil

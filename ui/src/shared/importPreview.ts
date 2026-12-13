@@ -46,6 +46,33 @@ function mapped(columns: Columns) {
   return columns.fields.every(({ key }) => Object.hasOwn(columns.mapping, key))
 }
 
+const isText = (value: unknown) => typeof value === 'string'
+const isCount = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const isRecord = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value)
+
+// The response can contain a partial mapping or a complete preview. Validate
+// renderable values here before publishing either state to React and Vue.
+function validPreview(data: Partial<Preview>): data is Preview | (Columns & { ready: false }) {
+  const { fields, headers, sample, mapping, ready, rows, errors } = data
+  if (!Array.isArray(fields) || !fields.length || !fields.every(field =>
+    isText(field?.key) && isText(field.label) && (field.labels === undefined ||
+      isRecord(field.labels) && Object.values(field.labels).every(isText)))) return false
+  if (!Array.isArray(headers) || !headers.length || !headers.every(isText) ||
+    !Array.isArray(sample) || sample.length !== headers.length || !sample.every(isText) || !mapping || !isRecord(mapping)) return false
+  const keys = new Set(fields.map(field => field.key))
+  const selected = Object.entries(mapping)
+  if (keys.size !== fields.length || new Set(Object.values(mapping)).size !== selected.length ||
+    selected.some(([key, index]) => !keys.has(key) || !isCount(index) || index < 1 || index > headers.length) ||
+    ready !== (selected.length === fields.length)) return false
+  if (!ready) return true
+  return [data.total, data.create, data.update, data.conflicts, data.invalid, data.errorCount].every(isCount) &&
+    Array.isArray(rows) && rows.every(row => isCount(row?.number) && isText(row.status) && Object.hasOwn(statuses, row.status) &&
+      isRecord(row.values) && fields.every(({ key }) => isText(row.values[key]))) &&
+    Array.isArray(errors) && errors.every(error => isCount(error?.number) && isText(error.field) &&
+      isText(error.message) && isText(error.code) && (error.params === undefined ||
+        isRecord(error.params) && Object.values(error.params).every(isCount)))
+}
+
 // File contents and preview results live for the lifetime of one open dialog.
 // Each request sends the original file. Remapping invalidates the last result.
 export function createImportPreview({ url, formats, maxBytes }: ImportOptions) {
@@ -71,15 +98,17 @@ export function createImportPreview({ url, formats, maxBytes }: ImportOptions) {
     try {
       const { response, data } = await requestJSON<Preview & { message?: string, code?: string }>(url, 'POST', body, undefined, signal)
       if (signal.aborted) return
-      if (!response.ok || !data.fields?.length || !data.headers?.length || !data.sample || !data.mapping ||
-          typeof data.ready !== 'boolean' || data.ready && (!Array.isArray(data.rows) || !Array.isArray(data.errors))) {
-        const message = data.message || readNotification(data.notification)?.message ||
-          rejectionNotice(response.status, response.headers)?.message || 'Could not load the import preview.'
-        update({ ...state, busy: false, error: localizedError(currentLocale.getState().language, message, data.code) })
+      if (!response.ok || !validPreview(data)) {
+        const fallback = response.status === 413 ? 'The import exceeds the configured limits.'
+          : !response.ok && rejectionNotice(response.status, response.headers)?.message
+        const message = (isText(data.message) && data.message) || readNotification(data.notification)?.message ||
+          fallback || 'Could not load the import preview.'
+        const error = localizedError(currentLocale.getState().language, message, isText(data.code) ? data.code : undefined)
+        update({ ...state, busy: false, error })
         return
       }
       const { headers, sample, fields, mapping } = data
-      update({ ...state, busy: false, columns: { headers, sample, fields, mapping }, preview: data.ready ? data as Preview : undefined })
+      update({ ...state, busy: false, columns: { headers, sample, fields, mapping }, preview: data.ready ? data : undefined })
     } catch {
       if (!signal.aborted) update({ ...state, busy: false, error: 'Could not load the import preview.' })
     }
