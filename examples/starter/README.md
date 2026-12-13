@@ -333,6 +333,18 @@ Choose the extension surface based on what you need:
    only their commands and environment differ. PostgreSQL migration locking requires at least two pooled connections.
 4. Open `/admin/login` and follow the registration link on a new database, or open `/admin/auth/register`. Complete registration with the setup token and configure MFA. Remove the setup token from Dokploy after the first successful registration. Existing accounts persist on redeploy. The starter applies schema migrations without loading demo data.
 
+To enable [local MCP](#local-mcp-client), set `FLINT_MCP=true` in Dokploy.
+For reviewed product changes also set `FLINT_MCP_PROPOSALS=true` and keep
+the demo catalogue and audit enabled. Both switches default to `false`.
+Redeploy with environment file creation enabled so the web process runs
+the migrations. If automatic migration is disabled, run
+`flint-starter migrate --force` before starting the updated services.
+Check `printenv FLINT_MCP FLINT_MCP_PROPOSALS` in both services and
+`flint-starter list | grep -F 'flint:mcp'` in `admin`. Supply
+`FLINT_MCP_TOKEN` only to the individual stdio process. Keep it out of
+Dokploy's shared environment. From the repository root, `make test-dokploy-mcp`
+checks the Compose configuration with synthetic values.
+
 With the standard Dokploy network, Compose resolves `dokploy-traefik` at
 startup and trusts its private address so login limits use each visitor's IP.
 An explicit `TRUSTED_PROXIES` list of IP addresses or CIDRs overrides the
