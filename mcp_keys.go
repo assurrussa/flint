@@ -242,10 +242,10 @@ func (s *mcpService) issue(ctx context.Context, account adminauth.Account, gener
 	}
 	token := mcpPrefix + key.ID + "." + base64.RawURLEncoding.EncodeToString(secret[:])
 	key.Digest = mcpDigest(token)
-	lock := func(tx context.Context) error {
-		if err := rbacsql.LockGeneration(tx); err != nil {
-			return err
-		}
+	// Lock the catalogue before the account, but defer the first consistent
+	// read until both locks are held. Otherwise MySQL's REPEATABLE READ can
+	// retain stale credentials across a wait for a concurrent account change.
+	apply := func(tx context.Context) error {
 		ok, err := db.Table(panelstore.Table(tx, panelstore.AccessGeneration)).On(db.From(tx).Writer()).
 			WhereEq("singleton_id", 1).WhereEq("generation", generation).Exists(tx)
 		if err != nil {
@@ -254,12 +254,10 @@ func (s *mcpService) issue(ctx context.Context, account adminauth.Account, gener
 		if !ok {
 			return ErrAccessConflict
 		}
-		return nil
+		return key.insert(tx, s.security)
 	}
 	ctx = adminauth.WithOperation(ctx)
-	err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, lock, func(tx context.Context) error {
-		return key.insert(tx, s.security)
-	})
+	err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, rbacsql.LockGeneration, apply)
 	if err != nil {
 		return mcpKey{}, "", err
 	}

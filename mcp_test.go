@@ -51,13 +51,18 @@ func TestMCPStartupContracts(t *testing.T) {
 }
 
 type mcpPartition struct {
-	current   string
-	beforeRow func()
-	detach    bool
-	listErr   error
+	current     string
+	beforeRow   func()
+	beforeGrant func()
+	detach      bool
+	listErr     error
 }
 
 func (s *mcpPartition) Current(context.Context, flint.Principal) (string, error) {
+	if hook := s.beforeGrant; hook != nil {
+		s.beforeGrant = nil
+		hook()
+	}
 	return s.current, nil
 }
 
@@ -173,6 +178,11 @@ func mcpSetup(t *testing.T, dsn string, driver db.Driver) (mcpFixture, laravel.O
 
 func (f mcpFixture) post(t *testing.T, cookie *http.Cookie, path, body string) *webtest.Response {
 	t.Helper()
+	return f.app.Client.WithoutRedirects().Do(f.request(t, cookie, path, body))
+}
+
+func (f mcpFixture) request(t *testing.T, cookie *http.Cookie, path, body string) *http.Request {
+	t.Helper()
 	client := f.app.Client.WithoutRedirects()
 	page := sendAdminCookieRequest(t, client, http.MethodGet, mcpPath, nil, cookie).AssertOK()
 	if strings.Contains(page.Body, "flint_mcp_") {
@@ -183,7 +193,7 @@ func (f mcpFixture) post(t *testing.T, cookie *http.Cookie, path, body string) *
 	req.Header.Set("X-CSRF-TOKEN", page.Request.Session().Token())
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
-	return client.Do(req)
+	return req
 }
 
 type issuedMCPKey struct {
@@ -482,18 +492,28 @@ func TestMCPKeyWithEmailMFA(t *testing.T) {
 	f.cookie = flintWireCookie(t, sendAdminCookieRequest(t, client, http.MethodPost, factor, form, pending).AssertOK())
 
 	f.post(t, f.cookie, mcpPath+"/code", `{"current":"`+mcpPassword+`"}`).AssertOK()
-	issue := func(proof string) *webtest.Response {
+	issue := func(proof string) *http.Request {
 		t.Helper()
 		body := `{"name":"Client","resources":["reports"],"current":"` + mcpPassword + `","code":"` + proof + `"}`
-		return f.post(t, f.cookie, mcpPath, body)
+		return f.request(t, f.cookie, mcpPath, body)
 	}
 	proof := code("reauth_code")
 	wrong := "000000"
 	if proof == wrong {
 		wrong = "000001"
 	}
-	issue(wrong).AssertStatus(http.StatusUnprocessableEntity)
-	response := issue(proof).AssertOK()
+	client.Do(issue(wrong)).AssertStatus(http.StatusUnprocessableEntity)
+	// Change the catalogue after the grant decision but before taking the
+	// locks. A conflict must roll back both the key and the one-time proof.
+	request := issue(proof)
+	f.scope.beforeGrant = func() {
+		f.permissions(t, flint.MCPUse, "reports.related", flint.ResourcePermission("private-reports", resource.List))
+	}
+	client.Do(request).AssertStatus(http.StatusConflict)
+	if exists, err := db.Table("guard_mcp_keys").Exists(ctx); err != nil || exists {
+		t.Fatal("key committed on a stale grant", err)
+	}
+	response := client.Do(issue(proof)).AssertOK()
 	var key issuedMCPKey
 	if err := json.Unmarshal([]byte(response.Body), &key); err != nil {
 		t.Fatal(err)
@@ -505,7 +525,7 @@ func TestMCPKeyWithEmailMFA(t *testing.T) {
 	if page, err := reader.List(ctx, exportKey, resource.Query{}); err != nil || len(page.Items) != 2 {
 		t.Fatal("MFA-verified key could not list reports", err)
 	}
-	issue(proof).AssertStatus(http.StatusUnprocessableEntity)
+	client.Do(issue(proof)).AssertStatus(http.StatusUnprocessableEntity)
 }
 
 func TestMCPExpiry(t *testing.T) {
