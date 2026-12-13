@@ -87,9 +87,13 @@ type Compiled interface {
 	resource.Compiled
 	importResource
 	ExportFormats() []excel.Format
+	ExportFields() []string
+	ExportMaxSelected() int
 	ExportLimits() (int, int64)
 	AuthorizeExport(ctx context.Context) (string, error)
-	Export(ctx context.Context, q resource.Query, format excel.Format, scope string, dst io.Writer, limit int) (int, error)
+	Export(
+		ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
+	) (int, error)
 	HasHistory() bool
 	TracksViews() bool
 	LogView(ctx context.Context, id string) error

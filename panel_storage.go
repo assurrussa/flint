@@ -1,6 +1,8 @@
 package flint
 
 import (
+	"net/http"
+
 	"go.laravel.com/db"
 	"go.laravel.com/view"
 	"go.laravel.com/web"
@@ -14,12 +16,12 @@ import (
 func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Response {
 	route := h.registry.routesByName[r.Route().Name].Route
 	ctx := panelstore.WithPrefix(r.Context(), h.config.TablePrefix)
-	if panelweb.IsUploadRoute(route) {
+	if panelweb.IsUploadRoute(route) || (panelweb.IsFileRoute(route) && route.Method == http.MethodPost) {
 		// Avoid authorizing a file against a stale session or staff grant.
 		// This must precede both principal resolution and panel admission.
 		ctx = db.ReadFromWriter(ctx)
-		panelweb.LimitUpload(r, route)
 	}
+	panelweb.LimitUpload(r, route)
 	ctx = panelweb.WithBasePath(ctx, h.config.BasePath)
 	if h.registry.modules[workspace.ModuleID] {
 		ctx = workspace.Enable(ctx, h.workspaceGrid)

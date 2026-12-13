@@ -34,6 +34,7 @@ type ResourceFileInfo struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
+	ExportContext  string                      `json:"exportContext,omitempty"`
 	RecordActions  []RecordActionLink          `json:"recordActions,omitempty"`
 	InlineValues   map[string]any              `json:"inlineValues,omitempty"`
 	InlineURL      string                      `json:"inlineUrl,omitempty"`

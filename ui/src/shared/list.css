@@ -378,3 +378,10 @@
 .flint-grid-saved p { color: var(--flint-muted); font-size: .9rem; margin: .25rem 0 .8rem; }
 .flint-grid-options { margin-top: .5rem; }
 .flint-grid-error { color: var(--flint-danger); margin: 0; padding: .6rem 1.1rem; }
+
+.flint-list-export [aria-haspopup="dialog"] { border-block-start-color: var(--flint-border); border-radius: 0; }
+.flint-list-toolbar .flint-export-selection { order: 1; flex-basis: 100%; min-inline-size: 0; border: 0; border-radius: var(--flint-control-radius); }
+.flint-export-selection p { flex-basis: 100%; margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+.flint-export-selection p[data-error] { color: var(--flint-danger); }
+.flint-export-dialog { width: 30rem; }
+.flint-export-dialog .datagrid-column-list li { grid-template-columns: minmax(0, 1fr) auto; }
