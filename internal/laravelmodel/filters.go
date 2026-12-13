@@ -14,6 +14,7 @@ const maxFilterLength = 1024
 
 type filterBinding[T any] struct {
 	descriptor resource.Filter
+	fieldKey   string // Public field targeted by an exact or toggle filter.
 	prepare    func(string, map[string]managerProjection[T]) (crud.Predicate[T], error)
 	legacy     bool
 }
@@ -144,6 +145,7 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 
 	return filterBinding[T]{
 		descriptor: resource.Filter{Key: field.field.Key, Kind: kind, Label: field.field.Label, Labels: field.field.Labels},
+		fieldKey:   field.field.Key,
 		legacy:     legacy,
 		prepare: func(raw string, projections map[string]managerProjection[T]) (crud.Predicate[T], error) {
 			parsed, err := field.parseFilter(raw)
