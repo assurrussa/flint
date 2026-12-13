@@ -51,6 +51,7 @@ func TestMCPStartupContracts(t *testing.T) {
 }
 
 type mcpPartition struct {
+	remote      *flint.MCPRemoteConfig
 	current     string
 	beforeRow   func()
 	beforeGrant func()
@@ -99,6 +100,10 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 	}
 	module := flint.MCPModule(flint.MCPConfig{Scope: scope}, testMCPPackage{}, spec,
 		flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
+	if scope.remote != nil {
+		module = flint.MCPRemoteModule(flint.MCPConfig{Scope: scope}, *scope.remote, testMCPPackage{}, spec,
+			flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
+	}
 	// Even an unconditional business rule must not substitute for mcp.use.
 	policies := &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{
 		flint.MCPUse: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
@@ -143,7 +148,12 @@ func (f mcpFixture) permissions(t *testing.T, permissions ...string) {
 
 func mcpSetup(t *testing.T, dsn string, driver db.Driver) (mcpFixture, laravel.Options) {
 	t.Helper()
-	scope := &mcpPartition{current: "north"}
+	return setupMCPTransports(t, dsn, driver, nil)
+}
+
+func setupMCPTransports(t *testing.T, dsn string, driver db.Driver, remote *flint.MCPRemoteConfig) (mcpFixture, laravel.Options) {
+	t.Helper()
+	scope := &mcpPartition{current: "north", remote: remote}
 	p := testMCPPanel(scope, flint.MCPResource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "price"}, Filters: []string{"name"},
 	}, flint.AdminSecurityConfig{})

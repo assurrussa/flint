@@ -1,0 +1,265 @@
+package flint_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
+)
+
+const (
+	remotePath     = "/panel/settings/mcp-clients"
+	remoteResource = "https://inventory.example.test/mcp"
+	remoteIssuer   = "https://identity.example.test"
+	remoteBody     = `{"clientId":"stock","resources":["reports"],"current":"` + mcpPassword + `"}`
+)
+
+func remoteConfig() *flint.MCPRemoteConfig {
+	return &flint.MCPRemoteConfig{
+		URL: remoteResource, Issuer: remoteIssuer, Stdio: true,
+		Clients: []flint.MCPRemoteClient{
+			{ID: "stock", Name: "Inventory assistant", Read: []string{exportKey}},
+			{ID: "analytics", Name: "Analytics", Read: []string{"private-reports"}},
+		},
+		ResolveAccount: func(_ context.Context, actor flint.Principal) (string, error) { return "sub-" + actor.Subject, nil },
+	}
+}
+
+type remoteReceipt struct {
+	Grant struct {
+		ID        string    `json:"id"`
+		RevokeURL string    `json:"revokeUrl"`
+		CreatedAt time.Time `json:"createdAt"`
+		ExpiresAt time.Time `json:"expiresAt"`
+	} `json:"grant"`
+	ReplacedID string `json:"replacedId"`
+}
+
+func (f mcpFixture) remoteIssue(t *testing.T) (remoteReceipt, flint.MCPIdentity) {
+	t.Helper()
+	resp := f.post(t, f.cookie, remotePath, remoteBody).AssertOK()
+	var receipt remoteReceipt
+	if json.Unmarshal([]byte(resp.Body), &receipt) != nil || receipt.Grant.ID == "" ||
+		receipt.Grant.ExpiresAt.Sub(receipt.Grant.CreatedAt) != 30*24*time.Hour ||
+		!strings.HasPrefix(receipt.Grant.RevokeURL, remotePath+"/") {
+		t.Fatal("invalid grant response")
+	}
+	f.app.Travel(2 * time.Second)
+	now := date.Now(f.app.Context())
+	return receipt, flint.MCPIdentity{
+		Issuer: remoteIssuer, Subject: "sub-" + f.member.Subject, ClientID: "stock",
+		Audience: []string{remoteResource}, Scopes: []string{"flint.read"},
+		IssuedAt: now.Truncate(time.Second), ExpiresAt: now.Add(time.Hour),
+	}
+}
+
+func TestRemoteMCPGrant(t *testing.T) {
+	for _, tc := range []struct {
+		name, env string
+		driver    db.Driver
+	}{
+		{"sqlite", "", nil},
+		{"postgres", "FLINT_TEST_MCP_REMOTE_POSTGRES_URL", postgres.Driver},
+		{"mysql", "FLINT_TEST_MCP_REMOTE_MYSQL_URL", mysql.Driver},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dsn := os.Getenv(tc.env)
+			if tc.env != "" && dsn == "" {
+				t.Skip("provide isolated fixture " + tc.env)
+			}
+			f, _ := setupMCPTransports(t, dsn, tc.driver, remoteConfig())
+			f.post(t, f.cookie, remotePath, remoteBody).AssertStatus(http.StatusForbidden)
+			f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+			f.post(t, f.cookie, remotePath, strings.Replace(remoteBody, "stock", "analytics", 1)).AssertStatus(http.StatusForbidden)
+			f.post(t, f.cookie, remotePath, strings.Replace(remoteBody, mcpPassword, "wrong", 1)).
+				AssertStatus(http.StatusUnprocessableEntity)
+			checkRemoteGrant(t, f)
+		})
+	}
+}
+
+func checkRemoteGrant(t *testing.T, f mcpFixture) {
+	t.Helper()
+	first, token := f.remoteIssue(t)
+	ctx := f.app.Context()
+	r, err := f.p.OpenRemoteMCP(ctx, token)
+	if err != nil {
+		t.Fatal("open", err)
+	}
+	if row, e := r.Read(ctx, exportKey, "1"); e != nil || row["price"] != "10" {
+		t.Fatal("read", e)
+	}
+	if _, e := r.Read(ctx, exportKey, "2"); !errors.Is(e, resource.ErrNotFound) {
+		t.Fatal("hidden row", e)
+	}
+	if _, e := r.Read(ctx, "private-reports", "1"); !errors.Is(e, resource.ErrNotFound) {
+		t.Fatal("other resource", e)
+	}
+	if _, e := r.ProposeCreate(ctx, exportKey, nil, "req"); e == nil {
+		t.Fatal("remote proposal")
+	}
+	if _, e := r.ProposalStatus(ctx, "p_"+first.Grant.ID); e == nil {
+		t.Fatal("remote status")
+	}
+	other := signInForInvitation(t, f.app.Client.WithoutRedirects(), recoveryEmail, mcpPassword)
+	f.post(t, other, first.Grant.RevokeURL, "{}").AssertStatus(http.StatusNotFound)
+	f.scope.current = "south"
+	if e := r.CheckRemote(ctx); e == nil {
+		t.Fatal("cross-partition access")
+	}
+	f.post(t, f.cookie, remotePath, remoteBody).AssertStatus(http.StatusForbidden)
+	f.scope.current = "north"
+	next, fresh := f.remoteIssue(t)
+	if next.ReplacedID != first.Grant.ID || next.Grant.ID == first.Grant.ID {
+		t.Fatal("grant ID was reused")
+	}
+	if e := r.CheckRemote(ctx); e == nil {
+		t.Fatal("reader switched grants")
+	}
+	if _, e := f.p.OpenRemoteMCP(ctx, token); e == nil {
+		t.Fatal("old bearer after reissue")
+	}
+	reader, err := f.p.OpenRemoteMCP(ctx, fresh)
+	if err != nil {
+		t.Fatal("refresh", err)
+	}
+	f.scope.beforeRow = func() { f.post(t, f.cookie, next.Grant.RevokeURL, "{}").AssertOK() }
+	if row, e := reader.Read(ctx, exportKey, "1"); e == nil || row != nil {
+		t.Fatal("revoked during read")
+	}
+	if _, e := f.p.OpenRemoteMCP(ctx, fresh); e == nil {
+		t.Fatal("access after revocation")
+	}
+}
+
+func TestRemoteMCPIdentity(t *testing.T) {
+	f, opts := setupMCPTransports(t, "", nil, remoteConfig())
+	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+	first, token := f.remoteIssue(t)
+	ctx := f.app.Context()
+	for _, mutate := range []func(*flint.MCPIdentity){
+		func(i *flint.MCPIdentity) { i.Subject = "sub-" + f.owner.Subject },
+		func(i *flint.MCPIdentity) { i.Issuer += "/other" },
+		func(i *flint.MCPIdentity) { i.ClientID = "analytics" },
+		func(i *flint.MCPIdentity) { i.Scopes = nil },
+		func(i *flint.MCPIdentity) { i.Audience = []string{remoteResource + "/other"} },
+		func(i *flint.MCPIdentity) { i.ExpiresAt = i.IssuedAt },
+		func(i *flint.MCPIdentity) { i.IssuedAt = first.Grant.CreatedAt },
+	} {
+		invalid := token
+		mutate(&invalid)
+		if _, e := f.p.OpenRemoteMCP(ctx, invalid); e == nil {
+			t.Fatal("accepted invalid identity")
+		}
+	}
+	p := testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id", "name", "price"}}, flint.AdminSecurityConfig{})
+	opts.Packages = []laravel.Package{p}
+	app := laraveltest.New(t, opts)
+	app.Travel(5 * time.Second)
+	r, err := p.OpenRemoteMCP(app.Context(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := r.List(app.Context(), exportKey, resource.Query{})
+	if err != nil || len(page.Items) != 2 || len(page.Items[0]) != 2 || page.Items[0]["price"] != nil {
+		t.Fatal("expanded fields", err)
+	}
+	f.scope.beforeRow = func() { f.permissions(t, flint.MCPUse, "reports.related") }
+	if row, e := r.List(app.Context(), exportKey, resource.Query{}); e == nil || len(row.Items) > 0 {
+		t.Fatal("removed permission during read")
+	}
+	if _, e := f.p.OpenRemoteMCP(ctx, token); e == nil {
+		t.Fatal("missing remote permission")
+	}
+	client := f.app.Client.WithoutRedirects()
+	screen := sendAdminCookieRequest(t, client, http.MethodGet, remotePath, nil, f.cookie).AssertOK()
+	if !strings.Contains(screen.Body, "suspended") || !strings.Contains(screen.Body, first.Grant.RevokeURL) {
+		t.Fatal("missing suspension state or personal revocation after losing permission")
+	}
+	f.post(t, f.cookie, first.Grant.RevokeURL, "{}").AssertOK()
+}
+
+func TestRemoteMCPExpiry(t *testing.T) {
+	f, _ := setupMCPTransports(t, "", nil, remoteConfig())
+	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+	_, token := f.remoteIssue(t)
+	ctx := f.app.Context()
+	r, err := f.p.OpenRemoteMCP(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.scope.beforeRow = func() { f.app.Travel(2 * time.Hour) }
+	if row, e := r.Read(ctx, exportKey, "1"); e == nil || row != nil {
+		t.Fatal("released data after token expired")
+	}
+}
+
+func TestRemoteMCPLocalDenial(t *testing.T) {
+	f, _ := setupMCPTransports(t, "", nil, remoteConfig())
+	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+	_, token := f.remoteIssue(t)
+	ctx := f.app.Context()
+	if _, err := db.Exec(ctx, "UPDATE guard_admin_accounts SET security_version = security_version + 1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.p.OpenRemoteMCP(ctx, token); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("local denial must not challenge OAuth credentials", err)
+	}
+}
+
+func TestRemoteMCPMappingAndMFA(t *testing.T) {
+	mapping := "linked"
+	cfg := remoteConfig()
+	cfg.ResolveAccount = func(context.Context, flint.Principal) (string, error) { return mapping, nil }
+	f, opts := setupMCPTransports(t, "", nil, cfg)
+	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+	_, token := f.remoteIssue(t)
+	token.Subject = mapping
+	ctx := f.app.Context()
+	r, err := f.p.OpenRemoteMCP(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.scope.beforeRow = func() { mapping = "changed" }
+	if row, e := r.Read(ctx, exportKey, "1"); e == nil || row != nil {
+		t.Fatal("binding changed during read")
+	}
+	mapping = token.Subject
+	p := testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id"}},
+		flint.AdminSecurityConfig{MFA: flint.MFARequired})
+	opts.Packages = []laravel.Package{p}
+	app := laraveltest.New(t, opts)
+	app.Travel(5 * time.Second)
+	if _, err = p.OpenRemoteMCP(app.Context(), token); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("stricter MFA", err)
+	}
+}
+
+func TestRemoteMCPStartup(t *testing.T) {
+	for _, clients := range [][]flint.MCPRemoteClient{
+		nil,
+		{{ID: "a", Name: "A", Read: []string{"unknown"}}},
+		{{ID: "a", Name: "A", Read: []string{exportKey, exportKey}}},
+		{{ID: "a", Name: "A", Read: []string{exportKey}}, {ID: "a", Name: "B", Read: []string{exportKey}}},
+	} {
+		cfg := remoteConfig()
+		cfg.Clients = clients
+		panel := testMCPPanel(&mcpPartition{remote: cfg},
+			flint.MCPResource{Key: exportKey, List: []string{"id"}}, flint.AdminSecurityConfig{})
+		assertStartupError(t, panel, "remote MCP")
+	}
+}

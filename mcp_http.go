@@ -23,6 +23,8 @@ import (
 )
 
 const (
+	mcpSuspended   = "suspended"
+	mcpUnavailable = "unavailable"
 	mcpSettings    = "/settings/mcp-keys"
 	mcpCode        = mcpSettings + "/code"
 	mcpDestination = "flint.settings.mcp-keys"
@@ -107,20 +109,20 @@ func (screen *mcpScreen) keyStatus(grant mcpGrant, verifiedMFA bool) string {
 		return mcpActive
 	}
 	if screen.unavailable {
-		return "unavailable"
+		return mcpUnavailable
 	}
 	if !screen.CanIssue || !verifiedMFA && screen.needsMFA {
-		return "suspended"
+		return mcpSuspended
 	}
 	if screen.partition != grant.Partition {
-		return "unavailable"
+		return mcpUnavailable
 	}
 	for _, current := range screen.Resources {
 		if _, ok := grant.effective(current.MCPResource); ok {
 			return mcpActive
 		}
 	}
-	return "suspended"
+	return mcpSuspended
 }
 
 func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScreen) mcpKeyView {
@@ -298,6 +300,14 @@ func (s *mcpService) create(r *web.Request) *web.Response {
 }
 
 func (s *mcpService) sendCode(r *web.Request) *web.Response {
+	return s.sendMCPCode(r, false)
+}
+
+func (s *mcpService) sendRemoteCode(r *web.Request) *web.Response {
+	return s.sendMCPCode(r, true)
+}
+
+func (s *mcpService) sendMCPCode(r *web.Request, remote bool) *web.Response {
 	a, failure := mcpRequest(r)
 	if failure != nil {
 		return failure
@@ -309,6 +319,9 @@ func (s *mcpService) sendCode(r *web.Request) *web.Response {
 		return failure
 	}
 	ctx, _, err := s.issuanceContext(r, a)
+	if err == nil && remote {
+		err = s.remotePermission(ctx)
+	}
 	if err == nil {
 		err = adminauth.BeginReauth(ctx, s.security, a, form.Current)
 	}

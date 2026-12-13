@@ -143,7 +143,7 @@ func (v proposalViewer) open(ctx context.Context, row mcpProposalRow) (*mcpCall,
 	if err != nil {
 		return nil, err
 	}
-	return &mcpCall{v.service, key, grant, v.generation}, nil
+	return &mcpCall{service: v.service, key: key, grant: grant, generation: v.generation}, nil
 }
 
 func (v proposalViewer) lookup(ctx context.Context, id string) (mcpProposalRow, *mcpCall, error) {

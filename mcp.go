@@ -17,7 +17,7 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// MCPUse is the global permission for issuing and using personal MCP keys.
+// MCPUse is the global permission for using MCP.
 const MCPUse = "mcp.use"
 
 // MCPPropose permits a member to request review of explicitly enabled changes.
@@ -44,8 +44,9 @@ type MCPPage = laravelmodel.ReadPage
 
 type mcpPackage struct {
 	laravel.Package
-	cfg   MCPConfig
-	specs []MCPResource
+	cfg    MCPConfig
+	specs  []MCPResource
+	remote *MCPRemoteConfig
 }
 
 // MCPModule connects a transport package to the panel's optional personal key
@@ -63,11 +64,12 @@ func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Mod
 	}
 	return Module{
 		ID: "flint.mcp", Requires: []string{panelweb.SettingsID},
-		Package: mcpPackage{command, cfg, owned}, Migrations: migrations,
+		Package: mcpPackage{Package: command, cfg: cfg, specs: owned}, Migrations: migrations,
 	}
 }
 
 type mcpService struct {
+	remote    *MCPRemoteConfig
 	panel     *Panel
 	security  AdminSecurityConfig
 	scope     OperationScope
@@ -90,7 +92,7 @@ func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
 			return errors.New("flint: MCP requires a command package and at least one declared resource")
 		}
 		s := &mcpService{
-			panel: p, scope: pkg.cfg.Scope, specs: pkg.specs,
+			panel: p, scope: pkg.cfg.Scope, specs: pkg.specs, remote: pkg.remote,
 			plans: make(map[string]laravelmodel.ReadPlan), models: ops.resources,
 		}
 		for _, spec := range pkg.specs {
@@ -104,11 +106,23 @@ func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
 			}
 			s.plans[spec.Key] = plan
 		}
-		if err := s.installProposals(); err != nil {
-			return err
+		if s.remote != nil {
+			if err := s.validateRemote(); err != nil {
+				return err
+			}
+		}
+		mod = panelweb.CloneModule(mod)
+		if s.stdio() {
+			if err := s.installProposals(); err != nil {
+				return err
+			}
+			mod = s.settings(mod)
+		}
+		if s.remote != nil {
+			s.remoteSettings(&mod)
 		}
 		ops.mcp = s
-		modules[i] = s.settings(panelweb.CloneModule(mod))
+		modules[i] = mod
 	}
 	return nil
 }
@@ -143,6 +157,7 @@ func effectiveMCP(current, granted MCPResource) MCPResource {
 type MCPReader struct {
 	ops            *panelOperations
 	credential     mcpCredential
+	remote         *mcpRemoteSession
 	create, update bool
 }
 
@@ -152,7 +167,7 @@ func (p *Panel) OpenMCP(ctx context.Context, token string) (*MCPReader, error) {
 	if ops == nil || ops.app != config.From(ctx) {
 		return nil, ErrPanelNotRegistered
 	}
-	if ops.mcp == nil {
+	if ops.mcp == nil || !ops.mcp.stdio() {
 		return nil, ErrOperationUnavailable
 	}
 	credential, err := parseMCPCredential(token)
@@ -178,6 +193,7 @@ type mcpCall struct {
 	key        mcpKey
 	grant      mcpGrant
 	generation uint64
+	remote     *mcpRemoteSession
 }
 
 func (s *mcpService) authorize(ctx context.Context, actor Principal) (context.Context, uint64, error) {
@@ -215,34 +231,43 @@ func (reader *MCPReader) begin(ctx context.Context) (context.Context, *mcpCall, 
 		return nil, nil, resource.ErrForbidden
 	}
 	ctx = panelstore.WithPrefix(operationWriter(ctx), ops.prefix)
+	if reader.remote != nil {
+		return reader.beginRemote(ctx)
+	}
 	key, grant, err := s.validateKey(ctx, reader.credential)
 	if err != nil {
 		return nil, nil, err
 	}
-	actor := key.actor()
-	ctx = WithPrincipal(ctx, actor)
-	if s.scope != nil {
-		deadline, bounded := ctx.Deadline()
-		ctx, err = s.scope.Restore(ctx, actor, grant.Partition)
-		if err != nil {
-			return nil, nil, err
-		}
-		if ctx == nil || !s.panel.isVerifiedAccess(ctx, actor) || db.InTransaction(ctx) {
-			return nil, nil, resource.ErrForbidden
-		}
-		if restored, ok := ctx.Deadline(); bounded && (!ok || restored.After(deadline)) {
-			return nil, nil, resource.ErrForbidden
-		}
-		ctx = panelstore.WithPrefix(operationWriter(ctx), ops.prefix)
-	}
-	if err = s.checkPartition(ctx, actor, grant.Partition); err != nil {
-		return nil, nil, err
-	}
-	ctx, generation, err := s.authorize(ctx, actor)
+	ctx, generation, err := reader.bind(ctx, key.actor(), grant.Partition)
 	if err != nil {
 		return nil, nil, err
 	}
-	return ctx, &mcpCall{s, key, grant, generation}, nil
+	return ctx, &mcpCall{service: s, key: key, grant: grant, generation: generation}, nil
+}
+
+func (reader *MCPReader) bind(ctx context.Context, actor Principal, partition string) (context.Context, uint64, error) {
+	ops := reader.ops
+	s := ops.mcp
+	var err error
+	ctx = WithPrincipal(ctx, actor)
+	if s.scope != nil {
+		deadline, bounded := ctx.Deadline()
+		ctx, err = s.scope.Restore(ctx, actor, partition)
+		if err != nil {
+			return nil, 0, err
+		}
+		if ctx == nil || !s.panel.isVerifiedAccess(ctx, actor) || db.InTransaction(ctx) {
+			return nil, 0, resource.ErrForbidden
+		}
+		if restored, ok := ctx.Deadline(); bounded && (!ok || restored.After(deadline)) {
+			return nil, 0, resource.ErrForbidden
+		}
+		ctx = panelstore.WithPrefix(operationWriter(ctx), ops.prefix)
+	}
+	if err = s.checkPartition(ctx, actor, partition); err != nil {
+		return nil, 0, err
+	}
+	return s.authorize(ctx, actor)
 }
 
 func (grant mcpGrant) effective(current MCPResource) (MCPResource, bool) {
@@ -273,6 +298,9 @@ func (call *mcpCall) lookup(key string) (laravelmodel.ReadPlan, error) {
 }
 
 func (call *mcpCall) finish(ctx context.Context) error {
+	if call.remote != nil {
+		return call.finishRemote(ctx)
+	}
 	if err := call.service.checkPartition(ctx, call.key.actor(), call.grant.Partition); err != nil {
 		return err
 	}
