@@ -3,6 +3,7 @@ package main
 
 import (
 	"log"
+	"net/http"
 	"os"
 	"slices"
 
@@ -24,30 +25,52 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if video == nil {
-		os.Exit(bootstrap.RunPanel(bootstrap.BuildWithExtras(env, savedStarterMedia(), optionalMCP(env))))
+	extras, err := optionalMCP(env, nil)
+	if err != nil {
+		log.Fatal(err)
 	}
-	options := video.starterOptions(env)
+	if video == nil {
+		os.Exit(bootstrap.RunPanel(bootstrap.BuildWithExtras(env, savedStarterMedia(), extras)))
+	}
+	options := video.starterOptions(env, extras...)
 	os.Exit(bootstrap.RunPanel(options, video.panel))
 }
 
-func optionalMCP(env *config.Env) []flint.Module {
-	if !env.Bool("FLINT_MCP", false) {
-		return nil
+func optionalMCP(env *config.Env, transport http.RoundTripper) ([]flint.Module, error) {
+	local, remote := env.Bool("FLINT_MCP", false), env.Bool("FLINT_MCP_REMOTE", false)
+	if err := env.Err(); err != nil || !local && !remote {
+		return nil, err
 	}
 	products := flintmcp.Resource("demo-products").
 		List("id", "name", "price").Detail("id", "name", "price").PageSize(25)
-	resources := []flintmcp.ResourceSpec{
-		flintmcp.Resource("demo-orders").
+	var resources []flintmcp.ResourceSpec
+	if local {
+		resources = append(resources, flintmcp.Resource("demo-orders").
 			List("id", "status", "total").
 			Detail("id", "status", "fulfillment", "total").
-			Filters("fulfillment").Sorts("id", "total").PageSize(25),
+			Filters("fulfillment").Sorts("id", "total").PageSize(25))
 	}
-	if env.Bool("FLINT_MCP_PROPOSALS", false) {
+	if local && env.Bool("FLINT_MCP_PROPOSALS", false) {
 		products = products.ProposeCreate("name", "price", "seller").ProposeUpdate("price")
 		resources = append(resources, flintmcp.Resource("demo-sellers").List("id", "name").Detail("id", "name").PageSize(25))
 	}
-	return []flint.Module{flintmcp.New(flintmcp.Config{}, append(resources, products)...)}
+	resources = append(resources, products)
+	if !remote {
+		return []flint.Module{flintmcp.New(flintmcp.Config{}, resources...)}, env.Err()
+	}
+	provider, err := remoteProvider(env, transport)
+	if err != nil {
+		return nil, err
+	}
+	inventory := flintmcp.Client(env.Require("FLINT_MCP_REMOTE_CLIENT_ID"), "Inventory assistant").Read("demo-products")
+	endpoint := flintmcp.Remote(env.Require("FLINT_MCP_REMOTE_URL")).
+		OAuth(env.Require("FLINT_MCP_REMOTE_ISSUER"), provider.verify).
+		Accounts(provider.resolve).
+		Clients(inventory)
+	if local {
+		endpoint = endpoint.WithStdio()
+	}
+	return []flint.Module{endpoint.New(flintmcp.Config{}, resources...)}, env.Err()
 }
 
 func savedStarterMedia() bootstrap.DemoVideo {

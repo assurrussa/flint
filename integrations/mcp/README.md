@@ -1,4 +1,11 @@
-# Local MCP for Flint
+# MCP for Flint
+
+Use [Remote MCP](../../docs/remote-mcp.md#embed-the-integration) to serve
+read-only tools over HTTPS with an external OAuth provider. Register
+`remote.New(cfg, resources...)` for HTTP alone or
+`remote.WithStdio().New(cfg, resources...)` for both transports.
+
+## Local clients
 
 Import `github.com/assurrussa/flint/integrations/mcp` as `flintmcp`.
 Add one module to a Flint panel with independent authentication, built-in
