@@ -462,9 +462,11 @@ export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRest
 const amounts = new Map<string, Intl.NumberFormat>()
 
 // Keep integer minor units exact even above Number.MAX_SAFE_INTEGER.
-function money(value: string, currency: string, language: Language) {
-  const key = language + currency
-  const format = amounts.get(key) ?? new Intl.NumberFormat(language, { style: 'currency', currency })
+function money(value: string, currency: string, language: Language, fractionDigits?: number) {
+  const key = language + currency + (fractionDigits ?? '')
+  const format = amounts.get(key) ?? new Intl.NumberFormat(language, {
+    style: 'currency', currency, minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits,
+  })
   amounts.set(key, format)
   const digits = format.resolvedOptions().maximumFractionDigits ?? 2
   const units = BigInt(value)
@@ -475,12 +477,18 @@ function money(value: string, currency: string, language: Language) {
     .map(part => part.type === 'fraction' ? fraction : part.value).join('')
 }
 
-export function display(value: EditorValue | undefined, language: Language = 'en', currency?: string) {
+export function display(value: EditorValue | undefined, language: Language = 'en', currency?: string, fractionDigits?: number) {
   if (value === null || value === undefined || value === '') return '—'
   if (Array.isArray(value)) return value.length ? value.join(', ') : '—'
   if (typeof value === 'boolean') return translate(language, value ? 'Yes' : 'No')
-  if (currency && /^[A-Z]{3}$/.test(currency) && /^-?\d+$/.test(String(value))) return money(String(value), currency, language)
+  if (currency && /^[A-Z]{3}$/.test(currency) && /^-?\d+$/.test(String(value))) return money(String(value), currency, language, fractionDigits)
   return String(value)
+}
+
+export function currencyInputHint(currency: string | undefined, language: Language) {
+  if (!currency) return
+  return currency === 'RUB' ? translate(language, 'Enter the amount in kopecks.')
+    : translate(language, 'Enter the amount in minor units of {currency}.', { currency })
 }
 
 export function entryValue(kind: string, input: HTMLInputElement | HTMLTextAreaElement): FieldValue {

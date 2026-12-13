@@ -1,4 +1,4 @@
-# Local MCP reads for Flint
+# Local MCP for Flint
 
 Import `github.com/assurrussa/flint/integrations/mcp` as `flintmcp`.
 Add one module to a Flint panel with independent authentication, built-in
@@ -18,5 +18,14 @@ and supply the key in the child process environment as `FLINT_MCP_TOKEN`.
 Reserve stdout for MCP and send application logs to stderr.
 
 The [host guide](../../docs/mcp.md) covers the starter, tool inputs, tenant
-scope, limits and revocation. The integration exposes only `flint_catalog`,
+scope, limits and revocation. Read-only keys expose `flint_catalog`,
 `flint_list_records` and `flint_read_record`.
+
+To [enable proposals](../../docs/mcp.md#propose-a-change), configure the
+journal, history and revisions. Add `ProposeCreate(...)` or `ProposeUpdate(...)`
+to a resource with explicit field keys and run migrations. Each operation
+requires global `mcp.propose`, the corresponding model permission and a
+separate selection when issuing the key. The client can call
+`flint_propose_create` or `flint_propose_update` as granted and check
+`flint_proposal_status`. Only the key owner can apply or reject a proposal
+in the panel.

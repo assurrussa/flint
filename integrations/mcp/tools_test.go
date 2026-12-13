@@ -21,7 +21,10 @@ import (
 
 const privateValue = "DO-NOT-DISCLOSE"
 
-type probe struct{ calls atomic.Int32 }
+type probe struct {
+	calls          atomic.Int32
+	create, update bool
+}
 
 func (p *probe) Catalog(context.Context) ([]flint.MCPCatalogEntry, error) {
 	p.calls.Add(1)
@@ -206,13 +209,19 @@ func assertError(t *testing.T, got *mcp.CallToolResult, want string) {
 func TestResourceSelections(t *testing.T) {
 	selected := []string{"id", "name"}
 	base := Resource("products").List(selected...).PageSize(25)
+	proposals := base.ProposeCreate(selected...).ProposeUpdate(selected...)
 	selected[0] = "changed"
 	detail := base.Detail("id").Sorts("id").Filters("name")
 	if base.spec.Detail != nil || detail.spec.List[0] != "id" || detail.invalid {
 		t.Fatal("resource selections changed after declaration")
 	}
+	if base.spec.ProposeCreate != nil || base.spec.ProposeUpdate != nil || proposals.invalid ||
+		proposals.spec.ProposeCreate[0] != "id" || proposals.spec.ProposeUpdate[0] != "id" {
+		t.Fatal("proposal selections changed after declaration")
+	}
 	for _, bad := range []ResourceSpec{
 		base.List("id"), base.Detail(), base.PageSize(10), Resource("other").PageSize(0), base.Sorts(), base.Filters(),
+		base.ProposeCreate(), base.ProposeUpdate(), proposals.ProposeCreate("id"), proposals.ProposeUpdate("id"),
 	} {
 		if !bad.invalid {
 			t.Fatal("duplicate or empty option accepted")

@@ -12,11 +12,12 @@ import (
 	"go.laravel.com/console"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/mcpwire"
 )
 
 const (
-	maxInput  = 64 << 10
-	maxResult = 256 << 10
+	maxInput  = mcpwire.MaxInput
+	maxResult = mcpwire.MaxResult
 	timeout   = 5 * time.Second
 )
 
@@ -37,7 +38,7 @@ func (cmd command) Register(app *laravel.Registrar) error {
 }
 
 func (command) Name() string        { return "flint:mcp" }
-func (command) Description() string { return "Read selected Flint resources over MCP stdio." }
+func (command) Description() string { return "Serve permitted Flint resources over MCP stdio." }
 func (command) LongRunning() bool   { return true }
 
 func (cmd command) Run(ctx context.Context, c *console.Console) error {

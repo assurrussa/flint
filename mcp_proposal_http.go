@@ -1,0 +1,416 @@
+package flint
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.laravel.com/crypt"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/resource"
+)
+
+const (
+	mcpProposalsPath    = "/mcp/proposals"
+	mcpProposalPath     = mcpProposalsPath + "/{id}"
+	proposalPage        = "Flint/MCP/Proposals"
+	proposalDestination = "flint.mcp.proposals"
+	proposalProp        = "mcpProposals"
+)
+
+func (s *mcpService) proposalRoutes(mod *Module, identity func(*web.Request) error) {
+	list := Route{
+		Method: http.MethodGet, Path: mcpProposalsPath, Page: proposalPage,
+		Permission: MCPPropose, Authorize: identity, Handler: s.listProposals,
+	}
+	detail := Route{
+		Method: http.MethodGet, Path: mcpProposalPath, Page: proposalPage,
+		Permission: MCPPropose, Authorize: identity, Handler: s.showProposal,
+	}
+	decision := func(suffix, status string) Route {
+		return Route{
+			Method: http.MethodPost, Path: mcpProposalPath + suffix, Permission: MCPPropose, Authorize: identity,
+			Destination: proposalDestination, Handler: func(r *web.Request) *web.Response { return s.decideProposal(r, status) },
+		}
+	}
+	mod.Routes = append(mod.Routes, list.WithNavigation(Navigation{
+		ID: proposalDestination, Parent: mcpDestination, Hidden: true,
+		Title: "MCP proposals", Titles: map[string]string{"ru": "Предложения MCP"},
+	}),
+		detail.WithNavigation(Navigation{
+			ID: "flint.mcp.proposal", Parent: proposalDestination, Hidden: true,
+			Title: "Review proposal", Titles: map[string]string{"ru": "Проверка предложения"},
+		}),
+		decision("/apply", proposalApplied), decision("/reject", proposalRejected))
+}
+
+type proposalScreen struct {
+	Items       []proposalSummary `json:"items"`
+	ReviewURL   string            `json:"reviewUrl,omitempty"`
+	PreviousURL string            `json:"previousUrl,omitempty"`
+	NextURL     string            `json:"nextUrl,omitempty"`
+	Back        string            `json:"back"`
+}
+
+type proposalSummary struct {
+	ProposalID string             `json:"proposalId"`
+	Operation  resource.Operation `json:"operation"`
+	Resource   string             `json:"resource"`
+	ID         string             `json:"id,omitempty"`
+	KeyName    string             `json:"keyName"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	ExpiresAt  time.Time          `json:"expiresAt"`
+	Status     string             `json:"status"`
+	ReviewPath string             `json:"reviewPath"`
+}
+
+type proposalReview struct {
+	proposalSummary
+	Title     string              `json:"title"`
+	Changes   []MCPProposalChange `json:"changes"`
+	Proof     string              `json:"proof,omitempty"`
+	ApplyURL  string              `json:"applyUrl,omitempty"`
+	RejectURL string              `json:"rejectUrl,omitempty"`
+}
+
+// Never restore the key's principal or partition into a browser request.
+type proposalViewer struct {
+	service    *mcpService
+	account    adminauth.Account
+	generation uint64
+	partition  string
+}
+
+func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, error) {
+	var viewer proposalViewer
+	account, err := mcpAccountFor(r)
+	if err != nil {
+		return nil, viewer, err
+	}
+	actor := (mcpKey{AccountID: account.ID}).actor()
+	ctx, generation, err := s.authorize(operationWriter(r.Context()), actor)
+	if err != nil {
+		return nil, viewer, err
+	}
+	if err = s.proposalPermission(ctx); err != nil {
+		return nil, viewer, err
+	}
+	partition, err := s.partition(ctx, actor)
+	if err != nil {
+		return nil, viewer, err
+	}
+	return ctx, proposalViewer{s, account, generation, partition}, nil
+}
+
+func (v proposalViewer) rows(ctx context.Context) *db.Query {
+	owner := operationHash(strconv.FormatInt(v.account.ID, 10), v.partition)
+	return activeProposalRows(ctx, v.account.ID, v.account.SecurityVersion).
+		WhereEq(proposalOwner, owner).WhereNe(opStatus, proposalUnchanged).
+		WhereGt(opPurge, date.Now(ctx).UnixMilli())
+}
+
+func (v proposalViewer) open(ctx context.Context, row mcpProposalRow) (*mcpCall, error) {
+	key, err := mcpKeys(ctx).WhereEq("id", row.KeyID).WhereEq(mcpAccount, v.account.ID).First[mcpKey](ctx)
+	if db.IsNotFound(err) {
+		return nil, resource.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if key.SecurityVersion != v.account.SecurityVersion {
+		return nil, resource.ErrNotFound
+	}
+	key, grant, err := v.service.verifyStoredKey(ctx, key)
+	if errors.Is(err, ErrUnauthenticated) || err == nil && grant.Partition != v.partition {
+		return nil, resource.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &mcpCall{v.service, key, grant, v.generation}, nil
+}
+
+func (v proposalViewer) lookup(ctx context.Context, id string) (mcpProposalRow, *mcpCall, error) {
+	if !validProposalID(id) {
+		return mcpProposalRow{}, nil, resource.ErrNotFound
+	}
+	row, err := findProposal(ctx, v.rows(ctx).WhereEq("id", id))
+	if err != nil {
+		return row, nil, err
+	}
+	call, err := v.open(ctx, row)
+	return row, call, err
+}
+
+func (call *mcpCall) summary(ctx context.Context, row mcpProposalRow) (proposalReview, error) {
+	data, title, err := call.review(ctx, row)
+	if err != nil {
+		return proposalReview{}, err
+	}
+	if err = call.finish(ctx); err != nil {
+		return proposalReview{}, err
+	}
+	id := data.Candidate.ID
+	if row.ResultID != "" {
+		id = row.ResultID
+	}
+	summary := proposalSummary{
+		ProposalID: row.ID, Operation: data.Candidate.Operation, Resource: data.Resource, ID: id, KeyName: call.key.Name,
+		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), ExpiresAt: time.UnixMilli(row.ExpiresAt).UTC(),
+		Status: row.status(ctx), ReviewPath: call.service.panel.URL(mcpProposalsPath + "/" + row.ID),
+	}
+	return proposalReview{proposalSummary: summary, Title: title, Changes: data.Candidate.Changes}, nil
+}
+
+func (s *mcpService) listProposals(r *web.Request) *web.Response {
+	ctx, viewer, err := s.viewer(r)
+	if err != nil {
+		return mcpError(r, err)
+	}
+	page := r.Page(25)
+	page.URL = &url.URL{Path: PanelURL(r, mcpProposalsPath)}
+	rows, err := viewer.rows(ctx).OrderByDesc("created_at").OrderByDesc("id").SimplePaginate[mcpProposalRow](ctx, page)
+	if err != nil {
+		return mcpError(r, err)
+	}
+	screen := proposalScreen{
+		Items: []proposalSummary{}, PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(),
+		Back: PanelURL(r, mcpSettings),
+	}
+	visible := make(map[string]bool)
+	for _, row := range rows.Items() {
+		summary, e := viewer.item(ctx, row)
+		if isPolicyDenial(e) || errors.Is(e, resource.ErrNotFound) {
+			continue
+		}
+		if e != nil {
+			return mcpError(r, e)
+		}
+		visible[row.KeyID] = true
+		screen.Items = append(screen.Items, summary)
+	}
+	if err = viewer.finishList(ctx, visible); err != nil {
+		return mcpError(r, err)
+	}
+	return inertia.Render(proposalPage, inertia.Props{proposalProp: screen})
+}
+
+// A later row may be slow. Check every key in the buffered result in one
+// writer observation before releasing any of the summaries.
+func (v proposalViewer) finishList(ctx context.Context, visible map[string]bool) error {
+	if len(visible) == 0 {
+		return nil
+	}
+	actor := (mcpKey{AccountID: v.account.ID}).actor()
+	if err := v.service.checkPartition(ctx, actor, v.partition); err != nil {
+		return err
+	}
+	args := []any{v.account.ID, date.Now(ctx).Unix(), v.account.SecurityVersion, v.generation}
+	for id := range visible {
+		args = append(args, id)
+	}
+	query := "SELECT COUNT(*) FROM " + panelstore.Table(ctx, mcpTable) + " k JOIN " +
+		panelstore.Table(ctx, panelstore.AdminAccounts) + " a ON a.id=k.account_id JOIN " +
+		panelstore.Table(ctx, panelstore.AccessGeneration) + " g ON g.singleton_id=1 " +
+		"WHERE k.account_id=? AND k.revoked_at=0 AND k.expires_at>? AND a.deleted_at IS NULL " +
+		"AND k.security_version=a.security_version AND a.security_version=? AND g.generation=? " +
+		"AND k.id IN (?" + strings.Repeat(",?", len(visible)-1) + ")"
+	count, err := db.SelectOne[int](db.Writer(ctx), query, args...)
+	if err != nil {
+		return err
+	}
+	if count != len(visible) {
+		return resource.ErrForbidden
+	}
+	return ctx.Err()
+}
+
+func (v proposalViewer) item(ctx context.Context, row mcpProposalRow) (proposalSummary, error) {
+	call, err := v.open(ctx, row)
+	if err != nil {
+		return proposalSummary{}, err
+	}
+	review, err := call.summary(ctx, row)
+	return review.proposalSummary, err
+}
+
+func (s *mcpService) showProposal(r *web.Request) *web.Response {
+	ctx, viewer, err := s.viewer(r)
+	if err != nil {
+		return mcpError(r, err)
+	}
+	row, call, err := viewer.lookup(ctx, r.PathValue("id"))
+	if err != nil {
+		return mcpError(r, err)
+	}
+	review, err := call.summary(ctx, row)
+	if err != nil {
+		return mcpError(r, err)
+	}
+	if !r.ExpectsJSON() || r.Header.Get("X-Inertia") != "" {
+		return inertia.Render(proposalPage, inertia.Props{proposalProp: proposalScreen{
+			Items: []proposalSummary{}, ReviewURL: review.ReviewPath, Back: PanelURL(r, mcpProposalsPath),
+		}})
+	}
+	for i, change := range review.Changes {
+		if label := change.Labels[panelweb.NoticeLocale(r)]; label != "" {
+			review.Changes[i].Label = label
+		}
+		review.Changes[i].Labels = nil
+	}
+	if review.Status == proposalPending {
+		review.Proof, err = row.proof(r)
+		if err != nil {
+			return mcpError(r, err)
+		}
+		review.ApplyURL, review.RejectURL = review.ReviewPath+"/apply", review.ReviewPath+"/reject"
+	}
+	return web.JSON(review).WithHeader("Cache-Control", "private, no-store")
+}
+
+// The proof binds a browser session to the exact encrypted snapshot. Changing
+// the proposal or rotating the session invalidates a previously viewed card.
+func (row mcpProposalRow) proof(r *web.Request) (string, error) {
+	enc, err := crypt.From(r)
+	if err != nil {
+		return "", err
+	}
+	mac := hmac.New(sha256.New, enc.Keys()[0])
+	_, _ = mac.Write([]byte(operationHash("flint/mcp/review/v1", r.Session().ID(), row.ID, row.KeyID, row.OwnerHash,
+		row.Payload, strconv.FormatInt(row.ExpiresAt, 10))))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
+}
+
+func (s *mcpService) decideProposal(r *web.Request, status string) *web.Response {
+	if _, failure := mcpRequest(r); failure != nil {
+		return failure
+	}
+	input, failure := panelweb.ReadJSON[struct {
+		Proof string `json:"proof"`
+	}](r)
+	if failure != nil {
+		return failure
+	}
+	ctx, viewer, err := s.viewer(r)
+	if err != nil {
+		return mcpError(r, err)
+	}
+	row, call, err := viewer.lookup(ctx, r.PathValue("id"))
+	if err != nil {
+		return mcpError(r, err)
+	}
+	proof, err := row.proof(r)
+	if err != nil {
+		return mcpError(r, err)
+	}
+	if !hmac.Equal([]byte(input.Proof), []byte(proof)) {
+		return web.Abort(http.StatusForbidden)
+	}
+	result, err := call.decide(ctx, row, status)
+	if err != nil {
+		return proposalError(r, err)
+	}
+	if result.Status != status {
+		return web.JSON(result).WithStatus(http.StatusConflict)
+	}
+	return web.JSON(result)
+}
+
+func proposalError(r *web.Request, err error) *web.Response {
+	if _, ok := errors.AsType[*resource.ValidationError](err); ok || errors.Is(err, ErrMCPConflict) || db.IsUniqueViolation(err) {
+		return panelweb.ResponseError(r, http.StatusConflict, "The proposal could not be applied. Review the current record.")
+	}
+	return mcpError(r, err)
+}
+
+func (call *mcpCall) decide(ctx context.Context, viewed mcpProposalRow, want string) (MCPProposalStatus, error) {
+	s := call.service
+	d, err := s.panel.boundAccess(ctx)
+	if err != nil {
+		return MCPProposalStatus{}, err
+	}
+	// Only this browser path may use the fresh decision for a business write.
+	d.mutationDenied = false
+	ctx = accesscheck.Bind(ctx, d)
+	ctx = context.WithValue(ctx, operationAccessKey{}, s.panel)
+	ctx = s.panel.withJournal(adminauth.WithOperation(ctx), call.key.actor(), true)
+	var result MCPProposalStatus
+	err = db.Transaction(ctx, func(tx context.Context) error {
+		if e := call.lock(tx); e != nil {
+			return e
+		}
+		row, e := findProposal(tx, proposalRows(tx).WhereEq("id", viewed.ID).LockForUpdate())
+		if e != nil {
+			return e
+		}
+		if row.Payload != viewed.Payload || row.ExpiresAt != viewed.ExpiresAt {
+			return resource.ErrForbidden
+		}
+		if e = call.checkLocked(tx); e != nil {
+			return e
+		}
+		data, _, e := call.review(tx, row)
+		if e != nil {
+			return e
+		}
+		if row.Status == proposalPending {
+			if e = call.transition(tx, &row, data, want); e != nil {
+				return e
+			}
+		}
+		result = MCPProposalStatus{row.ID, row.Status}
+		return nil
+	})
+	return result, err
+}
+
+func (call *mcpCall) transition(ctx context.Context, row *mcpProposalRow, data mcpProposalData, want string) error {
+	finish := func(status, id string) error { return row.decide(ctx, status, id, call.key.AccountID) }
+	if row.status(ctx) == proposalExpired {
+		return finish(proposalExpired, "")
+	}
+	if want == proposalRejected {
+		return finish(proposalRejected, "")
+	}
+	before := func() error {
+		if err := call.checkLocked(ctx); err != nil {
+			return err
+		}
+		if _, err := call.permitted(ctx, data.Resource, data.Candidate.Operation); err != nil {
+			return err
+		}
+		if row.status(ctx) != proposalPending {
+			return errProposalDeadline
+		}
+		return nil
+	}
+	id, err := call.service.proposals[data.Resource].Apply(ctx, data.Candidate, row.ID, before)
+	switch {
+	case errors.Is(err, errProposalDeadline):
+		return finish(proposalExpired, "")
+	case errors.Is(err, laravelmodel.ErrProposalStale):
+		return finish(proposalStale, "")
+	case err != nil:
+		return err
+	}
+	if err = call.checkLocked(ctx); err != nil {
+		return err
+	}
+	return finish(proposalApplied, id)
+}
