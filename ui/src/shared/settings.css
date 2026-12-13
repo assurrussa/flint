@@ -55,6 +55,7 @@
 .flint-field.flint-mcp-resources label { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
 .flint-mcp-resources input { flex: none; }
 .flint-mcp-resources p { padding-inline-start: 1.7rem; }
+.flint-mcp-grants:not(:empty) { display: grid; gap: .35rem; margin: .5rem 0 0 1.7rem; }
 .flint-mcp-token {
   background: var(--flint-surface-muted);
   border-radius: var(--flint-control-radius);

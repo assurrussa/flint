@@ -1,0 +1,217 @@
+import type { FieldValue } from './contracts.ts'
+import { display } from './list.ts'
+import { translate, type Language } from './locale.ts'
+import { monitorTime } from './monitor.ts'
+import { rejectionNotice, requestJSON } from './request.ts'
+
+const statuses = {
+  pending: { label: 'Pending', tone: 'warning' },
+  applied: { label: 'Applied', tone: 'success' },
+  rejected: { label: 'Rejected', tone: 'neutral' },
+  stale: { label: 'Out of date', tone: 'warning' },
+  expired: { label: 'Proposal expired', tone: 'neutral' },
+}
+
+interface Proposal {
+  proposalId: string
+  operation: 'create' | 'update'
+  resource: string
+  id?: string
+  keyName: string
+  createdAt: string
+  expiresAt: string
+  status: keyof typeof statuses
+  reviewPath: string
+}
+
+export interface MCPProposalsScreen {
+  items: Proposal[]
+  reviewUrl?: string
+  previousUrl?: string
+  nextUrl?: string
+  back: string
+}
+
+interface Change {
+  field: string
+  label: string
+  before?: FieldValue
+  after: FieldValue
+  displayAfter?: string
+  currency?: string
+  fractionDigits?: number
+}
+
+interface Review extends Proposal {
+  title: string
+  changes: Change[]
+}
+
+interface Decision {
+  proof?: string
+  applyUrl?: string
+  rejectUrl?: string
+}
+
+export function proposalView(item: Proposal, language: Language) {
+  const status = statuses[item.status]
+  return {
+    operation: translate(language, item.operation === 'create' ? 'Create record' : 'Update record'),
+    source: translate(language, 'MCP key · {name}', { name: item.keyName }),
+    record: item.id ? `${item.resource} #${item.id}` : item.resource,
+    created: monitorTime(item.createdAt, true, language),
+    expires: translate(language, 'Expires {time}', { time: monitorTime(item.expiresAt, true, language) }),
+    status: translate(language, status.label),
+    tone: status.tone,
+  }
+}
+
+export function changeView(change: Change, language: Language) {
+  const format = (value?: FieldValue) => display(value, language, change.currency, change.fractionDigits)
+  const after = format(change.after)
+  return {
+    field: change.field, label: change.label || change.field, before: format(change.before),
+    after: change.displayAfter ? `${change.displayAfter} (#${after})` : after,
+  }
+}
+
+interface ReviewState {
+  review?: Review
+  busy: boolean
+  error: string
+  remaining?: string
+  canApply?: boolean
+  canReject?: boolean
+}
+
+const unavailable = 'Could not load the proposal. Refresh to check its status.'
+const uncertain = 'No decision was confirmed. Review the proposal again.'
+
+// The Inertia page contains only a link. Load a fresh decision proof on each
+// visit and keep it in this controller, outside the render state and history.
+export function createMCPReview(url?: string) {
+  let state: ReviewState = { busy: !!url, error: '' }
+  const listeners = new Set<() => void>()
+  let decision: Decision | undefined
+  let pending: AbortController | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let deadline = 0
+  function update(next: ReviewState) {
+    state = next
+    listeners.forEach(listener => listener())
+  }
+  function clear() {
+    clearTimeout(timer)
+    decision = undefined
+    pending?.abort()
+    pending = undefined
+    update({ busy: false, error: '' })
+  }
+  function tick(now = Date.now()) {
+    const review = state.review
+    if (review?.status !== 'pending') return
+    const left = deadline - now
+    const seconds = Math.ceil(left / 1000)
+    if (seconds > 0) {
+      update({ ...state, remaining: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` })
+      timer = setTimeout(tick, Math.min(left, 1000))
+    } else {
+      // Resolve expiry against the server, including a decision in another tab.
+      void refresh()
+    }
+  }
+  async function load(signal: AbortSignal, notice = '', rechecked = false): Promise<void> {
+    if (!url || signal.aborted) return
+    try {
+      const { response, data } = await requestJSON<Review & Decision>(url, 'GET', undefined, {}, signal)
+      if (signal.aborted) return
+      if (!response.ok || response.redirected) {
+        update({ busy: false, error: rejectionNotice(response.status, response.headers)?.message ?? unavailable })
+        return
+      }
+      const { proof, applyUrl, rejectUrl, ...review } = data
+      if (!review.proposalId || !review.status || !Object.hasOwn(statuses, review.status) || !Array.isArray(review.changes)) {
+        update({ busy: false, error: unavailable })
+        return
+      }
+      const now = Date.now()
+      if (review.status === 'pending') {
+        deadline = Date.parse(review.expiresAt ?? '')
+        if (!(deadline > now)) {
+          // The response may have crossed the deadline in transit. Read once
+          // more without exposing controls or consuming another decision.
+          if (!rechecked) {
+            update({ busy: true, error: '' })
+            await load(signal, notice, true)
+            return
+          }
+          // The browser clock can be ahead. Avoid a loop when the server's
+          // time is missing or also disagrees with the pending status.
+          const server = Date.parse(response.headers.get('Date') ?? '')
+          if (!(deadline > server)) {
+            update({ busy: false, error: unavailable })
+            return
+          }
+          deadline = now + (deadline - server)
+        }
+        if (proof) decision = { proof, applyUrl, rejectUrl }
+      }
+      update({
+        busy: false, review: review as Review, error: review.status === 'pending' ? notice : '',
+        canApply: !!decision?.applyUrl, canReject: !!decision?.rejectUrl,
+      })
+      tick(now)
+    } catch {
+      if (!signal.aborted) update({ busy: false, error: unavailable })
+    } finally {
+      if (!signal.aborted) pending = undefined
+    }
+  }
+  function refresh() {
+    if (!url || pending) return
+    clearTimeout(timer)
+    decision = undefined
+    pending = new AbortController()
+    update({ busy: true, error: '' })
+    return load(pending.signal)
+  }
+  async function decide(action: 'apply' | 'reject') {
+    const endpoint = action === 'apply' ? decision?.applyUrl : decision?.rejectUrl
+    if (pending || !decision?.proof || !endpoint) return
+    if (Date.now() >= deadline) return refresh()
+    const { proof } = decision
+    decision = undefined
+    clearTimeout(timer)
+    pending = new AbortController()
+    const { signal } = pending
+    update({ ...state, busy: true, error: '' })
+    let notice = uncertain
+    try {
+      const { response } = await requestJSON(endpoint, 'POST', { proof }, {}, signal)
+      if (!response.ok && response.status < 500) notice = rejectionNotice(response.status, response.headers)?.message ?? uncertain
+    } catch {
+      // A lost response may follow a committed change. Only read the result.
+    }
+    await load(signal, notice)
+  }
+  return {
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    start() {
+      if (!url) return
+      const restore = (event: PageTransitionEvent) => { if (event.persisted) void refresh() }
+      window.addEventListener('pagehide', clear)
+      window.addEventListener('pageshow', restore)
+      void refresh()
+      return () => {
+        window.removeEventListener('pagehide', clear)
+        window.removeEventListener('pageshow', restore)
+        clear()
+      }
+    },
+    refresh, decide,
+  }
+}

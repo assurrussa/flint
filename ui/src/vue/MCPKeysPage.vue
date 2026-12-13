@@ -3,7 +3,7 @@ import { Link, router } from '@inertiajs/vue3'
 import { computed, shallowRef, watch } from 'vue'
 
 import type { ShellProps } from '../shared/contracts.ts'
-import { createMCPKeys, mcpKeyView, type MCPKeysScreen } from '../shared/mcpKeys.ts'
+import { createMCPKeys, mcpKeyView, missingReads, type MCPKeysScreen } from '../shared/mcpKeys.ts'
 import { useLocale } from './locale.ts'
 import SettingsFrame from './SettingsFrame.vue'
 
@@ -27,7 +27,9 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
       <div class="flint-actions">
         <p class="flint-field-hint">{{ t(!mcpKeys.canIssue ? 'New keys are unavailable for your account.'
           : mcpKeys.previousUrl ? 'Create new keys on the first page.'
+          : mcpKeys.proposalsUrl ? 'Keys allow reading for 30 days. You can also let an assistant suggest changes for your approval.'
           : 'Give an AI assistant read-only access to selected resources for 30 days.') }}</p>
+        <Link v-if="mcpKeys.proposalsUrl && idle" class="flint-button flint-button-secondary" :href="mcpKeys.proposalsUrl">{{ t('MCP proposals') }}</Link>
         <template v-if="mcpKeys.canIssue && idle">
           <Link v-if="mcpKeys.previousUrl" class="flint-button flint-button-secondary" :href="mcpKeys.issueUrl">{{ t('First page') }}</Link>
           <button v-else type="button" class="flint-button" @click="controller.open">{{ t('Create key') }}</button>
@@ -39,14 +41,32 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
           <label for="mcp-name">{{ t('Key name') }}</label>
           <input id="mcp-name" name="name" maxlength="80" required autofocus>
         </div>
-        <fieldset class="flint-mcp-resources flint-field">
+        <fieldset class="flint-mcp-resources flint-field" :disabled="state.busy">
           <legend>{{ t('Resources') }}</legend>
           <div v-for="item in mcpKeys.resources" :key="item.key">
-            <label><input type="checkbox" name="resources" :value="item.key">{{ item.key }}</label>
+            <label><input type="checkbox" name="resources" :value="item.key" :checked="state.resources.includes(item.key)"
+              @change="controller.select('resources', item.key, ($event.currentTarget as HTMLInputElement).checked)">{{ item.key }}</label>
             <p v-if="item.list?.length" class="flint-field-hint">{{ t('List fields') }} · {{ item.list.join(', ') }}</p>
             <p v-if="item.detail?.length" class="flint-field-hint">{{ t('Record fields') }} · {{ item.detail.join(', ') }}</p>
             <p v-if="item.filters?.length" class="flint-field-hint">{{ t('Filters') }} · {{ item.filters.join(', ') }}</p>
             <p v-if="item.sorts?.length" class="flint-field-hint">{{ t('Sort fields') }} · {{ item.sorts.join(', ') }}</p>
+            <div v-if="state.resources.includes(item.key)" class="flint-mcp-grants">
+              <template v-if="item.proposeCreate?.length">
+                <label><input type="checkbox" name="proposeCreate" :value="item.key" :checked="state.proposeCreate.includes(item.key)"
+                  :disabled="!!missingReads(item, state.resources).length"
+                  @change="controller.select('proposeCreate', item.key, ($event.currentTarget as HTMLInputElement).checked)">
+                  {{ t('Allow creation proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeCreate.join(', ') }) }}
+                </label>
+                <p v-if="missingReads(item, state.resources).length" class="flint-field-hint">
+                  {{ t('Select {resources} to allow creation proposals.', { resources: missingReads(item, state.resources).join(', ') }) }}
+                </p>
+              </template>
+              <label v-if="item.proposeUpdate?.length">
+                <input type="checkbox" name="proposeUpdate" :value="item.key" :checked="state.proposeUpdate.includes(item.key)"
+                  @change="controller.select('proposeUpdate', item.key, ($event.currentTarget as HTMLInputElement).checked)">
+                {{ t('Allow update proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeUpdate.join(', ') }) }}
+              </label>
+            </div>
           </div>
         </fieldset>
         <div class="flint-field">
@@ -79,7 +99,11 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
       <p v-else-if="state.notice" role="status">{{ t(state.notice) }}</p>
       <ul v-if="rows.length" class="flint-panel flint-mcp-list">
         <li v-for="{key,view} in rows" :key="key.id">
-          <div><h3>{{ key.name }}</h3><p>{{ key.resources.join(', ') }}</p></div>
+          <div>
+            <h3>{{ key.name }}</h3><p>{{ key.resources.join(', ') }}</p>
+            <p v-if="view.create">{{ t('Creation proposals') }} · {{ view.create }}</p>
+            <p v-if="view.update">{{ t('Update proposals') }} · {{ view.update }}</p>
+          </div>
           <div>
             <span class="flint-record-badge" :data-tone="view.tone">{{ view.status }}</span>
             <time :datetime="key.createdAt">{{ view.issued }}</time>

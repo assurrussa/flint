@@ -7,7 +7,7 @@ import { emptyRelationValue } from '../shared/choiceSearch.ts'
 import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { entryValue } from '../shared/list.ts'
+import { currencyInputHint, entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import ChoicePicker from './ChoicePicker.vue'
@@ -46,11 +46,13 @@ const options = computed(() => props.choices)
 const id = computed(() => (props.prefix ?? '') + 'field-' + props.field.key)
 const errorID = computed(() => props.error ? id.value + '-error' : undefined)
 const custom = computed(() => props.field.component ? customFields[props.field.component] : undefined)
+const hint = computed(() => !custom.value && !props.choices && props.field.kind === 'integer' &&
+  currencyInputHint(props.field.currency, locale.value.language))
 const attributes = computed(() => ({
   id: id.value,
   'aria-invalid': !!props.error,
   'aria-required': props.field.required,
-  'aria-describedby': errorID.value,
+  'aria-describedby': [hint.value && id.value + '-hint', errorID.value].filter(Boolean).join(' ') || undefined,
   disabled: props.disabled,
 }))
 
@@ -114,6 +116,7 @@ function update(event: Event) {
               @input="update" />
     <input v-else v-bind="attributes" type="text" :value="String(modelValue ?? '')"
            :inputmode="field.kind === 'integer' ? 'numeric' : undefined" @input="update">
+    <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">{{ hint }}</p>
     <button v-if="!field.upload && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
     <p v-if="error" :id="errorID" class="flint-field-error">{{ error }}</p>
