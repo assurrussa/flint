@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -24,23 +25,30 @@ import (
 const (
 	metadataPrefix = "/.well-known/oauth-protected-resource"
 	readScope      = "flint.read"
+	proposeScope   = "flint.propose"
 	protocol       = "2026-07-28"
 	maxRequests    = 120
 	maxConcurrent  = 16
 )
 
 type remoteReader interface {
-	readTools
+	reader
 	RemoteGrantID() string
+	ProposalScopeRequired(operation, resourceKey string) bool
 	CheckRemote(ctx context.Context) error
 }
 
+type httpSession struct {
+	remoteReader
+	propose bool
+}
+
 type endpoint struct {
-	origin, resource, issuer, challenge string
-	verify                              VerifyAccessToken
-	open                                func(context.Context, Identity) (remoteReader, error)
-	slots                               chan struct{}
-	clients                             map[string]*clientLimit
+	origin, resource, issuer, metadata string
+	verify                             VerifyAccessToken
+	open                               func(context.Context, Identity) (remoteReader, error)
+	slots                              chan struct{}
+	clients                            map[string]*clientLimit
 }
 
 // Only declared clients have counters. Untrusted subjects, tokens and network
@@ -72,12 +80,16 @@ func newEndpoint(spec RemoteSpec, u *url.URL) *endpoint {
 	}
 	return &endpoint{
 		origin: origin, resource: spec.config.URL, issuer: spec.config.Issuer,
-		challenge: fmt.Sprintf("Bearer resource_metadata=%q, scope=%q", origin+metadataPrefix+u.Path, readScope),
-		verify:    spec.verify, clients: clients, slots: make(chan struct{}, maxConcurrent),
+		metadata: origin + metadataPrefix + u.Path,
+		verify:   spec.verify, clients: clients, slots: make(chan struct{}, maxConcurrent),
 		open: func(ctx context.Context, id Identity) (remoteReader, error) {
 			return flint.From(ctx).OpenRemoteMCP(ctx, id)
 		},
 	}
+}
+
+func (e *endpoint) challenge(scope string) string {
+	return fmt.Sprintf("Bearer resource_metadata=%q, scope=%q", e.metadata, scope)
 }
 
 func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +120,7 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
-	reader, status := e.authorize(ctx, w.Header(), r.Header.Values("Authorization"))
+	session, status := e.authorize(ctx, w.Header(), r.Header.Values("Authorization"))
 	if status != 0 {
 		w.WriteHeader(status)
 		return
@@ -121,7 +133,7 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	request := r.Clone(ctx)
 	request.Header.Del("Authorization")
 	request.Header.Del("Cookie")
-	e.serveRead(w, request, reader)
+	e.serveTools(w, request, session)
 }
 
 // Context cancellation alone cannot interrupt a blocked body read or write.
@@ -172,10 +184,10 @@ func (e *endpoint) authenticate(ctx context.Context, headers []string) (Identity
 	return id, nil
 }
 
-func (e *endpoint) authorize(ctx context.Context, h http.Header, credentials []string) (remoteReader, int) {
+func (e *endpoint) authorize(ctx context.Context, h http.Header, credentials []string) (*httpSession, int) {
 	id, err := e.authenticate(ctx, credentials)
 	if errors.Is(err, ErrInvalidToken) {
-		h.Set("WWW-Authenticate", e.challenge)
+		h.Set("WWW-Authenticate", e.challenge(readScope))
 		return nil, http.StatusUnauthorized
 	}
 	if err != nil || ctx.Err() != nil {
@@ -189,20 +201,20 @@ func (e *endpoint) authorize(ctx context.Context, h http.Header, credentials []s
 		return nil, http.StatusTooManyRequests
 	}
 	if !slices.Contains(id.Scopes, readScope) {
-		h.Set("WWW-Authenticate", e.challenge+`, error="insufficient_scope"`)
+		h.Set("WWW-Authenticate", e.challenge(readScope)+`, error="insufficient_scope"`)
 		return nil, http.StatusForbidden
 	}
 	r, err := e.open(ctx, id)
 	if err != nil {
 		return nil, e.accessStatus(h, err)
 	}
-	return r, 0
+	return &httpSession{remoteReader: r, propose: slices.Contains(id.Scopes, proposeScope)}, 0
 }
 
 func (e *endpoint) accessStatus(h http.Header, err error) int {
 	switch {
 	case errors.Is(err, flint.ErrUnauthenticated):
-		h.Set("WWW-Authenticate", e.challenge)
+		h.Set("WWW-Authenticate", e.challenge(readScope))
 		return http.StatusUnauthorized
 	case errors.Is(err, flint.ErrAccessDenied), errors.Is(err, resource.ErrNotFound), errors.Is(err, resource.ErrForbidden):
 		return http.StatusForbidden
@@ -215,16 +227,28 @@ func (e *endpoint) accessStatus(h http.Header, err error) int {
 
 // The SDK server, its guard and all registered tool closures live for exactly
 // one request. A second user can never inherit a previous reader or context.
-func (e *endpoint) serveRead(w http.ResponseWriter, r *http.Request, reader remoteReader) {
+func (e *endpoint) serveTools(w http.ResponseWriter, r *http.Request, session *httpSession) {
 	ctx := r.Context()
-	logger := slog.Default().With("grant", reader.RemoteGrantID())
-	server := readServer(ctx, reader, logger, false, mcp.ServerOptions{
+	logger := slog.Default().With("grant", session.RemoteGrantID())
+	var stepUp atomic.Bool
+	var access proposalAccess
+	if session.propose {
+		access.create, access.update = session.ProposalTools()
+	} else {
+		access.missingScope = func(operation, key string) {
+			if session.ProposalScopeRequired(operation, key) {
+				stepUp.Store(true)
+			}
+		}
+	}
+	server := readServer(ctx, session, logger, access, mcp.ServerOptions{
 		SupportedProtocolVersions: []string{protocol},
 		Capabilities:              &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) {
 			c.CacheScope, c.TTLMs = "private", 0
 		},
 	})
+	addProposalTools(server, session, access, func(p flint.MCPProposal) flint.MCPProposal { return p })
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true, PropagateRequestCancellation: true,
 		MaxRequestBodyBytes: maxInput, Logger: slog.New(slog.DiscardHandler),
@@ -239,10 +263,15 @@ func (e *endpoint) serveRead(w http.ResponseWriter, r *http.Request, reader remo
 		return
 	}
 	body := out.sanitized()
-	if err := reader.CheckRemote(ctx); err != nil {
+	if err := session.CheckRemote(ctx); err != nil {
 		status := e.accessStatus(w.Header(), err)
 		logger.InfoContext(ctx, "Flint MCP response withheld", "status", status)
 		w.WriteHeader(status)
+		return
+	}
+	if stepUp.Load() {
+		w.Header().Set("WWW-Authenticate", e.challenge(readScope+" "+proposeScope)+`, error="insufficient_scope"`)
+		w.WriteHeader(http.StatusForbidden)
 		return
 	}
 	if len(body) > 0 {

@@ -66,6 +66,10 @@ func TestProposalDiscovery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		schemas, err := json.Marshal(tools.Tools)
+		if err != nil || strings.Contains(string(schemas), "reviewUrl") {
+			t.Fatal("stdio advertised an HTTP review URL", err)
+		}
 		want := map[string]bool{catalogTool: true, listTool: true, readTool: true}
 		if p.create {
 			want[createTool] = false

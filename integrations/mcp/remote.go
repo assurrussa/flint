@@ -54,6 +54,20 @@ func (c ClientSpec) Read(keys ...string) ClientSpec {
 	return c
 }
 
+// ProposeCreate allows this client to request creation proposals for these resources.
+func (c ClientSpec) ProposeCreate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.ProposeCreate != nil || len(keys) == 0
+	c.client.ProposeCreate = slices.Clone(keys)
+	return c
+}
+
+// ProposeUpdate allows this client to request update proposals for these resources.
+func (c ClientSpec) ProposeUpdate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.ProposeUpdate != nil || len(keys) == 0
+	c.client.ProposeUpdate = slices.Clone(keys)
+	return c
+}
+
 // RemoteSpec configures an HTTP endpoint. Methods return independent copies.
 type RemoteSpec struct {
 	config  flint.MCPRemoteConfig
@@ -80,7 +94,7 @@ func (r RemoteSpec) Accounts(resolve ResolveAccount) RemoteSpec {
 	return r
 }
 
-// Clients declares all accepted OAuth clients and their respective read limits.
+// Clients declares all accepted OAuth clients and their respective operation limits.
 func (r RemoteSpec) Clients(clients ...ClientSpec) RemoteSpec {
 	r.invalid = r.invalid || r.config.Clients != nil || len(clients) == 0
 	r.config.Clients = make([]flint.MCPRemoteClient, len(clients))
@@ -93,8 +107,27 @@ func (r RemoteSpec) Clients(clients ...ClientSpec) RemoteSpec {
 
 // WithStdio also enables personal keys and the local flint:mcp command.
 func (r RemoteSpec) WithStdio() RemoteSpec {
+	r.invalid = r.invalid || r.config.StdioReadOnly != nil
 	r.config.Stdio = true
 	return r
+}
+
+// WithStdioReadOnly enables personal keys for reads of just the selected
+// resource keys. Use it instead of WithStdio to keep proposals HTTP-only.
+func (r RemoteSpec) WithStdioReadOnly(keys ...string) RemoteSpec {
+	r.invalid = r.invalid || r.config.Stdio || len(keys) == 0
+	r.config.Stdio = true
+	r.config.StdioReadOnly = slices.Clone(keys)
+	return r
+}
+
+func (r RemoteSpec) scopes() []string {
+	for _, client := range r.config.Clients {
+		if len(client.ProposeCreate)+len(client.ProposeUpdate) > 0 {
+			return []string{readScope, proposeScope}
+		}
+	}
+	return []string{readScope}
 }
 
 // New registers a single panel module for the selected transports.
@@ -149,7 +182,7 @@ func (p remotePackage) Register(app *laravel.Registrar) error {
 	}
 	app.Bare(func(router *routing.Router, _ *config.Config) {
 		metadata := auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
-			Resource: cfg.URL, AuthorizationServers: []string{cfg.Issuer}, ScopesSupported: []string{readScope},
+			Resource: cfg.URL, AuthorizationServers: []string{cfg.Issuer}, ScopesSupported: spec.scopes(),
 		})
 		gate := web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
 			if !r.IsSecure() || !strings.EqualFold(r.Host, u.Host) {
