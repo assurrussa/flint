@@ -1,0 +1,41 @@
+.flint-import :is(h2, p, dl, dd) { margin: 0; }
+.flint-import h2 { font-size: 1.05rem; }
+.flint-import small { color: var(--flint-muted); display: block; margin-top: .25rem; }
+.flint-import :is(.flint-field, section, small) { min-inline-size: 0; overflow-wrap: anywhere; }
+.flint-import section { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); }
+.flint-import-fields {
+  display: grid;
+  gap: .7rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.75rem), 1fr));
+}
+.flint-import-fields select { text-overflow: ellipsis; }
+.flint-import-summary {
+  background: var(--flint-surface-muted);
+  border-radius: var(--flint-control-radius);
+  display: flex;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  gap: .75rem;
+  padding: .75rem 1rem;
+}
+.flint-import-summary div { flex: 1 0 auto; }
+.flint-import-summary dt { color: var(--flint-muted); font-size: .875rem; }
+.flint-import-summary dd { font-size: 1.25rem; font-weight: 650; }
+.flint-import-header { align-items: center; display: flex; flex-wrap: wrap; gap: .35rem; justify-content: space-between; }
+.flint-import-scroll {
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  max-block-size: 22rem;
+  overflow: auto;
+}
+.flint-import-scroll table { border-spacing: 0; font-size: .9rem; text-align: start; width: 100%; }
+.flint-import-scroll :is(th, td) { font-variant-numeric: tabular-nums; padding: .5rem .65rem; text-align: start; vertical-align: top; }
+.flint-import-scroll td { max-inline-size: 20rem; min-inline-size: 6rem; white-space: pre-wrap; }
+.flint-import-scroll tbody :is(td, th) { border-block-start: 1px solid var(--flint-border); }
+.flint-import-scroll thead th {
+  background: var(--flint-surface-muted);
+  color: var(--flint-muted);
+  position: sticky;
+  top: 0;
+  white-space: nowrap;
+}

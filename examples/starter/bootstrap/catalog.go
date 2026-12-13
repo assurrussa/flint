@@ -222,6 +222,14 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 				fields.Labels(map[string]string{"ru": demoSellerRU})),
 		}
 		options.Authorize = demoCatalogPermission[models.DemoProduct]
+		options.Import = flint.Import[models.DemoProduct]().
+			Fields(demoCatalogNameKey, "sku", demoPriceKey, demoSellerKey).
+			MatchField("sku", "detail.sku").
+			ResolveBy(demoSellerKey, "demo-sellers", demoCatalogNameKey).
+			MatchBy(demoSellerKey, "sku").
+			Unique(demoCatalogNameKey).
+			MaxLength(255, demoCatalogNameKey, "sku").
+			AllowCreate().AllowUpdate()
 		options.History = flint.History[models.DemoProduct]().
 			Fields(demoCatalogNameKey, demoPriceKey).TransactionalWriters().
 			AuthorizeView(viewHistory[models.DemoProduct]).
@@ -309,7 +317,7 @@ func demoCatalogPermission[T any](ctx context.Context, operation resource.Operat
 		return resource.ErrForbidden
 	}
 	switch operation {
-	case resource.List, resource.Export, resource.Create, resource.Update, resource.Delete, resource.Restore:
+	case resource.List, resource.Export, resource.Import, resource.Create, resource.Update, resource.Delete, resource.Restore:
 		return nil // The resource's built-in Access policy checks each permission.
 	default:
 		return resource.ErrForbidden

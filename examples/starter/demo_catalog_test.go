@@ -127,6 +127,7 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	checkSellerProducts(t, setup, browser, h, seller)
 	checkStoreRelations(t, setup, browser, h, product)
 	checkDemoOrders(t, setup, browser, h, seller)
+	checkDemoProductImport(t, setup, browser, h.Get("X-CSRF-Token"))
 }
 
 func checkDemoCatalogSearch(t *testing.T, browser starterBrowser) {

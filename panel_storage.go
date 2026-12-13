@@ -11,6 +11,7 @@ import (
 )
 
 func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Response {
+	panelweb.LimitUpload(r, h.registry.routesByName[r.Route().Name].Route)
 	ctx := panelstore.WithPrefix(r.Context(), h.config.TablePrefix)
 	ctx = panelweb.WithBasePath(ctx, h.config.BasePath)
 	if h.registry.modules[workspace.ModuleID] {
