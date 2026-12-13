@@ -97,6 +97,9 @@ func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow,
 }
 
 func (reader *MCPReader) propose(ctx context.Context, in mcpInput) (MCPProposal, error) {
+	if reader.remote != nil {
+		return MCPProposal{}, resource.ErrForbidden
+	}
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
 		return MCPProposal{}, err
@@ -235,6 +238,9 @@ func validProposalID(id string) bool {
 
 // ProposalStatus reveals no historical values, action URL or browser proof.
 func (reader *MCPReader) ProposalStatus(ctx context.Context, id string) (MCPProposalStatus, error) {
+	if reader.remote != nil {
+		return MCPProposalStatus{}, resource.ErrForbidden
+	}
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
 		return MCPProposalStatus{}, err
