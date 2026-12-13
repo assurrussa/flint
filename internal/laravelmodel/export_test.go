@@ -7,6 +7,7 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -113,6 +114,11 @@ func TestExportRequiresExplicitProjectionAndGrant(t *testing.T) {
 	}
 	opts.Export.Formats("html")
 	c.ExportFormats()[1] = "html"
+	opts.Export.Fields("secret")
+	c.ExportFields()[0] = "secret"
+	if !slices.Equal(c.ExportFields(), []string{"id", "status", "total"}) || c.ExportMaxSelected() != 500 {
+		t.Fatal("export field declaration or selection limit changed after compilation")
+	}
 	if !slices.Equal(c.ExportFormats(), []excel.Format{excel.CSV, excel.XLSX}) {
 		t.Fatal("export declarations changed after compilation")
 	}
@@ -131,11 +137,42 @@ func TestExportRequiresExplicitProjectionAndGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rows, size := c.ExportLimits(); rows != 3 || size != 256 {
+	if rows, size := c.ExportLimits(); rows != 3 || size != 256 || c.ExportMaxSelected() != 3 {
 		t.Fatalf("wrong custom limits %d rows, %d bytes", rows, size)
+	}
+	over := laravelmodel.ExportSelection{RecordIDs: []string{"1", "2", "3", "4"}}
+	_, err = c.Export(t.Context(), resource.Query{}, over, excel.CSV, "", io.Discard, 3)
+	if !errors.Is(err, laravelmodel.ErrExportLimit) {
+		t.Fatalf("ignored lower selection cap: %v", err)
 	}
 	if scope, err := c.AuthorizeExport(t.Context()); err != nil || scope != "" {
 		t.Fatalf("host policy: %q, %v", scope, err)
+	}
+}
+
+func TestExportRejectsInvalidSelection(t *testing.T) {
+	def, opts := exportDefinition()
+	c, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, selection := range []laravelmodel.ExportSelection{
+		{Fields: []string{}},
+		{Fields: []string{"secret"}},
+		{Fields: []string{"total", "total"}},
+		{Fields: []string{"id", "status", "total", "secret"}},
+		{Fields: []string{"ID"}},
+		{RecordIDs: []string{}},
+		{RecordIDs: []string{"1", "1"}},
+		{RecordIDs: []string{""}},
+		{RecordIDs: []string{"01"}},
+		{RecordIDs: []string{"9223372036854775808"}},
+		{RecordIDs: []string{"1'"}},
+	} {
+		_, err := c.Export(t.Context(), resource.Query{}, selection, excel.CSV, "", io.Discard, 500)
+		if !errors.Is(err, resource.ErrInvalidQuery) {
+			t.Errorf("expected invalid selection %+v, got %v", selection, err)
+		}
 	}
 }
 
@@ -207,6 +244,102 @@ func TestExportFilteredOrders(t *testing.T) {
 	resourceDatabases(t, checkFilteredOrders)
 }
 
+func teamExport(t *testing.T) laravelmodel.Compiled {
+	t.Helper()
+	c, err := laravelmodel.Compile(resource.Definition[initialTeam]{
+		Key: "teams", Title: "Teams", Fields: []resource.Field{fields.Boolean("active", "Active")},
+	}, laravelmodel.Options[initialTeam]{
+		Scope:     func(_ context.Context, q *model.Builder[initialTeam]) *model.Builder[initialTeam] { return q },
+		Authorize: func(context.Context, resource.Operation, *initialTeam) error { return nil },
+		Export: new(laravelmodel.ExportOptions[initialTeam]).Fields("active").Formats(excel.CSV).
+			Authorize(func(context.Context) error { return nil }),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestExportMatchesExactStringKeys(t *testing.T) {
+	resourceDatabases(t, func(t *testing.T, dsn string, driver db.Driver) {
+		t.Helper()
+		conn, err := db.Open(db.Config{URL: dsn, MaxConnections: 1}, driver)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		ctx := conn.Context(t.Context())
+		key := "VARCHAR(128)"
+		if conn.Dialect() == db.SQLite {
+			key += " COLLATE NOCASE"
+		}
+		if _, err := db.Exec(ctx, "CREATE TEMPORARY TABLE initial_teams (id "+key+" PRIMARY KEY, active BOOLEAN)"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, "INSERT INTO initial_teams VALUES ('ABC', TRUE), ('XYZ', FALSE)"); err != nil {
+			t.Fatal(err)
+		}
+		c := teamExport(t)
+		selection := laravelmodel.ExportSelection{RecordIDs: []string{"abc", "XYZ"}}
+		var output bytes.Buffer
+		n, err := c.Export(ctx, resource.Query{}, selection, excel.CSV, "", &output, 10)
+		if err != nil || n != 1 || output.String() != "active\nFALSE\n" {
+			t.Fatalf("expected exact matches even without a key column, got %d rows %q, %v", n, output.String(), err)
+		}
+	})
+}
+
+func TestExportInvalidPostgresUUIDPreservesTransaction(t *testing.T) {
+	ctx, id := postgresTeamFixture(t)
+	c := teamExport(t)
+	check := func(ctx context.Context) error {
+		selection := laravelmodel.ExportSelection{RecordIDs: []string{"not-a-uuid"}}
+		_, err := c.Export(ctx, resource.Query{}, selection, excel.CSV, "", io.Discard, 10)
+		if !errors.Is(err, resource.ErrInvalidQuery) {
+			t.Errorf("invalid UUID: %v", err)
+		}
+		selection.RecordIDs = []string{id}
+		n, err := c.Export(ctx, resource.Query{}, selection, excel.CSV, "", io.Discard, 10)
+		if err == nil && n != 1 {
+			t.Errorf("exported %d rows after an invalid UUID, want 1", n)
+		}
+		return err
+	}
+	if err := check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Transaction(ctx, check); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExportPostgresNarrowIDPreservesTransaction(t *testing.T) {
+	ctx, _ := postgresTeamFixture(t)
+	const create = "CREATE TEMP TABLE export_orders (id INTEGER PRIMARY KEY, org TEXT, status TEXT, " +
+		"total BIGINT, secret TEXT, revision BIGINT, deleted_at TIMESTAMP)"
+	if _, err := db.Exec(ctx, create); err != nil {
+		t.Fatal(err)
+	}
+	def, opts := exportDefinition()
+	opts.Export.Authorize(func(context.Context) error { return nil })
+	c, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Transaction(ctx, func(tx context.Context) error {
+		selection := laravelmodel.ExportSelection{RecordIDs: []string{"2147483648"}}
+		_, err := c.Export(tx, resource.Query{}, selection, excel.CSV, "", io.Discard, 10)
+		if !errors.Is(err, resource.ErrInvalidQuery) {
+			t.Errorf("overflowing int4: %v", err)
+		}
+		_, err = db.Table("export_orders").Count(tx)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func checkFilteredOrders(t *testing.T, dsn string, driver db.Driver) {
 	t.Helper()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{driver}}, laraveltest.Env(map[string]string{
@@ -242,7 +375,14 @@ func checkFilteredOrders(t *testing.T, dsn string, driver db.Driver) {
 		}
 	}
 	def, _ := exportDefinition()
-	c, err := laravelmodel.Compile(def, orgExportOptions("org/a"))
+	opts := orgExportOptions("org/a")
+	resolve := opts.AccessScopes
+	visited := 0
+	opts.AccessScopes = func(ctx context.Context, row exportOrder) ([]rbac.ScopeRef, error) {
+		visited++
+		return resolve(ctx, row)
+	}
+	c, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,8 +395,11 @@ func checkFilteredOrders(t *testing.T, dsn string, driver db.Driver) {
 		Filters: map[string]string{"status": "complete"},
 	}
 	expectOrderCSV(t, ctx, c, q, scope, "id,status,total\n2,complete,200\n6,complete,200\n1,complete,150\n", 3)
-	if _, err := c.Export(ctx, q, excel.CSV, scope, io.Discard, 2); !errors.Is(err, laravelmodel.ErrExportLimit) {
-		t.Fatalf("did not reject oversized export: %v", err)
+	checkOrderSelection(t, ctx, c, q, scope)
+	visited = 0
+	_, err = c.Export(ctx, q, laravelmodel.ExportSelection{}, excel.CSV, scope, io.Discard, 2)
+	if !errors.Is(err, laravelmodel.ErrExportLimit) || visited != 2 {
+		t.Fatalf("oversized export projected %d rows, want 2 before limit error, got %v", visited, err)
 	}
 	q.Filters = map[string]string{"deleted": "true"}
 	expectOrderCSV(t, ctx, c, q, scope, "id,status,total\n4,complete,400\n", 1)
@@ -265,11 +408,42 @@ func checkFilteredOrders(t *testing.T, dsn string, driver db.Driver) {
 	q.Filters = map[string]string{"status": "hidden"}
 	expectOrderCSV(t, ctx, c, q, scope, "id,status,total\n", 0)
 	q.Filters = map[string]string{"invalid": "true"}
-	if _, err := c.Export(ctx, q, excel.CSV, scope, io.Discard, 5); !errors.Is(err, resource.ErrInvalidQuery) {
+	_, err = c.Export(ctx, q, laravelmodel.ExportSelection{}, excel.CSV, scope, io.Discard, 5)
+	if !errors.Is(err, resource.ErrInvalidQuery) {
 		t.Fatalf("ignored bad filter: %v", err)
 	}
 	checkMismatchedExportScope(t, ctx)
 	checkExportConnections(t, ctx)
+}
+
+func checkOrderSelection(t *testing.T, ctx context.Context, c laravelmodel.Compiled, q resource.Query, scope string) {
+	t.Helper()
+	check := func(selection laravelmodel.ExportSelection, want string, count int) {
+		t.Helper()
+		var output bytes.Buffer
+		rows, err := c.Export(ctx, q, selection, excel.CSV, scope, &output, 500)
+		if err != nil || rows != count || output.String() != want {
+			t.Fatalf("got %q (%d rows), %v; want %q", output.String(), rows, err, want)
+		}
+	}
+	// Include another partition, a deleted order, a hidden order, a
+	// non-matching status and an unknown ID. Ignore request and page order.
+	check(laravelmodel.ExportSelection{
+		RecordIDs: []string{"1", "6", "3", "4", "5", "7", "99", "2"}, Fields: []string{"total", "id"},
+	}, "total,id\n200,2\n200,6\n150,1\n", 3)
+	check(laravelmodel.ExportSelection{RecordIDs: []string{"6"}}, "id,status,total\n6,complete,200\n", 1)
+	check(laravelmodel.ExportSelection{RecordIDs: []string{"3"}}, "", 0)
+	check(laravelmodel.ExportSelection{Fields: []string{"total"}}, "total\n200\n200\n150\n", 3)
+	ids := make([]string, 501)
+	for i := range ids {
+		ids[i] = strconv.Itoa(i + 1)
+	}
+	check(laravelmodel.ExportSelection{RecordIDs: ids[:500], Fields: []string{"id"}}, "id\n2\n6\n1\n", 3)
+	_, err := c.Export(ctx, q, laravelmodel.ExportSelection{RecordIDs: ids}, excel.CSV, scope, io.Discard, 501)
+	if !errors.Is(err, laravelmodel.ErrExportLimit) {
+		t.Fatalf("accepted more than 500 requested records: %v", err)
+	}
+	check(laravelmodel.ExportSelection{}, "id,status,total\n2,complete,200\n6,complete,200\n1,complete,150\n", 3)
 }
 
 func checkMismatchedExportScope(t *testing.T, ctx context.Context) {
@@ -289,15 +463,19 @@ func checkMismatchedExportScope(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Export(ctx, resource.Query{}, excel.CSV, scope, io.Discard, 10); !errors.Is(err, resource.ErrForbidden) {
-		t.Fatalf("exposed rows outside the exact export partition: %v", err)
+	for _, ids := range [][]string{nil, {"1"}} {
+		selection := laravelmodel.ExportSelection{RecordIDs: ids}
+		_, err = c.Export(ctx, resource.Query{}, selection, excel.CSV, scope, io.Discard, 10)
+		if !errors.Is(err, resource.ErrForbidden) {
+			t.Fatalf("exposed rows outside the exact export partition: %v", err)
+		}
 	}
 }
 
 func expectOrderCSV(t *testing.T, ctx context.Context, c laravelmodel.Compiled, q resource.Query, scope, want string, n int) {
 	t.Helper()
 	var output bytes.Buffer
-	rows, err := c.Export(ctx, q, excel.CSV, scope, &output, 10)
+	rows, err := c.Export(ctx, q, laravelmodel.ExportSelection{}, excel.CSV, scope, &output, 10)
 	if err != nil || rows != n || output.String() != want {
 		t.Fatalf("got %q (%d rows), %v; want %q", output.String(), rows, err, want)
 	}
@@ -357,7 +535,7 @@ func checkExportNestedQuery(t *testing.T, ctx context.Context, orders *db.DB, qu
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	_, err = c.Export(ctx, query, excel.CSV, scope, io.Discard, 10)
+	_, err = c.Export(ctx, query, laravelmodel.ExportSelection{}, excel.CSV, scope, io.Discard, 10)
 	if !errors.Is(err, db.ErrCursorOpen) {
 		t.Fatalf("nested query inside an export cursor: %v", err)
 	}

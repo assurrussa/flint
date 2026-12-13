@@ -235,6 +235,7 @@ export interface RecordData {
 }
 
 export interface ListRecord extends RecordData {
+  exportContext?: string
   relationsUrl?: string
   historyUrl?: string
   historyViewUrl?: string
@@ -291,6 +292,9 @@ export interface ListProps extends ShellProps {
   gridPager?: GridPagerData
   exportUrl?: string
   exportFormats?: string[]
+  exportFields?: string[]
+  exportMaxSelected?: number
+  exportContext?: string
   importPreviewUrl?: string
   importApplyUrl?: string
   importFormats?: string[]

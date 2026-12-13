@@ -1,14 +1,16 @@
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, router } from '@inertiajs/react'
-import { Fragment, type ComponentType, type FormEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { actionCatalog, fieldBadge, recordActionControls } from '../shared/recordActions.ts'
 import { ActionDialog } from './ActionDialog.tsx'
+import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
+import { ExportControls } from './ExportControls.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
-import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, prepareExport, recordChanges, listFilters, type ListFilter, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
+import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, listFilters, type ListFilter, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
@@ -56,7 +58,15 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
 export function IndexPage(props: ListProps) {
   const { resource, rows = [], filters = {}, pageSize, total } = props
   const formSuffix = formQuerySuffix(props)
-  const exportID = useId()
+  const exportKey = exportScope(props)
+  const exporter = useMemo(() => resumeListExport(router, exportKey), [exportKey])
+  const exportState = useSyncExternalStore(exporter.subscribe, exporter.getState)
+  const currentExporter = useRef(exporter)
+  useLayoutEffect(() => {
+    currentExporter.current = exporter
+    keepListExport(router, exportKey, exporter)
+    return exporter.cancel
+  }, [exportKey, exporter])
   useEffect(() => restoreListFocus(resource), [resource])
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
@@ -79,10 +89,13 @@ export function IndexPage(props: ListProps) {
   const [navigating, setNavigating] = useState(false)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
   useLayoutEffect(() => watchListNavigation(router, pending => {
-    if (pending) setImportTrigger(undefined)
+    if (pending) {
+      setImportTrigger(undefined)
+      currentExporter.current.cancel()
+    }
     setNavigating(pending)
   }), [])
-  const exportBusy = busy || layoutState.busy || navigating
+  const exportBusy = busy || layoutState.busy || navigating || exportState.busy
   const changes = recordChanges(resource, conflict)
   const catalog = useMemo(() => actionCatalog(props), [props.recordActions, props.gridScroll?.data])
   const [viewedID, setViewedID] = useState<string>()
@@ -154,15 +167,24 @@ export function IndexPage(props: ListProps) {
   }
 
   const eligible = selectableRows(props)
-  const eligibleIDs = new Set(eligible.map(row => row.id))
   const [selection, setSelection] = useState({ pageRows: props.rows, ids: new Set<string>() })
   const selected = eligible.filter(row => selection.pageRows === props.rows && selection.ids.has(row.id))
   const selectedForTrash = selected.filter(row => row.deleteUrl)
   const selectedForRestore = selected.filter(row => row.restoreUrl)
   const selectedForUpdate = selected.filter(row => row.editUrl)
-  const allSelected = eligible.length > 0 && selected.length === eligible.length
+  const checks = exportChecks(props, exportState.ids, eligible, selected)
   const blocked = busy || needsRefresh
   function select(ids: string[]) { setSelection({ pageRows: props.rows, ids: new Set(ids) }) }
+
+  function changeCheck(control: HTMLInputElement, id?: string) {
+    if (exportState.ids) {
+      if (!exporter.toggle(id ? [id] : checks.page, control.checked, props.exportMaxSelected!)) {
+        control.checked = id ? checks.checked.has(id) : checks.all
+        control.indeterminate = !id && checks.some
+      }
+    } else if (!id) select(control.checked ? [...checks.page] : [])
+    else select(control.checked ? [...checks.checked, id] : [...checks.checked].filter(key => key !== id))
+  }
 
   function actionButtons(target: ListRecord | ListRecord[], menu = false) {
     return recordActionControls(catalog, target, language).map(control => {
@@ -209,13 +231,13 @@ export function IndexPage(props: ListProps) {
                 : display(value, language, field.currency)}
             </InlineEdit>
           }}
-          renderLeadingHeader={() => <input className="flint-list-select" type="checkbox" aria-label={t('Select all on this page')}
-            disabled={blocked} checked={allSelected} ref={node => { if (node) node.indeterminate = selected.length > 0 && !allSelected }}
-            onChange={event => select(event.currentTarget.checked ? eligible.map(row => row.id) : [])} />}
-          renderLeadingCell={eligible.length ? row => eligibleIDs.has(row.id) && <input className="flint-list-select" type="checkbox"
-            aria-label={t('Select record {id}', { id: row.id })} disabled={blocked} checked={selected.includes(row)}
-            onChange={event => select(event.currentTarget.checked ? [...selected.map(row => row.id), row.id]
-              : selected.filter(item => item.id !== row.id).map(row => row.id))} /> : undefined}
+          renderLeadingHeader={() => <input className="flint-list-select" type="checkbox"
+            aria-label={t(props.gridScroll ? 'Select all loaded records' : 'Select all on this page')}
+            disabled={exportState.ids ? exportBusy : blocked} checked={checks.all}
+            ref={node => { if (node) node.indeterminate = checks.some }} onChange={event => changeCheck(event.currentTarget)} />}
+          renderLeadingCell={checks.page.size ? row => checks.page.has(row.id) && <input className="flint-list-select" type="checkbox"
+            aria-label={t('Select record {id}', { id: row.id })} disabled={exportState.ids ? exportBusy : blocked}
+            checked={checks.checked.has(row.id)} onChange={event => changeCheck(event.currentTarget, row.id)} /> : undefined}
           renderActions={row => {
             return <div className="flint-list-actions" data-viewing={viewed?.id === row.id || undefined}>
               {rowActionGroups(resource, row, detailFields.length > 0 || !!props.detailAttachments).map(({ overflow, actions: kinds }) => {
@@ -292,21 +314,11 @@ export function IndexPage(props: ListProps) {
               disabled={exportBusy} onClick={event => setImportTrigger(event.currentTarget)}>
               <Icon name="upload" />{t('Import')}
             </button>}
-          {props.exportUrl && !!props.exportFormats?.length && <>
-            <button type="button" className="flint-button flint-button-secondary" popoverTarget={exportID} disabled={exportBusy}>
-              <Icon name="download" />{t('Export')}<Icon name="down" />
-            </button>
-            <form id={exportID} popover="auto" className="flint-list-popover flint-list-export" aria-label={t('Export')}
-              method="post" action={props.exportUrl} onSubmit={event => prepareExport(event.currentTarget)}>
-              <input type="hidden" name="_token" />
-              <p>{t('All matching records')}</p>
-              {props.exportFormats.map(format => <button key={format} type="submit" className="flint-list-action"
-                name="format" value={format} disabled={exportBusy}>{format.toUpperCase()}</button>)}
-            </form>
-          </>}
+          {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter}
+            state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
           {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
         </div>
-        {selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
+        {!exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
           <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
           {props.bulkTrashUrl && selectedForTrash.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
             onClick={event => void actions.confirmTrashSelected(props, selectedForTrash, event.currentTarget)}>

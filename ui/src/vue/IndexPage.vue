@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, router } from '@inertiajs/vue3'
-import { type Component, computed, useId, onMounted, onScopeDispose, toRaw, ref, shallowRef, watch } from 'vue'
+import { type Component, computed, onMounted, onScopeDispose, toRaw, ref, shallowRef, watch } from 'vue'
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
@@ -9,9 +9,11 @@ import { createViewReporter } from '../shared/history.ts'
 import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import ActionButtons from './ActionButtons.vue'
 import ActionDialog from './ActionDialog.vue'
+import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
+import ExportControls from './ExportControls.vue'
 import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
-import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, prepareExport, recordChanges, listFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
+import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, listFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
@@ -35,7 +37,16 @@ import Pager from '../datagrid/vue/Pager.vue'
 import GridImage from '../datagrid/vue/GridImage.vue'
 
 const props = defineProps<ListProps>()
-const exportID = useId()
+const exportKey = computed(() => exportScope(props))
+const exporter = resumeListExport(router, exportKey.value)
+const exportState = shallowRef(exporter.getState())
+onScopeDispose(exporter.subscribe(() => { exportState.value = exporter.getState() }))
+onScopeDispose(exporter.cancel)
+keepListExport(router, exportKey.value, exporter)
+watch(exportKey, key => {
+  exporter.reset()
+  keepListExport(router, key, exporter)
+})
 onMounted(() => restoreListFocus(toRaw(props.resource)))
 const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
@@ -65,10 +76,13 @@ function closeImport(refresh: boolean) {
   if (refresh) void actions.refresh(props, false)
 }
 onScopeDispose(watchListNavigation(router, pending => {
-  if (pending) importTrigger.value = undefined
+  if (pending) {
+    importTrigger.value = undefined
+    exporter.cancel()
+  }
   navigating.value = pending
 }))
-const exportBusy = computed(() => state.value.busy || layoutState.value.busy || navigating.value)
+const exportBusy = computed(() => state.value.busy || layoutState.value.busy || navigating.value || exportState.value.busy)
 const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const catalog = computed(() => actionCatalog(props))
@@ -132,20 +146,28 @@ function previewImage(label: string, fullSize?: string) {
 
 
 const eligible = computed(() => selectableRows(props))
-const eligibleIDs = computed(() => new Set(eligible.value.map(row => row.id)))
 const selection = shallowRef(new Set<string>())
 const selected = computed(() => eligible.value.filter(row => selection.value.has(row.id)))
 const selectedForTrash = computed(() => selected.value.filter(row => row.deleteUrl))
 const selectedForRestore = computed(() => selected.value.filter(row => row.restoreUrl))
 const selectedForUpdate = computed(() => selected.value.filter(row => row.editUrl))
-const allSelected = computed(() => eligible.value.length > 0 && selected.value.length === eligible.value.length)
+const checks = computed(() => exportChecks(props, exportState.value.ids, eligible.value, selected.value))
 const blocked = computed(() => state.value.busy || state.value.needsRefresh)
 watch([() => props.rows, () => props.bulkTrashUrl, () => props.bulkRestoreUrl, () => props.bulkUpdates], () => { selection.value = new Set() }, { flush: 'sync' })
-function toggleSelection(id: string, checked: boolean) {
-  const ids = new Set(selection.value)
-  if (checked) ids.add(id)
-  else ids.delete(id)
-  selection.value = ids
+function changeCheck(event: Event, id?: string) {
+  const control = event.target as HTMLInputElement
+  if (exportState.value.ids) {
+    if (!exporter.toggle(id ? [id] : checks.value.page, control.checked, props.exportMaxSelected!)) {
+      control.checked = id ? checks.value.checked.has(id) : checks.value.all
+      control.indeterminate = !id && checks.value.some
+    }
+  } else if (!id) selection.value = new Set(control.checked ? checks.value.page : [])
+  else {
+    const ids = new Set(selection.value)
+    if (control.checked) ids.add(id)
+    else ids.delete(id)
+    selection.value = ids
+  }
 }
 function trashSelected(event: MouseEvent) {
   const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
@@ -254,21 +276,11 @@ function actionLabel(kind: RowAction) {
                 aria-haspopup="dialog" :disabled="exportBusy" @click="importTrigger = $event.currentTarget as HTMLButtonElement">
           <Icon name="upload" />{{ t('Import') }}
         </button>
-        <template v-if="exportUrl && exportFormats?.length">
-          <button type="button" class="flint-button flint-button-secondary" :popovertarget="exportID" :disabled="exportBusy">
-            <Icon name="download" />{{ t('Export') }}<Icon name="down" />
-          </button>
-          <form :id="exportID" popover="auto" class="flint-list-popover flint-list-export" :aria-label="t('Export')"
-                method="post" :action="exportUrl" @submit="prepareExport($event.currentTarget as HTMLFormElement)">
-            <input type="hidden" name="_token">
-            <p>{{ t('All matching records') }}</p>
-            <button v-for="format in exportFormats" :key="format" type="submit" class="flint-list-action"
-                    name="format" :value="format" :disabled="exportBusy">{{ format.toUpperCase() }}</button>
-          </form>
-        </template>
+        <ExportControls v-if="exportKey" :key="exportKey" :list="props" :exporter="exporter"
+          :state="exportState" :busy="exportBusy" :columns="gridColumns" :layout="layoutState.layout" />
         <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy" />
       </div>
-      <div v-if="selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
+      <div v-if="!exportState.ids && selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
         <strong aria-live="polite">{{ t('Selected: {count}', { count: selected.length }) }}</strong>
         <button v-if="bulkTrashUrl && selectedForTrash.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="trashSelected">
           {{ t('Move selected to trash ({count})', { count: selectedForTrash.length }) }}
@@ -343,14 +355,14 @@ function actionLabel(kind: RowAction) {
         :resize-label="column => t('Resize {name}', { name: column.label })"
         :sort="sort" :on-sort="changeSort"
         :rows="gridScroll?.data ?? rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
-        <template v-if="eligible.length" #leadingHeader>
-          <input class="flint-list-select" type="checkbox" :aria-label="t('Select all on this page')" :disabled="blocked"
-            :checked="allSelected" :indeterminate.prop="selected.length > 0 && !allSelected"
-            @change="selection = new Set(($event.target as HTMLInputElement).checked ? eligible.map(row => row.id) : [])">
+        <template v-if="checks.page.size" #leadingHeader>
+          <input class="flint-list-select" type="checkbox" :aria-label="t(gridScroll ? 'Select all loaded records' : 'Select all on this page')"
+            :disabled="exportState.ids ? exportBusy : blocked" :checked="checks.all" :indeterminate.prop="checks.some"
+            @change="changeCheck($event)">
         </template>
-        <template v-if="eligible.length" #leadingCell="{ row }">
-          <input v-if="eligibleIDs.has(row.id)" class="flint-list-select" type="checkbox" :aria-label="t('Select record {id}', { id: row.id })"
-            :disabled="blocked" :checked="selection.has(row.id)" @change="toggleSelection(row.id, ($event.target as HTMLInputElement).checked)">
+        <template v-if="checks.page.size" #leadingCell="{ row }">
+          <input v-if="checks.page.has(row.id)" class="flint-list-select" type="checkbox" :aria-label="t('Select record {id}', { id: row.id })"
+            :disabled="exportState.ids ? exportBusy : blocked" :checked="checks.checked.has(row.id)" @change="changeCheck($event, row.id)">
         </template>
         <template #cell="{ row, column }">
           <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />

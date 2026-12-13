@@ -4,7 +4,21 @@ import { signInDirectory } from './support.js';
 
 const orders = '/panel/demo-orders';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const checkbox = (scope, name) => scope.getByRole('checkbox', { name, exact: true });
 const csrf = page => page.locator('meta[name="csrf-token"]').getAttribute('content');
+const selection = page => page.getByRole('group', { name: 'Export selected records' });
+
+// Actions, exports and history share the starter's login throttle. Keep each
+// browser context isolated and reuse only the owner's initial session cookies.
+let ownerCookies;
+test.beforeEach(async ({ page }) => {
+  if (ownerCookies) {
+    await page.context().addCookies(ownerCookies);
+  } else {
+    await signInDirectory(page);
+    ownerCookies = await page.context().cookies();
+  }
+});
 
 // Inspect actual downloads with an independent reader. The order sheet uses
 // inline text cells for identifiers and codes, and numeric cells for totals.
@@ -24,21 +38,33 @@ else:
 `, path, format], { encoding: 'utf8' }));
 }
 
-test('exports every page of filtered orders and logs each generated file once', async ({ page }, info) => {
-  test.setTimeout(60_000);
-  await signInDirectory(page);
-  await test.step('wait for applied filters before offering a download', () => checkPendingFilters(page));
+async function downloadRows(page, scope, format) {
+  const pending = page.waitForEvent('download');
+  await button(scope, format.toUpperCase()).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('demo-orders.' + format);
+  return readRows(await download.path(), format);
+}
+
+async function createOrders(page, fulfillment, first, last) {
   const headers = { Accept: 'application/json', 'X-CSRF-TOKEN': await csrf(page) };
   const rows = [];
-  for (let quantity = 1; quantity <= 27; quantity++) {
+  for (let quantity = first; quantity <= last; quantity++) {
     const response = await page.request.post(orders, { headers, data: {
-      values: { seller: '1', fulfillment: 'delivery', address: 'Private destination' },
+      values: { seller: '1', fulfillment, ...(fulfillment === 'delivery' && { address: 'Private destination' }) },
       repeaters: { items: [{ values: { product: '2', quantity: String(quantity) }, expected: { price: '20000' } }] },
     } });
     expect(response.status()).toBe(200);
     const { recordId } = await response.json();
-    rows.unshift([String(recordId), 'draft', 'delivery', String(quantity * 20000)]);
+    rows.unshift([String(recordId), 'draft', fulfillment, String(quantity * 20000)]);
   }
+  return rows;
+}
+
+test('exports every page of filtered orders and logs each generated file once', async ({ page }, info) => {
+  test.setTimeout(60_000);
+  await test.step('wait for applied filters before offering a download', () => checkPendingFilters(page));
+  const rows = await createOrders(page, 'delivery', 1, 27);
   const listURL = orders + '?filter.fulfillment=delivery&sort=-total&page=2';
   await page.goto(listURL);
   await expect(page.locator('.flint-record-badge')).toHaveCount(2);
@@ -85,11 +111,7 @@ test('exports every page of filtered orders and logs each generated file once', 
     const path = info.outputPath('export-' + format + '.png');
     await page.screenshot({ path, animations: 'disabled' });
     await info.attach('export-' + format, { path, contentType: 'image/png' });
-    const pending = page.waitForEvent('download');
-    await button(menu, format.toUpperCase()).click();
-    const download = await pending;
-    expect(download.suggestedFilename().endsWith('.' + format)).toBe(true);
-    expect(readRows(await download.path(), format)).toEqual([['id', 'status', 'fulfillment', 'total'], ...rows]);
+    expect(await downloadRows(page, menu, format)).toEqual([['id', 'status', 'fulfillment', 'total'], ...rows]);
     await expect(menu).toBeHidden();
     await expect(page).toHaveURL(listURL);
   }
@@ -100,6 +122,145 @@ test('exports every page of filtered orders and logs each generated file once', 
     await expect(events.getByText('Export · ' + format + ' · 27 records', { exact: true })).toHaveCount(1);
   }
   await expect(events).not.toContainText('Private destination');
+
+  await page.goto(listURL);
+  await button(page, 'Customize view').click();
+  const view = page.getByRole('dialog', { name: 'Customize view' });
+  await checkbox(view, 'Fulfillment').uncheck();
+  await button(view, 'Done').click();
+  await button(page, 'Export').click();
+  const menu = page.getByRole('form', { name: 'Export' });
+  await button(menu, 'Configure columns').click();
+  const columns = page.getByRole('dialog', { name: 'Export columns' });
+  await expect(button(columns, 'Close')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Export')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await button(menu, 'Configure columns').press('Enter');
+  await expect(checkbox(columns, 'Seller')).toHaveCount(0);
+  await button(columns, 'As in table').click();
+  await expect(checkbox(columns, 'Fulfillment')).not.toBeChecked();
+  await button(columns, 'Apply').click();
+  expect(await downloadRows(page, menu, 'csv')).toEqual([
+    ['id', 'status', 'total'], ...rows.map(([id, status, , total]) => [id, status, total]),
+  ]);
+  await button(page, 'Customize view').click();
+  await button(view, 'Reset layout').click();
+  await button(view, 'Done').click();
+});
+
+async function startSelection(page) {
+  await button(page, 'Export').click();
+  await button(page.getByRole('form', { name: 'Export' }), 'Select records').click();
+  await expect(selection(page)).toContainText('Selected 0 of 500');
+  await expect(button(selection(page), 'CSV')).toBeDisabled();
+  await expect(button(selection(page), 'XLSX')).toBeDisabled();
+}
+
+test('exports a cross-page selection in list order and reports only the number of skipped orders', async ({ page }, info) => {
+  test.setTimeout(60_000);
+  await page.goto(orders);
+  const rows = await createOrders(page, 'pickup', 51, 76);
+  const high = rows[0][0];
+  const low = rows[25][0];
+  await page.goto(orders + '?filter.fulfillment=pickup&filter.status=draft&sort=-total');
+  const highBox = checkbox(page, 'Select record ' + high);
+  await highBox.check();
+  const bulk = page.getByRole('group', { name: 'Selected records', exact: true });
+  await expect(bulk).toBeVisible();
+  await startSelection(page);
+  await expect(bulk).toBeHidden();
+  await expect(highBox).not.toBeChecked();
+  const toolbar = selection(page);
+  const secondBox = checkbox(page, 'Select record ' + rows[1][0]);
+  await secondBox.check();
+  await button(toolbar, 'Exit').click();
+  await expect(bulk).toBeVisible();
+  await expect(highBox).toBeChecked();
+  await expect(secondBox).not.toBeChecked();
+  await startSelection(page);
+  const all = checkbox(page, 'Select all on this page');
+  await all.check();
+  await expect(toolbar).toContainText('Selected 25 of 500');
+  await all.uncheck();
+  await highBox.check();
+  await page.getByRole('link', { name: 'Next', exact: true }).click();
+  await checkbox(page, 'Select record ' + low).check();
+  await expect(toolbar).toContainText('Selected 2 of 500');
+  // Reapplying unchanged filters resets pagination and remounts the list.
+  await button(page, 'Apply filters').click();
+  await expect(highBox).toBeChecked();
+  await expect(toolbar).toContainText('Selected 2 of 500');
+  await page.getByRole('link', { name: 'Next', exact: true }).click();
+  await expect(checkbox(page, 'Select record ' + low)).toBeChecked();
+  await page.getByRole('link', { name: 'Previous', exact: true }).click();
+  await expect(highBox).toBeChecked();
+  await button(page.getByRole('columnheader', { name: 'ID', exact: true }), 'ID').click();
+  await expect(page).toHaveURL(/[?&]sort=id(?:&|$)/);
+  await expect(toolbar).toContainText('Selected 2 of 500');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(toolbar, 'Columns (4)').click();
+  const columns = page.getByRole('dialog', { name: 'Export columns' });
+  const moveUp = button(columns, 'Move Fulfillment up');
+  await moveUp.press('Enter');
+  await expect(moveUp).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(moveUp).toBeDisabled();
+  await expect(button(columns, 'Move Fulfillment down')).toBeFocused();
+  for (const key of ['ID', 'Status', 'Fulfillment', 'Total']) await checkbox(columns, key).uncheck();
+  await expect(button(columns, 'Apply')).toBeDisabled();
+  await button(columns, 'Defaults').click();
+  await checkbox(columns, 'Fulfillment').uncheck();
+  await checkbox(columns, 'Total').uncheck();
+  await button(columns, 'Move Status up').click();
+  expect(await columns.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+  await button(columns, 'Apply').click();
+  await expect(button(toolbar, 'Columns (2)')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('selected-export-mobile.png'), animations: 'disabled' });
+  for (const format of ['csv', 'xlsx']) {
+    expect(await downloadRows(page, toolbar, format)).toEqual([['status', 'id'], ['draft', low], ['draft', high]]);
+    await expect(toolbar).toContainText('Selected 2 of 500');
+  }
+
+  // Another request moves each order out of the applied draft filter.
+  async function confirm(id) {
+    const response = await page.request.post(orders + '/' + id + '/actions/confirm', {
+      headers: { Accept: 'application/json', 'X-CSRF-TOKEN': await csrf(page) },
+      data: { revision: '1', confirmed: true },
+    });
+    expect(response.status()).toBe(200);
+  }
+  await confirm(high);
+  expect(await downloadRows(page, toolbar, 'csv')).toEqual([['status', 'id'], ['draft', low]]);
+  await expect(toolbar).toContainText('Exported 1 of 2. Skipped 1.');
+  await expect(toolbar).toContainText('Selected 2 of 500');
+  await confirm(low);
+  const downloads = [];
+  page.on('download', file => downloads.push(file.suggestedFilename()));
+  const empty = page.waitForResponse(response => new URL(response.url()).pathname === orders + '/export');
+  await button(toolbar, 'CSV').click();
+  expect((await empty).status()).toBe(409);
+  await expect(toolbar).toContainText('No records are available. Refresh your selection.');
+  await page.locator('#filter-status').selectOption('confirmed');
+  await button(page, 'Apply filters').click();
+  await expect(page).toHaveURL(/filter\.status=confirmed/);
+  await expect(toolbar).toBeHidden();
+  await startSelection(page);
+  await checkbox(page, 'Select record ' + high).check();
+  // The starter revalidates its session with a document reload on Back.
+  await page.goBack();
+  await expect(page).toHaveURL(/filter\.status=draft/);
+  await expect(button(page, 'Export')).toBeVisible();
+  await expect(toolbar).toBeHidden();
+  await startSelection(page);
+  await button(toolbar, 'Exit').click();
+  await expect(button(page, 'Export')).toBeVisible();
+  expect(downloads).toEqual([]);
+
+  await page.goto('/panel/audit-log?resource=demo-orders&outcome=success');
+  await expect(page.getByRole('table', { name: 'Audit log' })
+    .getByText('Export · CSV · 1 record · Skipped 1', { exact: true })).toHaveCount(1);
 });
 
 async function checkPendingFilters(page) {
@@ -130,8 +291,50 @@ async function checkPendingFilters(page) {
   await expect(button(form, 'CSV')).toBeEnabled();
 }
 
-test('role preview disables exports even for a role with export permission', async ({ page }) => {
-  await signInDirectory(page);
+async function checkReadOnlyExport(page, browser) {
+  const [row] = await createOrders(page, 'pickup', 7, 7);
+  await page.getByRole('tab', { name: 'Members' }).click();
+  const member = page.getByRole('region', { name: 'Members', exact: true }).getByText('flint-admin/2', { exact: true });
+  await expect(button(page, 'Add member')).toBeVisible();
+  if (!await member.count()) {
+    await page.getByLabel('Member namespace', { exact: true }).fill('flint-admin');
+    await page.getByLabel('Member subject', { exact: true }).fill('2');
+    await button(page, 'Add member').click();
+    await expect(member).toBeVisible();
+  }
+  await page.getByRole('tab', { name: 'Assignments' }).click();
+  const assignments = page.getByRole('region', { name: 'Assigned roles' });
+  await expect(assignments).toBeVisible();
+  // The combined suite grants this disposable account update access in actions.spec.js.
+  const operator = assignments.getByRole('listitem').filter({ hasText: 'Order operator · Entire panel' });
+  if (await operator.count()) {
+    await button(operator, 'Revoke role').click();
+    await button(page.getByRole('dialog'), 'Revoke role').click();
+    await expect(operator).toHaveCount(0);
+  }
+  await assignments.getByLabel('Member', { exact: true }).selectOption({ label: 'flint-admin/2' });
+  await assignments.getByLabel('Role', { exact: true }).selectOption('reports');
+  await assignments.getByLabel('Scope', { exact: true }).selectOption('panel');
+  await button(assignments, 'Assign role').click();
+  await expect(assignments.getByText('Order reports · Entire panel', { exact: true })).toBeVisible();
+
+  const reader = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    await signInDirectory(reader, 'directory-member@example.test');
+    await reader.goto(orders + '?sort=-id');
+    await expect(button(reader, 'Export')).toBeVisible();
+    await expect(reader.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+    const box = checkbox(reader, 'Select record ' + row[0]);
+    await expect(box).toHaveCount(0);
+    await startSelection(reader);
+    await box.check();
+    expect(await downloadRows(reader, selection(reader), 'csv')).toEqual([['id', 'status', 'fulfillment', 'total'], row]);
+  } finally {
+    await reader.close();
+  }
+}
+
+test('a read-only member can export orders while role preview blocks the same permission', async ({ page, browser }) => {
   await page.goto('/panel/access');
   await button(page, 'Create role').click();
   await page.getByLabel('Role ID').fill('reports');
@@ -142,6 +345,7 @@ test('role preview disables exports even for a role with export permission', asy
   await button(page, 'Save').click();
   await expect(page.getByRole('region', { name: 'Roles', exact: true })
     .getByRole('listitem').filter({ hasText: 'Order reports' })).toBeVisible();
+  await checkReadOnlyExport(page, browser);
   // The editor reads committed roles, while the picker uses the locally
   // published access snapshot and loads it only once when opened.
   await expect.poll(async () => {

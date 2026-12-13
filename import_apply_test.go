@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	audit "github.com/assurrussa/laravel-go-audit"
+	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
@@ -85,6 +87,10 @@ func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
 			return nil, nil
 		},
 	}
+	if policy.replica != "" {
+		opts.Export = flint.Export[historyProduct]().Fields("name", "price").Formats(excel.CSV).
+			Authorize(func(context.Context) error { return nil })
+	}
 	p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
 	app := appearanceAppOptions(t, p, "fixture_")
 	if policy.replica != "" {
@@ -111,7 +117,8 @@ func confirmFile(t *testing.T, h historyFixture, file string) flint.ImportApplyR
 	return flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation}
 }
 
-func TestImportChecksStaffOnWriter(t *testing.T) {
+func replicaFixture(t *testing.T) historyFixture {
+	t.Helper()
 	url := "sqlite://" + filepath.Join(t.TempDir(), "replica.sqlite")
 	replica, err := db.Open(db.Config{URL: url}, sqlite.Driver)
 	if err != nil {
@@ -127,13 +134,37 @@ func TestImportChecksStaffOnWriter(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	in := confirmFile(t, h, applyFile)
+	return h
+}
+
+func revokeStaffOnWriter(t *testing.T, h historyFixture) {
+	t.Helper()
 	if _, err := db.Exec(h.actor(), "DELETE FROM current_staff"); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := db.Table("current_staff").Exists(db.TrackWrites(h.actor())); err != nil || !ok {
 		t.Fatalf("expected a stale staff grant on the replica: %v", err)
 	}
+}
+
+func TestExportChecksStaffOnWriter(t *testing.T) {
+	h := replicaFixture(t)
+	const endpoint = "/manage/catalog/export"
+	input := url.Values{"format": {"csv"}}
+	h.client.Post(endpoint, input).AssertOK().AssertSee("One,10")
+	revokeStaffOnWriter(t, h)
+	h.client.Post(endpoint, input).AssertStatus(http.StatusForbidden)
+	req := flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}}
+	file, err := h.panel.ExportRecords(db.TrackWrites(h.actor()), applyKey, req)
+	if file != nil || !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("export after staff revocation: %v %v", file, err)
+	}
+}
+
+func TestImportChecksStaffOnWriter(t *testing.T) {
+	h := replicaFixture(t)
+	in := confirmFile(t, h, applyFile)
+	revokeStaffOnWriter(t, h)
 	if _, err := h.panel.PreviewImport(db.TrackWrites(h.actor()), applyKey, in.Request); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("preview after staff revocation: %v", err)
 	}
