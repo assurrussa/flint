@@ -36,11 +36,19 @@ type mcpProposalFixture struct {
 	second                 *http.Cookie
 	rewrite                bool
 	expireDuringValidation bool
+	beforeScopedRead       func()
 }
 
 func (f *mcpProposalFixture) registration() flint.Registration {
 	def, opts := reportDefinition(1024, nil, nil)
 	opts.Export = nil
+	visible := opts.AccessScopeQuery
+	opts.AccessScopeQuery = func(ctx context.Context, scopes []flint.ScopeRef) (*db.Query, error) {
+		if db.InTransaction(ctx) && f.beforeScopedRead != nil {
+			f.beforeScopedRead()
+		}
+		return visible(ctx, scopes)
+	}
 	def.Concurrency = flint.Concurrency{RevisionColumn: "revision"}
 	def.Presentation = resource.Presentation{TitleField: "name"}
 	def.Fields = []flint.Field{
@@ -236,6 +244,9 @@ func TestMCPProposals(t *testing.T) {
 			id := f.checkCreate(t)
 			f.checkUpdate(t, id)
 			f.checkConflicts(t, id)
+			if tc.env != "" {
+				f.checkLockDeadline(t, id)
+			}
 			f.checkWithdrawal(t, id)
 		})
 	}
@@ -389,5 +400,59 @@ func (f *mcpProposalFixture) checkWithdrawal(t *testing.T, id string) {
 	if _, err := f.reader.ProposalStatus(f.app.Context(), p.ProposalID); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatal(err)
 	}
+	// Preserve a fully formed browser request, including this session's CSRF
+	// token and review proof, before the member loses access to the panel.
+	f.reader = other
+	p = f.update(t, id, "removed", "8800")
+	card = f.card(t, f.cookie, p, "pending")
+	req := f.request(t, f.cookie, card.ApplyURL, card.decision())
+	f.change(t, flint.AccessChange{Operation: flint.AccessRemoveMember, Principal: f.member})
+	f.app.Client.WithoutRedirects().Do(req).AssertStatus(http.StatusForbidden)
+	if _, err := other.ProposalStatus(f.app.Context(), p.ProposalID); err == nil {
+		t.Fatal("removed member retained proposal access")
+	}
+	f.check(t, 129901, 3, 2)
+}
+
+// PostgreSQL and MySQL can hold the product independently of the confirmation
+// transaction's panel locks. SQLite serializes writers at database level.
+func (f *mcpProposalFixture) checkLockDeadline(t *testing.T, id string) {
+	t.Helper()
+	p := f.update(t, id, "lock-deadline", "55")
+	card := f.card(t, f.cookie, p, "pending")
+	req := f.request(t, f.cookie, card.ApplyURL, card.decision())
+	client := f.app.Client.WithoutRedirects()
+	lockingRead := make(chan struct{})
+	var reads int
+	f.beforeScopedRead = func() {
+		// The transaction reviews the visible product once, then resolves
+		// its scope for the locking read after the initial deadline check.
+		reads++
+		if reads == 2 {
+			close(lockingRead)
+		}
+	}
+	response := make(chan *webtest.Response, 1)
+	err := db.Transaction(f.app.Context(), func(tx context.Context) error {
+		if _, err := model.Query[historyProduct]().WhereEq("id", id).LockForUpdate().First(tx); err != nil {
+			return err
+		}
+		go func() { response <- client.Do(req) }()
+		select {
+		case <-lockingRead:
+			f.app.TravelTo(card.ExpiresAt)
+			return nil
+		case <-response:
+			return errors.New("confirmation finished before locking the product")
+		case <-time.After(10 * time.Second):
+			return errors.New("confirmation did not reach the product lock")
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	(<-response).AssertStatus(http.StatusConflict)
+	f.beforeScopedRead = nil
+	f.status(t, p, "expired")
 	f.check(t, 129901, 3, 2)
 }

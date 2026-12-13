@@ -123,7 +123,9 @@ import flintmcp "{module}"
 
 func main() {{
     orders := flintmcp.Resource("orders").List("id").Detail("id", "status").Sorts("id").PageSize(25)
-    if flintmcp.New(flintmcp.Config{{}}, orders).ID != "flint.mcp" {{
+    products := flintmcp.Resource("products").Detail("id", "name", "price").
+        ProposeCreate("name", "price").ProposeUpdate("price")
+    if flintmcp.New(flintmcp.Config{{}}, orders, products).ID != "flint.mcp" {{
         panic("missing MCP module")
     }}
 }}

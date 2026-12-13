@@ -126,7 +126,7 @@ Before upgrading an existing catalogue, pause writes and follow the
 2. Move a row up or down. Switch to another seller to see incompatible
    selections flagged. Each row keeps its quantity while you choose a
    replacement. Choose **Delivery** to enter the required address.
-3. Save and reopen the order. Edit a product's **Price (kopecks)**, then
+3. Save and reopen the order. Edit a product's **Price** in kopecks, then
    change the quantity of that product on the order. The existing item keeps
    its original unit price. New items use the latest catalogue price. If a
    price changes between preview and save, review the new total and save again.
@@ -480,7 +480,13 @@ independent login, built-in Access and demo catalogue enabled. Run
 `go run . migrate` from `examples/starter` and restart the panel. Open
 **Settings → MCP keys** to issue a personal key. Supply `FLINT_MCP_TOKEN`
 only to the process launched by the client with the `flint:mcp` argument.
-The module is off by default.
+
+To [try reviewed product changes](../../docs/mcp.md#propose-a-change), also
+set `FLINT_MCP_PROPOSALS=true` before migration and keep demo auditing
+enabled. Both MCP switches default to off. With `mcp.propose` and the
+resource permissions, issue a key with creation or price updates selected.
+For creation, separately select read access to seller IDs and names. The
+key owner reviews the proposal in the panel within 15 minutes.
 
 ## Run the checks
 
@@ -498,11 +504,14 @@ background exports and confirmed imports in both clients. Each test server
 uses a temporary SQLite database and replaces its Laravel queue worker
 after the first job.
 
-Run `make test-browser-mcp` for personal key issuance and revocation in
-React and Vue. Run `go -C examples/starter test -count=1 -run '^TestStarterMCPStdio$' .`
-for the SDK client and starter executable. The root package's `TestMCPAccess`
-uses SQLite and two separate disposable databases configured with
-`FLINT_TEST_MCP_POSTGRES_URL` and `FLINT_TEST_MCP_MYSQL_URL`.
+Run `make test-browser-mcp` for key issuance, revocation and proposal
+decisions in React and Vue. Run
+`go -C examples/starter test -count=1 -run '^TestStarterMCP(Proposals|Stdio)$' .`
+for the SDK client and starter executable. The root package runs SQLite
+automatically. Provide separate disposable databases for `TestMCPAccess`
+with `FLINT_TEST_MCP_POSTGRES_URL` and `FLINT_TEST_MCP_MYSQL_URL`, and for
+`TestMCPProposals` with `FLINT_TEST_MCP_PROPOSALS_POSTGRES_URL` and
+`FLINT_TEST_MCP_PROPOSALS_MYSQL_URL`.
 
 To test the independent starter's Access page on all three supported databases, set `FLINT_TEST_STARTER_ACCESS_POSTGRES_URL` and `FLINT_TEST_STARTER_ACCESS_MYSQL_URL` to separate, empty disposable databases, then run `go -C examples/starter test -count=1 -v -run '^TestIndependentStarterAccess$' .`. SQLite runs automatically. The SQL catalogue suite (`go test -count=1 -v ./internal/rbacsql -run '^TestStore$'`) uses its own empty databases via `FLINT_TEST_RBAC_POSTGRES_URL` and `FLINT_TEST_RBAC_MYSQL_URL`.
 

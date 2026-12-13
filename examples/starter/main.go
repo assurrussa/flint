@@ -35,14 +35,19 @@ func optionalMCP(env *config.Env) []flint.Module {
 	if !env.Bool("FLINT_MCP", false) {
 		return nil
 	}
-	return []flint.Module{flintmcp.New(flintmcp.Config{},
+	products := flintmcp.Resource("demo-products").
+		List("id", "name", "price").Detail("id", "name", "price").PageSize(25)
+	resources := []flintmcp.ResourceSpec{
 		flintmcp.Resource("demo-orders").
 			List("id", "status", "total").
 			Detail("id", "status", "fulfillment", "total").
 			Filters("fulfillment").Sorts("id", "total").PageSize(25),
-		flintmcp.Resource("demo-products").
-			List("id", "name", "price").Detail("id", "name", "price").PageSize(25),
-	)}
+	}
+	if env.Bool("FLINT_MCP_PROPOSALS", false) {
+		products = products.ProposeCreate("name", "price", "seller").ProposeUpdate("price")
+		resources = append(resources, flintmcp.Resource("demo-sellers").List("id", "name").Detail("id", "name").PageSize(25))
+	}
+	return []flint.Module{flintmcp.New(flintmcp.Config{}, append(resources, products)...)}
 }
 
 func savedStarterMedia() bootstrap.DemoVideo {

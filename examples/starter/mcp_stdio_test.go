@@ -38,7 +38,7 @@ const mcpCommand = "flint:mcp"
 func TestStarterMCPStdio(t *testing.T) {
 	dir := t.TempDir()
 	binary := mcpTestBinary(t, dir)
-	browser, env, setMCPUse := mcpBrowser(t, dir)
+	browser, env, setMCPUse := mcpBrowser(t, dir, false)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	browser.request(ctx, t, http.MethodGet, "/admin/demo-products/create", nil, "", "", http.StatusForbidden)
@@ -172,7 +172,7 @@ func mcpTestBinary(t *testing.T, dir string) string {
 	return path
 }
 
-func mcpBrowser(t *testing.T, dir string) (managedTestBrowser, []string, func(bool)) {
+func mcpBrowser(t *testing.T, dir string, proposals bool) (managedTestBrowser, []string, func(bool)) {
 	t.Helper()
 	var app *laravel.App
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { app.ServeHTTP(w, r) }))
@@ -182,6 +182,7 @@ func mcpBrowser(t *testing.T, dir string) (managedTestBrowser, []string, func(bo
 		"APP_BASE_PATH": dir, "APP_URL": origin, "APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
 		"DATABASE_URL": "sqlite:" + filepath.Join(dir, "mcp.sqlite"), "BCRYPT_ROUNDS": "4",
 		"FLINT_TABLE_PREFIX": "cli_", "FLINT_MCP": "true", "FLINT_STARTER_VIDEO": "false",
+		"FLINT_MCP_PROPOSALS": strconv.FormatBool(proposals), "FLINT_DEMO_AUDIT": "true",
 		"FLINT_DEMO_MESSAGES": "false", "FLINT_DEMO_PRODUCT_UPLOADS": "false", "FLINT_BACKGROUND_OPERATIONS": "false",
 	}
 	env := config.NewEnv(values)
@@ -204,15 +205,19 @@ func mcpBrowser(t *testing.T, dir string) (managedTestBrowser, []string, func(bo
 	t.Cleanup(func() { _ = app.Close() })
 	ctx := app.Context(t.Context())
 	startManagedPanelRuntime(ctx, t, panel)
-	setMCPUse := mcpReaderRole(panelstore.WithPrefix(ctx, values["FLINT_TABLE_PREFIX"]), t, panel, owner, reader)
+	setMCPUse := mcpReaderRole(panelstore.WithPrefix(ctx, values["FLINT_TABLE_PREFIX"]), t, panel, owner, reader, proposals)
+	return signInManagedBrowser(t, ctx, server, origin), mcpEnvironment(values), setMCPUse
+}
+
+func mcpEnvironment(values map[string]string) []string {
 	child := make([]string, 0, len(values))
 	for key, value := range values {
 		child = append(child, key+"="+value)
 	}
-	return signInManagedBrowser(t, ctx, server, origin), child, setMCPUse
+	return child
 }
 
-func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, reader string) func(bool) {
+func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, reader string, proposals bool) func(bool) {
 	t.Helper()
 	principal := func(email string) flint.Principal {
 		t.Helper()
@@ -243,6 +248,10 @@ func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, rea
 		}
 		if enabled {
 			grants = append(grants, flint.MCPUse)
+		}
+		if proposals {
+			grants = append(grants, flint.MCPPropose, flint.ResourcePermission("demo-products", resource.Create),
+				flint.ResourcePermission("demo-products", resource.Update))
 		}
 		change(flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{ID: role, Name: role, Permissions: grants}})
 	}

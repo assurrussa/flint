@@ -222,8 +222,8 @@ func demoUploadProfiles() map[string]resource.Upload {
 }
 
 func demoProducts(editable, photoUploads, video, audited bool) flint.Registration {
-	price := fields.Integer(demoPriceKey, "Price (kopecks)", fields.Sortable(),
-		fields.Labels(map[string]string{"ru": "Цена в копейках"}))
+	price := fields.Integer(demoPriceKey, "Price", fields.Sortable(), fields.Currency(demoCurrency),
+		fields.Labels(map[string]string{"ru": "Цена"}))
 	price.Create, price.Update = editable, editable
 	definition := flint.Resource[models.DemoProduct]{
 		Key: "demo-products", Title: "Demo products", Titles: map[string]string{"ru": demoProductsRU},

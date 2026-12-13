@@ -43,6 +43,10 @@ fi
 if [ "${FLINT_TEST_ADMIN_DIRECTORY:-0}" = 1 ]; then
     (cd "$starter" && FLINT_TEST_DIRECTORY_FIXTURE="$sandbox" go test -count=1 -run '^TestSeedAdministratorDirectoryBrowserFixture$' .)
 fi
+if [ "${FLINT_MCP_PROPOSALS:-false}" = true ]; then
+    (cd "$starter" && FLINT_TEST_MCP_FIXTURE="$sandbox" FLINT_TEST_STARTER_BIN="$app" \
+        go test -count=1 -run '^TestSeedMCPBrowserProposals$' .)
+fi
 "$app" serve --host=127.0.0.1 --port="$FLINT_TEST_PORT" &
 pid=$!
 if [ "${FLINT_TEST_OPERATIONS:-0}" = 1 ]; then

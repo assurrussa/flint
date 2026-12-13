@@ -28,6 +28,10 @@ func publicError(err error) toolError {
 	switch {
 	case errors.Is(err, resource.ErrInvalidQuery):
 		return errInvalidRequest
+	case errors.Is(err, flint.ErrMCPConflict):
+		return "conflict"
+	case errors.Is(err, flint.ErrMCPLimited):
+		return "rate_limited"
 	case errors.Is(err, resource.ErrNotFound), errors.Is(err, flint.ErrOperationUnavailable):
 		return "not_found"
 	case errors.Is(err, flint.ErrUnauthenticated):
@@ -71,6 +75,10 @@ func guard(parent context.Context, log *slog.Logger) mcp.Middleware {
 			name := call.Params.Name
 			switch name {
 			case catalogTool, listTool, readTool:
+			case createTool, updateTool, statusTool:
+				if !uniqueProposalKeys(call.Params.Arguments, true) {
+					return failure(errInvalidRequest), nil
+				}
 			default:
 				return failure(errInvalidRequest), nil
 			}

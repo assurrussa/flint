@@ -53,8 +53,8 @@ test('loads history on demand, compares versions, rejects a stale restore and re
   await expect(panel.getByText('Record created', { exact: true })).toBeVisible();
   await button(panel, 'Compare').click();
   const comparison = panel.getByRole('region', { name: 'Version comparison' });
-  await expect(comparison.locator('del')).toContainText('12010');
-  await expect(comparison.locator('ins')).toContainText('12020');
+  await expect(comparison.locator('del')).toContainText('120.10');
+  await expect(comparison.locator('ins')).toContainText('120.20');
   await capture(page, info, 'history-compare');
   await button(comparison, 'Close').click();
 
@@ -73,7 +73,7 @@ test('loads history on demand, compares versions, rejects a stale restore and re
   expect(requests.filter(req => req.method() === 'POST' && req.url().endsWith('/restore'))).toHaveLength(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await button(original, 'Preview restoration').click();
-  await expect(preview.locator('del')).toContainText('12030');
+  await expect(preview.locator('del')).toContainText('120.30');
   await preview.getByRole('checkbox', { name: /Price/ }).check();
   await expect.poll(() => detail.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   await capture(page, info, 'history-restore-mobile');
@@ -85,9 +85,9 @@ test('loads history on demand, compares versions, rejects a stale restore and re
   expect(writes[1].postDataJSON()).toEqual({ revision: '3', version: expect.any(String), fields: ['price'] });
   if (row.historyViewUrl) expect(requests.filter(req => req.url().endsWith('/view'))).toHaveLength(1);
   await detail.getByRole('tab', { name: 'General' }).click();
-  await expect(detail).toContainText('12010');
+  await expect(detail).toContainText('120.10');
   await page.keyboard.press('Escape');
-  await expect(product).toContainText('12010');
+  await expect(product).toContainText('120.10');
 
   await page.setViewportSize({ width: 1320, height: 840 });
   await page.goto('/panel/audit-log');
@@ -107,7 +107,7 @@ test('loads history on demand, compares versions, rejects a stale restore and re
   const events = page.getByRole('table', { name: 'Audit log' });
   await expect(events).toContainText('Version restored');
   await expect(events).toContainText('Success');
-  await expect(events).not.toContainText('12010');
+  await expect(events).not.toContainText('120.10');
   await capture(page, info, 'audit-log');
 });
 
