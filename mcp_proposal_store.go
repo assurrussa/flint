@@ -101,6 +101,17 @@ func proposalRows(ctx context.Context) *db.Query {
 	return db.Table(panelstore.Table(ctx, proposalTable)).On(db.From(ctx).Writer())
 }
 
+// A revoked, expired or superseded key leaves no actionable proposals. Remove
+// these rows before paginating or counting slots. Each review still checks
+// the complete grant, account, partition and record policies.
+func activeProposalRows(ctx context.Context, accountID, securityVersion int64) *db.Query {
+	keyTable := panelstore.Table(ctx, mcpTable)
+	live := db.Table(keyTable).WhereColumn(keyTable+".id", "=", panelstore.Table(ctx, proposalTable)+"."+proposalKey).
+		WhereEq(mcpAccount, accountID).WhereEq("security_version", securityVersion).
+		WhereEq(mcpRevoked, 0).WhereGt("expires_at", date.Now(ctx).Unix())
+	return proposalRows(ctx).WhereExists(live)
+}
+
 func (row mcpProposalRow) status(ctx context.Context) string {
 	if row.Status == proposalPending && date.Now(ctx).UnixMilli() >= row.ExpiresAt {
 		return proposalExpired
@@ -127,10 +138,17 @@ func (row mcpProposalRow) decode(ctx context.Context) (mcpProposalData, error) {
 	return data, nil
 }
 
-func (row *mcpProposalRow) insert(ctx context.Context, data mcpProposalData) error {
+func (row *mcpProposalRow) initialize(ctx context.Context) {
 	var nonce [16]byte
 	_, _ = rand.Read(nonce[:])
 	row.ID = "p_" + hex.EncodeToString(nonce[:])
+	now := date.Now(ctx)
+	row.CreatedAt = now.UnixMilli()
+	row.ExpiresAt = now.Add(proposalLifetime).UnixMilli()
+	row.PurgeAt = now.Add(proposalRetention).UnixMilli()
+}
+
+func (row *mcpProposalRow) insert(ctx context.Context, data mcpProposalData) error {
 	data.ID = row.ID
 	enc, err := crypt.From(ctx)
 	if err != nil {
@@ -141,10 +159,6 @@ func (row *mcpProposalRow) insert(ctx context.Context, data mcpProposalData) err
 		return err
 	}
 	row.Payload = enc.EncryptString(string(raw))
-	now := date.Now(ctx)
-	row.CreatedAt = now.UnixMilli()
-	row.ExpiresAt = now.Add(proposalLifetime).UnixMilli()
-	row.PurgeAt = now.Add(proposalRetention).UnixMilli()
 	return proposalRows(ctx).Insert(ctx, db.Values{
 		"id": row.ID, proposalKey: row.KeyID, proposalOwner: row.OwnerHash, proposalRequest: row.RequestHash,
 		mcpDigestColumn: row.Digest, opPayload: row.Payload, opStatus: row.Status, proposalResult: "",
@@ -167,7 +181,7 @@ func (row *mcpProposalRow) decide(ctx context.Context, status, id string, accoun
 
 // Count new requests on the writer so restarting stdio or opening a second
 // connection cannot bypass the budget. The account lock serializes this check.
-func (row mcpProposalRow) budget(ctx context.Context) error {
+func (row mcpProposalRow) budget(ctx context.Context, key mcpKey) error {
 	now := date.Now(ctx)
 	recent, err := proposalRows(ctx).WhereEq(proposalKey, row.KeyID).
 		WhereGt(proposalCreated, now.Add(-time.Minute).UnixMilli()).Count(ctx)
@@ -177,7 +191,8 @@ func (row mcpProposalRow) budget(ctx context.Context) error {
 	if recent >= 10 {
 		return ErrMCPLimited
 	}
-	pending, err := proposalRows(ctx).WhereEq(proposalOwner, row.OwnerHash).WhereEq(opStatus, proposalPending).
+	pending, err := activeProposalRows(ctx, key.AccountID, key.SecurityVersion).
+		WhereEq(proposalOwner, row.OwnerHash).WhereEq(opStatus, proposalPending).
 		WhereGt(opExpiry, now.UnixMilli()).Count(ctx)
 	if err != nil {
 		return err

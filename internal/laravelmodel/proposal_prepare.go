@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/resource"
 )
@@ -76,6 +77,23 @@ func (p *proposalPlan[T]) changes(op resource.Operation, original T, values db.V
 	return changes
 }
 
+// PostgreSQL may reject a route-safe UUID or a Go integer wider than its
+// column. Return the input error to the caller, which rolls back the proposal.
+func (s *store[T]) proposalRow(ctx context.Context, query *model.Builder[T], id string, lock bool) (T, error) {
+	row, err := s.findOn(ctx, query, id, lock, true)
+	if err != nil {
+		if db.From(ctx).Dialect() == db.Postgres && db.FailureOf(err) == db.InvalidValue {
+			return row, resource.ErrInvalidQuery
+		}
+		return row, err
+	}
+	actual, err := s.id(reflect.ValueOf(row))
+	if err != nil || actual != id {
+		return row, resource.ErrNotFound
+	}
+	return row, nil
+}
+
 func (p *proposalPlan[T]) source(ctx context.Context, op resource.Operation, id string, lock bool) (T, error) {
 	s := p.store
 	var row T
@@ -92,13 +110,9 @@ func (p *proposalPlan[T]) source(ctx context.Context, op resource.Operation, id 
 	if !s.validBatchID(id) {
 		return row, resource.ErrNotFound
 	}
-	row, err := s.findOn(ctx, query, id, lock, true)
+	row, err := s.proposalRow(ctx, query, id, lock)
 	if err != nil {
 		return row, err
-	}
-	actual, err := s.id(reflect.ValueOf(row))
-	if err != nil || actual != id {
-		return row, resource.ErrNotFound
 	}
 	if op == resource.Update {
 		err = s.authorize(ctx, op, &row)

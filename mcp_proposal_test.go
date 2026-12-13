@@ -24,6 +24,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/mcpwire"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -79,7 +80,7 @@ func newMCPProposalFixture(t *testing.T, dsn string, driver db.Driver) *mcpPropo
 	f.scope = &mcpPartition{current: "north"}
 	spec := flint.MCPResource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "team", "name", "price"},
-		ProposeCreate: []string{"name", "team", "price"}, ProposeUpdate: []string{"price"},
+		ProposeCreate: []string{"name", "team", "price"}, ProposeUpdate: []string{"price", "name"},
 	}
 	mod := flint.MCPModule(flint.MCPConfig{Scope: f.scope}, testMCPPackage{}, spec)
 	f.p = flint.NewWithModules(flint.Config{
@@ -455,4 +456,35 @@ func (f *mcpProposalFixture) checkLockDeadline(t *testing.T, id string) {
 	f.beforeScopedRead = nil
 	f.status(t, p, "expired")
 	f.check(t, 129901, 3, 2)
+}
+
+func TestProposalRejectsOversizedDiffBeforeCommit(t *testing.T) {
+	f := newMCPProposalFixture(t, "", nil)
+	ctx := f.app.Context()
+	for i, original := range []string{strings.Repeat("v", 150<<10), strings.Repeat(`\`, 50<<10)} {
+		id := strconv.Itoa(i + 1)
+		err := db.Table("history_products").Insert(ctx, db.Values{
+			"id": id, "name": original, "team": "north", "price": 1, "revision": 1, "secret": "",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := "short-" + id
+		args := map[string]any{"name": "short"}
+		_, err = f.reader.ProposeUpdate(ctx, exportKey, id, args, request)
+		if !errors.Is(err, mcpwire.ErrResultTooLarge) {
+			t.Fatal("expected an oversized proposal error", err)
+		}
+		count, e := db.Table("guard_mcp_proposals").Count(ctx)
+		if e != nil || count != i {
+			t.Fatal("oversize rejection retained a proposal", count, e)
+		}
+		if _, err = db.Table("history_products").WhereEq("id", id).Update(ctx, db.Values{"name": "before-" + id}); err != nil {
+			t.Fatal(err)
+		}
+		p, err := f.reader.ProposeUpdate(ctx, exportKey, id, args, request)
+		if err != nil || p.Status != "pending" || p.Changes[0].Before != "before-"+id {
+			t.Fatal("a failed proposal must not consume its request id", err)
+		}
+	}
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/mcpwire"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -85,7 +86,7 @@ func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow,
 		}
 	}
 	encoded, err := json.Marshal(in.values)
-	if err != nil || len(encoded) > 64<<10 {
+	if err != nil || len(encoded) > mcpwire.MaxInput {
 		return mcpProposalRow{}, resource.ErrInvalidQuery
 	}
 	owner := call.owner()
@@ -146,7 +147,7 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 			return MCPProposal{}, err
 		}
 	}
-	if err = row.budget(ctx); err != nil {
+	if err = row.budget(ctx, call.key); err != nil {
 		return MCPProposal{}, err
 	}
 	candidate, err := call.service.proposals[in.key].Prepare(ctx, in.op, in.id, in.values)
@@ -160,6 +161,13 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 	if err = call.checkLocked(ctx); err != nil {
 		return MCPProposal{}, err
 	}
+	// A short input can replace a very long value. Do not leave a pending
+	// proposal or consume the request ID if the diff cannot be delivered.
+	row.initialize(ctx)
+	response := call.response(ctx, row, data)
+	if err = mcpwire.CheckResult(response); err != nil {
+		return MCPProposal{}, err
+	}
 	if err = row.insert(ctx, data); err != nil {
 		return MCPProposal{}, err
 	}
@@ -171,7 +179,7 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 	if err = pruneProposals(ctx); err != nil {
 		return MCPProposal{}, err
 	}
-	return call.response(ctx, row, data), nil
+	return response, nil
 }
 
 func (call *mcpCall) response(ctx context.Context, row mcpProposalRow, data mcpProposalData) MCPProposal {

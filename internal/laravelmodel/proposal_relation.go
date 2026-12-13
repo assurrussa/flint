@@ -79,20 +79,15 @@ func (s *store[T]) proposalChoice(
 	if err = s.checkMutationConnection(ctx, query); err != nil {
 		return ProposalReference{}, "", err
 	}
-	row, err := s.findOn(ctx, query, id, lock, true)
+	row, err := s.proposalRow(ctx, query, id, lock)
 	if err != nil {
 		return ProposalReference{}, "", err
-	}
-	v := reflect.ValueOf(row)
-	actual, err := s.id(v)
-	if err != nil || actual != id {
-		return ProposalReference{}, "", resource.ErrNotFound
 	}
 	ref := ProposalReference{Resource: s.descriptor.Key, Revision: s.historyRevision(row)}
 	if s.options.AccessScopes != nil || s.HasHistory() {
 		ref.Scope, err = s.historyScope(ctx, row)
 	}
-	return ref, importValue(v, title), err
+	return ref, importValue(reflect.ValueOf(row), title), err
 }
 
 func (p *proposalPlan[T]) choices(ctx context.Context, c *ProposalCandidate, lock bool) error {
