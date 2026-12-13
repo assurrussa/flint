@@ -19,7 +19,7 @@ require (
 	github.com/assurrussa/godi v0.11.1 // indirect
 	github.com/assurrussa/gouploads/backends v0.2.0 // indirect
 	github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649 // indirect
-	github.com/assurrussa/laravel-go-excel v0.0.0-20261213073723-ba76eb3f009e // indirect
+	github.com/assurrussa/laravel-go-excel v0.0.0-20261213082006-e4e407ce1e71 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/sqlite v0.17.2 // indirect
