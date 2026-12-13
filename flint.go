@@ -322,8 +322,8 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			return err
 		}
 		handler.config.AdminSecurity = prepared
-		if mcp := handler.operations.mcp; mcp != nil {
-			mcp.security = prepared
+		if err := handler.operations.mcp.configureSession(registrar.Config().App, prepared); err != nil {
+			return err
 		}
 		if err := handler.configureIndependentSession(registrar, prefix); err != nil {
 			return err

@@ -20,7 +20,9 @@ export function MCPProposalsPage({ mcpProposals: screen, ...shell }: ShellProps 
   return <Shell {...shell} title={title}>
     <header className="flint-heading flint-proposal-heading">
       <h1>{title}</h1>
-      <Link href={screen.back} className={secondary}><Icon name="back" />{t(screen.reviewUrl ? 'MCP proposals' : 'MCP keys')}</Link>
+      <Link href={screen.back} className={secondary}>
+        <Icon name="back" />{t(screen.backLabel || (screen.reviewUrl ? 'MCP proposals' : 'MCP keys'))}
+      </Link>
     </header>
     {!screen.reviewUrl && <>
       {screen.items.length ? <ul className="flint-panel flint-operations">

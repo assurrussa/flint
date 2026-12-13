@@ -4,8 +4,9 @@ import { computed, shallowRef, watch } from 'vue'
 
 import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
-import { createMCPKeys, mcpKeyView, missingReads, type MCPKeysScreen } from '../shared/mcpKeys.ts'
+import { createMCPKeys, mcpKeyView, type MCPKeysScreen } from '../shared/mcpKeys.ts'
 import { useLocale } from './locale.ts'
+import MCPResources from './MCPResources.vue'
 import SettingsFrame from './SettingsFrame.vue'
 
 const props = defineProps<ShellProps & { mcpKeys: MCPKeysScreen }>()
@@ -42,34 +43,7 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
           <label for="mcp-name">{{ t('Key name') }}</label>
           <input id="mcp-name" name="name" maxlength="80" required autofocus>
         </div>
-        <fieldset class="flint-mcp-resources flint-field" :disabled="state.busy">
-          <legend>{{ t('Resources') }}</legend>
-          <div v-for="item in mcpKeys.resources" :key="item.key">
-            <label><input type="checkbox" name="resources" :value="item.key" :checked="state.resources.includes(item.key)"
-              @change="controller.select('resources', item.key, ($event.currentTarget as HTMLInputElement).checked)">{{ item.key }}</label>
-            <p v-if="item.list?.length" class="flint-field-hint">{{ t('List fields') }} · {{ item.list.join(', ') }}</p>
-            <p v-if="item.detail?.length" class="flint-field-hint">{{ t('Record fields') }} · {{ item.detail.join(', ') }}</p>
-            <p v-if="item.filters?.length" class="flint-field-hint">{{ t('Filters') }} · {{ item.filters.join(', ') }}</p>
-            <p v-if="item.sorts?.length" class="flint-field-hint">{{ t('Sort fields') }} · {{ item.sorts.join(', ') }}</p>
-            <div v-if="state.resources.includes(item.key)" class="flint-mcp-grants">
-              <template v-if="item.proposeCreate?.length">
-                <label><input type="checkbox" name="proposeCreate" :value="item.key" :checked="state.proposeCreate.includes(item.key)"
-                  :disabled="!!missingReads(item, state.resources).length"
-                  @change="controller.select('proposeCreate', item.key, ($event.currentTarget as HTMLInputElement).checked)">
-                  {{ t('Allow creation proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeCreate.join(', ') }) }}
-                </label>
-                <p v-if="missingReads(item, state.resources).length" class="flint-field-hint">
-                  {{ t('Select {resources} to allow creation proposals.', { resources: missingReads(item, state.resources).join(', ') }) }}
-                </p>
-              </template>
-              <label v-if="item.proposeUpdate?.length">
-                <input type="checkbox" name="proposeUpdate" :value="item.key" :checked="state.proposeUpdate.includes(item.key)"
-                  @change="controller.select('proposeUpdate', item.key, ($event.currentTarget as HTMLInputElement).checked)">
-                {{ t('Allow update proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeUpdate.join(', ') }) }}
-              </label>
-            </div>
-          </div>
-        </fieldset>
+        <MCPResources :options="mcpKeys.resources" :state="state" :select="controller.select" />
         <div class="flint-field">
           <label for="mcp-current">{{ t('Current password') }}</label>
           <input id="mcp-current" name="current" type="password" required autocomplete="current-password">

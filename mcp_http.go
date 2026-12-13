@@ -97,6 +97,7 @@ type mcpScreen struct {
 	PreviousURL  string            `json:"previousUrl,omitempty"`
 	NextURL      string            `json:"nextUrl,omitempty"`
 	PageSize     int               `json:"pageSize"`
+	readOnly     []string
 	partition    string
 	needsMFA     bool
 	unavailable  bool
@@ -132,6 +133,9 @@ func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScr
 	}
 	var grant mcpGrant
 	invalid := json.Unmarshal([]byte(key.GrantJSON), &grant) != nil
+	if screen != nil {
+		grant.limitLocal(screen.readOnly)
+	}
 	for _, spec := range grant.Resources {
 		out.Resources = append(out.Resources, spec.Key)
 		if len(spec.ProposeCreate) > 0 {
@@ -201,6 +205,9 @@ func (s *mcpService) show(r *web.Request) *web.Response {
 		PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(), PageSize: page.Size,
 	}
 	// A failing resource policy must never block access to personal revocation.
+	if s.remote != nil {
+		screen.readOnly = s.remote.StdioReadOnly
+	}
 	if err = s.issuanceOptions(r, account, &screen); err != nil {
 		screen.Resources, screen.unavailable = []mcpOption{}, true
 	}
@@ -229,7 +236,7 @@ func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, 
 	if err != nil {
 		return err
 	}
-	for _, spec := range s.specs {
+	for _, spec := range s.localSpecs {
 		err = s.plans[spec.Key].Authorize(ctx)
 		if isPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
 			continue

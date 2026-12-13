@@ -69,6 +69,8 @@ func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Mod
 }
 
 type mcpService struct {
+	localSpecs                      []MCPResource
+	reviewOrigin                    string
 	localProposals, remoteProposals bool
 	remote                          *MCPRemoteConfig
 	panel                           *Panel
@@ -107,17 +109,11 @@ func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
 			}
 			s.plans[spec.Key] = plan
 		}
-		if s.remote != nil {
-			if err := s.validateRemote(); err != nil {
-				return err
-			}
+		if err := s.configureProposals(); err != nil {
+			return err
 		}
 		mod = panelweb.CloneModule(mod)
 		if s.stdio() {
-			if err := s.installProposals(); err != nil {
-				return err
-			}
-			s.localProposals = len(s.proposals) != 0
 			mod = s.settings(mod)
 		}
 		if s.remote != nil {
@@ -340,6 +336,14 @@ func (reader *MCPReader) Catalog(ctx context.Context) ([]MCPCatalogEntry, error)
 		}
 		out = append(out, entry)
 		if call.remote != nil {
+			call.remote.mu.Lock()
+			if len(entry.ProposeCreate) != 0 {
+				call.remote.returned[remoteOperation{current.Key, resource.Create}] = true
+			}
+			if len(entry.ProposeUpdate) != 0 {
+				call.remote.returned[remoteOperation{current.Key, resource.Update}] = true
+			}
+			call.remote.mu.Unlock()
 			disclosed = append(disclosed, current.Key)
 		}
 	}

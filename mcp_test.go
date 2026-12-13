@@ -194,7 +194,11 @@ func (f mcpFixture) post(t *testing.T, cookie *http.Cookie, path, body string) *
 func (f mcpFixture) request(t *testing.T, cookie *http.Cookie, path, body string) *http.Request {
 	t.Helper()
 	client := f.app.Client.WithoutRedirects()
-	page := sendAdminCookieRequest(t, client, http.MethodGet, mcpPath, nil, cookie).AssertOK()
+	settings := mcpPath
+	if f.scope.remote != nil && !f.scope.remote.Stdio {
+		settings = remotePath
+	}
+	page := sendAdminCookieRequest(t, client, http.MethodGet, settings, nil, cookie).AssertOK()
 	if strings.Contains(page.Body, "flint_mcp_") {
 		t.Fatal("token in settings document")
 	}

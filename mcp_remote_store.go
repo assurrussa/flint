@@ -105,6 +105,9 @@ func (s *mcpService) remoteProjection(ctx context.Context, row mcpRemoteRow) (mc
 	grant.Resources = slices.DeleteFunc(grant.Resources, func(spec MCPResource) bool {
 		return !slices.Contains(client.Read, spec.Key)
 	})
+	for i, spec := range grant.Resources {
+		grant.Resources[i] = client.restrict(spec)
+	}
 	if len(grant.Resources) == 0 {
 		return grant, resource.ErrForbidden
 	}
@@ -129,11 +132,13 @@ func (row mcpRemoteRow) checkCurrent(ctx context.Context, generation uint64) err
 }
 
 type mcpRemoteForm struct {
-	ClientID  string   `json:"clientId"`
-	Revision  string   `json:"revision"`
-	Resources []string `json:"resources"`
-	Current   string   `json:"current"`
-	Code      string   `json:"code"`
+	ProposeCreate []string `json:"proposeCreate"`
+	ProposeUpdate []string `json:"proposeUpdate"`
+	ClientID      string   `json:"clientId"`
+	Revision      string   `json:"revision"`
+	Resources     []string `json:"resources"`
+	Current       string   `json:"current"`
+	Code          string   `json:"code"`
 }
 
 // Build the grant from the same authorized options as the form. Recheck
@@ -159,15 +164,25 @@ func (s *mcpService) remoteSelection(ctx context.Context, a adminauth.Account, c
 		return grant, "", ErrAccessConflict
 	}
 	grant.Partition = partition
-	for _, spec := range view.Resources {
-		if slices.Contains(form.Resources, spec.Key) {
-			grant.Resources = append(grant.Resources, spec)
+	for _, option := range view.Resources {
+		if !slices.Contains(form.Resources, option.Key) {
+			continue
 		}
+		if slices.Contains(form.ProposeCreate, option.Key) && len(option.ProposeCreate) == 0 ||
+			slices.Contains(form.ProposeUpdate, option.Key) && len(option.ProposeUpdate) == 0 {
+			return grant, "", resource.ErrForbidden
+		}
+		spec := option.MCPResource
+		spec.ProposeCreate, spec.ProposeUpdate = nil, nil
+		grant.Resources = append(grant.Resources, spec)
 	}
 	if len(grant.Resources) == 0 || len(grant.Resources) != len(form.Resources) {
 		return grant, "", resource.ErrInvalidQuery
 	}
-	return grant, binding, nil
+	err = s.grantProposals(ctx, &grant, mcpIssueForm{
+		Resources: form.Resources, ProposeCreate: form.ProposeCreate, ProposeUpdate: form.ProposeUpdate,
+	})
+	return grant, binding, err
 }
 
 func (s *mcpService) issueRemote(ctx context.Context, account adminauth.Account, generation uint64,
