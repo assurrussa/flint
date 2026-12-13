@@ -3,8 +3,10 @@ package flint
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -133,6 +135,9 @@ type mcpRemoteSession struct {
 	row        mcpRemoteRow
 	expiry     time.Time
 	generation uint64
+
+	mu        sync.Mutex
+	disclosed map[string]bool
 }
 
 // OpenRemoteMCP admits one HTTP request after verification by the host.
@@ -149,7 +154,7 @@ func (p *Panel) OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPRe
 	if err != nil {
 		return nil, err
 	}
-	session := &mcpRemoteSession{row: row, expiry: identity.ExpiresAt}
+	session := &mcpRemoteSession{row: row, expiry: identity.ExpiresAt, disclosed: make(map[string]bool)}
 	reader := &MCPReader{ops: ops, remote: session}
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
@@ -200,7 +205,9 @@ func (reader *MCPReader) RemoteGrantID() string {
 	return reader.remote.row.ID
 }
 
-// CheckRemote repeats the admission checks before releasing the buffered HTTP response.
+// CheckRemote repeats admission and the resource policies for this request's
+// successful reads before releasing the buffered HTTP response. Row visibility
+// is evaluated during the query. The final check does not reload model data.
 func (reader *MCPReader) CheckRemote(ctx context.Context) error {
 	if reader.remote == nil {
 		return resource.ErrForbidden
@@ -209,7 +216,38 @@ func (reader *MCPReader) CheckRemote(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	session := reader.remote
+	session.mu.Lock()
+	keys := slices.Sorted(maps.Keys(session.disclosed))
+	session.mu.Unlock()
+	return call.checkReadPolicies(ctx, keys)
+}
+
+// Business policies can change without advancing the Access generation.
+// Never hold the session lock while invoking application code.
+func (call *mcpCall) checkReadPolicies(ctx context.Context, keys []string) error {
+	for _, key := range keys {
+		if err := call.service.plans[key].Authorize(ctx); err != nil {
+			return err
+		}
+	}
 	return call.finish(ctx)
+}
+
+func (call *mcpCall) finishRead(ctx context.Context, keys ...string) error {
+	if call.remote == nil {
+		return call.finish(ctx)
+	}
+	if err := call.checkReadPolicies(ctx, keys); err != nil {
+		return err
+	}
+	session := call.remote
+	session.mu.Lock()
+	for _, key := range keys {
+		session.disclosed[key] = true
+	}
+	session.mu.Unlock()
+	return nil
 }
 
 func (reader *MCPReader) beginRemote(ctx context.Context) (context.Context, *mcpCall, error) {

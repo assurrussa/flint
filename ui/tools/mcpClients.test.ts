@@ -5,8 +5,8 @@ import { createMCPClients, grantView, type MCPClientsScreen } from '../src/share
 
 const screen: MCPClientsScreen = {
   clients: [
-    { id: 'stock', name: 'Stock', resources: [{ key: 'products' }, { key: 'sellers' }] },
-    { id: 'reports', name: 'Reports', resources: [{ key: 'products' }, { key: 'orders' }] },
+    { id: 'stock', name: 'Stock', revision: 'rev-a', resources: [{ key: 'products' }, { key: 'sellers' }] },
+    { id: 'reports', name: 'Reports', revision: 'rev-b', resources: [{ key: 'products' }, { key: 'orders' }] },
   ],
   grants: [], resourceUrl: 'https://panel.example.test/mcp',
   canIssue: true, issueUrl: '/panel/settings/mcp-clients', pageSize: 25, back: '', backLabel: '',
@@ -33,6 +33,40 @@ test('switching clients or cancelling clears consent, even for shared resources'
   assert.deepEqual(clients.getState().resources, [])
   clients.choose('unknown')
   assert.equal(clients.getState().client, undefined)
+})
+
+test('a grant submits the revision shown for the selected client, even when the resource is shared', async t => {
+  const original = FormData
+  Object.assign(globalThis, {
+    HTMLFormElement: class extends EventTarget {},
+    FormData: class extends original {
+      constructor() {
+        super()
+        this.set('current', 'fixture')
+      }
+    },
+  })
+  t.after(() => {
+    globalThis.FormData = original
+    Reflect.deleteProperty(globalThis, 'HTMLFormElement')
+  })
+  const sent: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)))
+    return Response.json({}, { status: 409 })
+  })
+  const clients = createMCPClients(screen, router)
+  clients.open()
+  const form = new HTMLFormElement()
+  for (const client of ['reports', 'stock']) {
+    clients.choose(client)
+    clients.select('products', true)
+    await clients.submit(form, null)
+  }
+  assert.deepEqual(sent, [
+    { clientId: 'reports', revision: 'rev-b', resources: ['products'], current: 'fixture', code: '' },
+    { clientId: 'stock', revision: 'rev-a', resources: ['products'], current: 'fixture', code: '' },
+  ])
 })
 
 test('the issue form stays closed when unavailable or on a history page', () => {

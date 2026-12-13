@@ -49,9 +49,104 @@ type remoteReceipt struct {
 	ReplacedID string `json:"replacedId"`
 }
 
+func TestRemoteMCPConsent(t *testing.T) {
+	mapping := "first-subject"
+	cfg := remoteConfig()
+	cfg.ResolveAccount = func(context.Context, flint.Principal) (string, error) { return mapping, nil }
+	f, _ := setupMCPTransports(t, "", nil, cfg)
+	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+	_, token := f.remoteIssue(t)
+	token.Subject = mapping
+	body := f.remoteForm(t)
+	mapping = "other-subject"
+	f.post(t, f.cookie, remotePath, body).AssertStatus(http.StatusConflict)
+	mapping = token.Subject
+	f.scope.current = "south"
+	f.post(t, f.cookie, remotePath, body).AssertStatus(http.StatusConflict)
+	f.scope.current = "north"
+	f.scope.listErr = flint.ErrAccessDenied
+	f.post(t, f.cookie, remotePath, body).AssertStatus(http.StatusConflict)
+	f.scope.listErr = nil
+	f.post(t, f.cookie, remotePath, remoteBody).AssertStatus(http.StatusConflict)
+	if _, err := f.p.OpenRemoteMCP(f.app.Context(), token); err != nil {
+		t.Fatal("failed consent check replaced a valid grant", err)
+	}
+}
+
+func TestRemoteMCPUpdatedFieldsRequireConsent(t *testing.T) {
+	f, opts := setupMCPTransports(t, "", nil, remoteConfig())
+	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+	stale := f.remoteForm(t)
+	panel := testMCPPanel(f.scope, flint.MCPResource{
+		Key: exportKey, List: []string{"id", "name", "price"}, Detail: []string{"id", "price"}, Filters: []string{"name"},
+	}, flint.AdminSecurityConfig{})
+	opts.Packages = []laravel.Package{panel}
+	f.app = laraveltest.New(t, opts)
+	f.p = panel
+	startInvitationTestAccess(t, f.app.Context(), f.p)
+	f.cookie = signInForInvitation(t, f.app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
+	f.post(t, f.cookie, remotePath, stale).AssertStatus(http.StatusConflict)
+	f.remoteIssue(t)
+}
+
+func TestRemoteMCPActiveResources(t *testing.T) {
+	cfg := remoteConfig()
+	cfg.Clients[0].Read = append(cfg.Clients[0].Read, "private-reports")
+	f, _ := setupMCPTransports(t, "", nil, cfg)
+	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related", flint.ResourcePermission("private-reports", resource.List))
+	form := strings.Replace(f.remoteForm(t), `["reports"]`, `["reports","private-reports"]`, 1)
+	f.post(t, f.cookie, remotePath, form).AssertOK()
+	f.scope.listErr = flint.ErrAccessDenied
+	page := sendAdminCookieRequest(t, f.app.Client.WithoutRedirects(), http.MethodGet, remotePath, nil, f.cookie).AssertOK()
+	var screen struct {
+		Props struct {
+			Clients struct {
+				Grants []struct {
+					Status    string   `json:"status"`
+					Resources []string `json:"resources"`
+				} `json:"grants"`
+			} `json:"mcpClients"`
+		} `json:"props"`
+	}
+	if err := json.Unmarshal([]byte(guestInertiaPayload(t, page.Body)), &screen); err != nil {
+		t.Fatal(err)
+	}
+	grants := screen.Props.Clients.Grants
+	if len(grants) != 1 || grants[0].Status != "active" || len(grants[0].Resources) != 1 ||
+		grants[0].Resources[0] != "private-reports" {
+		t.Fatal("active grant must only show resources that are still readable", grants)
+	}
+}
+
+func (f mcpFixture) remoteForm(t *testing.T) string {
+	t.Helper()
+	client := f.app.Client.WithoutRedirects()
+	page := sendAdminCookieRequest(t, client, http.MethodGet, remotePath, nil, f.cookie).AssertOK()
+	var screen struct {
+		Props struct {
+			Clients struct {
+				Options []struct {
+					ID       string `json:"id"`
+					Revision string `json:"revision"`
+				} `json:"clients"`
+			} `json:"mcpClients"`
+		} `json:"props"`
+	}
+	if err := json.Unmarshal([]byte(guestInertiaPayload(t, page.Body)), &screen); err != nil {
+		t.Fatal(err)
+	}
+	for _, option := range screen.Props.Clients.Options {
+		if option.ID == "stock" && option.Revision != "" {
+			return strings.Replace(remoteBody, "{", `{"revision":"`+option.Revision+`",`, 1)
+		}
+	}
+	t.Fatal("missing stock grant revision")
+	return ""
+}
+
 func (f mcpFixture) remoteIssue(t *testing.T) (remoteReceipt, flint.MCPIdentity) {
 	t.Helper()
-	resp := f.post(t, f.cookie, remotePath, remoteBody).AssertOK()
+	resp := f.post(t, f.cookie, remotePath, f.remoteForm(t)).AssertOK()
 	var receipt remoteReceipt
 	if json.Unmarshal([]byte(resp.Body), &receipt) != nil || receipt.Grant.ID == "" ||
 		receipt.Grant.ExpiresAt.Sub(receipt.Grant.CreatedAt) != 30*24*time.Hour ||
@@ -85,7 +180,7 @@ func TestRemoteMCPGrant(t *testing.T) {
 			f.post(t, f.cookie, remotePath, remoteBody).AssertStatus(http.StatusForbidden)
 			f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
 			f.post(t, f.cookie, remotePath, strings.Replace(remoteBody, "stock", "analytics", 1)).AssertStatus(http.StatusForbidden)
-			f.post(t, f.cookie, remotePath, strings.Replace(remoteBody, mcpPassword, "wrong", 1)).
+			f.post(t, f.cookie, remotePath, strings.Replace(f.remoteForm(t), mcpPassword, "wrong", 1)).
 				AssertStatus(http.StatusUnprocessableEntity)
 			checkRemoteGrant(t, f)
 		})
@@ -121,7 +216,7 @@ func checkRemoteGrant(t *testing.T, f mcpFixture) {
 	if e := r.CheckRemote(ctx); e == nil {
 		t.Fatal("cross-partition access")
 	}
-	f.post(t, f.cookie, remotePath, remoteBody).AssertStatus(http.StatusForbidden)
+	f.post(t, f.cookie, remotePath, f.remoteForm(t)).AssertStatus(http.StatusForbidden)
 	f.scope.current = "north"
 	next, fresh := f.remoteIssue(t)
 	if next.ReplacedID != first.Grant.ID || next.Grant.ID == first.Grant.ID {

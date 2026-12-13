@@ -314,6 +314,7 @@ func (reader *MCPReader) Catalog(ctx context.Context) ([]MCPCatalogEntry, error)
 		return nil, err
 	}
 	out := make([]MCPCatalogEntry, 0, len(call.service.specs))
+	var disclosed []string
 	for _, current := range call.service.specs {
 		plan, err := call.plan(current)
 		if err == nil {
@@ -333,8 +334,11 @@ func (reader *MCPReader) Catalog(ctx context.Context) ([]MCPCatalogEntry, error)
 			entry.ProposeUpdate = call.fields(ctx, current.Key, resource.Update)
 		}
 		out = append(out, entry)
+		if call.remote != nil {
+			disclosed = append(disclosed, current.Key)
+		}
 	}
-	if err = call.finish(ctx); err != nil {
+	if err = call.finishRead(ctx, disclosed...); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -354,7 +358,7 @@ func (reader *MCPReader) List(ctx context.Context, key string, query resource.Qu
 	if err != nil {
 		return MCPPage{}, err
 	}
-	if err = call.finish(ctx); err != nil {
+	if err = call.finishRead(ctx, key); err != nil {
 		return MCPPage{}, err
 	}
 	return page, nil
@@ -374,7 +378,7 @@ func (reader *MCPReader) Read(ctx context.Context, key, id string) (map[string]a
 	if err != nil {
 		return nil, err
 	}
-	if err = call.finish(ctx); err != nil {
+	if err = call.finishRead(ctx, key); err != nil {
 		return nil, err
 	}
 	return row, nil

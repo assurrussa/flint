@@ -2,13 +2,18 @@ package flint
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
+	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -62,6 +67,7 @@ type remoteClientView struct {
 	ID        string        `json:"id"`
 	Name      string        `json:"name"`
 	Resources []MCPResource `json:"resources"`
+	Revision  string        `json:"revision"`
 }
 
 type remoteGrantView struct {
@@ -83,6 +89,7 @@ type remoteScreen struct {
 	CanIssue              bool               `json:"canIssue"`
 	IssueURL              string             `json:"issueUrl"`
 	CodeLabel             string             `json:"codeLabel,omitempty"`
+	CodeLabels            map[string]string  `json:"codeLabels,omitempty"`
 	SendCodeURL           string             `json:"sendCodeUrl,omitempty"`
 	Back                  string             `json:"back"`
 	BackLabel             string             `json:"backLabel"`
@@ -143,18 +150,10 @@ func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, sc
 		return err
 	}
 	for _, client := range s.remote.Clients {
-		view := remoteClientView{ID: client.ID, Name: client.Name}
-		for _, key := range client.Read {
-			err = s.plans[key].Authorize(ctx)
-			if isPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			spec := s.spec(key)
-			spec.ProposeCreate, spec.ProposeUpdate = nil, nil
-			view.Resources = append(view.Resources, spec)
+		binding := operationHash(s.remote.clientKey(client.ID), screen.subject)
+		view, e := s.remoteOption(ctx, account, client, binding, screen.partition)
+		if e != nil {
+			return e
 		}
 		if len(view.Resources) > 0 {
 			screen.Clients = append(screen.Clients, view)
@@ -163,12 +162,45 @@ func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, sc
 	screen.CanIssue = len(screen.Clients) > 0
 	if factor.CodeLabel != "" {
 		screen.needsMFA = true
-		screen.CodeLabel = authText(panelweb.NoticeLocale(r), factor.CodeLabel)
+		screen.CodeLabel, screen.CodeLabels = mcpCodeLabels(r, factor.CodeLabel)
 	}
 	if factor.SendCode {
 		screen.SendCodeURL = PanelURL(r, remoteCodePath)
 	}
 	return nil
+}
+
+// Bind the displayed client and read projection to the current employee,
+// OAuth subject and partition. Keep the subject and partition out of props.
+func (s *mcpService) remoteOption(ctx context.Context, a adminauth.Account, client MCPRemoteClient,
+	binding, partition string,
+) (remoteClientView, error) {
+	view := remoteClientView{ID: client.ID, Name: client.Name}
+	for _, key := range client.Read {
+		err := s.plans[key].Authorize(ctx)
+		if isPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return view, err
+		}
+		spec := s.spec(key)
+		spec.ProposeCreate, spec.ProposeUpdate = nil, nil
+		view.Resources = append(view.Resources, spec)
+	}
+	enc, err := crypt.From(ctx)
+	if err != nil {
+		return view, err
+	}
+	data, err := json.Marshal(view.Resources)
+	if err != nil {
+		return view, err
+	}
+	mac := hmac.New(sha256.New, enc.Keys()[0])
+	_, _ = mac.Write([]byte(operationHash("flint/mcp/consent/v1", strconv.FormatInt(a.ID, 10),
+		strconv.FormatInt(a.SecurityVersion, 10), client.Name, binding, partition, string(data))))
+	view.Revision = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return view, nil
 }
 
 func (s *mcpService) grantView(r *web.Request, row mcpRemoteRow, a adminauth.Account, screen *remoteScreen) remoteGrantView {
@@ -198,31 +230,39 @@ func (s *mcpService) grantView(r *web.Request, row mcpRemoteRow, a adminauth.Acc
 		case screen == nil:
 			out.Status = mcpActive
 		default:
-			out.Status = screen.status(row, grant, s.remote.clientKey(row.ClientID))
+			status, effective := screen.status(row, grant, s.remote.clientKey(row.ClientID))
+			out.Status = status
+			if status == mcpActive {
+				out.Resources = effective
+			}
 		}
 	}
 	return out
 }
 
-func (screen *remoteScreen) status(row mcpRemoteRow, grant mcpGrant, key string) string {
+func (screen *remoteScreen) status(row mcpRemoteRow, grant mcpGrant, key string) (string, []string) {
 	if screen.unavailable || row.ClientKey != key || screen.CanIssue && screen.partition != grant.Partition {
-		return mcpUnavailable
+		return mcpUnavailable, nil
 	}
 	if !screen.CanIssue || screen.needsMFA && !row.VerifiedMFA ||
 		row.IdentityKey != operationHash(key, screen.subject) {
-		return mcpSuspended
+		return mcpSuspended, nil
 	}
 	for _, client := range screen.Clients {
 		if client.ID != row.ClientID {
 			continue
 		}
+		var effective []string
 		for _, spec := range client.Resources {
 			if _, ok := grant.effective(spec); ok {
-				return mcpActive
+				effective = append(effective, spec.Key)
 			}
 		}
+		if len(effective) > 0 {
+			return mcpActive, effective
+		}
 	}
-	return mcpSuspended
+	return mcpSuspended, nil
 }
 
 func (s *mcpService) createRemote(r *web.Request) *web.Response {

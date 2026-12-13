@@ -8,6 +8,7 @@ import { monitorTime } from './monitor.ts'
 interface MCPClient {
   id: string
   name: string
+  revision: string
   resources: ReadResource[]
 }
 
@@ -107,7 +108,8 @@ export function createMCPClients(screen: MCPClientsScreen, router: Pick<Router, 
       if (!resources.length) return update({ error: 'Select at least one resource.' })
       const input = new FormData(form)
       return requests.post(screen.issueUrl, {
-        clientId: client.id, resources, current: input.get('current'), code: input.get('code') ?? '',
+        clientId: client.id, revision: client.revision, resources,
+        current: input.get('current'), code: input.get('code') ?? '',
       }, data => {
         if (!data.grant || data.grant.clientId !== client.id) return update({ error: uncertain })
         form.reset()
