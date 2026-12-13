@@ -46,12 +46,20 @@ func (p *proposalPlan[T]) Apply(
 	plan.metadata = map[string]any{"proposal_id": proposalID}
 	var started bool
 	plan.beforeWrite = func() error {
-		// Validation may outlive an external row-level grant. Check the
-		// locked source again before the final key and deadline checks.
+		// Validation may outlive the policy for the source, proposed
+		// scope or a related record. Stop before invoking a host writer.
 		if c.Operation == resource.Update {
 			if err := p.store.authorize(ctx, resource.Update, &original); err != nil {
 				return err
 			}
+		}
+		if _, scope, err := p.candidate(ctx, original, c.Operation, values); err != nil {
+			return err
+		} else if scope != c.Scope {
+			return resource.ErrForbidden
+		}
+		if err := p.verifyChoices(ctx, c); err != nil {
+			return err
 		}
 		if err := beforeWrite(); err != nil {
 			return err

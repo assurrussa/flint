@@ -20,9 +20,12 @@ project appearance and per-account display settings. See also
 [form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md),
 [record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md),
 [CSV and XLSX imports](docs/resource-import.md), [background operations](docs/background-operations.md),
-[local MCP reads, reviewed changes and personal keys](docs/mcp.md),
-[remote MCP reads with OAuth](docs/remote-mcp.md)
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
+
+Connect an assistant with a [local MCP key](docs/mcp.md) or
+[Remote MCP over HTTPS with OAuth](docs/remote-mcp.md). Employees can allow
+reads and opt into [proposals to create or update records](docs/remote-mcp.md#propose-a-change).
+Only the employee who granted access can apply or reject a proposal in Flint.
 
 ## Workflows
 

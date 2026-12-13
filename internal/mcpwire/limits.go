@@ -1,4 +1,4 @@
-// Package mcpwire shares the stdio size limits without depending on the MCP SDK.
+// Package mcpwire shares transport checks without depending on the MCP SDK.
 package mcpwire
 
 import (

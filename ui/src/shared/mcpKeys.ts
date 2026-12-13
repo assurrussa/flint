@@ -3,7 +3,7 @@ import type { Router } from '@inertiajs/core'
 import { confirmAction } from './feedback.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
-import { mcpRequests, type MCPSettings, type ReadResource } from './mcpSettings.ts'
+import { emptyConsent, grantSummary, mcpRequests, selectConsent, type MCPResourceOption, type MCPSettings } from './mcpSettings.ts'
 
 interface PersonalKey {
   id: string
@@ -17,24 +17,9 @@ interface PersonalKey {
   revokeUrl?: string
 }
 
-interface KeyResource extends ReadResource {
-  proposeCreate?: string[]
-  proposeUpdate?: string[]
-  createRequires?: string[]
-}
-
 export interface MCPKeysScreen extends MCPSettings {
   keys: PersonalKey[]
-  resources: KeyResource[]
-  proposalsUrl?: string
-}
-
-function grantSummary(grant?: Record<string, string[]>) {
-  return Object.entries(grant ?? {}).map(([resource, fields]) => `${resource} (${fields.join(', ')})`).join(' · ')
-}
-
-export function missingReads(item: KeyResource, resources: string[]) {
-  return (item.createRequires ?? []).filter(key => !resources.includes(key))
+  resources: MCPResourceOption[]
 }
 
 const status = {
@@ -71,7 +56,7 @@ const uncertain = 'Could not verify the result. Reload the key list before tryin
 // mounted page only. Never mutate the props that Inertia stores in history.
 export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>) {
   const listeners = new Set<() => void>()
-  const empty = { resources: [] as string[], proposeCreate: [] as string[], proposeUpdate: [] as string[] }
+  const empty = emptyConsent()
   let state = { ...empty, keys: screen.keys, nextUrl: screen.nextUrl, creating: false, token: '', busy: false, error: '', notice: '' }
   const requests = mcpRequests<MCPResponse>(router, update, close, uncertain)
   function update(change: Partial<typeof state>) {
@@ -93,16 +78,7 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
     open() { update({ ...empty, creating: true, error: '', notice: '' }) },
     select(kind: keyof typeof empty, key: string, checked: boolean) {
       if (state.busy || !state.creating) return
-      const selected = checked ? [...state[kind], key] : state[kind].filter(value => value !== key)
-      const next = { ...state, [kind]: selected }
-      // Never restore proposal grants when a required read is unchecked and reselected.
-      const resources = screen.resources.filter(item => next.resources.includes(item.key))
-      update({
-        resources: resources.map(item => item.key),
-        proposeCreate: resources.filter(item => item.proposeCreate?.length && next.proposeCreate.includes(item.key) &&
-          !missingReads(item, next.resources).length).map(item => item.key),
-        proposeUpdate: resources.filter(item => item.proposeUpdate?.length && next.proposeUpdate.includes(item.key)).map(item => item.key),
-      })
+      update(selectConsent(screen.resources, state, kind, key, checked))
     },
     close,
     submit(form: EventTarget | null, submitter: HTMLElement | null) {

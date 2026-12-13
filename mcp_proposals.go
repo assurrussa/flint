@@ -31,6 +31,7 @@ type MCPProposal struct {
 	Operation  string              `json:"operation"`
 	Status     string              `json:"status"`
 	Changes    []MCPProposalChange `json:"changes,omitempty"`
+	ReviewURL  string              `json:"reviewUrl,omitempty"`
 	ReviewPath string              `json:"reviewPath,omitempty"`
 	ExpiresAt  *time.Time          `json:"expiresAt,omitempty"`
 }
@@ -63,7 +64,7 @@ type mcpInput struct {
 }
 
 func (call *mcpCall) owner() string {
-	return operationHash(call.key.actor().Subject, call.grant.Partition)
+	return operationHash(mcpActor(call.source().account).Subject, call.grant.Partition)
 }
 
 func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow, error) {
@@ -90,16 +91,18 @@ func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow,
 		return mcpProposalRow{}, resource.ErrInvalidQuery
 	}
 	owner := call.owner()
+	src := call.source()
+	hash := operationHash(owner, call.key.ID, in.requestID)
+	if call.remote != nil {
+		hash = operationHash("flint/mcp/remote/v1", owner, src.kind, src.id, call.remote.row.ClientKey, in.requestID)
+	}
 	return mcpProposalRow{
-		OwnerHash: owner, KeyID: call.key.ID, RequestHash: operationHash(owner, call.key.ID, in.requestID),
+		OwnerHash: owner, KeyID: call.key.ID, SourceKind: src.kind, SourceID: src.id, RequestHash: hash,
 		Digest: operationHash(in.key, string(in.op), in.id, string(encoded)), Status: proposalPending,
 	}, nil
 }
 
 func (reader *MCPReader) propose(ctx context.Context, in mcpInput) (MCPProposal, error) {
-	if reader.remote != nil {
-		return MCPProposal{}, resource.ErrForbidden
-	}
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
 		return MCPProposal{}, err
@@ -121,7 +124,7 @@ func (reader *MCPReader) propose(ctx context.Context, in mcpInput) (MCPProposal,
 		}
 		return MCPProposal{}, err
 	}
-	if err = call.finish(ctx); err != nil {
+	if err = call.finishProposal(ctx, in.key, in.op, result.ProposalID); err != nil {
 		return MCPProposal{}, err
 	}
 	return result, nil
@@ -150,7 +153,7 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 			return MCPProposal{}, err
 		}
 	}
-	if err = row.budget(ctx, call.key); err != nil {
+	if err = call.budget(ctx, row); err != nil {
 		return MCPProposal{}, err
 	}
 	candidate, err := call.service.proposals[in.key].Prepare(ctx, in.op, in.id, in.values)
@@ -160,6 +163,16 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 	if len(candidate.Changes) == 0 {
 		row.Status = proposalUnchanged
 	}
+	// Host validation can outlive the row policy that admitted the preview.
+	// Recheck the actual record and relation choices before persisting its diff.
+	if call.remote != nil {
+		if _, err = call.permitted(ctx, in.key, in.op); err != nil {
+			return MCPProposal{}, err
+		}
+		if _, err = call.service.proposals[in.key].Review(ctx, candidate, ""); err != nil {
+			return MCPProposal{}, err
+		}
+	}
 	data := mcpProposalData{Resource: in.key, Candidate: candidate}
 	if err = call.checkLocked(ctx); err != nil {
 		return MCPProposal{}, err
@@ -167,6 +180,12 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 	// A short input can replace a very long value. Do not leave a pending
 	// proposal or consume the request ID if the diff cannot be delivered.
 	row.initialize(ctx)
+	if call.remote != nil {
+		row.ExpiresAt = min(row.ExpiresAt, time.Unix(call.remote.row.ExpiresAt, 0).UnixMilli(), call.remote.expiry.UnixMilli())
+		if row.ExpiresAt <= row.CreatedAt {
+			return MCPProposal{}, ErrUnauthenticated
+		}
+	}
 	response := call.response(ctx, row, data)
 	if err = mcpwire.CheckResult(response); err != nil {
 		return MCPProposal{}, err
@@ -175,7 +194,7 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 		return MCPProposal{}, err
 	}
 	if row.Status == proposalPending {
-		if err = adminauth.Audit(ctx, call.key.AccountID, "mcp_proposal_created", "accepted"); err != nil {
+		if err = adminauth.Audit(ctx, call.source().account, "mcp_proposal_created", "accepted"); err != nil {
 			return MCPProposal{}, err
 		}
 	}
@@ -192,6 +211,9 @@ func (call *mcpCall) response(ctx context.Context, row mcpProposalRow, data mcpP
 		response.ProposalID = row.ID
 		response.ExpiresAt = &expiry
 		response.ReviewPath = call.service.panel.URL(mcpProposalsPath + "/" + row.ID)
+		if call.remote != nil && response.Status == proposalPending {
+			response.ReviewURL = call.service.reviewOrigin + response.ReviewPath
+		}
 		response.Changes = data.Candidate.Changes
 	}
 	return response
@@ -199,7 +221,7 @@ func (call *mcpCall) response(ctx context.Context, row mcpProposalRow, data mcpP
 
 func (call *mcpCall) review(ctx context.Context, row mcpProposalRow) (mcpProposalData, string, error) {
 	var empty mcpProposalData
-	if row.OwnerHash != call.owner() || row.KeyID != call.key.ID {
+	if row.OwnerHash != call.owner() || !row.belongsTo(call.source()) {
 		return empty, "", resource.ErrNotFound
 	}
 	data, err := row.decode(ctx)
@@ -238,24 +260,22 @@ func validProposalID(id string) bool {
 
 // ProposalStatus reveals no historical values, action URL or browser proof.
 func (reader *MCPReader) ProposalStatus(ctx context.Context, id string) (MCPProposalStatus, error) {
-	if reader.remote != nil {
-		return MCPProposalStatus{}, resource.ErrForbidden
-	}
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
 		return MCPProposalStatus{}, err
 	}
-	if !validProposalID(id) || len(call.service.proposals) == 0 {
+	if !validProposalID(id) || !reader.create && !reader.update {
 		return MCPProposalStatus{}, resource.ErrNotFound
 	}
-	row, err := findProposal(ctx, proposalRows(ctx).WhereEq("id", id).WhereEq(proposalKey, call.key.ID))
+	row, err := findProposal(ctx, proposalRows(ctx).WhereEq("id", id).WhereEq(proposalOwner, call.owner()))
 	if err != nil {
 		return MCPProposalStatus{}, err
 	}
-	if _, _, err = call.review(ctx, row); err != nil {
+	data, _, err := call.review(ctx, row)
+	if err != nil {
 		return MCPProposalStatus{}, err
 	}
-	if err = call.finish(ctx); err != nil {
+	if err = call.finishProposal(ctx, data.Resource, data.Candidate.Operation, row.ID); err != nil {
 		return MCPProposalStatus{}, err
 	}
 	return MCPProposalStatus{row.ID, row.status(ctx)}, nil

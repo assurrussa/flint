@@ -34,6 +34,8 @@ type proposalFixture struct {
 	hooks                            int
 	changePrice, denyEdit, staleHook bool
 	revokeDuringValidation           bool
+	onCreateValidation               func()
+	createCalls                      int
 }
 
 func proposalModel(t *testing.T) *proposalFixture {
@@ -86,7 +88,16 @@ func (f *proposalFixture) product(t *testing.T) laravelmodel.Compiled {
 			}
 			return nil
 		},
-		ValidateCreate: validate,
+		Create: func(ctx context.Context, row *proposalProduct) error {
+			f.createCalls++
+			return model.Create(ctx, row)
+		},
+		ValidateCreate: func(ctx context.Context, row proposalProduct) (validation.Errors, error) {
+			if f.onCreateValidation != nil {
+				f.onCreateValidation()
+			}
+			return validate(ctx, row)
+		},
 		ValidateUpdate: func(ctx context.Context, row proposalProduct) (validation.Errors, error) {
 			if f.revokeDuringValidation {
 				f.denyEdit = true
@@ -109,7 +120,7 @@ func (f *proposalFixture) product(t *testing.T) laravelmodel.Compiled {
 			}
 			return nil
 		},
-		History: laravelmodel.History[proposalProduct]().Fields("price", "name", "active").TrackActions(),
+		History: laravelmodel.History[proposalProduct]().Fields("price", "name", "active").TrackActions().TransactionalWriters(),
 		Relations: []laravelmodel.Relation[proposalProduct]{
 			laravelmodel.BelongsTo[proposalProduct]("category", "Category", "category",
 				func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
@@ -312,6 +323,30 @@ func TestProposalHookCannotCommitAStaleDecision(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	historyEvents(t, ctx, j, 0)
+}
+
+func TestProposalRechecksCreateBeforeWriter(t *testing.T) {
+	for _, permission := range []string{"resource.products.create", "resource.products.list", "resource.categories.list"} {
+		t.Run(permission, func(t *testing.T) {
+			ctx, journal := journalFixture(t, proposalDB(t))
+			f := proposalModel(t)
+			plan := f.compile(t)
+			grants := exportGrants{
+				"resource.products.list": {{}}, "resource.products.create": {{}}, "resource.categories.list": {{}},
+			}
+			ctx = accesscheck.Bind(ctx, grants)
+			values := map[string]any{"name": "X", "price": "120", "category": "1"}
+			candidate, err := plan.Prepare(ctx, resource.Create, "", values)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.onCreateValidation = func() { delete(grants, permission) }
+			if _, err = applyProposal(ctx, plan, candidate); err == nil || f.createCalls != 0 {
+				t.Fatalf("writer called %d times after permission withdrawal, error %v", f.createCalls, err)
+			}
+			historyEvents(t, ctx, journal, 0)
+		})
+	}
 }
 
 func TestProposalRechecksExactSourceAndRights(t *testing.T) {

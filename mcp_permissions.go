@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
@@ -149,6 +150,13 @@ func (s *mcpService) grantProposals(ctx context.Context, grant *mcpGrant, form m
 }
 
 func (call *mcpCall) permitted(ctx context.Context, key string, op resource.Operation) ([]string, error) {
+	if call.remote != nil && !call.remote.propose {
+		return nil, resource.ErrForbidden
+	}
+	return call.eligible(ctx, key, op)
+}
+
+func (call *mcpCall) eligible(ctx context.Context, key string, op resource.Operation) ([]string, error) {
 	s := call.service
 	issued := call.grant.issued(key)
 	plan := s.proposals[key]
@@ -217,7 +225,19 @@ func (call *mcpCall) tools(ctx context.Context) (create, update bool) {
 
 // ProposalTools reports the tools to register at transport startup. Each call
 // independently checks the current permissions and row policies.
-func (reader *MCPReader) ProposalTools() (create, update bool) { return reader.create, reader.update }
+func (reader *MCPReader) ProposalTools() (create, update bool) {
+	return reader.create, reader.update
+}
+
+// DiscloseProposalTools includes the advertised operations in CheckRemote.
+// Registering tools for a request does not itself disclose their schemas.
+func (reader *MCPReader) DiscloseProposalTools() {
+	if session := reader.remote; session != nil && session.propose {
+		session.mu.Lock()
+		maps.Copy(session.returned, session.options)
+		session.mu.Unlock()
+	}
+}
 
 func (call *mcpCall) checkCreateFields(ctx context.Context, fields []MCPField, detail []string) error {
 	for _, f := range fields {

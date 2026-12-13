@@ -38,6 +38,7 @@ const (
 )
 
 type mcpProposalRow struct {
+	SourceKind, SourceID                                                 string
 	ID, OwnerHash, KeyID, RequestHash, Digest, Payload, Status, ResultID string
 	CreatedAt, ExpiresAt, PurgeAt                                        int64
 }
@@ -101,17 +102,6 @@ func proposalRows(ctx context.Context) *db.Query {
 	return db.Table(panelstore.Table(ctx, proposalTable)).On(db.From(ctx).Writer())
 }
 
-// A revoked, expired or superseded key leaves no actionable proposals. Remove
-// these rows before paginating or counting slots. Each review still checks
-// the complete grant, account, partition and record policies.
-func activeProposalRows(ctx context.Context, accountID, securityVersion int64) *db.Query {
-	keyTable := panelstore.Table(ctx, mcpTable)
-	live := db.Table(keyTable).WhereColumn(keyTable+".id", "=", panelstore.Table(ctx, proposalTable)+"."+proposalKey).
-		WhereEq(mcpAccount, accountID).WhereEq("security_version", securityVersion).
-		WhereEq(mcpRevoked, 0).WhereGt("expires_at", date.Now(ctx).Unix())
-	return proposalRows(ctx).WhereExists(live)
-}
-
 func (row mcpProposalRow) status(ctx context.Context) string {
 	if row.Status == proposalPending && date.Now(ctx).UnixMilli() >= row.ExpiresAt {
 		return proposalExpired
@@ -160,6 +150,7 @@ func (row *mcpProposalRow) insert(ctx context.Context, data mcpProposalData) err
 	}
 	row.Payload = enc.EncryptString(string(raw))
 	return proposalRows(ctx).Insert(ctx, db.Values{
+		proposalSourceKind: row.SourceKind, proposalSourceID: row.SourceID,
 		"id": row.ID, proposalKey: row.KeyID, proposalOwner: row.OwnerHash, proposalRequest: row.RequestHash,
 		mcpDigestColumn: row.Digest, opPayload: row.Payload, opStatus: row.Status, proposalResult: "",
 		proposalCreated: row.CreatedAt, opExpiry: row.ExpiresAt, opPurge: row.PurgeAt,
@@ -181,17 +172,23 @@ func (row *mcpProposalRow) decide(ctx context.Context, status, id string, accoun
 
 // Count new requests on the writer so restarting stdio or opening a second
 // connection cannot bypass the budget. The account lock serializes this check.
-func (row mcpProposalRow) budget(ctx context.Context, key mcpKey) error {
+func (call *mcpCall) budget(ctx context.Context, row mcpProposalRow) error {
+	src := call.source()
 	now := date.Now(ctx)
-	recent, err := proposalRows(ctx).WhereEq(proposalKey, row.KeyID).
-		WhereGt(proposalCreated, now.Add(-time.Minute).UnixMilli()).Count(ctx)
+	q := proposalRows(ctx).WhereGt(proposalCreated, now.Add(-time.Minute).UnixMilli())
+	if src.kind == sourceKey {
+		q = q.WhereEq(proposalKey, src.id)
+	} else {
+		q = q.WhereEq(proposalSourceKind, src.kind).WhereEq(proposalSourceID, src.id)
+	}
+	recent, err := q.Count(ctx)
 	if err != nil {
 		return err
 	}
 	if recent >= 10 {
 		return ErrMCPLimited
 	}
-	pending, err := activeProposalRows(ctx, key.AccountID, key.SecurityVersion).
+	pending, err := call.service.activeProposalRows(ctx, src.account, src.securityVersion).
 		WhereEq(proposalOwner, row.OwnerHash).WhereEq(opStatus, proposalPending).
 		WhereGt(opExpiry, now.UnixMilli()).Count(ctx)
 	if err != nil {
@@ -223,29 +220,23 @@ func (call *mcpCall) lock(ctx context.Context) error {
 	if err := rbacsql.LockGeneration(ctx); err != nil {
 		return err
 	}
-	_, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).WhereEq("id", call.key.AccountID).
+	_, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).WhereEq("id", call.source().account).
 		Update(ctx, db.Values{"security_version": db.Raw("security_version")})
 	if err != nil {
 		return err
 	}
-	key, err := mcpKeys(ctx).WhereEq("id", call.key.ID).LockForUpdate().First[mcpKey](ctx)
+	err = call.lockSource(ctx)
 	if db.IsNotFound(err) {
 		return resource.ErrNotFound
 	}
-	if err != nil {
-		return err
-	}
-	if key != call.key {
-		return resource.ErrForbidden
-	}
-	return nil
+	return err
 }
 
 func (call *mcpCall) checkLocked(ctx context.Context) error {
-	if _, _, err := call.service.verifyStoredKey(ctx, call.key); err != nil {
+	if err := call.checkSource(ctx); err != nil {
 		return err
 	}
-	if err := call.service.panel.directHostPolicy(ctx, call.key.actor()); err != nil {
+	if err := call.service.panel.directHostPolicy(ctx, mcpActor(call.source().account)); err != nil {
 		return err
 	}
 	if err := call.service.proposalPermission(ctx); err != nil {

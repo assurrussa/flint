@@ -141,7 +141,25 @@ func (s *mcpService) verifyStoredKey(ctx context.Context, key mcpKey) (mcpKey, m
 	if err := json.Unmarshal([]byte(key.GrantJSON), &grant); err != nil || len(grant.Resources) == 0 {
 		return key, grant, ErrAccessUnavailable
 	}
+	if s.remote != nil {
+		grant.limitLocal(s.remote.StdioReadOnly)
+		if len(grant.Resources) == 0 {
+			return key, grant, resource.ErrForbidden
+		}
+	}
 	return key, grant, nil
+}
+
+func (grant *mcpGrant) limitLocal(readOnly []string) {
+	if readOnly == nil {
+		return
+	}
+	grant.Resources = slices.DeleteFunc(grant.Resources, func(spec MCPResource) bool {
+		return !slices.Contains(readOnly, spec.Key)
+	})
+	for i := range grant.Resources {
+		grant.Resources[i].ProposeCreate, grant.Resources[i].ProposeUpdate = nil, nil
+	}
 }
 
 func (s *mcpService) partition(ctx context.Context, actor Principal) (string, error) {
@@ -191,10 +209,10 @@ func (key mcpKey) checkCurrent(ctx context.Context, generation uint64) error {
 func (s *mcpService) selectGrant(ctx context.Context, account adminauth.Account, form mcpIssueForm) (mcpGrant, error) {
 	var grant mcpGrant
 	selected := form.Resources
-	if len(selected) == 0 || len(selected) > len(s.specs) {
+	if len(selected) == 0 || len(selected) > len(s.localSpecs) {
 		return grant, resource.ErrInvalidQuery
 	}
-	for _, spec := range s.specs {
+	for _, spec := range s.localSpecs {
 		if !slices.Contains(selected, spec.Key) {
 			continue
 		}
@@ -206,6 +224,9 @@ func (s *mcpService) selectGrant(ctx context.Context, account adminauth.Account,
 	}
 	if len(grant.Resources) != len(selected) {
 		return grant, resource.ErrInvalidQuery
+	}
+	if !s.localProposals && len(form.ProposeCreate)+len(form.ProposeUpdate) != 0 {
+		return grant, resource.ErrForbidden
 	}
 	if err := s.grantProposals(ctx, &grant, form); err != nil {
 		return grant, err

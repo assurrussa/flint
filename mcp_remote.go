@@ -19,7 +19,7 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// MCPRemote additionally permits an active member to grant and use remote reads.
+// MCPRemote permits an active member to grant and use remote MCP access.
 const MCPRemote = "mcp.remote"
 
 // MCPIdentity is the verified user access token projection from the host.
@@ -30,10 +30,10 @@ type MCPIdentity struct {
 	IssuedAt, ExpiresAt       time.Time
 }
 
-// MCPRemoteClient pins an OAuth client ID to its maximum set of readable resources.
+// MCPRemoteClient pins an OAuth client ID to its maximum set of operations on resources.
 type MCPRemoteClient struct {
-	ID, Name string
-	Read     []string
+	ID, Name                           string
+	Read, ProposeCreate, ProposeUpdate []string
 }
 
 // MCPRemoteConfig belongs to the transport. ResolveAccount returns the unique,
@@ -43,6 +43,7 @@ type MCPRemoteConfig struct {
 	Clients        []MCPRemoteClient
 	ResolveAccount func(context.Context, Principal) (string, error)
 	Stdio          bool
+	StdioReadOnly  []string
 }
 
 // MCPRemoteModule shares the panel's model plans across optional transports.
@@ -50,13 +51,24 @@ type MCPRemoteConfig struct {
 func MCPRemoteModule(cfg MCPConfig, remote MCPRemoteConfig, transport laravel.Package, specs ...MCPResource) Module {
 	mod := MCPModule(cfg, transport, specs...)
 	pkg, _ := mod.Package.(mcpPackage)
+	remote.StdioReadOnly = slices.Clone(remote.StdioReadOnly)
 	remote.Clients = slices.Clone(remote.Clients)
 	for i := range remote.Clients {
-		remote.Clients[i].Read = slices.Clone(remote.Clients[i].Read)
+		client := &remote.Clients[i]
+		client.Read = slices.Clone(client.Read)
+		client.ProposeCreate = slices.Clone(client.ProposeCreate)
+		client.ProposeUpdate = slices.Clone(client.ProposeUpdate)
 	}
 	pkg.remote = &remote
 	if !remote.Stdio {
-		mod.Migrations = nil
+		mod.Migrations = mod.Migrations[1:]
+	}
+	if (!remote.Stdio || remote.StdioReadOnly != nil) && !remote.enablesProposals() {
+		if remote.Stdio {
+			mod.Migrations = mod.Migrations[:1]
+		} else {
+			mod.Migrations = nil
+		}
 		for i := range pkg.specs {
 			pkg.specs[i].ProposeCreate, pkg.specs[i].ProposeUpdate = nil, nil
 		}
@@ -79,10 +91,9 @@ func (s *mcpService) validateRemote() error {
 			return errors.New("flint: invalid or duplicate remote MCP client")
 		}
 		seen[client.ID] = true
-		for i, key := range client.Read {
-			if s.plans[key] == nil || slices.Contains(client.Read[:i], key) {
-				return errors.New("flint: unknown or duplicate remote MCP resource")
-			}
+		if !s.validReadKeys(client.Read) || !s.validProposalKeys(client, client.ProposeCreate, resource.Create) ||
+			!s.validProposalKeys(client, client.ProposeUpdate, resource.Update) {
+			return errors.New("flint: invalid or duplicate remote MCP resource, operation or dependency")
 		}
 	}
 	return nil
@@ -132,12 +143,15 @@ func (s *mcpService) remotePermission(ctx context.Context) error {
 // A session lasts one HTTP request. Bind the final response to the very same
 // grant and access generation that admitted the request, even on reissue.
 type mcpRemoteSession struct {
-	row        mcpRemoteRow
-	expiry     time.Time
-	generation uint64
+	row               mcpRemoteRow
+	propose, browser  bool
+	options, returned map[remoteOperation]bool
+	expiry            time.Time
+	generation        uint64
 
 	mu        sync.Mutex
 	disclosed map[string]bool
+	snapshots map[string]bool
 }
 
 // OpenRemoteMCP admits one HTTP request after verification by the host.
@@ -154,13 +168,19 @@ func (p *Panel) OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPRe
 	if err != nil {
 		return nil, err
 	}
-	session := &mcpRemoteSession{row: row, expiry: identity.ExpiresAt, disclosed: make(map[string]bool)}
+	session := &mcpRemoteSession{
+		row: row, expiry: identity.ExpiresAt, disclosed: make(map[string]bool), snapshots: make(map[string]bool),
+		propose: slices.Contains(identity.Scopes, "flint.propose"), returned: make(map[remoteOperation]bool),
+	}
 	reader := &MCPReader{ops: ops, remote: session}
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	session.generation = call.generation
+	if call.service.remoteProposals {
+		reader.remoteTools(ctx, call)
+	}
 	if err = call.finish(ctx); err != nil {
 		return nil, err
 	}
@@ -206,8 +226,8 @@ func (reader *MCPReader) RemoteGrantID() string {
 }
 
 // CheckRemote repeats admission and the resource policies for this request's
-// successful reads before releasing the buffered HTTP response. Row visibility
-// is evaluated during the query. The final check does not reload model data.
+// buffered response. Ordinary reads check row visibility during the query.
+// Proposal snapshots also require a current review of the record and relations.
 func (reader *MCPReader) CheckRemote(ctx context.Context) error {
 	if reader.remote == nil {
 		return resource.ErrForbidden
@@ -219,7 +239,23 @@ func (reader *MCPReader) CheckRemote(ctx context.Context) error {
 	session := reader.remote
 	session.mu.Lock()
 	keys := slices.Sorted(maps.Keys(session.disclosed))
+	returned := maps.Clone(session.returned)
+	snapshots := slices.Collect(maps.Keys(session.snapshots))
 	session.mu.Unlock()
+	for _, id := range snapshots {
+		row, e := findProposal(ctx, proposalRows(ctx).WhereEq("id", id).WhereEq(proposalOwner, call.owner()))
+		if e != nil {
+			return e
+		}
+		if _, _, e = call.review(ctx, row); e != nil {
+			return e
+		}
+	}
+	for item := range returned {
+		if _, err = call.permitted(ctx, item.key, item.op); err != nil {
+			return err
+		}
+	}
 	return call.checkReadPolicies(ctx, keys)
 }
 
@@ -291,7 +327,7 @@ func (call *mcpCall) finishRemote(ctx context.Context) error {
 	if err = row.checkCurrent(ctx, call.generation); err != nil {
 		return err
 	}
-	if !session.expiry.After(date.Now(ctx)) {
+	if !session.browser && !session.expiry.After(date.Now(ctx)) {
 		return ErrUnauthenticated
 	}
 	return ctx.Err()

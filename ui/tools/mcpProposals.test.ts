@@ -52,6 +52,14 @@ test('MCP proposals require per-resource consent and removing a dependency clear
   assert.equal(view.update, 'products (price)')
 })
 
+test('MCP reviews identify the remote client separately from personal keys in both locales', () => {
+  const client = { ...proposal, sourceKind: 'remote', sourceName: 'Pricing assistant', clientId: 'pricing' } as const
+  assert.equal(proposalView(client, 'en').source, 'MCP client · Pricing assistant (pricing)')
+  assert.equal(proposalView(client, 'ru').source, 'Клиент MCP · Pricing assistant (pricing)')
+  assert.equal(proposalView(proposal, 'en').source, 'MCP key · Inventory')
+  assert.equal(proposalView({ ...proposal, sourceKind: 'key', sourceName: 'Local' }, 'ru').source, 'Ключ MCP · Local')
+})
+
 test('MCP reviews display exact localized money, reference IDs, and plain integer input units', () => {
   const price = proposal.changes[0]
   const view = changeView(price, 'ru')
@@ -119,6 +127,24 @@ test('a lost MCP decision response triggers a read only, even when another butto
   assert.equal(controller.getState().canReject, false)
   await controller.decide('apply')
   assert.deepEqual(calls, ['GET ' + path, 'POST ' + path + '/apply', 'GET ' + path])
+})
+
+test('a revoked remote grant removes the private review and cannot resubmit the decision', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(proposal.createdAt) })
+  const calls: string[] = []
+  const controller = createMCPReview(path)
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    calls.push(init.method!)
+    if (calls.length === 1) return Response.json({ ...proposal, sourceKind: 'remote', sourceName: 'Stock', clientId: 'stock' })
+    return Response.json({}, { status: init.method === 'POST' ? 403 : 404 })
+  })
+  await controller.refresh()
+  assert.ok(controller.getState().canApply)
+  await controller.decide('apply')
+  assert.ok(controller.getState().error)
+  assert.equal(controller.getState().review, undefined)
+  await controller.decide('reject')
+  assert.deepEqual(calls, ['GET', 'POST', 'GET'])
 })
 
 test('an MCP review refreshes conflicts, discards unavailable data, and ignores late credentials after leaving', async t => {

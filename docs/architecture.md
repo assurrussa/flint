@@ -56,9 +56,17 @@ An absent, trashed or out-of-scope row returns `resource.ErrNotFound`.
 Treat Go callers as trusted host code. `ListRecords` can include storage keys
 and values intended for different screens. The [MCP module](mcp.md) compiles
 separate scalar projections from the registered model bindings. `Panel.OpenMCP`
-binds a reader to a personal key. Each call intersects the stored grant with
-the running declarations, checks current access on the writer and applies
-the model's row scope. Registering a model alone grants no external access.
+binds a reader to a personal key. For [Remote MCP](remote-mcp.md),
+`Panel.OpenRemoteMCP` binds one HTTP request to a verified OAuth identity and
+the employee's grant. Each call intersects the grant with the running
+declarations, checks current access on the writer and applies the model's
+row scope. Registering a model alone grants no external access.
+
+Both transports can prepare [proposals](remote-mcp.md#propose-a-change)
+under explicit permissions. The encrypted proposal belongs to its original
+key or remote grant. Only the granting employee can decide in a panel
+session. Approval rechecks access and the proposed values under lock and
+commits the change, history, decision and audit in one transaction.
 
 `Panel.ReadProjectAppearance` and `Panel.SaveProjectAppearance` use the same built-in module as the browser. The Go caller supplies an application context carrying an authenticated `Principal`. Panel membership and the configured shared host policy check admission on every call. The appearance module checks the same edit policy for both entry points. The HTTP adapter owns request decoding, statuses and notifications. Go callers receive the result and typed errors.
 

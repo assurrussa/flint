@@ -69,10 +69,39 @@ func TestRemoteOptions(t *testing.T) {
 	}
 	keys := []string{"products"}
 	client := Client("inventory", "Inventory").Read(keys...)
+	proposals := client.ProposeCreate(keys...).ProposeUpdate(keys...)
+	local := base.WithStdioReadOnly(keys...)
 	keys[0] = "orders"
 	if client.client.Read[0] != "products" || !client.Read("orders").invalid {
 		t.Fatal("invalid client read selections")
 	}
+	if proposals.invalid || client.client.ProposeCreate != nil || client.client.ProposeUpdate != nil ||
+		proposals.client.ProposeCreate[0] != "products" || proposals.client.ProposeUpdate[0] != "products" {
+		t.Fatal("client proposal selections changed after declaration")
+	}
+	if !client.ProposeCreate().invalid || !client.ProposeUpdate().invalid ||
+		!proposals.ProposeCreate("other").invalid || !proposals.ProposeUpdate("other").invalid {
+		t.Fatal("empty or duplicate proposal declaration")
+	}
+	if local.invalid || !local.config.Stdio || local.config.StdioReadOnly[0] != "products" || base.config.Stdio ||
+		!base.WithStdioReadOnly().invalid || !local.WithStdio().invalid || !local.WithStdioReadOnly("products").invalid ||
+		!base.WithStdio().WithStdioReadOnly("products").invalid {
+		t.Fatal("invalid stdio selection")
+	}
+}
+
+func TestRemoteProposalMetadata(t *testing.T) {
+	spec := remoteSpec()
+	if len(spec.scopes()) != 1 {
+		t.Fatal("remote read-only module advertised additional scopes")
+	}
+	spec.config.Clients[0].ProposeUpdate = []string{"orders"}
+	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{remotePackage{spec: spec}}})
+	const metadata = "https://panel.example.com/.well-known/oauth-protected-resource/api/mcp"
+	app.Get(metadata).AssertStatus(http.StatusOK).
+		AssertJSONPath("scopes_supported.0", readScope).AssertJSONPath("scopes_supported.1", proposeScope)
+	app.PostJSON(resourceURL, nil).AssertStatus(http.StatusUnauthorized).
+		AssertHeader("WWW-Authenticate", `Bearer resource_metadata="`+metadata+`", scope="flint.read"`)
 }
 
 func TestRemoteMetadata(t *testing.T) {
@@ -94,9 +123,17 @@ type remoteProbe struct {
 	subject string
 	denial  error
 	checks  atomic.Int32
+	listed  atomic.Int32
 }
 
 func (p *remoteProbe) RemoteGrantID() string { return "grant" }
+
+func (p *remoteProbe) DiscloseProposalTools() { p.listed.Add(1) }
+
+func (p *remoteProbe) ProposalScopeRequired(operation, key string) bool {
+	return operation == "status" && (p.create || p.update) && key == "" ||
+		key == "products" && (operation == "create" && p.create || operation == "update" && p.update)
+}
 
 func (p *remoteProbe) CheckRemote(context.Context) error {
 	p.checks.Add(1)
@@ -435,23 +472,41 @@ func TestRemoteParallelClients(t *testing.T) {
 	wg.Wait()
 }
 
-func TestRemoteSDK(t *testing.T) {
-	p := &remoteProbe{probe: probe{create: true, update: true}}
-	e := testEndpoint(t, p)
+func connectRemote(t *testing.T, e *endpoint) *mcp.ClientSession {
+	t.Helper()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A local reverse proxy preserves the configured public host.
 		r.Host = "panel.example.com"
 		r.Header.Set("Authorization", "Bearer token")
 		e.ServeHTTP(w, r)
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	client := mcp.NewClient(&mcp.Implementation{Name: "tests", Version: "1"}, nil)
 	tr := &mcp.StreamableClientTransport{Endpoint: server.URL, HTTPClient: server.Client()}
 	session, err := client.Connect(t.Context(), tr, &mcp.ClientSessionOptions{ProtocolVersion: protocol})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = session.Close() }()
+	t.Cleanup(func() { _ = session.Close() })
+	return session
+}
+
+func TestRemoteSDKDisclosure(t *testing.T) {
+	p := &remoteProbe{probe: probe{create: true, update: true}}
+	e := testEndpoint(t, p)
+	e.verify = allowProposals
+	session := connectRemote(t, e)
+	if got := invoke(t, session, readTool, `{"resource":"orders","id":"17"}`); got.IsError || p.listed.Load() != 0 {
+		t.Fatal("ordinary read disclosed proposal tools", got)
+	}
+	if _, err := session.ListTools(t.Context(), nil); err != nil || p.listed.Load() != 1 {
+		t.Fatal("did not track the advertised tools", err)
+	}
+}
+
+func TestRemoteSDK(t *testing.T) {
+	p := &remoteProbe{probe: probe{create: true, update: true}}
+	session := connectRemote(t, testEndpoint(t, p))
 	tools, err := session.ListTools(t.Context(), nil)
 	if err != nil || len(tools.Tools) != 3 || tools.GetCacheScope() != "private" || tools.GetTTLMs() != 0 {
 		t.Fatalf("tools list: %+v %v", tools, err)

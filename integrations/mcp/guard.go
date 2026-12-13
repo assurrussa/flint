@@ -65,9 +65,12 @@ func result[T any](ctx context.Context, out T, rows int, err error) (*mcp.CallTo
 
 // guard runs outside the SDK's schema validation and serialization, which can
 // otherwise echo invalid input or change the size of the final tool response.
-func guard(parent context.Context, log *slog.Logger, proposals bool) mcp.Middleware {
+func guard(parent context.Context, log *slog.Logger, access proposalAccess) mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if method == "tools/list" && access.listed != nil {
+				access.listed()
+			}
 			call, ok := req.(*mcp.CallToolRequest)
 			if !ok {
 				return next(ctx, method, req)
@@ -79,7 +82,7 @@ func guard(parent context.Context, log *slog.Logger, proposals bool) mcp.Middlew
 			switch name {
 			case catalogTool, listTool, readTool:
 			case createTool, updateTool, statusTool:
-				if !proposals || !uniqueProposalKeys(call.Params.Arguments, true) {
+				if !access.allow(name, call.Params.Arguments) {
 					return failure(errInvalidRequest), nil
 				}
 			default:

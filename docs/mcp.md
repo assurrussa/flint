@@ -1,7 +1,7 @@
 # Use Flint from a local MCP client
 
-For HTTPS clients, see [remote reads with OAuth](remote-mcp.md). Personal
-keys and proposals belong to the local command.
+For HTTPS clients, see [Remote MCP with OAuth](remote-mcp.md). Personal
+keys belong to the local command. Both transports support reviewed proposals.
 
 A local client launches the application's `flint:mcp` command over stdio.
 It can discover selected model resources, list visible records and read an
@@ -112,7 +112,10 @@ The starter ships with proposals off. To try both operations, follow the
 `FLINT_MCP_PROPOSALS=true` and the default `FLINT_DEMO_AUDIT=true`. Rerun
 `go run . migrate` in the starter, rebuild the executable and restart both
 the panel and the local command. The module adds the prefixed
-`mcp_proposals` table only when a resource declares proposals.
+`mcp_proposals` table when proposals are enabled. Upgrading an existing
+installation also requires migration. It preserves earlier encrypted
+proposals and their request IDs. For [both transports](remote-mcp.md#embed-the-integration),
+the starter controls remote proposals separately with `FLINT_MCP_REMOTE_PROPOSALS`.
 
 Grant members global `mcp.use` and `mcp.propose` plus the resource permissions
 below. Issue a new key under **Settings → MCP keys**. Existing keys retain
@@ -190,8 +193,9 @@ and `stale`. Inaccessible records and revoked keys cannot be reviewed.
 Use a nonblank `requestId` of up to 128 characters. Retry the same operation
 and inputs with that ID and key to recover the result for 24 hours from
 submission. Different inputs with the same ID conflict. New requests are
-limited to 10 per minute per key and 25 pending per account and partition.
-Revoked and expired keys release their pending slots.
+limited to 10 per minute per key. Local and remote proposals share a limit
+of 25 pending per account and partition. Revoked and expired keys or remote
+grants release their pending slots.
 
 Flint encrypts proposal snapshots with the application key. After 24 hours
 they become inaccessible. New submissions prune up to 100 old rows at a
