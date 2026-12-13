@@ -43,7 +43,7 @@ fi
 if [ "${FLINT_TEST_ADMIN_DIRECTORY:-0}" = 1 ]; then
     (cd "$starter" && FLINT_TEST_DIRECTORY_FIXTURE="$sandbox" go test -count=1 -run '^TestSeedAdministratorDirectoryBrowserFixture$' .)
 fi
-if [ "${FLINT_MCP_PROPOSALS:-false}" = true ]; then
+if [ "${FLINT_MCP_PROPOSALS:-false}" = true ] || [ "${FLINT_MCP_REMOTE_PROPOSALS:-false}" = true ]; then
     (cd "$starter" && FLINT_TEST_MCP_FIXTURE="$sandbox" FLINT_TEST_STARTER_BIN="$app" \
         go test -count=1 -run '^TestSeedMCPBrowserProposals$' .)
 fi

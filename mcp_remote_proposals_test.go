@@ -290,7 +290,8 @@ func TestRemoteMCPReadOnlyStdio(t *testing.T) {
 	if c, u := local.ProposalTools(); c || u {
 		t.Fatal("read-only local key acquired proposal access")
 	}
-	if _, err = local.ProposeUpdate(ctx, exportKey, "1", map[string]any{"price": "1"}, "local"); !errors.Is(err, resource.ErrForbidden) {
+	_, err = local.ProposeUpdate(ctx, exportKey, "1", map[string]any{"price": "1"}, "local")
+	if !errors.Is(err, resource.ErrForbidden) {
 		t.Fatal("direct proposal accepted", err)
 	}
 	page := sendAdminCookieRequest(t, f.app.Client.WithoutRedirects(), http.MethodGet, mcpPath, nil, f.cookie).AssertOK()

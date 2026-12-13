@@ -50,7 +50,9 @@ func optionalMCP(env *config.Env, transport http.RoundTripper) ([]flint.Module, 
 			Detail("id", "status", "fulfillment", "total").
 			Filters("fulfillment").Sorts("id", "total").PageSize(25))
 	}
-	if local && env.Bool("FLINT_MCP_PROPOSALS", false) {
+	localProposals := local && env.Bool("FLINT_MCP_PROPOSALS", false)
+	remoteProposals := remote && env.Bool("FLINT_MCP_REMOTE_PROPOSALS", false)
+	if localProposals || remoteProposals {
 		products = products.ProposeCreate("name", "price", "seller").ProposeUpdate("price")
 		resources = append(resources, flintmcp.Resource("demo-sellers").List("id", "name").Detail("id", "name").PageSize(25))
 	}
@@ -62,13 +64,21 @@ func optionalMCP(env *config.Env, transport http.RoundTripper) ([]flint.Module, 
 	if err != nil {
 		return nil, err
 	}
-	inventory := flintmcp.Client(env.Require("FLINT_MCP_REMOTE_CLIENT_ID"), "Inventory assistant").Read("demo-products")
+	inventory := flintmcp.Client(env.Require("FLINT_MCP_REMOTE_CLIENT_ID"), "Inventory assistant")
+	if remoteProposals {
+		inventory = inventory.Read("demo-products", "demo-sellers").
+			ProposeCreate("demo-products").ProposeUpdate("demo-products")
+	} else {
+		inventory = inventory.Read("demo-products")
+	}
 	endpoint := flintmcp.Remote(env.Require("FLINT_MCP_REMOTE_URL")).
 		OAuth(env.Require("FLINT_MCP_REMOTE_ISSUER"), provider.verify).
 		Accounts(provider.resolve).
 		Clients(inventory)
-	if local {
+	if localProposals {
 		endpoint = endpoint.WithStdio()
+	} else if local {
+		endpoint = endpoint.WithStdioReadOnly("demo-products", "demo-orders")
 	}
 	return []flint.Module{endpoint.New(flintmcp.Config{}, resources...)}, env.Err()
 }

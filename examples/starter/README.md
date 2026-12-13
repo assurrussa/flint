@@ -345,6 +345,11 @@ Check `printenv FLINT_MCP FLINT_MCP_PROPOSALS` in both services and
 Dokploy's shared environment. From the repository root, `make test-dokploy-mcp`
 checks the Compose configuration with synthetic values.
 
+The HTTP service alone receives the [remote settings](#remote-mcp-client).
+Set `FLINT_MCP_REMOTE=true` for remote reads. To let the assistant submit
+product creation and price changes for staff review, also set
+`FLINT_MCP_REMOTE_PROPOSALS=true` and redeploy with migrations enabled.
+
 With the standard Dokploy network, Compose resolves `dokploy-traefik` at
 startup and trusts its private address so login limits use each visitor's IP.
 An explicit `TRUSTED_PROXIES` list of IP addresses or CIDRs overrides the
@@ -493,6 +498,21 @@ a trusted mapping from Flint account IDs to subjects. It defaults to off.
 Dokploy passes the remote settings to `admin` alone. Use **Settings → MCP
 clients** to grant or revoke access. A local key cannot authenticate here.
 
+To enable remote proposals, set `FLINT_MCP_REMOTE_PROPOSALS=true`, keep
+the demo catalogue and audit enabled, then migrate and restart the starter.
+Use the public HTTPS origin of the panel for `APP_URL` so the assistant
+can return a review link. Configure the assistant to request
+`flint.read flint.propose`. In **Settings → MCP clients**, grant the
+Inventory assistant product reads and select the individual operations.
+Creation requires seller reads as well. Existing read grants stay read-only.
+
+Only the employee who granted access can approve or reject a proposal in
+Flint. Approval expires after at most 15 minutes, sooner if the original
+access token or grant expires. A refreshed token does not extend this time.
+Revoking or replacing the grant makes its pending proposals inaccessible.
+The local and remote switches are independent. Enabling remote proposals
+alone keeps seller reads and proposals unavailable to personal keys.
+
 ## Local MCP client
 
 The [MCP guide](../../docs/mcp.md#try-the-starter) walks through connecting
@@ -525,14 +545,21 @@ background exports and confirmed imports in both clients. Each test server
 uses a temporary SQLite database and replaces its Laravel queue worker
 after the first job.
 
-Run `make test-browser-mcp` for key issuance, revocation and proposal
-decisions in React and Vue. Run
+Run `make test-browser-mcp` for key issuance, remote grants, revocation and
+proposal decisions in React and Vue. Run
+`go -C examples/starter test -count=1 -run '^TestStarterRemoteMCP' .`
+for a local TLS issuer with OAuth, the SDK and the real panel. Run
 `go -C examples/starter test -count=1 -run '^TestStarterMCP(Proposals|Stdio)$' .`
 for the SDK client and starter executable. The root package runs SQLite
 automatically. Provide separate disposable databases for `TestMCPAccess`
-with `FLINT_TEST_MCP_POSTGRES_URL` and `FLINT_TEST_MCP_MYSQL_URL`, and for
-`TestMCPProposals` with `FLINT_TEST_MCP_PROPOSALS_POSTGRES_URL` and
-`FLINT_TEST_MCP_PROPOSALS_MYSQL_URL`.
+and the grant and proposal tests.
+
+| Test | PostgreSQL | MySQL |
+| --- | --- | --- |
+| `TestMCPAccess` | `FLINT_TEST_MCP_POSTGRES_URL` | `FLINT_TEST_MCP_MYSQL_URL` |
+| `TestMCPProposals` | `FLINT_TEST_MCP_PROPOSALS_POSTGRES_URL` | `FLINT_TEST_MCP_PROPOSALS_MYSQL_URL` |
+| `TestRemoteMCPGrant` | `FLINT_TEST_MCP_REMOTE_POSTGRES_URL` | `FLINT_TEST_MCP_REMOTE_MYSQL_URL` |
+| `TestRemoteMCPProposals` | `FLINT_TEST_MCP_REMOTE_PROPOSALS_POSTGRES_URL` | `FLINT_TEST_MCP_REMOTE_PROPOSALS_MYSQL_URL` |
 
 To test the independent starter's Access page on all three supported databases, set `FLINT_TEST_STARTER_ACCESS_POSTGRES_URL` and `FLINT_TEST_STARTER_ACCESS_MYSQL_URL` to separate, empty disposable databases, then run `go -C examples/starter test -count=1 -v -run '^TestIndependentStarterAccess$' .`. SQLite runs automatically. The SQL catalogue suite (`go test -count=1 -v ./internal/rbacsql -run '^TestStore$'`) uses its own empty databases via `FLINT_TEST_RBAC_POSTGRES_URL` and `FLINT_TEST_RBAC_MYSQL_URL`.
 
