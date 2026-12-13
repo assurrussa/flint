@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -341,6 +342,74 @@ func TestMCPStricterMFA(t *testing.T) {
 	if _, err := p.OpenMCP(client.Context(), key.Token); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatal("accepted a password-only key after requiring MFA", err)
 	}
+}
+
+func TestMCPKeyWithEmailMFA(t *testing.T) {
+	f, opts := mcpSetup(t, "", nil)
+	mailbox := make(accountRecoveryMailbox, 8)
+	f.p = testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id"}},
+		flint.AdminSecurityConfig{MFA: flint.MFARequired, EmailFactor: true, Mail: mailbox})
+	opts.Packages = []laravel.Package{f.p}
+	f.app = laraveltest.New(t, opts)
+	startInvitationTestAccess(t, f.app.Context(), f.p)
+	ctx, cancel := context.WithCancel(f.app.Context())
+	done := make(chan error, 1)
+	go func() { done <- f.p.RunAuthMail(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("unexpected mail runner exit: %v", err)
+		}
+	})
+	code := func(event string) string {
+		t.Helper()
+		msg := mailbox.requireEvent(t, event)
+		if msg.To != mcpStaffEmail || !msg.Secret {
+			t.Fatal("MFA code was not sent privately to the member")
+		}
+		return strings.TrimSuffix(strings.TrimPrefix(msg.Text, "Your Flint confirmation code is "), ".")
+	}
+
+	const factor = "/panel/auth/factor"
+	client := f.app.Client.WithoutRedirects()
+	page := sendAdminCookieRequest(t, client, http.MethodGet, inviteLogin, nil).AssertOK()
+	form := url.Values{"email": {mcpStaffEmail}, "password": {mcpPassword}, "_token": {page.Request.Session().Token()}}
+	login := sendAdminCookieRequest(t, client, http.MethodPost, inviteLogin, form, flintWireCookie(t, page)).AssertRedirect(factor)
+	pending := flintWireCookie(t, login)
+	page = sendAdminCookieRequest(t, client, http.MethodGet, factor, nil, pending).AssertOK()
+	form = url.Values{"action": {"setup"}, "kind": {"email"}, "_token": {page.Request.Session().Token()}}
+	sendAdminCookieRequest(t, client, http.MethodPost, factor, form, pending).AssertRedirect(factor)
+	form = url.Values{"action": {"send"}, "_token": {page.Request.Session().Token()}}
+	sendAdminCookieRequest(t, client, http.MethodPost, factor, form, pending).AssertRedirect(factor)
+	form.Set("action", "confirm")
+	form.Set("code", code("factor_code"))
+	f.cookie = flintWireCookie(t, sendAdminCookieRequest(t, client, http.MethodPost, factor, form, pending).AssertOK())
+
+	f.post(t, f.cookie, mcpPath+"/code", `{"current":"`+mcpPassword+`"}`).AssertOK()
+	issue := func(proof string) *webtest.Response {
+		t.Helper()
+		body := `{"name":"Client","resources":["reports"],"current":"` + mcpPassword + `","code":"` + proof + `"}`
+		return f.post(t, f.cookie, mcpPath, body)
+	}
+	proof := code("reauth_code")
+	wrong := "000000"
+	if proof == wrong {
+		wrong = "000001"
+	}
+	issue(wrong).AssertStatus(http.StatusUnprocessableEntity)
+	response := issue(proof).AssertOK()
+	var key issuedMCPKey
+	if err := json.Unmarshal([]byte(response.Body), &key); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := f.p.OpenMCP(ctx, key.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page, err := reader.List(ctx, exportKey, resource.Query{}); err != nil || len(page.Items) != 2 {
+		t.Fatal("MFA-verified key could not list reports", err)
+	}
+	issue(proof).AssertStatus(http.StatusUnprocessableEntity)
 }
 
 func TestMCPExpiry(t *testing.T) {

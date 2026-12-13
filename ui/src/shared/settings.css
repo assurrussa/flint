@@ -52,7 +52,7 @@
 .flint-mcp-keys > .flint-actions p { flex: 1 1 20rem; color: var(--flint-page-muted); }
 .flint-mcp-resources { display: grid; gap: .7rem; border: 0; margin: 0; padding: 0; min-width: 0; }
 .flint-mcp-resources legend { font-weight: 600; margin-bottom: .4rem; padding: 0; }
-.flint-mcp-resources label:has(input) { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
+.flint-field.flint-mcp-resources label { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
 .flint-mcp-resources input { flex: none; }
 .flint-mcp-resources p { padding-inline-start: 1.7rem; }
 .flint-mcp-token {
