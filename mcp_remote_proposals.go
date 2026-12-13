@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/config"
 
+	"github.com/assurrussa/flint/internal/mcpwire"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -53,7 +54,7 @@ func (s *mcpService) configureSession(app config.App, security AdminSecurityConf
 		return nil
 	}
 	u, err := url.Parse(app.URL)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" && u.Path != "/" ||
+	if err != nil || !mcpwire.ValidAuthority(u) || u.Path != "" && u.Path != "/" ||
 		u.ForceQuery || u.RawQuery != "" || strings.Contains(app.URL, "#") ||
 		(u.Scheme != "https" && (app.Env != config.Local || !isLoopbackAppURL(app.URL))) {
 		return errors.New("flint: remote MCP proposals require a trusted HTTPS APP_URL origin")

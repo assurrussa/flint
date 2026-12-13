@@ -175,6 +175,8 @@ if (remote) {
     await button(issued, 'Revoke').click();
     await button(settings.getByRole('dialog', { name: 'Revoke access' }), 'Revoke').click();
     await expect(issued).toContainText('Access revoked');
+    await expect(issued).not.toContainText('Creation proposals');
+    await expect(issued).not.toContainText('Update proposals');
     const decision = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(path + '/apply'));
     await button(page, 'Apply').click();
     expect([403, 404]).toContain((await decision).status());

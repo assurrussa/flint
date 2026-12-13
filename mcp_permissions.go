@@ -226,12 +226,17 @@ func (call *mcpCall) tools(ctx context.Context) (create, update bool) {
 // ProposalTools reports the tools to register at transport startup. Each call
 // independently checks the current permissions and row policies.
 func (reader *MCPReader) ProposalTools() (create, update bool) {
+	return reader.create, reader.update
+}
+
+// DiscloseProposalTools includes the advertised operations in CheckRemote.
+// Registering tools for a request does not itself disclose their schemas.
+func (reader *MCPReader) DiscloseProposalTools() {
 	if session := reader.remote; session != nil && session.propose {
 		session.mu.Lock()
 		maps.Copy(session.returned, session.options)
 		session.mu.Unlock()
 	}
-	return reader.create, reader.update
 }
 
 func (call *mcpCall) checkCreateFields(ctx context.Context, fields []MCPField, detail []string) error {
