@@ -22,22 +22,26 @@ import (
 // Entry contains only safe display data. Internal metadata and raw snapshots
 // never cross the panel boundary.
 type Entry struct {
-	ID           string   `json:"id"`
-	Kind         string   `json:"kind"`
-	Action       string   `json:"action,omitempty"`
-	Actor        string   `json:"actor"`
-	Source       string   `json:"source"`
-	Outcome      string   `json:"outcome"`
-	ExportFormat string   `json:"exportFormat,omitempty"`
-	ExportRows   *int     `json:"exportRows,omitempty"`
-	Resource     string   `json:"resource"`
-	RecordID     string   `json:"recordId"`
-	Revision     string   `json:"revision,omitempty"`
-	RestoredFrom string   `json:"restoredFrom,omitempty"`
-	GroupID      string   `json:"groupId,omitempty"`
-	CreatedAt    string   `json:"createdAt"`
-	Version      bool     `json:"version"`
-	Changes      []Change `json:"changes,omitempty"`
+	ID              string   `json:"id"`
+	Kind            string   `json:"kind"`
+	Action          string   `json:"action,omitempty"`
+	Actor           string   `json:"actor"`
+	Source          string   `json:"source"`
+	Outcome         string   `json:"outcome"`
+	ExportFormat    string   `json:"exportFormat,omitempty"`
+	ExportMode      string   `json:"exportMode,omitempty"`
+	ExportRequested int      `json:"exportRequested,omitempty"`
+	ExportSkipped   int      `json:"exportSkipped,omitempty"`
+	ExportColumns   int      `json:"exportColumns,omitempty"`
+	ExportRows      *int     `json:"exportRows,omitempty"`
+	Resource        string   `json:"resource"`
+	RecordID        string   `json:"recordId"`
+	Revision        string   `json:"revision,omitempty"`
+	RestoredFrom    string   `json:"restoredFrom,omitempty"`
+	GroupID         string   `json:"groupId,omitempty"`
+	CreatedAt       string   `json:"createdAt"`
+	Version         bool     `json:"version"`
+	Changes         []Change `json:"changes,omitempty"`
 }
 
 type Page struct {
@@ -81,14 +85,7 @@ func Summaries(events []audit.Entry) []Entry {
 	for _, e := range events {
 		row := summary(e)
 		if e.Kind == exporting.Event && e.RecordID == "" {
-			if format, _ := e.Metadata["format"].(string); format == "csv" || format == "xlsx" {
-				row.ExportFormat = format
-			}
-			if count, ok := e.Metadata["rows"].(json.Number); ok && e.Outcome == audit.Success {
-				if n, err := strconv.Atoi(count.String()); err == nil && n >= 0 {
-					row.ExportRows = &n
-				}
-			}
+			row.exportSummary(e)
 		}
 		if e.Kind == "record.version_restored" {
 			id, _ := e.Metadata["source_event_id"].(string)
@@ -100,6 +97,31 @@ func Summaries(events []audit.Entry) []Entry {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+func (row *Entry) exportSummary(e audit.Entry) {
+	if format, _ := e.Metadata["format"].(string); format == "csv" || format == "xlsx" {
+		row.ExportFormat = format
+	}
+	if mode, _ := e.Metadata["mode"].(string); mode == "all" || mode == "selected" {
+		row.ExportMode = mode
+	}
+	count := func(key string) (int, bool) {
+		value, _ := e.Metadata[key].(json.Number)
+		n, err := strconv.Atoi(value.String())
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		return n, true
+	}
+	if row.ExportMode == "selected" {
+		row.ExportRequested, _ = count("requested")
+		row.ExportSkipped, _ = count("skipped")
+	}
+	row.ExportColumns, _ = count("columns")
+	if n, ok := count("rows"); ok && e.Outcome == audit.Success {
+		row.ExportRows = &n
+	}
 }
 
 func summary(e audit.Entry) Entry {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"reflect"
 	"slices"
 	"strings"
@@ -22,7 +23,22 @@ import (
 // ErrExportLimit indicates that the result cannot fit a synchronous export.
 var ErrExportLimit = errors.New("flint: export limit exceeded")
 
-// ExportOptions selects a fixed projection for one resource's list operation.
+// ExportSelection narrows an authorized list. Nil slices keep the complete
+// list and declared field order. Explicit empty selections are invalid.
+type ExportSelection struct {
+	RecordIDs []string
+	Fields    []string
+}
+
+// exportProjection belongs to one cursor. Its columns may reference the
+// immutable registration, and its remaining IDs are consumed as rows arrive.
+type exportProjection struct {
+	keys      []string
+	columns   []binding
+	remaining map[string]bool
+}
+
+// ExportOptions declares the allowed projection for one resource's list operation.
 type ExportOptions[T any] struct {
 	keys         []string
 	formats      []excel.Format
@@ -113,6 +129,18 @@ func (s *store[T]) ExportFormats() []excel.Format {
 	return slices.Clone(s.options.Export.formats)
 }
 
+func (s *store[T]) ExportFields() []string {
+	if s.options.Export == nil {
+		return nil
+	}
+	return slices.Clone(s.options.Export.keys)
+}
+
+func (s *store[T]) ExportMaxSelected() int {
+	maxRows, _ := s.ExportLimits()
+	return min(500, maxRows)
+}
+
 func (s *store[T]) ExportLimits() (int, int64) {
 	if s.options.Export == nil {
 		return 0, 0
@@ -172,14 +200,55 @@ func (s *store[T]) AuthorizeExport(ctx context.Context) (string, error) {
 	return scope, nil
 }
 
+func (s *store[T]) exportProjection(selection ExportSelection) (exportProjection, error) {
+	o := s.options.Export
+	p := exportProjection{keys: o.keys, columns: o.columns}
+	if keys := selection.Fields; keys != nil {
+		if len(keys) == 0 || len(keys) > len(o.keys) {
+			return exportProjection{}, resource.ErrInvalidQuery
+		}
+		p.keys = slices.Clone(keys)
+		p.columns = make([]binding, len(keys))
+		for i, key := range keys {
+			n := slices.Index(o.keys, key)
+			if n < 0 || slices.Contains(keys[:i], key) {
+				return exportProjection{}, resource.ErrInvalidQuery
+			}
+			p.columns[i] = o.columns[n]
+		}
+	}
+	ids := selection.RecordIDs
+	if ids == nil {
+		return p, nil
+	}
+	if len(ids) == 0 {
+		return exportProjection{}, resource.ErrInvalidQuery
+	}
+	if len(ids) > s.ExportMaxSelected() {
+		return exportProjection{}, ErrExportLimit
+	}
+	p.remaining = make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !s.validBatchID(id) || p.remaining[id] {
+			return exportProjection{}, resource.ErrInvalidQuery
+		}
+		p.remaining[id] = true
+	}
+	return p, nil
+}
+
 // Export consumes the trusted scope returned by AuthorizeExport in this operation.
 // Output is provisional until the entire write succeeds.
 func (s *store[T]) Export(
-	ctx context.Context, q resource.Query, format excel.Format, scope string, dst io.Writer, limit int,
+	ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
 ) (int, error) {
 	o := s.options.Export
 	if o == nil || !slices.Contains(o.formats, format) || limit <= 0 || limit > o.maxRows {
 		return 0, resource.ErrInvalidQuery
+	}
+	projection, err := s.exportProjection(selection)
+	if err != nil {
+		return 0, err
 	}
 	builder, err := s.ordered(q.Sort, func() (*model.Builder[T], error) {
 		return s.exportQuery(ctx, q.Filters, scope)
@@ -187,8 +256,11 @@ func (s *store[T]) Export(
 	if err != nil {
 		return 0, err
 	}
-	if s.options.AccessScopes == nil {
-		return s.writeExport(ctx, builder, format, scope, dst, limit)
+	if selection.RecordIDs != nil {
+		builder = builder.WhereIn(s.key.field.Column, selection.RecordIDs)
+	}
+	if s.options.AccessScopes == nil && selection.RecordIDs == nil {
+		return s.writeExport(ctx, builder, projection, format, scope, dst, limit)
 	}
 	// Scope may pin a tenant connection with On. Bind both the cursor and
 	// AccessScopes to its transaction so nested SQL fails with db.ErrCursorOpen
@@ -199,36 +271,70 @@ func (s *store[T]) Export(
 	}
 	conn = conn.Within(ctx)
 	write := func(tx context.Context) (int, error) {
-		return s.writeExport(tx, builder.On(db.From(tx)), format, scope, dst, limit)
+		return s.writeExport(tx, builder.On(db.From(tx)), projection, format, scope, dst, limit)
 	}
-	if conn.InTransaction() {
+	// PostgreSQL may reject a route-safe UUID or a Go integer wider than
+	// its SQL column. Isolate invalid parameters from the caller's transaction.
+	checkIDs := selection.RecordIDs != nil && conn.Dialect() == db.Postgres
+	if !checkIDs && (conn.InTransaction() || s.options.AccessScopes == nil) {
 		return write(conn.Context(ctx))
 	}
-	return db.TransactionValue(conn.Context(ctx), write)
+	n, err := db.TransactionValue(conn.Context(ctx), write)
+	if checkIDs && db.FailureOf(err) == db.InvalidValue {
+		return 0, resource.ErrInvalidQuery
+	}
+	return n, err
 }
 
 func (s *store[T]) writeExport(
-	ctx context.Context, builder *model.Builder[T], format excel.Format, scope string, dst io.Writer, limit int,
+	ctx context.Context, builder *model.Builder[T], p exportProjection, format excel.Format, scope string, dst io.Writer, limit int,
 ) (int, error) {
 	count := 0
 	rows := laravel.Rows(ctx, builder, func(row T) (excel.Row, error) {
 		if count >= limit {
 			return nil, ErrExportLimit
 		}
-		record, err := s.exportRow(ctx, row, scope)
-		if err != nil {
-			return nil, err
+		record, err := s.exportRow(ctx, row, scope, p)
+		if len(record) > 0 {
+			count++
 		}
-		count++
-		return record, nil
+		return record, err
 	})
-	if err := excel.Write(ctx, dst, format, s.options.Export.keys, rows); err != nil {
+	if p.remaining != nil {
+		// Peek once on the same cursor. An empty explicit selection has no
+		// file, even if the headers alone would exceed the byte budget.
+		next, stop := iter.Pull2(matchingExportRows(rows))
+		defer stop()
+		row, err, ok := next()
+		if !ok || err != nil {
+			return 0, err
+		}
+		rows = func(yield func(excel.Row, error) bool) {
+			for ok && yield(row, err) {
+				row, err, ok = next()
+			}
+		}
+	}
+	if err := excel.Write(ctx, dst, format, p.keys, rows); err != nil {
 		if errors.Is(err, excel.ErrLimit) {
 			return 0, ErrExportLimit
 		}
 		return 0, err
 	}
 	return count, nil
+}
+
+func matchingExportRows(rows iter.Seq2[excel.Row, error]) iter.Seq2[excel.Row, error] {
+	return func(yield func(excel.Row, error) bool) {
+		for row, err := range rows {
+			if len(row) == 0 && err == nil {
+				continue
+			}
+			if !yield(row, err) {
+				return
+			}
+		}
+	}
 }
 
 func (s *store[T]) exportQuery(ctx context.Context, filters map[string]string, scope string) (*model.Builder[T], error) {
@@ -262,7 +368,7 @@ func (s *store[T]) exportQuery(ctx context.Context, filters map[string]string, s
 	return query.WhereExists(predicate), nil
 }
 
-func (s *store[T]) exportRow(ctx context.Context, row T, scope string) (excel.Row, error) {
+func (s *store[T]) exportRow(ctx context.Context, row T, scope string, p exportProjection) (excel.Row, error) {
 	if s.options.AccessScopes != nil {
 		actual, err := s.exactScope(ctx, row)
 		if err != nil {
@@ -273,8 +379,20 @@ func (s *store[T]) exportRow(ctx context.Context, row T, scope string) (excel.Ro
 		}
 	}
 	value := reflect.ValueOf(row)
-	cells := make(excel.Row, len(s.options.Export.columns))
-	for i, b := range s.options.Export.columns {
+	if p.remaining != nil {
+		id, err := s.id(value)
+		if err != nil {
+			return nil, err
+		}
+		if !p.remaining[id] {
+			// The SQL collation may equate different keys. A zero-width
+			// projection is never a data row, even without an ID column.
+			return excel.Row{}, nil
+		}
+		delete(p.remaining, id)
+	}
+	cells := make(excel.Row, len(p.columns))
+	for i, b := range p.columns {
 		if b.field.Column == s.key.field.Column {
 			id, err := s.id(value)
 			if err != nil {

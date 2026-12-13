@@ -151,6 +151,16 @@ records. Moving to a different page clears the selection.
 For a shared form or per-record computation, use
 [`AllowBulk`](resource-actions.md#apply-one-action-to-a-selection) on a record action.
 
+### Selecting records for export
+
+On a resource with [export enabled](resource-export.md#choose-records-and-columns),
+**Export → Select records** switches the list to an independent selection
+that spans pages and survives sorting. The header checkbox affects the current
+page or all rows loaded so far with **Load more**. Changing the filters clears
+the selection. A reader with export permission can select rows without an
+edit grant or a record revision. **Exit** returns to the usual list controls.
+The standalone grid has no dependency on resource export or authorization.
+
 ### Resource list sorting
 
 Add `fields.Sortable()` to a readable field in a model resource. For example,

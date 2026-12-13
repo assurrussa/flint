@@ -165,6 +165,7 @@ test('export summaries describe collection size without exposing private metadat
   assert.equal(data.rows[0].values.record, 'demo-orders')
   assert.doesNotMatch(JSON.stringify(data.rows), /private/)
   assert.equal(eventTitle({ ...event, exportFormat: 'csv', exportRows: 21 }, 'ru'), 'Экспорт · CSV · 21 запись')
+  assert.equal(eventTitle({ ...event, exportRows: 1, exportSkipped: 2 }, 'ru'), 'Экспорт · XLSX · 1 запись · Пропущено 2')
   assert.equal(eventTitle({ ...event, exportRows: undefined, outcome: 'denied' }, 'en'), 'Export · XLSX')
   assert.equal(eventTitle({ ...event, kind: 'record.created' }, 'en'), 'Record created')
 })

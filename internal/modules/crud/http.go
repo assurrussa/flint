@@ -90,7 +90,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		props["openRecord"] = items[0]
 	}
 	h.putRecordActions(r, props, rows)
-	if err := h.putExport(r, props, query); err != nil {
+	if err := h.putExport(r, props, query, rows); err != nil {
 		return h.resourceError(r, err)
 	}
 	if err := h.putImport(r, props); err != nil {

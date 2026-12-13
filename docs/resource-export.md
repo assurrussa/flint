@@ -8,9 +8,39 @@ start on page two. Selecting rows for a bulk action does not change it.
 
 ![Export all 27 matching orders from page two in Vue](starter-export-vue.png)
 
-The four columns are `id`, `status`, `fulfillment` and `total`. Status and
+The four default columns are `id`, `status`, `fulfillment` and `total`. Status and
 fulfillment are stored codes. The total is an integer in kopecks. Order
 addresses, comments and line items stay out of the file.
+
+## Choose records and columns
+
+Choose **Export → Select records** to start an empty selection. Tick rows
+on any page. The header checkbox affects the current page or, with **Load
+more**, the rows loaded so far. You can select up to 500 records, or fewer
+if the resource has a lower row limit. A selection that would exceed the
+limit leaves the previous selection intact.
+
+- Paging, changing page size and sorting keep the selection. Files follow
+  the current list order, regardless of the order in which you ticked rows.
+- Changing search, filters or trash view clears the selection. The list
+  keeps IDs in memory for this visit. Leaving the list or reloading the
+  document clears them. In the independent starter, browser Back and Forward
+  reload the document to revalidate the session.
+- **Clear selection** removes the ticks. **Exit** returns to the ordinary
+  list. Neither action writes to the records.
+- Downloading keeps the ticks so you can export another format. If only 11
+  of 12 orders still match and are accessible, the file contains 11 orders
+  and the list reports one skipped record. If none remain, refresh the
+  selection. No file is downloaded.
+
+Use **Export → Configure columns** for all matching records or **Columns**
+in selection mode. Tick the columns to include and move them up or down.
+**As in table** copies the visible, allowed columns in their current order,
+including pinned columns. **Defaults** restores the host's declaration.
+Apply at least one column. These choices leave the grid layout and saved
+views unchanged.
+
+![Export two orders and two columns in React on a narrow screen](starter-export-selection-react.png)
 
 ## Enable the operation
 
@@ -32,7 +62,7 @@ export declaration leaves the permission, button and route unregistered.
 - Declare at least one format and one column. Use unique public keys of
   readable scalar list fields. Files, relations, repeaters, custom
   formatters, rich text and hidden list fields cannot be exported.
-  The order of the declaration determines the headers and their order.
+  The declaration defines the available headers and their default order.
   Invalid declarations fail at registration.
 - The existing list policy, host query scope, search, filters, trash
   selection and sort apply on every request. Ties use the primary key.
@@ -54,11 +84,15 @@ export declaration leaves the permission, button and route unregistered.
   Resolve `AccessScopes` from the loaded model. A nested query on the
   cursor's transaction fails with `db.ErrCursorOpen`. This also applies
   when the host scope selects a tenant database with `On`.
+- Flint binds a browser selection to the resource, panel, applied filters,
+  resolved principal and explicit export scope. If the host switches tenants
+  solely inside a query callback, or changes a user without resolving a
+  principal, reload the list document on that switch. Flint cannot detect
+  an identity or partition that only the host knows about.
 - By default each synchronous file is limited to 100,000 data rows and
   32 MiB encoded. Both arguments to `Limits` must be positive. A limit
-  error rejects the whole file. The browser returns to the filtered list
-  with a warning. Narrow the filters and retry. A selection
-  with no matches yields a header-only file.
+  error rejects the whole file. Narrow the filters or select fewer records
+  and retry. Exporting all matches of an empty result yields a header-only file.
 
 ## Call the same operation from Go
 
@@ -69,9 +103,11 @@ path after a successful call.
 ```go
 func writeOrders(ctx context.Context, panel *flint.Panel, dst io.Writer) error {
     file, err := panel.ExportRecords(ctx, "demo-orders", flint.ExportRequest{
-        Format:  excel.XLSX,
-        Filters: map[string]string{"status": "completed"},
-        Sort:    resource.Sort{Key: "total", Direction: resource.Descending},
+        Format:    excel.XLSX,
+        RecordIDs: []string{"17", "42", "105"},
+        Fields:    []string{"total", "status", "id"},
+        Filters:   map[string]string{"status": "completed"},
+        Sort:      resource.Sort{Key: "total", Direction: resource.Descending},
     })
     if err != nil {
         return err
@@ -81,19 +117,44 @@ func writeOrders(ctx context.Context, panel *flint.Panel, dst io.Writer) error {
 }
 ```
 
-The file provides `Name`, `ContentType`, `Size` in bytes and `Rows` excluding
-the header. Handle `flint.ErrOperationUnavailable`, `resource.ErrForbidden`,
+Omit `RecordIDs` to export all matches. Omit `Fields` for all declared
+columns. Each slice can be set independently. Use unique canonical string IDs
+and public field keys. Explicit empty slices, duplicates and invalid values
+return `resource.ErrInvalidQuery`. Exceeding the selection cap returns
+`flint.ErrExportLimit`. An explicit selection with no accessible matches
+returns `flint.ErrExportSelectionEmpty`.
+
+The file provides `Name`, `ContentType`, `Size` in bytes, `Rows` excluding
+the header and `Skipped` for unavailable selections. A missing ID, a row
+outside the authorized query and a row that no longer matches the filter
+all count as skipped. Only the count is reported. Losing list or export
+permission, a policy failure or a row outside the exact scope returned by
+the SQL adapter rejects the entire download.
+
+Handle `flint.ErrOperationUnavailable`, `resource.ErrForbidden`,
 `resource.ErrInvalidQuery` and `flint.ErrExportLimit` according to your
 transport. With a journal, call outside an existing transaction to avoid
 `flint.ErrExportTransaction`. A caller must not be able to roll back the
 event after gaining access to the bytes.
 
-The embedded clients use a native POST to the server-provided
-`exportUrl` under the configured panel prefix, with the current CSRF
-token and one format from `exportFormats`. Only validated filters and
-sort order travel in the query. While a new list selection loads, both
-clients disable export to prevent downloading the previous selection.
-Role preview blocks this operation.
+## Browser requests
+
+Both clients POST a URL-encoded form to `exportUrl` under the configured
+panel prefix with CSRF protection and a `format` from `exportFormats`.
+Only filters and sort travel in the query. The authorized list also supplies
+`exportFields`, `exportMaxSelected` and an opaque `exportContext`.
+
+- For all matching rows, the browser submits a native form. An optional
+  `fields` control contains a JSON array of ordered public keys.
+- For selected rows, send `mode=selected`, the current `exportContext` and
+  `ids` as a JSON array of strings. The optional `fields` control works the
+  same way. The client reads `X-Flint-Export-Rows` and
+  `X-Flint-Export-Skipped` and buffers the file as a Blob for download.
+  HTTP 409 signals a changed selection context or no accessible matches.
+
+Both clients disable downloads during list navigation. Downloads check SQL
+admission and data against the writer, using the current published Access
+decision for the request. Role preview blocks this operation.
 The server finishes a private temporary file before sending the response,
 releases the database cursor, then streams the file to the browser.
 Request completion removes it. Allow temporary disk space for concurrent
@@ -107,8 +168,10 @@ With a journal, a host using only `Config.Authorize` must also configure
 `ResolvePrincipal` to identify the actor. Without an identified actor the
 panel hides the button and rejects direct downloads with HTTP 403.
 When a journal is configured, Flint records one `resource.export` event
-per operation with actor, resource, scope, source, outcome and format.
-Success records the generated row count, including zero. It means the
+per operation with actor, resource, scope, source, outcome, format and
+mode (`all` or `selected`). Explicit selections include the requested count.
+Success records the generated row count, skipped count and column count.
+An entirely unavailable selection records a failure. Success means the
 file was prepared, even if a client later disconnects. A failed journal
 write prevents delivery. No record versions, individual rows or filter
 values are copied into the event.
@@ -126,5 +189,4 @@ an authorized model query. The standalone package has no panel policies.
 
 The starter [imports products](resource-import.md) and exports orders.
 Map columns, preview the entire file and confirm a clean import to save
-all changes together. Selecting individual export records or columns and
-queued processing remain future work.
+all changes together. Both operations run synchronously.

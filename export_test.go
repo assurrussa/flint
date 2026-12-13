@@ -2,8 +2,10 @@ package flint_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -28,7 +31,13 @@ const (
 )
 
 func reportResource(limit int64, beforeRow func(), policy func(context.Context) error) flint.Registration {
-	return flint.Model(flint.Resource[historyProduct]{
+	return flint.Model(reportDefinition(limit, beforeRow, policy))
+}
+
+func reportDefinition(
+	limit int64, beforeRow func(), policy func(context.Context) error,
+) (flint.Resource[historyProduct], flint.ModelOptions[historyProduct]) {
+	return flint.Resource[historyProduct]{
 		Key: exportKey, Title: "Reports", Fields: []flint.Field{
 			fields.Integer("id", "ID"), fields.Text("name", "Name", fields.Filterable()),
 			fields.Integer("price", "Price", fields.Sortable()),
@@ -48,7 +57,7 @@ func reportResource(limit int64, beforeRow func(), policy func(context.Context) 
 		},
 		Export: flint.Export[historyProduct]().Fields("id", "name", "price").Formats(excel.CSV, excel.XLSX).
 			Scope(func(context.Context) (string, error) { return "team/north", nil }).Authorize(policy).Limits(2, limit),
-	})
+	}
 }
 
 func exportFixture(t *testing.T, journalEnabled bool, limit int64) historyFixture {
@@ -57,6 +66,13 @@ func exportFixture(t *testing.T, journalEnabled bool, limit int64) historyFixtur
 }
 
 func newReportFixture(t *testing.T, journalEnabled bool, registration flint.Registration) historyFixture {
+	t.Helper()
+	return reportFixtureWithAccess(t, journalEnabled, registration, &changingAccessSource{})
+}
+
+func reportFixtureWithAccess(
+	t *testing.T, journalEnabled bool, registration flint.Registration, source *changingAccessSource,
+) historyFixture {
 	t.Helper()
 	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
 	reader := flint.Principal{Namespace: "staff", Subject: "reader"}
@@ -67,7 +83,7 @@ func newReportFixture(t *testing.T, journalEnabled bool, registration flint.Regi
 	if journalEnabled {
 		viewer = append(viewer, flint.AuditView)
 	}
-	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	source.current.Store(&flint.AccessSnapshot{
 		Generation: 1, Members: []flint.Principal{actor, reader},
 		Roles: []flint.AccessRole{
 			{ID: "exporter", Name: "Exporter", Permissions: append(viewer, download)},
@@ -76,7 +92,7 @@ func newReportFixture(t *testing.T, journalEnabled bool, registration flint.Regi
 		Assignments: []flint.AccessAssignment{
 			{Principal: actor, RoleID: "exporter", Scope: sc}, {Principal: reader, RoleID: "viewer", Scope: sc},
 		},
-	}}
+	})
 	cfg := flint.Config{
 		BasePath: "/manage", Access: &flint.AccessConfig{Source: source},
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
@@ -233,6 +249,217 @@ func TestExportHTTPPermissionsAndSelection(t *testing.T) {
 	h.client.Post(exportPath, url.Values{"format": {"csv"}, "fields": {"secret"}}).AssertStatus(http.StatusBadRequest)
 }
 
+func TestExportRechecksPublishedAccess(t *testing.T) {
+	source := &changingAccessSource{}
+	h := reportFixtureWithAccess(t, false, reportResource(10000, nil, nil), source)
+	list := h.client.Get("/manage/reports").AssertOK()
+	input := url.Values{
+		"format": {"csv"}, "mode": {"selected"}, "ids": {`["1"]`}, "exportContext": {list.Prop[string]("exportContext")},
+	}
+	h.client.Post(exportPath, input).AssertOK()
+	revoked := *source.current.Load()
+	revoked.Generation++
+	revoked.Assignments = []flint.AccessAssignment{{
+		Principal: revoked.Members[0], RoleID: "viewer", Scope: flint.ScopeRef{Kind: "team", ID: "north"},
+	}}
+	source.current.Store(&revoked)
+	if err := h.panel.NotifyAccessChange(h.actor(), revoked.Generation); err != nil {
+		t.Fatal(err)
+	}
+	waitAccessGeneration(t, h.panel, revoked.Generation)
+	h.client.Get("/manage/reports").AssertOK().AssertPropMissing("exportUrl").AssertPropMissing("exportFields").
+		AssertPropMissing("exportMaxSelected").AssertPropMissing("exportContext")
+	h.client.Post(exportPath, input).AssertStatus(http.StatusForbidden)
+	req := flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}}
+	if file, err := h.panel.ExportRecords(h.actor(), exportKey, req); file != nil || !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("selected file after export permission revoked: %v, %v", file, err)
+	}
+}
+
+func TestExportSelectedRecords(t *testing.T) {
+	h := exportFixture(t, true, 10000)
+	ctx := h.actor()
+	req := flint.ExportRequest{
+		Format: excel.CSV, RecordIDs: []string{"2", "3"}, Fields: []string{"price", "name"},
+	}
+	file, err := h.panel.ExportRecords(ctx, exportKey, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(file)
+	if closeErr := file.Close(); err != nil || closeErr != nil || string(body) != "price,name\n20,Three\n" ||
+		file.Rows != 1 || file.Skipped != 1 {
+		t.Fatalf("selected file %q, %+v, %v %v", body, file, err, closeErr)
+	}
+	page, err := h.panel.ListAuditEvents(ctx, flint.AuditFilter{Resource: exportKey})
+	if err != nil || len(page.Entries) != 1 {
+		t.Fatalf("selection audit: %+v %v", page, err)
+	}
+	event := page.Entries[0]
+	if event.ExportMode != "selected" || event.ExportRequested != 2 || event.ExportSkipped != 1 ||
+		event.ExportRows == nil || *event.ExportRows != 1 || event.ExportColumns != 2 || event.RecordID != "" {
+		t.Fatalf("wrong selection summary: %+v", event)
+	}
+	for _, tc := range []struct {
+		ids, fields []string
+		want        error
+	}{
+		{[]string{}, nil, resource.ErrInvalidQuery},
+		{nil, []string{}, resource.ErrInvalidQuery},
+		{[]string{"2"}, nil, flint.ErrExportSelectionEmpty},
+		{[]string{"99"}, nil, flint.ErrExportSelectionEmpty},
+		{[]string{"1", "1"}, nil, resource.ErrInvalidQuery},
+		{[]string{"1", "2", "3"}, nil, flint.ErrExportLimit},
+		{nil, []string{"secret"}, resource.ErrInvalidQuery},
+		{nil, []string{"name", "name"}, resource.ErrInvalidQuery},
+	} {
+		req.RecordIDs, req.Fields = tc.ids, tc.fields
+		if f, e := h.panel.ExportRecords(ctx, exportKey, req); f != nil || !errors.Is(e, tc.want) {
+			t.Fatalf("selection %+v: got %v, %v, want %v", req, f, e, tc.want)
+		}
+	}
+}
+
+func TestExportSelectionAuditMetadata(t *testing.T) {
+	h := exportFixture(t, true, 10000)
+	ctx := h.actor()
+	req := flint.ExportRequest{
+		Format: excel.CSV, Filters: map[string]string{"name": "Three"},
+		RecordIDs: []string{"1", "3"}, Fields: []string{"price", "name"},
+	}
+	file, err := h.panel.ExportRecords(ctx, exportKey, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(file)
+	if closeErr := file.Close(); err != nil || closeErr != nil || string(body) != "price,name\n20,Three\n" {
+		t.Fatalf("filtered export %q: %v, %v", body, err, closeErr)
+	}
+	req.RecordIDs = []string{"1", "2"}
+	if f, e := h.panel.ExportRecords(ctx, exportKey, req); f != nil || !errors.Is(e, flint.ErrExportSelectionEmpty) {
+		t.Fatalf("filtered selection without matches: %v, %v", f, e)
+	}
+
+	// Check the persisted metadata before the panel projects it into a public summary.
+	page, err := h.journal.List(ctx, audit.Filter{Resource: exportKey})
+	if err != nil || len(page.Entries) != 2 {
+		t.Fatalf("selection audit: %+v, %v", page, err)
+	}
+	for i, want := range []struct {
+		outcome       string
+		rows, skipped json.Number
+	}{
+		{audit.Failure, "0", "2"},
+		{audit.Success, "1", "1"},
+	} {
+		event := page.Entries[i]
+		metadata := map[string]any{
+			"format": "csv", "mode": "selected", "requested": json.Number("2"),
+			"columns": json.Number("2"), "rows": want.rows, "skipped": want.skipped,
+		}
+		if event.Kind != "resource.export" || event.Outcome != want.outcome || event.RecordID != "" ||
+			event.HasVersion || !maps.Equal(event.Metadata, metadata) {
+			t.Fatalf("unexpected %s event: %+v, want metadata %v", want.outcome, event, metadata)
+		}
+	}
+}
+
+func TestExportContextForLoadedRows(t *testing.T) {
+	scope := "team/north"
+	def, opts := reportDefinition(10000, nil, func(context.Context) error { return nil })
+	def.Pagination = datagrid.Pagination{Style: datagrid.LoadMore, DefaultSize: 1}
+	opts.Export.Scope(func(context.Context) (string, error) { return scope, nil })
+	cfg := flint.Config{BasePath: "/manage", Authorize: func(*web.Request) error { return nil }}
+	p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
+	client := laraveltest.New(t, appearanceAppOptions(t, p, "fixture_"))
+	seedReports(t, client.Context())
+	list := client.Get("/manage/reports").AssertOK()
+	key := list.Prop[string]("exportContext")
+	list.AssertProp("gridScroll.data.0.exportContext", key)
+	client.Get("/manage/reports?page=2").AssertOK().AssertProp("gridScroll.data.0.exportContext", key)
+	input := url.Values{"format": {"csv"}, "mode": {"selected"}, "ids": {`["1"]`}, "exportContext": {key}}
+	client.Post(exportPath, input).AssertOK().AssertSee("One")
+	// Keep the same ID eligible so an empty result cannot mask a missing context check.
+	if _, err := db.Exec(client.Context(), "UPDATE history_products SET team='south' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	scope = "team/south"
+	client.WithHeader("Accept", "application/json").Post(exportPath, input).AssertStatus(http.StatusConflict).
+		AssertSee("The list changed. Refresh your selection.").AssertHeaderMissing("Content-Disposition")
+	input.Set("exportContext", client.Get("/manage/reports").AssertOK().Prop[string]("exportContext"))
+	client.Post(exportPath, input).AssertOK().AssertSee("One")
+}
+
+func TestExportSelectedHTTP(t *testing.T) {
+	h := exportFixture(t, true, 10000)
+	list := h.client.Get("/manage/reports").AssertOK().
+		AssertProp("exportFields.0", "id").AssertProp("exportFields.2", "price").AssertProp("exportMaxSelected", 2)
+	input := url.Values{
+		"format": {"csv"}, "mode": {"selected"}, "ids": {`["1","3"]`}, "fields": {`["price","id"]`},
+		"exportContext": {list.Prop[string]("exportContext")},
+	}
+	response := h.client.Post(exportPath+"?sort=-price", input).AssertOK().
+		AssertHeader("X-Flint-Export-Rows", "2").AssertHeader("X-Flint-Export-Skipped", "0")
+	if response.Body != "price,id\n20,3\n10,1\n" {
+		t.Fatalf("selected CSV: %q", response.Body)
+	}
+	input.Set("ids", `["1","2"]`)
+	h.client.Post(exportPath, input).AssertOK().AssertSee("10,1").AssertDontSee("30,2").
+		AssertHeader("X-Flint-Export-Skipped", "1")
+	h.client.WithHeader("X-User", "reader").Post(exportPath, input).AssertStatus(http.StatusForbidden)
+	const filter = "?filter.name=One"
+	h.client.WithHeader("Accept", "application/json").Post(exportPath+filter, input).AssertStatus(http.StatusConflict).
+		AssertSee("The list changed. Refresh your selection.").AssertHeaderMissing("Content-Disposition")
+	input.Set("exportContext", h.client.Get("/manage/reports" + filter).AssertOK().Prop[string]("exportContext"))
+	h.client.Post(exportPath+filter, input).AssertOK().AssertSee("10,1").AssertHeader("X-Flint-Export-Skipped", "1")
+	input.Set("exportContext", list.Prop[string]("exportContext"))
+	input.Set("ids", `["2"]`)
+	h.client.WithHeader("Accept", "application/json").Post(exportPath, input).AssertStatus(http.StatusConflict).
+		AssertSee("No records are available. Refresh your selection.").AssertDontSee("Two")
+	h.client.Post(exportPath, url.Values{"format": {"csv"}, "fields": {`["price"]`}}).AssertOK().
+		AssertSee("price\n10\n20").AssertDontSee("One")
+}
+
+func TestExportSelectionHTTPControls(t *testing.T) {
+	h := exportFixture(t, false, 10000)
+	key := h.client.Get("/manage/reports").AssertOK().Prop[string]("exportContext")
+	input := url.Values{"format": {"csv"}, "mode": {"selected"}, "ids": {`["1"]`}, "exportContext": {key}}
+	for _, field := range []string{"mode", "exportContext", "ids"} {
+		value := input.Get(field)
+		input.Del(field)
+		h.client.Post(exportPath, input).AssertStatus(http.StatusBadRequest)
+		input.Set(field, value)
+	}
+	input.Set("fields", `["price"]`)
+	for _, field := range []string{"mode", "exportContext", "ids", "fields"} {
+		value := input.Get(field)
+		input.Set(field, "")
+		h.client.Post(exportPath, input).AssertStatus(http.StatusBadRequest)
+		input.Set(field, value)
+		input.Add(field, value)
+		h.client.Post(exportPath, input).AssertStatus(http.StatusBadRequest)
+		input.Set(field, value)
+	}
+	for _, field := range []string{"ids", "fields"} {
+		valid := input.Get(field)
+		for _, value := range []string{"null", "[]", "[null]", "[1]", `[""]`, `["1","1"]`, `["price","price"]`, `["secret"]`} {
+			input.Set(field, value)
+			h.client.Post(exportPath, input).AssertStatus(http.StatusBadRequest)
+		}
+		input.Set(field, valid)
+	}
+	input.Set("mode", "all")
+	h.client.Post(exportPath, input).AssertStatus(http.StatusBadRequest)
+	input.Set("mode", "selected")
+	input.Set("exportContext", "forged")
+	h.client.WithHeader("Accept", "application/json").Post(exportPath, input).AssertStatus(http.StatusConflict).
+		AssertSee("The list changed. Refresh your selection.").AssertHeaderMissing("Content-Disposition")
+	input.Set("exportContext", key)
+	input.Set("ids", `["1","2","3"]`)
+	h.client.WithHeader("Accept", "application/json").Post(exportPath, input).AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee("The export is too large.").AssertHeaderMissing("Content-Disposition")
+}
+
 func TestExportStateless(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -304,6 +531,23 @@ func TestExportByteBudget(t *testing.T) {
 	page, err := h.panel.ListAuditEvents(h.actor(), flint.AuditFilter{Outcome: audit.Failure})
 	if err != nil || len(page.Entries) != 2 {
 		t.Fatalf("failure audit: %+v %v", page, err)
+	}
+}
+
+func TestExportEmptySelectionBeforeByteBudget(t *testing.T) {
+	for _, format := range []excel.Format{excel.CSV, excel.XLSX} {
+		t.Run(string(format), func(t *testing.T) {
+			h := exportFixture(t, false, 5)
+			key := h.client.Get("/manage/reports").AssertOK().Prop[string]("exportContext")
+			req := flint.ExportRequest{Format: format, RecordIDs: []string{"2"}}
+			file, err := h.panel.ExportRecords(h.actor(), exportKey, req)
+			if file != nil || !errors.Is(err, flint.ErrExportSelectionEmpty) {
+				t.Fatalf("inaccessible selection: %v, %v", file, err)
+			}
+			input := url.Values{"format": {string(format)}, "mode": {"selected"}, "ids": {`["2"]`}, "exportContext": {key}}
+			h.client.WithHeader("Accept", "application/json").Post(exportPath, input).AssertStatus(http.StatusConflict).
+				AssertSee("No records are available. Refresh your selection.").AssertHeaderMissing("Content-Disposition")
+		})
 	}
 }
 
