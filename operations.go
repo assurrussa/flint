@@ -33,6 +33,7 @@ var (
 
 type panelOperations struct {
 	mcp                *mcpService
+	developer          *developerService
 	background         *OperationsConfig
 	auditLog           bool
 	serverUnavailable  atomic.Bool

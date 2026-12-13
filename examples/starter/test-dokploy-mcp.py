@@ -13,6 +13,9 @@ def render(flags):
         APP_KEY="fixture-only",
         POSTGRES_PASSWORD="fixture-only",
         FLINT_MCP_TOKEN="must-not-be-forwarded",
+        FLINT_MCP_DEV="true",
+        FLINT_MCP_DEV_TOKEN="must-not-be-forwarded",
+        FLINT_MCP_DEV_TOKEN_SHA256="must-not-be-forwarded",
         **flags,
     )
     data = subprocess.check_output(
@@ -27,8 +30,9 @@ def check(flags):
     services = render(flags)
     for name, service in services.items():
         values = service.get("environment", {})
-        if "FLINT_MCP_TOKEN" in values:
-            raise SystemExit(f"{name} must not receive a personal key")
+        for key in ("FLINT_MCP_TOKEN", "FLINT_MCP_DEV", "FLINT_MCP_DEV_TOKEN", "FLINT_MCP_DEV_TOKEN_SHA256"):
+            if key in values:
+                raise SystemExit(f"{name} must not receive {key}")
     for name in ("admin", "worker"):
         for key in ("FLINT_MCP", "FLINT_MCP_PROPOSALS"):
             if services[name]["environment"].get(key) != flags.get(key, "false"):
