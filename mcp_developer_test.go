@@ -3,6 +3,7 @@ package flint_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -70,11 +71,21 @@ func TestDeveloperMCPRegistration(t *testing.T) {
 }
 
 func TestDeveloperMCPCustomBundle(t *testing.T) {
+	for _, client := range []flint.Client{flint.React, flint.Vue} {
+		t.Run(string(client), func(t *testing.T) {
+			checkDeveloperCustomBundle(t, client)
+		})
+	}
+}
+
+func checkDeveloperCustomBundle(t *testing.T, client flint.Client) {
+	t.Helper()
 	cfg := panelConfig()
-	manifest := `{"client":"react","contract":9,"htmlEditor":true,
+	cfg.Client = client
+	manifest := fmt.Sprintf(`{"client":%q,"contract":9,"htmlEditor":true,
 		"components":["book.field","tag.field","private.control"],
 		"pages":["Flint/Root","Flint/Error","Flint/Resources/Index","Flint/Resources/Form","Secret/Page"],
-		"slots":["flint.search","flint.resource.books.detail","flint.resource.tags.detail","private.slot"]}`
+		"slots":["flint.search","flint.resource.books.detail","flint.resource.tags.detail","private.slot"]}`, client)
 	cfg.ClientFS = fstest.MapFS{
 		"app.js": {Data: []byte("// test")}, "style.css": {Data: []byte("/* test */")},
 		"flint-manifest.json": {Data: []byte(manifest)},
@@ -97,7 +108,7 @@ func TestDeveloperMCPCustomBundle(t *testing.T) {
 	}
 	for range 2 {
 		c, e := s.ClientContract(ctx)
-		if e != nil || !slices.Equal(c.FieldComponents, []string{"book.field"}) ||
+		if e != nil || c.Client != client || !slices.Equal(c.FieldComponents, []string{"book.field"}) ||
 			!slices.Equal(c.SlotComponents, []string{"flint.resource.books.detail", "flint.search"}) ||
 			len(c.Pages) != 4 || slices.Contains(c.Pages, "Secret/Page") || !c.HTMLEditor {
 			t.Fatalf("client %v: %v", c, e)
@@ -114,6 +125,12 @@ func TestDeveloperMCPCustomBundle(t *testing.T) {
 		}
 		items[0].Key = "hidden"
 	}
+	access.Resources = nil
+	c, err := s.ClientContract(ctx)
+	if err != nil || len(c.FieldComponents) != 0 || !slices.Equal(c.SlotComponents, []string{"flint.search"}) {
+		t.Fatalf("resource extensions after revocation: %v %v", c, err)
+	}
+	access.Resources = []string{"books"}
 	access.ClientContract = false
 	if _, err = s.ClientContract(ctx); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatal(err)

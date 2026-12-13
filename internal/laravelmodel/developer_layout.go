@@ -12,6 +12,8 @@ type DeveloperPresentation struct {
 	View         resource.PresentationMode `json:"view"`
 	Create       resource.PresentationMode `json:"create"`
 	Edit         resource.PresentationMode `json:"edit"`
+	TitleField   string                    `json:"titleField,omitempty"`
+	PreviewField string                    `json:"previewField,omitempty"`
 	ViewLayout   DeveloperLayout           `json:"viewLayout"`
 	CreateLayout DeveloperLayout           `json:"createLayout"`
 	EditLayout   DeveloperLayout           `json:"editLayout"`
@@ -47,6 +49,7 @@ func developerPresentation(p *resource.Presentation) DeveloperPresentation {
 	}
 	return DeveloperPresentation{
 		View: cmp.Or(p.View, resource.Modal), Create: cmp.Or(p.Create, resource.FullPage), Edit: cmp.Or(p.Edit, resource.FullPage),
+		TitleField: p.TitleField, PreviewField: p.PreviewField,
 		ViewLayout:   developerLayout(p.ViewLayout, nil),
 		CreateLayout: developerLayout(p.CreateLayout, p.Tabs),
 		EditLayout:   developerLayout(p.EditLayout, p.Tabs),
@@ -85,7 +88,8 @@ func (d DeveloperResource) arrange() DeveloperPresentation {
 		if field.Create {
 			create = append(create, field.Key)
 		}
-		if field.Update {
+		// An existing file may show its processing status even when it cannot be replaced.
+		if field.Update || field.SavedFileStatus {
 			edit = append(edit, field.Key)
 		}
 		if field.Computed {
@@ -97,6 +101,12 @@ func (d DeveloperResource) arrange() DeveloperPresentation {
 		edit = append(edit, group.Key)
 	}
 	p := d.Presentation
+	if !slices.Contains(view, p.TitleField) {
+		p.TitleField = ""
+	}
+	if !slices.Contains(view, p.PreviewField) {
+		p.PreviewField = ""
+	}
 	p.ViewLayout = p.ViewLayout.arrange(view)
 	p.CreateLayout = p.CreateLayout.arrange(append(create, computed...))
 	p.EditLayout = p.EditLayout.arrange(append(edit, computed...))
@@ -131,7 +141,7 @@ func (l DeveloperLayout) arrange(keys []string) DeveloperLayout {
 			tabs = append(tabs, tab)
 		}
 	}
-	if len(remaining) > 0 {
+	if len(remaining) > 0 || len(tabs) == 0 {
 		tabs = slices.Insert(tabs, 0, DeveloperTab{Title: "General", Fields: take(keys)})
 	}
 	l.Tabs = tabs
