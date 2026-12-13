@@ -8,6 +8,8 @@ import { currentAppearance } from '../shared/appearance.ts'
 import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps, SlotProps } from '../shared/contracts.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
 import { closeNavigation, initials, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
+import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
+import '../shared/operations.css'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
@@ -16,6 +18,7 @@ interface Props extends ShellProps {
   active?: string
   title: string
   children: ReactNode
+  operationsSummary?: OperationCenter
 }
 
 const slots = registry as Record<string, ComponentType<SlotProps>>
@@ -27,7 +30,25 @@ function Slot({ entries, props }: { entries?: { id: string }[], props: SlotProps
   })
 }
 
-export function Shell({ title, children, ...props }: Props) {
+function OperationIndicator({ center, summary }: { center: OperationCenter, summary?: OperationCenter }) {
+  const { t, language } = useLocale()
+  const [current, setCurrent] = useState(center)
+  useLayoutEffect(() => {
+    if (summary) return
+    setCurrent(center)
+    return watchOperationCenter(center, setCurrent)
+  }, [center, !!summary])
+  const state = summary ?? current
+  const hint = operationSummary(state, language)
+  return <Link href={state.url} className="flint-icon-button flint-operations-link"
+    aria-label={t('My operations')} aria-description={hint} title={hint}>
+    <Icon name="queue" /><span className="flint-operations-label">{t('My operations')}</span>
+    {!!state.unread && <strong>{state.unread}</strong>}
+    {!state.unread && !!state.active && <span className="flint-operations-active" />}
+  </Link>
+}
+
+export function Shell({ title, children, operationsSummary, ...props }: Props) {
   const { t } = useLocale()
   const trigger = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -85,7 +106,11 @@ export function Shell({ title, children, ...props }: Props) {
             </button>
           )}
           {!hasSidebar && !configured.header?.length && <span className="flint-topbar-title">{title}</span>}
-          <div className="flint-header-actions"><Slot entries={configured.header} props={props} /></div>
+          <div className="flint-header-actions">
+            {(props.operationCenter || operationsSummary) &&
+              <OperationIndicator center={(props.operationCenter ?? operationsSummary)!} summary={operationsSummary} />}
+            <Slot entries={configured.header} props={props} />
+          </div>
         </div>
       </header>
       {hasSidebar && (

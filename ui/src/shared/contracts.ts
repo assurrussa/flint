@@ -182,6 +182,7 @@ export interface SettingItem {
 }
 
 export interface ShellProps {
+  operationCenter?: import('./operations.ts').OperationCenter
   recordNavigation?: { url: string, resources: string[], badgeSeconds: number }
   workspace?: { url: string, scope?: string, entries: Record<string, { revision: string, value?: unknown }> }
   navigation?: NavigationLink[]
@@ -291,11 +292,13 @@ export interface ListProps extends ShellProps {
   total: number
   gridPager?: GridPagerData
   exportUrl?: string
+  exportQueueUrl?: string
   exportFormats?: string[]
   exportFields?: string[]
   exportMaxSelected?: number
   exportContext?: string
   importPreviewUrl?: string
+  importQueueUrl?: string
   importApplyUrl?: string
   importFormats?: string[]
   importMaxBytes?: number

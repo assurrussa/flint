@@ -40,7 +40,8 @@ RUN --mount=type=bind,source=.,target=/src \
 FROM alpine:3.24
 RUN addgroup -S flint && adduser -S -G flint flint \
     && mkdir -p /app/storage/app/private/demo-message-media /app/storage/app/private/demo-product-photos \
-        /app/storage/app/private/demo-product-videos /app/storage/app/video-spool \
+        /app/storage/app/private/demo-product-videos /app/storage/app/video-spool /app/storage/app/private/flint-operations \
+    && chmod 700 /app/storage/app/private/flint-operations \
     && chmod 700 /app/storage/app/private/demo-product-videos /app/storage/app/video-spool \
     && chown -R flint:flint /app/storage
 WORKDIR /app

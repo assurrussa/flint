@@ -249,6 +249,28 @@ drivers and invitation requirements. Apply them even with both screens hidden.
 See the [queue monitor](../../docs/queue-monitor.md) and
 [workflow monitor](../../docs/workflow-monitor.md) guides.
 
+### Run exports and imports in the background
+
+The default `FLINT_BACKGROUND_OPERATIONS=auto` enables **My operations**
+with the editable demo catalogue and `QUEUE_CONNECTION=database`. The catalogue
+requires the independent login, Access and `FLINT_DEMO_CATALOG=true`. Setting
+`FLINT_BACKGROUND_OPERATIONS=true` checks these prerequisites at startup.
+Set it to `false` to keep only synchronous exports and imports.
+
+After `go run . migrate`, start `go run . queue:work` in another terminal
+from the same starter directory. Keep both processes on the same database,
+application key and private local disk. In **Demo orders → Export**, choose
+**Queue CSV** or **Queue XLSX**. You can close the tab and return to
+**My operations** to download the result for up to 24 hours. Changes to
+the selected data or your access can require a fresh export.
+
+In **Demo products → Import**, check **Preview in background** before
+choosing a file. Open **Review preview** in **My operations** to adjust
+column mapping or confirm a clean preview. Applying requires the demo audit
+journal. The worker must start the confirmed write within 15 minutes of
+the completed preview, including time spent waiting in the queue. The report
+remains available for 24 hours after commit subject to current access.
+
 In a development build the panel footer shows the short Git revision when available. For a local `go run`, pass the branch with `FLINT_SOURCE_BRANCH="$(git branch --show-current)" go run . serve`.
 
 ## Extend a host administrator
@@ -357,6 +379,12 @@ starter, remove the duplicate process from your deployment.
 The web process still runs Flint's auth mail outbox. A queued invitation is not
 confirmation of email delivery.
 
+Both services mount the `flint-operations` volume at
+`/app/storage/app/private/flint-operations` for private exports and import
+sources. An external worker must share this directory with the web process.
+The queue worker also recovers stalled background operations and cleans
+expired files while the module is enabled.
+
 For periodic recovery, run the separate native `flint-starter schedule:work`
 process if needed, using the same starter configuration. This Compose file
 does not start the scheduler.
@@ -454,6 +482,11 @@ databases in `FLINT_TEST_STARTER_CATALOG_POSTGRES_URL` and
 `FLINT_TEST_STARTER_CATALOG_MYSQL_URL`. Both are required by
 `make test-integration-db` and `make check-all`. Run `make test-browser-relations`
 for the React and Vue scenarios with local SQLite fixtures.
+
+Run `make test-browser-operations` from the repository root to exercise
+background exports and confirmed imports in both clients. Each test server
+uses a temporary SQLite database and replaces its Laravel queue worker
+after the first job.
 
 To test the independent starter's Access page on all three supported databases, set `FLINT_TEST_STARTER_ACCESS_POSTGRES_URL` and `FLINT_TEST_STARTER_ACCESS_MYSQL_URL` to separate, empty disposable databases, then run `go -C examples/starter test -count=1 -v -run '^TestIndependentStarterAccess$' .`. SQLite runs automatically. The SQL catalogue suite (`go test -count=1 -v ./internal/rbacsql -run '^TestStore$'`) uses its own empty databases via `FLINT_TEST_RBAC_POSTGRES_URL` and `FLINT_TEST_RBAC_MYSQL_URL`.
 

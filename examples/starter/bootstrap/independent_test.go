@@ -11,6 +11,31 @@ import (
 	"github.com/assurrussa/flint"
 )
 
+func TestStarterBackgroundOperations(t *testing.T) {
+	for _, tc := range []struct {
+		mode, driver               string
+		editable, enabled, invalid bool
+	}{
+		{"", "database", true, true, false},
+		{"auto", "sync", true, false, false},
+		{"auto", "database", false, false, false},
+		{"true", "database", true, true, false},
+		{"false", "database", true, false, false},
+		{"true", "database", false, false, true},
+		{"true", "sync", true, false, true},
+		{"other", "database", true, false, true},
+	} {
+		env := map[string]string{"QUEUE_CONNECTION": tc.driver}
+		if tc.mode != "" {
+			env["FLINT_BACKGROUND_OPERATIONS"] = tc.mode
+		}
+		enabled, err := starterOperations(config.NewEnv(env), tc.editable)
+		if enabled != tc.enabled || (err != nil) != tc.invalid {
+			t.Errorf("starter operations for %+v: %v, %v", tc, enabled, err)
+		}
+	}
+}
+
 func TestConfigureIndependentAuthPasswordResetMinutes(t *testing.T) {
 	const key = "FLINT_PASSWORD_RESET_MINUTES"
 	const maxMinutes = int(math.MaxInt64 / int64(time.Minute))

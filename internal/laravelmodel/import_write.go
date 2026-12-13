@@ -123,6 +123,7 @@ func (s *store[T]) writeImport(ctx context.Context, lines []*importLine) (import
 		case importUnchanged:
 			receipt.Report.Unchanged++
 		}
+		importing.Progress(ctx, i+1)
 	}
 	return receipt, nil
 }

@@ -1,6 +1,8 @@
 import type { Localized } from './contracts.ts'
 import { confirmAction, readNotification } from './feedback.ts'
 import { currentLocale, localized, localizedError, translate, type Language } from './locale.ts'
+import { monitorTime } from './monitor.ts'
+import { queueCommand, type Operation } from './operations.ts'
 import { recordFileSize } from './recordDetail.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
@@ -23,6 +25,8 @@ interface Problem { number: number, field: string, message: string, code: string
 interface Preview extends Columns {
   ready: boolean
   confirmation?: string
+  canApply?: boolean
+  confirmBefore?: string
   total: number
   create: number
   update: number
@@ -45,6 +49,7 @@ interface Report {
 
 interface State {
   busy: boolean
+  queuing?: boolean
   applying?: boolean
   retry?: boolean
   report?: Report
@@ -59,6 +64,9 @@ interface State {
 export interface ImportOptions {
   url: string
   applyUrl?: string
+  queueUrl?: string
+  operation?: Operation
+  queued?: () => void
   formats: string[]
   maxBytes?: number
 }
@@ -79,9 +87,9 @@ function validErrors(errors?: Problem[]): errors is Problem[] {
       isRecord(error.params) && Object.values(error.params).every(isCount)))
 }
 
-function validReport(report: Partial<Report> | undefined, preview: Preview, committed: boolean): report is Report {
-  if (!report || report.total !== preview.total || !Array.isArray(report.rows) ||
-    report.rows.length !== preview.total || !validErrors(report.errors)) return false
+function validReport(report: Partial<Report> | undefined, preview: Preview | undefined, committed: boolean): report is Report {
+  if (!report || !isCount(report.total) || preview && report.total !== preview.total || !Array.isArray(report.rows) ||
+    report.rows.length !== report.total || !validErrors(report.errors)) return false
   if (report.errorCount !== undefined && (!isCount(report.errorCount) || report.errorCount < report.errors.length)) return false
   let previous = 1
   const counts = { created: 0, updated: 0, unchanged: 0 }
@@ -95,12 +103,24 @@ function validReport(report: Partial<Report> | undefined, preview: Preview, comm
     } else if (committed) return false
   }
   return counts.created === report.created && counts.updated === report.updated && counts.unchanged === report.unchanged &&
-    (!committed || counts.created === preview.create && counts.updated + counts.unchanged === preview.update &&
+    (!committed || (!preview || counts.created === preview.create && counts.updated + counts.unchanged === preview.update) &&
       !report.errors.length && !report.errorCount)
 }
 
-function canApply(preview?: Preview) {
-  return !!preview && !!preview.confirmation && isText(preview.confirmation) && preview.total > 0 &&
+function expired(preview: Preview) {
+  if (!preview.confirmBefore) return false
+  const deadline = Date.parse(preview.confirmBefore)
+  return !preview.canApply || !Number.isFinite(deadline) || deadline <= Date.now()
+}
+
+function canApply(preview?: Preview, background = false, retry = false) {
+  if (!preview) return false
+  // A lost acceptance can be recovered with the same command key. The server
+  // enforces the original deadline if the first request never arrived.
+  const valid = background
+    ? preview.canApply === true && !preview.confirmation && (retry || !expired(preview))
+    : !!preview.confirmation && isText(preview.confirmation)
+  return valid && preview.total > 0 &&
     preview.total === preview.create + preview.update && !preview.invalid && !preview.conflicts &&
     !preview.errorCount && !preview.errors.length && preview.rows.every(row => row.status === 'create' || row.status === 'update')
 }
@@ -144,10 +164,13 @@ function requestError(response: Response, data: { message?: string, code?: strin
   return translated === message ? localizedError(language, message, isText(data.code) ? data.code : undefined) : translated
 }
 
-// File contents and preview results live for the lifetime of one open dialog.
-// Each request sends the original file. Remapping invalidates the last result.
-export function createImportPreview({ url, applyUrl, formats, maxBytes }: ImportOptions, confirm = confirmAction) {
+// Preview data lives only in the open dialog. Synchronous requests resend the
+// file. A queued preview uses its own server-provided links after the first upload.
+export function createImportPreview({ url, applyUrl, queueUrl, operation, queued, formats, maxBytes }: ImportOptions, confirm = confirmAction) {
   let file: File | undefined
+  let background = false
+  let enqueue = queueCommand()
+  let deadline: ReturnType<typeof setTimeout> | undefined
   let request: AbortController | undefined
   let confirming = false
   let refresh = false
@@ -159,9 +182,74 @@ export function createImportPreview({ url, applyUrl, formats, maxBytes }: Import
     for (const listener of listeners) listener()
   }
 
+  async function queue(target: string, body: FormData | object, applying = false) {
+    request = new AbortController()
+    const { signal } = request
+    update({ ...state, busy: true, queuing: true, applying, error: undefined })
+    try {
+      const error = await enqueue(target, body, signal)
+      if (signal.aborted) return
+      if (!error) {
+        file = undefined
+        update(initial)
+        queued?.()
+        return
+      }
+      update({ ...state, busy: false, applying: false, queuing: false, retry: applying && error.uncertain,
+        preview: applying && !error.uncertain && error.code === 'import_stale' ? undefined : state.preview,
+        error: error.uncertain ? 'The operation may be queued. Retry or check My operations.' : error.message })
+    } catch {
+      if (!signal.aborted) update({ ...state, busy: false, applying: false, queuing: false, retry: applying,
+        error: 'The operation may be queued. Retry or check My operations.' })
+    }
+  }
+
+  async function open() {
+    if (!operation || state.busy) return
+    request = new AbortController()
+    const { signal } = request
+    const isReport = operation.kind === 'import.apply'
+    update({ ...initial, busy: true })
+    try {
+      if (isReport) {
+        const { response, data } = await requestJSON<Report>(url, 'GET', undefined, undefined, signal)
+        if (signal.aborted) return
+        const committed = operation.status === 'ready'
+        if (!response.ok || !validReport(data, undefined, committed)) throw new Error('Invalid report')
+        update({ ...initial, report: data, error: committed ? undefined : 'The import was not applied.' })
+        return
+      }
+      const { response, data } = await requestJSON<Preview>(url, 'GET', undefined, undefined, signal)
+      if (signal.aborted) return
+      if (!response.ok || data.confirmation !== undefined || !validPreview(data)) throw new Error('Invalid preview')
+      const { headers, sample, fields, mapping } = data
+      update({ ...initial, columns: { headers, sample, fields, mapping }, preview: data.ready ? data : undefined })
+      if (data.ready && data.confirmBefore) {
+        clearTimeout(deadline)
+        const expire = () => {
+          if (state.preview === data && !state.busy && !state.retry) {
+            update({ ...state, preview: { ...data, canApply: false },
+              error: 'Preview the file again before applying it.' })
+          }
+        }
+        const remaining = Date.parse(data.confirmBefore) - Date.now()
+        if (data.canApply && remaining > 0) deadline = setTimeout(expire, remaining)
+        else expire()
+      }
+    } catch {
+      if (!signal.aborted) update({ ...initial, error: isReport ? 'Could not load the import report.' : 'Could not load the import preview.' })
+    }
+  }
+
   async function preview() {
-    if (!file || state.busy || state.retry || state.columns && !mapped(state.columns)) return
+    if (state.busy || state.retry || state.columns && !mapped(state.columns)) return
+    if (operation) {
+      if (operation.remapUrl && state.columns && (!state.preview || expired(state.preview))) return queue(operation.remapUrl, { mapping: state.columns.mapping })
+      return
+    }
+    if (!file) return
     const body = importBody(file, state.columns)
+    if (background && queueUrl) return queue(queueUrl, body)
     request = new AbortController()
     const { signal } = request
     update({ ...initial, busy: true, hasFile: true, columns: state.columns })
@@ -189,7 +277,8 @@ export function createImportPreview({ url, applyUrl, formats, maxBytes }: Import
 
   async function apply(trigger?: HTMLElement) {
     const checked = state.preview
-    if (!applyUrl || !file || confirming || state.busy || !checked?.confirmation || !canApply(checked)) return
+    if (!applyUrl || confirming || state.busy || !checked || !canApply(checked, !!operation, state.retry)) return
+    if (operation ? operation.kind !== 'import.preview' || operation.applyUrl !== applyUrl : !file) return
     if (!state.retry) {
       const { language } = currentLocale.getState()
       confirming = true
@@ -203,6 +292,14 @@ export function createImportPreview({ url, applyUrl, formats, maxBytes }: Import
         confirming = false
       }
     }
+    if (operation) {
+      if (!canApply(checked, true, state.retry)) {
+        update({ ...state, error: 'Preview the file again before applying it.' })
+        return
+      }
+      return queue(applyUrl, { confirmed: true }, true)
+    }
+    if (!file || !checked.confirmation) return
     const body = importBody(file, checked)
     body.set('confirmation', checked.confirmation)
     request = new AbortController()
@@ -234,8 +331,11 @@ export function createImportPreview({ url, applyUrl, formats, maxBytes }: Import
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    select(next?: File) {
-      if (state.applying || state.retry || state.report && !state.hasFile) return
+    open,
+    select(next?: File, inBackground = false) {
+      if (operation || state.applying || state.queuing || state.retry || state.report && !state.hasFile) return
+      background = !!queueUrl && inBackground
+      enqueue = queueCommand()
       request?.abort()
       file = undefined
       if (!next) return update(initial)
@@ -249,13 +349,14 @@ export function createImportPreview({ url, applyUrl, formats, maxBytes }: Import
     },
     assign(key: string, column: number) {
       const { columns } = state
-      if (state.applying || state.retry || !columns || !columns.fields.some(field => field.key === key) ||
+      if (state.applying || state.queuing || state.retry || operation && !operation.remapUrl || !columns || !columns.fields.some(field => field.key === key) ||
           !Number.isInteger(column) || column < 0 || column > columns.headers.length) return
       request?.abort()
       // Column numbers are one-based. Zero clears the selection.
       const mapping = Object.fromEntries(Object.entries(columns.mapping).filter(([field, index]) => field !== key && index !== column))
       if (column) mapping[key] = column
-      update({ ...initial, hasFile: true, columns: { ...columns, mapping } })
+      enqueue = queueCommand()
+      update({ ...initial, hasFile: !operation, columns: { ...columns, mapping } })
     },
     preview,
     apply,
@@ -269,6 +370,7 @@ export function createImportPreview({ url, applyUrl, formats, maxBytes }: Import
     },
     filter(issuesOnly: boolean) { update({ ...state, issuesOnly }) },
     dispose() {
+      clearTimeout(deadline)
       request?.abort()
       file = undefined
       state = initial
@@ -276,15 +378,23 @@ export function createImportPreview({ url, applyUrl, formats, maxBytes }: Import
   }
 }
 
-export function importView(state: State, { formats, maxBytes, applyUrl }: ImportOptions, language: Language) {
+export function importView(state: State, { formats, maxBytes, applyUrl, operation }: ImportOptions, language: Language) {
   const { columns, preview, report, page } = state
+  const confirmBefore = operation && !state.retry && preview?.canApply && !expired(preview) && preview.confirmBefore
   const fields = columns?.fields.map(({ key, label, labels }) => {
     const column = Object.hasOwn(columns.mapping, key) ? columns.mapping[key] : 0
     return { key, label: localized(language, label, labels), column, sample: columns.sample?.[column - 1] }
   }) ?? []
   return {
-    locked: !!state.applying || !!state.retry,
-    canApply: !!applyUrl && canApply(preview),
+    locked: !!state.applying || !!state.queuing || !!state.retry || !!operation && !operation.remapUrl,
+    canApply: !!applyUrl && canApply(preview, !!operation, state.retry),
+    confirmBefore: confirmBefore && translate(language, 'Confirm before {time}', {
+      time: monitorTime(confirmBefore, true, language),
+    }),
+    canPreview: operation ? !!operation.remapUrl && !!columns : state.hasFile,
+    showPreview: operation
+      ? !state.retry && !!operation.remapUrl && !!columns && (!preview || expired(preview))
+      : !report || !!state.hasFile,
     committed: !!report && !state.error,
     rowTitle: report ? 'Import results' : 'Preview rows',
     pageCount: report ? Math.ceil(report.total / pageSize) : 0,

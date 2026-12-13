@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"runtime"
 	"slices"
 	"time"
 
@@ -50,6 +51,7 @@ type Request struct {
 // File owns a private temporary file. Close it even if reading fails.
 type File struct {
 	file        *os.File
+	unlinked    bool
 	Name        string
 	ContentType string
 	Rows        int
@@ -61,6 +63,9 @@ type File struct {
 func (f *File) Read(p []byte) (int, error) { return f.file.Read(p) }
 
 func (f *File) Close() error {
+	if f.unlinked {
+		return f.file.Close()
+	}
 	return errors.Join(f.file.Close(), os.Remove(f.file.Name()))
 }
 
@@ -78,6 +83,14 @@ func (w *boundedFile) Write(p []byte) (int, error) {
 	return n, err
 }
 
+type partitionKey struct{}
+
+// WithPartition binds a browser selection to the host's trusted partition
+// even when a resource scopes its query outside the Access scope adapters.
+func WithPartition(ctx context.Context, partition string) context.Context {
+	return context.WithValue(ctx, partitionKey{}, partition)
+}
+
 // SelectionContext detects changes between page visits, including changes of
 // partition with overlapping IDs. It is never used to grant access.
 func SelectionContext(ctx context.Context, key, scope string, filters map[string]string) string {
@@ -85,6 +98,9 @@ func SelectionContext(ctx context.Context, key, scope string, filters map[string
 	values := url.Values{
 		"panel": {panelstore.Table(ctx, "")}, "resource": {key},
 		"principal": {panel.PreferenceKey(principal)}, "scope": {scope},
+	}
+	if partition, _ := ctx.Value(partitionKey{}).(string); partition != "" {
+		values.Set("partition", partition)
 	}
 	for field, value := range filters {
 		values.Set("filter."+field, value)
@@ -112,9 +128,16 @@ func Prepare(ctx context.Context, model laravelmodel.Compiled, req Request, expe
 		}
 	}()
 	if err == nil {
-		err = result.generate(ctx, model, req, scope)
+		err = result.generate(ctx, model, req, scope, nil)
 	}
-	if logErr := result.logOutcome(ctx, model, scope, req, err); logErr != nil {
+	if err != nil && laravelmodel.Journal(ctx) != nil {
+		// The request may already be cancelled. Bound the synchronous
+		// failure event separately while keeping the trusted identity.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+	}
+	if logErr := LogOutcome(ctx, model, scope, req, result.Rows, result.Skipped, err); logErr != nil {
 		return nil, errors.Join(err, logErr)
 	}
 	if err != nil {
@@ -124,7 +147,9 @@ func Prepare(ctx context.Context, model laravelmodel.Compiled, req Request, expe
 	return result, nil
 }
 
-func (f *File) generate(ctx context.Context, model laravelmodel.Compiled, req Request, scope string) error {
+func (f *File) generate(
+	ctx context.Context, model laravelmodel.Compiled, req Request, scope string, observe func(string, excel.Row),
+) error {
 	if !slices.Contains(model.ExportFormats(), req.Format) {
 		return resource.ErrInvalidQuery
 	}
@@ -136,6 +161,14 @@ func (f *File) generate(ctx context.Context, model laravelmodel.Compiled, req Re
 		return err
 	}
 	f.file = tmp
+	// Keep the worker's scratch file accessible only by descriptor. A killed
+	// worker cannot run Close, but the OS will release its open descriptors.
+	if observe != nil && runtime.GOOS != "windows" {
+		if err := os.Remove(tmp.Name()); err != nil {
+			return err
+		}
+		f.unlinked = true
+	}
 	f.Name = model.Definition().Key + "." + string(req.Format)
 	f.ContentType = "text/csv; charset=utf-8"
 	if req.Format == excel.XLSX {
@@ -143,9 +176,7 @@ func (f *File) generate(ctx context.Context, model laravelmodel.Compiled, req Re
 	}
 	limit, size := model.ExportLimits()
 	dst := &boundedFile{file: tmp, remaining: size}
-	query := resource.Query{Filters: req.Filters, Sort: req.Sort}
-	selection := laravelmodel.ExportSelection{RecordIDs: req.RecordIDs, Fields: req.Fields}
-	f.Rows, err = model.Export(ctx, query, selection, req.Format, scope, dst, limit)
+	f.Rows, err = model.Export(ctx, req.query(), req.selection(observe), req.Format, scope, dst, limit)
 	if err != nil {
 		return err
 	}
@@ -162,7 +193,11 @@ func (f *File) generate(ctx context.Context, model laravelmodel.Compiled, req Re
 	return ctx.Err()
 }
 
-func (f *File) logOutcome(ctx context.Context, model laravelmodel.Compiled, scope string, req Request, cause error) error {
+// LogOutcome records the final result under the supplied context. A worker
+// calls it in the same writer transaction that publishes the operation.
+func LogOutcome(
+	ctx context.Context, model laravelmodel.Compiled, scope string, req Request, rows, skipped int, cause error,
+) error {
 	journal, actor, source := laravelmodel.ExportJournal(ctx)
 	if journal == nil {
 		return nil
@@ -181,7 +216,7 @@ func (f *File) logOutcome(ctx context.Context, model laravelmodel.Compiled, scop
 		if req.Fields == nil {
 			columns = len(model.ExportFields())
 		}
-		event = event.Metadata("rows", f.Rows).Metadata("skipped", f.Skipped).Metadata("columns", columns)
+		event = event.Metadata("rows", rows).Metadata("skipped", skipped).Metadata("columns", columns)
 	}
 	if cause == nil {
 		return journal.Log(ctx, event.Outcome(audit.Success))
@@ -190,9 +225,5 @@ func (f *File) logOutcome(ctx context.Context, model laravelmodel.Compiled, scop
 	if errors.Is(cause, resource.ErrForbidden) {
 		outcome = audit.Denied
 	}
-	// The request may already be cancelled. Keep its trusted identity and
-	// database configuration, but bound this last write separately.
-	logCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-	defer cancel()
-	return journal.Log(logCtx, event.Outcome(outcome))
+	return journal.Log(ctx, event.Outcome(outcome))
 }

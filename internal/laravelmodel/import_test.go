@@ -50,9 +50,9 @@ func TestImportRequiresExplicitFieldsAndAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.Import.Formats("xls")
+	opts.Import.Formats("xls").AllowQueue()
 	c.ImportFormats()[0] = "xls"
-	if !slices.Equal(c.ImportFormats(), []excel.Format{excel.CSV, excel.XLSX}) || c.ImportMaxBytes() != 5<<20 {
+	if !slices.Equal(c.ImportFormats(), []excel.Format{excel.CSV, excel.XLSX}) || c.ImportMaxBytes() != 5<<20 || c.CanQueueImport() {
 		t.Fatal("mutable or incorrect defaults")
 	}
 	if _, err := c.PrepareImport(t.Context()); !errors.Is(err, resource.ErrForbidden) {

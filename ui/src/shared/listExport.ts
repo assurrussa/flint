@@ -2,7 +2,8 @@ import type { Router } from '@inertiajs/core'
 import type { GridColumn, GridLayout } from '../datagrid/contract.ts'
 import { visibleGridColumns } from '../datagrid/layout.ts'
 import type { ListProps, ListRecord } from './contracts.ts'
-import { beginProgress, readNotification } from './feedback.ts'
+import { queueCommand } from './operations.ts'
+import { beginProgress, notify, readNotification } from './feedback.ts'
 import { gridScope } from './gridViews.ts'
 import { currentLocale, translate } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
@@ -100,14 +101,48 @@ export function createListExport() {
     return true
   }
 
+  function exportBody(props: ListProps, format: string) {
+    const { ids, fields } = state
+    if (state.busy || !props.exportFormats?.includes(format) || !exportScope(props) ||
+        fields?.length === 0 || ids && (!ids.size || !props.exportMaxSelected || ids.size > props.exportMaxSelected || !props.exportContext)) return
+    const body = new URLSearchParams({ format })
+    if (ids) {
+      body.set('mode', 'selected')
+      body.set('ids', JSON.stringify([...ids]))
+      body.set('exportContext', props.exportContext!)
+    }
+    if (fields) body.set('fields', JSON.stringify(fields))
+    return body
+  }
+
+  const enqueue = queueCommand()
+  async function queue(props: ListProps, format: string) {
+    const body = exportBody(props, format)
+    if (!props.exportQueueUrl || !body) return
+    const controller = request = new AbortController()
+    const finish = beginProgress()
+    update({ busy: true })
+    let message: string | undefined
+    try {
+      message = (await enqueue(props.exportQueueUrl, body, controller.signal))?.message
+    } catch {
+      message = translate(currentLocale.getState().language, 'Could not queue the operation. Retry the request.')
+    } finally {
+      finish()
+      if (request === controller) {
+        request = undefined
+        update({ busy: false, error: !!message, message })
+        if (message && !state.ids) notify({ type: 'error', message })
+      }
+    }
+  }
+
   // Only manual selections need an observable response. Full exports use
   // the browser's native download, even with an explicit column order.
   async function download(props: ListProps, format: string) {
-    const { ids, fields } = state
-    if (state.busy || !ids?.size || !props.exportUrl || !props.exportContext || !props.exportFormats?.includes(format) || !exportScope(props)
-      || !props.exportMaxSelected || ids.size > props.exportMaxSelected || fields?.length === 0) return
-    const body = new URLSearchParams({ format, mode: 'selected', ids: JSON.stringify([...ids]), exportContext: props.exportContext })
-    if (fields) body.set('fields', JSON.stringify(fields))
+    const { ids } = state
+    const body = exportBody(props, format)
+    if (!ids || !props.exportUrl || !body) return
     const name = props.resource.key + '.' + format
     const controller = request = new AbortController()
     const { signal } = controller
@@ -157,7 +192,7 @@ export function createListExport() {
     exit() { cancel(); update({ ids: undefined }) },
     clear() { update({ ids: new Set() }) },
     apply(fields: string[]) { if (fields.length) update({ fields }) },
-    toggle, download, cancel,
+    toggle, download, queue, cancel,
   }
 }
 

@@ -6,10 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	excel "github.com/assurrussa/laravel-go-excel"
 	laravel "go.laravel.com"
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
@@ -37,6 +39,29 @@ func importApp(t *testing.T, key, previous string) (*laraveltest.Client, context
 
 func confirmedRequest() importing.Request {
 	return csvRequest(fileContents, map[string]int{"name": 1, "sku": 2})
+}
+
+func TestBackgroundConfirmationScopeAndDeadline(t *testing.T) {
+	_, ctx := importApp(t, crypt.GenerateKey(crypt.AES256CBC), "")
+	for _, scope := range []string{"", "team/1"} {
+		scoped := importing.WithScope(ctx, scope)
+		proof, err := importing.Sign(scoped, resourceKey, confirmedRequest(), [32]byte{5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := importing.Verify(scoped, resourceKey, confirmedRequest(), proof); err != nil {
+			t.Fatal(err)
+		}
+		for _, other := range []context.Context{ctx, importing.WithScope(ctx, "team/2")} {
+			if _, err := importing.Verify(other, resourceKey, confirmedRequest(), proof); !errors.Is(err, importing.ErrStale) {
+				t.Fatalf("accepted a queued proof from a different scope: %v", err)
+			}
+		}
+		if !importing.ConfirmationExpires(proof).Equal(date.Now(ctx).Add(15*time.Minute)) ||
+			!importing.ConfirmationExpires(proof[1:]).IsZero() {
+			t.Fatal("incorrect confirmation deadline")
+		}
+	}
 }
 
 func TestConfirmationBindsOriginalInputAndPlan(t *testing.T) {

@@ -30,6 +30,23 @@ const (
 	demoImageWebP      = "image/webp"
 )
 
+func starterOperations(env *config.Env, editable bool) (bool, error) {
+	available := editable && env.String("QUEUE_CONNECTION", "") == databaseDriver
+	switch env.String("FLINT_BACKGROUND_OPERATIONS", "auto") {
+	case "auto":
+		return available, nil
+	case "false":
+		return false, nil
+	case "true":
+		if !available {
+			return false, errors.New("FLINT_BACKGROUND_OPERATIONS requires the editable demo catalogue and QUEUE_CONNECTION=database")
+		}
+		return true, nil
+	default:
+		return false, errors.New("FLINT_BACKGROUND_OPERATIONS must be auto, true or false")
+	}
+}
+
 func independentDemoCatalog(
 	env *config.Env, panel *flint.Config, modules []flint.Module, video DemoVideo, surfaces demoResourceAvailability,
 ) ([]flint.Module, bool) {
@@ -255,7 +272,7 @@ func demoProducts(editable, photoUploads, video, audited bool) flint.Registratio
 			MatchBy(demoSellerKey, "sku").
 			Unique(demoCatalogNameKey).
 			MaxLength(255, demoCatalogNameKey, "sku").
-			AllowCreate().AllowUpdate()
+			AllowCreate().AllowUpdate().AllowQueue()
 		if audited {
 			options.Import.CreateMatchField("sku", "sku").AllowApply()
 		}

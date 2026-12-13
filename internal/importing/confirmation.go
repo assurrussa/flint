@@ -57,15 +57,32 @@ func inputDigest(ctx context.Context, resource string, req Request) ([]byte, err
 		return nil, ErrInvalid
 	}
 	hash := sha256.New()
-	if err := json.NewEncoder(hash).Encode([]any{
+	binding := []any{
 		panelstore.Table(ctx, panelstore.ImportResults), panel.PreferenceKey(p), resource, req.Format, req.Mapping, req.Size,
-	}); err != nil {
+	}
+	if scope, ok := ctx.Value(scopeKey{}).(string); ok {
+		binding = append(binding, []byte(scope))
+	}
+	if err := json.NewEncoder(hash).Encode(binding); err != nil {
 		return nil, err
 	}
 	if _, err := io.CopyN(hash, io.NewSectionReader(req.Reader, 0, req.Size), req.Size); err != nil {
 		return nil, err
 	}
 	return hash.Sum(nil), ctx.Err()
+}
+
+// ConfirmationExpires reads a display deadline from a server-issued proof.
+// Verify and Claim remain authoritative for authentication and expiry.
+func ConfirmationExpires(token string) time.Time {
+	if len(token) != base64.RawURLEncoding.EncodedLen(tokenSize) {
+		return time.Time{}
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	if err != nil || len(raw) != tokenSize || raw[0] >= 128 {
+		return time.Time{}
+	}
+	return time.Unix(int64(binary.BigEndian.Uint64(raw[:8])), 0).UTC().Add(confirmationLifetime)
 }
 
 // Sign issues a one-use proof for a complete and valid preview.

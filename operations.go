@@ -32,6 +32,7 @@ var (
 )
 
 type panelOperations struct {
+	background         *OperationsConfig
 	auditLog           bool
 	serverUnavailable  atomic.Bool
 	serverRuntimes     []func(context.Context, func(context.Context) error) error
@@ -80,6 +81,13 @@ func (p *Panel) operationContextFor(
 		return nil, nil, AccessObservation{}, ErrPanelNotRegistered
 	}
 
+	// Nested checks by host policies must use the same freshly loaded decision,
+	// including in queue workers where the server's RCU runtime is absent.
+	if socket == nil && ctx.Value(operationAccessKey{}) == p {
+		if decision, err := p.boundAccess(ctx); err == nil {
+			return ctx, operations, decision.admission, nil
+		}
+	}
 	ctx = panelstore.WithPrefix(ctx, operations.prefix)
 	if err := p.directHostPolicy(ctx, principal); err != nil {
 		return nil, nil, AccessObservation{}, err
