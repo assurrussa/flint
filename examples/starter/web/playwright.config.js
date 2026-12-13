@@ -10,6 +10,7 @@ const imports = process.env.FLINT_TEST_IMPORTS === '1';
 const operations = process.env.FLINT_TEST_OPERATIONS === '1';
 const mcp = process.env.FLINT_TEST_MCP === '1';
 const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
+const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
 const adminDirectory = mcp || remote || operations || actions || imports || orders || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
@@ -44,7 +45,7 @@ export default defineConfig({
     actions ? {testMatch: ['**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js']} :
     imports ? {testMatch: '**/imports.spec.js'} :
     operations ? {testMatch: '**/operations.spec.js'} :
-    remote ? {testMatch: '**/mcp-clients.spec.js'} :
+    remote ? {testMatch: remoteProposals ? '**/mcp-proposals.spec.js' : '**/mcp-clients.spec.js'} :
     mcp ? {testMatch: proposals ? '**/mcp-proposals.spec.js' : '**/mcp.spec.js'} :
     orders ? {testMatch: '**/orders.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
@@ -74,6 +75,7 @@ export default defineConfig({
       FLINT_MCP: String(mcp),
       FLINT_MCP_PROPOSALS: String(proposals),
       FLINT_MCP_REMOTE: String(remote),
+      FLINT_MCP_REMOTE_PROPOSALS: String(remoteProposals),
       ...(remote && {
         FLINT_MCP_REMOTE_URL: 'https://panel.example.test/mcp',
         FLINT_MCP_REMOTE_ISSUER: 'https://auth.example.test',
@@ -83,7 +85,7 @@ export default defineConfig({
         FLINT_MCP_REMOTE_INTROSPECTION_CLIENT_SECRET: 'introspection-fixture',
         FLINT_MCP_REMOTE_ACCOUNTS: '{"1":"oauth-subject-fixture"}',
       }),
-      ...(proposals && { FLINT_DEMO_AUDIT: 'true' }),
+      ...((proposals || remoteProposals) && { FLINT_DEMO_AUDIT: 'true' }),
       ...((mcp || remote) && { FLINT_DEMO_CATALOG: 'true', FLINT_STARTER_VIDEO: 'false' }),
       FLINT_BACKGROUND_OPERATIONS: operations ? 'auto' : 'false',
       ...(operations && {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +21,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/examples/starter/models"
 )
 
 type proposalClient struct {
@@ -74,10 +79,12 @@ func proposalSession(ctx context.Context, t *testing.T, binary, dir string, env 
 }
 
 type proposed struct {
-	ID         string `json:"proposalId"`
-	ReviewPath string `json:"reviewPath"`
-	Status     string `json:"status"`
-	Operation  string `json:"operation"`
+	ID         string    `json:"proposalId"`
+	ReviewPath string    `json:"reviewPath"`
+	ReviewURL  string    `json:"reviewUrl"`
+	ExpiresAt  time.Time `json:"expiresAt"`
+	Status     string    `json:"status"`
+	Operation  string    `json:"operation"`
 	Changes    []struct {
 		Field  string `json:"field"`
 		Before any    `json:"before"`
@@ -168,11 +175,11 @@ func checkReadOnlyKey(t *testing.T, browser managedTestBrowser, binary, dir stri
 	checkMCPDemo(ctx, t, session)
 }
 
-func (c proposalClient) checkDenied(t *testing.T, p proposed) {
+func (c proposalClient) checkDenied(t *testing.T, p proposed, id string) {
 	t.Helper()
 	update := func(key, field string) map[string]any {
 		return map[string]any{
-			"resource": key, "id": "1", "requestId": "private-request",
+			"resource": key, "id": id, "requestId": "private-request",
 			"values": map[string]string{field: "private-value"},
 		}
 	}
@@ -185,6 +192,11 @@ func (c proposalClient) checkDenied(t *testing.T, p proposed) {
 		{"flint_propose_update", update("demo-products", "sku"), "invalid_request"},
 		{"flint_propose_update", update("demo-products", "price"), "invalid_request"},
 		{"flint_apply_proposal", map[string]any{"proposalId": p.ID}, "invalid_request"},
+		{"flint_reject_proposal", map[string]any{"proposalId": p.ID}, "invalid_request"},
+		{"flint_propose_create", map[string]any{
+			"resource": "demo-products", "requestId": "missing-seller",
+			"values": map[string]string{"name": "Missing seller", "price": "129900", "seller": "999999"},
+		}, "not_found"},
 	} {
 		reply, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: tc.tool, Arguments: tc.args})
 		if err != nil || !reply.IsError || reply.StructuredContent != nil || len(reply.Content) != 1 {
@@ -204,7 +216,7 @@ func TestStarterMCPProposals(t *testing.T) {
 	checkReadOnlyKey(t, browser, binary, dir, env)
 	c := connectProposals(t.Context(), t, browser, binary, dir, "/admin", browserPassword, env)
 	create, update := c.submitProducts(t)
-	c.checkDenied(t, update)
+	c.checkDenied(t, update, c.product(t, "Desk Mat")["id"])
 	for _, p := range []proposed{create, update} {
 		applyFromPanel(t, browser, p)
 		c.checkStatus(t, p, "applied")
@@ -217,7 +229,7 @@ func TestStarterMCPProposals(t *testing.T) {
 func applyFromPanel(t *testing.T, browser managedTestBrowser, p proposed) {
 	t.Helper()
 	ctx := t.Context()
-	csrf := browser.csrf(ctx, t, keySettings)
+	csrf := browser.csrf(ctx, t, p.ReviewPath)
 	data := browser.request(ctx, t, http.MethodGet, p.ReviewPath, nil, "", csrf, http.StatusOK)
 	var card struct {
 		Proof    string `json:"proof"`
@@ -235,8 +247,8 @@ func applyFromPanel(t *testing.T, browser managedTestBrowser, p proposed) {
 	}
 }
 
-// TestSeedMCPBrowserProposals uses an ordinary owner session and the starter
-// command so the browser can review proposals after the MCP process exits.
+// TestSeedMCPBrowserProposals uses the real owner session and grant on the
+// disposable browser database. The separate TLS test covers OAuth and the SDK.
 func TestSeedMCPBrowserProposals(t *testing.T) {
 	dir := os.Getenv("FLINT_TEST_MCP_FIXTURE")
 	if dir == "" {
@@ -254,6 +266,13 @@ func TestSeedMCPBrowserProposals(t *testing.T) {
 		"DATABASE_URL": "sqlite:" + filepath.Join(dir, "starter.sqlite"), "FLINT_BASE_PATH": "/panel",
 		"FLINT_MCP": "true", "FLINT_MCP_PROPOSALS": "true", "FLINT_DEMO_AUDIT": "true", "FLINT_STARTER_VIDEO": "false",
 		"FLINT_DEMO_MESSAGES": "false", "FLINT_BACKGROUND_OPERATIONS": "false",
+	}
+	remote := os.Getenv("FLINT_MCP_REMOTE_PROPOSALS") == "true"
+	if remote {
+		maps.Copy(values, remoteEnv(os.Getenv("FLINT_MCP_REMOTE_URL"), os.Getenv("FLINT_MCP_REMOTE_ISSUER")))
+		values["FLINT_MCP_REMOTE_ACCOUNTS"] = os.Getenv("FLINT_MCP_REMOTE_ACCOUNTS")
+		values["APP_ENV"], values["FLINT_MCP_REMOTE_PROPOSALS"] = "local", "true"
+		values["FLINT_MCP"], values["FLINT_MCP_PROPOSALS"] = "false", "false"
 	}
 	env := config.NewEnv(values)
 	extras, err := optionalMCP(env, nil)
@@ -283,6 +302,11 @@ func TestSeedMCPBrowserProposals(t *testing.T) {
 	}
 	browser.request(ctx, t, http.MethodPost, "/panel/login", strings.NewReader(login.Encode()),
 		"application/x-www-form-urlencoded", "", http.StatusSeeOther)
+	if remote {
+		grantInventory(t, browser, "/panel/settings/mcp-clients", password, true)
+		seedRemoteProposals(ctx, t, panel, values)
+		return
+	}
 	binary := os.Getenv("FLINT_TEST_STARTER_BIN")
 	if !filepath.IsAbs(binary) {
 		t.Fatal("MCP fixture requires the browser harness starter binary")
@@ -291,4 +315,43 @@ func TestSeedMCPBrowserProposals(t *testing.T) {
 	c.submitProducts(t)
 	c.submit(t, "cable-clip-001", c.product(t, "Cable Clip")["id"], map[string]string{"price": "90900"})
 	c.submit(t, "signal-lamp-001", c.product(t, "Signal Lamp")["id"], map[string]string{"price": "199900"})
+}
+
+func seedRemoteProposals(ctx context.Context, t *testing.T, panel *flint.Panel, values map[string]string) {
+	t.Helper()
+	issued := time.Now().Unix()
+	waitManagedMedia(t, "clock did not advance", func() bool { return time.Now().Unix() > issued })
+	now := time.Now()
+	identity := flint.MCPIdentity{
+		Issuer: values["FLINT_MCP_REMOTE_ISSUER"], Subject: "oauth-subject-fixture", ClientID: "inventory",
+		Audience: []string{values["FLINT_MCP_REMOTE_URL"]}, Scopes: []string{"flint.read", "flint.propose"},
+		IssuedAt: now, ExpiresAt: now.Add(15 * time.Minute),
+	}
+	open := func() *flint.MCPReader {
+		reader, err := panel.OpenRemoteMCP(ctx, identity)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reader
+	}
+	lamp := map[string]any{"name": "Studio lamp", "price": "48900", "seller": "1"}
+	if _, err := open().ProposeCreate(ctx, "demo-products", lamp, "studio-lamp-001"); err != nil {
+		t.Fatal(err)
+	}
+	item := models.DemoProduct{SellerID: 1, Name: "Revocation sample", Price: 17500, Revision: 1}
+	if err := model.Create(ctx, &item); err != nil {
+		t.Fatal(err)
+	}
+	for name, price := range map[string]string{
+		"Desk Mat": "129900", "Cable Clip": "90900", "Signal Lamp": "199900", item.Name: "20900",
+	} {
+		row, err := model.Query[models.DemoProduct]().WhereEq("name", name).First(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strconv.FormatInt(row.ID, 10)
+		if _, err = open().ProposeUpdate(ctx, "demo-products", id, map[string]any{"price": price}, "price-"+id); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

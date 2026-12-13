@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -45,6 +46,7 @@ type oauthFixture struct {
 	http                   *http.Client
 	mu                     sync.Mutex
 	code, challenge, token string
+	codeScope, tokenScope  string
 	issued                 int64
 	checks                 int
 }
@@ -78,7 +80,7 @@ func (o *oauthFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"issuer": o.issuer, "authorization_endpoint": o.issuer + "/authorize", "token_endpoint": o.issuer + "/token",
 			"response_types_supported": []string{"code"}, "code_challenge_methods_supported": []string{"S256"},
 			"token_endpoint_auth_methods_supported":          []string{"client_secret_post"},
-			"authorization_response_iss_parameter_supported": true, "scopes_supported": []string{"flint.read"},
+			"authorization_response_iss_parameter_supported": true, "scopes_supported": []string{"flint.read", "flint.propose"},
 		})
 	case "GET /authorize":
 		o.authorize(w, r)
@@ -93,13 +95,19 @@ func (o *oauthFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (o *oauthFixture) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	scope := q.Get("scope")
+	// The SDK may emit the union of scopes in either order during step-up.
+	if scope == "flint.propose flint.read" {
+		scope = "flint.read flint.propose"
+	}
 	if q.Get("response_type") != "code" || q.Get("client_id") != "inventory" || q.Get("redirect_uri") != testRedirect ||
-		q.Get("resource") != o.resource || q.Get("scope") != "flint.read" || q.Get("state") == "" ||
+		q.Get("resource") != o.resource || q.Get("state") == "" ||
+		scope != "flint.read" && scope != "flint.read flint.propose" ||
 		q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	o.code, o.challenge = rand.Text(), q.Get("code_challenge")
+	o.code, o.challenge, o.codeScope = rand.Text(), q.Get("code_challenge"), scope
 	args := url.Values{"state": {q.Get("state")}, "code": {o.code}, "iss": {o.issuer}}
 	http.Redirect(w, r, testRedirect+"?"+args.Encode(), http.StatusFound)
 }
@@ -113,8 +121,8 @@ func (o *oauthFixture) exchange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.code, o.challenge = "", ""
-	o.token, o.issued = rand.Text(), time.Now().Unix()
-	oauthResponse(w, map[string]any{"access_token": o.token, "expires_in": 300, "token_type": "Bearer"})
+	o.token, o.issued, o.tokenScope = rand.Text(), time.Now().Unix(), o.codeScope
+	oauthResponse(w, map[string]any{"access_token": o.token, "expires_in": 300, "token_type": "Bearer", "scope": o.tokenScope})
 }
 
 func (o *oauthFixture) introspect(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +135,7 @@ func (o *oauthFixture) introspect(w http.ResponseWriter, r *http.Request) {
 	oauthResponse(w, map[string]any{
 		"active": o.token != "" && r.PostFormValue("token") == o.token, "token_type": "Bearer",
 		"sub": "staff-subject", "iss": o.issuer, "aud": []string{o.resource},
-		"scope": "flint.read", "iat": o.issued, "exp": o.issued + 300, "client_id": "inventory",
+		"scope": o.tokenScope, "iat": o.issued, "exp": o.issued + 300, "client_id": "inventory",
 	})
 }
 
@@ -149,12 +157,16 @@ func (o *oauthFixture) fetch(ctx context.Context, args *auth.AuthorizationArgs) 
 	return &auth.AuthorizationResult{Code: v.Get("code"), State: v.Get("state"), Iss: v.Get("iss")}, nil
 }
 
-func (o *oauthFixture) connect(t *testing.T) *mcp.ClientSession {
+func (o *oauthFixture) connect(t *testing.T, proposals bool) *mcp.ClientSession {
 	t.Helper()
-	h, err := auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
+	cfg := &auth.AuthorizationCodeHandlerConfig{
 		PreregisteredClient: &oauthex.ClientCredentials{ClientID: "inventory", Issuer: o.issuer},
 		Client:              o.http, RedirectURL: testRedirect, AuthorizationCodeFetcher: o.fetch,
-	})
+	}
+	if proposals {
+		cfg.ScopeFilter = func(scopes []string) []string { return append(scopes, "flint.propose") }
+	}
+	h, err := auth.NewAuthorizationCodeHandler(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +180,7 @@ func (o *oauthFixture) connect(t *testing.T) *mcp.ClientSession {
 	return session
 }
 
-func remoteStarter(t *testing.T, combined bool) (managedTestBrowser, *oauthFixture) {
+func remoteStarter(t *testing.T, local, localProposals, remoteProposals bool) (managedTestBrowser, *oauthFixture) {
 	t.Helper()
 	dir := t.TempDir()
 	var app *laravel.App
@@ -180,12 +192,10 @@ func remoteStarter(t *testing.T, combined bool) (managedTestBrowser, *oauthFixtu
 	maps.Copy(values, map[string]string{
 		"APP_BASE_PATH": dir, "APP_URL": origin, "APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
 		"DATABASE_URL": "sqlite:" + filepath.Join(dir, "remote.sqlite"), "BCRYPT_ROUNDS": "4",
-		"FLINT_TABLE_PREFIX": "remote_", "FLINT_STARTER_VIDEO": "false", "FLINT_MCP_PROPOSALS": "true",
+		"FLINT_TABLE_PREFIX": "remote_", "FLINT_STARTER_VIDEO": "false", "FLINT_MCP": strconv.FormatBool(local),
+		"FLINT_MCP_PROPOSALS": strconv.FormatBool(localProposals), "FLINT_MCP_REMOTE_PROPOSALS": strconv.FormatBool(remoteProposals),
 		"FLINT_DEMO_MESSAGES": "false", "FLINT_DEMO_PRODUCT_UPLOADS": "false", "FLINT_BACKGROUND_OPERATIONS": "false",
 	})
-	if combined {
-		values["FLINT_MCP"] = "true"
-	}
 	env := config.NewEnv(values)
 	extras, err := optionalMCP(env, o.http.Transport)
 	if err != nil {
@@ -208,6 +218,9 @@ func remoteStarter(t *testing.T, combined bool) (managedTestBrowser, *oauthFixtu
 		t.Fatal(err)
 	}
 	product := models.DemoProduct{ID: 17, SellerID: seller.ID, Name: "Sample", Price: 129900, Revision: 1}
+	if remoteProposals {
+		product.Price = 149900
+	}
 	if err := model.Create(ctx, &product); err != nil {
 		t.Fatal(err)
 	}
@@ -228,12 +241,19 @@ func remoteStarter(t *testing.T, combined bool) (managedTestBrowser, *oauthFixtu
 	return browser, o
 }
 
-func grantInventory(t *testing.T, b managedTestBrowser) string {
+func mcpSettingsPage(t *testing.T, b managedTestBrowser, settings string, screen any) {
 	t.Helper()
-	ctx := t.Context()
-	page := b.request(ctx, t, http.MethodGet, clientSettings, nil, "", "", http.StatusOK)
+	page := b.request(t.Context(), t, http.MethodGet, settings, nil, "", "", http.StatusOK)
 	_, script, found := strings.Cut(string(page), `<script data-page="app" type="application/json">`)
 	payload, _, closed := strings.Cut(script, "</script>")
+	if !found || !closed || json.Unmarshal([]byte(payload), screen) != nil {
+		t.Fatal("missing MCP settings page data")
+	}
+}
+
+func grantInventory(t *testing.T, b managedTestBrowser, settings, password string, proposals bool) string {
+	t.Helper()
+	ctx := t.Context()
 	var screen struct {
 		Props struct {
 			Clients struct {
@@ -244,17 +264,27 @@ func grantInventory(t *testing.T, b managedTestBrowser) string {
 			} `json:"mcpClients"`
 		} `json:"props"`
 	}
-	if !found || !closed || json.Unmarshal([]byte(payload), &screen) != nil || len(screen.Props.Clients.Options) != 1 {
+	mcpSettingsPage(t, b, settings, &screen)
+	if len(screen.Props.Clients.Options) != 1 {
 		t.Fatal("expected one remote client")
 	}
 	option := screen.Props.Clients.Options[0]
 	if option.ID != "inventory" || option.Revision == "" {
 		t.Fatal("missing inventory revision")
 	}
-	body := `{"clientId":"inventory","revision":"` + option.Revision +
-		`","resources":["demo-products"],"current":"` + browserPassword + `","code":""}`
-	data := b.request(ctx, t, http.MethodPost, clientSettings, strings.NewReader(body), "application/json",
-		b.csrf(ctx, t, clientSettings), http.StatusOK)
+	input := map[string]any{
+		"clientId": "inventory", "revision": option.Revision, "resources": []string{"demo-products"}, "current": password, "code": "",
+	}
+	if proposals {
+		input["resources"] = []string{"demo-products", "demo-sellers"}
+		input["proposeCreate"], input["proposeUpdate"] = []string{"demo-products"}, []string{"demo-products"}
+	}
+	body, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := b.request(ctx, t, http.MethodPost, settings, bytes.NewReader(body), "application/json",
+		b.csrf(ctx, t, settings), http.StatusOK)
 	var result struct {
 		Grant struct {
 			RevokeURL string `json:"revokeUrl"`
@@ -297,13 +327,20 @@ func checkInventory(t *testing.T, session *mcp.ClientSession) {
 	}
 }
 
-const readProductRequest = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+const callRequest = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
 		"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
-		"io.modelcontextprotocol/clientInfo":{"name":"inventory","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}},
+		"io.modelcontextprotocol/clientInfo":{"name":"inventory","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}},`
+
+const readProductRequest = callRequest + `
 		"name":"flint_read_record","arguments":{"resource":"demo-products","id":"17"}}}`
 
 // Reuse the very same token without letting the client's OAuth flow reacquire one.
 func (o *oauthFixture) readWithCurrentToken(t *testing.T, body string, want int) {
+	t.Helper()
+	o.callWithCurrentToken(t, "flint_read_record", body, want)
+}
+
+func (o *oauthFixture) callWithCurrentToken(t *testing.T, tool, body string, want int) {
 	t.Helper()
 	o.mu.Lock()
 	token, checks := o.token, o.checks
@@ -317,7 +354,7 @@ func (o *oauthFixture) readWithCurrentToken(t *testing.T, body string, want int)
 	r.Header.Set("Accept", "application/json, text/event-stream")
 	r.Header.Set("Mcp-Protocol-Version", "2026-07-28")
 	r.Header.Set("Mcp-Method", "tools/call")
-	r.Header.Set("Mcp-Name", "flint_read_record")
+	r.Header.Set("Mcp-Name", tool)
 	response, err := o.http.Do(r)
 	if err != nil {
 		t.Fatal(err)
@@ -326,6 +363,13 @@ func (o *oauthFixture) readWithCurrentToken(t *testing.T, body string, want int)
 	data, err := io.ReadAll(response.Body)
 	if err != nil || bytes.Contains(data, []byte("129900")) != (want == http.StatusOK) {
 		t.Fatalf("unexpected visibility for status %d", response.StatusCode)
+	}
+	if tool == "flint_propose_update" {
+		challenge := response.Header.Get("WWW-Authenticate")
+		if len(data) != 0 || !strings.Contains(challenge, `error="insufficient_scope"`) ||
+			!strings.Contains(challenge, `scope="flint.read flint.propose"`) {
+			t.Fatal("missing OAuth proposal scope challenge")
+		}
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -337,12 +381,12 @@ func (o *oauthFixture) readWithCurrentToken(t *testing.T, body string, want int)
 func TestStarterRemoteMCP(t *testing.T) {
 	for _, mode := range []string{"remote", "both"} {
 		t.Run(mode, func(t *testing.T) {
-			b, o := remoteStarter(t, mode == "both")
-			revoke := grantInventory(t, b)
+			b, o := remoteStarter(t, mode == "both", true, false)
+			revoke := grantInventory(t, b, clientSettings, browserPassword, false)
 			// OAuth iat has second precision. A same-second token must not authorize a new grant.
 			issued := time.Now().Unix()
 			waitManagedMedia(t, "clock did not advance", func() bool { return time.Now().Unix() > issued })
-			checkInventory(t, o.connect(t))
+			checkInventory(t, o.connect(t, false))
 			// Whitespace keeps every request valid JSON. Only its size varies.
 			const limit = 64 << 10
 			full := readProductRequest + strings.Repeat(" ", limit-len(readProductRequest))
@@ -352,13 +396,120 @@ func TestStarterRemoteMCP(t *testing.T) {
 			b.request(t.Context(), t, http.MethodPost, revoke, strings.NewReader("{}"), "application/json",
 				b.csrf(t.Context(), t, clientSettings), http.StatusOK)
 			o.readWithCurrentToken(t, readProductRequest, http.StatusForbidden)
-			if grantInventory(t, b) == revoke {
+			if grantInventory(t, b, clientSettings, browserPassword, false) == revoke {
 				t.Fatal("reissued grant reused its ID")
 			}
 			o.readWithCurrentToken(t, readProductRequest, http.StatusForbidden)
 			issued = time.Now().Unix()
 			waitManagedMedia(t, "clock did not advance", func() bool { return time.Now().Unix() > issued })
-			checkInventory(t, o.connect(t))
+			checkInventory(t, o.connect(t, false))
 		})
+	}
+}
+
+func TestStarterRemoteMCPProposals(t *testing.T) {
+	for _, tc := range []struct {
+		name                                 string
+		local, localProposals, explicitScope bool
+	}{
+		{"http-only", false, false, true},
+		{"step-up-with-read-only-stdio", true, false, false},
+		{"both", true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, o := remoteStarter(t, tc.local, tc.localProposals, true)
+			if tc.local {
+				checkLocalProjection(t, b, tc.localProposals)
+			}
+			grantInventory(t, b, clientSettings, browserPassword, true)
+			issued := time.Now().Unix()
+			waitManagedMedia(t, "clock did not advance", func() bool { return time.Now().Unix() > issued })
+			c := proposalClient{o.connect(t, tc.explicitScope), "/admin"}
+			if !tc.explicitScope {
+				assertReadTools(t, c.ClientSession)
+				// A read-only attempt must not consume the request ID used for the authorized retry.
+				o.callWithCurrentToken(t, "flint_propose_update", callRequest+`
+					"name":"flint_propose_update","arguments":{"resource":"demo-products","id":"17",
+					"values":{"price":"129901"},"requestId":"inventory-price-17-001"}}}`, http.StatusForbidden)
+			}
+			checkRemoteProducts(t, b, o, c)
+		})
+	}
+}
+
+func checkLocalProjection(t *testing.T, b managedTestBrowser, proposals bool) {
+	t.Helper()
+	// Check only the form. The panel navigation can include sellers independently.
+	var fields struct {
+		Props struct {
+			Keys struct {
+				Resources json.RawMessage `json:"resources"`
+			} `json:"mcpKeys"`
+		} `json:"props"`
+	}
+	mcpSettingsPage(t, b, keySettings, &fields)
+	for _, name := range []string{"demo-products", "demo-orders"} {
+		if !bytes.Contains(fields.Props.Keys.Resources, []byte(name)) {
+			t.Fatalf("missing personal key option %s", name)
+		}
+	}
+	for _, name := range []string{"demo-sellers", "proposeCreate", "proposeUpdate"} {
+		if bytes.Contains(fields.Props.Keys.Resources, []byte(name)) != proposals {
+			t.Fatalf("incorrect local availability for %s", name)
+		}
+	}
+}
+
+func assertReadTools(t *testing.T, session *mcp.ClientSession) {
+	t.Helper()
+	tools, err := session.ListTools(t.Context(), nil)
+	if err != nil || len(tools.Tools) != 3 {
+		t.Fatalf("expected only three read tools: %v", err)
+	}
+	catalog := callMCP(t.Context(), t, session, "flint_catalog", nil)
+	if bytes.Contains(catalog, []byte("propose")) {
+		t.Fatal("read-only token disclosed proposal fields")
+	}
+}
+
+func checkRemoteProducts(t *testing.T, b managedTestBrowser, o *oauthFixture, c proposalClient) {
+	t.Helper()
+	ctx := t.Context()
+	update := c.submit(t, "inventory-price-17-001", "17", map[string]string{"price": "129900"})
+	o.mu.Lock()
+	issued, scope := o.issued, o.tokenScope
+	o.mu.Unlock()
+	if scope != "flint.read flint.propose" || !update.ExpiresAt.Equal(time.Unix(issued+300, 0)) {
+		t.Fatal("expected both scopes and a proposal bounded by the original token")
+	}
+	tools, err := c.ListTools(ctx, nil)
+	if err != nil || len(tools.Tools) != 6 {
+		t.Fatalf("expected all six tools after authorization: %v", err)
+	}
+	sellers := mcpItems(ctx, t, c.ClientSession, map[string]string{"resource": "demo-sellers"})
+	if len(sellers) != 1 || sellers[0]["name"] != "Remote seller" {
+		t.Fatal("missing seller projection")
+	}
+	values := map[string]string{"name": "Настольная лампа", "price": "249000", "seller": sellers[0]["id"]}
+	create := c.submit(t, "inventory-lamp-001", "", values)
+	if update.Changes[0].Before != "149900" || c.product(t, "Sample")["price"] != "149900" || c.product(t, values["name"]) != nil {
+		t.Fatal("remote proposal changed the catalogue before review")
+	}
+	// Another connection with a fresh token recovers the result after a lost response.
+	c.ClientSession = o.connect(t, true)
+	retry := c.submit(t, "inventory-lamp-001", "", values)
+	if retry.ID != create.ID || !retry.ExpiresAt.Equal(create.ExpiresAt) {
+		t.Fatal("repeat request replaced or extended the pending proposal")
+	}
+	c.checkDenied(t, update, "17")
+	for _, p := range []proposed{update, create} {
+		if p.ReviewURL != b.origin+p.ReviewPath {
+			t.Fatal("incorrect absolute review URL")
+		}
+		applyFromPanel(t, b, p)
+		c.checkStatus(t, p, "applied")
+	}
+	if c.product(t, "Sample")["price"] != "129900" || c.product(t, values["name"])["price"] != "249000" {
+		t.Fatal("expected both approved products")
 	}
 }

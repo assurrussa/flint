@@ -15,7 +15,8 @@ client, then install only the panel features you need.
 
 - [DataGrid and Resources](datagrid.md): display records, filter and sort them, and build forms.
 - [Personal workspace](workspace.md) covers saved views, display preferences and project appearance.
-- [Local MCP reads](mcp.md) explains personal keys and how to expose selected model fields to a local client.
+- [Local MCP](mcp.md) covers personal keys, selected model fields and reviewed proposals over stdio.
+- [Remote MCP](remote-mcp.md) explains how to grant an OAuth client read access and review its proposed changes in Flint.
 - [Resource forms](resource-forms.md) describes layouts, conditional controls and inline editing.
 - [Record actions](resource-actions.md) shows how to add a command, ask for input and update a selection atomically.
 - [Record history and audit log](resource-history.md) covers external writes, permissions, comparison and restoration.

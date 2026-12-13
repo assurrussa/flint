@@ -47,10 +47,13 @@ for setting in ("URL", "ISSUER", "CLIENT_ID", "ACCOUNTS", "INTROSPECTION_URL",
                 "INTROSPECTION_CLIENT_ID", "INTROSPECTION_CLIENT_SECRET"):
     remote[f"FLINT_MCP_REMOTE_{setting}"] = f"test-{setting}"
 
-for flags in ({}, remote, {**remote, "FLINT_MCP": "true"}):
+toggles = {"FLINT_MCP_REMOTE", "FLINT_MCP_REMOTE_PROPOSALS"}
+for flags in ({}, remote, {**remote, "FLINT_MCP": "true"},
+              {**remote, "FLINT_MCP_REMOTE_PROPOSALS": "true"},
+              {**remote, "FLINT_MCP_REMOTE_PROPOSALS": "true", "FLINT_MCP": "true"}):
     services = render(flags)
-    for key in remote:
-        default = "false" if key == "FLINT_MCP_REMOTE" else ""
+    for key in remote.keys() | toggles:
+        default = "false" if key in toggles else ""
         if services["admin"]["environment"].get(key) != flags.get(key, default):
             raise SystemExit(f"admin does not forward {key} correctly")
         if any(key in services[name]["environment"] for name in ("worker", "postgres")):
