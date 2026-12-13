@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.laravel.com/crypt"
@@ -120,7 +119,7 @@ func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, er
 
 func (v proposalViewer) rows(ctx context.Context) *db.Query {
 	owner := operationHash(strconv.FormatInt(v.account.ID, 10), v.partition)
-	return activeProposalRows(ctx, v.account.ID, v.account.SecurityVersion).
+	return v.service.activeProposalRows(ctx, v.account.ID, v.account.SecurityVersion).
 		WhereEq(proposalOwner, owner).WhereNe(opStatus, proposalUnchanged).
 		WhereGt(opPurge, date.Now(ctx).UnixMilli())
 }
@@ -193,7 +192,7 @@ func (s *mcpService) listProposals(r *web.Request) *web.Response {
 		Items: []proposalSummary{}, PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(),
 		Back: PanelURL(r, mcpSettings),
 	}
-	visible := make(map[string]bool)
+	visible := make([]string, 0, len(rows.Items()))
 	for _, row := range rows.Items() {
 		summary, e := viewer.item(ctx, row)
 		if isPolicyDenial(e) || errors.Is(e, resource.ErrNotFound) {
@@ -202,7 +201,7 @@ func (s *mcpService) listProposals(r *web.Request) *web.Response {
 		if e != nil {
 			return mcpError(r, e)
 		}
-		visible[row.KeyID] = true
+		visible = append(visible, row.ID)
 		screen.Items = append(screen.Items, summary)
 	}
 	if err = viewer.finishList(ctx, visible); err != nil {
@@ -211,9 +210,9 @@ func (s *mcpService) listProposals(r *web.Request) *web.Response {
 	return inertia.Render(proposalPage, inertia.Props{proposalProp: screen})
 }
 
-// A later row may be slow. Check every key in the buffered result in one
+// A later row may be slow. Check every source in the buffered result in one
 // writer observation before releasing any of the summaries.
-func (v proposalViewer) finishList(ctx context.Context, visible map[string]bool) error {
+func (v proposalViewer) finishList(ctx context.Context, visible []string) error {
 	if len(visible) == 0 {
 		return nil
 	}
@@ -221,17 +220,11 @@ func (v proposalViewer) finishList(ctx context.Context, visible map[string]bool)
 	if err := v.service.checkPartition(ctx, actor, v.partition); err != nil {
 		return err
 	}
-	args := []any{v.account.ID, date.Now(ctx).Unix(), v.account.SecurityVersion, v.generation}
-	for id := range visible {
-		args = append(args, id)
-	}
-	query := "SELECT COUNT(*) FROM " + panelstore.Table(ctx, mcpTable) + " k JOIN " +
-		panelstore.Table(ctx, panelstore.AdminAccounts) + " a ON a.id=k.account_id JOIN " +
-		panelstore.Table(ctx, panelstore.AccessGeneration) + " g ON g.singleton_id=1 " +
-		"WHERE k.account_id=? AND k.revoked_at=0 AND k.expires_at>? AND a.deleted_at IS NULL " +
-		"AND k.security_version=a.security_version AND a.security_version=? AND g.generation=? " +
-		"AND k.id IN (?" + strings.Repeat(",?", len(visible)-1) + ")"
-	count, err := db.SelectOne[int](db.Writer(ctx), query, args...)
+	accounts := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).
+		WhereEq("id", v.account.ID).WhereEq(remoteSecurityVersion, v.account.SecurityVersion).WhereNull("deleted_at")
+	generations := db.Table(panelstore.Table(ctx, panelstore.AccessGeneration)).
+		WhereEq("singleton_id", 1).WhereEq("generation", v.generation)
+	count, err := v.rows(ctx).WhereIn("id", visible).WhereExists(accounts).WhereExists(generations).Count(ctx)
 	if err != nil {
 		return err
 	}
@@ -292,7 +285,11 @@ func (row mcpProposalRow) proof(r *web.Request) (string, error) {
 		return "", err
 	}
 	mac := hmac.New(sha256.New, enc.Keys()[0])
-	_, _ = mac.Write([]byte(operationHash("flint/mcp/review/v1", r.Session().ID(), row.ID, row.KeyID, row.OwnerHash,
+	version, source := "flint/mcp/review/v1", row.KeyID
+	if row.SourceKind == sourceRemote {
+		version, source = "flint/mcp/review/remote/v1", row.SourceID
+	}
+	_, _ = mac.Write([]byte(operationHash(version, r.Session().ID(), row.ID, source, row.OwnerHash,
 		row.Payload, strconv.FormatInt(row.ExpiresAt, 10))))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }
@@ -349,7 +346,7 @@ func (call *mcpCall) decide(ctx context.Context, viewed mcpProposalRow, want str
 	d.mutationDenied = false
 	ctx = accesscheck.Bind(ctx, d)
 	ctx = context.WithValue(ctx, operationAccessKey{}, s.panel)
-	ctx = s.panel.withJournal(adminauth.WithOperation(ctx), call.key.actor(), true)
+	ctx = s.panel.withJournal(adminauth.WithOperation(ctx), mcpActor(call.source().account), true)
 	var result MCPProposalStatus
 	err = db.Transaction(ctx, func(tx context.Context) error {
 		if e := call.lock(tx); e != nil {
@@ -381,7 +378,7 @@ func (call *mcpCall) decide(ctx context.Context, viewed mcpProposalRow, want str
 }
 
 func (call *mcpCall) transition(ctx context.Context, row *mcpProposalRow, data mcpProposalData, want string) error {
-	finish := func(status, id string) error { return row.decide(ctx, status, id, call.key.AccountID) }
+	finish := func(status, id string) error { return row.decide(ctx, status, id, call.source().account) }
 	if row.status(ctx) == proposalExpired {
 		return finish(proposalExpired, "")
 	}

@@ -32,13 +32,15 @@ const (
 	mcpPage        = "Flint/Settings/MCPKeys"
 )
 
-func (s *mcpService) settings(mod Module) Module {
-	identity := func(r *web.Request) error {
-		if !accesscheck.AllowsMutation(r.Context()) {
-			return resource.ErrForbidden
-		}
-		return nil
+func mcpSettingsIdentity(r *web.Request) error {
+	if !accesscheck.AllowsMutation(r.Context()) {
+		return resource.ErrForbidden
 	}
+	return nil
+}
+
+func (s *mcpService) settings(mod Module) Module {
+	identity := mcpSettingsIdentity
 	const title = "MCP keys"
 	titles := map[string]string{"ru": "Ключи MCP"}
 	mod.Settings = []Setting{{
@@ -60,9 +62,6 @@ func (s *mcpService) settings(mod Module) Module {
 			Method: http.MethodPost, Path: mcpSettings + "/{id}/revoke",
 			Destination: mcpDestination, Authorize: identity, Handler: s.revoke,
 		},
-	}
-	if len(s.proposals) != 0 {
-		s.proposalRoutes(&mod, identity)
 	}
 	return mod
 }

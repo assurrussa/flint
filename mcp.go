@@ -57,7 +57,7 @@ func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Mod
 	for i, spec := range owned {
 		owned[i].ProposeCreate, owned[i].ProposeUpdate = slices.Clone(spec.ProposeCreate), slices.Clone(spec.ProposeUpdate)
 		if hasProposals(spec) && len(migrations) == 1 {
-			migrations = append(migrations, mcpProposalMigration())
+			migrations = append(migrations, mcpProposalMigration(), proposalSourceMigration())
 		}
 		owned[i].List, owned[i].Detail = slices.Clone(spec.List), slices.Clone(spec.Detail)
 		owned[i].Filters, owned[i].Sorts = slices.Clone(spec.Filters), slices.Clone(spec.Sorts)
@@ -69,14 +69,15 @@ func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Mod
 }
 
 type mcpService struct {
-	remote    *MCPRemoteConfig
-	panel     *Panel
-	security  AdminSecurityConfig
-	scope     OperationScope
-	specs     []MCPResource
-	plans     map[string]laravelmodel.ReadPlan
-	proposals map[string]laravelmodel.ProposalPlan
-	models    map[string]laravelmodel.Compiled
+	localProposals, remoteProposals bool
+	remote                          *MCPRemoteConfig
+	panel                           *Panel
+	security                        AdminSecurityConfig
+	scope                           OperationScope
+	specs                           []MCPResource
+	plans                           map[string]laravelmodel.ReadPlan
+	proposals                       map[string]laravelmodel.ProposalPlan
+	models                          map[string]laravelmodel.Compiled
 }
 
 func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
@@ -116,10 +117,14 @@ func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
 			if err := s.installProposals(); err != nil {
 				return err
 			}
+			s.localProposals = len(s.proposals) != 0
 			mod = s.settings(mod)
 		}
 		if s.remote != nil {
 			s.remoteSettings(&mod)
+		}
+		if len(s.proposals) != 0 {
+			s.proposalRoutes(&mod, mcpSettingsIdentity)
 		}
 		ops.mcp = s
 		modules[i] = mod
