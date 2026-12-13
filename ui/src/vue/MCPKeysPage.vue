@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
 import { computed, shallowRef, watch } from 'vue'
 
 import type { ShellProps } from '../shared/contracts.ts'
@@ -17,6 +17,7 @@ watch(controller, (active, _, cleanup) => {
   cleanup(active.start())
 }, { immediate: true })
 const rows = computed(() => state.value.keys.map(key => ({ key, view: mcpKeyView(key, locale.value.language) })))
+const idle = computed(() => !state.value.creating && !state.value.token && !state.value.busy)
 </script>
 
 <template>
@@ -24,10 +25,13 @@ const rows = computed(() => state.value.keys.map(key => ({ key, view: mcpKeyView
     :back="mcpKeys.back" :back-label="mcpKeys.backLabel">
     <div class="flint-settings-stack flint-mcp-keys">
       <div class="flint-actions">
-        <p class="flint-field-hint">{{ t(mcpKeys.canIssue ? 'Give an AI assistant read-only access to selected resources for 30 days.'
-          : 'New keys are unavailable for your account.') }}</p>
-        <button v-if="mcpKeys.canIssue && !state.creating && !state.token"
-          type="button" class="flint-button" :disabled="state.busy" @click="controller.open">{{ t('Create key') }}</button>
+        <p class="flint-field-hint">{{ t(!mcpKeys.canIssue ? 'New keys are unavailable for your account.'
+          : mcpKeys.previousUrl ? 'Create new keys on the first page.'
+          : 'Give an AI assistant read-only access to selected resources for 30 days.') }}</p>
+        <template v-if="mcpKeys.canIssue && idle">
+          <Link v-if="mcpKeys.previousUrl" class="flint-button flint-button-secondary" :href="mcpKeys.issueUrl">{{ t('First page') }}</Link>
+          <button v-else type="button" class="flint-button" @click="controller.open">{{ t('Create key') }}</button>
+        </template>
       </div>
       <form v-if="state.creating" class="flint-panel flint-form" method="post" :action="mcpKeys.issueUrl" autocomplete="off"
         :aria-label="t('Create key')" @submit.prevent="controller.submit($event.currentTarget, $event.submitter)">
@@ -77,15 +81,19 @@ const rows = computed(() => state.value.keys.map(key => ({ key, view: mcpKeyView
         <li v-for="{key,view} in rows" :key="key.id">
           <div><h3>{{ key.name }}</h3><p>{{ key.resources.join(', ') }}</p></div>
           <div>
-            <span class="flint-record-badge" :data-tone="key.status === 'active' ? 'success' : 'neutral'">{{ view.status }}</span>
+            <span class="flint-record-badge" :data-tone="view.tone">{{ view.status }}</span>
             <time :datetime="key.createdAt">{{ view.issued }}</time>
             <time :datetime="key.expiresAt">{{ view.expires }}</time>
           </div>
           <button v-if="key.revokeUrl" type="button" class="flint-button flint-button-danger"
-            :disabled="state.busy || state.creating || !!state.token" @click="controller.revoke(key)">{{ t('Revoke') }}</button>
+            :disabled="!idle" @click="controller.revoke(key)">{{ t('Revoke') }}</button>
         </li>
       </ul>
       <p v-else-if="!state.creating" class="flint-panel flint-section">{{ t('No MCP keys yet.') }}</p>
+      <nav v-if="idle && (mcpKeys.previousUrl || state.nextUrl)" class="flint-pagination" :aria-label="t('Pagination')">
+        <Link v-if="mcpKeys.previousUrl" :href="mcpKeys.previousUrl" class="flint-button flint-button-secondary">{{ t('Previous') }}</Link>
+        <Link v-if="state.nextUrl" :href="state.nextUrl" class="flint-button flint-button-secondary">{{ t('Next') }}</Link>
+      </nav>
     </div>
   </SettingsFrame>
 </template>

@@ -96,6 +96,11 @@ func (s *store[T]) compileRead(spec ReadSpec) (ReadPlan, error) {
 	reserved := s.reservedModelColumns()
 	available := make(map[string]binding, len(s.fields))
 	for _, b := range s.fields {
+		// A dynamic select gets its labels from a draft-only callback. Its
+		// stored choice key is not a display value for an external reader.
+		if b.field.Kind == resource.Select && b.choices == nil {
+			continue
+		}
 		if !reserved[b.field.Column] && b.readablePrimitive() && b.field.Kind != resource.MultiSelect {
 			available[b.field.Key] = b
 		}
@@ -108,11 +113,23 @@ func (s *store[T]) compileRead(spec ReadSpec) (ReadPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &readProjection[T]{store: s, list: list, detail: detail}
+	p := &readProjection[T]{store: s.scalarReadStore(), list: list, detail: detail}
 	if err := p.compileQuery(spec, available); err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+// Skip automatic panel preloads, which can include entire child collections.
+// Preserve the host's Scope and any relations a row scope resolver may inspect.
+// Only the copy loses presentation bindings. Other users of the store keep them.
+func (s *store[T]) scalarReadStore() *store[T] {
+	if s.options.AccessScopes != nil || len(s.relations)+len(s.projectedRelations)+len(s.managers) == 0 {
+		return s
+	}
+	scalar := *s
+	scalar.relations, scalar.projectedRelations, scalar.managers = nil, nil, nil
+	return &scalar
 }
 
 func readBindings(available map[string]binding, keys []string, detail bool) ([]binding, error) {
@@ -175,7 +192,13 @@ func (s *store[T]) readFilter(b binding) (ReadField, error) {
 		}) {
 			continue
 		}
-		return ReadField{Key: f.Key, Kind: f.Kind, Label: f.Label, Choices: b.field.Options}, nil
+		field := ReadField{Key: f.Key, Kind: f.Kind, Label: f.Label}
+		// A typed scope can take a boolean or number even when the displayed
+		// field with the same key has string choices.
+		if f.Kind == resource.Text || f.Kind == resource.Select {
+			field.Choices = b.field.Options
+		}
+		return field, nil
 	}
 	return ReadField{}, fmt.Errorf("unknown or unavailable read filter %q", b.field.Key)
 }

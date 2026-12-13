@@ -6,6 +6,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -80,9 +81,38 @@ type mcpScreen struct {
 	SendCodeURL string        `json:"sendCodeUrl,omitempty"`
 	Back        string        `json:"back"`
 	BackLabel   string        `json:"backLabel"`
+	PreviousURL string        `json:"previousUrl,omitempty"`
+	NextURL     string        `json:"nextUrl,omitempty"`
+	PageSize    int           `json:"pageSize"`
+	partition   string
+	needsMFA    bool
+	unavailable bool
 }
 
-func (key mcpKey) view(r *web.Request, account adminauth.Account) mcpKeyView {
+// Evaluate every key against the same access view. A key for a different
+// partition cannot be evaluated from the current browser session.
+func (screen *mcpScreen) keyStatus(grant mcpGrant, verifiedMFA bool) string {
+	if screen == nil { // The issuance transaction has just checked the grant.
+		return mcpActive
+	}
+	if screen.unavailable {
+		return "unavailable"
+	}
+	if !screen.CanIssue || !verifiedMFA && screen.needsMFA {
+		return "suspended"
+	}
+	if screen.partition != grant.Partition {
+		return "unavailable"
+	}
+	for _, current := range screen.Resources {
+		if _, ok := grant.effective(current); ok {
+			return mcpActive
+		}
+	}
+	return "suspended"
+}
+
+func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScreen) mcpKeyView {
 	out := mcpKeyView{
 		ID: key.ID, Name: key.Name, Resources: []string{},
 		CreatedAt: time.Unix(key.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(key.ExpiresAt, 0).UTC(),
@@ -100,7 +130,7 @@ func (key mcpKey) view(r *web.Request, account adminauth.Account) mcpKeyView {
 	case invalid || key.SecurityVersion != account.SecurityVersion:
 		out.Status = "invalid"
 	default:
-		out.Status = mcpActive
+		out.Status = screen.keyStatus(grant, key.VerifiedMFA)
 		out.RevokeURL = PanelURL(r, mcpSettings+"/"+key.ID+"/revoke")
 	}
 	return out
@@ -133,16 +163,24 @@ func (s *mcpService) show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abort(adminAdmissionStatus(err))
 	}
-	rows, err := mcpKeys(r).WhereEq(mcpAccount, account.ID).OrderByDesc("created_at").OrderByDesc("id").Get[mcpKey](r)
+	page := r.Page(25)
+	page.URL = &url.URL{Path: PanelURL(r, mcpSettings)}
+	rows, err := mcpKeys(r).WhereEq(mcpAccount, account.ID).
+		Select("id", "name", "security_version", "verified_mfa", "grant_json", "created_at", "expires_at", mcpRevoked).
+		OrderByDesc("created_at").OrderByDesc("id").SimplePaginate[mcpKey](r, page)
 	if err != nil {
 		return web.Fail(err)
 	}
-	screen := mcpScreen{Keys: make([]mcpKeyView, 0, len(rows)), Resources: []MCPResource{}, IssueURL: PanelURL(r, mcpSettings)}
-	for _, key := range rows {
-		screen.Keys = append(screen.Keys, key.view(r, account))
+	screen := mcpScreen{
+		Keys: make([]mcpKeyView, 0, len(rows.Items())), Resources: []MCPResource{}, IssueURL: PanelURL(r, mcpSettings),
+		PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(), PageSize: page.Size,
 	}
+	// A failing resource policy must never block access to personal revocation.
 	if err = s.issuanceOptions(r, account, &screen); err != nil {
-		return web.Abort(adminAdmissionStatus(err))
+		screen.Resources, screen.unavailable = []MCPResource{}, true
+	}
+	for _, key := range rows.Items() {
+		screen.Keys = append(screen.Keys, key.view(r, account, &screen))
 	}
 	screen.Back, screen.BackLabel = settingsReturn(r)
 	items, _ := panelweb.RequestSettings(r)
@@ -150,8 +188,9 @@ func (s *mcpService) show(r *web.Request) *web.Response {
 }
 
 func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, screen *mcpScreen) error {
-	ctx, _, err := s.authorize(operationWriter(r.Context()), (mcpKey{AccountID: account.ID}).actor())
-	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied) {
+	actor := (mcpKey{AccountID: account.ID}).actor()
+	ctx, _, err := s.authorize(operationWriter(r.Context()), actor)
+	if isPolicyDenial(err) {
 		return nil
 	}
 	if err != nil {
@@ -161,9 +200,13 @@ func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, 
 	if err != nil || factor.Locked {
 		return err
 	}
+	screen.partition, err = s.partition(ctx, actor)
+	if err != nil {
+		return err
+	}
 	for _, spec := range s.specs {
 		err = s.plans[spec.Key].Authorize(ctx)
-		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+		if isPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -173,6 +216,7 @@ func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, 
 	}
 	screen.CanIssue = len(screen.Resources) > 0
 	if factor.CodeLabel != "" {
+		screen.needsMFA = true
 		screen.CodeLabel = authText(panelweb.NoticeLocale(r), factor.CodeLabel)
 	}
 	if factor.SendCode {
@@ -219,7 +263,11 @@ func (s *mcpService) create(r *web.Request) *web.Response {
 	if err != nil {
 		return mcpError(r, err)
 	}
-	return web.JSON(map[string]any{"token": token, "key": key.view(r, a)}).WithHeader("Cache-Control", "private, no-store")
+	// The new item can displace the last key on page one. Supply a location
+	// for that item without counting or reloading the user's key history.
+	return web.JSON(map[string]any{
+		"token": token, "key": key.view(r, a, nil), "nextUrl": PanelURL(r, mcpSettings) + "?page=2",
+	}).WithHeader("Cache-Control", "private, no-store")
 }
 
 func (s *mcpService) sendCode(r *web.Request) *web.Response {

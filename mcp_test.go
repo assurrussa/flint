@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -34,10 +35,26 @@ type testMCPPackage struct{}
 
 func (testMCPPackage) Register(*laravel.Registrar) error { return nil }
 
+func TestMCPStartupContracts(t *testing.T) {
+	spec := flint.MCPResource{Key: exportKey, List: []string{"id"}}
+	module := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, spec)
+	host := flint.Config{Access: &flint.AccessConfig{}}
+	assertStartupError(t, flint.NewWithModules(host, flint.Settings(), module), "MCP requires independent authentication")
+	cfg := flint.Config{IndependentAuth: true}
+	assertStartupError(t, flint.NewWithModules(cfg, flint.Settings(), module), "built-in Access")
+	cfg.Access = &flint.AccessConfig{}
+	assertStartupError(t, flint.NewWithModules(cfg, flint.Settings(), module), "unknown or duplicate MCP resource")
+	def, opts := reportDefinition(1024, nil, nil)
+	crud := flint.CRUD(flint.Model(def, opts))
+	twice := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, spec, spec)
+	assertStartupError(t, flint.NewWithModules(cfg, flint.Settings(), crud, twice), "unknown or duplicate MCP resource")
+}
+
 type mcpPartition struct {
 	current   string
 	beforeRow func()
 	detach    bool
+	listErr   error
 }
 
 func (s *mcpPartition) Current(context.Context, flint.Principal) (string, error) {
@@ -67,6 +84,14 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 	}
 	extra := def
 	extra.Key = "private-reports"
+	extraOpts := opts
+	primary := opts.Authorize
+	opts.Authorize = func(ctx context.Context, op resource.Operation, row *historyProduct) error {
+		if scope.listErr != nil {
+			return scope.listErr
+		}
+		return primary(ctx, op, row)
+	}
 	module := flint.MCPModule(flint.MCPConfig{Scope: scope}, testMCPPackage{}, spec,
 		flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
 	// Even an unconditional business rule must not substitute for mcp.use.
@@ -78,7 +103,7 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 	return flint.NewWithModules(flint.Config{
 		BasePath: "/panel", IndependentAuth: true, AdminSecurity: security,
 		Access: &flint.AccessConfig{Permissions: []string{"reports.related"}, Policies: policies},
-	}, flint.Dashboard(), flint.Settings(), flint.CRUD(flint.Model(def, opts), flint.Model(extra, opts)), module)
+	}, flint.Dashboard(), flint.Settings(), flint.CRUD(flint.Model(def, opts), flint.Model(extra, extraOpts)), module)
 }
 
 type mcpFixture struct {
@@ -289,6 +314,77 @@ func checkMCPGrantChanges(t *testing.T, f mcpFixture, second issuedMCPKey) {
 	f.change(t, flint.AccessChange{Operation: flint.AccessRemoveMember, Principal: f.member})
 	if _, err = r.Catalog(ctx); err == nil {
 		t.Fatal("access survived membership removal")
+	}
+}
+
+func TestMCPPersonalRevocationSurvivesPolicyChanges(t *testing.T) {
+	f, _ := mcpSetup(t, "", nil)
+	key := f.issue(t)
+	show := func(status string, canIssue bool) {
+		t.Helper()
+		page := sendAdminCookieRequest(t, f.app.Client.WithoutRedirects(), http.MethodGet, mcpPath, nil, f.cookie)
+		page.AssertOK().AssertInertia("Flint/Settings/MCPKeys").
+			AssertProp("mcpKeys.canIssue", canIssue).
+			AssertProp("mcpKeys.keys.0.status", status).
+			AssertProp("mcpKeys.keys.0.revokeUrl", key.Key.RevokeURL)
+	}
+	show("active", true)
+	f.permissions(t, "reports.related")
+	show("suspended", false)
+	f.permissions(t, flint.MCPUse, "reports.related", flint.ResourcePermission("private-reports", resource.List))
+	show("active", true)
+	f.scope.listErr = flint.ErrAccessDenied
+	show("suspended", true)
+	f.scope.listErr = errors.New("resource service unavailable")
+	show("unavailable", false)
+	f.post(t, f.cookie, key.Key.RevokeURL, "{}").AssertOK()
+	f.scope.listErr = nil
+	if _, err := f.p.OpenMCP(f.app.Context(), key.Token); !errors.Is(err, flint.ErrUnauthenticated) {
+		t.Fatal("key recovered after revocation", err)
+	}
+}
+
+func TestMCPKeyHistory(t *testing.T) {
+	f, _ := mcpSetup(t, "", nil)
+	key := f.issue(t)
+	// A page of newer, revoked keys must not hide a remaining active key.
+	for i := range 25 {
+		_, err := db.Exec(f.app.Context(), `INSERT INTO guard_mcp_keys
+			(id, name, account_id, digest, security_version, verified_mfa, grant_json, created_at, expires_at, revoked_at)
+			SELECT ?, name, account_id, digest, security_version, verified_mfa, grant_json, created_at+1, expires_at, created_at
+			FROM guard_mcp_keys WHERE id = ?`, fmt.Sprintf("%032x", i+1), key.Key.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	client := f.app.Client.WithoutRedirects()
+	sendAdminCookieRequest(t, client, http.MethodGet, mcpPath, nil, f.cookie).AssertOK().
+		AssertInertia("Flint/Settings/MCPKeys").AssertProp("mcpKeys.pageSize", 25).AssertProp("mcpKeys.nextUrl", mcpPath+"?page=2").
+		AssertPropMissing("mcpKeys.previousUrl").AssertPropMissing("mcpKeys.keys.25")
+	sendAdminCookieRequest(t, client, http.MethodGet, mcpPath+"?page=2", nil, f.cookie).AssertOK().
+		AssertInertia("Flint/Settings/MCPKeys").AssertProp("mcpKeys.previousUrl", mcpPath+"?page=1").
+		AssertPropMissing("mcpKeys.nextUrl").AssertProp("mcpKeys.keys.0.revokeUrl", key.Key.RevokeURL)
+	f.post(t, f.cookie, key.Key.RevokeURL, "{}").AssertOK()
+}
+
+func TestMCPPartialCatalogue(t *testing.T) {
+	f, _ := mcpSetup(t, "", nil)
+	f.permissions(t, flint.MCPUse, "reports.related", flint.ResourcePermission("private-reports", resource.List))
+	body := `{"name":"Both","resources":["reports","private-reports"],"current":"` + mcpPassword + `"}`
+	resp := f.post(t, f.cookie, mcpPath, body).AssertOK()
+	var issued issuedMCPKey
+	if err := json.Unmarshal([]byte(resp.Body), &issued); err != nil {
+		t.Fatal(err)
+	}
+	ctx := f.app.Context()
+	r, err := f.p.OpenMCP(ctx, issued.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.scope.listErr = flint.ErrAccessDenied
+	catalog, err := r.Catalog(ctx)
+	if err != nil || len(catalog) != 1 || catalog[0].Key != "private-reports" {
+		t.Fatal("denied resource hid a readable resource", err)
 	}
 }
 
