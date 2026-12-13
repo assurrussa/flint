@@ -124,6 +124,9 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   const pages = [center.url + '?list=1']
   let index = 0
   let running = false
+  let clockOffset = 0
+  let lastDue = -Infinity
+  let rechecks = 0
 
   function update(next: State) {
     state = next
@@ -138,10 +141,21 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
       timer = setTimeout(() => void load(), state.error ? 8000 : 2500)
     } else if (initial) {
       // Expiry is server-authoritative even if cleanup has not run yet.
-      const now = Date.now()
+      const now = Date.now() + clockOffset
       const due = state.page.items.flatMap(op => op.status === 'ready' && op.expiresAt ? [Date.parse(op.expiresAt)] : [])
-      const next = Math.min(...due.filter(time => time > now))
-      if (Number.isFinite(next)) timer = setTimeout(() => void load(), Math.min(next - now + 500, 2_147_483_647))
+      const elapsed = Math.max(...due.filter(time => time <= now))
+      if (elapsed !== lastDue) {
+        lastDue = elapsed
+        rechecks = 0
+      }
+      let delay = Math.min(...due.filter(time => time > now)) - now + 500
+      // A failed refresh must not strand the last download. Bound retries
+      // even if the server keeps returning ready with a past deadline.
+      if (Number.isFinite(elapsed) && rechecks < 3) {
+        delay = Math.min(delay, state.error || rechecks ? 8000 : 500)
+        rechecks++
+      }
+      if (Number.isFinite(delay)) timer = setTimeout(() => void load(), Math.min(delay, 2_147_483_647))
     }
   }
 
@@ -164,6 +178,8 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
           typeof data.active !== 'number' || typeof data.unread !== 'number') {
         throw new Error('Invalid operations response')
       }
+      const serverTime = Date.parse(response.headers.get('Date') ?? '')
+      if (Number.isFinite(serverTime)) clockOffset = serverTime - Date.now()
       // On the first page the live status and unread marker already announce
       // the result. A second toast could cover the new download button.
       if ((!initial || target > 0) && data.unread > state.page.unread) {

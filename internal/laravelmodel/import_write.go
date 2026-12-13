@@ -96,8 +96,18 @@ func (s *store[T]) checkImportSource(ctx context.Context, line *importLine, row 
 	return nil
 }
 
-func (s *store[T]) writeImport(ctx context.Context, lines []*importLine) (importReceipt, error) {
+func (s *store[T]) writeImport(
+	ctx context.Context, lines []*importLine, confirmation importing.Confirmation,
+) (importReceipt, error) {
 	plan := s.actionPlan(ctx, "import", true)
+	// Unchanged rows and final validation can consume the remaining window.
+	// Only the first actual create or update must start before the deadline.
+	plan.beforeWrite = func() error {
+		if !confirmation.CanStartWrite(ctx) {
+			return importing.ErrStale
+		}
+		return nil
+	}
 	receipt := importReceipt{IDs: make([]string, len(lines)), Report: importing.Report{
 		Total: len(lines), Rows: make([]importing.Result, len(lines)), Errors: []importing.Problem{},
 	}}
@@ -112,6 +122,9 @@ func (s *store[T]) writeImport(ctx context.Context, lines []*importLine) (import
 		id, status, err := s.writeImportLine(ctx, line, plan)
 		if err != nil {
 			return importReceipt{}, s.options.Import.importWriteError(line, err)
+		}
+		if status != importUnchanged {
+			plan.beforeWrite = nil
 		}
 		receipt.IDs[i] = id
 		receipt.Report.Rows[i] = importing.Result{Number: line.Number, Status: status}

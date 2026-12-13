@@ -205,6 +205,9 @@ func (row operationRow) summary(ctx context.Context) Operation {
 		Attempt: row.Attempt, CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), Unread: row.Unread != 0,
 		Superseded: row.Successor != "",
 	}
+	if row.Status == operationRetry {
+		op.Status = OperationQueued
+	}
 	if row.Total >= 0 {
 		op.Total = &row.Total
 	}

@@ -25,16 +25,16 @@ func (p *Panel) offerOperation(ctx context.Context, row operationRow) error {
 
 func (p *Panel) recoverOperations(ctx context.Context, now int64) error {
 	var result error
-	for _, status := range []string{OperationQueued, OperationRunning} {
+	for _, status := range []string{OperationQueued, OperationRunning, operationRetry} {
 		rows, err := operationTable(ctx).Select("id").WhereEq(opStatus, status).WhereLe(opNext, now).
 			OrderBy(opNext).Limit(100).Get[operationRow](ctx)
 		if err != nil {
 			return err
 		}
 		for _, row := range rows {
-			if status == OperationRunning {
+			if status != OperationQueued {
 				n, err := operationTable(ctx).WhereEq("id", row.ID).WhereEq(opStatus, status).WhereLe(opNext, now).
-					Update(ctx, db.Values{opStatus: OperationQueued, opNext: now})
+					Update(ctx, db.Values{opStatus: OperationQueued, opProcessed: 0, opNext: now})
 				if err != nil {
 					return err
 				}

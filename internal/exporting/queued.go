@@ -8,6 +8,7 @@ import (
 	"hash"
 	"maps"
 	"slices"
+	"unicode/utf8"
 
 	excel "github.com/assurrussa/laravel-go-excel"
 
@@ -31,6 +32,13 @@ func Normalize(ctx context.Context, model laravelmodel.Compiled, req Request, sc
 	}
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
+	}
+	// JSON replaces invalid UTF-8 with U+FFFD, changing both the command
+	// digest and the filter the worker would run.
+	for key, value := range req.Filters {
+		if !utf8.ValidString(key) || !utf8.ValidString(value) {
+			return Request{}, resource.ErrInvalidQuery
+		}
 	}
 	if err := model.ValidateExport(ctx, req.query(), req.selection(nil), req.Format, scope); err != nil {
 		return Request{}, err

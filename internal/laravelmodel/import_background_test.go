@@ -27,7 +27,7 @@ import (
 
 type queuedItem struct {
 	ID, Revision int64
-	Name         string
+	Name, Label  string
 }
 
 func queuedImport(
@@ -40,18 +40,21 @@ func queuedImport(
 	if err := schema.Create(ctx, "queued_items", func(table *schema.Blueprint) {
 		table.ID()
 		table.String("name").Unique()
+		table.String("label")
 		table.BigInteger("revision")
 	}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := laravelmodel.Compile(resource.Definition[queuedItem]{
 		Key: "items", Title: "Items", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
-		Fields: []resource.Field{fields.Text("name", "Name", fields.Editable())},
+		Fields: []resource.Field{
+			fields.Text("name", "Name", fields.Editable()), fields.Text("label", "Label", fields.Editable()),
+		},
 	}, laravelmodel.Options[queuedItem]{
 		Scope:     func(_ context.Context, q *model.Builder[queuedItem]) *model.Builder[queuedItem] { return q },
 		Authorize: policy,
-		History:   laravelmodel.History[queuedItem]().Fields("name"),
-		Import: new(laravelmodel.ImportOptions[queuedItem]).Fields("name").MatchBy("name").
+		History:   laravelmodel.History[queuedItem]().Fields("name", "label"),
+		Import: new(laravelmodel.ImportOptions[queuedItem]).Fields("name", "label").MatchBy("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Authorize(func(context.Context) error { return nil }),
 	})
 	if err != nil {
@@ -77,10 +80,10 @@ func TestImportExpiresDuringPlanLocks(t *testing.T) {
 		}
 		return nil
 	})
-	if err := model.Create(ctx, &queuedItem{Name: "Existing", Revision: 1}); err != nil {
+	if err := model.Create(ctx, &queuedItem{Name: "Existing", Label: "old", Revision: 1}); err != nil {
 		t.Fatal(err)
 	}
-	const csv = "name\nNew\nExisting\n"
+	const csv = "name,label\nNew,new\nExisting,old\n"
 	req := importing.Request{Format: excel.CSV, Reader: strings.NewReader(csv), Size: int64(len(csv))}
 	preview, err := c.PrepareImport(ctx)
 	if err != nil {
@@ -105,6 +108,72 @@ func TestImportExpiresDuringPlanLocks(t *testing.T) {
 	}
 	if count, err := db.Table("flint_import_results").Count(ctx); err != nil || count != 0 {
 		t.Fatalf("receipt survived rollback: %d, %v", count, err)
+	}
+	historyEvents(t, ctx, journal, 0)
+}
+
+func TestImportFirstWriteDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name, rows string
+		started    bool
+	}{
+		{"unchanged before create", "A,old\nNew,new\n", false},
+		{"unchanged before update", "A,old\nB,updated\n", false},
+		{"create before update", "New,new\nB,updated\n", true},
+		{"update before create", "B,updated\nNew,new\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkImportFirstWrite(t, tc.rows, tc.started)
+		})
+	}
+}
+
+func checkImportFirstWrite(t *testing.T, rows string, started bool) {
+	t.Helper()
+	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
+		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "first.sqlite"), "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
+	})).FreezeSecond()
+	ctx, journal := journalFixture(t, panel.WithPrincipal(client.Context(), panel.Principal{Namespace: "staff", Subject: "2"}))
+	ctx = importing.WithScope(ctx, "team/2")
+	c := queuedImport(t, ctx, func(context.Context, resource.Operation, *queuedItem) error { return nil })
+	for _, name := range []string{"A", "B"} {
+		if err := model.Create(ctx, &queuedItem{Name: name, Label: "old", Revision: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	csv := "name,label\n" + rows
+	req := importing.Request{Format: excel.CSV, Reader: strings.NewReader(csv), Size: int64(len(csv))}
+	preview, err := c.PrepareImport(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := preview(req)
+	if err != nil || result.Confirmation == "" {
+		t.Fatalf("preview: %+v, %v", result, err)
+	}
+	client.Travel(15*time.Minute - time.Second)
+	apply, err := c.PrepareImportApply(importing.WithProgress(ctx, func(n int) {
+		if n == 1 {
+			client.Travel(time.Second)
+		}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Mapping = result.Mapping
+	report, err := apply(importing.ApplyRequest{Request: req, Confirmation: result.Confirmation})
+	if started {
+		if err != nil || report.Created != 1 || report.Updated != 1 {
+			t.Fatalf("stopped after starting in time: %+v, %v", report, err)
+		}
+		historyEvents(t, ctx, journal, 2)
+		return
+	}
+	if !errors.Is(err, importing.ErrStale) || report.Created != 0 || report.Updated != 0 {
+		t.Fatalf("wrote after expiry: %+v, %v", report, err)
+	}
+	if n, err := db.Table("flint_import_results").Count(ctx); err != nil || n != 0 {
+		t.Fatalf("receipts after expiry: %d, %v", n, err)
 	}
 	historyEvents(t, ctx, journal, 0)
 }
@@ -139,7 +208,7 @@ func checkBackgroundImport(t *testing.T, dsn string, driver db.Driver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const csv = "name\nFirst\nSecond\n"
+	const csv = "name,label\nFirst,first\nSecond,second\n"
 	req := importing.Request{Format: excel.CSV, Reader: strings.NewReader(csv), Size: int64(len(csv))}
 	preview, err := check(req)
 	if err != nil || preview.Confirmation == "" || processed != 2 {

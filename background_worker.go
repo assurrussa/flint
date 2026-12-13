@@ -20,6 +20,9 @@ const (
 	operationAttempts = 3
 	operationTimeout  = 10 * time.Minute
 	operationLease    = operationTimeout + time.Minute
+	// Only maintenance can make a delayed retry claimable again. The public
+	// status stays queued while earlier copies of the job drain harmlessly.
+	operationRetry = "retry"
 )
 
 // BackgroundJob contains only the operation identifier. The durable command,
@@ -229,7 +232,7 @@ func operationFailure(err error) string {
 func (run *operationRun) deferOrFail(ctx context.Context, p *Panel, cause error) error {
 	if run.row.Attempt < operationAttempts && operationFailure(cause) == "" {
 		_, err := run.row.running(ctx).Update(ctx, db.Values{
-			opStatus: OperationQueued, opNext: date.Now(ctx).Add(time.Minute).UnixMilli(),
+			opStatus: operationRetry, opProcessed: 0, opNext: date.Now(ctx).Add(time.Minute).UnixMilli(),
 		})
 		return err
 	}

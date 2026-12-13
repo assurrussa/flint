@@ -243,7 +243,7 @@ func (s *store[T]) commitImport(
 	if !confirmation.CanStartWrite(ctx) {
 		return importing.Report{}, importing.ErrStale
 	}
-	receipt, err := s.writeImport(ctx, lines)
+	receipt, err := s.writeImport(ctx, lines, confirmation)
 	if err != nil {
 		return importing.Report{}, err
 	}
