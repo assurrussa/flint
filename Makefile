@@ -29,6 +29,7 @@ BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:a
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_OPERATIONS = $(BROWSER_ENV) FLINT_TEST_OPERATIONS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP = $(BROWSER_ENV) FLINT_TEST_MCP=1 $(NPM) --prefix examples/starter/web run test:browser
+BROWSER_MCP_PROPOSALS = $(BROWSER_ENV) FLINT_TEST_MCP=1 FLINT_TEST_MCP_PROPOSALS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MONITORING = $(BROWSER_ENV) FLINT_TEST_MONITORING=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MESSAGES = $(BROWSER_ENV) FLINT_TEST_MESSAGES=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh
@@ -183,6 +184,7 @@ test-browser-operations:
 test-browser-mcp:
 	$(BROWSER_ASSETS)
 	$(BROWSER_MCP)
+	$(BROWSER_MCP_PROPOSALS)
 
 test-browser-monitoring:
 	$(BROWSER_ASSETS)
@@ -199,7 +201,7 @@ test-integration-db:
 	    for prefix in FLINT_TEST FLINT_TEST_STARTER_ACCESS FLINT_TEST_STARTER_CATALOG FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
 	      FLINT_TEST_PREFS FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_DUPLICATE \
 	      FLINT_TEST_INVITE_WORKFLOW FLINT_TEST_WORKFLOW_MONITOR \
-	      FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_OPERATIONS FLINT_TEST_MCP; do \
+	      FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_OPERATIONS FLINT_TEST_MCP FLINT_TEST_MCP_PROPOSALS; do \
 	      var="$${prefix}_$${engine}_URL"; \
 	      if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; missing=1; fi; \
 	    done; \
@@ -273,6 +275,7 @@ check-common:
 	  $(BROWSER_IMPORTS); \
 	  $(BROWSER_OPERATIONS); \
 	  $(BROWSER_MCP); \
+	  $(BROWSER_MCP_PROPOSALS); \
 	  $(BROWSER_MONITORING); \
 	  $(BROWSER_MESSAGES); \
 	  $(BROWSER_NOTIFICATIONS)

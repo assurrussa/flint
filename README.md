@@ -20,7 +20,7 @@ project appearance and per-account display settings. See also
 [form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md),
 [record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md),
 [CSV and XLSX imports](docs/resource-import.md), [background operations](docs/background-operations.md),
-[local MCP reads and personal keys](docs/mcp.md)
+[local MCP reads, reviewed changes and personal keys](docs/mcp.md)
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
 
 ## Workflows

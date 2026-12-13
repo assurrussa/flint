@@ -11,7 +11,7 @@ import (
 // Config supplies the host's optional scope binding.
 type Config = flint.MCPConfig
 
-// ResourceSpec describes an explicit read surface. Its methods return copies,
+// ResourceSpec describes explicit reads and proposals. Its methods return copies,
 // so a base declaration can safely be reused.
 type ResourceSpec struct {
 	spec    flint.MCPResource
@@ -34,6 +34,20 @@ func (r ResourceSpec) List(fields ...string) ResourceSpec {
 func (r ResourceSpec) Detail(fields ...string) ResourceSpec {
 	r.invalid = r.invalid || r.spec.Detail != nil || len(fields) == 0
 	r.spec.Detail = append([]string{}, fields...)
+	return r
+}
+
+// ProposeCreate allows personal keys to request a creation for panel review.
+func (r ResourceSpec) ProposeCreate(fields ...string) ResourceSpec {
+	r.invalid = r.invalid || r.spec.ProposeCreate != nil || len(fields) == 0
+	r.spec.ProposeCreate = append([]string{}, fields...)
+	return r
+}
+
+// ProposeUpdate allows personal keys to request changes for panel review.
+func (r ResourceSpec) ProposeUpdate(fields ...string) ResourceSpec {
+	r.invalid = r.invalid || r.spec.ProposeUpdate != nil || len(fields) == 0
+	r.spec.ProposeUpdate = append([]string{}, fields...)
 	return r
 }
 

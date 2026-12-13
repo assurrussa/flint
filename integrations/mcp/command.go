@@ -37,7 +37,7 @@ func (cmd command) Register(app *laravel.Registrar) error {
 }
 
 func (command) Name() string        { return "flint:mcp" }
-func (command) Description() string { return "Read selected Flint resources over MCP stdio." }
+func (command) Description() string { return "Serve permitted Flint resources over MCP stdio." }
 func (command) LongRunning() bool   { return true }
 
 func (cmd command) Run(ctx context.Context, c *console.Console) error {
