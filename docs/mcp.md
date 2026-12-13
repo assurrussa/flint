@@ -2,6 +2,8 @@
 
 For HTTPS clients, see [Remote MCP with OAuth](remote-mcp.md). Personal
 keys belong to the local command. Both transports support reviewed proposals.
+For an IDE that needs the panel's structure, see
+[Developer MCP](developer-mcp.md). It has its own command and credential.
 
 A local client launches the application's `flint:mcp` command over stdio.
 It can discover selected model resources, list visible records and read an
