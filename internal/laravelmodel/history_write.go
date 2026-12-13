@@ -77,6 +77,7 @@ func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry) 
 		if err != nil {
 			return err
 		}
+		entry.Action, entry.GroupID = before.Action, before.GroupID
 		before = entry
 	}
 	scope, err := s.historyScope(ctx, row)

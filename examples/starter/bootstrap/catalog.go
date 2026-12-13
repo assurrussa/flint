@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"go.laravel.com/config"
 	"go.laravel.com/db"
@@ -56,7 +57,7 @@ func independentDemoCatalog(
 	}
 	if surfaces.catalog {
 		modules = append(modules, flint.Module{
-			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo),
+			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo, panel.Journal != nil),
 		})
 	}
 	if surfaces.messages {
@@ -69,9 +70,9 @@ func independentDemoCatalog(
 	return modules, photoUploads
 }
 
-func demoCatalog(editable, photoUploads, video bool) []flint.Registration {
+func demoCatalog(editable, photoUploads, video, audited bool) []flint.Registration {
 	return []flint.Registration{
-		demoProducts(editable, photoUploads, video), demoSellers(editable, video),
+		demoProducts(editable, photoUploads, video, audited), demoSellers(editable, video),
 		demoStores(editable), demoOrders(editable),
 	}
 }
@@ -87,8 +88,13 @@ func demoCatalogName(label, russian string, editable bool) flint.Field {
 
 // The database also reserves the names of trashed records for restoration.
 func demoCatalogWriters[T any](options *flint.ModelOptions[T], noun string) {
-	nameError := func(err error) error {
+	writeError := func(err error, skuField string) error {
 		if db.IsUniqueViolation(err) {
+			if noun == demoProductKey && productSKUConflict(err) {
+				return &resource.ValidationError{Fields: map[string]string{
+					skuField: "A product with this SKU already exists for this seller.",
+				}}
+			}
 			return &resource.ValidationError{Fields: map[string]string{
 				demoCatalogNameKey: "A " + noun + " with this name already exists.",
 			}}
@@ -96,10 +102,30 @@ func demoCatalogWriters[T any](options *flint.ModelOptions[T], noun string) {
 		return err
 	}
 	options.Create = func(ctx context.Context, row *T) error {
-		return nameError(model.Create(ctx, row))
+		return writeError(model.Create(ctx, row), "sku")
 	}
 	options.Update = func(ctx context.Context, row *T, changes db.Values) error {
-		return nameError(model.Update(ctx, row, changes))
+		return writeError(model.Update(ctx, row, changes), demoSellerKey)
+	}
+}
+
+// SQLite names the columns, PostgreSQL names the constraint and MySQL
+// ends its duplicate entry diagnostic with the (possibly qualified) key.
+func productSKUConflict(err error) bool {
+	query, ok := errors.AsType[*db.QueryError](err)
+	if !ok {
+		return false
+	}
+	const index = "demo_products_seller_sku_unique"
+	message := query.Err.Error()
+	switch query.Code {
+	case "1062":
+		// MySQL includes the duplicate value itself. Only trust the key suffix.
+		return strings.HasSuffix(message, "."+index+"'") || strings.HasSuffix(message, "'"+index+"'")
+	case "23505":
+		return strings.Contains(message, `"`+index+`"`)
+	default:
+		return strings.Contains(message, "UNIQUE constraint failed: demo_products.seller_id, demo_products.sku")
 	}
 }
 
@@ -178,7 +204,7 @@ func demoUploadProfiles() map[string]resource.Upload {
 	}
 }
 
-func demoProducts(editable, photoUploads, video bool) flint.Registration {
+func demoProducts(editable, photoUploads, video, audited bool) flint.Registration {
 	price := fields.Integer(demoPriceKey, "Price (kopecks)", fields.Sortable(),
 		fields.Labels(map[string]string{"ru": "Цена в копейках"}))
 	price.Create, price.Update = editable, editable
@@ -230,8 +256,11 @@ func demoProducts(editable, photoUploads, video bool) flint.Registration {
 			Unique(demoCatalogNameKey).
 			MaxLength(255, demoCatalogNameKey, "sku").
 			AllowCreate().AllowUpdate()
+		if audited {
+			options.Import.CreateMatchField("sku", "sku").AllowApply()
+		}
 		options.History = flint.History[models.DemoProduct]().
-			Fields(demoCatalogNameKey, demoPriceKey).TransactionalWriters().
+			Fields(demoCatalogNameKey, demoPriceKey).TransactionalWriters().TrackActions().
 			AuthorizeView(viewHistory[models.DemoProduct]).
 			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoProduct])
 	}

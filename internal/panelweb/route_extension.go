@@ -19,6 +19,8 @@ func UploadRoute(path string, handler web.Handler, maxBytes int64) Route {
 	return Route{Method: http.MethodPost, Path: path, Handler: handler, uploadLimit: maxBytes}
 }
 
+func IsUploadRoute(route Route) bool { return route.uploadLimit > 0 }
+
 // LimitUpload narrows host limits before session/CSRF middleware or Laravel reads the body.
 func LimitUpload(r *web.Request, route Route) {
 	if route.uploadLimit == 0 {

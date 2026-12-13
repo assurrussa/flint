@@ -65,10 +65,12 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 		}
 	}
 	createLegacyOrder(t, options)
+	checkLegacySKUs(t, legacy)
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()
 	setup.Command("migrate --force").AssertSuccessful()
 	checkLegacyOrder(t, setup)
+	checkMigratedSKUs(t, setup)
 	if store, err := model.Find[models.DemoStore](setup.Context(), 11); err != nil ||
 		store.Name != "Riverside" || store.Revision != 1 || store.DeletedAt != nil {
 		t.Fatalf("existing store after upgrade: %+v, %v", store, err)
@@ -128,6 +130,8 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	checkStoreRelations(t, setup, browser, h, product)
 	checkDemoOrders(t, setup, browser, h, seller)
 	checkDemoProductImport(t, setup, browser, h.Get("X-CSRF-Token"))
+	checkProductSKUWrites(t, setup, browser, h, seller)
+	checkProductApply(t, setup, browser, h.Get("X-CSRF-Token"), seller.ID)
 }
 
 func checkDemoCatalogSearch(t *testing.T, browser starterBrowser) {

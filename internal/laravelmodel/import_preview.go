@@ -30,6 +30,10 @@ type importLine struct {
 	problems []importing.Problem
 	values   db.Values
 	keys     map[string]string
+	id       string
+	revision int64
+	digest   [32]byte
+	stored   [32]byte
 }
 
 func (l *importLine) problem(field, code, message string) *importing.Problem {
@@ -72,10 +76,7 @@ func (s *store[T]) previewImport(
 ) (importing.Preview, error) {
 	o := s.options.Import
 	ctx = db.Writer(ctx)
-	seen := importSeen{matches: make(importValues), unique: make(map[string]importValues, len(o.unique))}
-	for _, key := range o.unique {
-		seen.unique[key] = make(importValues)
-	}
+	seen := o.newSeen()
 	var lines []*importLine
 	start := 0
 	flush := func() error {
@@ -117,31 +118,28 @@ func (s *store[T]) previewImport(
 	if err := ctx.Err(); err != nil {
 		return importing.Preview{}, err
 	}
+	if o.apply && result.Ready && result.ErrorCount == 0 && s.historyEnabled(ctx) {
+		req.Mapping = result.Mapping
+		result.Confirmation, err = importing.Sign(ctx, s.descriptor.Key, req, importDigest(lines))
+		if err != nil {
+			return importing.Preview{}, err
+		}
+	}
 	return result, nil
+}
+
+func (o *ImportOptions[T]) newSeen() importSeen {
+	seen := importSeen{matches: make(importValues), unique: make(map[string]importValues, len(o.unique))}
+	for _, key := range o.unique {
+		seen.unique[key] = make(importValues)
+	}
+	return seen
 }
 
 func (s *store[T]) checkImportBatch(ctx context.Context, batch []*importLine, seen importSeen) error {
 	o := s.options.Import
-	relations := make(map[string]map[string]string, len(o.relations))
-	for _, spec := range o.relations {
-		names := make([]string, 0, len(batch))
-		for _, line := range batch {
-			name := line.Values[spec.key]
-			if strings.TrimSpace(name) != "" && !strings.ContainsRune(name, 0) {
-				names = append(names, name)
-			}
-		}
-		if len(names) == 0 {
-			continue
-		}
-		resolved, err := o.columns[spec.key].resolve(ctx, names)
-		if err != nil {
-			return err
-		}
-		relations[spec.key] = resolved
-	}
-	for _, line := range batch {
-		o.decodeLine(line, relations)
+	if err := o.decodeBatch(ctx, batch); err != nil {
+		return err
 	}
 	matches, err := s.importMatches(ctx, batch)
 	if err != nil {
@@ -161,6 +159,31 @@ func (s *store[T]) checkImportBatch(ctx context.Context, batch []*importLine, se
 	// these checks last so diagnostics do not depend on batch boundaries.
 	for _, line := range batch {
 		o.trackDuplicates(line, seen)
+	}
+	return nil
+}
+
+func (o *ImportOptions[T]) decodeBatch(ctx context.Context, batch []*importLine) error {
+	relations := make(map[string]map[string]string, len(o.relations))
+	for _, spec := range o.relations {
+		names := make([]string, 0, len(batch))
+		for _, line := range batch {
+			name := line.Values[spec.key]
+			if strings.TrimSpace(name) != "" && !strings.ContainsRune(name, 0) {
+				names = append(names, name)
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		resolved, err := o.columns[spec.key].resolve(ctx, names, false)
+		if err != nil {
+			return err
+		}
+		relations[spec.key] = resolved
+	}
+	for _, line := range batch {
+		o.decodeLine(line, relations)
 	}
 	return nil
 }
@@ -261,15 +284,30 @@ func (s *store[T]) checkImportCandidate(ctx context.Context, l *importLine, matc
 	op := resource.Create
 	if len(matched) == 1 {
 		candidate, op = matched[0], resource.Update
+		if o.apply {
+			id, err := s.id(reflect.ValueOf(candidate))
+			if err != nil {
+				return err
+			}
+			l.id = id
+			l.revision, _ = s.version(candidate)
+			l.stored = o.storedDigest(&candidate)
+		}
 		if s.isTrashed(candidate) {
 			l.conflict(field, "trashed_match", "A matching record is in the trash.")
 			return nil
 		}
 	}
+	if op == resource.Create {
+		o.initializeMatch(&candidate, l)
+	}
 	if err := s.validateImport(ctx, op, candidate, l.values); err != nil {
 		return o.importProblem(l, err)
 	}
 	l.Status = string(op)
+	if o.apply {
+		l.digest = o.lineDigest(l)
+	}
 	return nil
 }
 

@@ -31,6 +31,11 @@ var All = []db.Migration{
 	{Name: "2026_12_12_160001_create_demo_orders", Run: createDemoOrders},
 	{Name: "2026_12_12_160002_create_demo_order_items", Run: createDemoOrderItems},
 	{Name: "2026_12_12_170000_add_demo_order_lifecycle", Run: addDemoOrderLifecycle},
+	{Name: "2026_12_13_100000_add_demo_product_sku", Run: addDemoProductSKU},
+	{Name: "2026_12_13_100001_copy_demo_product_skus", Run: copyDemoProductSKUs},
+	{Name: "2026_12_13_100002_index_demo_product_skus", Run: indexDemoProductSKUs},
+	{Name: "2026_12_13_100003_retire_demo_product_details", Run: retireDemoProductDetails},
+	{Name: "2026_12_13_100004_project_demo_product_details", Run: projectDemoProductDetails},
 }
 
 func createUsers(ctx context.Context) error {

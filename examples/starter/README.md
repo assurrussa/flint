@@ -112,7 +112,10 @@ to match the exact related name.
 
 The independent catalogue with Access enables [history and audit](../../docs/resource-history.md)
 by default. Run the migrations, then open a product and choose **History**.
-Use `FLINT_DEMO_AUDIT=false` to disable recording and hide both screens.
+[Product imports](../../docs/resource-import.md) use the same journal.
+Setting `FLINT_DEMO_AUDIT=false` hides both screens and keeps imports in preview mode.
+Before upgrading an existing catalogue, pause writes and follow the
+[SKU migration steps](../../docs/resource-import.md#upgrade-the-starter-catalogue).
 
 ### Build an order
 

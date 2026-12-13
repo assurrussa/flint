@@ -1,0 +1,79 @@
+package importing_test
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	excel "github.com/assurrussa/laravel-go-excel"
+	laravel "go.laravel.com"
+	"go.laravel.com/crypt"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint/internal/importing"
+	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/panelstore"
+)
+
+const (
+	fixturePrefix = "fixture_"
+	resourceKey   = "items"
+	fileContents  = "name,sku\nlamp,001\n"
+)
+
+func importApp(t *testing.T, key, previous string) (*laraveltest.Client, context.Context) {
+	t.Helper()
+	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
+		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "import.sqlite"),
+		"APP_KEY":      key, "APP_PREVIOUS_KEYS": previous,
+	})).FreezeSecond()
+	ctx := panel.WithPrincipal(app.Context(), panel.Principal{Namespace: "staff", Subject: "alice"})
+	return app, panelstore.WithPrefix(ctx, fixturePrefix)
+}
+
+func confirmedRequest() importing.Request {
+	return csvRequest(fileContents, map[string]int{"name": 1, "sku": 2})
+}
+
+func TestConfirmationBindsOriginalInputAndPlan(t *testing.T) {
+	key := crypt.GenerateKey(crypt.AES256CBC)
+	_, ctx := importApp(t, key, "")
+	plan := [32]byte{5}
+	proof, err := importing.Sign(ctx, resourceKey, confirmedRequest(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reordered := csvRequest(fileContents, map[string]int{"sku": 2, "name": 1})
+	_, rotated := importApp(t, crypt.GenerateKey(crypt.AES256CBC), key)
+	c, err := importing.Verify(rotated, resourceKey, reordered, proof)
+	if err != nil || !c.MatchesPlan(plan) || c.MatchesPlan([32]byte{6}) {
+		t.Fatalf("verification after key rotation: %v", err)
+	}
+	other, err := importing.Sign(ctx, resourceKey, confirmedRequest(), plan)
+	if err != nil || other == proof {
+		t.Fatalf("two confirmations must be independent: %v", err)
+	}
+	reject := func(callCtx context.Context, resource string, req importing.Request, token string) {
+		t.Helper()
+		if _, err := importing.Verify(callCtx, resource, req, token); !errors.Is(err, importing.ErrStale) {
+			t.Fatalf("unbound proof: %v", err)
+		}
+	}
+	for _, actor := range []panel.Principal{{Namespace: "staff", Subject: "bob"}, {Namespace: "external", Subject: "alice"}} {
+		reject(panel.WithPrincipal(ctx, actor), resourceKey, reordered, proof)
+	}
+	reject(panelstore.WithPrefix(ctx, "other_"), resourceKey, reordered, proof)
+	reject(ctx, "other", reordered, proof)
+	reject(ctx, resourceKey, csvRequest(strings.ReplaceAll(fileContents, "001", "002"), reordered.Mapping), proof)
+	reject(ctx, resourceKey, csvRequest(fileContents, map[string]int{"name": 2, "sku": 1}), proof)
+	changedFormat := confirmedRequest()
+	changedFormat.Format = excel.XLSX
+	reject(ctx, resourceKey, changedFormat, proof)
+	reject(ctx, resourceKey, reordered, proof[1:])
+	reject(ctx, resourceKey, reordered, proof[:32]+other[32:])
+	reject(ctx, resourceKey, reordered, other[:32]+proof[32:])
+}

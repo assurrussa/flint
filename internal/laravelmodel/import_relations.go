@@ -63,18 +63,18 @@ func (s *store[T]) importLookup(key string, source any) (importLookup, string, e
 	}
 	for _, b := range s.fields {
 		if b.field.Key == key && b.field.Kind == resource.Text && b.readablePrimitive() && !b.field.HideOnIndex {
-			return func(ctx context.Context, names []string) (map[string]string, error) {
-				return s.resolveNames(ctx, related, b, names)
+			return func(ctx context.Context, names []string, lock bool) (map[string]string, error) {
+				return s.resolveNames(ctx, related, b, names, lock)
 			}, b.field.Column, nil
 		}
 	}
 	return nil, "", fmt.Errorf("expected readable import lookup field %q", key)
 }
 
-// Restrict by both the form relation and the related resource. Never lock a
-// related record, and never rely on a database's case-insensitive comparison.
+// Restrict by both the form relation and the related resource. Only the
+// final apply preflight locks related rows. Always verify the exact spelling.
 func (s *store[T]) resolveNames(
-	ctx context.Context, related relatedModel[T], b binding, names []string,
+	ctx context.Context, related relatedModel[T], b binding, names []string, lock bool,
 ) (map[string]string, error) {
 	predicates, err := related.predicates(ctx)
 	if err != nil {
@@ -87,6 +87,9 @@ func (s *store[T]) resolveNames(
 	query, err = s.visible(ctx, predicates(query))
 	if err != nil {
 		return nil, err
+	}
+	if lock {
+		query = query.OrderBy(s.key.field.Column).LockForUpdate()
 	}
 	rows, err := query.WhereIn(b.field.Column, names).Limit(importQueryLimit + 1).Get(ctx)
 	if err != nil {
