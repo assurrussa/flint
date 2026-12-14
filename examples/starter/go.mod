@@ -12,7 +12,7 @@ require (
 	github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649
 	github.com/assurrussa/laravel-go-excel v0.0.0-20261213082006-e4e407ce1e71
 	github.com/assurrussa/laravel-go-uploads v0.2.0
-	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697
+	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1
 	github.com/assurrussa/outbox v0.17.0
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
