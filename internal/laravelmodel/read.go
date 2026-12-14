@@ -204,7 +204,8 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 		return f.Read && (!f.HideOnIndex || !f.HideOnDetail)
 	})
 	for _, link := range s.listLinks {
-		if label, ok := record.Values[link.key].(string); !ok || strings.TrimSpace(label) == "" {
+		label := reflect.Indirect(reflect.ValueOf(record.Values[link.key]))
+		if label.Kind() != reflect.String || strings.TrimSpace(label.String()) == "" {
 			continue
 		}
 		if path := listLinkPath(link.url(ctx, row)); path != "" {

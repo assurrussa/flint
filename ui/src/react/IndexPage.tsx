@@ -11,7 +11,7 @@ import { exportChecks, exportScope, keepListExport, resumeListExport } from '../
 import { ExportControls } from './ExportControls.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
 import { appliedSearchFilters, createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listFilters, type ListFilter, listResult, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, toggleChecked, watchListNavigation } from '../shared/list.ts'
-import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
@@ -231,7 +231,7 @@ export function IndexPage(props: ListProps) {
             const field = columns.find(field => field.key === column.key)!
             const badge = fieldBadge(field, value, language)
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
-            const link = recordMediaSource(row.fieldLinks?.[column.key])
+            const link = recordFieldHref(row.fieldLinks?.[column.key])
             if (link) return <a href={link}>{display(value, language, field.currency)}</a>
             return <InlineEdit row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
@@ -433,7 +433,7 @@ export function IndexPage(props: ListProps) {
                 const preview = media?.preview ?? field.upload?.preview
                 const previewSource = media?.preview ? recordFilePreviewURL(source) : source
                 const size = media?.size ?? (fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined)
-                const link = recordMediaSource(viewed.fieldLinks?.[field.key])
+                const link = recordFieldHref(viewed.fieldLinks?.[field.key])
                 return <div key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
                   <dt>{label}</dt>
                   <dd>{field.display ? <GridImage value={value} display={field.display}

@@ -14,7 +14,7 @@ import ExportControls from './ExportControls.vue'
 import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
 import { appliedSearchFilters, createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listFilters, listResult, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, toggleChecked, watchListNavigation } from '../shared/list.ts'
-import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
@@ -104,7 +104,7 @@ function detailFields(fields: typeof readableDetail.value) {
       preview: media?.preview ?? field.upload?.preview, mime: media?.mime,
       size: media?.size ?? (fileSizes.value?.row === row ? fileSizes.value?.sizes[field.key] : undefined),
       primaryURL: media?.preview ? recordFilePreviewURL(source, 'primary') : '',
-      link: recordMediaSource(row?.fieldLinks?.[field.key]),
+      link: recordFieldHref(row?.fieldLinks?.[field.key]),
     }
   })
 }
@@ -392,7 +392,7 @@ function actionLabel(kind: RowAction) {
           </div>
           <a v-else-if="typeof row.values[column.key] === 'string' && row.values[column.key] && columns.some(field => field.key === column.key && field.upload)"
              :href="String(row.values[column.key])" download>{{ t('Download') }}</a>
-          <a v-else-if="recordMediaSource(row.fieldLinks?.[column.key])" :href="recordMediaSource(row.fieldLinks?.[column.key])">
+          <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key])" :href="recordFieldHref(row.fieldLinks?.[column.key])">
             {{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency) }}
           </a>
           <InlineEdit v-else :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
