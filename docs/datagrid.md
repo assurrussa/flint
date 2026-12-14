@@ -767,6 +767,14 @@ as text. When linking to a read-only record, opt the target resource into
 target resource's normal read policy and scope. Use the request's panel base
 for links that also appear in role preview.
 
+For a field such as a company's website, explicitly choose
+`fields.ExternalLinkUsing` instead. It accepts absolute HTTPS URLs only,
+without credentials. Invalid or empty values stay plain text. An opted-in
+link works on both the list and the stock preview, preserves its query and
+fragment, and navigates in the same tab without sending the panel referrer.
+`LinkUsing` remains same-origin; existing declarations do not change. The
+host decides whether the reader may see the destination.
+
 A mixed upload field can opt into `ShowSizeOnIndex` to display the original
 object's size. This reads storage metadata for visible files on the current
 page, so enable it deliberately for remote disks. Missing metadata does not

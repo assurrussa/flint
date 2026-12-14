@@ -197,3 +197,57 @@ func TestLinkUsingProjectsOnlyNonemptyNullableLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalLinkUsingProjectsOnlyOptedInHTTPS(t *testing.T) {
+	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "external-links.sqlite")}))
+	ctx := app.Context()
+	if err := schema.Create(ctx, "nullable_link_models", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name").Nullable()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	name := "Example"
+	if err := model.Create(ctx, &nullableLinkModel{ID: 1, Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	const site = "https://example.test/services?source=flint#hours"
+	link := func(context.Context, nullableLinkModel) string { return site }
+	for _, test := range []struct {
+		name     string
+		options  []fields.Option
+		external bool
+		want     string
+	}{
+		{"unchanged default", []fields.Option{fields.LinkUsing(link)}, false, ""},
+		{"opted in", []fields.Option{fields.ExternalLinkUsing(link)}, true, site},
+		{"explicit opt out", []fields.Option{fields.ExternalLinkUsing(link), fields.LinkUsing(link)}, false, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiled, err := laravelmodel.Compile(resource.Definition[nullableLinkModel]{
+				Key: "links", Title: "Links",
+				Fields: []resource.Field{fields.Text("name", "Name", test.options...)},
+			}, laravelmodel.Options[nullableLinkModel]{
+				Scope: func(_ context.Context, q *model.Builder[nullableLinkModel]) *model.Builder[nullableLinkModel] {
+					return q
+				},
+				Authorize: func(context.Context, resource.Operation, *nullableLinkModel) error { return nil },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f := compiled.Definition().Fields[0]; f.ExternalLink != test.external || f.ListLink != nil {
+				t.Fatalf("wrong compiled declaration: %+v", f)
+			}
+			page, err := compiled.List(ctx, resource.Query{})
+			if err != nil || len(page.Records) != 1 || page.Records[0].FieldLinks["name"] != test.want {
+				t.Fatalf("unexpected list links: %+v, %v", page, err)
+			}
+			focused, err := compiled.FocusedRecord(ctx, "1")
+			if err != nil || focused.FieldLinks["name"] != test.want {
+				t.Fatalf("unexpected focused record links: %+v, %v", focused.FieldLinks, err)
+			}
+		})
+	}
+}

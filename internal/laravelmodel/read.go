@@ -208,7 +208,7 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 		if label.Kind() != reflect.String || strings.TrimSpace(label.String()) == "" {
 			continue
 		}
-		if path := listLinkPath(link.url(ctx, row)); path != "" {
+		if path := link.href(ctx, row); path != "" {
 			if record.FieldLinks == nil {
 				record.FieldLinks = make(map[string]string)
 			}
