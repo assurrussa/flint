@@ -29,13 +29,24 @@ export function isDialogBackdrop(event: Pick<MouseEvent, 'target' | 'currentTarg
   return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom
 }
 
-// Inline previews use the already authorized panel file route, never an arbitrary external URL.
-export function recordMediaSource(value: FieldValue | undefined): string {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return ''
+function sameOriginRecordURL(value: FieldValue | undefined): URL | undefined {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return undefined
   try {
     const url = new URL(value, window.location.href)
-    return url.origin === window.location.origin ? url.pathname + url.search : ''
-  } catch { return '' }
+    if (url.origin === window.location.origin) return url
+  } catch { return undefined }
+}
+
+// Inline previews use the authorized file route without a fragment.
+export function recordMediaSource(value: FieldValue | undefined): string {
+  const url = sameOriginRecordURL(value)
+  return url ? url.pathname + url.search : ''
+}
+
+// Field links navigate to the full destination, including an in-page anchor.
+export function recordFieldHref(value: string | undefined): string {
+  const url = sameOriginRecordURL(value)
+  return url ? url.pathname + url.search + url.hash : ''
 }
 
 export function recordFilePreviewURL(source: string, variant: 'preview' | 'primary' = 'preview'): string {
