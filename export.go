@@ -3,6 +3,7 @@ package flint
 import (
 	"context"
 
+	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/exporting"
@@ -16,6 +17,8 @@ type (
 	ExportRequest = exporting.Request
 	// ExportFile is a read-only download. The caller must close it to release storage.
 	ExportFile = exporting.File
+	// StandaloneExport describes the host policy and row source for a list without CRUD.
+	StandaloneExport = exporting.StandaloneSource
 )
 
 var (
@@ -42,4 +45,16 @@ func (p *Panel) ExportRecords(ctx context.Context, key string, request ExportReq
 		return nil, ErrOperationUnavailable
 	}
 	return exporting.Prepare(ctx, model, request, "")
+}
+
+// ExportRows prepares a bounded download for a host-owned list with no CRUD
+// registration. The caller owns the route and supplies a server-controlled
+// source. The context must carry the verified panel principal. Close the
+// returned file even if it is not delivered.
+func (p *Panel) ExportRows(ctx context.Context, source StandaloneExport, format excel.Format) (*ExportFile, error) {
+	ctx, _, err := p.operationContext(db.ReadFromWriter(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return exporting.PrepareStandalone(ctx, source, format)
 }
