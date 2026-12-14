@@ -10,6 +10,7 @@ import (
 	"iter"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -329,6 +330,90 @@ func TestStandaloneExportReleasesSQLiteCursor(t *testing.T) {
 		t.Fatalf("failure journal after releasing the cursor: %+v, err=%v", entries, err)
 	}
 	assertExportDirEmpty(t, tmp)
+}
+
+func TestStandaloneExportCSVOptions(t *testing.T) {
+	h := exportFixture(t, true, 10000)
+	ctx := h.actor()
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	var opened int
+	spec := flint.StandaloneExport{
+		Key: "option-report", Headers: []string{"ID", "Name"}, Formats: []excel.Format{excel.CSV, excel.XLSX},
+		Authorize: func(context.Context) (string, error) { return "", nil },
+		Rows: func(context.Context, string) iter.Seq2[excel.Row, error] {
+			opened++
+			return func(yield func(excel.Row, error) bool) { yield(excel.Row{7, "A; B"}, nil) }
+		},
+	}
+	checkCSVOptionFailures(t, h, spec)
+	if opened != 0 {
+		t.Fatalf("bad options opened %d row sources", opened)
+	}
+	assertExportDirEmpty(t, tmp)
+
+	file, err := h.panel.ExportRows(ctx, spec, excel.CSV)
+	if body := readStandaloneExport(t, file, err); string(body) != "ID,Name\n7,A; B\n" {
+		t.Fatalf("legacy CSV default changed: %q", body)
+	}
+	file, err = h.panel.ExportRowsWithOptions(ctx, spec, excel.CSV, excel.FormatOptions{CSVDelimiter: ';'})
+	if body := readStandaloneExport(t, file, err); string(body) != "ID;Name\n7;\"A; B\"\n" {
+		t.Fatalf("expected a semicolon and a quoted value: %q", body)
+	}
+	assertStandaloneXLSXWithOptions(t, h, spec)
+	if opened != 3 {
+		t.Fatalf("expected one row source per valid export, got %d", opened)
+	}
+	assertExportDirEmpty(t, tmp)
+}
+
+func checkCSVOptionFailures(t *testing.T, h historyFixture, spec flint.StandaloneExport) {
+	t.Helper()
+	for _, choice := range []struct {
+		format excel.Format
+		delim  rune
+	}{{excel.CSV, '"'}, {excel.XLSX, ';'}} {
+		file, err := h.panel.ExportRowsWithOptions(h.actor(), spec, choice.format, excel.FormatOptions{CSVDelimiter: choice.delim})
+		if file != nil {
+			_ = file.Close()
+			t.Fatalf("invalid %s option delivered a file", choice.format)
+		}
+		if !errors.Is(err, excel.ErrInvalid) {
+			t.Fatalf("invalid %s option did not surface as a codec error: %v", choice.format, err)
+		}
+	}
+}
+
+func assertStandaloneXLSXWithOptions(t *testing.T, h historyFixture, spec flint.StandaloneExport) {
+	t.Helper()
+	ctx := h.actor()
+	file, err := h.panel.ExportRowsWithOptions(ctx, spec, excel.XLSX, excel.FormatOptions{})
+	body := readStandaloneExport(t, file, err)
+	var rows int
+	err = excel.Read(ctx, bytes.NewReader(body), int64(len(body)), excel.XLSX, excel.ReadOptions{Headers: spec.Headers},
+		func(record excel.Record) error {
+			rows++
+			if !slices.Equal(record.Values, []string{"7", "A; B"}) {
+				t.Fatalf("unexpected XLSX record: %+v", record)
+			}
+			return nil
+		})
+	if err != nil || rows != 1 {
+		t.Fatalf("XLSX roundtrip changed: rows=%d err=%v", rows, err)
+	}
+}
+
+func readStandaloneExport(t *testing.T, file *flint.ExportFile, err error) []byte {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, readErr := io.ReadAll(file)
+	closeErr := file.Close()
+	if readErr != nil || closeErr != nil {
+		t.Fatalf("download read=%v, close=%v", readErr, closeErr)
+	}
+	return body
 }
 
 func assertExportDirEmpty(t *testing.T, tmp string) {

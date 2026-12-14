@@ -10,7 +10,7 @@ require (
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/gowebsocket v0.4.0
 	github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649
-	github.com/assurrussa/laravel-go-excel v0.0.0-20261213082006-e4e407ce1e71
+	github.com/assurrussa/laravel-go-excel v0.1.0
 	github.com/assurrussa/laravel-go-uploads v0.2.0
 	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1
 	github.com/assurrussa/outbox v0.17.0
