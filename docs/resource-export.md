@@ -194,3 +194,41 @@ an authorized model query. The standalone package has no panel policies.
 The starter [imports products](resource-import.md) and exports orders.
 Map columns, preview the entire file and confirm a clean import to save
 all changes together. Both operations run synchronously.
+
+## Export from a host-owned list without CRUD
+
+A standalone DataGrid does not register a Flint resource. Its host can call
+`Panel.ExportRows(ctx, source, format)` from its own authenticated route. No
+routes, navigation entries, grid controls, or CRUD permissions are installed.
+The server-controlled `flint.StandaloneExport` declares a stable audit and
+filename key, ordered headers, permitted CSV/XLSX formats, and explicit
+`Authorize` and `Rows` callbacks.
+
+Validate filters and sort with the same code the list uses, then apply the
+same authorization, scope, order, and row projection in the export. Ignore
+pagination only for the resulting download. `Authorize` must check both
+access to the host's list and permission to export. Its optional scope is
+passed to `Rows` and recorded for audit; Flint does not use the value to
+grant access. `Rows` returns a context-bound iterator of `excel.Row` values
+with one value per declared header. Open and close iterator-owned resources
+inside iteration and stop when the consumer stops. Flint invokes the row
+source only after the codec accepts the header. Keep format allowlists, labels, source
+identity, filtering, and projection on the server. Do not query again while
+formatting each row of a database cursor.
+
+The request must carry a verified Flint identity and the registered
+application's context. Configure `AuthorizePrincipal` or Access-based
+admission; the legacy request-only `Authorize` cannot admit direct
+operations by itself. Role preview cannot export. No cursor is opened for a
+denied request. Defaults are 100,000 data rows and 32 MiB encoded; set both
+`MaxRows` and `MaxBytes` together for a host-specific limit. Flint completes
+generation in a private temporary file before returning it, so a cursor error,
+limit, or journal failure cannot deliver a partial download. The host's
+download route sets `Cache-Control: private, no-store`, maps errors without
+exposing internal details, and closes the file even if it is not delivered.
+A configured journal records `standalone.export`; these events are available
+through the host's journal, not through the stock Resource AuditLog view.
+
+This entry point exports all matching rows only. Record selection, column
+selection and background generation remain features of Resource exports.
+CSV uses the standard Flint comma-separated codec.

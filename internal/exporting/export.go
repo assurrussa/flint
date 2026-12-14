@@ -109,9 +109,24 @@ func SelectionContext(ctx context.Context, key, scope string, filters map[string
 	return hex.EncodeToString(digest[:])
 }
 
+// A source provides export generation and its stable audit metadata. Native
+// resources additionally use the selected-record and background capabilities.
+type source interface {
+	Definition() resource.Descriptor
+	AuthorizeExport(context.Context) (string, error)
+	ExportFormats() []excel.Format
+	ExportLimits() (int, int64)
+	ExportFields() []string
+	Export(context.Context, resource.Query, laravelmodel.ExportSelection, excel.Format, string, io.Writer, int) (int, error)
+}
+
 // Prepare checks the policy, releases the DB cursor and records the outcome
 // before handing the caller a file. A success records generation, not delivery.
 func Prepare(ctx context.Context, model laravelmodel.Compiled, req Request, expectedContext string) (*File, error) {
+	return prepare(ctx, model, req, expectedContext, Event)
+}
+
+func prepare(ctx context.Context, model source, req Request, expectedContext, kind string) (*File, error) {
 	if laravelmodel.Journal(ctx) != nil && db.InTransaction(ctx) {
 		return nil, ErrTransaction
 	}
@@ -137,7 +152,7 @@ func Prepare(ctx context.Context, model laravelmodel.Compiled, req Request, expe
 		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
 	}
-	if logErr := LogOutcome(ctx, model, scope, req, result.Rows, result.Skipped, err); logErr != nil {
+	if logErr := logOutcome(ctx, model, scope, req, result.Rows, result.Skipped, err, kind); logErr != nil {
 		return nil, errors.Join(err, logErr)
 	}
 	if err != nil {
@@ -148,7 +163,7 @@ func Prepare(ctx context.Context, model laravelmodel.Compiled, req Request, expe
 }
 
 func (f *File) generate(
-	ctx context.Context, model laravelmodel.Compiled, req Request, scope string, observe func(string, excel.Row),
+	ctx context.Context, model source, req Request, scope string, observe func(string, excel.Row),
 ) error {
 	if !slices.Contains(model.ExportFormats(), req.Format) {
 		return resource.ErrInvalidQuery
@@ -198,11 +213,17 @@ func (f *File) generate(
 func LogOutcome(
 	ctx context.Context, model laravelmodel.Compiled, scope string, req Request, rows, skipped int, cause error,
 ) error {
+	return logOutcome(ctx, model, scope, req, rows, skipped, cause, Event)
+}
+
+func logOutcome(
+	ctx context.Context, model source, scope string, req Request, rows, skipped int, cause error, kind string,
+) error {
 	journal, actor, source := laravelmodel.ExportJournal(ctx)
 	if journal == nil {
 		return nil
 	}
-	event := audit.Event(Event).Subject(model.Definition().Key, "").Actor(actor).Scope(scope).Source(source).Action("export")
+	event := audit.Event(kind).Subject(model.Definition().Key, "").Actor(actor).Scope(scope).Source(source).Action("export")
 	if req.Format == excel.CSV || req.Format == excel.XLSX {
 		event = event.Metadata("format", string(req.Format))
 	}
