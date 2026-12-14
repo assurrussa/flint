@@ -34,6 +34,7 @@ const (
 	opExpiry         = "expires_at"
 	opPayload        = "payload"
 	opUnread         = "unread"
+	opDismissed      = "dismissed_at"
 	opAttempt        = "attempt"
 	opProcessed      = "processed"
 	opCommand        = "command_key"
@@ -97,6 +98,18 @@ func operationMigration() db.Migration {
 			}
 		}
 		return operationIndexes(ctx, ops, objects)
+	}}
+}
+
+func operationDismissMigration() db.Migration {
+	return db.Migration{Name: "2026_12_14_120000_add_flint_operation_dismissed_at", Run: func(ctx context.Context) error {
+		ops := panelstore.Table(ctx, operationsTable)
+		if exists, err := schema.HasColumn(ctx, ops, opDismissed); exists || err != nil {
+			return err
+		}
+		return schema.Alter(ctx, ops, func(t *schema.Blueprint) {
+			t.BigInteger(opDismissed).Default(0)
+		})
 	}}
 }
 

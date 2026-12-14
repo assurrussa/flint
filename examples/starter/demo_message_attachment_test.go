@@ -214,6 +214,22 @@ func checkDemoAttachmentIsolation(
 	if rows[0].Label != "Coastal picture" || rows[1].Label != demoAttachmentFilename {
 		t.Fatalf("explicit label or filename default not saved: %q, %q", rows[0].Label, rows[1].Label)
 	}
+	postView := fmt.Sprintf("/admin/demo-messages/%d/view", post.ID)
+	list := owner.get(demoAttachmentPath)
+	list.wantStatus(t, http.StatusOK)
+	if !strings.Contains(list.body, `"post":"`+postView+`"`) {
+		t.Fatal("attachment list did not expose the parent read-only link")
+	}
+	for _, size := range []int{len(image), len(note)} {
+		if !strings.Contains(list.body, fmt.Sprintf(`"size":%d`, size)) {
+			t.Fatalf("attachment list missing byte size %d", size)
+		}
+	}
+	opened := owner.get(postView)
+	opened.wantStatus(t, http.StatusOK)
+	if !strings.Contains(opened.body, `"openRecord"`) || !strings.Contains(opened.body, post.Subject) {
+		t.Fatal("parent view did not open the publication")
+	}
 	urlFor := func(id int64) string { return fmt.Sprintf("%s/%d", demoAttachmentPath, id) }
 	for i, data := range []string{image, note} {
 		link := urlFor(rows[i].ID) + "/files/file"
@@ -338,6 +354,7 @@ func checkDemoAttachmentAccess(
 		other.get(file).wantRedirect(t, adminLoginPath)
 	}
 	other.get(base+"/preview").wantRedirect(t, adminLoginPath)
+	other.get(post+"/view").wantRedirect(t, adminLoginPath+"?"+url.Values{"return_to": {post + "/view"}}.Encode())
 	other.get(inline).wantRedirect(t, adminLoginPath)
 	gallery := post + "/detail-attachments"
 	galleryImage := fmt.Sprintf("%s/body/%d", gallery, record.ID)
@@ -351,10 +368,18 @@ func checkDemoAttachmentAccess(
 		other.get(file).wantStatus(t, http.StatusForbidden)
 	}
 	other.get(base+"/preview").wantStatus(t, http.StatusForbidden)
+	other.get(post+"/view").wantStatus(t, http.StatusForbidden)
 	other.get(inline).wantStatus(t, http.StatusForbidden)
 	other.get(gallery).wantStatus(t, http.StatusForbidden)
 	other.get(galleryImage).wantStatus(t, http.StatusForbidden)
 	checkDetailGalleryReader(t, app, owner, other, otherAddress, detailGalleryURLs{gallery, galleryImage, inline}, image)
+	readerList := other.get(demoAttachmentPath)
+	readerList.wantStatus(t, http.StatusOK)
+	if !strings.Contains(readerList.body, `"post":"`+post+`/view"`) {
+		t.Fatal("list-only attachment reader could not navigate to the post")
+	}
+	other.get(post+"/view").wantStatus(t, http.StatusOK)
+	other.get(post+"/edit").wantStatus(t, http.StatusForbidden)
 	h := http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json"}}
 	h.Set("X-CSRF-TOKEN", csrfMeta(t, other.get("/admin").body))
 	other.send(http.MethodDelete, base, `{"revision":"1"}`, h).wantStatus(t, http.StatusForbidden)

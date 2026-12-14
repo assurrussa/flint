@@ -28,12 +28,14 @@ type ListTitleAction struct {
 
 // ResourceFileInfo carries display information for an authorized mixed file field.
 type ResourceFileInfo struct {
+	Size    *int64 `json:"size,omitempty"`
 	MIME    string `json:"mime,omitempty"`
 	Preview string `json:"preview,omitempty"`
 }
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
+	FieldLinks     map[string]string           `json:"fieldLinks,omitempty"`
 	ExportContext  string                      `json:"exportContext,omitempty"`
 	RecordActions  []RecordActionLink          `json:"recordActions,omitempty"`
 	InlineValues   map[string]any              `json:"inlineValues,omitempty"`

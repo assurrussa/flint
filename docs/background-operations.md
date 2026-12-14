@@ -4,6 +4,10 @@ Use **My operations** to follow a job, reopen an import preview, review the
 result of a confirmed import or download a private export. Closing the tab
 leaves accepted commands in the database. Both embedded clients display an
 unread count and poll while jobs are active. Hidden tabs pause polling.
+Use **Remove from history** on a finished operation to hide it from your list.
+This does not cancel work, undo an import, delete a result, or extend its
+retention. Existing installations must apply the migration before serving the
+updated operations page.
 
 In the [starter](../examples/starter/README.md), run the application migrations,
 start the web process, then run `go run . queue:work` in a second terminal

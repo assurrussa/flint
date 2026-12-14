@@ -3,13 +3,11 @@ package laravelmodel
 import (
 	"context"
 	"fmt"
-	"io/fs"
-	"path"
 	"reflect"
-	"strings"
 
 	"go.laravel.com/db"
 
+	"github.com/assurrussa/flint/internal/resourcefiles"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -38,12 +36,7 @@ func fileObjectKey[T any](row T, field binding) (string, error) {
 		return "", resource.ErrNotFound
 	}
 	key := reflect.Indirect(value).String()
-	directory := field.field.Upload.Directory
-	validFolder := directory == "" || path.Dir(key) == directory
-	if field.field.Upload.Mode == resource.TUS || field.field.Upload.InlineVideo != nil {
-		validFolder = strings.HasPrefix(key, directory+"/")
-	}
-	if !fs.ValidPath(key) || key == "." || strings.Contains(key, "\\") || !validFolder {
+	if !resourcefiles.ValidObjectKey(field.field.Upload, key) {
 		return "", resource.ErrNotFound
 	}
 	return key, nil
