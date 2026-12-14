@@ -4,6 +4,7 @@
 package dashboard
 
 import (
+	"errors"
 	"maps"
 	"strconv"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/assurrussa/flint/resource"
 )
 
 // MetricSpec declares a single display value.
@@ -120,6 +122,10 @@ func (s MetricSpec) Count() flint.DashboardWidget {
 	}
 	return s.Value(func(r *web.Request) (string, error) {
 		total, err := flint.From(r).CountRecords(r, key)
+		// HTTP-only admission may have no principal for direct operations.
+		if errors.Is(err, flint.ErrUnauthenticated) {
+			return "", resource.ErrForbidden
+		}
 		if err != nil {
 			return "", err
 		}
