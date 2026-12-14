@@ -240,7 +240,11 @@ func TestHostCatalogRelationsAreReadOnlyAndOptional(t *testing.T) {
 				}
 				return
 			}
-			staff.Get("/office/demo-products").AssertOK().AssertPropMissing("importPreviewUrl")
+			staff.Get("/office/demo-products").AssertOK().AssertPropMissing("importPreviewUrl").
+				AssertProp("resource.presentation.grid.emptyState.text", "No products to show yet").
+				AssertProp("resource.presentation.grid.emptyState.translations.ru", "Пока нет доступных товаров").
+				AssertProp("resource.presentation.grid.views.0.id", "by-name").
+				AssertProp("resource.presentation.grid.views.0.layout.density", "compact")
 			staff.Get(orders).AssertOK().AssertProp("total", 1).AssertPropMissing("rows.0.editUrl").
 				AssertPropMissing("recordActions").AssertPropMissing("rows.0.recordActions")
 			staff.GetJSON(sellerOrders).AssertOK().AssertJSONPath("total", 1)

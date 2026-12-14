@@ -282,6 +282,10 @@ func demoProducts(editable, photoUploads, video, audited bool) flint.Registratio
 			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoProduct])
 	}
 	definition.Presentation.Grid = &resource.GridPresentation{
+		EmptyState: &resource.GridEmptyState{
+			Text:         "No products to show yet",
+			Translations: map[string]string{"ru": "Пока нет доступных товаров"},
+		},
 		Views: []resource.GridView{{
 			ID: "by-name", Name: "By product name", Names: map[string]string{"ru": "По названию товара"},
 			Sort: demoCatalogNameKey,

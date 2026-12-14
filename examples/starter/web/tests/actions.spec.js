@@ -182,6 +182,7 @@ test('refreshes both the order and its visible items when confirmation conflicts
 });
 
 test('an order operator can confirm but cannot cancel without the separate permission', async ({ page, browser }) => {
+  test.setTimeout(60_000);
   await signInDirectory(page);
   await page.goto('/panel/access');
   await createDraft(page, 13);
@@ -239,7 +240,82 @@ test('an order operator can confirm but cannot cancel without the separate permi
       });
       expect(deniedImport.status()).toBe(403);
     }
+    await test.step('the empty catalogue respects the product grant and keeps searches inside trash',
+      () => checkEmptyProducts(page, operator));
   } finally {
     await operator.close();
   }
 });
+
+async function checkEmptyProducts(owner, reader) {
+  const products = '/panel/demo-products';
+  const trash = products + '?filter.deleted=true';
+  const empty = page => page.locator('.flint-list .datagrid-empty[role="status"]');
+  const create = page => page.getByRole('link', { name: 'New record', exact: true });
+  await owner.goto(trash);
+  await expect(empty(owner)).toContainText('Trash is empty.');
+  const search = owner.getByRole('searchbox', { name: 'Search' });
+  await search.fill('Signal Lamp');
+  await search.press('Enter');
+  await expect(empty(owner)).toContainText('No results for this search.');
+  await button(owner, 'Clear search').press('Enter');
+  await expect(owner).toHaveURL(/\/panel\/demo-products\?filter\.deleted=true$/);
+  await expect(search).toBeFocused();
+  await expect(empty(owner)).toContainText('Trash is empty.');
+  await button(owner, 'Reset filters').press('Enter');
+  await expect(owner).toHaveURL(/\/panel\/demo-products$/);
+  await expect(button(owner, 'Filters')).toBeFocused();
+
+  // The isolated SQLite fixture starts with three products and no trash.
+  const rows = owner.locator('.flint-list .datagrid-table tbody tr');
+  await expect(rows).toHaveCount(3);
+  try {
+    for (let remaining = 2; remaining >= 0; remaining--) {
+      await button(rows.first(), 'Move to trash').click();
+      await button(owner.getByRole('dialog'), 'Move to trash').click();
+      await expect(rows).toHaveCount(remaining);
+    }
+    await expect(empty(owner)).toContainText('No products to show yet');
+    await expect(create(owner)).toHaveCount(1);
+    await create(owner).press('Enter');
+    await expect(owner.getByRole('dialog', { name: 'New record' })).toHaveAttribute('data-surface', 'modal');
+    await owner.keyboard.press('Escape');
+    await expect(create(owner)).toBeFocused();
+    await expect(empty(owner)).toContainText('No products to show yet');
+
+    await reader.goto(products + '?filter.search=%20%20');
+    await expect(empty(reader)).toContainText('No products to show yet');
+    await expect(button(reader, 'Clear search')).toHaveCount(0);
+    await expect(create(reader)).toHaveCount(0);
+    expect((await reader.request.get(products + '/create')).status()).toBe(403);
+    await reader.locator('.flint-locale summary').click();
+    await button(reader, 'Русский').click();
+    await expect(empty(reader)).toContainText('Пока нет доступных товаров');
+    await reader.locator('.flint-locale summary').click();
+    await button(reader, 'English').click();
+    await expect(empty(reader)).toContainText('No products to show yet');
+
+    const literal = '<b>' + 'Test'.repeat(56) + '</b>';
+    await reader.route('**/panel/demo-products*', async route => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.props.resource.presentation.grid.emptyState = { text: literal };
+      await route.fulfill({ response, json });
+    }, { times: 1 });
+    await reader.setViewportSize({ width: 320, height: 740 });
+    await button(reader, 'Refresh').click();
+    await expect(empty(reader)).toHaveText(literal);
+    await expect(empty(reader).locator('b')).toHaveCount(0);
+    expect(await empty(reader).evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  } finally {
+    await owner.goto(trash);
+    await expect(owner.getByRole('heading', { name: 'Demo products' })).toBeVisible();
+    for (let remaining = await rows.count(); remaining > 0; remaining--) {
+      await button(rows.first(), 'Restore').click();
+      await expect(rows).toHaveCount(remaining - 1);
+    }
+    await expect(empty(owner)).toContainText('Trash is empty.');
+  }
+  await owner.goto(products);
+  await expect(rows).toHaveCount(3);
+}

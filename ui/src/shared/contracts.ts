@@ -91,7 +91,11 @@ export interface ResourcePresentation {
   createLayout?: FormLayout
   editLayout?: FormLayout
   rules?: Record<string, FieldRules>
-  grid?: { layout?: import('../datagrid/contract.ts').GridLayout, views?: GridView[] }
+  grid?: {
+    layout?: import('../datagrid/contract.ts').GridLayout
+    views?: GridView[]
+    emptyState?: { text: string, translations?: Localized }
+  }
   view?: 'modal' | 'drawer'
   create?: FormSurface
   edit?: FormSurface

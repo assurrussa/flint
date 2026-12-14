@@ -4,6 +4,7 @@ import type { GridSort } from '../datagrid/contract.ts'
 import type { BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
 import { csrfToken } from './csrf.ts'
+import type { IconName } from './icons.ts'
 import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
 import { actionError, actionPayload, type ActionControl, type ActionDraft, type ActionValidation } from './recordActions.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
@@ -58,6 +59,64 @@ export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 
 
 export function resourceSearch(resource: Resource) {
   return resource.filters?.find(field => field.kind === 'search')
+}
+
+// The server accepts Go's boolean spellings in direct and saved URLs.
+export function toggleChecked(value?: string) {
+  return value === 'true' || value === '1' || value === 't' || value === 'T' || value === 'True' || value === 'TRUE'
+}
+
+interface EmptyList {
+  label: string
+  hint?: string
+  icon?: IconName
+}
+
+// Use the query returned with the page, never drafts in the toolbar. Trash
+// counts towards Reset filters, but has its own message when used alone.
+export function listResult(props: ListProps, language: Language, pending: boolean, failed: boolean) {
+  const { resource, filters = {} } = props
+  const searchField = resourceSearch(resource)
+  const searchValue = searchField ? filters[searchField.key] ?? '' : ''
+  const trash = !!resource.softDelete && toggleChecked(filters.deleted)
+  const extra = Object.keys(filters).filter(key => {
+    if (key === searchField?.key || (resource.softDelete && key === 'deleted')) return false
+    // Only legacy exact filters on local fields match an empty string.
+    return filters[key] !== '' || (!key.includes('.') && resource.fields.some(field => field.filter && field.key === key))
+  }).length
+  const rows = props.gridScroll?.data ?? props.rows ?? []
+  const t = (key: string) => translate(language, key)
+  function emptyState(): EmptyList {
+    if (rows.length || failed) return { label: '' }
+    if (pending) return { label: t('Loading records…') }
+    // Cursor pages have page=1 and an unknown total. Only the server knows
+    // the recovery URL for the current pagination strategy.
+    if (props.gridPager?.refresh) return { label: t('No records on this page.'), icon: 'document' }
+    // A custom search scope can match literal spaces. The server omits ignored terms.
+    if (searchValue) {
+      return extra
+        ? { label: t('No records match this search and these filters.'), hint: t('Try changing your search or filters.'), icon: 'search' }
+        : { label: t('No results for this search.'), hint: t('Try changing or clearing your search.'), icon: 'search' }
+    }
+    if (extra) return { label: t('No records match these filters.'), hint: t('Try changing or resetting the filters.'), icon: 'filters' }
+    if (trash) return { label: t('Trash is empty.'), hint: t('Reset filters to leave the trash.'), icon: 'trash' }
+    const custom = resource.presentation?.grid?.emptyState
+    const label = custom?.translations?.[language]?.trim() || custom?.text.trim() || t('No records available yet.')
+    return { label, icon: 'folder' }
+  }
+  return { rows, searchField, searchValue, filterCount: extra + Number(trash), empty: emptyState() }
+}
+
+// Reset must keep the exact applied search, even when a saved URL contains spaces.
+export function appliedSearchFilters({ resource, filters }: ListProps): Record<string, string> {
+  const key = resourceSearch(resource)?.key
+  const value = key && filters?.[key]
+  return key && value ? { [key]: value } : {}
+}
+
+// Focus moves from Clear/Reset to a control which also acts on Enter.
+export function preventRepeatedEnter(event: Pick<KeyboardEvent, 'repeat' | 'key' | 'preventDefault'>) {
+  if (event.repeat && event.key === 'Enter') event.preventDefault()
 }
 
 export function listSearchFilters(filters: Record<string, string>, key: string, value: string) {
@@ -243,7 +302,7 @@ export function createListActions(router: ListRouter) {
       notifyServer(result.notification)
     } else if (result.status === 'failed') {
       const notice = result.notification ?? feedbackMessage(refreshError)
-      update({ error: true, message: notice?.message ?? refreshError })
+      update({ error: true, message: result.notification?.message ?? refreshError })
       notifyServer(notice, result.details)
     }
   }
@@ -376,7 +435,7 @@ export function createListActions(router: ListRouter) {
       }
       if (response.ok && data.location !== props.resource.url || response.status >= 500) {
         const notice = feedbackMessage(unknownDelete)
-        update({ error: true, message: notice?.message ?? unknownDelete, needsRefresh: true })
+        update({ error: true, message: unknownDelete, needsRefresh: true })
         notifyServer(notice, details)
         return
       }
@@ -412,13 +471,13 @@ export function createListActions(router: ListRouter) {
       // An unchanged row action succeeds without a write notification.
       const failedRefresh = row && method === 'POST' && !notice ? refreshError : partialMessage
       const outcome = partial ? feedbackMessage(failedRefresh) : notice
-      const message = outcome?.message ?? (partial ? failedRefresh : '')
+      const message = partial ? failedRefresh : notice?.message ?? ''
       update({ error: !response.ok || failed, message: response.ok && !failed ? '' : message, needsRefresh: result.status !== 'loaded', conflict })
       notifyServer(outcome, failed ? result.details : details)
     } catch {
       if (!ownsPage()) return
       const notice = feedbackMessage(unknownDelete)
-      update({ error: true, message: notice?.message ?? unknownDelete, needsRefresh: true })
+      update({ error: true, message: unknownDelete, needsRefresh: true })
       notifyServer(notice)
     } finally {
       update({ busy: false, ...(draft && { actionForm: invalidForm }) })

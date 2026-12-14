@@ -9,7 +9,9 @@ import (
 
 	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -216,6 +218,7 @@ func TestGridPresentationClonesAndChecksPublicFields(t *testing.T) {
 	}
 	for _, invalid := range []resource.GridPresentation{
 		{Layout: layout},
+		{EmptyState: &resource.GridEmptyState{Text: " \t", Translations: map[string]string{"ru": "Нет записей"}}},
 		{Layout: resource.GridLayout{Density: "tiny"}},
 		{Views: []resource.GridView{{ID: "a", Name: "A", Filters: map[string]string{"bad": "x"}}}},
 		{Views: []resource.GridView{{ID: "a", Name: "A", PageSize: 999}}},
@@ -225,5 +228,57 @@ func TestGridPresentationClonesAndChecksPublicFields(t *testing.T) {
 		if _, err := laravelmodel.Compile(def, options()); err == nil {
 			t.Fatalf("accepted invalid grid %+v", invalid)
 		}
+	}
+}
+
+func TestGridEmptyStateIsolatedFromCallerAndDescriptor(t *testing.T) {
+	t.Parallel()
+	def := presentationExample()
+	empty := &resource.GridEmptyState{Text: "No items", Translations: map[string]string{"ru": "Нет записей"}}
+	def.Presentation.Grid = &resource.GridPresentation{EmptyState: empty}
+	compiled, err := laravelmodel.Compile(def, options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty.Text = "changed"
+	empty.Translations["ru"] = "changed"
+	returned := compiled.Definition().Presentation.Grid.EmptyState
+	returned.Text = "changed again"
+	returned.Translations["ru"] = "changed again"
+	got := compiled.Definition().Presentation.Grid.EmptyState
+	if got.Text != "No items" || got.Translations["ru"] != "Нет записей" {
+		t.Fatalf("grid empty state was mutated: %+v", got)
+	}
+}
+
+func TestGridEmptyStateSnapshotBeforeBoot(t *testing.T) {
+	t.Parallel()
+	def := presentationExample()
+	empty := &resource.GridEmptyState{Text: "No items", Translations: map[string]string{"ru": "Нет записей"}}
+	def.Presentation.Grid = &resource.GridPresentation{EmptyState: empty}
+	registration := flint.Model(def, options())
+	empty.Text = ""
+	empty.Translations["ru"] = "changed"
+	compiled, err := panelweb.CompileRegistration(registration, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := compiled.Definition().Presentation.Grid.EmptyState
+	if got.Text != "No items" || got.Translations["ru"] != "Нет записей" {
+		t.Fatalf("grid changed between registration and boot: %+v", got)
+	}
+}
+
+func TestGridEmptyStateOptionalJSON(t *testing.T) {
+	t.Parallel()
+	grid := resource.GridPresentation{}
+	data, err := json.Marshal(grid)
+	if err != nil || strings.Contains(string(data), `"emptyState"`) {
+		t.Fatalf("unexpected default grid: %s, %v", data, err)
+	}
+	grid.EmptyState = &resource.GridEmptyState{Text: "No items"}
+	data, err = json.Marshal(grid)
+	if err != nil || !strings.Contains(string(data), `"emptyState":{"text":"No items"}`) {
+		t.Fatalf("unexpected grid empty state: %s, %v", data, err)
 	}
 }

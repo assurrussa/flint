@@ -156,6 +156,7 @@ type Registration = panelweb.Registration
 // The host owns the model and its migrations.
 func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
 	definition.Titles = maps.Clone(definition.Titles)
+	definition.Presentation.Grid = laravelmodel.CloneGridPresentation(definition.Presentation.Grid)
 	definition.Actions = slices.Clone(definition.Actions)
 	for i := range definition.Actions {
 		definition.Actions[i].Labels = maps.Clone(definition.Actions[i].Labels)

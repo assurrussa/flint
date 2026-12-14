@@ -1,5 +1,5 @@
 import { getGridBackgroundColumns } from './gridViews.ts'
-import type { Router } from '@inertiajs/core'
+import type { Page, Router } from '@inertiajs/core'
 import { controlState, type FormField } from './formRules.ts'
 import type { Field, FormLayout, FormProps, FormTab, ListProps, ListRecord, Resource, Values } from './contracts.ts'
 import { formFields, type EditorState } from './editor.ts'
@@ -188,7 +188,20 @@ interface ListBackground {
 // Associate the transition with the actual form response. No copy of a list,
 // draft, or upload credential goes into history, storage or the form request.
 const backgrounds = new WeakMap<Resource, ListBackground>()
-const focusTargets = new WeakMap<Resource, string>()
+type ToolbarControl = 'search' | 'filters'
+const focusTargets = new WeakMap<Resource, { record: string } | { control: ToolbarControl }>()
+
+// Bind focus to the destination resource just before a successful list visit
+// replaces the toolbar. Interrupted visits and history restores don't inherit it.
+export function afterListReset(resource: Resource, control: ToolbarControl) {
+  const trigger = document.activeElement
+  return (page: Page) => {
+    const next = page.props as Partial<ListProps>
+    if (next.resource?.url === resource.url && next.page !== undefined && document.activeElement === trigger) {
+      focusTargets.set(next.resource, { control })
+    }
+  }
+}
 
 export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'>, props: ListProps,
   language: Language, row?: ListRecord) {
@@ -260,7 +273,7 @@ export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, di
     const page = event.detail.page
     const resource = (page.props as Partial<ListProps>).resource
     if (page.component === 'Flint/Resources/Index' && resource?.url === props.resource.url) {
-      focusTargets.set(resource, props.record?.id ?? '')
+      focusTargets.set(resource, { record: props.record?.id ?? '' })
     }
   })
   const close = openFormDialog(dialog, dismiss)
@@ -272,10 +285,15 @@ export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, di
 }
 
 export function restoreListFocus(resource: Resource) {
-  const key = focusTargets.get(resource)
-  if (key === undefined) return
+  const focus = focusTargets.get(resource)
+  if (!focus) return
   focusTargets.delete(resource)
-  const target = document.querySelector<HTMLElement>('[data-flint-form-trigger="' + CSS.escape(key) + '"]')
+  if ('control' in focus) {
+    const selector = focus.control === 'search' ? '.flint-list-search input' : '[aria-controls="flint-list-filters"]'
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>(selector)?.focus()
+    return
+  }
+  const target = document.querySelector<HTMLElement>('[data-flint-form-trigger="' + CSS.escape(focus.record) + '"]')
   const heading = document.querySelector<HTMLElement>('[data-flint-list-heading]')
   const visible = target && rowActionTrigger(target)
   if (visible?.getClientRects().length) visible.focus()

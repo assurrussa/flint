@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -65,7 +66,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	props := panelweb.ResourceListProps(
 		panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
-		query.Filters,
+		listFilterProps(definition.Fields, query.Filters),
 	)
 	if p := definition.Presentation; p != nil && len(p.Duplicate) != 0 && page.CanCreate &&
 		panelweb.MutationURL(r.Context(), collection) != "" {
@@ -133,14 +134,68 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	return inertia.Render(indexPage, props)
 }
 
+func listFilterProps(fields []resource.Field, filters map[string]string) map[string]string {
+	// Searchable ignores whitespace-only terms. A custom Search scope receives them verbatim.
+	if term := filters[resource.Search]; term != "" && strings.TrimSpace(term) == "" &&
+		slices.ContainsFunc(fields, func(field resource.Field) bool { return field.Searchable }) {
+		filters = maps.Clone(filters)
+		delete(filters, resource.Search)
+	}
+	return filters
+}
+
 func listPager(collection string, query resource.Query, nav datagrid.Navigation, paging datagrid.Pagination) panelweb.ListPager {
 	pager := panelweb.ResourcePager(nav, paging.Style)
+	keepEmptyFilters(&pager, query.Filters)
 	pager.Sizes = make([]panelweb.PageSizeLink, 0, len(paging.Sizes))
 	for _, size := range paging.Sizes {
 		nextURL := panelweb.ListPageURL(collection, query, sizeParameter(size, paging.DefaultSize))
 		pager.Sizes = append(pager.Sizes, panelweb.PageSizeLink{Size: size, URL: nextURL.String()})
 	}
 	return pager
+}
+
+// Laravel's WithQueryString drops empty values, but Filterable text fields match them exactly.
+func keepEmptyFilters(pager *panelweb.ListPager, filters map[string]string) {
+	empty := make(url.Values)
+	for key, value := range filters {
+		if value == "" {
+			empty.Set("filter."+key, "")
+		}
+	}
+	if len(empty) == 0 {
+		return
+	}
+	pager.Previous = appendMissingFilters(pager.Previous, empty)
+	pager.Next = appendMissingFilters(pager.Next, empty)
+	pager.First = appendMissingFilters(pager.First, empty)
+	pager.Refresh = appendMissingFilters(pager.Refresh, empty)
+	pager.Links = slices.Clone(pager.Links)
+	for i, link := range pager.Links {
+		pager.Links[i].URL = appendMissingFilters(link.URL, empty)
+	}
+}
+
+func appendMissingFilters(link string, empty url.Values) string {
+	if link == "" {
+		return ""
+	}
+	target, err := url.Parse(link)
+	if err != nil {
+		return link
+	}
+	missing := maps.Clone(empty)
+	for key := range target.Query() {
+		delete(missing, key)
+	}
+	if len(missing) == 0 {
+		return link
+	}
+	if target.RawQuery != "" {
+		target.RawQuery += "&"
+	}
+	target.RawQuery += missing.Encode()
+	return target.String()
 }
 
 func (h resourceHandler) indexRows(

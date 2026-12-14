@@ -39,6 +39,30 @@ async function capture(page, info, name) {
   await info.attach(name, { path, contentType: 'image/png' });
 }
 
+test('list recovery preserves a custom search verbatim and retains an empty exact filter', async ({ page }) => {
+  await signInDirectory(page);
+  const empty = page.locator('.flint-list .datagrid-empty[role="status"]');
+  const search = page.getByRole('searchbox', { name: 'Search' });
+  await page.goto(orders + '?filter.search=%20pickup%20&filter.fulfillment=missing');
+  await expect(empty).toHaveText('No records match this search and these filters.');
+  await button(page, 'Reset filters').click();
+  await expect(empty).toHaveText('No results for this search.');
+  await expect(search).toHaveValue(' pickup ');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ 'filter.search': ' pickup ' });
+  await page.goto(orders + '?filter.search=%20%20%20');
+  await expect(empty).toHaveText('No results for this search.');
+  await expect(search).toHaveValue('   ');
+
+  await page.goto(orders + '?filter.status=&page=999');
+  await expect(empty).toHaveText('No records on this page.');
+  await page.getByRole('link', { name: 'Back to results', exact: true }).click();
+  await expect(empty).toHaveText('No records match these filters.');
+  expect(new URL(page.url()).searchParams.get('filter.status')).toBe('');
+  await button(page, 'Reset filters').click();
+  await expect(page).toHaveURL(new RegExp(orders + '$'));
+  await expect(page.locator('.flint-list .datagrid-table tbody tr').first()).toBeVisible();
+});
+
 test('previews an order, keeps invalid selections, and saves the reordered items together', async ({ page }, info) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 810 });
