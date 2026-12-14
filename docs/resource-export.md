@@ -231,4 +231,14 @@ through the host's journal, not through the stock Resource AuditLog view.
 
 This entry point exports all matching rows only. Record selection, column
 selection and background generation remain features of Resource exports.
-CSV uses the standard Flint comma-separated codec.
+CSV uses a comma by default. A host can opt in to another separator
+(such as a semicolon for a local spreadsheet convention) per download:
+
+```go
+file, err := panel.ExportRowsWithOptions(ctx, source, excel.CSV, excel.FormatOptions{CSVDelimiter: ';'})
+```
+
+Use zero options for XLSX. A nonzero delimiter on XLSX or an unsupported
+delimiter returns `excel.ErrInvalid` before the row source opens. The separator
+changes neither decimal formatting nor which records are included. Stock
+Resource exports still use a comma.
