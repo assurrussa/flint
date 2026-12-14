@@ -8,7 +8,7 @@ require (
 	github.com/assurrussa/gossoclient v0.7.0
 	github.com/assurrussa/gowebsocket v0.4.0
 	github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649
-	github.com/assurrussa/laravel-go-excel v0.0.0-20261213082006-e4e407ce1e71
+	github.com/assurrussa/laravel-go-excel v0.1.0
 	github.com/assurrussa/locker v0.1.0
 	github.com/boombuler/barcode v1.1.0
 	github.com/redis/go-redis/v9 v9.23.0
