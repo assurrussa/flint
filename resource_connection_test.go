@@ -37,6 +37,7 @@ func (connectionRecord) TableName() string { return "connection_records" }
 
 type resourceConnectionFixture struct {
 	business *db.DB
+	panelDB  *db.DB
 	app      *laraveltest.Client
 	panel    *flint.Panel
 	badScope bool
@@ -102,7 +103,7 @@ func newResourceConnectionFixture(t *testing.T, frontend flint.Client) *resource
 		Connection: business,
 		Scope: func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] {
 			if f.badScope {
-				return q.On(db.From(f.app.Context()))
+				return q.On(f.panelDB)
 			}
 			// Existing host scopes may pin the pool rather than the transaction.
 			return q.On(business)
@@ -118,6 +119,7 @@ func newResourceConnectionFixture(t *testing.T, frontend flint.Client) *resource
 	options := appearanceAppOptions(t, f.panel, "fixture_")
 	options.Env = options.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
 	f.app = laraveltest.New(t, options)
+	f.panelDB = db.From(f.app.Context())
 	execConnectionFixture(t, business.Context(t.Context()), connectionRecordsDDL,
 		"CREATE TABLE connection_events (record_id INTEGER NOT NULL, name TEXT NOT NULL)")
 	execConnectionFixture(t, f.app.Context(), connectionRecordsDDL,
