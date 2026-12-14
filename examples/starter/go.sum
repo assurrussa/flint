@@ -24,8 +24,8 @@ github.com/assurrussa/laravel-go-excel v0.0.0-20261213082006-e4e407ce1e71 h1:hhP
 github.com/assurrussa/laravel-go-excel v0.0.0-20261213082006-e4e407ce1e71/go.mod h1:ihCJxCradU7CKGdE1/xBu4+/4UXO3KtcBDMW0cgMJ68=
 github.com/assurrussa/laravel-go-uploads v0.2.0 h1:JojGqr44InGdVEGuBqZ6mmm6By3X5g/WULxkFKv/69s=
 github.com/assurrussa/laravel-go-uploads v0.2.0/go.mod h1:qx/aiyzfFFidBPVOCqetIsPA3SD/ckE9vHjFWc6LaY0=
-github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697 h1:KhrP8Vq3Z3BUVobIW54Sw2QRQ73qmb/J9xs40XGC1Rw=
-github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1-0.20261211190214-1055e1bb6697/go.mod h1:vt4PbLl9USQEOwRkO3vhxy9fJPzh6INCWw1J6urnGNk=
+github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1 h1:xsM2iAwMsEv/fL3+FG5eJ/yY8suEwv8/OokliXLWuBs=
+github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1/go.mod h1:vt4PbLl9USQEOwRkO3vhxy9fJPzh6INCWw1J6urnGNk=
 github.com/assurrussa/locker v0.1.0 h1:5DA98bBzXXjCbELdjnhOMOLtLdsqgGJU+rV3s+qblqw=
 github.com/assurrussa/locker v0.1.0/go.mod h1:W/af6TUahZTGwuidWk+tGY10UWtHXWFUyqFTV1HHizI=
 github.com/assurrussa/outbox v0.17.0 h1:dDptnwDBs+G501MeWZOnpB8HvbvCvZgPWsOi/DiLZL0=
