@@ -49,48 +49,7 @@ func TestStandaloneExportCustomRoute(t *testing.T) {
 			}
 			return actor, true, nil
 		},
-	}, flint.RolePreview(), flint.Module{ID: "host.standalone", Routes: []flint.Route{{
-		Method: http.MethodGet, Path: "/host-list", ReadOnlyView: true, Permission: "host.list",
-		Handler: func(r *web.Request) *web.Response {
-			prefix := r.URL.Query().Get("prefix")
-			if prefix != "A" && prefix != "B" {
-				return web.Abort(http.StatusBadRequest)
-			}
-			source := flint.StandaloneExport{
-				Key: "host-report", Headers: []string{"Название"}, Formats: []excel.Format{excel.CSV},
-				Authorize: func(ctx context.Context) (string, error) {
-					assertExportDirEmpty(t, tmp)
-					principal, _ := flint.PrincipalFrom(ctx)
-					if principal != actor {
-						return "", resource.ErrForbidden
-					}
-					return "team/north", nil
-				},
-				Rows: func(_ context.Context, scope string) iter.Seq2[excel.Row, error] {
-					rowsOpened++
-					return func(yield func(excel.Row, error) bool) {
-						for _, name := range []string{"Apricot", "Avocado", "Banana", "Cherry"} {
-							if scope == "team/north" && strings.HasPrefix(name, prefix) && !yield(excel.Row{name}, nil) {
-								return
-							}
-						}
-					}
-				},
-			}
-			file, err := flint.From(r.Context()).ExportRows(r.Context(), source, excel.CSV)
-			if errors.Is(err, resource.ErrForbidden) {
-				return web.Abort(http.StatusForbidden)
-			}
-			if err != nil {
-				return web.Fail(err)
-			}
-			r.OnFinish(func() { _ = file.Close() })
-			return web.StreamDownload(file.Name, func(dst io.Writer) error {
-				_, err := io.Copy(dst, file)
-				return err
-			}).WithHeader("Content-Type", file.ContentType).WithHeader("Cache-Control", "private, no-store")
-		},
-	}}})
+	}, flint.RolePreview(), standaloneExportRoute(t, tmp, actor, &rowsOpened))
 	options := appearanceAppOptions(t, panel, "fixture_")
 	options.Migrations = journal.Migrations()
 	client := laraveltest.New(t, options)
@@ -130,12 +89,57 @@ func TestStandaloneExportCustomRoute(t *testing.T) {
 	}
 }
 
+func standaloneExportRoute(t *testing.T, tmp string, actor flint.Principal, rowsOpened *int) flint.Module {
+	t.Helper()
+	return flint.Module{ID: "host.standalone", Routes: []flint.Route{{
+		Method: http.MethodGet, Path: "/host-list", ReadOnlyView: true, Permission: "host.list",
+		Handler: func(r *web.Request) *web.Response {
+			prefix := r.URL.Query().Get("prefix")
+			if prefix != "A" && prefix != "B" {
+				return web.Abort(http.StatusBadRequest)
+			}
+			source := flint.StandaloneExport{
+				Key: "host-report", Headers: []string{"Название"}, Formats: []excel.Format{excel.CSV},
+				Authorize: func(ctx context.Context) (string, error) {
+					assertExportDirEmpty(t, tmp)
+					principal, _ := flint.PrincipalFrom(ctx)
+					if principal != actor {
+						return "", resource.ErrForbidden
+					}
+					return "team/north", nil
+				},
+				Rows: func(_ context.Context, scope string) iter.Seq2[excel.Row, error] {
+					*rowsOpened++
+					return func(yield func(excel.Row, error) bool) {
+						for _, name := range []string{"Apricot", "Avocado", "Banana", "Cherry"} {
+							if scope == "team/north" && strings.HasPrefix(name, prefix) && !yield(excel.Row{name}, nil) {
+								return
+							}
+						}
+					}
+				},
+			}
+			file, err := flint.From(r.Context()).ExportRows(r.Context(), source, excel.CSV)
+			if errors.Is(err, resource.ErrForbidden) {
+				return web.Abort(http.StatusForbidden)
+			}
+			if err != nil {
+				return web.Fail(err)
+			}
+			r.OnFinish(func() { _ = file.Close() })
+			return web.StreamDownload(file.Name, func(dst io.Writer) error {
+				_, err := io.Copy(dst, file)
+				return err
+			}).WithHeader("Content-Type", file.ContentType).WithHeader("Cache-Control", "private, no-store")
+		},
+	}}}
+}
+
 func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 	h := exportFixture(t, true, 10000)
 	ctx := h.actor()
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	cursorErr := errors.New("cursor failed")
 	rows := func(context.Context, string) iter.Seq2[excel.Row, error] {
 		return func(yield func(excel.Row, error) bool) {
 			if yield(excel.Row{"One"}, nil) {
@@ -148,17 +152,21 @@ func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 		Authorize: func(context.Context) (string, error) { return "team/north", nil }, Rows: rows,
 		MaxRows: 2, MaxBytes: 10000,
 	}
-	badHeader := spec
-	badHeader.Headers = []string{"=Invalid CSV header"}
-	badHeader.Rows = func(context.Context, string) iter.Seq2[excel.Row, error] {
-		t.Fatal("encoder rejected headers after opening the source")
-		return nil
+	assertStandaloneExportFormats(t, h, spec)
+	assertStandaloneExportFailures(t, h, tmp, spec)
+	assertStandaloneExportIdentityAndCancellation(t, h, tmp, spec)
+	if _, err := db.Exec(ctx, "DROP TABLE audit_events"); err != nil {
+		t.Fatal(err)
 	}
-	if file, err := h.panel.ExportRows(ctx, badHeader, excel.CSV); file != nil || !errors.Is(err, excel.ErrInvalid) {
-		t.Fatalf("unsupported CSV header released file=%v err=%v", file, err)
+	if file, err := h.panel.ExportRows(ctx, spec, excel.CSV); file != nil || err == nil {
+		t.Fatalf("audit failure released a file: file=%v err=%v", file, err)
 	}
 	assertExportDirEmpty(t, tmp)
+}
 
+func assertStandaloneExportFormats(t *testing.T, h historyFixture, spec flint.StandaloneExport) {
+	t.Helper()
+	ctx := h.actor()
 	for _, format := range spec.Formats {
 		file, err := h.panel.ExportRows(ctx, spec, format)
 		if err != nil {
@@ -183,6 +191,23 @@ func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 			}
 		}
 	}
+}
+
+func assertStandaloneExportFailures(t *testing.T, h historyFixture, tmp string, spec flint.StandaloneExport) {
+	t.Helper()
+	ctx := h.actor()
+	cursorErr := errors.New("cursor failed")
+	badHeader := spec
+	badHeader.Headers = []string{"=Invalid CSV header"}
+	badHeader.Rows = func(context.Context, string) iter.Seq2[excel.Row, error] {
+		t.Fatal("encoder rejected headers after opening the source")
+		return nil
+	}
+	if file, err := h.panel.ExportRows(ctx, badHeader, excel.CSV); file != nil || !errors.Is(err, excel.ErrInvalid) {
+		t.Fatalf("unsupported CSV header released file=%v err=%v", file, err)
+	}
+	assertExportDirEmpty(t, tmp)
+
 	for _, test := range []struct {
 		name   string
 		change func(*flint.StandaloneExport)
@@ -214,12 +239,18 @@ func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 	if err != nil || len(page.Entries) != 4 {
 		t.Fatalf("standalone failure audit: %+v, %v", page, err)
 	}
+}
+
+func assertStandaloneExportIdentityAndCancellation(t *testing.T, h historyFixture, tmp string, spec flint.StandaloneExport) {
+	t.Helper()
+	ctx := h.actor()
 	never := spec
 	never.Authorize = func(context.Context) (string, error) {
 		t.Fatal("unauthenticated export reached the host policy")
 		return "", resource.ErrForbidden
 	}
-	if file, err := h.panel.ExportRows(h.client.Context(), never, excel.CSV); file != nil || !errors.Is(err, flint.ErrUnauthenticated) {
+	file, err := h.panel.ExportRows(h.client.Context(), never, excel.CSV)
+	if file != nil || !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("unverified export: file=%v err=%v", file, err)
 	}
 	cancelCtx, cancel := context.WithCancel(ctx)
@@ -235,13 +266,6 @@ func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 	}
 	if file, err := h.panel.ExportRows(cancelCtx, cancelDuringCursor, excel.CSV); file != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled export: file=%v err=%v", file, err)
-	}
-	assertExportDirEmpty(t, tmp)
-	if _, err := db.Exec(ctx, "DROP TABLE audit_events"); err != nil {
-		t.Fatal(err)
-	}
-	if file, err := h.panel.ExportRows(ctx, spec, excel.CSV); file != nil || err == nil {
-		t.Fatalf("audit failure released a file: file=%v err=%v", file, err)
 	}
 	assertExportDirEmpty(t, tmp)
 }

@@ -81,7 +81,8 @@ func (s standaloneSource) AuthorizeExport(ctx context.Context) (string, error) {
 }
 
 func (s standaloneSource) Export(
-	ctx context.Context, _ resource.Query, _ laravelmodel.ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
+	ctx context.Context, _ resource.Query, _ laravelmodel.ExportSelection,
+	format excel.Format, scope string, dst io.Writer, limit int,
 ) (int, error) {
 	count := 0
 	rows := func(yield func(excel.Row, error) bool) {

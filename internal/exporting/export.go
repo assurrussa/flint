@@ -113,11 +113,14 @@ func SelectionContext(ctx context.Context, key, scope string, filters map[string
 // resources additionally use the selected-record and background capabilities.
 type source interface {
 	Definition() resource.Descriptor
-	AuthorizeExport(context.Context) (string, error)
+	AuthorizeExport(ctx context.Context) (string, error)
 	ExportFormats() []excel.Format
 	ExportLimits() (int, int64)
 	ExportFields() []string
-	Export(context.Context, resource.Query, laravelmodel.ExportSelection, excel.Format, string, io.Writer, int) (int, error)
+	Export(
+		ctx context.Context, query resource.Query, selection laravelmodel.ExportSelection,
+		format excel.Format, scope string, dst io.Writer, limit int,
+	) (int, error)
 }
 
 // Prepare checks the policy, releases the DB cursor and records the outcome
