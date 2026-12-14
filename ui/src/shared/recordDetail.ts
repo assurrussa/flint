@@ -33,7 +33,9 @@ function sameOriginRecordURL(value: FieldValue | undefined): URL | undefined {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return undefined
   try {
     const url = new URL(value, window.location.href)
-    if (url.origin === window.location.origin) return url
+    // The returned pathname is parsed again as a relative reference. A
+    // normalized leading double slash would be interpreted as a host.
+    if (url.origin === window.location.origin && !url.pathname.startsWith('//')) return url
   } catch { return undefined }
 }
 
