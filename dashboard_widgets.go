@@ -39,6 +39,13 @@ type DashboardWidget struct {
 	Destination string                                 `json:"-"`
 	Authorize   func(*web.Request) error               `json:"-"`
 	Load        func(*web.Request) (WidgetData, error) `json:"-"`
+	EmptyState  *WidgetEmptyState                      `json:"-"`
+}
+
+// WidgetEmptyState supplies plain text for a row widget with no visible data.
+type WidgetEmptyState struct {
+	Text         string            `json:"text"`
+	Translations map[string]string `json:"translations,omitempty"`
 }
 
 // WidgetData is display data, never executable content.
@@ -60,9 +67,10 @@ type WidgetItem struct {
 
 type loadedWidget struct {
 	DashboardWidget
-	Value  string       `json:"value,omitempty"`
-	Items  []widgetLink `json:"items,omitempty"`
-	Failed bool         `json:"failed,omitempty"`
+	Value      string            `json:"value,omitempty"`
+	Items      []widgetLink      `json:"items,omitempty"`
+	Failed     bool              `json:"failed,omitempty"`
+	EmptyState *WidgetEmptyState `json:"emptyState,omitempty"`
 }
 
 type widgetLink struct {
@@ -77,6 +85,9 @@ func DashboardWidgets(widgets ...DashboardWidget) Module {
 	items := slices.Clone(widgets)
 	for i := range items {
 		items[i].Titles = maps.Clone(items[i].Titles)
+		if empty := items[i].EmptyState; empty != nil {
+			items[i].EmptyState = &WidgetEmptyState{Text: empty.Text, Translations: maps.Clone(empty.Translations)}
+		}
 	}
 	return Module{
 		ID: "flint.dashboard-widgets", Requires: []string{"flint.dashboard"},
@@ -124,7 +135,26 @@ func loadWidget(r *web.Request, item DashboardWidget, links map[string]string) (
 			widget.Items = append(widget.Items, widgetLink{WidgetItem: entry, URL: link})
 		}
 	}
+	if widget.Value == "" && len(widget.Items) == 0 {
+		widget.EmptyState = item.EmptyState
+	}
 	return widget, item.Kind != ActionsWidget || len(widget.Items) > 0
+}
+
+func validateWidgetKind(w DashboardWidget) error {
+	switch w.Kind {
+	case MetricWidget, ActionsWidget:
+		if w.EmptyState != nil {
+			return fmt.Errorf("flint: dashboard widget %q needs a row widget kind for an empty state", w.Key)
+		}
+	case ChartWidget, DistributionWidget, ListWidget, ActivityWidget, MonitorWidget:
+		if w.EmptyState != nil && strings.TrimSpace(w.EmptyState.Text) == "" {
+			return fmt.Errorf("flint: dashboard widget %q needs nonblank empty state text", w.Key)
+		}
+	default:
+		return errors.New("flint: unknown dashboard widget kind")
+	}
+	return nil
 }
 
 func validateWidgets(items []DashboardWidget) error {
@@ -133,10 +163,8 @@ func validateWidgets(items []DashboardWidget) error {
 		return errors.New("flint: at most 100 dashboard widgets are supported")
 	}
 	for _, w := range items {
-		switch w.Kind {
-		case MetricWidget, ChartWidget, DistributionWidget, ListWidget, ActivityWidget, ActionsWidget, MonitorWidget:
-		default:
-			return errors.New("flint: unknown dashboard widget kind")
+		if err := validateWidgetKind(w); err != nil {
+			return err
 		}
 		if !workspace.ValidKey(w.Key) || seen[w.Key] {
 			return fmt.Errorf("flint: invalid or duplicate dashboard widget key %q", w.Key)

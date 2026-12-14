@@ -69,6 +69,66 @@ func TestDashboardWidgetProviders(t *testing.T) {
 	}
 }
 
+func TestDashboardWidgetEmptyStates(t *testing.T) {
+	empty := func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }
+	unexpected := func(*web.Request) ([]flint.WidgetItem, error) {
+		t.Error("loaded a restricted row widget")
+		return nil, nil
+	}
+	feed := dashboard.Activity("feed", "Feed").Span(6).
+		EmptyState("No changes", map[string]string{"ru": "Нет изменений"}).Rows(empty)
+	widgets := flint.DashboardWidgets(
+		feed,
+		dashboard.List("filtered", "Filtered").Span(6).EmptyState("Nothing to show", nil).
+			Rows(func(*web.Request) ([]flint.WidgetItem, error) {
+				return []flint.WidgetItem{dashboard.Link("host.private", "Secret link")}, nil
+			}),
+		dashboard.Chart("chart", "Chart").Span(6).EmptyState("No points", nil).
+			Rows(func(*web.Request) ([]flint.WidgetItem, error) {
+				return []flint.WidgetItem{{Label: "June", Value: 0}}, nil
+			}),
+		dashboard.Monitor("status", "Status").Span(6).EmptyState("No readings", nil).
+			Rows(func(*web.Request) ([]flint.WidgetItem, error) {
+				return []flint.WidgetItem{{Label: "Partial"}}, errors.New("private failure")
+			}),
+		dashboard.Distribution("default", "Default").Span(3).Rows(empty),
+		flint.DashboardWidget{
+			Key: "reading", Title: "Reading", Kind: flint.MonitorWidget, Span: 3,
+			EmptyState: &flint.WidgetEmptyState{Text: "No value"},
+			Load: func(*web.Request) (flint.WidgetData, error) {
+				return flint.WidgetData{Value: "0"}, nil
+			},
+		},
+		dashboard.List("forbidden", "Forbidden").Span(6).EmptyState("Restricted text", nil).
+			Rows(func(*web.Request) ([]flint.WidgetItem, error) { return nil, resource.ErrForbidden }),
+		dashboard.List("denied", "Denied").Span(6).EmptyState("Restricted text", nil).
+			Authorize(func(*web.Request) error { return resource.ErrForbidden }).Rows(unexpected),
+		dashboard.List("absent", "Absent").Span(6).EmptyState("Restricted text", nil).
+			ForResource("uninstalled").Rows(unexpected),
+	)
+	feed.EmptyState.Text = "changed"
+	feed.EmptyState.Translations["ru"] = "changed"
+	panel := flint.NewWithModules(panelConfig(), flint.Dashboard(), widgets)
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	client.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard").
+		AssertProp("dashboardWidgets.0.emptyState.text", "No changes").
+		AssertProp("dashboardWidgets.0.emptyState.translations.ru", "Нет изменений").
+		AssertProp("dashboardWidgets.1.emptyState.text", "Nothing to show").
+		AssertPropMissing("dashboardWidgets.1.emptyState.translations").
+		AssertPropMissing("dashboardWidgets.1.items").
+		AssertProp("dashboardWidgets.2.items.0.value", 0).
+		AssertPropMissing("dashboardWidgets.2.emptyState").
+		AssertProp("dashboardWidgets.3.failed", true).
+		AssertPropMissing("dashboardWidgets.3.items").
+		AssertPropMissing("dashboardWidgets.3.emptyState").
+		AssertProp("dashboardWidgets.4.key", "default").
+		AssertPropMissing("dashboardWidgets.4.emptyState").
+		AssertProp("dashboardWidgets.5.value", "0").
+		AssertPropMissing("dashboardWidgets.5.emptyState").
+		AssertPropMissing("dashboardWidgets.6").
+		AssertDontSee("Restricted text").AssertDontSee("Secret link").AssertDontSee("private failure")
+}
+
 func TestDashboardWidgetKeysSurviveJSONAndWorkspace(t *testing.T) {
 	legacy := flint.DashboardWidget{
 		Kind: flint.MetricWidget, Title: "Previous", Span: 3,
