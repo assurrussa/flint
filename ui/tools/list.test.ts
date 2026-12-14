@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { Field, ListProps, ListRecord, RecordAction } from '../src/shared/contracts.ts'
-import { createListActions, entryValue, formQuerySuffix, listFilters, pageURL, recordChanges, rowActionGroups, selectableRows, watchListNavigation } from '../src/shared/list.ts'
+import { appliedSearchFilters, createListActions, entryValue, formQuerySuffix, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, selectableRows, watchListNavigation } from '../src/shared/list.ts'
 import { recordDetailProps, viewedRecord } from '../src/shared/recordDetail.ts'
 import { actionCatalog, actionFields, actionPayload, fieldBadge, recordActionControls } from '../src/shared/recordActions.ts'
 
@@ -11,6 +11,96 @@ const props: ListProps = {
   filters: { name: 'Office supplies' }, page: 3, pageSize: 20, total: 41,
 }
 const row: ListRecord = { id: '41', deleteUrl: '/admin/categories/41', revision: '3', values: { name: 'Office supplies' } }
+
+const products: ListProps = {
+  resource: {
+    key: 'products', title: 'Products', fields: [], url: '/office/products', canCreate: false, softDelete: true,
+    filters: [{ key: 'q', label: 'Search', kind: 'search' }, { key: 'deleted', label: 'Deleted', kind: 'toggle' }],
+    presentation: { grid: { emptyState: { text: 'No products', translations: { ru: ' Пока нет товаров ' } } } },
+  },
+  page: 1, pageSize: 20, total: 0, rows: [],
+}
+
+test('resource results describe the applied query, regardless of creation rights, sort or view name', () => {
+  const cases: [Record<string, string>, string, number][] = [
+    [{}, 'Пока нет товаров', 0],
+    [{ q: '', deleted: 'false' }, 'Пока нет товаров', 0],
+    [{ q: '  ' }, 'По вашему запросу ничего не найдено.', 0],
+    [{ q: 'coat' }, 'По вашему запросу ничего не найдено.', 0],
+    [{ q: 'coat', 'stores.name': 'Main' }, 'По запросу с этими фильтрами ничего не найдено.', 1],
+    [{ available: 'false', count: '0', seller: '' }, 'Нет записей с такими фильтрами.', 2],
+    [{ deleted: 'true' }, 'Корзина пуста.', 1],
+    [{ deleted: 'TRUE', q: 'coat' }, 'По вашему запросу ничего не найдено.', 1],
+    [{ deleted: '1', available: 'false' }, 'Нет записей с такими фильтрами.', 2],
+    [{ deleted: 't', q: 'coat', price: '0' }, 'По запросу с этими фильтрами ничего не найдено.', 2],
+  ]
+  for (const [filters, label, count] of cases) {
+    const state = listResult({ ...products, filters, formQuery: 'view=by-name', sort: { key: 'name', direction: 'ascending' } }, 'ru', false, false)
+    assert.equal(state.empty.label, label)
+    assert.equal(state.filterCount, count)
+  }
+  const plain = { ...products.resource, softDelete: false, canCreate: true }
+  for (const filters of [{ deleted: 'true' }, { search: 'Office' }]) {
+    const result = listResult({ ...products, resource: plain, filters }, 'en', false, false)
+    assert.equal(result.empty.label, 'No records match these filters.')
+    assert.equal(result.empty.hint, 'Try changing or resetting the filters.')
+  }
+})
+
+test('an empty exact filter is meaningful on a local field but ignored for relations', () => {
+  const field: Field = { key: 'name', label: 'Name', kind: 'text', read: true, filter: true, create: false, update: false, required: false, nullable: false }
+  const resource = { ...products.resource, fields: [field, { ...field, key: 'shops.name' }] }
+  const query = (filters: Record<string, string>) => listResult({ ...products, resource, filters }, 'en', false, false)
+  assert.equal(query({ name: '' }).filterCount, 1)
+  assert.equal(query({ 'shops.name': '' }).empty.label, 'No products')
+  assert.equal(query({ 'shops.name': '', deleted: 'true' }).empty.label, 'Trash is empty.')
+})
+
+test('an empty resource falls back to plain text, then the built-in message for older servers', () => {
+  const text = '<b>Products</b>'
+  const resource = { ...products.resource, presentation: { grid: { emptyState: { text, translations: { ru: '  ' } } } } }
+  for (const language of ['ru', 'en'] as const) {
+    assert.equal(listResult({ ...products, resource }, language, false, false).empty.label, text)
+  }
+  const old = { ...products, resource: { ...products.resource, presentation: undefined } }
+  assert.equal(listResult(old, 'en', false, false).empty.label, 'No records available yet.')
+  assert.equal(listResult(old, 'ru', false, false).empty.label, 'Пока нет доступных записей.')
+})
+
+test('visible rows, pending visits and refresh failures take precedence over page recovery', () => {
+  const first = '/office/products?filter.q=coat'
+  const page = { ...products, filters: { q: 'coat' }, total: -1, gridPager: { first, refresh: first } }
+  const result = (p: ListProps, pending = false, failed = false) => listResult(p, 'en', pending, failed)
+  assert.equal(result(page).empty.label, 'No records on this page.')
+  assert.equal(result({ ...page, page: 12, total: 3 }).empty.label, 'No records on this page.')
+  assert.equal(result({ ...page, gridScroll: { data: [] }, gridAutoLoad: true }).empty.label, 'No records on this page.')
+  assert.deepEqual(result(page, true).empty, { label: 'Loading records…' })
+  assert.deepEqual(result(page, false, true).empty, { label: '' })
+  for (const visible of [{ ...page, rows: [row] }, { ...page, gridScroll: { data: [row] } }]) {
+    assert.deepEqual(result(visible).rows, [row])
+    assert.deepEqual(result(visible).empty, { label: '' })
+    assert.deepEqual(result(visible, true).empty, { label: '' })
+    assert.deepEqual(result(visible, false, true).rows, [row])
+  }
+})
+
+test('clearing search drops page and cursor, retaining trash, sort, view hint and selected size', () => {
+  const filters = { q: 'coat', deleted: 'true', 'stores.name': 'Main' }
+  for (const position of [{ page: 999, formQuery: 'page=999' }, { page: 1, formQuery: 'cursor=next' }]) {
+    const current: ListProps = { ...products, ...position, filters, sort: { key: 'name', direction: 'descending' },
+      gridPager: { sizes: [{ size: 20, url: '/office/products' }] } }
+    const url = pageURL({ ...current, filters: listSearchFilters(filters, 'q', '') }, '~')
+    assert.equal(url, '/office/products?view=%7E&perPage=20&sort=-name&filter.deleted=true&filter.stores.name=Main')
+  }
+  assert.equal(filters.q, 'coat')
+})
+
+test('reset filters keeps the exact search applied by the host', () => {
+  for (const q of [' pickup ', '   ']) {
+    assert.deepEqual(appliedSearchFilters({ ...products, filters: { q, deleted: 'true', status: '' } }), { q })
+  }
+  assert.deepEqual(appliedSearchFilters({ ...products, filters: { status: 'available' } }), {})
+})
 
 test('export waits for the last list visit and ignores background requests', () => {
   const events = new EventTarget()

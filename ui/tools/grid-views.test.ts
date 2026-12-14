@@ -3,7 +3,7 @@ import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 
 import type { GridView, ListProps } from '../src/shared/contracts.ts'
-import { createGridViews, gridViewPager, gridViewURL } from '../src/shared/gridViews.ts'
+import { createGridViews, gridViewPager, gridViewURL, resourceListPager } from '../src/shared/gridViews.ts'
 import { readWorkspace } from '../src/shared/workspace.ts'
 
 const byName: GridView = { id: 'by-name', name: 'By name', sort: 'name', layout: { density: 'compact' } }
@@ -181,6 +181,49 @@ test('selecting the standard page size or original view bypasses a larger defaul
   assert.deepEqual(visits, [url + '?view=~'])
   assert.equal(grid.getSnapshot().active, '')
   assert.equal(gridViewPager(pager, { ...grid.getSnapshot(), defaultID: '' }), pager)
+})
+
+test('an empty numbered page offers one server recovery target even if Previous is still out of range', () => {
+  const state = createGridViews(list, assert.fail).getSnapshot()
+  const base = '/panel/categories?filter.search=A%2BB&perPage=20&sort=-name&view=by-name'
+  const refresh = base + '&page=3'
+  const sizes = [{ size: 20, url: base }]
+  const pager = { refresh, sizes, previous: base + '&page=98', links: [{ label: '3', url: refresh }] }
+  assert.deepEqual(resourceListPager({ ...list, gridPager: pager, page: 99 }, state), { previous: refresh, sizes })
+  assert.equal(pager.previous, base + '&page=98')
+  assert.deepEqual(resourceListPager({ ...list, gridPager: { refresh, sizes }, gridScroll: { data: [] } }, state), { previous: refresh, sizes })
+  const ordinary = { previous: base, sizes, links: pager.links }
+  assert.equal(resourceListPager({ ...list, gridPager: ordinary }, state), ordinary)
+})
+
+test('distant simple pages also have a direct way back to the first filtered page', () => {
+  const state = createGridViews(list, assert.fail).getSnapshot()
+  const first = list.resource.url + '?filter.name=A%2BB'
+  const refresh = first + '&page=998'
+  const distant = { ...list, page: 999, total: -1, filters: { name: 'A+B' }, gridPager: { refresh } }
+  const pager = resourceListPager(distant, state)!
+  assert.equal(pager.first, first)
+  assert.equal(pager.previous, refresh)
+  assert.equal(resourceListPager({ ...distant, page: 2, gridPager: { refresh: first } }, state)?.first, undefined)
+})
+
+test('page and cursor recovery respect a cleared default view and skip restart for accumulated rows', () => {
+  const state = createGridViews(page('1', { views: [office], defaultId: office.id }), assert.fail).getSnapshot()
+  const refresh = list.resource.url
+  const sizes = [{ size: 20, url: refresh }]
+  const target = refresh + '?view=~'
+  const numbered = resourceListPager({ ...list, gridPager: { refresh, sizes } }, state)!
+  assert.equal(numbered.previous, target)
+  assert.equal(numbered.sizes?.[0].url, target)
+  const cursor = { refresh, first: refresh, sizes }
+  const restarted = resourceListPager({ ...list, total: -1, gridPager: cursor }, state)!
+  assert.equal(restarted.first, target)
+  assert.equal(restarted.previous, undefined)
+  const accumulated = resourceListPager({ ...list, gridPager: cursor, gridScroll: { data: [{ id: '1', values: {} }] } }, state)!
+  assert.equal(accumulated.first, undefined)
+  assert.equal(accumulated.previous, undefined)
+  assert.equal(accumulated.sizes?.[0].url, target)
+  assert.equal(cursor.first, refresh)
 })
 
 test('autosave and overwrite retain unavailable column slots without exposing them in the grid', async t => {

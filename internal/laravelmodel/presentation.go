@@ -34,7 +34,7 @@ func clonePresentation(p *resource.Presentation) *resource.Presentation {
 	}
 	result := *p
 	result.Tabs = cloneTabs(p.Tabs)
-	result.Grid = cloneGridPresentation(p.Grid)
+	result.Grid = CloneGridPresentation(p.Grid)
 	result.Inline = slices.Clone(p.Inline)
 	result.Duplicate = slices.Clone(p.Duplicate)
 	result.ViewLayout = cloneLayout(p.ViewLayout)
