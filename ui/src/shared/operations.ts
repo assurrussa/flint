@@ -28,6 +28,7 @@ export interface Operation {
   expiresAt?: string
   unread: boolean
   readUrl?: string
+  dismissUrl?: string
   downloadUrl?: string
   previewUrl?: string
   remapUrl?: string
@@ -221,6 +222,17 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     }
   }
 
+  async function dismiss(op: Operation) {
+    if (!op.dismissUrl) return
+    try {
+      const { response } = await requestJSON(op.dismissUrl, 'POST', {})
+      if (!response.ok || response.redirected) throw new Error('Dismiss')
+      if (running) await load(0)
+    } catch {
+      if (running) update({ ...state, error: 'Could not remove the operation from history.' })
+    }
+  }
+
   return {
     getState: () => state,
     subscribe(listener: () => void) {
@@ -240,7 +252,7 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
         request?.abort()
       }
     },
-    refresh, markRead,
+    refresh, markRead, dismiss,
     next() { if (state.page.next) void load(index + 1, state.page.next) },
     previous() { if (index) void load(index - 1) },
   }

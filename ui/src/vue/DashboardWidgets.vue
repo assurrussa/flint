@@ -10,6 +10,7 @@ import {
 import { localized, localizedError } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
+import Icon from './Icon.vue'
 import '../shared/dashboard.css'
 
 const props = defineProps<{ widgets: Widget[], shell: ShellProps }>()
@@ -70,8 +71,10 @@ async function save() {
 <template>
   <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths"
            @keydown="handleEditorKey($event, busy, close)">
-    <summary class="flint-button flint-button-secondary" :aria-disabled="busy"
-             @click="busy ? $event.preventDefault() : restoreOnClose()">{{ t('Arrange widgets') }}</summary>
+    <summary class="flint-button" :aria-disabled="busy"
+             @click="busy ? $event.preventDefault() : restoreOnClose()">
+      <Icon name="grid" /><span>{{ t('Arrange widgets') }}</span>
+    </summary>
     <p v-if="widths" class="flint-widget-hint">{{ t('Widths apply on wide screens.') }}</p>
     <div class="flint-widget-rows">
       <div v-for="(widget, index) in arranged" :key="widget.key" class="flint-widget-row">
@@ -112,7 +115,7 @@ async function save() {
         <ul v-if="widget.items?.length">
           <li v-for="(item, i) in widget.items" :key="i">
             <Link v-if="item.url" :href="item.url" :class="widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''">
-              {{ localized(locale.language, item.label, item.labels) }}
+              <Icon v-if="widget.kind === 'actions'" name="chevron" /><span>{{ localized(locale.language, item.label, item.labels) }}</span>
             </Link>
             <span v-else>{{ localized(locale.language, item.label, item.labels) }}</span>
             <progress v-if="widget.kind === 'distribution'" :aria-label="localized(locale.language, item.label, item.labels)"

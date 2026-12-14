@@ -9,6 +9,7 @@ import {
 import { localized, localizedError } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
+import { Icon } from './Icon.tsx'
 import '../shared/dashboard.css'
 
 export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell: ShellProps }) {
@@ -81,8 +82,10 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   return <>
     {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} data-widths={widths}
       onKeyDown={event => handleEditorKey(event, saving.current, close)}>
-      <summary className="flint-button flint-button-secondary" aria-disabled={busy}
-        onClick={event => saving.current ? event.preventDefault() : restoreOnClose()}>{t('Arrange widgets')}</summary>
+      <summary className="flint-button" aria-disabled={busy}
+        onClick={event => saving.current ? event.preventDefault() : restoreOnClose()}>
+        <Icon name="grid" /><span>{t('Arrange widgets')}</span>
+      </summary>
       {widths && <p className="flint-widget-hint">{t('Widths apply on wide screens.')}</p>}
       <div className="flint-widget-rows">
         {arranged.map((widget, index) => <div key={widget.key} className="flint-widget-row">
@@ -123,7 +126,9 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
             {!!widget.items?.length ? <ul>{widget.items.map((item, i) => {
               const label = localized(language, item.label, item.labels)
               return <li key={i}>
-                {item.url ? <Link href={item.url} className={widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''}>{label}</Link> : <span>{label}</span>}
+                {item.url ? <Link href={item.url} className={widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''}>
+                  {widget.kind === 'actions' && <Icon name="chevron" />}<span>{label}</span>
+                </Link> : <span>{label}</span>}
                 {widget.kind === 'distribution' && <progress aria-label={label} value={item.value} max={maxValue(widget)} />}
                 <small>{item.detail || (['chart', 'distribution', 'monitor'].includes(widget.kind) ? item.value : '')}</small>
               </li>

@@ -46,6 +46,8 @@ export function OperationsPage({ operations, ...shell }: ShellProps & { operatio
             </button>}
             {op.unread && op.readUrl && <button type="button" className="flint-button flint-button-secondary"
               onClick={() => void controller.markRead(op)}>{t('Mark as read')}</button>}
+            {op.dismissUrl && <button type="button" className="flint-button flint-button-secondary"
+              onClick={() => void controller.dismiss(op)}>{t('Remove from history')}</button>}
           </div>
         </li>
       })}

@@ -223,12 +223,16 @@ export function IndexPage(props: ListProps) {
                   {file.preview && <a href={primary} target="_blank" rel="noopener">{t('Open file')}</a>}
                   <a href={source} download>{t('Download')}</a>
                 </div>
-                {file.mime && <small className="flint-file-meta">{file.mime}</small>}
+                {(file.mime || file.size !== undefined) && <small className="flint-file-meta">
+                  {[file.mime, file.size === undefined ? '' : recordFileSize(file.size, language)].filter(Boolean).join(' · ')}
+                </small>}
               </div>
             </div>
             const field = columns.find(field => field.key === column.key)!
             const badge = fieldBadge(field, value, language)
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
+            const link = recordMediaSource(row.fieldLinks?.[column.key])
+            if (link) return <a href={link}>{display(value, language, field.currency)}</a>
             return <InlineEdit row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
                 : typeof value === 'boolean'
@@ -428,7 +432,8 @@ export function IndexPage(props: ListProps) {
                 const media = viewed.fileInfo?.[field.key]
                 const preview = media?.preview ?? field.upload?.preview
                 const previewSource = media?.preview ? recordFilePreviewURL(source) : source
-                const size = fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined
+                const size = media?.size ?? (fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined)
+                const link = recordMediaSource(viewed.fieldLinks?.[field.key])
                 return <div key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
                   <dt>{label}</dt>
                   <dd>{field.display ? <GridImage value={value} display={field.display}
@@ -439,8 +444,9 @@ export function IndexPage(props: ListProps) {
                       {media?.preview === 'image' ? <GridImage value={previewSource} display="image"
                         alt={label} detail preview={previewImage(label, recordFilePreviewURL(source, 'primary'))} />
                         : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
+                      {media?.preview && <a href={recordFilePreviewURL(source, 'primary')} target="_blank" rel="noopener">{t('Open file')}</a>}
                       <a href={source} download>{t('Download')}</a>
-                    </div> : badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
+                    </div> : link ? <a href={link}>{display(value, language, field.currency)}</a> : badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
                       : display(value, language, field.currency)}
                     {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
                     {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}

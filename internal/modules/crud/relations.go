@@ -171,7 +171,7 @@ func (h relationHandler) grid(r *web.Request, collection string, candidates bool
 	definition := h.gridDescriptor()
 	rows := make([]panelweb.ResourceListRow, 0, len(page.Records))
 	for _, record := range page.Records {
-		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: h.fileLinks(r, &record)}
+		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FieldLinks: record.FieldLinks, FileInfo: h.fileLinks(r, &record, true)}
 		if candidates {
 			row.CanAttach = page.CanAttach[row.ID]
 		} else {

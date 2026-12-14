@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -202,6 +203,17 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 		// The browser uses the same row to render both the table and the preview.
 		return f.Read && (!f.HideOnIndex || !f.HideOnDetail)
 	})
+	for _, link := range s.listLinks {
+		if label, ok := record.Values[link.key].(string); !ok || strings.TrimSpace(label) == "" {
+			continue
+		}
+		if path := listLinkPath(link.url(ctx, row)); path != "" {
+			if record.FieldLinks == nil {
+				record.FieldLinks = make(map[string]string)
+			}
+			record.FieldLinks[link.key] = path
+		}
+	}
 	return record, nil
 }
 

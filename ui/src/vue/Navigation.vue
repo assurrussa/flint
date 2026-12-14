@@ -46,8 +46,10 @@ const groups = computed(() => groupedNavigation(props, locale.value.language, pi
         </button>
       </div>
     </div>
-    <a v-if="homeUrl !== ''" class="flint-home" :href="homeUrl ?? '/'" :title="sidebarCollapsed ? t('Back to application') : undefined" data-flint-exit>
-      <Icon name="back" /><span class="flint-nav-label">{{ t('Back to application') }}</span>
-    </a>
+    <div v-if="homeUrl !== ''" class="flint-home-section">
+      <a class="flint-home" :href="homeUrl ?? '/'" :title="sidebarCollapsed ? t('Back to application') : undefined" data-flint-exit>
+        <Icon name="back" /><span class="flint-nav-label">{{ t('Back to application') }}</span>
+      </a>
+    </div>
   </nav>
 </template>

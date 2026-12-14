@@ -203,8 +203,8 @@ func (h resourceHandler) indexRows(
 ) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate, hasDelete bool) {
 	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
-		fileInfo := h.fileLinks(r, &record)
-		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: fileInfo}
+		fileInfo := h.fileLinks(r, &record, true)
+		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FieldLinks: record.FieldLinks, FileInfo: fileInfo}
 		h.putActionLinks(r, &row, record)
 		h.putHistoryLinks(r, &row, record)
 		if record.CanUpdate {
@@ -427,7 +427,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 func (h resourceHandler) editProps(
 	r *web.Request, record resource.Record, definition resource.Descriptor, target string,
 ) (inertia.Props, error) {
-	h.fileLinks(r, &record)
+	h.fileLinks(r, &record, false)
 	props := inertia.Props{
 		resourceProp: panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r)},
 		recordProp:   record,
@@ -686,7 +686,7 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 		}
 		return h.mutationFailure(r, http.StatusUnprocessableEntity, response, notice)
 	case errors.As(err, &conflict):
-		h.fileLinks(r, &conflict.Current)
+		h.fileLinks(r, &conflict.Current, false)
 		response := panelweb.MutationError{
 			Message: "This record changed since you opened it.",
 			Code:    "record_changed",

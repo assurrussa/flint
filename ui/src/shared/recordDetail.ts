@@ -49,6 +49,8 @@ export function recordFilePreviewURL(source: string, variant: 'preview' | 'prima
 export async function loadRecordFileSizes(row: ListRecord, signal: AbortSignal, fields?: readonly Field[]): Promise<Record<string, number>> {
   const sizes = await Promise.all(Object.keys(row.fileInfo ?? {}).map(async key => {
     if (fields && !fields.some(field => field.key === key && field.read && !field.hideOnDetail)) return null
+    const known = row.fileInfo?.[key]?.size
+    if (known !== undefined) return [key, known] as const
     const source = recordMediaSource(row.values[key])
     if (!source) return null
     try {
@@ -64,7 +66,13 @@ export async function loadRecordFileSizes(row: ListRecord, signal: AbortSignal, 
 }
 
 export function recordFileSize(size: number, language: string): string {
-  return new Intl.NumberFormat(language, { style: 'unit', unit: 'byte', unitDisplay: 'short' }).format(size)
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
+  let index = 0
+  while (size >= 1000 && index < units.length - 1) {
+    size /= 1000
+    index++
+  }
+  return new Intl.NumberFormat(language, { style: 'unit', unit: units[index], unitDisplay: 'short', maximumFractionDigits: 1 }).format(size)
 }
 
 export interface RecordAttachment {
