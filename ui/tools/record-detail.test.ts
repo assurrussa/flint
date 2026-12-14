@@ -39,3 +39,18 @@ test('normalized record paths remain same-origin when resolved a second time', t
     assert.equal(resolve('/office/%2e%2e//files/36'), '')
   }
 })
+
+test('only explicitly opted-in fields accept absolute HTTPS destinations', () => {
+  const valid = 'https://example.test:65535/services?source=flint#hours'
+  assert.equal(recordFieldHref(valid), '')
+  assert.equal(recordMediaSource(valid), '')
+  assert.equal(recordFieldHref(valid, true), valid)
+  for (const value of [
+    undefined, '', '/office/records', '//example.test/path', 'http://example.test',
+    'https:/example.test', 'https:///example.test', 'https://:443/path', 'https://@example.test',
+    'https://alice@example.test', 'https://alice:secret@example.test', 'https://%61lice@example.test',
+    'javascript:alert(1)', 'https://example.test/a\r\nb', ' https://example.test',
+    String.raw`https://example.test\elsewhere.test`, 'https://example.test:invalid/path',
+    'https://example.test:/path', 'https://example.test:65536/path',
+  ]) assert.equal(recordFieldHref(value, true), '')
+})

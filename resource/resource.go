@@ -111,8 +111,11 @@ type Field struct {
 	ChoiceSearchColumn string `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
-	// ListLink is the typed, context-aware link configured by fields.LinkUsing.
+	// ListLink is the typed, context-aware link configured by fields.LinkUsing
+	// or fields.ExternalLinkUsing.
 	ListLink any `json:"-"`
+	// ExternalLink opts this field into absolute HTTPS links instead of panel paths.
+	ExternalLink bool `json:"externalLink,omitempty"`
 	// Options are the static choices for Select and MultiSelect.
 	Options []Choice          `json:"-"`
 	Labels  map[string]string `json:"labels,omitempty"`

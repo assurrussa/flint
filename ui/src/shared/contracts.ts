@@ -23,6 +23,7 @@ export interface Field {
   read: boolean
   hideOnIndex?: boolean
   hideOnDetail?: boolean
+  externalLink?: boolean
   create: boolean
   update: boolean
   nullable: boolean
