@@ -2,6 +2,7 @@
 package fields
 
 import (
+	"context"
 	"maps"
 	"slices"
 
@@ -112,6 +113,13 @@ func MultiSelect(key, label string, choices []resource.Choice, options ...Option
 	result := field(key, label, resource.MultiSelect, options)
 	result.Options = slices.Clone(choices)
 	return result
+}
+
+// LinkUsing turns the visible field value into a same-origin link in the list
+// and record preview. The host must check access to the destination; returning
+// an empty path leaves the value as plain text.
+func LinkUsing[T any](link func(context.Context, T) string) Option {
+	return func(field *resource.Field) { field.ListLink = link }
 }
 
 // DisplayUsing formats a readable field's list value using the loaded model.

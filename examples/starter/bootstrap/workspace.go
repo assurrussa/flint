@@ -29,6 +29,11 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		widgets = append(widgets, dashboard.Metric("product-count", "Total products").
 			Titles(map[string]string{"ru": "Всего товаров"}).
 			Span(3).ForResource("demo-products").Count())
+		if independent {
+			widgets = append(widgets, dashboard.Metric("order-count", "Total orders").
+				Titles(map[string]string{"ru": "Всего заказов"}).
+				Span(3).ForResource(demoOrdersKey).Count())
+		}
 	}
 	if !independent {
 		widgets = append(widgets, dashboard.Distribution("category-state", "Category status").
@@ -37,6 +42,9 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 	}
 	if surfaces.messages {
 		keys = append(keys, demoMessageKey)
+		widgets = append(widgets, dashboard.Metric("file-count", "Total files").
+			Titles(map[string]string{"ru": "Всего файлов"}).
+			Span(3).ForResource(demoAttachmentKey).Count())
 	}
 	actions := dashboard.Actions("quick-actions", "Quick actions").
 		Titles(map[string]string{"ru": "Быстрые действия"}).Span(6)

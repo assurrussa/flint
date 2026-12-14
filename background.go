@@ -112,7 +112,7 @@ func BackgroundOperations(cfg OperationsConfig) Module {
 	}
 	return Module{
 		ID: operationModule, Pages: []string{operationsPage}, Package: operationPackage{cfg},
-		Migrations: []db.Migration{operationMigration(), notificationOutboxMigration()},
+		Migrations: []db.Migration{operationMigration(), notificationOutboxMigration(), operationDismissMigration()},
 	}
 }
 

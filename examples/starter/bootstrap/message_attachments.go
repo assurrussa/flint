@@ -48,6 +48,7 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		Processing:      a.processing,
 		SavedRenditions: a.renditions,
 		Preview:         resource.PreviewMedia,
+		ShowSizeOnIndex: true,
 		MediaTypes: []string{
 			"application/pdf", "text/plain", demoImageJPEG, demoImagePNG, demoImageWebP, demoVideoMP4, demoVideoWebM,
 		},
@@ -80,10 +81,20 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 			flint.BelongsTo[models.DemoMessageAttachment](attachmentPostField, "Post", "post", demoAttachmentPosts,
 				func(post models.DemoMessage) string { return post.Subject },
 				func(field *resource.Field) { field.Create = true }, fields.Required(),
+				fields.LinkUsing(a.attachmentPostURL),
 				fields.InitialFromFilter(attachmentPostKey),
 				fields.Labels(map[string]string{"ru": "Публикация"})),
 		},
 	})
+}
+
+func (a demoAttachmentAccess) attachmentPostURL(ctx context.Context, row models.DemoMessageAttachment) string {
+	// This starter's publication rows share the same active-parent scope.
+	// The CRUD view checks the destination policy and row scope again on open.
+	if row.PostID <= 0 || a.checkDemoResource(ctx, demoMessageKey, resource.List) != nil {
+		return ""
+	}
+	return flint.PanelURLFromContext(ctx, "/"+demoMessageKey+"/"+strconv.FormatInt(row.PostID, 10)+"/view")
 }
 
 func createDemoMessageAttachment(ctx context.Context, attachment *models.DemoMessageAttachment) error {

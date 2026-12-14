@@ -174,6 +174,7 @@ type store[T any] struct {
 	relations          []relationBinding[T]
 	managers           []boundManager[T]
 	listText           []listFormatter[T]
+	listLinks          []listLink[T]
 	projectedRelations []string
 	filters            []filterBinding[T]
 	key                binding
@@ -281,9 +282,13 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	listLinks, err := compileListLinks[T](fields)
+	if err != nil {
+		return nil, err
+	}
 	descriptor := resource.Descriptor{
 		BulkRestore: def.BulkRestore, BulkTrash: def.BulkTrash, CompactActions: def.CompactActions,
-		Key: def.Key, Title: def.Title, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
+		Key: def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
 		Filters: make([]resource.Filter, 0, len(filters)),
 	}
@@ -291,6 +296,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		metadata := field.field
 		metadata.Initial = nil
 		metadata.ListText = nil
+		metadata.ListLink = nil
 		metadata.Options = nil
 		descriptor.Fields = append(descriptor.Fields, metadata)
 	}
@@ -324,7 +330,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 
 	return &store[T]{
 		initialValues: initial,
-		pagination:    paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText,
+		pagination:    paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText, listLinks: listLinks,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
 		projectedRelations: projectedRelationNames(fields),
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,

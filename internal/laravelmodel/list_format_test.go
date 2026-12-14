@@ -137,3 +137,63 @@ func checkRawSearchAndUpdate(t *testing.T, ctx context.Context, compiled laravel
 		t.Fatalf("stored fields were not updated as supplied: %+v, %v", persisted, err)
 	}
 }
+
+type nullableLinkModel struct {
+	ID   int64
+	Name *string
+}
+
+func TestLinkUsingProjectsOnlyNonemptyNullableLabels(t *testing.T) {
+	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "links.sqlite")}))
+	ctx := app.Context()
+	if err := schema.Create(ctx, "nullable_link_models", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name").Nullable()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	filled, empty, whitespace := "Example", "", "   "
+	for i, name := range []*string{&filled, &empty, nil, &whitespace} {
+		row := nullableLinkModel{ID: int64(i + 1), Name: name}
+		if err := model.Create(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const target = "/office/posts/1/view?source=files#details"
+	link := func(_ context.Context, row nullableLinkModel) string {
+		if row.ID != 1 {
+			t.Errorf("callback invoked for empty label on row %d", row.ID)
+		}
+		return target
+	}
+	compiled, err := laravelmodel.Compile(resource.Definition[nullableLinkModel]{
+		Key: "links", Title: "Links",
+		Fields: []resource.Field{fields.Text("name", "Name", fields.LinkUsing(link))},
+	}, laravelmodel.Options[nullableLinkModel]{
+		Scope: func(_ context.Context, q *model.Builder[nullableLinkModel]) *model.Builder[nullableLinkModel] {
+			return q
+		},
+		Authorize: func(context.Context, resource.Operation, *nullableLinkModel) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := compiled.List(ctx, resource.Query{})
+	if err != nil || len(page.Records) != 4 {
+		t.Fatalf("list = %+v, %v", page, err)
+	}
+	for _, row := range page.Records {
+		want := ""
+		if row.ID == "1" {
+			want = target
+		}
+		if got := row.FieldLinks["name"]; got != want {
+			t.Errorf("row %s link = %q, want %q", row.ID, got, want)
+		}
+		focused, err := compiled.FocusedRecord(ctx, row.ID)
+		if err != nil || focused.FieldLinks["name"] != want {
+			t.Errorf("focused row %s links = %v, %v", row.ID, focused.FieldLinks, err)
+		}
+	}
+}

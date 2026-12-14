@@ -756,3 +756,18 @@ the effective configuration must include a final-object directory. TUS fields
 remain edit-only. If a new record needs a large upload, the host can create
 and authorize a draft row, then use its ordinary resource edit form. Flint
 does not create, publish, or clean up drafts automatically.
+
+### Links from a resource field
+
+Use `fields.LinkUsing` to turn an existing scalar label into a link on the
+resource list and in the stock record preview. Return a site-relative path only
+after the host has authorized the destination; an empty path leaves the label
+as text. When linking to a read-only record, opt the target resource into
+`DirectView` and link to its `/{id}/view` document. The document rechecks the
+target resource's normal read policy and scope. Use the request's panel base
+for links that also appear in role preview.
+
+A mixed upload field can opt into `ShowSizeOnIndex` to display the original
+object's size. This reads storage metadata for visible files on the current
+page, so enable it deliberately for remote disks. Missing metadata does not
+block the list or replace an unknown size with zero.

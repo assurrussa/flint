@@ -1,6 +1,8 @@
 package flint
 
 import (
+	"context"
+
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -19,7 +21,13 @@ func (h *panelHandler) url(path string) string {
 // PanelURL returns the URL of a panel-relative route within a module handler
 // or share hook. Host-owned routes should use Panel.URL instead.
 func PanelURL(r *web.Request, path string) string {
-	return panelweb.URL(panelweb.BasePath(r.Context()), path)
+	return PanelURLFromContext(r.Context(), path)
+}
+
+// PanelURLFromContext returns a panel-relative URL for a request-bound
+// callback, including the narrowed panel base during role preview.
+func PanelURLFromContext(ctx context.Context, path string) string {
+	return panelweb.URL(panelweb.BasePath(ctx), path)
 }
 
 // PanelMutationURL returns a panel-relative action URL when the request has
