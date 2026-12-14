@@ -11,11 +11,15 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-func cloneGridPresentation(src *resource.GridPresentation) *resource.GridPresentation {
+// CloneGridPresentation snapshots the host's grid options for deferred registration and descriptors.
+func CloneGridPresentation(src *resource.GridPresentation) *resource.GridPresentation {
 	if src == nil {
 		return nil
 	}
 	grid := *src
+	if empty := src.EmptyState; empty != nil {
+		grid.EmptyState = &resource.GridEmptyState{Text: empty.Text, Translations: maps.Clone(empty.Translations)}
+	}
 	grid.Layout.Columns = slices.Clone(src.Layout.Columns)
 	grid.Views = slices.Clone(src.Views)
 	for i := range grid.Views {
@@ -34,6 +38,9 @@ func cloneGridPresentation(src *resource.GridPresentation) *resource.GridPresent
 func validateGridPresentation(grid *resource.GridPresentation, fields []resource.Field) error {
 	if grid == nil {
 		return nil
+	}
+	if grid.EmptyState != nil && strings.TrimSpace(grid.EmptyState.Text) == "" {
+		return errors.New("grid empty state requires text")
 	}
 	available := make(map[string]resource.Field)
 	for _, f := range fields {

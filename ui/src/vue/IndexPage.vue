@@ -13,12 +13,12 @@ import { exportChecks, exportScope, keepListExport, resumeListExport } from '../
 import ExportControls from './ExportControls.vue'
 import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
-import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, listFilters, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
+import { appliedSearchFilters, createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listFilters, listResult, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, toggleChecked, watchListNavigation } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
-import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
+import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
-import { createGridViews, gridQueryHint, gridScope, gridViewPager } from '../shared/gridViews.ts'
+import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
 import { confirmBatch } from '../shared/gridControls.ts'
 import GridControls from './GridControls.vue'
 import RepeaterPreview from './RepeaterPreview.vue'
@@ -51,8 +51,6 @@ onMounted(() => restoreListFocus(toRaw(props.resource)))
 const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
-const searchField = computed(() => resourceSearch(props.resource))
-const searchValue = computed(() => searchField.value ? props.filters?.[searchField.value.key] ?? '' : '')
 const { locale, t } = useLocale()
 const filterFields = computed(() => listFilters(props, locale.value.language))
 const title = computed(() => localized(locale.value.language, props.resource.title, props.resource.titles))
@@ -61,15 +59,19 @@ const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
 const fieldsByKey = computed(() => new Map(columns.value.map(field => [field.key, field])))
 const grid = createGridViews({ ...props }, url => router.get(url))
 const layoutState = shallowRef(grid.getSnapshot())
+const pager = computed(() => resourceListPager(props, layoutState.value))
 grid.subscribe(() => { layoutState.value = grid.getSnapshot() })
 onScopeDispose(grid.dispose)
 onMounted(() => grid.sync({ ...props }))
 watch(() => ({ ...props }), next => grid.sync(next))
-const filterCount = computed(() => Object.keys(props.filters ?? {}).length - (searchValue.value ? 1 : 0))
-const filtersOpen = ref(filterCount.value > 0)
 const actions = createListActions(router)
 const state = shallowRef(actions.getState())
 const navigating = ref(false)
+const result = computed(() => listResult(props, locale.value.language, state.value.busy || navigating.value, state.value.error))
+const searchField = computed(() => result.value.searchField)
+const searchValue = computed(() => result.value.searchValue)
+const filterCount = computed(() => result.value.filterCount)
+const filtersOpen = ref(filterCount.value > 0)
 const importTrigger = ref<HTMLButtonElement>()
 function closeImport(refresh: boolean) {
   importTrigger.value = undefined
@@ -193,7 +195,9 @@ function filter(event: Event) {
 function search(term: string) {
   if (!state.value.busy && searchField.value) {
     const filters = listSearchFilters(props.filters ?? {}, searchField.value.key, term)
-    router.get(pageURL({ ...props, filters }, gridQueryHint(layoutState.value)))
+    router.get(pageURL({ ...props, filters }, gridQueryHint(layoutState.value)), {}, {
+      onBeforeUpdate: term.trim() ? undefined : afterListReset(props.resource, 'search'),
+    })
   }
 }
 
@@ -205,8 +209,10 @@ function submitSearch(event: Event) {
 
 function resetFilters() {
   if (!state.value.busy) {
-    const filters = searchField.value ? listSearchFilters({}, searchField.value.key, searchValue.value) : {}
-    router.get(pageURL({ ...props, filters }, gridQueryHint(layoutState.value)))
+    const filters = appliedSearchFilters(props)
+    router.get(pageURL({ ...props, filters }, gridQueryHint(layoutState.value)), {}, {
+      onBeforeUpdate: afterListReset(props.resource, 'filters'),
+    })
   }
 }
 
@@ -254,7 +260,7 @@ function actionLabel(kind: RowAction) {
     </header>
     <section :key="gridScope(props)" class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
       <div class="flint-list-toolbar">
-        <form v-if="searchField" class="flint-list-search" role="search"
+        <form v-if="searchField" class="flint-list-search" role="search" @keydown="preventRepeatedEnter"
               :key="searchField.key + ':' + searchValue" @submit.prevent="submitSearch">
           <input autocomplete="off" type="search" name="search" :value="searchValue"
                  :aria-label="localized(locale.language, searchField.label, searchField.labels)"
@@ -264,7 +270,7 @@ function actionLabel(kind: RowAction) {
                   @click="search('')">{{ t('Clear search') }}</button>
         </form>
         <button v-if="filterFields.length" class="flint-button flint-button-secondary" type="button"
-                :aria-expanded="filtersOpen" aria-controls="flint-list-filters"
+                :aria-expanded="filtersOpen" aria-controls="flint-list-filters" @keydown="preventRepeatedEnter"
                 :aria-description="t('Active filters: {count}', { count: filterCount })" @click="filtersOpen = !filtersOpen">
           <Icon name="filters" />{{ t('Filters') }}
           <span v-if="filterCount" class="flint-filter-count" aria-hidden="true">{{ filterCount }}</span>
@@ -298,14 +304,14 @@ function actionLabel(kind: RowAction) {
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
           @click="selection = new Set()">{{ t('Clear selection') }}</button>
       </div>
-      <form v-if="filterFields.length" id="flint-list-filters" :key="JSON.stringify(filters)" class="flint-filters"
+      <form v-if="filterFields.length" id="flint-list-filters" @keydown="preventRepeatedEnter" :key="JSON.stringify(filters)" class="flint-filters"
             :hidden="!filtersOpen" @submit.prevent="filter">
         <input v-if="searchField" type="hidden" :name="'filter.' + searchField.key" :value="searchValue">
         <div class="flint-filter-fields">
           <template v-for="field in filterFields" :key="field.key">
             <label v-if="field.kind === 'toggle'" class="flint-filter-toggle">
               <input :id="'filter-' + field.key" :name="'filter.' + field.key" type="checkbox"
-                     value="true" :checked="filters?.[field.key] === 'true'">
+                     value="true" :checked="toggleChecked(filters?.[field.key])">
               {{ localized(locale.language, field.label, field.labels) }}
             </label>
             <div v-else class="flint-field">
@@ -348,13 +354,14 @@ function actionLabel(kind: RowAction) {
           </table>
         </div>
       </section>
+      <div v-if="result.empty.icon" class="flint-list-empty-icon"><Icon :name="result.empty.icon" /></div>
       <component :is="gridScroll ? InfiniteScroll : 'div'"
         v-bind="gridScroll ? { data: 'gridScroll', manual: !gridAutoLoad, onlyNext: true, preserveUrl: true } : {}">
       <DataGrid
         :columns="gridColumns" :layout="layoutState.layout" :on-layout-change="grid.update"
         :resize-label="column => t('Resize {name}', { name: column.label })"
         :sort="sort" :on-sort="changeSort"
-        :rows="gridScroll?.data ?? rows ?? []" :busy="state.busy" :empty-label="t('No records found.')" :actions-label="t('Actions')">
+        :rows="result.rows" :busy="state.busy || navigating" :empty-label="result.empty.label" :actions-label="t('Actions')">
         <template v-if="checks.page.size" #leadingHeader>
           <input class="flint-list-select" type="checkbox" :aria-label="t(gridScroll ? 'Select all loaded records' : 'Select all on this page')"
             :disabled="exportState.ids ? exportBusy : blocked" :checked="checks.all" :indeterminate.prop="checks.some"
@@ -421,10 +428,11 @@ function actionLabel(kind: RowAction) {
           </div>
         </template>
       </component>
+      <p v-if="result.empty.hint" class="flint-list-empty-hint">{{ result.empty.hint }}</p>
       <div class="flint-list-footer">
         <span v-if="total >= 0" class="flint-count">{{ recordCount(locale.language, total) }}</span>
-        <Pager v-if="gridPager" :pager="gridViewPager(gridPager, layoutState)" :page-size="pageSize" :busy="state.busy"
-          :label="t('Pagination')" :previous-label="t('Previous')" :next-label="t('Next')"
+        <Pager v-if="pager" :pager="pager" :page-size="pageSize" :busy="state.busy"
+          :label="t('Pagination')" :previous-label="t(gridPager?.refresh && total >= 0 ? 'Back to results' : 'Previous')" :next-label="t('Next')"
           :size-label="t('Rows per page')" :restart-label="t('First page')" :on-navigate="navigate" />
       </div>
     </section>

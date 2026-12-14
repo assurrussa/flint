@@ -101,6 +101,50 @@ test('sorts Category on the server and retains the selection through filters and
   await expect(row(page, 'Restricted')).toHaveCount(0);
 });
 
+test('a scoped empty list announces neither hidden rows nor a failed refresh as a result', async ({ page }) => {
+  await signIn(page);
+  const response = await page.goto(categoriesURL + '?filter.name=Other+team&sort=-name');
+  expect(await response.text()).not.toContain('Outside the panel scope');
+  const empty = page.locator('.flint-list .datagrid-empty[role="status"]');
+  const message = 'No records match these filters.';
+  await expect(empty).toContainText(message);
+  await expect(page.locator('.flint-list .flint-count')).toHaveText('0 records');
+  await expect(row(page, 'Other team')).toHaveCount(0);
+
+  const language = page.locator('.flint-locale summary');
+  await language.click();
+  await page.getByRole('button', { name: 'Русский', exact: true }).click();
+  const filtered = 'Нет записей с такими фильтрами.';
+  await expect(empty).toHaveText(filtered);
+  const pending = Promise.withResolvers();
+  await page.route('**/admin/categories?*', async route => {
+    await pending.promise;
+    await route.fulfill({ status: 503, contentType: 'text/html', body: 'raw upstream error' });
+  }, { times: 1 });
+  try {
+    await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+    await expect(page.locator('.flint-list .datagrid-scroll')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByText(filtered)).toHaveCount(0);
+  } finally {
+    pending.resolve();
+  }
+  const failure = page.locator('.flint-list-message');
+  await expect(toast(page, 'error', 'Не удалось обновить список.')).toBeVisible();
+  await expect(failure).toHaveText('Не удалось обновить список.');
+  await expect(page.getByText('raw upstream error')).toHaveCount(0);
+  await expect(page.getByText(filtered)).toHaveCount(0);
+  await language.click();
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await expect(failure).toHaveText('Could not refresh the list.');
+  await expect(page.getByText(message)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(empty).toContainText(message);
+  await page.getByRole('button', { name: 'Reset filters' }).press('Enter');
+  await expect(page).toHaveURL(/\/admin\/categories\?sort=-name$/);
+  await expect(row(page, 'Office')).toBeVisible();
+  await expect(row(page, 'Other team')).toHaveCount(0);
+});
+
 test('a CRUD draft survives cancelled menu, breadcrumb, reload and history exits', async ({ page }) => {
   await signIn(page);
   await page.goto(categoriesURL);
@@ -454,6 +498,17 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
   await page.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(record).toHaveCount(1);
   const selection = { 'filter.name': name, sort: '-name', page: '2' };
+  await page.goto(categoriesURL + '?' + new URLSearchParams({ ...selection, page: '999' }));
+  await expect(page.locator('.flint-list .datagrid-empty[role="status"]')).toContainText('No records on this page.');
+  const back = page.getByRole('link', { name: 'Back to results', exact: true });
+  await expect(back).toBeVisible();
+  const listRequests = '**/admin/categories?*';
+  await page.route(listRequests, route => route.fulfill({ status: 503, body: 'unavailable' }), { times: 1 });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.locator('.flint-list-message')).toHaveText('Could not refresh the list.');
+  await back.press('Enter');
+  await expect(record).toHaveCount(1);
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(selection);
   const edit = record.getByRole('link', { name: 'Edit' });
   await edit.click();
   await expect(field(page, 'Enabled')).not.toBeChecked();
@@ -472,7 +527,6 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
   expect(new URL(page.url()).searchParams.get('sort')).toBe('-name');
   await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toHaveAttribute('aria-sort', 'descending');
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAccessibleDescription('Active filters: 1');
-  const listRequests = '**/admin/categories?*';
   let resumeRefresh;
   const waitForProgress = new Promise(resolve => { resumeRefresh = resolve; });
   await page.route(listRequests, async route => {
