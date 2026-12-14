@@ -83,8 +83,8 @@ Each declaration needs a stable unique key, a default title, a width of
 1–12 columns and a data source. At startup the panel checks up to 100 widgets,
 including existing struct literals. Keys must be nonblank UTF-8 strings of up
 to 256 bytes without control characters. Keep them short. [Workspace](workspace.md)
-stores order and hidden keys together. Both the submitted JSON and its
-normalized representation must fit within 65,535 bytes.
+stores order, hidden keys and optional width overrides together. Both the
+submitted JSON and the merged, normalized value must fit within 65,535 bytes.
 
 Each builder method returns a copy. The final call produces a
 `flint.DashboardWidget`, so existing struct literals and new declarations
@@ -143,3 +143,52 @@ order and hidden keys.
 ![Dashboard in the host-authenticated React starter](starter-dashboard-react.png)
 
 [See the same dashboard on a phone in Vue dark mode](starter-dashboard-mobile-vue.png).
+
+### Personal widget widths
+
+Register one Workspace module. With `flint.Workspace()`, users can arrange
+and hide widgets. To also let them resize cards, use this registration in
+its place alongside your dashboard and widgets.
+
+```go
+flint.WorkspaceWithOptions(flint.WorkspaceOptions{
+    DashboardWidths: true,
+})
+```
+
+Open **Arrange widgets** to preview changes. Choose a width from 1 to 12
+columns or keep the application's default. Selecting 3 explicitly pins the
+card to three columns even if the developer later changes `.Span(3)` to
+`.Span(6)`. Select the default again to follow future changes. At viewport
+widths up to 60rem cards use half a row, and at 42rem or less a full row.
+
+**Save** applies order, visibility and widths to your account together.
+Choose **Cancel** or close the editor to discard the draft. **Reset widgets**
+restores the original layout for all available widgets in the draft.
+Hiding a card keeps its width. Editing or resetting the layout while a
+module or permission is unavailable preserves that card's saved settings.
+If another tab has saved a newer layout, reload to review it before editing
+again.
+
+![Previewing a six-column metric and nine-column actions in React](starter-dashboard-widths-react.png)
+
+[View the width picker on a phone in Vue dark mode](starter-dashboard-widths-mobile-vue.png).
+
+Custom clients should enable width controls only when the dashboard sends
+`workspace.dashboardWidths: true`. Keep each widget's `span` as its default.
+Send the complete map of explicit overrides in `value.spans` with the usual
+`order`, `hidden` and revision at `workspace.url`. For example,
+`{"product-count":6}` pins one card. Include saved overrides for temporarily
+unavailable cards. An empty map clears all overrides. Omitting the field
+preserves them, so older clients can still save order and visibility.
+When widths are disabled, omit `spans` entirely. The server hides saved
+overrides and rejects any attempt to replace them, including an empty map.
+Each list or map accepts up to 100 keys. Invalid or oversized layouts
+return HTTP 422 without truncation. A stale revision returns HTTP 409.
+
+Rebuild custom clients with the updated SDK to use width controls.
+For rolling updates, deploy the compatible server to every replica with
+widths disabled before enabling them. In the starter, set
+`FLINT_DASHBOARD_WIDTHS=false` for that first step or to roll back the UI.
+Leave the compatible server in place to retain saved widths. The starter
+enables widths by default when `FLINT_WORKSPACE` is enabled.
