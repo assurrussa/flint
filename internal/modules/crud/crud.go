@@ -141,10 +141,12 @@ func installResource(
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
 	if definition.DirectView {
-		module.Routes = append(module.Routes, panelweb.Route{Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/view", Page: indexPage,
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/view", Page: indexPage,
 			Destination: id, Handler: func(r *web.Request) *web.Response {
 				return OpenRecord(r, resources, definition.Key, r.PathValue("id"))
-			}})
+			},
+		})
 	}
 	if len(compiled.ExportFormats()) != 0 {
 		download := panelweb.FileRoute(path+exportPath, h.exportRecords, false)
