@@ -63,7 +63,11 @@ Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the pro
 Run `go run . migrate` when updating an existing installation. Try **Customize
 view** on Demo products, search for a product with Ctrl/⌘ K, or open **Component
 gallery**. [Workspace](../../docs/workspace.md) describes personal and project
-settings. Set `FLINT_WORKSPACE=false` to disable these extensions. Set
+settings. On the dashboard, open **Arrange widgets** to [change card widths](../../docs/navigation-dashboard.md#personal-widget-widths).
+Both the starter and the Dokploy example enable this by default. Set
+`FLINT_DASHBOARD_WIDTHS=false` to keep order and visibility controls while
+using the widths from Go. Set `FLINT_WORKSPACE=false` to disable all these
+extensions. Both switches preserve saved preferences. Set
 `FLINT_BADGE_INTERVAL` to 5–86400 seconds for periodic sidebar updates. The
 default of zero leaves automatic polling off.
 

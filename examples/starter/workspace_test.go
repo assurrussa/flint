@@ -1,11 +1,15 @@
 package main_test
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
@@ -57,4 +61,119 @@ func TestWorkspaceOptOut(t *testing.T) {
 	user := models.User{ID: 11, Admin: true, Email: seeders.DemoEmail, TeamID: 11}
 	client.ActingAs(&user).Get("/admin").AssertOK().AssertPropMissing("dashboardWidgets")
 	client.ActingAs(&user).PostJSON(workspaceURL, map[string]string{}).AssertStatus(http.StatusNotFound)
+}
+
+func dashboardChange(revision string, spans map[string]int) map[string]any {
+	value := map[string]any{"order": []string{"product-count", "category-activity"}, "hidden": []string{}}
+	if spans != nil {
+		value["spans"] = spans
+	}
+	return map[string]any{"key": "dashboard", "revision": revision, "value": value}
+}
+
+func dashboardMatrix(t *testing.T, check func(*testing.T, string, int64)) {
+	t.Helper()
+	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
+		t.Run(dialect, func(t *testing.T) {
+			check(t, dialect, time.Now().UnixNano())
+		})
+	}
+}
+
+func TestDashboardWidthsDatabaseMatrix(t *testing.T) {
+	dashboardMatrix(t, func(t *testing.T, dialect string, id int64) {
+		t.Helper()
+		client := databaseConsumer(t, dialect)
+		one := client.ActingAs(&models.User{ID: id, Admin: true, TeamID: id})
+		two := client.ActingAs(&models.User{ID: id + 1, Admin: true, TeamID: id})
+		one.Get("/admin").AssertOK().AssertProp("workspace.dashboardWidths", true)
+		one.Get(categoriesURL).AssertOK().AssertPropMissing("workspace.dashboardWidths")
+		one.PostJSON(workspaceURL, dashboardChange("0", nil)).AssertOK().AssertJSONMissingPath("value.spans")
+		one.PostJSON(workspaceURL, dashboardChange("1", map[string]int{"product-count": 13})).
+			AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("code", "invalid_workspace")
+		one.PostJSON(workspaceURL, dashboardChange("1", map[string]int{"product-count": 6})).
+			AssertOK().AssertJSONPath("revision", "2")
+		two.PostJSON(workspaceURL, dashboardChange("0", map[string]int{"product-count": 12})).
+			AssertOK().AssertJSONPath("revision", "1")
+		const beforeRace, afterRace = "3", "4"
+		one.PostJSON(workspaceURL, dashboardChange("2", nil)).
+			AssertOK().AssertJSONPath("revision", beforeRace).AssertJSONPath("value.spans.product-count", 6)
+		checkConcurrentDashboardSave(t, one, beforeRace, afterRace)
+		one.PostJSON(workspaceURL, dashboardChange(afterRace, map[string]int{})).AssertOK().AssertJSONPath("revision", "5")
+		one.Get("/admin").AssertOK().AssertPropMissing("workspace.entries.dashboard.value.spans.product-count")
+		two.Get("/admin").AssertOK().AssertProp("workspace.entries.dashboard.value.spans.product-count", 12).
+			AssertProp("workspace.entries.dashboard.revision", "1")
+	})
+}
+
+func checkConcurrentDashboardSave(t *testing.T, client *laraveltest.Client, before, after string) {
+	t.Helper()
+	// Race a client that only knows order and visibility against a width edit.
+	start := make(chan struct{})
+	var writes sync.WaitGroup
+	var responses [2]*webtest.Response
+	for index, widths := range []map[string]int{nil, {"product-count": 8}} {
+		writes.Go(func() {
+			<-start
+			responses[index] = client.PostJSON(workspaceURL, dashboardChange(before, widths))
+		})
+	}
+	close(start)
+	writes.Wait()
+	winner, width := 0, 6
+	if responses[1].Status == http.StatusOK {
+		winner, width = 1, 8
+	}
+	responses[winner].AssertOK()
+	responses[1-winner].AssertStatus(http.StatusConflict)
+	for _, response := range responses {
+		response.AssertJSONPath("revision", after).AssertJSONPath("value.spans.product-count", width)
+	}
+	client.Get("/admin").AssertOK().AssertProp("workspace.entries.dashboard.value.spans.product-count", width)
+}
+
+func TestDashboardWidthSwitches(t *testing.T) {
+	dashboardMatrix(t, func(t *testing.T, dialect string, id int64) {
+		t.Helper()
+		env := databaseEnv(t, dialect, "memory")
+		user := models.User{ID: id, Admin: true, TeamID: id}
+		start := func(flags map[string]string) *laraveltest.Client {
+			client := laraveltest.New(t, bootstrap.Options(env.With(flags)))
+			client.Command("migrate --force").AssertSuccessful()
+			return client.ActingAs(&user)
+		}
+		start(nil).PostJSON(workspaceURL, dashboardChange("0", map[string]int{"product-count": 7})).AssertOK()
+		disabled := start(map[string]string{"FLINT_DASHBOARD_WIDTHS": "false"})
+		disabled.Get("/admin").AssertOK().AssertPropMissing("workspace.dashboardWidths").
+			AssertPropMissing("workspace.entries.dashboard.value.spans").AssertProp("dashboardWidgets.1.span", 3)
+		disabled.PostJSON(workspaceURL, dashboardChange("1", map[string]int{})).AssertStatus(http.StatusUnprocessableEntity)
+		disabled.PostJSON(workspaceURL, dashboardChange("1", nil)).AssertOK().AssertJSONMissingPath("value.spans")
+		disabled.PostJSON(workspaceURL, dashboardChange("1", nil)).
+			AssertStatus(http.StatusConflict).AssertJSONMissingPath("value.spans")
+		off := start(map[string]string{"FLINT_WORKSPACE": "false", "FLINT_DASHBOARD_WIDTHS": "true"})
+		off.Get("/admin").AssertOK().AssertPropMissing("workspace").AssertPropMissing("dashboardWidgets")
+		off.PostJSON(workspaceURL, dashboardChange("2", nil)).AssertStatus(http.StatusNotFound)
+		start(nil).Get("/admin").AssertOK().AssertProp("workspace.entries.dashboard.revision", "2").
+			AssertProp("workspace.entries.dashboard.value.spans.product-count", 7)
+	})
+}
+
+func TestDashboardLegacyMergeSizeLimit(t *testing.T) {
+	dashboardMatrix(t, func(t *testing.T, dialect string, id int64) {
+		t.Helper()
+		client := databaseConsumer(t, dialect).ActingAs(&models.User{ID: id, Admin: true, TeamID: id})
+		keys := make([]string, 100)
+		spans := make(map[string]int, len(keys))
+		for i := range keys {
+			keys[i] = fmt.Sprintf("%03d%s", i, strings.Repeat("x", 250))
+			spans[keys[i]] = 6
+		}
+		client.PostJSON(workspaceURL, dashboardChange("0", spans)).AssertOK()
+		// Each value fits the limit on its own. Combining the two would exceed it.
+		client.PostJSON(workspaceURL, map[string]any{
+			"key": "dashboard", "revision": "1", "value": map[string]any{"order": keys, "hidden": keys},
+		}).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("code", "workspace_too_large")
+		client.PostJSON(workspaceURL, dashboardChange("1", nil)).AssertOK().
+			AssertJSONPath("value.spans."+keys[99], 6).AssertJSONPath("revision", "2")
+	})
 }

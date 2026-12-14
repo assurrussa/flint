@@ -283,6 +283,10 @@ const russian: Record<string, string> = {
   'Search pages and records': 'Поиск разделов и записей',
   'Record search unavailable.': 'Поиск записей недоступен.',
   'Arrange widgets': 'Настроить виджеты',
+  'Width': 'Ширина',
+  'Widths apply on wide screens.': 'Выбранная ширина применяется на широких экранах.',
+  'App default ({span} of 12)': 'Как в приложении ({span} из 12)',
+  '{span} of 12': '{span} из 12',
   'Reset widgets': 'Сбросить виджеты',
   'Unable to load widget.': 'Не удалось загрузить виджет.',
   'No data yet.': 'Пока нет данных.',
@@ -849,6 +853,8 @@ const russian: Record<string, string> = {
 }
 
 const errors: Record<string, [string, string]> = {
+  workspace_too_large: ['These settings exceed the size limit.', 'Настройки превышают допустимый размер.'],
+  invalid_workspace: ['Invalid workspace settings.', 'Некорректные персональные настройки.'],
   invalid_filters: ['Invalid filters. Check the URL or reset the filters.', russian['Invalid filters. Check the URL or reset the filters.']!],
   invalid_request: ['Invalid panel request.', 'Некорректный запрос к панели.'],
   invalid_import: ['Invalid import file or column mapping.', 'Проверьте формат файла и сопоставление столбцов.'],

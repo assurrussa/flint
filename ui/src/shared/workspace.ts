@@ -1,5 +1,5 @@
 import type { ShellProps } from './contracts.ts'
-import { currentLocale, translate } from './locale.ts'
+import { currentLocale, localizedError, translate } from './locale.ts'
 import { requestJSON } from './request.ts'
 
 type Settings = NonNullable<ShellProps['workspace']>
@@ -25,9 +25,12 @@ export async function saveWorkspace<T>(props: ShellProps, key: string, value: T)
   if (!settings?.url) throw new Error(message('Could not save settings.'))
   const previous = entry(settings, key)
   if (JSON.stringify(previous?.value) === JSON.stringify(value)) return
-  const { response, data } = await requestJSON<Entry>(settings.url, 'POST',
+  const { response, data } = await requestJSON<Entry & { code?: string }>(settings.url, 'POST',
     { key, value, revision: previous?.revision ?? '0' })
   if (response.status === 409) throw new Error(message('These settings changed elsewhere. Reload to review them.'))
+  if (response.status === 422 && (data.code === 'workspace_too_large' || data.code === 'invalid_workspace')) {
+    throw new Error(localizedError(currentLocale.getState().language, '', data.code))
+  }
   if (!response.ok || !data.revision) throw new Error(message('Could not save settings.'))
   local.set(settings, { ...local.get(settings), [key]: { revision: data.revision, value: data.value } })
 }

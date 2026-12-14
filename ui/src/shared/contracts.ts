@@ -184,7 +184,12 @@ export interface SettingItem {
 export interface ShellProps {
   operationCenter?: import('./operations.ts').OperationCenter
   recordNavigation?: { url: string, resources: string[], badgeSeconds: number }
-  workspace?: { url: string, scope?: string, entries: Record<string, { revision: string, value?: unknown }> }
+  workspace?: {
+    url: string
+    scope?: string
+    dashboardWidths?: boolean
+    entries: Record<string, { revision: string, value?: unknown }>
+  }
   navigation?: NavigationLink[]
   navigationGroups?: NavigationGroup[]
   navigationBadges?: Record<string, NavigationBadge>

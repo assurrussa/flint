@@ -44,9 +44,15 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		dashboard.Create("categories", "Add category", dashboard.Labels(map[string]string{"ru": "Добавить категорию"})),
 		dashboard.Create(demoMessageKey, "New message", dashboard.Labels(map[string]string{"ru": "Новое сообщение"})),
 	))
-	return []flint.Module{flint.Workspace(), flint.RecordNavigation(flint.RecordNavigationOptions{
-		Resources: keys, BadgeInterval: time.Duration(env.Int("FLINT_BADGE_INTERVAL", 0)) * time.Second,
-	}), flint.DashboardWidgets(widgets...)}
+	return []flint.Module{
+		flint.WorkspaceWithOptions(flint.WorkspaceOptions{
+			DashboardWidths: env.Bool("FLINT_DASHBOARD_WIDTHS", true),
+		}),
+		flint.RecordNavigation(flint.RecordNavigationOptions{
+			Resources: keys, BadgeInterval: time.Duration(env.Int("FLINT_BADGE_INTERVAL", 0)) * time.Second,
+		}),
+		flint.DashboardWidgets(widgets...),
+	}
 }
 
 // Limit this feed to recent changes of the team's last 20 categories. Removed
