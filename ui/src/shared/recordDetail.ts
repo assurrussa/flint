@@ -46,9 +46,21 @@ export function recordMediaSource(value: FieldValue | undefined): string {
 }
 
 // Field links navigate to the full destination, including an in-page anchor.
-export function recordFieldHref(value: string | undefined): string {
+export function recordFieldHref(value: string | undefined, external = false): string {
+  if (external) return externalFieldHref(value)
   const url = sameOriginRecordURL(value)
   return url ? url.pathname + url.search + url.hash : ''
+}
+
+function externalFieldHref(value: string | undefined): string {
+  if (typeof value !== 'string' || /[\x00-\x20\x7f\\]/.test(value)) return ''
+  const authority = /^https:\/\/([^/?#]+)/i.exec(value)?.[1]
+  if (!authority || authority.includes('@') || authority.endsWith(':')) return ''
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' && url.hostname && !url.username && !url.password) return url.href
+  } catch { return '' }
+  return ''
 }
 
 export function recordFilePreviewURL(source: string, variant: 'preview' | 'primary' = 'preview'): string {

@@ -231,8 +231,8 @@ export function IndexPage(props: ListProps) {
             const field = columns.find(field => field.key === column.key)!
             const badge = fieldBadge(field, value, language)
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
-            const link = recordFieldHref(row.fieldLinks?.[column.key])
-            if (link) return <a href={link}>{display(value, language, field.currency)}</a>
+            const link = recordFieldHref(row.fieldLinks?.[column.key], field.externalLink)
+            if (link) return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency)}</a>
             return <InlineEdit row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
                 : typeof value === 'boolean'
@@ -433,7 +433,7 @@ export function IndexPage(props: ListProps) {
                 const preview = media?.preview ?? field.upload?.preview
                 const previewSource = media?.preview ? recordFilePreviewURL(source) : source
                 const size = media?.size ?? (fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined)
-                const link = recordFieldHref(viewed.fieldLinks?.[field.key])
+                const link = recordFieldHref(viewed.fieldLinks?.[field.key], field.externalLink)
                 return <div key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
                   <dt>{label}</dt>
                   <dd>{field.display ? <GridImage value={value} display={field.display}
@@ -446,7 +446,7 @@ export function IndexPage(props: ListProps) {
                         : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
                       {media?.preview && <a href={recordFilePreviewURL(source, 'primary')} target="_blank" rel="noopener">{t('Open file')}</a>}
                       <a href={source} download>{t('Download')}</a>
-                    </div> : link ? <a href={link}>{display(value, language, field.currency)}</a> : badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
+                    </div> : link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency)}</a> : badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
                       : display(value, language, field.currency)}
                     {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
                     {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
