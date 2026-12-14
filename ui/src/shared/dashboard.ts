@@ -1,4 +1,5 @@
 import type { Localized, ShellProps } from './contracts.ts'
+import { localized, translate, type Language } from './locale.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
 export interface Widget {
@@ -9,6 +10,7 @@ export interface Widget {
   span: number
   value?: string
   items?: Array<{ label: string, labels?: Localized, url?: string, value: number, detail?: string }>
+  emptyState?: { text: string, translations?: Localized }
   failed?: boolean
 }
 
@@ -19,6 +21,54 @@ export interface Layout {
 }
 
 export const widgetWidths = Array.from({ length: 12 }, (_, i) => i + 1)
+
+export function widgetEmptyText(widget: Widget, language: Language) {
+  const empty = widget.emptyState
+  return empty?.translations?.[language]?.trim() || empty?.text.trim() || translate(language, 'No data yet.')
+}
+
+export function widgetPosition(arranged: Widget[], key: string, language: Language) {
+  const index = arranged.findIndex(widget => widget.key === key)
+  if (index < 0) return ''
+  const widget = arranged[index]
+  return translate(language, '{title}, position {position} of {total}.', {
+    title: localized(language, widget.title, widget.titles), position: index + 1, total: arranged.length,
+  })
+}
+
+// The keyed row keeps its buttons across moves, even when reordering blurs
+// them. At an edge the other arrow is the only one that can still move it.
+export function focusMovedWidget(button: HTMLButtonElement) {
+  if (!button.closest('details[open]')) return
+  if (button.disabled) button.parentElement?.querySelector<HTMLButtonElement>('button:enabled')?.focus()
+  else button.focus()
+}
+
+export function focusWidgetResult(editor: HTMLDetailsElement | null, selector: 'summary' | '[role="alert"]') {
+  // A disabled Save can send focus to the body. A user who has already
+  // moved elsewhere while waiting for the response should stay there.
+  if (!editor?.isConnected || (document.activeElement !== document.body && !editor.contains(document.activeElement))) return
+  editor.querySelector<HTMLElement>(selector)?.focus()
+}
+
+type EditorKey = Pick<KeyboardEvent, 'key' | 'repeat' | 'target' | 'currentTarget' | 'defaultPrevented' | 'preventDefault' | 'stopPropagation'>
+
+export function handleEditorKey(event: EditorKey, busy: boolean, close: () => void) {
+  // One held key must not activate the opposite arrow or reopen the editor
+  // when focus moves to the summary after Cancel or Save.
+  if (event.key === 'Enter' && event.repeat && event.target instanceof Element && event.target.matches('button, summary')) {
+    event.preventDefault()
+    return
+  }
+  if (event.key !== 'Escape' || event.defaultPrevented || busy || !(event.currentTarget instanceof HTMLDetailsElement) ||
+    !event.currentTarget.open) return
+  // Let the native picker dismiss itself first. On older browsers that
+  // cannot report its state, leave Escape to the select.
+  if (event.target instanceof HTMLSelectElement && (!CSS.supports('selector(:open)') || event.target.matches(':open'))) return
+  event.preventDefault()
+  event.stopPropagation()
+  close()
+}
 
 // Inertia Back can restore a snapshot from before Save. Use the confirmed
 // layout and revision together, only for the same account, panel and editor.
@@ -113,9 +163,11 @@ export function arrange(widgets: Widget[], layout: Layout) {
   return layout.order.flatMap(key => widgets.find(widget => widget.key === key) ?? [])
 }
 
-export function moveWidget(layout: Layout, index: number, delta: -1 | 1): Layout {
+export function moveWidget(layout: Layout, key: string, delta: -1 | 1): Layout {
+  // A second click can reach a button before the first move is rendered.
+  const index = layout.order.indexOf(key)
+  if (index < 0 || index + delta < 0 || index + delta >= layout.order.length) return layout
   const order = [...layout.order]
-  if (index < 0 || index >= order.length || index + delta < 0 || index + delta >= order.length) return layout
   order.splice(index + delta, 0, ...order.splice(index, 1))
   return { ...layout, order }
 }

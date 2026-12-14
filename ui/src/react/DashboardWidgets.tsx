@@ -2,28 +2,59 @@ import { Link } from '@inertiajs/react'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ShellProps } from '../shared/contracts.ts'
 import {
-  arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, maxValue, moveWidget, receiveDashboard,
-  resizeWidget, saveDashboardLayout, selectedWidth, showWidget, widgetWidths, type Widget,
+  arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, focusMovedWidget, focusWidgetResult,
+  handleEditorKey, maxValue, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
+  showWidget, widgetEmptyText, widgetPosition, widgetWidths, type Layout, type Widget,
 } from '../shared/dashboard.ts'
-import { localized } from '../shared/locale.ts'
+import { localized, localizedError } from '../shared/locale.ts'
+import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
 import '../shared/dashboard.css'
 
 export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell: ShellProps }) {
   const { language, t } = useLocale()
   const [page] = useState(() => dashboardSnapshot(shell))
-  const [layout, setLayout] = useState(() => dashboardLayout(page, widgets))
+  const [layout, renderLayout] = useState(() => dashboardLayout(page, widgets))
+  // Save can run before React commits the last edit.
+  const draft = useRef(layout)
+  function setLayout(next: Layout) {
+    draft.current = next
+    renderLayout(next)
+  }
   useLayoutEffect(() => receiveDashboard(page), [page])
   const [busy, setBusy] = useState(false)
   // A second activation can arrive before React commits the disabled controls.
   const saving = useRef(false)
   const [error, setError] = useState('')
   const editor = useRef<HTMLDetailsElement>(null)
+  const moved = useRef<HTMLButtonElement>(null)
+  const [movedKey, setMovedKey] = useState('')
   const widths = shell.workspace?.dashboardWidths
   const arranged = arrange(widgets, layout)
   const title = (widget: Widget) => localized(language, widget.title, widget.titles)
+  useLayoutEffect(() => {
+    if (moved.current) focusMovedWidget(moved.current)
+    moved.current = null
+  }, [layout])
+  useLayoutEffect(() => {
+    if (error) focusWidgetResult(editor.current, '[role="alert"]')
+  }, [error])
+  function move(button: HTMLButtonElement, key: string, delta: -1 | 1) {
+    if (saving.current) return
+    const next = moveWidget(draft.current, key, delta)
+    if (next === draft.current) return
+    moved.current = button
+    setLayout(next)
+    setMovedKey(key)
+  }
+  function reset() {
+    if (saving.current) return
+    setMovedKey('')
+    setLayout(defaultLayout(widgets))
+  }
   // Restore before closing. Rapid reopen can coalesce the native toggle events.
   function restoreOnClose() {
+    setMovedKey('')
     if (!widths || !editor.current?.open) return
     setLayout(dashboardLayout(page, widgets))
     setError('')
@@ -31,7 +62,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   function close() {
     restoreOnClose()
     if (editor.current) editor.current.open = false
-    editor.current?.querySelector('summary')?.focus()
+    focusWidgetResult(editor.current, 'summary')
   }
   async function save() {
     if (saving.current) return
@@ -39,37 +70,41 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
     setBusy(true)
     setError('')
     try {
-      await saveDashboardLayout(page, widgets, layout)
+      await saveDashboardLayout(page, widgets, draft.current)
       close()
-    } catch (err) { setError((err as Error).message) }
+    } catch (err) { setError(workspaceErrorCode(err)) }
     finally {
       saving.current = false
       setBusy(false)
     }
   }
   return <>
-    {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} data-widths={widths}>
+    {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} data-widths={widths}
+      onKeyDown={event => handleEditorKey(event, saving.current, close)}>
       <summary className="flint-button flint-button-secondary" aria-disabled={busy}
         onClick={event => saving.current ? event.preventDefault() : restoreOnClose()}>{t('Arrange widgets')}</summary>
-      {widths && <p>{t('Widths apply on wide screens.')}</p>}
-      {arranged.map((widget, index) => <div key={widget.key} className="flint-widget-row">
-        <label><input type="checkbox" checked={!layout.hidden.includes(widget.key)} disabled={busy}
-          onChange={() => setLayout(showWidget(layout, widget.key))} /> {title(widget)}</label>
-        {widths && <select aria-label={t('Width') + ' · ' + title(widget)} disabled={busy}
-          value={selectedWidth(layout, widget.key) ?? ''}
-          onChange={event => setLayout(resizeWidget(layout, widget.key, event.currentTarget.value))}>
-          <option value="">{t('App default ({span} of 12)', { span: widget.span })}</option>
-          {widgetWidths.map(span => <option key={span} value={span}>{t('{span} of 12', { span })}</option>)}
-        </select>}
-        <button type="button" className="flint-icon-button" disabled={busy || index === 0}
-          aria-label={t('Move up') + ' · ' + title(widget)} onClick={() => setLayout(moveWidget(layout, index, -1))}>↑</button>
-        <button type="button" className="flint-icon-button" disabled={busy || index + 1 === arranged.length}
-          aria-label={t('Move down') + ' · ' + title(widget)} onClick={() => setLayout(moveWidget(layout, index, 1))}>↓</button>
-      </div>)}
-      {error && <p role="alert">{error}</p>}
+      {widths && <p className="flint-widget-hint">{t('Widths apply on wide screens.')}</p>}
+      <div className="flint-widget-rows">
+        {arranged.map((widget, index) => <div key={widget.key} className="flint-widget-row">
+          <label><input type="checkbox" checked={!layout.hidden.includes(widget.key)} disabled={busy}
+            onChange={() => { if (!saving.current) setLayout(showWidget(draft.current, widget.key)) }} /> {title(widget)}</label>
+          {widths && <select aria-label={t('Width') + ' · ' + title(widget)} disabled={busy}
+            value={selectedWidth(layout, widget.key) ?? ''}
+            onChange={event => { if (!saving.current) setLayout(resizeWidget(draft.current, widget.key, event.currentTarget.value)) }}>
+            <option value="">{t('Auto ({span}/12)', { span: widget.span })}</option>
+            {widgetWidths.map(span => <option key={span} value={span}>{span} / 12</option>)}
+          </select>}
+          <button type="button" className="flint-icon-button" disabled={busy || index === 0}
+            aria-label={t('Move up') + ' · ' + title(widget)} onClick={event => move(event.currentTarget, widget.key, -1)}>↑</button>
+          <button type="button" className="flint-icon-button" disabled={busy || index + 1 === arranged.length}
+            aria-label={t('Move down') + ' · ' + title(widget)} onClick={event => move(event.currentTarget, widget.key, 1)}>↓</button>
+        </div>)}
+      </div>
+      <span className="flint-sr-only" role="status">{widgetPosition(arranged, movedKey, language)}</span>
+      {error && <p role="alert" tabIndex={-1}>{localizedError(language, '', error)}</p>}
       <div className="flint-widget-controls">
         <button type="button" disabled={busy} className="flint-button flint-button-secondary"
-          onClick={() => setLayout(defaultLayout(widgets))}>{t('Reset widgets')}</button>
+          onClick={reset}>{t('Reset widgets')}</button>
         {widths && <button type="button" disabled={busy} className="flint-button flint-button-secondary"
           onClick={() => { if (!saving.current) close() }}>{t('Cancel')}</button>}
         <button type="button" disabled={busy} className="flint-button" onClick={save}>{t('Save')}</button>
@@ -82,7 +117,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
           <h2>{title(widget)}</h2>
           {widget.failed ? <p role="status">{t('Unable to load widget.')}</p> : <>
             {widget.value && <strong>{widget.value}</strong>}
-            {widget.kind === 'chart' && !!widget.items?.length && <svg viewBox="0 0 200 50" aria-hidden="true">
+            {widget.kind === 'chart' && !!widget.items?.length && <svg viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
               <polyline points={chartLine(widget)} stroke="currentColor" fill="none" strokeWidth="2" vectorEffect="non-scaling-stroke" />
             </svg>}
             {!!widget.items?.length ? <ul>{widget.items.map((item, i) => {
@@ -92,7 +127,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
                 {widget.kind === 'distribution' && <progress aria-label={label} value={item.value} max={maxValue(widget)} />}
                 <small>{item.detail || (['chart', 'distribution', 'monitor'].includes(widget.kind) ? item.value : '')}</small>
               </li>
-            })}</ul> : !widget.value && <p>{t('No data yet.')}</p>}
+            })}</ul> : !widget.value && <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>}
           </>}
         </section>
       ))}

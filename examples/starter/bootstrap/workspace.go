@@ -20,7 +20,9 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		keys = append(keys, "categories")
 		widgets = append(widgets, dashboard.Activity("category-activity", "Recent category changes").
 			Titles(map[string]string{"ru": "Изменения категорий"}).
-			Span(6).ForResource("categories").Rows(categoryActivity))
+			Span(6).ForResource("categories").
+			EmptyState("No category changes yet", map[string]string{"ru": "Изменений категорий пока нет"}).
+			Rows(categoryActivity))
 	}
 	if surfaces.catalog || (!independent && env.Bool("FLINT_DEMO_CATALOG", true)) {
 		keys = append(keys, "demo-products", "demo-sellers", "demo-stores", demoOrdersKey)

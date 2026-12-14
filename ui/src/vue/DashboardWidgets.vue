@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { computed, onMounted, ref, shallowRef, toRaw, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, toRaw, useTemplateRef } from 'vue'
 import type { ShellProps } from '../shared/contracts.ts'
 import {
-  arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, maxValue, moveWidget, receiveDashboard,
-  resizeWidget, saveDashboardLayout, selectedWidth, showWidget, widgetWidths, type Widget,
+  arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, focusMovedWidget, focusWidgetResult,
+  handleEditorKey, maxValue, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
+  showWidget, widgetEmptyText, widgetPosition, widgetWidths, type Widget,
 } from '../shared/dashboard.ts'
-import { localized } from '../shared/locale.ts'
+import { localized, localizedError } from '../shared/locale.ts'
+import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
 import '../shared/dashboard.css'
 
@@ -21,11 +23,27 @@ const widths = computed(() => props.shell.workspace?.dashboardWidths)
 const busy = ref(false)
 const error = ref('')
 const editor = useTemplateRef<HTMLDetailsElement>('editor')
+const movedKey = ref('')
 const arranged = computed(() => arrange(props.widgets, layout.value))
 const visible = computed(() => arranged.value.filter(widget => !layout.value.hidden.includes(widget.key)))
 const title = (widget: Widget) => localized(locale.value.language, widget.title, widget.titles)
+function move(event: Event, key: string, delta: -1 | 1) {
+  if (busy.value) return
+  const next = moveWidget(layout.value, key, delta)
+  if (next === layout.value) return
+  const button = event.currentTarget as HTMLButtonElement
+  movedKey.value = key
+  layout.value = next
+  void nextTick(() => focusMovedWidget(button))
+}
+function reset() {
+  if (busy.value) return
+  movedKey.value = ''
+  layout.value = defaultLayout(props.widgets)
+}
 // Restore before closing. Rapid reopen can coalesce the native toggle events.
 function restoreOnClose() {
+  movedKey.value = ''
   if (!widths.value || !editor.value?.open) return
   layout.value = dashboardLayout(page, props.widgets)
   error.value = ''
@@ -33,7 +51,7 @@ function restoreOnClose() {
 function close() {
   restoreOnClose()
   if (editor.value) editor.value.open = false
-  editor.value?.querySelector('summary')?.focus()
+  focusWidgetResult(editor.value, 'summary')
 }
 async function save() {
   if (busy.value) return
@@ -42,34 +60,40 @@ async function save() {
   try {
     await saveDashboardLayout(page, props.widgets, layout.value)
     close()
-  } catch (err) { error.value = (err as Error).message }
-  finally { busy.value = false }
+  } catch (err) {
+    error.value = workspaceErrorCode(err)
+    void nextTick(() => focusWidgetResult(editor.value, '[role="alert"]'))
+  } finally { busy.value = false }
 }
 </script>
 
 <template>
-  <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths">
+  <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths"
+           @keydown="handleEditorKey($event, busy, close)">
     <summary class="flint-button flint-button-secondary" :aria-disabled="busy"
              @click="busy ? $event.preventDefault() : restoreOnClose()">{{ t('Arrange widgets') }}</summary>
-    <p v-if="widths">{{ t('Widths apply on wide screens.') }}</p>
-    <div v-for="(widget, index) in arranged" :key="widget.key" class="flint-widget-row">
-      <label><input type="checkbox" :checked="!layout.hidden.includes(widget.key)" :disabled="busy"
-                    @change="layout = showWidget(layout, widget.key)" /> {{ title(widget) }}</label>
-      <select v-if="widths" :aria-label="t('Width') + ' · ' + title(widget)" :disabled="busy"
-              :value="selectedWidth(layout, widget.key) ?? ''"
-              @change="layout = resizeWidget(layout, widget.key, ($event.currentTarget as HTMLSelectElement).value)">
-        <option value="">{{ t('App default ({span} of 12)', { span: widget.span }) }}</option>
-        <option v-for="span in widgetWidths" :key="span" :value="span">{{ t('{span} of 12', { span }) }}</option>
-      </select>
-      <button type="button" class="flint-icon-button" :disabled="busy || index === 0"
-              :aria-label="t('Move up') + ' · ' + title(widget)" @click="layout = moveWidget(layout, index, -1)">↑</button>
-      <button type="button" class="flint-icon-button" :disabled="busy || index + 1 === arranged.length"
-              :aria-label="t('Move down') + ' · ' + title(widget)" @click="layout = moveWidget(layout, index, 1)">↓</button>
+    <p v-if="widths" class="flint-widget-hint">{{ t('Widths apply on wide screens.') }}</p>
+    <div class="flint-widget-rows">
+      <div v-for="(widget, index) in arranged" :key="widget.key" class="flint-widget-row">
+        <label><input type="checkbox" :checked="!layout.hidden.includes(widget.key)" :disabled="busy"
+                      @change="!busy && (layout = showWidget(layout, widget.key))" /> {{ title(widget) }}</label>
+        <select v-if="widths" :aria-label="t('Width') + ' · ' + title(widget)" :disabled="busy"
+                :value="selectedWidth(layout, widget.key) ?? ''"
+                @change="!busy && (layout = resizeWidget(layout, widget.key, ($event.currentTarget as HTMLSelectElement).value))">
+          <option value="">{{ t('Auto ({span}/12)', { span: widget.span }) }}</option>
+          <option v-for="span in widgetWidths" :key="span" :value="span">{{ span }} / 12</option>
+        </select>
+        <button type="button" class="flint-icon-button" :disabled="busy || index === 0"
+                :aria-label="t('Move up') + ' · ' + title(widget)" @click="move($event, widget.key, -1)">↑</button>
+        <button type="button" class="flint-icon-button" :disabled="busy || index + 1 === arranged.length"
+                :aria-label="t('Move down') + ' · ' + title(widget)" @click="move($event, widget.key, 1)">↓</button>
+      </div>
     </div>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <span class="flint-sr-only" role="status">{{ widgetPosition(arranged, movedKey, locale.language) }}</span>
+    <p v-if="error" role="alert" tabindex="-1">{{ localizedError(locale.language, '', error) }}</p>
     <div class="flint-widget-controls">
       <button type="button" :disabled="busy" class="flint-button flint-button-secondary"
-              @click="layout = defaultLayout(widgets)">{{ t('Reset widgets') }}</button>
+              @click="reset">{{ t('Reset widgets') }}</button>
       <button v-if="widths" type="button" :disabled="busy" class="flint-button flint-button-secondary"
               @click="!busy && close()">{{ t('Cancel') }}</button>
       <button type="button" :disabled="busy" class="flint-button" @click="save">{{ t('Save') }}</button>
@@ -82,7 +106,7 @@ async function save() {
       <p v-if="widget.failed" role="status">{{ t('Unable to load widget.') }}</p>
       <template v-else>
         <strong v-if="widget.value">{{ widget.value }}</strong>
-        <svg v-if="widget.kind === 'chart' && widget.items?.length" viewBox="0 0 200 50" aria-hidden="true">
+        <svg v-if="widget.kind === 'chart' && widget.items?.length" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
           <polyline :points="chartLine(widget)" stroke="currentColor" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" />
         </svg>
         <ul v-if="widget.items?.length">
@@ -96,7 +120,7 @@ async function save() {
             <small>{{ item.detail || (['chart', 'distribution', 'monitor'].includes(widget.kind) ? item.value : '') }}</small>
           </li>
         </ul>
-        <p v-else-if="!widget.value">{{ t('No data yet.') }}</p>
+        <p v-else-if="!widget.value" class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>
       </template>
     </section>
   </div>

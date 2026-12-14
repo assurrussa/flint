@@ -1,5 +1,5 @@
 import type { ShellProps } from './contracts.ts'
-import { currentLocale, localizedError, translate } from './locale.ts'
+import { currentLocale, localizedError } from './locale.ts'
 import { requestJSON } from './request.ts'
 
 type Settings = NonNullable<ShellProps['workspace']>
@@ -19,18 +19,34 @@ export function workspaceRevision(props: ShellProps, key: string) {
   return BigInt((props.workspace && entry(props.workspace, key)?.revision) ?? '0')
 }
 
+// Preserve Error.message for existing consumers. Editors that stay mounted
+// during a language change can render the code in the current locale.
+class WorkspaceSaveError extends Error {
+  readonly code: string
+
+  constructor(code = 'workspace_save_failed') {
+    super(localizedError(currentLocale.getState().language, '', code))
+    this.code = code
+  }
+}
+
+export function workspaceErrorCode(error: unknown) {
+  return error instanceof WorkspaceSaveError ? error.code : 'workspace_save_failed'
+}
+
 export async function saveWorkspace<T>(props: ShellProps, key: string, value: T): Promise<void> {
   const settings = props.workspace
-  const message = (text: string) => translate(currentLocale.getState().language, text)
-  if (!settings?.url) throw new Error(message('Could not save settings.'))
+  if (!settings?.url) throw new WorkspaceSaveError()
   const previous = entry(settings, key)
   if (JSON.stringify(previous?.value) === JSON.stringify(value)) return
   const { response, data } = await requestJSON<Entry & { code?: string }>(settings.url, 'POST',
-    { key, value, revision: previous?.revision ?? '0' })
-  if (response.status === 409) throw new Error(message('These settings changed elsewhere. Reload to review them.'))
+    { key, value, revision: previous?.revision ?? '0' }).catch(() => {
+    throw new WorkspaceSaveError()
+  })
+  if (response.status === 409) throw new WorkspaceSaveError('workspace_changed')
   if (response.status === 422 && (data.code === 'workspace_too_large' || data.code === 'invalid_workspace')) {
-    throw new Error(localizedError(currentLocale.getState().language, '', data.code))
+    throw new WorkspaceSaveError(data.code)
   }
-  if (!response.ok || !data.revision) throw new Error(message('Could not save settings.'))
+  if (!response.ok || !data.revision) throw new WorkspaceSaveError()
   local.set(settings, { ...local.get(settings), [key]: { revision: data.revision, value: data.value } })
 }

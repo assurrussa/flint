@@ -285,8 +285,8 @@ const russian: Record<string, string> = {
   'Arrange widgets': 'Настроить виджеты',
   'Width': 'Ширина',
   'Widths apply on wide screens.': 'Выбранная ширина применяется на широких экранах.',
-  'App default ({span} of 12)': 'Как в приложении ({span} из 12)',
-  '{span} of 12': '{span} из 12',
+  'Auto ({span}/12)': 'Авто ({span}/12)',
+  '{title}, position {position} of {total}.': '{title}, позиция {position} из {total}.',
   'Reset widgets': 'Сбросить виджеты',
   'Unable to load widget.': 'Не удалось загрузить виджет.',
   'No data yet.': 'Пока нет данных.',
@@ -853,6 +853,8 @@ const russian: Record<string, string> = {
 }
 
 const errors: Record<string, [string, string]> = {
+  workspace_save_failed: ['Could not save settings.', russian['Could not save settings.']!],
+  workspace_changed: ['These settings changed elsewhere. Reload to review them.', russian['These settings changed elsewhere. Reload to review them.']!],
   workspace_too_large: ['These settings exceed the size limit.', 'Настройки превышают допустимый размер.'],
   invalid_workspace: ['Invalid workspace settings.', 'Некорректные персональные настройки.'],
   invalid_filters: ['Invalid filters. Check the URL or reset the filters.', russian['Invalid filters. Check the URL or reset the filters.']!],
