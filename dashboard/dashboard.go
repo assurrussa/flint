@@ -82,6 +82,9 @@ func (d *declaration) authorize(check func(*web.Request) error) {
 
 func (d declaration) build(load func(*web.Request) (flint.WidgetData, error)) flint.DashboardWidget {
 	d.widget.Titles = maps.Clone(d.widget.Titles)
+	if empty := d.widget.EmptyState; empty != nil {
+		d.widget.EmptyState = &flint.WidgetEmptyState{Text: empty.Text, Translations: maps.Clone(empty.Translations)}
+	}
 	// Leave Load unset on invalid input so the usual module validation rejects
 	// the declaration at startup, before any request or host callback.
 	if !d.invalid {
@@ -153,6 +156,13 @@ func (s RowsSpec) Span(n int) RowsSpec {
 // Titles supplies translations of the default title.
 func (s RowsSpec) Titles(titles map[string]string) RowsSpec {
 	s.widget.Titles = maps.Clone(titles)
+	return s
+}
+
+// EmptyState supplies plain text for a successful load with no visible rows.
+// Pass nil for translations to use the same text in every language.
+func (s RowsSpec) EmptyState(text string, translations map[string]string) RowsSpec {
+	s.widget.EmptyState = &flint.WidgetEmptyState{Text: text, Translations: maps.Clone(translations)}
 	return s
 }
 

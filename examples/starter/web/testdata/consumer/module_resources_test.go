@@ -34,6 +34,9 @@ func TestConsumerModuleResources(t *testing.T) {
 						Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "Hello"}, nil },
 					},
 					dashboard.Metric("seller-count", "Sellers").Span(span).ForResource("sellers").Count(),
+					dashboard.Activity("seller-activity", "Seller activity").Span(3).ForResource("sellers").
+						EmptyState("No changes yet", map[string]string{"ru": "Изменений пока нет"}).
+						Rows(func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }),
 				)
 				modules = append(modules, flint.Dashboard(), widgets)
 				panel := flint.NewWithModules(flint.Config{
@@ -57,6 +60,8 @@ func TestConsumerModuleResources(t *testing.T) {
 			const workspaceURL = "/office/settings/workspace"
 			first.Get("/office").AssertOK().AssertProp("dashboardWidgets.0.value", "Hello").
 				AssertProp("dashboardWidgets.1.value", "1").AssertProp("dashboardWidgets.1.span", 3).
+				AssertProp("dashboardWidgets.2.emptyState.text", "No changes yet").
+				AssertProp("dashboardWidgets.2.emptyState.translations.ru", "Изменений пока нет").
 				AssertProp("workspace.url", workspaceURL).AssertProp("workspace.dashboardWidths", true)
 			first.PostJSON(workspaceURL, map[string]any{
 				"key": "dashboard", "revision": "0", "value": map[string]any{

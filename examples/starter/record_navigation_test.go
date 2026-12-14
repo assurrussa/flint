@@ -21,15 +21,23 @@ func TestRecordNavigationRecentsUseListScope(t *testing.T) {
 	other := strconv.FormatInt(f.other.ID, 10)
 	const url = "/staff/navigation/records"
 	// The out-of-scope category must not contribute to the dashboard.
-	for _, id := range []int64{f.locked.ID, f.other.ID} {
+	addChange := func(id int64) {
+		t.Helper()
 		change := models.CategoryChange{CategoryID: id, Operation: "update"}
 		if err := model.Create(client.Context(), &change); err != nil {
 			t.Fatal(err)
 		}
 	}
+	addChange(f.other.ID)
+	f.client.Get("/staff").AssertOK().
+		AssertProp("dashboardWidgets.0.emptyState.text", "No category changes yet").
+		AssertProp("dashboardWidgets.0.emptyState.translations.ru", "Изменений категорий пока нет").
+		AssertPropMissing("dashboardWidgets.0.items")
+	addChange(f.locked.ID)
 	f.client.Get("/staff").AssertOK().
 		AssertProp("dashboardWidgets.0.key", "category-activity").
 		AssertProp("dashboardWidgets.0.span", 6).
+		AssertPropMissing("dashboardWidgets.0.emptyState").
 		AssertProp("dashboardWidgets.0.items.0.label", f.locked.Name).
 		AssertProp("dashboardWidgets.0.items.0.detail", "update").
 		AssertPropMissing("dashboardWidgets.0.items.1").

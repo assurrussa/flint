@@ -7,10 +7,12 @@
 }
 .flint-dashboard-overview .flint-heading {
   flex: 1 1 auto;
+  min-width: 0;
   flex-wrap: wrap;
   min-height: var(--flint-control-height);
   margin: 0;
 }
+.flint-dashboard-list a { overflow-wrap: anywhere; }
 .flint-widgets {
   flex: 1 0 100%;
   min-width: 0;
@@ -22,55 +24,106 @@
 .flint-widget {
   min-width: 0;
   container-type: inline-size;
-  padding: var(--flint-panel-padding);
+  padding-block: calc(.5rem + var(--flint-density-y));
   padding-inline: min(8%, var(--flint-panel-padding));
+  border-radius: var(--flint-project-radius, .75rem);
   grid-column: span var(--widget-span);
   overflow-wrap: anywhere;
 }
-.flint-widget h2 { margin: 0 0 .65rem; font-size: 1rem; }
-.flint-widget > strong { font-weight: 650; font-size: 2rem; font-variant-numeric: tabular-nums; }
-.flint-widget > p { margin: .25rem 0; color: var(--flint-muted); }
-.flint-widget ul { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
-.flint-widget[data-kind="actions"] ul { display: flex; flex-wrap: wrap; }
-.flint-widget li { display: flex; gap: .65rem; align-items: center; justify-content: space-between; }
-.flint-widget li, .flint-widget li > * { min-width: 0; max-width: 100%; }
-.flint-widget li small { color: var(--flint-muted); font-variant-numeric: tabular-nums; }
-.flint-widget li small:empty { display: none; }
-.flint-widget progress { max-width: 40%; margin-inline-start: auto; accent-color: var(--flint-link); }
-.flint-widget svg { width: 100%; height: 4.5rem; color: var(--flint-link); }
-@container (max-width: 10rem) {
-  .flint-widget li { flex-direction: column; align-items: start; gap: .25rem; }
-  .flint-widget progress { max-width: 100%; margin: 0; }
-  .flint-widget li .flint-button { padding-inline: min(5%, .5rem); }
-  .flint-widget > strong { font-size: 1.25rem; }
+.flint-widget h2 { margin: 0 0 var(--flint-form-gap); font-size: 1rem; line-height: 1.35; font-weight: 650; }
+.flint-widget[data-kind="metric"] h2 { color: var(--flint-muted); font-size: .9375rem; }
+.flint-widget > strong {
+  display: block;
+  font-size: clamp(1.25rem, 15cqi, 2.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
 }
-.flint-widget-editor { max-width: 100%; }
+.flint-widget > p { margin: 0; }
+.flint-widget-empty { color: var(--flint-muted); }
+.flint-widget > p[role="status"], .flint-widget-editor > p[role="alert"] {
+  color: var(--flint-danger);
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: min(5%, .6rem);
+}
+.flint-widget ul { display: grid; row-gap: var(--flint-density-y); margin: 0; padding: 0; list-style: none; }
+.flint-widget li { display: flex; gap: .65rem; align-items: baseline; justify-content: space-between; }
+.flint-widget li, .flint-widget li > * { min-width: 0; max-width: 100%; }
+.flint-widget li small { color: var(--flint-muted); font-size: .9rem; font-variant-numeric: tabular-nums; text-align: end; }
+.flint-widget li small:empty { display: none; }
+.flint-widget[data-kind="actions"] ul { display: flex; flex-wrap: wrap; gap: var(--flint-density-y); }
+.flint-widget[data-kind="actions"] li { align-items: stretch; }
+.flint-widget[data-kind="distribution"] ul { grid-template-columns: 1fr .9fr fit-content(25%); column-gap: .65rem; }
+.flint-widget[data-kind="distribution"] li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.flint-widget[data-kind="distribution"] small { color: inherit; font-weight: 600; }
+.flint-widget progress { width: 100%; height: .75rem; accent-color: var(--flint-link); }
+.flint-widget svg { display: block; width: 100%; height: 4.5rem; margin-bottom: var(--flint-form-gap); color: var(--flint-link); }
+@container (max-width: 12rem) {
+  .flint-widget[data-kind="distribution"] ul { grid-template-columns: minmax(0, 1fr); }
+  .flint-widget[data-kind="distribution"] li { display: flex; align-items: start; }
+  .flint-widget li { flex-direction: column; align-items: start; gap: .25rem; }
+  .flint-widget li small { text-align: start; }
+  .flint-widget li .flint-button { padding-inline: min(5%, .5rem); }
+}
+.flint-widget-editor { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.flint-widget-editor summary::after {
+  content: "";
+  width: .45rem;
+  height: .45rem;
+  margin: -.2rem .1rem 0 .25rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.flint-widget-editor[open] summary::after { transform: rotate(225deg); margin-block: .2rem 0; }
 .flint-widget-editor[open] {
   container-type: inline-size;
-  width: min(100%, 28rem);
+  flex: 1 0 100%;
   border: 1px solid var(--flint-border);
-  border-radius: .75rem;
-  padding: .65rem;
+  border-radius: var(--flint-project-radius, .75rem);
+  padding: var(--flint-form-gap) var(--flint-panel-padding);
   background: var(--flint-surface);
 }
-.flint-widget-editor[data-widths="true"][open] { width: min(100%, 40rem); }
-.flint-widget-editor > p { color: var(--flint-muted); margin-block: .65rem; }
-.flint-widget-editor > p[role="alert"] { color: var(--flint-danger); }
-.flint-widget-row, .flint-widget-controls { display: flex; gap: .4rem; align-items: center; margin-block: .3rem; }
-.flint-widget-row label { flex: 1; display: flex; align-items: center; gap: .4rem; min-width: 0; overflow-wrap: anywhere; }
-.flint-widget-row input { flex: none; accent-color: var(--flint-accent); }
-.flint-widget-controls { flex-wrap: wrap; }
-.flint-widget-editor[data-widths="true"] .flint-widget-controls { margin-block: .85rem 0; }
+.flint-widget-hint { color: var(--flint-muted); margin: .35rem 0 0; font-size: .9rem; }
+.flint-widget-editor > p[role="alert"]:focus-visible { outline: 2px solid var(--flint-focus); outline-offset: 3px; }
+.flint-widget-rows {
+  clear: both;
+  display: grid;
+  gap: .3rem 2rem;
+  padding-block: var(--flint-form-gap);
+}
+.flint-widget-row, .flint-widget-controls { display: flex; gap: .35rem; align-items: center; }
+.flint-widget-row label { flex: 1; display: flex; align-items: center; gap: .55rem; min-width: 0; cursor: pointer; }
+.flint-widget-row input { flex: none; margin: 0; width: 1rem; height: 1rem; accent-color: var(--flint-accent); }
+.flint-widget-row select { width: 10rem; font-variant-numeric: tabular-nums; }
+.flint-widget-row button:disabled { cursor: not-allowed; opacity: .4; }
+.flint-widget-controls { border-top: 1px solid var(--flint-border); padding-top: var(--flint-form-gap); flex-wrap: wrap; gap: .5rem; }
 .flint-widget-editor[data-widths="true"] .flint-widget-controls button:first-child { margin-inline-end: auto; }
-.flint-widget-editor button { padding-block: .35rem; }
+@container (min-width: 40rem) {
+  .flint-widget-editor[open] summary { float: inline-start; margin-inline-end: .8rem; }
+  .flint-widget-hint { display: flex; align-items: center; min-height: var(--flint-control-height); margin: 0; }
+}
+@container (min-width: 62rem) {
+  /* Follow the keyboard and move arrows down each column before wrapping. */
+  .flint-widget-rows:has(> :nth-child(4)) { display: block; columns: 2; padding-block: .5rem; }
+  .flint-widget-row { break-inside: avoid; padding-block: .15rem; }
+}
 @container (max-width: 32rem) {
+  .flint-widget-rows { row-gap: var(--flint-density-y); padding-top: .25rem; }
   .flint-widget-editor[data-widths="true"] .flint-widget-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    margin-block: .8rem;
+    row-gap: 0;
   }
   .flint-widget-row select { grid-row: 2; grid-column: 1 / -1; width: 100%; }
-  .flint-widget-row button { min-width: 44px; min-height: 44px; }
+  .flint-widget-row button { min-width: 44px; }
+  .flint-widget-editor button, .flint-widget-row label { min-height: 44px; }
 }
 @container (max-width: 26rem) {
   .flint-widget-editor[data-widths="true"] .flint-widget-controls button { flex: 1; min-height: 44px; }
@@ -78,3 +131,7 @@
 }
 @media (max-width: 60rem) { .flint-widget { grid-column: span 6; } }
 @media (max-width: 42rem) { .flint-widget { grid-column: 1 / -1; } }
+@media (max-width: 42rem), (pointer: coarse) {
+  .flint-dashboard-overview .flint-button, .flint-widget-row button { min-height: 44px; }
+  .flint-widget-row button { min-width: 44px; }
+}
