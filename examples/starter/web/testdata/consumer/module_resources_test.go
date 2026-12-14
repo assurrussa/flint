@@ -70,8 +70,12 @@ func TestConsumerModuleResources(t *testing.T) {
 				},
 			}).AssertOK().AssertJSONPath("revision", "1")
 			first.Get("/office/categories").AssertOK()
-			first.Get("/office/stores").AssertOK()
+			first.Get("/office/stores").AssertOK().AssertInertia("Flint/Resources/Index").
+				AssertProp("total", 0).
+				AssertProp("resource.presentation.grid.emptyState.text", "No stores to show yet").
+				AssertProp("resource.presentation.grid.emptyState.translations.ru", "Пока нет доступных магазинов")
 			first.Get("/office/sellers").AssertOK().AssertInertia("Flint/Resources/Index").
+				AssertPropMissing("resource.presentation.grid.emptyState").
 				AssertProp("rows.0.values.name", seller.Name)
 			detail, err := panel.ReadRecord(ctx, "sellers", id)
 			if err != nil || detail.ID != id || len(detail.Values) != 1 || detail.Values["name"] != seller.Name {

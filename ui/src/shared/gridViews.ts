@@ -44,6 +44,24 @@ export function gridViewPager(pager: GridPagerData, state: GridViewsState): Grid
   }
 }
 
+export function resourceListPager(props: ListProps, state: GridViewsState) {
+  const pager = props.gridPager
+  if (!pager) return
+  if (!pager.refresh) return gridViewPager(pager, state)
+
+  // A counted page can jump straight to the last page. Simple only knows
+  // the previous page, which can also be empty after a large jump.
+  const navigation: GridPagerData = { sizes: pager.sizes }
+  if (!(props.gridScroll?.data ?? props.rows)?.length) {
+    if (pager.first) navigation.first = pager.refresh
+    else {
+      navigation.previous = pager.refresh
+      if (props.total < 0 && props.page > 2) navigation.first = pageURL(props, gridQueryHint(state))
+    }
+  }
+  return gridViewPager(navigation, state)
+}
+
 const key = (props: ListProps) => 'grid:' + props.resource.key
 const fields = (props: ListProps) => props.resource.fields.filter(field => field.read && !field.hideOnIndex)
 const drafts = new WeakMap<object, { scope: string, layout: GridLayout }>()

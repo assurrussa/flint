@@ -115,7 +115,16 @@ test('groups local administrators and roles without making the catalogue public'
   await people.getByRole('button', {name: 'Apply filters', exact: true}).click();
   await expect(people.getByRole('row').filter({hasText: memberEmail})).toBeVisible();
   await expect(people.getByRole('row').filter({hasText: ownerEmail})).toHaveCount(0);
-  await people.getByRole('button', {name: 'Reset filters'}).click();
+  // The directory's "search" key denotes a text filter, not a toolbar search.
+  const invitation = page.locator('.flint-heading').getByText(/^(Invite administrator|Administrator invitations are disabled\.)/);
+  const titleAction = await invitation.innerText();
+  await people.getByLabel('Email or name').fill('no-such-administrator');
+  await people.getByRole('button', {name: 'Apply filters', exact: true}).click();
+  await expect(people.locator('.datagrid-empty[role="status"]')).toContainText('No records match these filters.');
+  await expect(invitation).toHaveText(titleAction);
+  await expect(page.getByRole('link', {name: 'New record', exact: true})).toHaveCount(0);
+  await people.getByRole('button', {name: 'Reset filters'}).press('Enter');
+  await expect(people.getByRole('button', {name: 'Filters', exact: true})).toBeFocused();
   await expect(people.getByRole('row').filter({hasText: ownerEmail})).toBeVisible();
 
   await page.setViewportSize({width: 1280, height: 800});

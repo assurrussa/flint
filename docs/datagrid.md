@@ -171,6 +171,57 @@ primary key to break ties. Text and null ordering follow the selected database.
 With no sort selected, the existing order stays unchanged. Both clients keep
 the current sort when changing filters or pages.
 
+### Empty resource lists
+
+Use `GridPresentation.EmptyState` to tell readers what belongs in an empty
+list. The [starter catalog](../examples/starter/bootstrap/catalog.go) sets
+this field alongside its existing views. For a resource with no grid settings
+yet, set it before calling `flint.Model`.
+
+```go
+definition.Presentation.Grid = &resource.GridPresentation{
+    EmptyState: &resource.GridEmptyState{
+        Text: "No products to show yet",
+        Translations: map[string]string{
+            "ru": "Пока нет доступных товаров",
+        },
+    },
+}
+```
+
+Flint checks that `Text` is nonblank when the panel boots. React and Vue show
+the translation for the current language, falling back to `Text`. Omitting
+`EmptyState` keeps the built-in “No records available yet.” message. Use
+plain text suitable for every reader of the resource. The configuration
+travels with the resource description even when rows are visible.
+
+The message describes the first page of records visible to the current
+reader. A saved view that only changes sorting or layout can still show it.
+Flint uses the applied query and existing pagination data without counting
+records outside the reader's scope.
+
+| What the reader sees | What they can do |
+| --- | --- |
+| An empty unfiltered list | Use **New record** if the server offers it in the heading. |
+| No search results | **Clear search** keeps the filters, including the trash selection. |
+| No matches for the applied filters | **Reset filters** keeps the search and exits the trash. With both conditions applied, readers can change either one. |
+| Empty trash | **Reset filters** returns to active records. |
+| An empty page beyond the results | **Back to results** returns to the last counted page. Cursor lists offer **First page**. Simple lists offer **Previous** and a shortcut to the first page for larger jumps. |
+
+The list keeps previously loaded rows during scrolling. A failed refresh
+shows the error and lets the reader retry. The standalone DataGrid continues
+to display the `emptyLabel` supplied by its host.
+
+[Search results in React](starter-resource-search-react.png) ·
+[Empty catalog in Vue on mobile](starter-resource-empty-mobile-vue.png)
+
+**Upgrading** — convert positional literals such as
+`resource.GridPresentation{layout, views}` to
+`resource.GridPresentation{Layout: layout, Views: views}`. Existing keyed
+literals continue to work. Rebuild custom clients with the updated SDK to
+display the new messages. Older clients ignore the optional field, and
+updated clients use the built-in text with older servers.
+
 ### Automatic scrolling in Resources
 
 Use the native Laravel strategies `Counted` (`Paginate`), `Simple`
@@ -268,6 +319,7 @@ a conventional model-backed resource and a specialized resource.
 | --- | --- | --- |
 | Declare a resource | A typed model registration describes fields and checks policy/scope. | A short declaration for `Category` yields index, record view, and create/edit/delete UI without duplicating page or form code; hidden fields and denied operations stay hidden. |
 | Browse the resource | The standalone grid exposes sort and page events; its Laravel adapter handles scoped search, sorting, filters and counts. Model-backed resource lists also support opt-in field sorting before pagination. | The resource index and the standalone grid offer the same server-driven search, sort, filters and page-size choices without bypassing scope; navigation preserves query state. |
+| Understand an [empty resource list](#empty-resource-lists) | The resource owns messages, permissions and toolbar actions. | React and Vue distinguish an empty catalog from search, filters, trash, failed refresh and an out-of-range page. A reader without a create grant sees no create link. |
 | Change a model | Create forms support explicit initial values and scoped relation suggestions. Writes use typed Laravel validation, transactional hooks and optimistic concurrency. | Suggestions can be changed or cleared. Direct writes retain their omission semantics. A stale edit cannot silently overwrite a newer record. |
 | Show per-row commands | A standalone grid resolves actions from callbacks. Versioned resources using the native writer support [typed actions](resource-actions.md) in a row, detail view and selection. | Both embedded clients hide denied actions and explain disabled transitions. The starter exercises a shared cancellation form and rollback after a conflict. |
 | Use relationships | `flint.BelongsTo` supports native Laravel Go associations with `int64` or `string` IDs. [Collection tabs](relation-manager.md) support child forms and many-to-many links. | In the starter, edit a seller's products, attach stores to a product and follow the reverse collection on the store. Both clients keep parent edits while a child form is open. |

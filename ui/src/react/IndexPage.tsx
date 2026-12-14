@@ -10,12 +10,12 @@ import { ActionDialog } from './ActionDialog.tsx'
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
-import { createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, recordChanges, listFilters, type ListFilter, resourceSearch, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, watchListNavigation } from '../shared/list.ts'
+import { appliedSearchFilters, createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listFilters, type ListFilter, listResult, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, toggleChecked, watchListNavigation } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
-import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
+import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
-import { createGridViews, gridQueryHint, gridScope, gridViewPager } from '../shared/gridViews.ts'
+import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
 import { confirmBatch } from '../shared/gridControls.ts'
 import { GridControls } from './GridControls.tsx'
 import { RepeaterPreview } from './Repeater.tsx'
@@ -38,7 +38,7 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
   const name = 'filter.' + filter.key
   if (filter.kind === 'toggle') {
     return <label className="flint-filter-toggle">
-      <input id={id} name={name} type="checkbox" value="true" defaultChecked={value === 'true'} />
+      <input id={id} name={name} type="checkbox" value="true" defaultChecked={toggleChecked(value)} />
       {localized(language, filter.label, filter.labels)}
     </label>
   }
@@ -56,7 +56,7 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
 }
 
 export function IndexPage(props: ListProps) {
-  const { resource, rows = [], filters = {}, pageSize, total } = props
+  const { resource, filters = {}, pageSize, total } = props
   const formSuffix = formQuerySuffix(props)
   const exportKey = exportScope(props)
   const exporter = useMemo(() => resumeListExport(router, exportKey), [exportKey])
@@ -70,8 +70,6 @@ export function IndexPage(props: ListProps) {
   useEffect(() => restoreListFocus(resource), [resource])
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
-  const searchField = resourceSearch(resource)
-  const searchValue = searchField ? filters[searchField.key] ?? '' : ''
   const { language, t } = useLocale()
   const filterFields = listFilters(props, language)
   const title = localized(language, resource.title, resource.titles)
@@ -80,13 +78,14 @@ export function IndexPage(props: ListProps) {
   const scope = gridScope(props)
   const grid = useMemo(() => createGridViews(props, url => router.get(url)), [scope])
   const layoutState = useSyncExternalStore(grid.subscribe, grid.getSnapshot)
+  const pager = resourceListPager(props, layoutState)
   useEffect(() => { grid.sync(props) }, [grid, props])
   useLayoutEffect(() => () => grid.dispose(), [grid])
-  const filterCount = Object.keys(filters).length - (searchValue ? 1 : 0)
-  const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [actions] = useState(() => createListActions(router))
   const { busy, error, message, needsRefresh, conflict, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
   const [navigating, setNavigating] = useState(false)
+  const { searchField, searchValue, filterCount, rows, empty } = listResult(props, language, busy || navigating, error)
+  const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
   useLayoutEffect(() => watchListNavigation(router, pending => {
     if (pending) {
@@ -141,7 +140,11 @@ export function IndexPage(props: ListProps) {
   }
 
   function search(term: string) {
-    if (!busy && searchField) router.get(pageURL({ ...props, filters: listSearchFilters(filters, searchField.key, term) }, gridQueryHint(layoutState)))
+    if (busy || !searchField) return
+    const next = listSearchFilters(filters, searchField.key, term)
+    router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)), {}, {
+      onBeforeUpdate: term.trim() ? undefined : afterListReset(resource, 'search'),
+    })
   }
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
@@ -150,8 +153,10 @@ export function IndexPage(props: ListProps) {
   }
 
   function resetFilters() {
-    const next = searchField ? listSearchFilters({}, searchField.key, searchValue) : {}
-    router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)))
+    const next = appliedSearchFilters(props)
+    router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)), {}, {
+      onBeforeUpdate: afterListReset(resource, 'filters'),
+    })
   }
 
   useEffect(() => { if (props.openRecord) view(props.openRecord) }, [props.openRecord?.id])
@@ -204,7 +209,7 @@ export function IndexPage(props: ListProps) {
         <DataGrid columns={gridColumns} layout={layoutState.layout} onLayoutChange={grid.update}
           resizeLabel={column => t('Resize {name}', { name: column.label })}
           sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }, gridQueryHint(layoutState)), {}, { preserveState: true, preserveScroll: true })}
-          rows={props.gridScroll?.data ?? rows} busy={busy} emptyLabel={t('No records found.')} actionsLabel={t('Actions')}
+          rows={rows} busy={busy || navigating} emptyLabel={empty.label} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
             const value = row.values[column.key]
             if (column.image) return <GridImage value={value} display={column.image} alt={column.label} preview={previewImage(column.label)} />
@@ -290,7 +295,7 @@ export function IndexPage(props: ListProps) {
       <section key={scope} className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
         <div className="flint-list-toolbar">
           {searchField && (
-            <form className="flint-list-search" role="search" onSubmit={submitSearch} key={searchField.key + ':' + searchValue}>
+            <form className="flint-list-search" role="search" onKeyDown={preventRepeatedEnter} onSubmit={submitSearch} key={searchField.key + ':' + searchValue}>
               <input autoComplete="off" type="search" name="search" defaultValue={searchValue}
                      aria-label={localized(language, searchField.label, searchField.labels)}
                      placeholder={localized(language, searchField.label, searchField.labels)} />
@@ -301,7 +306,7 @@ export function IndexPage(props: ListProps) {
           )}
           {filterFields.length > 0 && (
             <button className="flint-button flint-button-secondary" type="button" aria-expanded={filtersOpen}
-                    aria-controls="flint-list-filters" aria-description={t('Active filters: {count}', { count: filterCount })}
+                    aria-controls="flint-list-filters" onKeyDown={preventRepeatedEnter} aria-description={t('Active filters: {count}', { count: filterCount })}
                     onClick={() => setFiltersOpen(open => !open)}>
               <Icon name="filters" />{t('Filters')}
               {filterCount > 0 && <span className="flint-filter-count" aria-hidden="true">{filterCount}</span>}
@@ -338,7 +343,7 @@ export function IndexPage(props: ListProps) {
             onClick={() => select([])}>{t('Clear selection')}</button>
         </div>}
         {filterFields.length > 0 && (
-          <form id="flint-list-filters" className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>
+          <form id="flint-list-filters" onKeyDown={preventRepeatedEnter} className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>
             {searchField && <input type="hidden" name={'filter.' + searchField.key} value={searchValue} />}
             <div className="flint-filter-fields">
               {filterFields.map(field => <FilterControl key={field.key} filter={field} value={filters[field.key] ?? ''} />)}
@@ -376,15 +381,17 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
+        {empty.icon && <div className="flint-list-empty-icon"><Icon name={empty.icon} /></div>}
         {props.gridScroll ? <InfiniteScroll data="gridScroll" manual={!props.gridAutoLoad} onlyNext preserveUrl
           next={({ fetch, hasMore, loading }) => hasMore && <div className="flint-pagination">
             <button type="button" className="flint-button flint-button-secondary" disabled={busy || loading}
               onClick={() => fetch()}>{t('Load more')}</button>
           </div>}>{table}</InfiniteScroll> : table}
+        {empty.hint && <p className="flint-list-empty-hint">{empty.hint}</p>}
         <div className="flint-list-footer">
           {total >= 0 && <span className="flint-count">{recordCount(language, total)}</span>}
-          {props.gridPager && <Pager pager={gridViewPager(props.gridPager, layoutState)} pageSize={pageSize}
-            label={t('Pagination')} previousLabel={t('Previous')} nextLabel={t('Next')}
+          {pager && <Pager pager={pager} pageSize={pageSize}
+            label={t('Pagination')} previousLabel={t(props.gridPager?.refresh && total >= 0 ? 'Back to results' : 'Previous')} nextLabel={t('Next')}
             sizeLabel={t('Rows per page')} restartLabel={t('First page')} busy={busy}
             onNavigate={url => router.get(url, {}, { preserveScroll: true })} />}
         </div>
