@@ -34,7 +34,7 @@ func (s *store[T]) authorize(ctx context.Context, operation resource.Operation, 
 		return err
 	}
 	if operation == resource.Update && row != nil && s.options.AuthorizeEdit != nil {
-		return s.options.AuthorizeEdit(ctx, *row)
+		return s.options.AuthorizeEdit(writeAuthorityContext(ctx), *row)
 	}
 	return nil
 }
@@ -43,7 +43,7 @@ func (s *store[T]) authorizeResource(ctx context.Context, operation resource.Ope
 	if err := s.checkAccess(ctx, operation, row); err != nil {
 		return err
 	}
-	return s.options.Authorize(ctx, operation, row)
+	return s.options.Authorize(writeAuthorityContext(ctx), operation, row)
 }
 
 func (s *store[T]) checkAccess(ctx context.Context, operation resource.Operation, row *T) error {
@@ -53,14 +53,14 @@ func (s *store[T]) checkAccess(ctx context.Context, operation resource.Operation
 	}
 	key := s.permissionKey(operation)
 	if row == nil {
-		return s.checkOperationGrant(ctx, decision, operation)
+		return s.checkOperationGrant(writeAuthorityContext(ctx), decision, operation)
 	}
 	return s.checkPermission(ctx, decision, key, row)
 }
 
 func (s *store[T]) checkPermission(ctx context.Context, decision accesscheck.Decision, key string, row *T) error {
 	if s.options.AccessScopes == nil {
-		return decision.Check(ctx, key)
+		return decision.Check(writeAuthorityContext(ctx), key)
 	}
 	scopes, err := s.options.AccessScopes(ctx, *row)
 	if err != nil {
@@ -74,7 +74,7 @@ func (s *store[T]) checkPermission(ctx context.Context, decision accesscheck.Dec
 			return fmt.Errorf("resource %s: invalid resolved scope", s.descriptor.Key)
 		}
 	}
-	return decision.Check(ctx, key, scopes...)
+	return decision.Check(writeAuthorityContext(ctx), key, scopes...)
 }
 
 func (s *store[T]) checkOperationGrant(ctx context.Context, decision accesscheck.Decision, op resource.Operation) error {
@@ -96,7 +96,7 @@ func (s *store[T]) visible(ctx context.Context, query *model.Builder[T]) (*model
 	if decision == nil {
 		return query, nil
 	}
-	grants, err := decision.Grants(ctx, s.permissionKey(resource.List))
+	grants, err := decision.Grants(writeAuthorityContext(ctx), s.permissionKey(resource.List))
 	if err != nil {
 		return nil, err
 	}
@@ -117,11 +117,14 @@ func (s *store[T]) visible(ctx context.Context, query *model.Builder[T]) (*model
 }
 
 func (s *store[T]) findWritten(ctx context.Context, id string, operation resource.Operation) (T, error) {
-	if accesscheck.From(ctx) == nil {
-		return s.find(ctx, id, false)
-	}
-	row, err := s.findRow(ctx, id, false, false)
+	query, err := s.writeScope(ctx)
 	if err != nil {
+		var empty T
+		return empty, err
+	}
+	requireVisible := accesscheck.From(ctx) == nil
+	row, err := s.findOn(ctx, s.trashScope(query, false), id, false, requireVisible)
+	if err != nil || requireVisible {
 		return row, err
 	}
 	return row, s.checkAccess(ctx, operation, &row)

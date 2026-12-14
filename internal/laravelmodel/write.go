@@ -40,6 +40,10 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 		modelValue.FieldByIndex(s.revision.index).SetInt(1)
 	}
 
+	ctx, err = s.writeContext(ctx)
+	if err != nil {
+		return resource.Record{}, err
+	}
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
 		return s.createInTransaction(ctx, row, values, mutation, writePlan[T]{})
 	})
@@ -84,6 +88,11 @@ func (s *store[T]) createInTransaction(
 func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db.Values) error {
 	if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
 		return err
+	}
+	if s.options.Connection != nil {
+		if _, err := s.writeScope(ctx); err != nil {
+			return err
+		}
 	}
 	if s.historyEnabled(ctx) || len(s.relations) != 0 && !s.HasReactiveForm() {
 		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
@@ -156,6 +165,10 @@ func (s *store[T]) update(
 			return write(ctx, row, changes, revision)
 		}
 	}
+	ctx, err := s.writeContext(ctx)
+	if err != nil {
+		return resource.UpdateOutcome{}, err
+	}
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.UpdateOutcome, error) {
 		return recordupdate.Run(ctx, operations, id, revision, func(T) (map[string]any, error) {
 			changes, err := validate()
@@ -197,7 +210,12 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 	ops := recordupdate.Store[T]{
 		Prepare: s.prepareUpdate(input),
 		Lock: func(ctx context.Context, id string) (T, error) {
-			builder := s.trashScope(s.scoped(ctx), false)
+			query, err := s.writeScope(ctx)
+			if err != nil {
+				var empty T
+				return empty, err
+			}
+			builder := s.trashScope(query, false)
 			if len(s.relations) != 0 || s.HasReactiveForm() || s.historyEnabled(ctx) {
 				var empty T
 				if err := s.checkMutationConnection(ctx, builder); err != nil {

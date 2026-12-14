@@ -125,3 +125,49 @@ source is never modified. Only submitting the create form writes the new row.
 
 Rebuild custom React and Vue clients with the matching SDK before enabling
 these options.
+
+## Use a separate database for ordinary forms
+
+Set `flint.ModelOptions[T].Connection` to a host-owned Laravel Go
+`*db.DB` when a list and its create/edit forms belong to a separate
+business database. Leave it nil to keep normal app-connection behaviour.
+The application opens, migrates and closes the business connection.
+
+```go
+options := flint.ModelOptions[Tariff]{
+    Connection: businessDB,
+    Scope:      tariffScope, // Keep tenant and visibility predicates here.
+    Authorize:  authorizeTariff,
+}
+```
+
+Use the supplied scoped builder. If an existing scope calls
+`On(businessDB)`, Flint keeps its predicates and rebinds the write
+query to the transaction on that pool. Locking, validation, the model
+write, `AfterWrite` and the result read run on that transaction. A
+write scope that points to another pool is rejected. A call already
+inside a transaction on another pool is also rejected, not committed
+separately. Authentication, sessions, and permission callbacks stay
+on the caller's original application connection.
+
+This opt-in currently supports ordinary create and edit only. It does
+not enable delete/restore, built-in record history, spreadsheet import,
+action/batch writes, file receipts, or relation/repeater/reactive form
+writes on another database. Unsupported declarations fail at startup.
+Normal reads and Resource exports can use the resource connection;
+the panel journal and other panel tables are not moved. If the host
+needs a durable change notice, persist it in the business database
+from `AfterWrite` using the supplied transaction. There is no shared
+transaction between the panel and business databases.
+
+### Read replicas
+
+Flint reuses the supplied Laravel Go pool, including its configured
+writer, read replicas and sticky setting. Transactional reads and writes
+use its primary. Outside a transaction, Laravel's normal read routing
+applies. Within a request, sticky routing applies to that connection if
+enabled. Laravel Go's `PreventStaleDatabaseReads` applies across
+requests only to the app's default connection, not to a separate resource
+connection. A redirected list may briefly display replica data. If this
+resource must always display primary data, supply `businessDB.Writer()`
+as its connection and let the scope use the supplied builder.
