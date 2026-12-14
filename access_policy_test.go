@@ -145,14 +145,23 @@ func TestHostListGrantControlsVisibilityBeforeCount(t *testing.T) {
 	if err != nil || page.Total != 1 || len(page.Records) != 1 || page.Records[0].ID != "2" {
 		t.Fatalf("scopes leaked rows or total: %+v, %v", page, err)
 	}
+	if n, err := panel.CountRecords(ctx, "tasks"); err != nil || n != page.Total {
+		t.Fatalf("scoped count = %d, %v", n, err)
+	}
 	selected.Store(uint32(flint.AccessDeny))
 	if _, err := panel.ListRecords(ctx, "tasks", resource.Query{}); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("empty grant did not deny despite the built-in global grant: %v", err)
+	}
+	if _, err := panel.CountRecords(ctx, "tasks"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("count ignored the revoked list grant: %v", err)
 	}
 	selected.Store(uint32(flint.AccessAll))
 	page, err = panel.ListRecords(ctx, "tasks", resource.Query{})
 	if err != nil || page.Total != 3 {
 		t.Fatalf("explicit all: %+v, %v", page, err)
+	}
+	if n, err := panel.CountRecords(ctx, "tasks"); err != nil || n != page.Total {
+		t.Fatalf("global count = %d, %v", n, err)
 	}
 }
 

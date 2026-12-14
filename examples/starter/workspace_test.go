@@ -55,5 +55,6 @@ func TestWorkspaceOptOut(t *testing.T) {
 	client := laraveltest.New(t, bootstrap.Options(env))
 	client.Command("migrate --force").AssertSuccessful()
 	user := models.User{ID: 11, Admin: true, Email: seeders.DemoEmail, TeamID: 11}
+	client.ActingAs(&user).Get("/admin").AssertOK().AssertPropMissing("dashboardWidgets")
 	client.ActingAs(&user).PostJSON(workspaceURL, map[string]string{}).AssertStatus(http.StatusNotFound)
 }

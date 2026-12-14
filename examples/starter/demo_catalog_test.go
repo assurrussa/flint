@@ -88,6 +88,8 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	browser := openStarterBrowser(t, options, panel)
 	browser.get("/admin/demo-products").wantRedirect(t, adminLoginPath+"?return_to=%2Fadmin%2Fdemo-products")
 	browser.loginAdmin("")
+	// Two active legacy products, the case-variant SKU and three seeded products. Retired stock is in the trash.
+	checkProductMetric(t, browser, "6")
 	products := browser.get("/admin/demo-products")
 	products.wantStatus(t, http.StatusOK)
 	for _, value := range []string{"Signal Lamp", "Northwind Works", "DEMO-LAMP", "Riverside", "Hilltop", "Desk Mat", "Cable Clip"} {
@@ -114,6 +116,7 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	h.Set("X-CSRF-Token", csrfMeta(t, create.body))
 	payload := fmt.Sprintf(`{"values":{"name":"Fixture product","seller":"%d"}}`, seller.ID)
 	browser.send(http.MethodPost, path, payload, h).wantStatus(t, http.StatusOK)
+	checkProductMetric(t, browser, "7")
 	product, err := model.Query[models.DemoProduct]().WhereEq("name", "Fixture product").First(setup.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -123,8 +126,10 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 		wantStatus(t, http.StatusOK)
 	browser.send(http.MethodDelete, record, `{"revision":"1"}`, h).wantStatus(t, http.StatusConflict)
 	browser.send(http.MethodDelete, record, `{"revision":"2"}`, h).wantStatus(t, http.StatusOK)
+	checkProductMetric(t, browser, "6")
 	browser.get(record+"/edit").wantStatus(t, http.StatusNotFound)
 	browser.send(http.MethodPatch, record+"/restore", `{"revision":"3"}`, h).wantStatus(t, http.StatusOK)
+	checkProductMetric(t, browser, "7")
 	browser.get(record+"/edit").wantStatus(t, http.StatusOK)
 	checkSellerProducts(t, setup, browser, h, seller)
 	checkStoreRelations(t, setup, browser, h, product)
@@ -132,6 +137,31 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	checkDemoProductImport(t, setup, browser, h.Get("X-CSRF-Token"))
 	checkProductSKUWrites(t, setup, browser, h, seller)
 	checkProductApply(t, setup, browser, h.Get("X-CSRF-Token"), seller.ID)
+}
+
+func checkProductMetric(t *testing.T, browser starterBrowser, want string) {
+	t.Helper()
+	var page struct {
+		Props struct {
+			Widgets []struct {
+				Key   string `json:"key"`
+				Value string `json:"value"`
+				Items []struct {
+					URL string `json:"url"`
+				} `json:"items"`
+			} `json:"dashboardWidgets"`
+		} `json:"props"`
+	}
+	readCatalogPage(t, browser.get("/admin"), &page)
+	widgets := page.Props.Widgets
+	if len(widgets) != 2 || widgets[0].Key != "product-count" || widgets[0].Value != want || widgets[1].Key != "quick-actions" {
+		t.Fatalf("expected %s active products and quick actions, got %+v", want, widgets)
+	}
+	actions := widgets[1].Items
+	if len(actions) != 3 || actions[0].URL != "/admin/demo-products/create" ||
+		actions[1].URL != "/admin/demo-sellers/create" || actions[2].URL != "/admin/demo-messages/create" {
+		t.Fatalf("unexpected independent owner shortcuts: %+v", actions)
+	}
 }
 
 func checkDemoCatalogSearch(t *testing.T, browser starterBrowser) {
@@ -160,17 +190,23 @@ type catalogSearchRow struct {
 
 func catalogResult(t *testing.T, response starterResponse) []catalogSearchRow {
 	t.Helper()
-	match := initialPagePattern.FindStringSubmatch(response.body)
-	if len(match) != 2 {
-		t.Fatal("response did not contain the initial Inertia page")
-	}
 	var page struct {
 		Props struct {
 			Rows []catalogSearchRow `json:"rows"`
 		} `json:"props"`
 	}
-	if err := json.Unmarshal([]byte(match[1]), &page); err != nil {
+	readCatalogPage(t, response, &page)
+	return page.Props.Rows
+}
+
+func readCatalogPage(t *testing.T, response starterResponse, page any) {
+	t.Helper()
+	response.wantStatus(t, http.StatusOK)
+	match := initialPagePattern.FindStringSubmatch(response.body)
+	if len(match) != 2 {
+		t.Fatal("response did not contain the initial Inertia page")
+	}
+	if err := json.Unmarshal([]byte(match[1]), page); err != nil {
 		t.Fatal(err)
 	}
-	return page.Props.Rows
 }

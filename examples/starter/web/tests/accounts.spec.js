@@ -189,6 +189,11 @@ test('independent login, account settings and the public project brand', async (
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole('link', { name: 'Appearance settings' })).toHaveAttribute('href', '/admin/settings/appearance');
+  await expect(page.getByRole('region', { name: 'Total products' }).locator('strong')).toHaveText('3');
+  const quickActions = page.getByRole('region', { name: 'Quick actions' });
+  await expect(quickActions.getByRole('link')).toHaveText(['Add product', 'Add seller']);
+  await expect(quickActions.getByRole('link', { name: 'Add product' })).toHaveAttribute('href', '/admin/demo-products/create');
+  await expect(quickActions.getByRole('link', { name: 'Add seller' })).toHaveAttribute('href', '/admin/demo-sellers/create');
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('historyKey'))).toMatch(/^\[/);
   const session = (await context.cookies()).find(cookie => cookie.name === 'flint_admin_session');
   expect(session.expires).toBeGreaterThan(Date.now() / 1000);
@@ -235,6 +240,7 @@ test('independent login, account settings and the public project brand', async (
     await expect(page).toHaveURL(/\/admin\/access\/preview\/view\/preview-example\//);
     const previewRoot = page.url();
     await expect(page.locator('.flint-layout-notice')).toContainText('Role preview: Preview example');
+    await expect(page.locator('.flint-widget')).toHaveCount(0);
     await page.getByRole('button', {name: 'Open navigation'}).click();
     const nav = page.getByRole('dialog', {name: 'Navigation'}).getByRole('navigation', {name: 'Administration'});
     await nav.getByRole('link', {name: 'Administrators', exact: true}).click();
