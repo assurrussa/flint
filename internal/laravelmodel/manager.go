@@ -202,6 +202,9 @@ func (c Collection[T, R]) bind(parent *store[T], resources map[string]Compiled) 
 		return nil, fmt.Errorf("relation %q requires registered resource %q for %s", c.name, c.target, reflect.TypeFor[R]())
 	}
 	m := &manager[T, R]{spec: c, parent: parent, target: target}
+	if target.options.Connection != nil && m.mutable() {
+		return nil, fmt.Errorf("relation %q cannot write to a resource with a selected connection", c.name)
+	}
 	if err := m.validate(); err != nil {
 		return nil, fmt.Errorf("relation %q: %w", c.name, err)
 	}
