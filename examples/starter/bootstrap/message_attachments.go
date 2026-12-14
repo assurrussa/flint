@@ -95,7 +95,7 @@ func (a demoAttachmentAccess) attachmentPostURL(ctx context.Context, row models.
 	if !ok || row.PostID <= 0 || a.checkDemoResource(ctx, demoMessageKey, resource.List) != nil {
 		return ""
 	}
-	return flint.PanelURL(r, "/"+demoMessageKey+"/"+strconv.FormatInt(row.PostID, 10)+"/view")
+	return flint.PanelURL(r.WithContext(ctx), "/"+demoMessageKey+"/"+strconv.FormatInt(row.PostID, 10)+"/view")
 }
 
 func createDemoMessageAttachment(ctx context.Context, attachment *models.DemoMessageAttachment) error {
