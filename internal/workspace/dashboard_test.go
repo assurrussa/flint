@@ -45,6 +45,26 @@ func TestRejectInvalidDashboardWidths(t *testing.T) {
 	}
 }
 
+func TestDashboardFieldAliases(t *testing.T) {
+	for _, value := range []string{
+		`{"order":["a"],"Order":["b"],"spans":{"a":3}}`,
+		`{"Hidden":null,"hidden":["a"]}`,
+		`{"spans":{"a":3},"Spans":{"a":6}}`,
+		`{"o-rder":[]}`,
+	} {
+		input := workspace.Entry{Revision: "1", Value: json.RawMessage(value)}
+		if _, ok := workspace.Normalize(workspace.DashboardKey, input); ok {
+			t.Errorf("accepted ambiguous or unknown dashboard field in %s", value)
+		}
+	}
+	// A legacy client can use a single mixed-case name. Widget keys are case-sensitive.
+	input := workspace.Entry{Revision: "1", Value: json.RawMessage(`{"Order":["A","a"],"Hidden":[],"Spans":{"A":1,"a":6}}`)}
+	got, ok := workspace.Normalize(workspace.DashboardKey, input)
+	if !ok || string(got.Value) != `{"order":["A","a"],"hidden":[],"spans":{"A":1,"a":6}}` {
+		t.Fatalf("legacy fields or distinct widget keys rejected: %s", got.Value)
+	}
+}
+
 func TestDashboardUnicodeKeys(t *testing.T) {
 	const data = `{"order":[],"hidden":[],"spans":{"\ufffd":1,"\ud83d\ude00":12}}`
 	got, ok := workspace.Normalize(workspace.DashboardKey, workspace.Entry{Revision: "0", Value: json.RawMessage(data)})

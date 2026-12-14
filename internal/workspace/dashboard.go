@@ -1,9 +1,9 @@
 package workspace
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 )
 
@@ -54,15 +54,15 @@ func decodeDashboard(input Entry) (dashboard, error) {
 	if len(input.Value) > maxPayload {
 		return dashboard{}, ErrDashboardTooLarge
 	}
-	// Reject duplicate names and malformed Unicode before decoding can
-	// overwrite another widget's width or replace a key with U+FFFD.
-	if !validEntry(input) || !input.Value.IsValid() {
+	if !validEntry(input) {
 		return dashboard{}, ErrInvalidDashboard
 	}
+	// Keep legacy field matching (e.g. Order), but reject two spellings
+	// of the same field, duplicate widget keys and malformed Unicode.
 	var d dashboard
-	dec := json.NewDecoder(bytes.NewReader(input.Value))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&d); err != nil {
+	err := jsonv2.Unmarshal(input.Value, &d, jsonv2.MatchCaseInsensitiveNames(true),
+		json.MatchCaseSensitiveDelimiter(true), jsonv2.RejectUnknownMembers(true))
+	if err != nil {
 		if errors.Is(err, ErrDashboardTooLarge) {
 			return dashboard{}, err
 		}

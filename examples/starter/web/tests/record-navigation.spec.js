@@ -158,6 +158,18 @@ test('previews, cancels and saves explicit widget widths without redundant write
   await button('Cancel').click();
   await expect(card).toHaveCSS('grid-column-start', 'span 3');
   await toggle();
+  // Browsers coalesce toggle events when the editor reopens in the same task.
+  for (const dismiss of [button('Cancel'), editor.locator('summary')]) {
+    await width().selectOption('6');
+    await expect(card).toHaveCSS('grid-column-start', 'span 6');
+    await dismiss.evaluate(control => {
+      const summary = control.closest('details').querySelector('summary');
+      control.click();
+      summary.click();
+    });
+    await expect(width()).toHaveValue('');
+    await expect(card).toHaveCSS('grid-column-start', 'span 3');
+  }
   await button('Save').click();
   await expect(editor).toHaveJSProperty('open', false);
   expect(writes).toHaveLength(0);
@@ -175,8 +187,15 @@ test('previews, cancels and saves explicit widget widths without redundant write
     await route.continue();
   }, { times: 1 });
   const saved = workspaceSaved(page, 'dashboard');
-  await button('Save').click();
+  // Neither another Save nor Cancel can interrupt the write before the next render.
+  await button('Save').evaluate(control => {
+    const cancel = [...control.closest('details').querySelectorAll('button')].find(b => b.textContent === 'Cancel');
+    control.click();
+    control.click();
+    cancel.click();
+  });
   try {
+    await expect(editor).toHaveJSProperty('open', true);
     await expect(button('Save')).toBeDisabled();
     await expect(button('Cancel')).toBeDisabled();
     await expect(width()).toBeDisabled();

@@ -91,6 +91,10 @@ func TestDashboardWidthsDatabaseMatrix(t *testing.T) {
 		one.PostJSON(workspaceURL, dashboardChange("0", nil)).AssertOK().AssertJSONMissingPath("value.spans")
 		one.PostJSON(workspaceURL, dashboardChange("1", map[string]int{"product-count": 13})).
 			AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("code", "invalid_workspace")
+		one.PostJSON(workspaceURL, map[string]any{
+			"key": "dashboard", "revision": "1",
+			"value": map[string]any{"order": []string{"product-count"}, "Order": []string{"category-activity"}},
+		}).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("code", "invalid_workspace")
 		one.PostJSON(workspaceURL, dashboardChange("1", map[string]int{"product-count": 6})).
 			AssertOK().AssertJSONPath("revision", "2")
 		two.PostJSON(workspaceURL, dashboardChange("0", map[string]int{"product-count": 12})).

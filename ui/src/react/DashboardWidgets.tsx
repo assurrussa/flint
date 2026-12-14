@@ -15,34 +15,42 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   const [layout, setLayout] = useState(() => dashboardLayout(page, widgets))
   useLayoutEffect(() => receiveDashboard(page), [page])
   const [busy, setBusy] = useState(false)
+  // A second activation can arrive before React commits the disabled controls.
+  const saving = useRef(false)
   const [error, setError] = useState('')
   const editor = useRef<HTMLDetailsElement>(null)
   const widths = shell.workspace?.dashboardWidths
   const arranged = arrange(widgets, layout)
   const title = (widget: Widget) => localized(language, widget.title, widget.titles)
-  function close() {
-    if (editor.current) editor.current.open = false
-    editor.current?.querySelector('summary')?.focus()
-  }
-  function toggle() {
-    if (!widths || editor.current?.open) return
+  // Restore before closing. Rapid reopen can coalesce the native toggle events.
+  function restoreOnClose() {
+    if (!widths || !editor.current?.open) return
     setLayout(dashboardLayout(page, widgets))
     setError('')
   }
+  function close() {
+    restoreOnClose()
+    if (editor.current) editor.current.open = false
+    editor.current?.querySelector('summary')?.focus()
+  }
   async function save() {
-    if (busy) return
+    if (saving.current) return
+    saving.current = true
     setBusy(true)
     setError('')
     try {
       await saveDashboardLayout(page, widgets, layout)
       close()
     } catch (err) { setError((err as Error).message) }
-    finally { setBusy(false) }
+    finally {
+      saving.current = false
+      setBusy(false)
+    }
   }
   return <>
-    {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} onToggle={toggle} data-widths={widths}>
+    {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} data-widths={widths}>
       <summary className="flint-button flint-button-secondary" aria-disabled={busy}
-        onClick={event => { if (busy) event.preventDefault() }}>{t('Arrange widgets')}</summary>
+        onClick={event => saving.current ? event.preventDefault() : restoreOnClose()}>{t('Arrange widgets')}</summary>
       {widths && <p>{t('Widths apply on wide screens.')}</p>}
       {arranged.map((widget, index) => <div key={widget.key} className="flint-widget-row">
         <label><input type="checkbox" checked={!layout.hidden.includes(widget.key)} disabled={busy}
@@ -63,7 +71,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
         <button type="button" disabled={busy} className="flint-button flint-button-secondary"
           onClick={() => setLayout(defaultLayout(widgets))}>{t('Reset widgets')}</button>
         {widths && <button type="button" disabled={busy} className="flint-button flint-button-secondary"
-          onClick={close}>{t('Cancel')}</button>}
+          onClick={() => { if (!saving.current) close() }}>{t('Cancel')}</button>}
         <button type="button" disabled={busy} className="flint-button" onClick={save}>{t('Save')}</button>
       </div>
     </details>}
