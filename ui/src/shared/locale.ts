@@ -108,6 +108,8 @@ const russian: Record<string, string> = {
   '{processed} of {total}': '{processed} из {total}',
   'Available until {time}': 'Доступно до {time}',
   'Mark as read': 'Отметить прочитанным',
+  'Remove from history': 'Убрать из истории',
+  'Could not remove the operation from history.': 'Не удалось убрать операцию из истории.',
   'Unread results · {count}': 'Непрочитанные результаты · {count}',
   'Active operations · {count}': 'Активные операции · {count}',
   'Could not refresh operations.': 'Не удалось обновить список операций.',

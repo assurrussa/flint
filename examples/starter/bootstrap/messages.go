@@ -17,7 +17,7 @@ import (
 
 func demoMessageResource(video bool) flint.Registration {
 	definition := flint.Resource[models.DemoMessage]{
-		Key: demoMessageKey, Title: "Demo messages", SoftDelete: true, BulkTrash: true,
+		Key: demoMessageKey, Title: "Demo messages", DirectView: true, SoftDelete: true, BulkTrash: true,
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []resource.Field{
 			fields.Integer("id", "ID", fields.Sortable()),

@@ -29,13 +29,38 @@ export function isDialogBackdrop(event: Pick<MouseEvent, 'target' | 'currentTarg
   return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom
 }
 
-// Inline previews use the already authorized panel file route, never an arbitrary external URL.
-export function recordMediaSource(value: FieldValue | undefined): string {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return ''
+function sameOriginRecordURL(value: FieldValue | undefined): URL | undefined {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return undefined
   try {
     const url = new URL(value, window.location.href)
-    return url.origin === window.location.origin ? url.pathname + url.search : ''
+    // The returned pathname is parsed again as a relative reference. A
+    // normalized leading double slash would be interpreted as a host.
+    if (url.origin === window.location.origin && !url.pathname.startsWith('//')) return url
+  } catch { return undefined }
+}
+
+// Inline previews use the authorized file route without a fragment.
+export function recordMediaSource(value: FieldValue | undefined): string {
+  const url = sameOriginRecordURL(value)
+  return url ? url.pathname + url.search : ''
+}
+
+// Field links navigate to the full destination, including an in-page anchor.
+export function recordFieldHref(value: string | undefined, external = false): string {
+  if (external) return externalFieldHref(value)
+  const url = sameOriginRecordURL(value)
+  return url ? url.pathname + url.search + url.hash : ''
+}
+
+function externalFieldHref(value: string | undefined): string {
+  if (typeof value !== 'string' || /[\x00-\x20\x7f\\]/.test(value)) return ''
+  const authority = /^https:\/\/([^/?#]+)/i.exec(value)?.[1]
+  if (!authority || authority.includes('@') || authority.endsWith(':')) return ''
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' && url.hostname && !url.username && !url.password) return url.href
   } catch { return '' }
+  return ''
 }
 
 export function recordFilePreviewURL(source: string, variant: 'preview' | 'primary' = 'preview'): string {
@@ -49,6 +74,8 @@ export function recordFilePreviewURL(source: string, variant: 'preview' | 'prima
 export async function loadRecordFileSizes(row: ListRecord, signal: AbortSignal, fields?: readonly Field[]): Promise<Record<string, number>> {
   const sizes = await Promise.all(Object.keys(row.fileInfo ?? {}).map(async key => {
     if (fields && !fields.some(field => field.key === key && field.read && !field.hideOnDetail)) return null
+    const known = row.fileInfo?.[key]?.size
+    if (known !== undefined) return [key, known] as const
     const source = recordMediaSource(row.values[key])
     if (!source) return null
     try {
@@ -64,7 +91,13 @@ export async function loadRecordFileSizes(row: ListRecord, signal: AbortSignal, 
 }
 
 export function recordFileSize(size: number, language: string): string {
-  return new Intl.NumberFormat(language, { style: 'unit', unit: 'byte', unitDisplay: 'short' }).format(size)
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
+  let index = 0
+  while (size >= 1000 && index < units.length - 1) {
+    size /= 1000
+    index++
+  }
+  return new Intl.NumberFormat(language, { style: 'unit', unit: units[index], unitDisplay: 'short', maximumFractionDigits: 1 }).format(size)
 }
 
 export interface RecordAttachment {

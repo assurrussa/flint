@@ -153,9 +153,11 @@ export function Sidebar(props: SlotProps) {
           {item.children.map(navLink)}
         </div> : navLink(item.link),
       )}
-      {homeUrl && <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
-        <Icon name="back" /><span className="flint-nav-label">{t('Back to application')}</span>
-      </a>}
+      {homeUrl && <div className="flint-home-section">
+        <a className="flint-home" href={homeUrl} data-flint-exit title={sidebarCollapsed ? t('Back to application') : undefined}>
+          <Icon name="back" /><span className="flint-nav-label">{t('Back to application')}</span>
+        </a>
+      </div>}
     </nav>
   )
 }

@@ -76,6 +76,18 @@ test('queued order exports survive reload and worker replacement', async ({ page
         ? [['status', 'id'], ['draft', '1']]
         : [['id', 'status', 'fulfillment', 'total'], ['1', 'draft', 'pickup', '360000']]);
     }
+    const downloadURL = await link(row, 'Download ' + label).getAttribute('href');
+    const remove = button(row, 'Remove from history');
+    const operationID = await row.getAttribute('data-operation-id');
+    const removed = page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/panel/operations/${operationID}/dismiss`);
+    expect((await page.request.post(`/panel/operations/${operationID}/dismiss`, { data: {} })).status()).toBe(419);
+    await remove.click();
+    expect((await removed).status()).toBe(200);
+    await expect(row).toHaveCount(0);
+    await page.reload();
+    await expect(row).toHaveCount(0);
+    expect((await page.request.get(downloadURL)).ok()).toBe(true);
   }
 });
 
