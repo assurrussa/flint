@@ -28,15 +28,20 @@ const maxPayload = 65535
 // Normalize persists the typed representation consumed by both clients. The
 // JSON decoder also accepts aliases such as "ID" and null scalar values.
 func Normalize(key string, input Entry) (Entry, bool) {
-	rev, err := strconv.ParseUint(input.Revision, 10, 63)
-	if err != nil || rev >= 1<<63-1 || len(input.Value) > maxPayload || !bytes.HasPrefix(bytes.TrimSpace(input.Value), []byte("{")) {
+	if key == DashboardKey {
+		d, err := decodeDashboard(input)
+		if err != nil {
+			return Entry{}, false
+		}
+		entry, err := d.entry(input.Revision)
+		return entry, err == nil
+	}
+	if !validEntry(input) {
 		return Entry{}, false
 	}
 	switch key {
 	case NavigationKey:
 		return normalize(input, validNavigation)
-	case DashboardKey:
-		return normalize(input, validDashboard)
 	case DisplayKey:
 		return normalize(input, func(prefs display) bool {
 			return validDensity(prefs.Density) && slices.Contains([]string{"", "small", "standard", "large"}, prefs.TextSize)
@@ -48,6 +53,12 @@ func Normalize(key string, input Entry) (Entry, bool) {
 		}
 		return normalize(input, validGrid)
 	}
+}
+
+func validEntry(input Entry) bool {
+	rev, err := strconv.ParseUint(input.Revision, 10, 63)
+	return err == nil && rev < 1<<63-1 && len(input.Value) <= maxPayload &&
+		bytes.HasPrefix(bytes.TrimSpace(input.Value), []byte("{"))
 }
 
 func normalize[T any](input Entry, valid func(T) bool) (Entry, bool) {

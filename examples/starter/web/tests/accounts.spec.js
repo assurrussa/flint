@@ -241,6 +241,12 @@ test('independent login, account settings and the public project brand', async (
     const previewRoot = page.url();
     await expect(page.locator('.flint-layout-notice')).toContainText('Role preview: Preview example');
     await expect(page.locator('.flint-widget')).toHaveCount(0);
+    await expect(page.locator('.flint-widget-editor')).toHaveCount(0);
+    const workspaceWrite = await page.request.post(previewRoot + '/settings/workspace', {
+      headers: { 'X-CSRF-Token': await page.locator('meta[name="csrf-token"]').getAttribute('content') },
+      data: { key: 'dashboard', revision: '0', value: { order: [], hidden: [], spans: { 'product-count': 6 } } },
+    });
+    expect(workspaceWrite.status()).toBe(403);
     await page.getByRole('button', {name: 'Open navigation'}).click();
     const nav = page.getByRole('dialog', {name: 'Navigation'}).getByRole('navigation', {name: 'Administration'});
     await nav.getByRole('link', {name: 'Administrators', exact: true}).click();

@@ -31,7 +31,11 @@ All paths in this guide use the default panel prefix.
 Install [record navigation and widgets](navigation-dashboard.md) independently
 to enable record search, shortcut help, badge refresh and dashboard providers.
 Workspace saves favorites, recent record references and widget order and
-visibility for these modules.
+visibility for these modules. To also let users choose [personal widget
+widths](navigation-dashboard.md#personal-widget-widths), replace
+`flint.Workspace()` with
+`flint.WorkspaceWithOptions(flint.WorkspaceOptions{DashboardWidths: true})`.
+Existing Workspace installations need no additional migration for widths.
 
 ## Product lists
 

@@ -32,23 +32,16 @@ func validNavigation(n Navigation) bool {
 	return true
 }
 
-type dashboard struct {
-	Order  []string `json:"order"`
-	Hidden []string `json:"hidden"`
-}
-
-func validDashboard(d dashboard) bool {
-	return validKeys(d.Order) && validKeys(d.Hidden)
-}
-
 // ValidKey reports whether a workspace identifier survives a JSON round trip.
 func ValidKey(name string) bool {
 	return len(name) <= 256 && utf8.ValidString(name) && strings.TrimSpace(name) != "" &&
 		strings.IndexFunc(name, unicode.IsControl) == -1
 }
 
+const maxKeys = 100
+
 func validKeys(keys []string) bool {
-	if len(keys) > 100 {
+	if len(keys) > maxKeys {
 		return false
 	}
 	seen := map[string]bool{}
