@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
@@ -17,9 +18,17 @@ func (s *store[T]) permissionKey(operation resource.Operation) string {
 	return accesscheck.ResourcePermission(s.descriptor.Key, string(operation))
 }
 
+func (s *store[T]) resolvedAccessScopes(ctx context.Context, row T) ([]rbac.ScopeRef, error) {
+	return s.options.AccessScopes(writeAuthorityContext(ctx), row)
+}
+
+func (s *store[T]) accessScopePredicate(ctx context.Context, grants []rbac.ScopeRef) (*db.Query, error) {
+	return s.options.AccessScopeQuery(writeAuthorityContext(ctx), grants)
+}
+
 // exactScope returns the stored row's own partition, never an ancestor.
 func (s *store[T]) exactScope(ctx context.Context, row T) (string, error) {
-	scopes, err := s.options.AccessScopes(ctx, row)
+	scopes, err := s.resolvedAccessScopes(ctx, row)
 	if err != nil {
 		return "", err
 	}
@@ -62,7 +71,7 @@ func (s *store[T]) checkPermission(ctx context.Context, decision accesscheck.Dec
 	if s.options.AccessScopes == nil {
 		return decision.Check(writeAuthorityContext(ctx), key)
 	}
-	scopes, err := s.options.AccessScopes(ctx, *row)
+	scopes, err := s.resolvedAccessScopes(ctx, *row)
 	if err != nil {
 		return err
 	}
@@ -106,7 +115,7 @@ func (s *store[T]) visible(ctx context.Context, query *model.Builder[T]) (*model
 	if len(grants) == 0 || s.options.AccessScopeQuery == nil {
 		return query.WhereRaw("1 = 0"), nil
 	}
-	predicate, err := s.options.AccessScopeQuery(ctx, grants)
+	predicate, err := s.accessScopePredicate(ctx, grants)
 	if err != nil {
 		return nil, err
 	}

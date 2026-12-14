@@ -147,8 +147,11 @@ query to the transaction on that pool. Locking, validation, the model
 write, `AfterWrite` and the result read run on that transaction. A
 write scope that points to another pool is rejected. A call already
 inside a transaction on another pool is also rejected, not committed
-separately. Authentication, sessions, and permission callbacks stay
-on the caller's original application connection.
+separately. Authentication and sessions stay on the application database.
+For ordinary list, form and write checks, `Authorize`, `AuthorizeEdit`,
+`AccessScopes` and `AccessScopeQuery` use the caller's original connection
+for authority lookups. The `EXISTS` predicate returned by `AccessScopeQuery`
+is still part of the business query and must use tables available there.
 
 This opt-in currently supports ordinary create and edit only. It does
 not enable delete/restore, built-in record history, spreadsheet import,
