@@ -119,7 +119,21 @@ func MultiSelect(key, label string, choices []resource.Choice, options ...Option
 // and record preview. The host must check access to the destination; returning
 // an empty path leaves the value as plain text.
 func LinkUsing[T any](link func(context.Context, T) string) Option {
-	return func(field *resource.Field) { field.ListLink = link }
+	return func(field *resource.Field) {
+		field.ListLink = link
+		field.ExternalLink = false
+	}
+}
+
+// ExternalLinkUsing turns the visible field value into an absolute HTTPS link
+// in the list and record preview. Credentials are not allowed. An empty or
+// invalid URL leaves plain text; returning a URL does not bypass the host's
+// authorization to disclose the field.
+func ExternalLinkUsing[T any](link func(context.Context, T) string) Option {
+	return func(field *resource.Field) {
+		field.ListLink = link
+		field.ExternalLink = true
+	}
 }
 
 // DisplayUsing formats a readable field's list value using the loaded model.

@@ -104,7 +104,7 @@ function detailFields(fields: typeof readableDetail.value) {
       preview: media?.preview ?? field.upload?.preview, mime: media?.mime,
       size: media?.size ?? (fileSizes.value?.row === row ? fileSizes.value?.sizes[field.key] : undefined),
       primaryURL: media?.preview ? recordFilePreviewURL(source, 'primary') : '',
-      link: recordFieldHref(row?.fieldLinks?.[field.key]),
+      link: recordFieldHref(row?.fieldLinks?.[field.key], field.externalLink),
     }
   })
 }
@@ -392,7 +392,9 @@ function actionLabel(kind: RowAction) {
           </div>
           <a v-else-if="typeof row.values[column.key] === 'string' && row.values[column.key] && columns.some(field => field.key === column.key && field.upload)"
              :href="String(row.values[column.key])" download>{{ t('Download') }}</a>
-          <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key])" :href="recordFieldHref(row.fieldLinks?.[column.key])">
+          <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
+             :href="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
+             :referrerpolicy="fieldsByKey.get(column.key)?.externalLink ? 'no-referrer' : undefined">
             {{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency) }}
           </a>
           <InlineEdit v-else :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
@@ -476,7 +478,7 @@ function actionLabel(kind: RowAction) {
                 <a v-if="item.primaryURL" :href="item.primaryURL" target="_blank" rel="noopener">{{ t('Open file') }}</a>
                 <a :href="item.source" download>{{ t('Download') }}</a>
               </div>
-              <a v-else-if="item.link" :href="item.link"><RecordValue :field="item.field" :value="item.value" /></a>
+              <a v-else-if="item.link" :href="item.link" :referrerpolicy="item.field.externalLink ? 'no-referrer' : undefined"><RecordValue :field="item.field" :value="item.value" /></a>
               <RecordValue v-else :field="item.field" :value="item.value" />
               <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
               <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>
