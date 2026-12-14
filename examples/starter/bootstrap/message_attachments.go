@@ -91,11 +91,10 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 func (a demoAttachmentAccess) attachmentPostURL(ctx context.Context, row models.DemoMessageAttachment) string {
 	// This starter's publication rows share the same active-parent scope.
 	// The CRUD view checks the destination policy and row scope again on open.
-	r, ok := ctx.(*web.Request)
-	if !ok || row.PostID <= 0 || a.checkDemoResource(ctx, demoMessageKey, resource.List) != nil {
+	if row.PostID <= 0 || a.checkDemoResource(ctx, demoMessageKey, resource.List) != nil {
 		return ""
 	}
-	return flint.PanelURL(r.WithContext(ctx), "/"+demoMessageKey+"/"+strconv.FormatInt(row.PostID, 10)+"/view")
+	return flint.PanelURLFromContext(ctx, "/"+demoMessageKey+"/"+strconv.FormatInt(row.PostID, 10)+"/view")
 }
 
 func createDemoMessageAttachment(ctx context.Context, attachment *models.DemoMessageAttachment) error {
