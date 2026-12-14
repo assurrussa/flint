@@ -89,6 +89,24 @@ func TestDashboardWidgetKeysSurviveJSONAndWorkspace(t *testing.T) {
 	}
 }
 
+func TestDashboardHidesCountWithoutVerifiedPrincipal(t *testing.T) {
+	// HTTP-only admission can expose the resource list without granting
+	// access to a direct panel operation such as CountRecords.
+	tasks := flint.Model(reviewResourceDefinition("tasks"), reviewResourceOptions())
+	widgets := flint.DashboardWidgets(
+		dashboard.Metric("total", "Total").Span(3).ForResource("tasks").Count(),
+		dashboard.Actions("browse", "Browse").Span(6).Items(
+			dashboard.Link(flint.ResourceDestination("tasks"), "All tasks"),
+		),
+	)
+	panel := flint.NewWithModules(panelConfig(), flint.Dashboard(), flint.CRUD(tasks), widgets)
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	client.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard").
+		AssertProp("dashboardWidgets.0.key", "browse").
+		AssertProp("dashboardWidgets.0.items.0.url", "/admin/tasks").
+		AssertPropMissing("dashboardWidgets.1")
+}
+
 func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 	cfg := flint.Config{
 		BasePath: "/office",
