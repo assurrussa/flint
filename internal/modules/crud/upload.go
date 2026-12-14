@@ -175,7 +175,7 @@ func fileDisk(r *web.Request, field *resource.Upload) *storage.Disk {
 	return disk
 }
 
-func (h resourceHandler) fileLinks(r *web.Request, record *resource.Record) map[string]panelweb.ResourceFileInfo {
+func (h resourceHandler) fileLinks(r *web.Request, record *resource.Record, list bool) map[string]panelweb.ResourceFileInfo {
 	var files map[string]panelweb.ResourceFileInfo
 	for _, field := range h.fileFields {
 		key, ok := record.Values[field.Key].(string)
@@ -192,7 +192,14 @@ func (h resourceHandler) fileLinks(r *web.Request, record *resource.Record) map[
 			if media == "" {
 				media, _, _ = strings.Cut(mime.TypeByExtension(path.Ext(key)), ";")
 			}
-			files[field.Key] = panelweb.ResourceFileInfo{MIME: media, Preview: kind}
+			info := panelweb.ResourceFileInfo{MIME: media, Preview: kind}
+			if list && field.Upload.ShowSizeOnIndex && field.Read && !field.HideOnIndex &&
+				resourcefiles.ValidObjectKey(field.Upload, key) {
+				if metadata, err := fileDisk(r, field.Upload).Stat(r.Context(), key); err == nil && metadata.Size >= 0 {
+					info.Size = &metadata.Size
+				}
+			}
+			files[field.Key] = info
 		}
 	}
 	return files

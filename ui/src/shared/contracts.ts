@@ -23,6 +23,7 @@ export interface Field {
   read: boolean
   hideOnIndex?: boolean
   hideOnDetail?: boolean
+  externalLink?: boolean
   create: boolean
   update: boolean
   nullable: boolean
@@ -257,7 +258,8 @@ export interface ListRecord extends RecordData {
   rowActions?: BulkUpdateAction[]
   recordActions?: { key: string; url: string; disabled?: string; disabledLabels?: Localized; description?: RecordAction }[]
   values: Record<string, FieldValue>
-  fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video' }>
+  fieldLinks?: Record<string, string>
+  fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video', size?: number }>
   editUrl?: string
   deleteUrl?: string
   restoreUrl?: string

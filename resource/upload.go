@@ -22,6 +22,8 @@ const PreviewMedia = "media"
 // Upload configures a file field. Disk and Directory are trusted host settings,
 // never accepted from a browser. The model stores the disk-relative object key.
 type Upload struct {
+	// ShowSizeOnIndex reads object metadata for each visible mixed-media list field.
+	ShowSizeOnIndex bool `json:"-"`
 	// InlineVideoProfile selects the TUS provider for videos created through a RichText attachment binding.
 	// Other content still uses this file field's ordinary multipart create route.
 	InlineVideoProfile string              `json:"-"`

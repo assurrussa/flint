@@ -1,7 +1,11 @@
 package laravelmodel
 
 import (
+	"context"
 	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
 )
 
 type listFormatter[T any] struct {
@@ -26,4 +30,68 @@ func compileListFormatters[T any](fields []binding) ([]listFormatter[T], error) 
 		formatters = append(formatters, listFormatter[T]{key: field.Key, format: format})
 	}
 	return formatters, nil
+}
+
+type listLink[T any] struct {
+	key      string
+	url      func(context.Context, T) string
+	external bool
+}
+
+func compileListLinks[T any](fields []binding) ([]listLink[T], error) {
+	var links []listLink[T]
+	for _, bound := range fields {
+		field := bound.field
+		if field.ListLink == nil {
+			if field.ExternalLink {
+				return nil, fmt.Errorf("field %q: external link requires ExternalLinkUsing", field.Key)
+			}
+			continue
+		}
+		link, ok := field.ListLink.(func(context.Context, T) string)
+		if !ok || link == nil || !field.Read || field.Upload != nil || field.Display != "" || field.Component != "" {
+			return nil, fmt.Errorf("field %q: link options require a readable scalar field and a typed function for this model", field.Key)
+		}
+		links = append(links, listLink[T]{key: field.Key, url: link, external: field.ExternalLink})
+	}
+	return links, nil
+}
+
+func (l listLink[T]) href(ctx context.Context, row T) string {
+	raw := l.url(ctx, row)
+	if l.external {
+		return externalLinkURL(raw)
+	}
+	return listLinkPath(raw)
+}
+
+func externalLinkURL(raw string) string {
+	const scheme = "https://"
+	// Match the browser's required authority syntax. Do not let URL parsers
+	// repair an absent authority, trim controls, or interpret a backslash.
+	if len(raw) <= len(scheme) || !strings.EqualFold(raw[:len(scheme)], scheme) ||
+		strings.ContainsFunc(raw, func(r rune) bool { return r <= ' ' || r == 127 || r == '\\' }) {
+		return ""
+	}
+	target, err := url.Parse(raw)
+	if err != nil || target.Scheme != "https" || target.Hostname() == "" || target.User != nil ||
+		strings.HasSuffix(target.Host, ":") {
+		return ""
+	}
+	if port := target.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return ""
+		}
+	}
+	return target.String()
+}
+
+func listLinkPath(raw string) string {
+	target, err := url.Parse(raw)
+	if err != nil || target.Host != "" || target.Scheme != "" ||
+		!strings.HasPrefix(target.Path, "/") || strings.HasPrefix(target.Path, "//") ||
+		strings.Contains(target.Path, "\\") || strings.ContainsAny(raw, "\t\r\n") {
+		return ""
+	}
+	return raw
 }

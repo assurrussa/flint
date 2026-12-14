@@ -154,10 +154,12 @@ func checkProductMetric(t *testing.T, browser starterBrowser, want string) {
 	}
 	readCatalogPage(t, browser.get("/admin"), &page)
 	widgets := page.Props.Widgets
-	if len(widgets) != 2 || widgets[0].Key != "product-count" || widgets[0].Value != want || widgets[1].Key != "quick-actions" {
+	if len(widgets) != 4 || widgets[0].Key != "product-count" || widgets[0].Value != want ||
+		widgets[1].Key != "order-count" || widgets[1].Value != "1" ||
+		widgets[2].Key != "file-count" || widgets[2].Value != "0" || widgets[3].Key != "quick-actions" {
 		t.Fatalf("expected %s active products and quick actions, got %+v", want, widgets)
 	}
-	actions := widgets[1].Items
+	actions := widgets[3].Items
 	if len(actions) != 3 || actions[0].URL != "/admin/demo-products/create" ||
 		actions[1].URL != "/admin/demo-sellers/create" || actions[2].URL != "/admin/demo-messages/create" {
 		t.Fatalf("unexpected independent owner shortcuts: %+v", actions)

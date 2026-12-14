@@ -14,7 +14,7 @@ import ExportControls from './ExportControls.vue'
 import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
 import { appliedSearchFilters, createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listFilters, listResult, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, toggleChecked, watchListNavigation } from '../shared/list.ts'
-import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
@@ -102,7 +102,9 @@ function detailFields(fields: typeof readableDetail.value) {
       field, value, label: localized(locale.value.language, field.label, field.labels),
       source, previewSource: media?.preview ? recordFilePreviewURL(source) : source,
       preview: media?.preview ?? field.upload?.preview, mime: media?.mime,
-      size: fileSizes.value && fileSizes.value.row === row ? fileSizes.value.sizes[field.key] : undefined,
+      size: media?.size ?? (fileSizes.value?.row === row ? fileSizes.value?.sizes[field.key] : undefined),
+      primaryURL: media?.preview ? recordFilePreviewURL(source, 'primary') : '',
+      link: recordFieldHref(row?.fieldLinks?.[field.key], field.externalLink),
     }
   })
 }
@@ -382,11 +384,19 @@ function actionLabel(kind: RowAction) {
                   target="_blank" rel="noopener">{{ t('Open file') }}</a>
                 <a :href="recordMediaSource(row.values[column.key])" download>{{ t('Download') }}</a>
               </div>
-              <small v-if="row.fileInfo[column.key]?.mime" class="flint-file-meta">{{ row.fileInfo[column.key]?.mime }}</small>
+              <small v-if="row.fileInfo[column.key]?.mime || row.fileInfo[column.key]?.size !== undefined" class="flint-file-meta">{{
+                [row.fileInfo[column.key]?.mime, row.fileInfo[column.key]?.size === undefined ? '' :
+                  recordFileSize(row.fileInfo[column.key].size ?? 0, locale.language)].filter(Boolean).join(' · ')
+              }}</small>
             </div>
           </div>
           <a v-else-if="typeof row.values[column.key] === 'string' && row.values[column.key] && columns.some(field => field.key === column.key && field.upload)"
              :href="String(row.values[column.key])" download>{{ t('Download') }}</a>
+          <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
+             :href="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
+             :referrerpolicy="fieldsByKey.get(column.key)?.externalLink ? 'no-referrer' : undefined">
+            {{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency) }}
+          </a>
           <InlineEdit v-else :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
             <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
               <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
@@ -465,8 +475,10 @@ function actionLabel(kind: RowAction) {
                 <GridImage v-else-if="item.preview === 'image' && item.previewSource !== item.source"
                   :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label, recordFilePreviewURL(item.source, 'primary'))" />
                 <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
+                <a v-if="item.primaryURL" :href="item.primaryURL" target="_blank" rel="noopener">{{ t('Open file') }}</a>
                 <a :href="item.source" download>{{ t('Download') }}</a>
               </div>
+              <a v-else-if="item.link" :href="item.link" :referrerpolicy="item.field.externalLink ? 'no-referrer' : undefined"><RecordValue :field="item.field" :value="item.value" /></a>
               <RecordValue v-else :field="item.field" :value="item.value" />
               <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
               <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>

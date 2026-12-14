@@ -4,6 +4,7 @@ import { Link } from '@inertiajs/react'
 import type { NavigationLink, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
+import { Icon } from './Icon.tsx'
 import { DashboardWidgets } from './DashboardWidgets.tsx'
 import { dashboardKey, type Widget } from '../shared/dashboard.ts'
 import { Shell } from './Shell.tsx'
@@ -19,7 +20,7 @@ export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboard
       <div className="flint-dashboard-overview">
         <header className="flint-heading">
           <h1>{t('Dashboard')}</h1>
-          {appearanceSettingsUrl && <Link className="flint-button flint-button-secondary" href={appearanceSettingsUrl}>{t('Appearance settings')}</Link>}
+          {appearanceSettingsUrl && <Link className="flint-button flint-button-secondary" href={appearanceSettingsUrl}><Icon name="settings" /><span>{t('Appearance settings')}</span></Link>}
         </header>
         {!!dashboardWidgets.length && <DashboardWidgets key={dashboardKey(shell, dashboardWidgets)} widgets={dashboardWidgets} shell={shell} />}
       </div>

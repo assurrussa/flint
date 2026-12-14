@@ -70,6 +70,7 @@ func (p *Panel) operationRoutes() []Route {
 		panelweb.FileRoute(operationDetail+"/preview", p.previewResult, false),
 		panelweb.FileRoute(operationDetail+"/report", p.reportResult, false),
 		{Method: http.MethodPost, Path: operationDetail + "/read", Handler: p.markOperation},
+		{Method: http.MethodPost, Path: operationDetail + "/dismiss", Handler: p.dismissOperation},
 		{Method: http.MethodPost, Path: operationDetail + "/remap", Handler: p.remapCommand},
 		{Method: http.MethodPost, Path: operationDetail + "/apply", Handler: p.applyCommand},
 	}
@@ -96,6 +97,7 @@ type operationView struct {
 	Title       string            `json:"title,omitempty"`
 	Titles      map[string]string `json:"titles,omitempty"`
 	ReadURL     string            `json:"readUrl"`
+	DismissURL  string            `json:"dismissUrl,omitempty"`
 	DownloadURL string            `json:"downloadUrl,omitempty"`
 	PreviewURL  string            `json:"previewUrl,omitempty"`
 	RemapURL    string            `json:"remapUrl,omitempty"`
@@ -106,6 +108,9 @@ type operationView struct {
 func (p *Panel) operationView(op Operation) operationView {
 	base := p.URL(operationsPath + "/" + op.ID)
 	v := operationView{Operation: op, ReadURL: base + "/read"}
+	if dismissibleOperation(op.Status) {
+		v.DismissURL = base + "/dismiss"
+	}
 	model := p.operations.Load().resources[op.Resource]
 	if model == nil {
 		return v
@@ -172,6 +177,13 @@ func (p *Panel) markOperation(r *web.Request) *web.Response {
 		return operationError(err)
 	}
 	return p.singleOperation(r)
+}
+
+func (p *Panel) dismissOperation(r *web.Request) *web.Response {
+	if err := p.DismissOperation(r.Context(), r.PathValue("id")); err != nil {
+		return operationError(err)
+	}
+	return operationJSON(map[string]bool{"dismissed": true})
 }
 
 func (p *Panel) downloadOperation(r *web.Request) *web.Response {
