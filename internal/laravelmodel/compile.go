@@ -22,6 +22,7 @@ import (
 
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
@@ -117,6 +118,7 @@ type Compiled interface {
 	DuplicateForm(ctx context.Context, id string, filters map[string]string) (resource.Record, error)
 	CreateForm(ctx context.Context, filters map[string]string) (resource.Record, error)
 	ValidateListQuery(query resource.Query) error
+	Count(ctx context.Context) (int, error)
 	Pagination() datagrid.Pagination
 	ModelType() reflect.Type
 	BindRichTextVideo(field string, upload resource.Upload)
@@ -186,7 +188,7 @@ type store[T any] struct {
 
 var (
 	publicKey   = regexp.MustCompile(`^[a-z][A-Za-z0-9_-]{0,63}$`)
-	resourceKey = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+	resourceKey = identifier.Resource
 	textID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 )
 

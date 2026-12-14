@@ -3,6 +3,7 @@ package workspace
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Navigation contains stable identifiers only. Resource links and their labels
@@ -23,7 +24,7 @@ func validNavigation(n Navigation) bool {
 	}
 	seen := map[RecordRef]bool{}
 	for _, record := range n.Recent {
-		if seen[record] || !validName(record.Resource) || !validName(record.ID) {
+		if seen[record] || !ValidKey(record.Resource) || !ValidKey(record.ID) {
 			return false
 		}
 		seen[record] = true
@@ -40,8 +41,10 @@ func validDashboard(d dashboard) bool {
 	return validKeys(d.Order) && validKeys(d.Hidden)
 }
 
-func validName(name string) bool {
-	return len(name) <= 256 && strings.TrimSpace(name) != "" && strings.IndexFunc(name, unicode.IsControl) == -1
+// ValidKey reports whether a workspace identifier survives a JSON round trip.
+func ValidKey(name string) bool {
+	return len(name) <= 256 && utf8.ValidString(name) && strings.TrimSpace(name) != "" &&
+		strings.IndexFunc(name, unicode.IsControl) == -1
 }
 
 func validKeys(keys []string) bool {
@@ -50,7 +53,7 @@ func validKeys(keys []string) bool {
 	}
 	seen := map[string]bool{}
 	for _, k := range keys {
-		if !validName(k) || seen[k] {
+		if !ValidKey(k) || seen[k] {
 			return false
 		}
 		seen[k] = true

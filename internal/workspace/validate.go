@@ -73,7 +73,7 @@ func validGrid(settings grid) bool {
 	for _, view := range settings.Views {
 		suffix, personal := strings.CutPrefix(view.ID, "user:")
 		name := strings.ToLower(strings.TrimSpace(view.Name))
-		if !personal || !validName(suffix) || seen[view.ID] || len(view.ID) > 80 ||
+		if !personal || !ValidKey(suffix) || seen[view.ID] || len(view.ID) > 80 ||
 			name == "" || names[name] || utf8.RuneCountInString(view.Name) > 80 || len(view.Names) != 0 ||
 			len(view.Filters) > 128 || view.PageSize < 0 || !validLayout(view.Layout) {
 			return false

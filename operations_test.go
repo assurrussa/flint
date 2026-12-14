@@ -52,6 +52,15 @@ func TestDirectOperationsBelongToRegisteredApplication(t *testing.T) {
 	if _, err := panel.ReadRecord(client.Context(), "products", "1"); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("anonymous record read: %v", err)
 	}
+	if _, err := panel.CountRecords(ctx, "products"); !errors.Is(err, flint.ErrPanelNotRegistered) {
+		t.Fatalf("record count from another installation: %v", err)
+	}
+	if _, err := panel.CountRecords(client.Context(), "products"); !errors.Is(err, flint.ErrUnauthenticated) {
+		t.Fatalf("anonymous record count: %v", err)
+	}
+	if _, err := other.CountRecords(ctx, "products"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("HTTP-only policy admitted a direct count: %v", err)
+	}
 	if _, err := panel.ReadProjectAppearance(ctx); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("read with context from another installation: %v", err)
 	}

@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -343,7 +344,11 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 			cfg := panelConfig()
 			cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil }
 			cfg.Access = &flint.AccessConfig{Source: source, RefreshInterval: time.Hour}
-			modules := []flint.Module{flint.Dashboard()}
+			var checks, reads int
+			widget := dashboard.Metric("private", "Private").Span(3).
+				Authorize(func(*web.Request) error { checks++; return nil }).
+				Value(func(*web.Request) (string, error) { reads++; return "live", nil })
+			modules := []flint.Module{flint.Dashboard(), flint.DashboardWidgets(widget)}
 			if enabled {
 				modules = append(modules, flint.RolePreview())
 			}
@@ -355,7 +360,8 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 			}
 			t.Cleanup(panel.StopAccess)
 			waitForAccess(t, panel)
-			client.Get("/admin").AssertOK().AssertDontSee("layoutNotice").AssertDontSee(`"readOnly":`)
+			client.Get("/admin").AssertOK().AssertDontSee("layoutNotice").AssertDontSee(`"readOnly":`).
+				AssertProp("dashboardWidgets.0.value", "live")
 			root := "/admin/access/preview/view/reader/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
 			if !enabled {
 				client.GetJSON("/admin/access/preview").AssertStatus(http.StatusNotFound)
@@ -363,7 +369,7 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 				return
 			}
 			loads := source.loads.Load()
-			client.Get(root).AssertOK().AssertSee("Role preview: Reader").
+			client.Get(root).AssertOK().AssertSee("Role preview: Reader").AssertPropMissing("dashboardWidgets").
 				AssertSee(`"linkUrl":"/admin"`).
 				AssertDontSee(`"readOnly":`).AssertDontSee(`"rolePreviewReturn":`).
 				AssertDontSee(`"actionLabel":`).AssertDontSee(`"rolePreviewUrl":`)
@@ -373,6 +379,9 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 			// Replacing the source alone is not a publication and does not
 			// change the generation pinned by the next request.
 			client.Get(root).AssertOK()
+			if checks != 1 || reads != 1 {
+				t.Fatalf("expected widget callbacks only on the live page, got %d checks and %d reads", checks, reads)
+			}
 			if source.loads.Load() != loads {
 				t.Fatal("preview bypassed the published index")
 			}

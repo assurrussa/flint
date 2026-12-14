@@ -1,0 +1,180 @@
+// Package dashboard declares widgets for flint.DashboardWidgets.
+// Declarations are reusable values. Data loaders run on the authorized
+// dashboard request and must restrict their own data to the viewer.
+package dashboard
+
+import (
+	"errors"
+	"maps"
+	"strconv"
+
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/assurrussa/flint/resource"
+)
+
+// MetricSpec declares a single display value.
+type MetricSpec struct{ declaration }
+
+// ActionsSpec declares a group of links to authorized panel pages.
+type ActionsSpec struct{ declaration }
+
+// RowsSpec declares a widget populated with labeled rows.
+type RowsSpec struct{ declaration }
+
+type declaration struct {
+	widget   flint.DashboardWidget
+	resource string
+	invalid  bool
+}
+
+func declare(key, title string, kind flint.WidgetKind) declaration {
+	return declaration{widget: flint.DashboardWidget{Key: key, Title: title, Kind: kind}}
+}
+
+// Metric starts a display value or a resource count.
+func Metric(key, title string) MetricSpec {
+	return MetricSpec{declare(key, title, flint.MetricWidget)}
+}
+
+// Actions starts a group of shortcuts.
+func Actions(key, title string) ActionsSpec {
+	return ActionsSpec{declare(key, title, flint.ActionsWidget)}
+}
+
+// Chart displays numeric points in their supplied order.
+func Chart(key, title string) RowsSpec {
+	return RowsSpec{declare(key, title, flint.ChartWidget)}
+}
+
+// Distribution compares labeled numeric values.
+func Distribution(key, title string) RowsSpec {
+	return RowsSpec{declare(key, title, flint.DistributionWidget)}
+}
+
+// List displays labeled rows with optional links and details.
+func List(key, title string) RowsSpec {
+	return RowsSpec{declare(key, title, flint.ListWidget)}
+}
+
+// Activity displays events in their supplied order.
+func Activity(key, title string) RowsSpec {
+	return RowsSpec{declare(key, title, flint.ActivityWidget)}
+}
+
+// Monitor displays status details or numeric readings.
+func Monitor(key, title string) RowsSpec {
+	return RowsSpec{declare(key, title, flint.MonitorWidget)}
+}
+
+func (d *declaration) forResource(key string) {
+	d.invalid = d.invalid || d.resource != "" || !identifier.Resource.MatchString(key)
+	d.resource = key
+	d.widget.Destination = flint.ResourceDestination(key)
+}
+
+func (d *declaration) authorize(check func(*web.Request) error) {
+	d.invalid = d.invalid || d.widget.Authorize != nil || check == nil
+	d.widget.Authorize = check
+}
+
+func (d declaration) build(load func(*web.Request) (flint.WidgetData, error)) flint.DashboardWidget {
+	d.widget.Titles = maps.Clone(d.widget.Titles)
+	// Leave Load unset on invalid input so the usual module validation rejects
+	// the declaration at startup, before any request or host callback.
+	if !d.invalid {
+		d.widget.Load = load
+	}
+	return d.widget
+}
+
+// Span sets the required width in a twelve-column grid.
+func (s MetricSpec) Span(n int) MetricSpec {
+	s.widget.Span = n
+	return s
+}
+
+// Titles supplies translations of the default title.
+func (s MetricSpec) Titles(titles map[string]string) MetricSpec {
+	s.widget.Titles = maps.Clone(titles)
+	return s
+}
+
+// ForResource requires a visible resource destination and selects the resource for Count.
+func (s MetricSpec) ForResource(key string) MetricSpec {
+	s.forResource(key)
+	return s
+}
+
+// Authorize restricts the metric before its loader runs.
+func (s MetricSpec) Authorize(check func(*web.Request) error) MetricSpec {
+	s.authorize(check)
+	return s
+}
+
+// Count counts the viewer's active records in the resource selected by ForResource.
+func (s MetricSpec) Count() flint.DashboardWidget {
+	key := s.resource
+	if key == "" {
+		return s.build(nil)
+	}
+	return s.Value(func(r *web.Request) (string, error) {
+		total, err := flint.From(r).CountRecords(r, key)
+		// HTTP-only admission may have no principal for direct operations.
+		if errors.Is(err, flint.ErrUnauthenticated) {
+			return "", resource.ErrForbidden
+		}
+		if err != nil {
+			return "", err
+		}
+		return strconv.Itoa(total), nil
+	})
+}
+
+// Value loads host-formatted text. The host must scope the query to the viewer.
+func (s MetricSpec) Value(load func(*web.Request) (string, error)) flint.DashboardWidget {
+	if load == nil {
+		return s.build(nil)
+	}
+	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+		value, err := load(r)
+		return flint.WidgetData{Value: value}, err
+	})
+}
+
+// Span sets the required width in a twelve-column grid.
+func (s RowsSpec) Span(n int) RowsSpec {
+	s.widget.Span = n
+	return s
+}
+
+// Titles supplies translations of the default title.
+func (s RowsSpec) Titles(titles map[string]string) RowsSpec {
+	s.widget.Titles = maps.Clone(titles)
+	return s
+}
+
+// ForResource requires the resource to be visible in navigation.
+func (s RowsSpec) ForResource(key string) RowsSpec {
+	s.forResource(key)
+	return s
+}
+
+// Authorize restricts the widget before its loader runs.
+func (s RowsSpec) Authorize(check func(*web.Request) error) RowsSpec {
+	s.authorize(check)
+	return s
+}
+
+// Rows loads items scoped by the host to the current viewer.
+func (s RowsSpec) Rows(load func(*web.Request) ([]flint.WidgetItem, error)) flint.DashboardWidget {
+	if load == nil {
+		return s.build(nil)
+	}
+	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+		items, err := load(r)
+		return flint.WidgetData{Items: cloneItems(items)}, err
+	})
+}
