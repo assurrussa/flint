@@ -111,6 +111,8 @@ type Field struct {
 	ChoiceSearchColumn string `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
+	// ListLink is the typed, context-aware link configured by fields.LinkUsing.
+	ListLink any `json:"-"`
 	// Options are the static choices for Select and MultiSelect.
 	Options []Choice          `json:"-"`
 	Labels  map[string]string `json:"labels,omitempty"`
@@ -161,12 +163,15 @@ type Definition[T any] struct {
 	// OverflowActions explicitly selects which allowed actions go into the row
 	// menu. Nil uses CompactActions; an empty slice keeps all actions inline.
 	OverflowActions []RowAction
+	// DirectView enables the read-only /{id}/view document for this resource.
+	DirectView bool
 	// Presentation configures the built-in viewer and editor without changing permissions.
 	Presentation Presentation
 }
 
 // Descriptor is the renderer-independent metadata exposed by a resource.
 type Descriptor struct {
+	DirectView      bool              `json:"-"`
 	Key             string            `json:"key"`
 	Title           string            `json:"title"`
 	Fields          []Field           `json:"fields"`
@@ -276,6 +281,7 @@ type RecordDetail struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	FieldLinks        map[string]string          `json:"-"`
 	CanViewHistory    bool                       `json:"-"`
 	RecordActions     []RecordActionState        `json:"-"`
 	Repeaters         map[string][]FormRow       `json:"repeaters,omitempty"`

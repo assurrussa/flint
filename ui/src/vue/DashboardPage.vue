@@ -5,6 +5,7 @@ import { Link } from '@inertiajs/vue3'
 import type { NavigationLink, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
+import Icon from './Icon.vue'
 import DashboardWidgets from './DashboardWidgets.vue'
 import { dashboardKey, type Widget } from '../shared/dashboard.ts'
 import Shell from './Shell.vue'
@@ -23,7 +24,7 @@ const { locale, t } = useLocale()
       <header class="flint-heading">
         <h1>{{ t('Dashboard') }}</h1>
         <Link v-if="appearanceSettingsUrl" class="flint-button flint-button-secondary"
-              :href="appearanceSettingsUrl">{{ t('Appearance settings') }}</Link>
+              :href="appearanceSettingsUrl"><Icon name="settings" /><span>{{ t('Appearance settings') }}</span></Link>
       </header>
       <DashboardWidgets v-if="dashboardWidgets?.length" :key="dashboardKey(props, dashboardWidgets)" :widgets="dashboardWidgets" :shell="props" />
     </div>

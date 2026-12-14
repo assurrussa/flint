@@ -131,7 +131,13 @@ button, input, textarea, select { font: inherit; }
 .flint-nav svg { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
 .flint-nav a:hover, .flint-nav a[aria-current="page"] { background: var(--flint-nav-active); }
 .flint-nav a[aria-current="page"] { color: var(--flint-nav-accent); font-weight: 700; }
-.flint-nav .flint-home { border-top: 1px solid var(--flint-nav-border); border-radius: 0; margin-top: .45rem; }
+.flint-home-section {
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--flint-nav-border);
+  margin-block-start: .45rem;
+  padding-block: .35rem;
+}
+.flint-home .flint-nav-label { min-inline-size: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .flint-sidebar .flint-sidebar-trigger:hover { background: var(--flint-nav-active); }
 .flint-layout[data-sidebar="compact"] .flint-sidebar :is(.flint-brand, .flint-sidebar-footer) { display: none; }
 .flint-layout[data-sidebar="compact"] .flint-sidebar .flint-brand-row { justify-content: flex-end; }

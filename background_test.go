@@ -116,6 +116,9 @@ func checkQueuedExport(t *testing.T, h historyFixture, scope *reportTenant) {
 	if err != nil || first.Status != flint.OperationQueued || first.Total == nil || *first.Total != 2 {
 		t.Fatalf("queue: %+v %v", first, err)
 	}
+	if err := h.panel.DismissOperation(ctx, first.ID); !errors.Is(err, flint.ErrOperationPending) {
+		t.Fatalf("queued operation dismissal: %v", err)
+	}
 	req.Request.RecordIDs = []string{"2", "1"}
 	if op, err := h.panel.QueueExport(ctx, exportKey, req); err != nil || op.ID != first.ID {
 		t.Fatalf("retry: %+v %v", op, err)
@@ -127,6 +130,9 @@ func checkQueuedExport(t *testing.T, h historyFixture, scope *reportTenant) {
 	scope.current = "another"
 	if _, err := h.panel.ReadOperation(ctx, first.ID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("other tenant: %v", err)
+	}
+	if err := h.panel.DismissOperation(ctx, first.ID); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("other tenant dismissal: %v", err)
 	}
 	scope.current = "north"
 	before, err := h.journal.List(ctx, audit.Filter{Resource: exportKey})
@@ -166,6 +172,18 @@ func checkReadyExport(t *testing.T, h historyFixture, id string) {
 	foreign := flint.WithPrincipal(ctx, flint.Principal{Namespace: "staff", Subject: "reader"})
 	if _, err := h.panel.OpenExport(foreign, id); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("other user: %v", err)
+	}
+	if err := h.panel.DismissOperation(foreign, id); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("foreign owner dismissal: %v", err)
+	}
+	for range 2 {
+		if err := h.panel.DismissOperation(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hidden, err := h.panel.ListOperations(ctx, flint.OperationQuery{})
+	if err != nil || len(hidden.Items) != 0 || hidden.Active != 0 || hidden.Unread != 0 {
+		t.Fatalf("dismissed result still listed: %+v, %v", hidden, err)
 	}
 	for range 2 {
 		file, err := h.panel.OpenExport(ctx, id)
@@ -328,6 +346,9 @@ func TestBackgroundLiveProgress(t *testing.T) {
 			}
 			row := page.Items[0]
 			if row.Status == flint.OperationRunning && row.Processed == 2 && row.Total == nil {
+				if err := h.panel.DismissOperation(h.actor(), row.ID); !errors.Is(err, flint.ErrOperationPending) {
+					t.Fatalf("running operation dismissal: %v", err)
+				}
 				return
 			}
 		}

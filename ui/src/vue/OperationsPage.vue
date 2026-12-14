@@ -53,6 +53,8 @@ const rows = computed(() => state.value.page.items.map(op => ({ op, view: operat
           </button>
           <button v-if="op.unread && op.readUrl" type="button" class="flint-button flint-button-secondary"
                   @click="controller.markRead(op)">{{ t('Mark as read') }}</button>
+          <button v-if="op.dismissUrl" type="button" class="flint-button flint-button-secondary"
+                  @click="controller.dismiss(op)">{{ t('Remove from history') }}</button>
         </div>
       </li>
     </ul>
