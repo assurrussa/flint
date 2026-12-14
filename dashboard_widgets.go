@@ -2,12 +2,15 @@ package flint
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/workspace"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -72,6 +75,9 @@ type widgetLink struct {
 // widgets usable. Role previews do not call host-supplied providers.
 func DashboardWidgets(widgets ...DashboardWidget) Module {
 	items := slices.Clone(widgets)
+	for i := range items {
+		items[i].Titles = maps.Clone(items[i].Titles)
+	}
 	return Module{
 		ID: "flint.dashboard-widgets", Requires: []string{"flint.dashboard"},
 		Validate: func() error { return validateWidgets(items) },
@@ -132,9 +138,14 @@ func validateWidgets(items []DashboardWidget) error {
 		default:
 			return errors.New("flint: unknown dashboard widget kind")
 		}
-		if strings.TrimSpace(w.Key) == "" || len(w.Key) > 256 || seen[w.Key] ||
-			strings.TrimSpace(w.Title) == "" || w.Load == nil || w.Span < 1 || w.Span > 12 {
-			return errors.New("flint: dashboard widgets need a unique key, title, data source and span of 1 to 12")
+		if !workspace.ValidKey(w.Key) || seen[w.Key] {
+			return fmt.Errorf("flint: invalid or duplicate dashboard widget key %q", w.Key)
+		}
+		if strings.TrimSpace(w.Title) == "" || w.Span < 1 || w.Span > 12 {
+			return fmt.Errorf("flint: dashboard widget %q needs a title and span of 1 to 12", w.Key)
+		}
+		if w.Load == nil {
+			return fmt.Errorf("flint: dashboard widget %q has an invalid declaration or missing data source", w.Key)
 		}
 		seen[w.Key] = true
 	}

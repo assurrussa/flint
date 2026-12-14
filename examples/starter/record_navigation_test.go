@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/examples/starter/models"
 )
 
 func TestRecordNavigationRecentsUseListScope(t *testing.T) {
@@ -19,8 +21,30 @@ func TestRecordNavigationRecentsUseListScope(t *testing.T) {
 	other := strconv.FormatInt(f.other.ID, 10)
 	const url = "/staff/navigation/records"
 	// The out-of-scope category must not contribute to the dashboard.
-	f.client.Get("/staff").AssertOK().AssertProp("dashboardWidgets.2.key", "category-state").
-		AssertProp("dashboardWidgets.2.items.1.value", 1)
+	for _, id := range []int64{f.locked.ID, f.other.ID} {
+		change := models.CategoryChange{CategoryID: id, Operation: "update"}
+		if err := model.Create(client.Context(), &change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.client.Get("/staff").AssertOK().
+		AssertProp("dashboardWidgets.0.key", "category-activity").
+		AssertProp("dashboardWidgets.0.span", 6).
+		AssertProp("dashboardWidgets.0.items.0.label", f.locked.Name).
+		AssertProp("dashboardWidgets.0.items.0.detail", "update").
+		AssertPropMissing("dashboardWidgets.0.items.1").
+		AssertProp("dashboardWidgets.1.key", "product-count").
+		AssertProp("dashboardWidgets.1.span", 3).
+		AssertProp("dashboardWidgets.1.value", "0").
+		AssertProp("dashboardWidgets.1.titles.ru", "Всего товаров").
+		AssertProp("dashboardWidgets.2.key", "category-state").
+		AssertProp("dashboardWidgets.2.span", 3).
+		AssertProp("dashboardWidgets.2.items.1.value", 1).
+		AssertProp("dashboardWidgets.3.key", "quick-actions").
+		AssertProp("dashboardWidgets.3.span", 6).
+		AssertProp("dashboardWidgets.3.items.0.url", "/staff/categories/create").
+		AssertProp("dashboardWidgets.3.items.0.labels.ru", "Добавить категорию").
+		AssertPropMissing("dashboardWidgets.3.items.1")
 	f.client.PostJSON("/staff/settings/workspace", map[string]any{
 		"key": "navigation", "revision": "0",
 		"value": map[string]any{"recent": []map[string]string{

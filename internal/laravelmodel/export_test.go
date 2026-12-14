@@ -375,6 +375,7 @@ func checkFilteredOrders(t *testing.T, dsn string, driver db.Driver) {
 		}
 	}
 	t.Run("scoped external read", func(t *testing.T) { checkScopedReadProjection(t, client.Context()) })
+	t.Run("scoped count", func(t *testing.T) { checkScopedOrderCount(t, client.Context()) })
 	def, _ := exportDefinition()
 	opts := orgExportOptions("org/a")
 	resolve := opts.AccessScopes

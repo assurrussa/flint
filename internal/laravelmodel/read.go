@@ -48,6 +48,18 @@ func (s *store[T]) ValidateListQuery(query resource.Query) error {
 	return err
 }
 
+// Count applies the default list scope without loading rows or their relations.
+func (s *store[T]) Count(ctx context.Context) (int, error) {
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return 0, err
+	}
+	builder, err := s.filter(ctx, nil, false)
+	if err != nil {
+		return 0, err
+	}
+	return builder.Count(ctx)
+}
+
 func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Page, error) {
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return resource.Page{}, err

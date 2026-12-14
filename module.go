@@ -7,7 +7,6 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
@@ -89,7 +89,7 @@ type registry struct {
 	migrationIDs map[string]bool
 }
 
-var moduleID = regexp.MustCompile(`^[a-z][a-z0-9_.-]*$`)
+var moduleID = identifier.Module
 
 func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*registry, error) {
 	ordered, err := orderModules(modules)

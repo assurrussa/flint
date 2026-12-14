@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -26,7 +27,15 @@ func TestConsumerModuleResources(t *testing.T) {
 				"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite"),
 			})
 			owner := flint.Principal{Namespace: "consumer", Subject: "owner"}
+			widgets := flint.DashboardWidgets(
+				flint.DashboardWidget{
+					Key: "greeting", Title: "Welcome", Span: 6, Kind: flint.MetricWidget,
+					Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "Hello"}, nil },
+				},
+				dashboard.Metric("seller-count", "Sellers").Span(3).ForResource("sellers").Count(),
+			)
 			start := func(modules ...flint.Module) (*flint.Panel, *laraveltest.Client) {
+				modules = append(modules, flint.Dashboard(), widgets)
 				panel := flint.NewWithModules(flint.Config{
 					Client: client, BasePath: "/office", AuthorizePrincipal: allowPanel,
 					ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil },
@@ -44,6 +53,8 @@ func TestConsumerModuleResources(t *testing.T) {
 				t.Fatal(err)
 			}
 			id := strconv.FormatInt(seller.ID, 10)
+			first.Get("/office").AssertOK().AssertProp("dashboardWidgets.0.value", "Hello").
+				AssertProp("dashboardWidgets.1.value", "1")
 			first.Get("/office/categories").AssertOK()
 			first.Get("/office/stores").AssertOK()
 			first.Get("/office/sellers").AssertOK().AssertInertia("Flint/Resources/Index").
@@ -67,6 +78,8 @@ func TestConsumerModuleResources(t *testing.T) {
 			}
 
 			panel, disabled := start(storeModule, crud)
+			disabled.Get("/office").AssertOK().AssertProp("dashboardWidgets.0.value", "Hello").
+				AssertPropMissing("dashboardWidgets.1")
 			disabled.Get("/office/sellers").AssertStatus(http.StatusNotFound)
 			disabled.Get("/office/stores").AssertOK()
 			disabled.Get("/office/categories").AssertOK()
@@ -77,6 +90,7 @@ func TestConsumerModuleResources(t *testing.T) {
 			requireError(t, err, flint.ErrOperationUnavailable)
 
 			panel, restored := start(storeModule, crud, sellerModule)
+			restored.Get("/office").AssertOK().AssertProp("dashboardWidgets.1.value", "1")
 			detail, err = panel.ReadRecord(flint.WithPrincipal(restored.Context(), owner), "sellers", id)
 			if err != nil || detail.ID != id || detail.Values["name"] != "Saved seller" {
 				t.Fatalf("restored seller detail = %+v, %v", detail, err)

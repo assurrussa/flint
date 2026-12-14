@@ -383,6 +383,17 @@ func (p *Panel) ListRecords(ctx context.Context, key string, query resource.Quer
 	return model.List(ctx, query)
 }
 
+// CountRecords counts active records under the same list policy and visibility
+// predicates as ListRecords, without fetching a page. Leave Limit and Offset
+// to pagination. CountRecords respects any bounds set by the host's Scope.
+func (p *Panel) CountRecords(ctx context.Context, key string) (int, error) {
+	ctx, model, err := p.resourceOperation(ctx, key, p.readOperationContext)
+	if err != nil {
+		return 0, err
+	}
+	return model.Count(ctx)
+}
+
 // CreateRecord validates and creates a record using the registered model operation.
 // It returns an ID without values if the caller cannot read the result.
 func (p *Panel) CreateRecord(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error) {
