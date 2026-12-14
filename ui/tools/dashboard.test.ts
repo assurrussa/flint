@@ -3,10 +3,27 @@ import test from 'node:test'
 
 import {
   arrange, chartLine, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
-  saveDashboardLayout, selectedWidth, showWidget, type Widget,
+  saveDashboardLayout, selectedWidth, showWidget, widgetEmptyText, widgetPosition, type Widget,
 } from '../src/shared/dashboard.ts'
 import { groupedNavigation } from '../src/shared/navigation.ts'
 import { searchOptions } from '../src/shared/recordNavigation.ts'
+
+test('widget messages follow the active language and fall back to the host text or the standard message', () => {
+  const widget: Widget = {
+    key: 'recent', title: 'Changes', titles: { ru: 'Изменения' }, kind: 'activity', span: 6,
+  }
+  assert.equal(widgetEmptyText(widget, 'ru'), 'Пока нет данных.')
+  assert.equal(widgetEmptyText(widget, 'en'), 'No data yet.')
+  widget.emptyState = { text: 'No changes yet' }
+  assert.equal(widgetEmptyText(widget, 'ru'), 'No changes yet')
+  widget.emptyState.translations = { ru: 'Изменений пока нет' }
+  assert.equal(widgetEmptyText(widget, 'ru'), 'Изменений пока нет')
+  assert.equal(widgetEmptyText(widget, 'en'), 'No changes yet')
+  const other = { ...widget, key: 'other' }
+  assert.equal(widgetPosition([widget, other], 'recent', 'ru'), 'Изменения, позиция 1 из 2.')
+  assert.equal(widgetPosition([other, widget], 'recent', 'en'), 'Changes, position 2 of 2.')
+  assert.equal(widgetPosition([other], 'recent', 'en'), '')
+})
 
 test('widget preferences reconcile added and removed providers by key', () => {
   const widgets: Widget[] = ['count', 'trend', 'activity'].map(key => ({ key, title: key, kind: 'metric', span: 3 }))
@@ -14,7 +31,9 @@ test('widget preferences reconcile added and removed providers by key', () => {
     dashboard: { revision: '3', value: { order: ['retired', 'trend', 'missing', 'count'], hidden: ['trend', 'retired'] } },
   } } }, widgets)
   assert.deepEqual(layout, { order: ['trend', 'count', 'activity'], hidden: ['trend'] })
-  assert.deepEqual(arrange(widgets, moveWidget(layout, 1, -1)), widgets)
+  const moved = moveWidget(layout, 'count', -1)
+  assert.deepEqual(arrange(widgets, moved), widgets)
+  assert.equal(moveWidget(moved, 'count', -1), moved)
   assert.deepEqual(showWidget(layout, 'trend').hidden, [])
   assert.deepEqual(layout.hidden, ['trend'])
   const constant = { ...widgets[0], items: [{ label: 'January', value: 0 }, { label: 'February', value: 0 }] }
@@ -45,6 +64,16 @@ test('editing visible widgets preserves the position and visibility of temporari
 })
 
 const cards: Widget[] = ['total', 'actions'].map(key => ({ key, title: key, kind: 'metric', span: 3 }))
+
+test('a network failure shows a safe message and leaves the draft and confirmed layout separate', async t => {
+  const page = { workspace: { url: '/prefs', dashboardWidths: true, entries: {} } }
+  const saved = dashboardLayout(page, cards)
+  const draft = resizeWidget(saved, 'total', '6')
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('private transport detail') })
+  await assert.rejects(saveDashboardLayout(page, cards, draft), { message: 'Could not save settings.' })
+  assert.equal(selectedWidth(draft, 'total'), 6)
+  assert.deepEqual(dashboardLayout(page, cards), saved)
+})
 
 test('a numeric width pins even the current default and can be cleared without a reload', async t => {
   const url = '/office/settings/workspace'

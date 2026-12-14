@@ -87,11 +87,9 @@ stores order, hidden keys and optional width overrides together. Both the
 submitted JSON and the merged, normalized value must fit within 65,535 bytes.
 
 Each builder method returns a copy. The final call produces a
-`flint.DashboardWidget`, so existing struct literals and new declarations
-can share one registration. Keep the
-original keys and registration order when converting an application. Saved
-layouts continue to work with both embedded clients without a migration or
-a client rebuild.
+`flint.DashboardWidget`, so keyed struct literals and builder declarations
+can share one registration. Keep the original keys and registration order
+to preserve saved layouts. Adding empty states requires no database migration.
 
 | Declaration | Data |
 | --- | --- |
@@ -144,6 +142,43 @@ order and hidden keys.
 
 [See the same dashboard on a phone in Vue dark mode](starter-dashboard-mobile-vue.png).
 
+### Empty states
+
+Use `EmptyState` on `Activity`, `List`, `Chart`, `Distribution` or `Monitor`
+to explain what belongs in an empty widget. The starter uses the same
+scoped `categoryActivity` loader for both languages.
+
+```go
+dashboard.Activity("category-activity", "Recent category changes").
+    Titles(map[string]string{"ru": "Изменения категорий"}).
+    Span(6).ForResource("categories").
+    EmptyState("No category changes yet", map[string]string{
+        "ru": "Изменений категорий пока нет",
+    }).
+    Rows(categoryActivity)
+```
+
+Flint shows this message only after a successful load with no value and
+no visible rows. The same rule applies when every link was filtered out.
+Write a neutral message that makes sense in either case. A count of zero
+still displays **0**. Errors and denied widgets follow the access rules above.
+
+Pass `nil` for translations to use one message in every language. Flint
+checks that the base text is nonblank at startup. The clients display plain
+text in the active language and fall back to the base text. Omitting
+`EmptyState` keeps the standard “No data yet.” message.
+
+**Upgrading Go applications.** The optional `EmptyState *flint.WidgetEmptyState`
+field extends `flint.DashboardWidget`. Convert positional literals of that
+struct to named fields before upgrading. Existing keyed literals, builder
+calls and loader signatures need no changes.
+
+Custom clients can read the optional `emptyState.text` and
+`emptyState.translations` on a dashboard widget. Older clients ignore
+the field and use their standard message. Rebuild with the current SDK
+to display custom messages. New clients retain the standard message when
+connected to older servers.
+
 ### Personal widget widths
 
 Register one Workspace module. With `flint.Workspace()`, users can arrange
@@ -157,16 +192,25 @@ flint.WorkspaceWithOptions(flint.WorkspaceOptions{
 ```
 
 Open **Arrange widgets** to preview changes. Choose a width from 1 to 12
-columns or keep the application's default. Selecting 3 explicitly pins the
-card to three columns even if the developer later changes `.Span(3)` to
-`.Span(6)`. Select the default again to follow future changes. At viewport
+columns or keep **Auto** to follow the application's default. Selecting 3
+explicitly pins the card to three columns even if the developer later
+changes `.Span(3)` to `.Span(6)`. At viewport
 widths up to 60rem cards use half a row, and at 42rem or less a full row.
 
+Use **Tab** to reach each control and **Enter** or **Space** to activate
+a move button. Focus follows the widget. At the start or end of the list
+it moves to the remaining enabled arrow.
+
 **Save** applies order, visibility and widths to your account together.
-Choose **Cancel** or close the editor to discard the draft. **Reset widgets**
-restores the original layout for all available widgets in the draft.
+With widths enabled, choose **Cancel**, press **Escape** in the editor
+or close it to discard the draft. An open width picker handles Escape first.
+With the original `flint.Workspace()`, closing the editor keeps the draft
+on the current page. **Reset widgets** restores the original layout for
+all available widgets in the draft.
 Hiding a card keeps its width. Editing or resetting the layout while a
 module or permission is unavailable preserves that card's saved settings.
+If saving fails, the editor keeps the draft and focuses the error message
+unless you have already moved focus outside the editor.
 If another tab has saved a newer layout, reload to review it before editing
 again.
 

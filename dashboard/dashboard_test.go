@@ -31,9 +31,13 @@ func TestHostLoaders(t *testing.T) {
 		flint.ChartWidget: dashboard.Chart, flint.DistributionWidget: dashboard.Distribution,
 		flint.ListWidget: dashboard.List, flint.ActivityWidget: dashboard.Activity, flint.MonitorWidget: dashboard.Monitor,
 	} {
-		w := constructor("sales", "Sales").Span(12).Titles(titles).Authorize(check).ForResource("orders").Rows(rows)
+		w := constructor("sales", "Sales").Span(12).Titles(titles).Authorize(check).
+			ForResource("orders").EmptyState("No sales yet", nil).Rows(rows)
 		if err := flint.DashboardWidgets(w).Validate(); err != nil {
 			t.Fatal(err)
+		}
+		if w.EmptyState == nil || w.EmptyState.Text != "No sales yet" || w.EmptyState.Translations != nil {
+			t.Fatalf("unexpected %s empty state: %+v", kind, w.EmptyState)
 		}
 		if w.Kind != kind || w.Key != "sales" || w.Title != "Sales" || w.Span != 12 || w.Titles["ru"] != "Продажи" ||
 			w.Destination != flint.ResourceDestination("orders") || !errors.Is(w.Authorize(request), denied) {
@@ -59,6 +63,22 @@ func TestHostLoaders(t *testing.T) {
 	})
 	if data, err := metric.Load(request); err != nil || data.Value != "$123" || metric.Kind != flint.MetricWidget {
 		t.Fatalf("unexpected metric: %+v, %v", data, err)
+	}
+}
+
+func TestReusableEmptyState(t *testing.T) {
+	base := dashboard.List("sales", "Sales").Span(12)
+	translations := map[string]string{"ru": "Продаж пока нет"}
+	configured := base.EmptyState("No sales yet", translations)
+	translations["ru"] = "changed"
+	rows := func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }
+	first := configured.Rows(rows)
+	first.EmptyState.Text = "changed"
+	first.EmptyState.Translations["ru"] = "changed"
+	second := configured.Rows(rows)
+	if base.Rows(rows).EmptyState != nil || second.EmptyState.Text != "No sales yet" ||
+		second.EmptyState.Translations["ru"] != "Продаж пока нет" {
+		t.Fatalf("empty state leaked between declarations: %+v", second.EmptyState)
 	}
 }
 
@@ -100,6 +120,11 @@ func TestInvalidDeclarationsFailAtStartup(t *testing.T) {
 	}
 	metric := dashboard.Metric("count", "Count").Span(3)
 	actions := dashboard.Actions("add", "Add").Span(6)
+	emptyRows := dashboard.List("sales", "Sales").Span(6).EmptyState(" \t", map[string]string{"ru": "Продаж пока нет"})
+	unsupportedMetric := metric.Value(load)
+	unsupportedActions := actions.Items(dashboard.Link("reports", "Reports"))
+	unsupportedMetric.EmptyState = &flint.WidgetEmptyState{Text: "No records"}
+	unsupportedActions.EmptyState = unsupportedMetric.EmptyState
 	deny := func(*web.Request) error { return errors.New("denied") }
 	allow := func(*web.Request) error { return nil }
 	for name, widget := range map[string]flint.DashboardWidget{
@@ -112,6 +137,9 @@ func TestInvalidDeclarationsFailAtStartup(t *testing.T) {
 		"too wide":            metric.Span(13).Value(load),
 		"nil metric":          metric.Value(nil),
 		"nil rows":            dashboard.Chart("chart", "Chart").Span(6).Rows(nil),
+		"blank empty state":   emptyRows.Rows(func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }),
+		"metric empty state":  unsupportedMetric,
+		"actions empty state": unsupportedActions,
 		"nil policy":          metric.Authorize(nil).Value(load),
 		"replaced policy":     metric.Authorize(deny).Authorize(allow).Value(load),
 		"unbound count":       metric.Count(),

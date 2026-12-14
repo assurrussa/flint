@@ -108,6 +108,168 @@ function widgetEditor(page) {
   };
 }
 
+test('widget empty states follow the language and stay distinct from errors and zero', async ({ page }) => {
+  await openDashboard(page, { order: [], hidden: [], spans: {} });
+  await visitWidgetVariant(page, props => {
+    // Keep this independent of changes made to the starter's categories by other tests.
+    props.dashboardWidgets = [
+      { kind: 'activity', key: 'activity', title: 'Feed', span: 6, emptyState: {
+        text: 'No category changes yet', translations: { ru: 'Изменений категорий пока нет' },
+      } },
+      { kind: 'list', key: 'literal', title: 'Jobs', span: 6, emptyState: { text: '<b>No jobs</b>' } },
+      { kind: 'chart', key: 'legacy', title: 'History', span: 3 },
+      { kind: 'monitor', key: 'failed', title: 'Health', span: 3, failed: true },
+      { kind: 'metric', key: 'zero', title: 'Visits', span: 3, value: '0' },
+    ];
+  });
+  const card = name => page.getByRole('region', { name, exact: true });
+  await expect(card('Feed')).toContainText('No category changes yet');
+  await expect(card('History')).toContainText('No data yet.');
+  await expect(card('Health').getByRole('status')).toHaveText('Unable to load widget.');
+  await expect(card('Visits').locator('strong')).toHaveText('0');
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', { name: 'Русский', exact: true }).click();
+  await expect(card('Feed')).toContainText('Изменений категорий пока нет');
+  await expect(card('Jobs')).toContainText('<b>No jobs</b>');
+  await expect(card('History')).toContainText('Пока нет данных.');
+  await expect(card('Health').getByRole('status')).toHaveText('Не удалось загрузить виджет.');
+  await expect(page.locator('.flint-widget').getByText('Пока нет данных.', { exact: true })).toHaveCount(1);
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await expect(card('Feed')).toContainText('No category changes yet');
+});
+
+test('the keyboard follows a moved widget and Escape discards the preview without saving', async ({ page }) => {
+  await openDashboard(page, { order: [], hidden: [], spans: {} });
+  const { editor, button, width } = widgetEditor(page);
+  const summary = editor.locator('summary');
+  const activity = editor.getByRole('checkbox', { name: 'Recent category changes' });
+  const writes = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith(dashboard + '/settings/workspace')) writes.push(request);
+  });
+  await summary.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(activity).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(width('Recent category changes')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Space');
+  await expect(activity).not.toBeChecked();
+  const up = button('Move up · Total products');
+  const down = button('Move down · Total products');
+  await down.press('Enter');
+  await expect(down).toBeFocused();
+  await expect(editor.getByRole('status')).toContainText('Total products, position 3 of 4');
+  await page.keyboard.press('Space');
+  await expect(up).toBeFocused();
+  await expect(down).toBeDisabled();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+  await expect(up).toBeDisabled();
+  await expect(down).toBeFocused();
+  await expect(editor.getByRole('checkbox').first()).toHaveAccessibleName('Total products');
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveJSProperty('open', false);
+  await expect(summary).toBeFocused();
+  await expect(page.locator('.flint-widget h2').first()).toHaveText('Recent category changes');
+  await summary.press('Space');
+  await width().selectOption('6');
+  await width().press('Escape');
+  await expect(summary).toBeFocused();
+  await expect(editor).toHaveJSProperty('open', false);
+  await expect(page.getByRole('region', { name: 'Total products' })).toHaveCSS('grid-column-start', 'span 3');
+  // When the native picker is open, Escape belongs to the browser.
+  await summary.press('Space');
+  await width().selectOption('6');
+  await width().press('Alt+ArrowDown');
+  await expect(editor.locator('select:open')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveJSProperty('open', true);
+  await expect(width()).toHaveValue('6');
+  expect(writes).toHaveLength(0);
+});
+
+test('holding Enter cannot reverse a widget move or reopen a dismissed editor', async ({ page }) => {
+  await openDashboard(page, { order: [], hidden: [], spans: {} });
+  const { editor, button, toggle } = widgetEditor(page);
+  const holdEnter = async control => {
+    await control.focus();
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+  };
+  await toggle();
+  await holdEnter(button('Move up · Total products'));
+  await expect(editor.getByRole('checkbox').first()).toHaveAccessibleName('Total products');
+  await expect(button('Move down · Total products')).toBeFocused();
+  await holdEnter(button('Cancel'));
+  await expect(editor).toHaveJSProperty('open', false);
+});
+
+test('rapid widget moves and an immediate save use the latest draft', async ({ page }) => {
+  await openDashboard(page, { order: [], hidden: [], spans: {} });
+  const { editor, button, toggle } = widgetEditor(page);
+  const actAndSave = async control => {
+    const saved = workspaceSaved(page, 'dashboard');
+    await control.evaluate(element => {
+      const save = element.closest('details').querySelector('.flint-widget-controls button:last-child');
+      element.click();
+      save.click();
+    });
+    await expect(editor).toHaveJSProperty('open', false);
+    return (await (await saved).json()).value;
+  };
+  await toggle();
+  // The second click lands on the same button before it becomes disabled.
+  await button('Move up · Total products').evaluate(b => { b.click(); b.click(); });
+  await expect(editor.getByRole('checkbox').first()).toHaveAccessibleName('Total products');
+  await expect(editor.getByRole('status')).toHaveText('Total products, position 1 of 4.');
+  expect((await actAndSave(button('Move down · Recent category changes'))).order)
+    .toEqual(['product-count', 'category-state', 'category-activity', 'quick-actions']);
+  await toggle();
+  expect((await actAndSave(button('Reset widgets'))).order)
+    .toEqual(['category-activity', 'product-count', 'category-state', 'quick-actions']);
+});
+
+test('widget feedback follows the active language while the editor remains open', async ({ page }) => {
+  await openDashboard(page, { order: [], hidden: [], spans: {} });
+  const { editor, button, toggle } = widgetEditor(page);
+  await toggle();
+  await button('Move up · Total products').click();
+  await page.route('**/settings/workspace', route => route.abort(), { times: 1 });
+  await button('Save').click();
+  await expect(editor.getByRole('alert')).toHaveText('Could not save settings.');
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', { name: 'Русский', exact: true }).click();
+  try {
+    await expect(editor.getByRole('checkbox').first()).toHaveAccessibleName('Всего товаров');
+    await expect(editor.getByRole('status')).toHaveText('Всего товаров, позиция 1 из 4.');
+    await expect(editor.getByRole('alert')).toHaveText('Не удалось сохранить настройки.');
+  } finally {
+    await page.locator('.flint-locale summary').click();
+    await page.getByRole('button', { name: 'English', exact: true }).click();
+  }
+  await expect(editor.getByRole('alert')).toHaveText('Could not save settings.');
+  await button('Cancel').click();
+});
+
+test('a failed widget request focuses the error and keeps the draft for retry', async ({ page }) => {
+  await openDashboard(page, { order: [], hidden: [], spans: {} });
+  const { editor, button, toggle, width, save } = widgetEditor(page);
+  await toggle();
+  await width().selectOption('6');
+  await page.route('**/settings/workspace', route => route.abort(), { times: 1 });
+  await button('Save').press('Enter');
+  await expect(editor.getByRole('alert')).toHaveText('Could not save settings.');
+  await expect(editor.getByRole('alert')).toBeFocused();
+  await expect(width()).toHaveValue('6');
+  expect((await save()).spans).toEqual({ 'product-count': 6 });
+  await expect(editor.locator('summary')).toBeFocused();
+  await toggle();
+  await button('Reset widgets').click();
+  await save();
+});
+
 test('changes widget layout across reloads and restores defaults', async ({ page }) => {
   // A layout saved under the original widget keys must survive the new Go declarations.
   await openDashboard(page, {
@@ -156,6 +318,7 @@ test('previews, cancels and saves explicit widget widths without redundant write
   await expect(width()).toHaveValue('6');
   await expect(card).toHaveCSS('grid-column-start', 'span 6');
   await button('Cancel').click();
+  await expect(editor.locator('summary')).toBeFocused();
   await expect(card).toHaveCSS('grid-column-start', 'span 3');
   await toggle();
   // Browsers coalesce toggle events when the editor reopens in the same task.
@@ -188,6 +351,7 @@ test('previews, cancels and saves explicit widget widths without redundant write
   }, { times: 1 });
   const saved = workspaceSaved(page, 'dashboard');
   // Neither another Save nor Cancel can interrupt the write before the next render.
+  const action = page.getByRole('region', { name: 'Quick actions' }).getByRole('link').first();
   await button('Save').evaluate(control => {
     const cancel = [...control.closest('details').querySelectorAll('button')].find(b => b.textContent === 'Cancel');
     control.click();
@@ -199,11 +363,15 @@ test('previews, cancels and saves explicit widget widths without redundant write
     await expect(button('Save')).toBeDisabled();
     await expect(button('Cancel')).toBeDisabled();
     await expect(width()).toBeDisabled();
+    await editor.locator('summary').press('Escape');
+    await expect(editor).toHaveJSProperty('open', true);
+    await action.focus();
   } finally {
     pending.resolve();
   }
   await saved;
   await expect(editor).toHaveJSProperty('open', false);
+  await expect(action).toBeFocused();
   await toggle();
   await button('Reset widgets').click();
   await expect(card).toHaveCSS('grid-column-start', 'span 3');
@@ -333,6 +501,10 @@ test('without the widget width flag the original editor keeps drafts and omits s
   await toggle();
   await expect(page.getByRole('region', { name: 'Category status' })).toHaveCount(0);
   await toggle();
+  await editor.locator('summary').press('Escape');
+  await expect(editor).toHaveJSProperty('open', false);
+  await toggle();
+  await expect(editor.getByRole('checkbox', { name: 'Category status' })).not.toBeChecked();
   const [saved] = await Promise.all([workspaceSaved(page, 'dashboard'), button('Save').click()]);
   expect(saved.request().postDataJSON().value).not.toHaveProperty('spans');
   await page.reload();
@@ -349,6 +521,7 @@ test('the widget editor reports a full layout without deleting unavailable width
   await button('Save').click();
   await rejected;
   await expect(editor.getByRole('alert')).toContainText('These settings exceed the size limit.');
+  await expect(editor.getByRole('alert')).toBeFocused();
   await expect(width()).toHaveValue('6');
   await page.reload();
   const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
@@ -371,6 +544,7 @@ test('a conflicting widget save keeps the second tab’s draft open until reload
   await second.button('Save').click();
   await conflict;
   await expect(second.editor.getByRole('alert')).toContainText('These settings changed elsewhere.');
+  await expect(second.editor.getByRole('alert')).toBeFocused();
   await expect(second.width()).toHaveValue('12');
   await expect(second.card).toHaveCSS('grid-column-start', 'span 12');
   await other.reload();
@@ -383,6 +557,10 @@ test('a conflicting widget save keeps the second tab’s draft open until reload
 test('narrow widget contents and the editor fit desktop, tablet and mobile layouts', async ({ page }) => {
   await openDashboard(page, { order: [], hidden: [], spans: {} });
   await visitWidgetVariant(page, props => {
+    props.dashboardWidgets.push({
+      kind: 'activity', key: 'long', title: 'Последние изменения категорий интернет-магазина', span: 3,
+      emptyState: { text: 'Сверхдлинноеназваниебезпробеловдляпроверкипереносатекста'.repeat(2) },
+    });
     for (const kind of ['list', 'monitor', 'chart']) {
       props.dashboardWidgets.push({
         kind, key: kind, title: kind, span: 3,
@@ -397,10 +575,13 @@ test('narrow widget contents and the editor fit desktop, tablet and mobile layou
     await expect(page.getByRole('region', { name: title })).toHaveCSS('grid-column-start', 'span 1');
   }
   await width().selectOption('12');
-  for (const [pixels, start] of [[1280, 'span 12'], [800, 'span 6'], [390, '1']]) {
+  for (const [pixels, start] of [
+    [1280, 'span 12'], [961, 'span 12'], [960, 'span 6'], [800, 'span 6'], [673, 'span 6'],
+    [672, '1'], [390, '1'], [320, '1'],
+  ]) {
     await page.setViewportSize({ width: pixels, height: 820 });
     await expect(card).toHaveCSS('grid-column-start', start);
-    if (pixels === 390) await expect(card).toHaveCSS('grid-column-end', '-1');
+    if (start === '1') await expect(card).toHaveCSS('grid-column-end', '-1');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
       [...document.querySelectorAll('.flint-widget, .flint-widget-editor')].every(el => el.scrollWidth <= el.clientWidth + 1)
     )).toBe(true);
