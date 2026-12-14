@@ -22,8 +22,12 @@ func (s *store[T]) Authorize(ctx context.Context, operation resource.Operation) 
 }
 
 func (s *store[T]) scoped(ctx context.Context) *model.Builder[T] {
-	return model.Query[T]().Scope(func(query *model.Builder[T]) *model.Builder[T] {
-		return s.options.Scope(ctx, query)
+	query := model.Query[T]()
+	if conn := s.options.Connection; conn != nil {
+		query = query.On(conn.Within(ctx))
+	}
+	return query.Scope(func(base *model.Builder[T]) *model.Builder[T] {
+		return s.options.Scope(ctx, base)
 	})
 }
 
@@ -477,5 +481,5 @@ func (s *store[T]) permission(ctx context.Context, operation resource.Operation,
 }
 
 func (s *store[T]) deleteEnabled() bool {
-	return s.descriptor.Versioned || s.options.Delete != nil || s.lastWriteWins
+	return s.options.Connection == nil && (s.descriptor.Versioned || s.options.Delete != nil || s.lastWriteWins)
 }

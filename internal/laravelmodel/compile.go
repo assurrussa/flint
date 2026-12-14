@@ -29,6 +29,10 @@ import (
 
 // Options connects resource operations to application scopes and policies.
 type Options[T any] struct {
+	// Connection optionally selects one Laravel database for this resource.
+	// Ordinary create and update use a transaction on its writer. Leave this
+	// nil for the app connection and built-in transactional integrations.
+	Connection *db.DB
 	// Scope defines which rows the active principal may see. Add predicates
 	// to the supplied query and return it. Flint groups these predicates
 	// separately from record IDs and user-supplied filters.
@@ -246,6 +250,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 	fields, err := compileFields[T](withRelationFields(def.Fields, options.Relations, columns), columns, key, revision)
 	if err != nil {
+		return nil, err
+	}
+	if err := validateResourceConnection(def, options, fields); err != nil {
 		return nil, err
 	}
 	if err := validateWriteMode(def, options, fields); err != nil {

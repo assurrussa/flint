@@ -405,7 +405,7 @@ func (s *store[T]) exportQuery(ctx context.Context, filters map[string]string, s
 	}
 	// s.filter already restricts rows to the list policy. Intersect that SQL
 	// predicate with the one partition approved for the export.
-	predicate, err := s.options.AccessScopeQuery(ctx, []rbac.ScopeRef{ref})
+	predicate, err := s.accessScopePredicate(ctx, []rbac.ScopeRef{ref})
 	if err != nil {
 		return nil, err
 	}
