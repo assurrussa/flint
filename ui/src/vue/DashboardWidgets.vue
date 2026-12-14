@@ -24,14 +24,16 @@ const editor = useTemplateRef<HTMLDetailsElement>('editor')
 const arranged = computed(() => arrange(props.widgets, layout.value))
 const visible = computed(() => arranged.value.filter(widget => !layout.value.hidden.includes(widget.key)))
 const title = (widget: Widget) => localized(locale.value.language, widget.title, widget.titles)
-function close() {
-  if (editor.value) editor.value.open = false
-  editor.value?.querySelector('summary')?.focus()
-}
-function toggle() {
-  if (!widths.value || editor.value?.open) return
+// Restore before closing. Rapid reopen can coalesce the native toggle events.
+function restoreOnClose() {
+  if (!widths.value || !editor.value?.open) return
   layout.value = dashboardLayout(page, props.widgets)
   error.value = ''
+}
+function close() {
+  restoreOnClose()
+  if (editor.value) editor.value.open = false
+  editor.value?.querySelector('summary')?.focus()
 }
 async function save() {
   if (busy.value) return
@@ -46,9 +48,9 @@ async function save() {
 </script>
 
 <template>
-  <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths" @toggle="toggle">
+  <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths">
     <summary class="flint-button flint-button-secondary" :aria-disabled="busy"
-             @click="busy && $event.preventDefault()">{{ t('Arrange widgets') }}</summary>
+             @click="busy ? $event.preventDefault() : restoreOnClose()">{{ t('Arrange widgets') }}</summary>
     <p v-if="widths">{{ t('Widths apply on wide screens.') }}</p>
     <div v-for="(widget, index) in arranged" :key="widget.key" class="flint-widget-row">
       <label><input type="checkbox" :checked="!layout.hidden.includes(widget.key)" :disabled="busy"
@@ -69,7 +71,7 @@ async function save() {
       <button type="button" :disabled="busy" class="flint-button flint-button-secondary"
               @click="layout = defaultLayout(widgets)">{{ t('Reset widgets') }}</button>
       <button v-if="widths" type="button" :disabled="busy" class="flint-button flint-button-secondary"
-              @click="close">{{ t('Cancel') }}</button>
+              @click="!busy && close()">{{ t('Cancel') }}</button>
       <button type="button" :disabled="busy" class="flint-button" @click="save">{{ t('Save') }}</button>
     </div>
   </details>
