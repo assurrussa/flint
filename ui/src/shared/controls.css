@@ -51,6 +51,7 @@
 :is(.flint-field, .flint-account-form, .auth-card, :where(.flint-security-content) .security-form)
   :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="color"]), textarea, select),
 .flint-list-search > input[type="search"],
+.flint-widget-row select,
 .flint-mode select {
   background: var(--flint-input-background);
   border: 1px solid var(--flint-input-border);

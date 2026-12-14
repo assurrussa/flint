@@ -27,14 +27,14 @@ func TestConsumerModuleResources(t *testing.T) {
 				"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite"),
 			})
 			owner := flint.Principal{Namespace: "consumer", Subject: "owner"}
-			widgets := flint.DashboardWidgets(
-				flint.DashboardWidget{
-					Key: "greeting", Title: "Welcome", Span: 6, Kind: flint.MetricWidget,
-					Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "Hello"}, nil },
-				},
-				dashboard.Metric("seller-count", "Sellers").Span(3).ForResource("sellers").Count(),
-			)
-			start := func(modules ...flint.Module) (*flint.Panel, *laraveltest.Client) {
+			start := func(span int, modules ...flint.Module) (*flint.Panel, *laraveltest.Client) {
+				widgets := flint.DashboardWidgets(
+					flint.DashboardWidget{
+						Key: "greeting", Title: "Welcome", Span: 6, Kind: flint.MetricWidget,
+						Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "Hello"}, nil },
+					},
+					dashboard.Metric("seller-count", "Sellers").Span(span).ForResource("sellers").Count(),
+				)
 				modules = append(modules, flint.Dashboard(), widgets)
 				panel := flint.NewWithModules(flint.Config{
 					Client: client, BasePath: "/office", AuthorizePrincipal: allowPanel,
@@ -46,15 +46,24 @@ func TestConsumerModuleResources(t *testing.T) {
 			sellerModule := sellers.Module(ownerResource[models.DemoSeller]())
 			storeModule := stores.Module(ownerResource[models.DemoStore]())
 			crud := flint.CRUD(consumerCategories())
-			panel, first := start(sellerModule, crud, storeModule)
+			widths := flint.WorkspaceWithOptions(flint.WorkspaceOptions{DashboardWidths: true})
+			panel, first := start(3, sellerModule, crud, storeModule, widths)
 			ctx := flint.WithPrincipal(first.Context(), owner)
 			seller := models.DemoSeller{Name: "Before edit", Revision: 1}
 			if err := model.Create(ctx, &seller); err != nil {
 				t.Fatal(err)
 			}
 			id := strconv.FormatInt(seller.ID, 10)
+			const workspaceURL = "/office/settings/workspace"
 			first.Get("/office").AssertOK().AssertProp("dashboardWidgets.0.value", "Hello").
-				AssertProp("dashboardWidgets.1.value", "1")
+				AssertProp("dashboardWidgets.1.value", "1").AssertProp("dashboardWidgets.1.span", 3).
+				AssertProp("workspace.url", workspaceURL).AssertProp("workspace.dashboardWidths", true)
+			first.PostJSON(workspaceURL, map[string]any{
+				"key": "dashboard", "revision": "0", "value": map[string]any{
+					"order": []string{"seller-count", "greeting"}, "hidden": []string{},
+					"spans": map[string]int{"seller-count": 3},
+				},
+			}).AssertOK().AssertJSONPath("revision", "1")
 			first.Get("/office/categories").AssertOK()
 			first.Get("/office/stores").AssertOK()
 			first.Get("/office/sellers").AssertOK().AssertInertia("Flint/Resources/Index").
@@ -77,9 +86,15 @@ func TestConsumerModuleResources(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			panel, disabled := start(storeModule, crud)
+			panel, disabled := start(6, storeModule, crud, flint.Workspace())
 			disabled.Get("/office").AssertOK().AssertProp("dashboardWidgets.0.value", "Hello").
-				AssertPropMissing("dashboardWidgets.1")
+				AssertPropMissing("dashboardWidgets.1").AssertPropMissing("workspace.dashboardWidths").
+				AssertPropMissing("workspace.entries.dashboard.value.spans")
+			disabled.PostJSON(workspaceURL, map[string]any{
+				"key": "dashboard", "revision": "1", "value": map[string]any{
+					"order": []string{"seller-count", "greeting"}, "hidden": []string{"greeting"},
+				},
+			}).AssertOK().AssertJSONPath("revision", "2").AssertJSONMissingPath("value.spans")
 			disabled.Get("/office/sellers").AssertStatus(http.StatusNotFound)
 			disabled.Get("/office/stores").AssertOK()
 			disabled.Get("/office/categories").AssertOK()
@@ -89,8 +104,10 @@ func TestConsumerModuleResources(t *testing.T) {
 			_, err = panel.UpdateRecord(disabledOwner, "sellers", id, cmd)
 			requireError(t, err, flint.ErrOperationUnavailable)
 
-			panel, restored := start(storeModule, crud, sellerModule)
-			restored.Get("/office").AssertOK().AssertProp("dashboardWidgets.1.value", "1")
+			panel, restored := start(6, storeModule, crud, sellerModule, widths)
+			restored.Get("/office").AssertOK().AssertProp("dashboardWidgets.1.value", "1").
+				AssertProp("dashboardWidgets.1.span", 6).AssertProp("workspace.entries.dashboard.value.spans.seller-count", 3).
+				AssertProp("workspace.entries.dashboard.value.hidden.0", "greeting")
 			detail, err = panel.ReadRecord(flint.WithPrincipal(restored.Context(), owner), "sellers", id)
 			if err != nil || detail.ID != id || detail.Values["name"] != "Saved seller" {
 				t.Fatalf("restored seller detail = %+v, %v", detail, err)

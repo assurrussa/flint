@@ -6,7 +6,7 @@ import type { NavigationLink, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import DashboardWidgets from './DashboardWidgets.vue'
-import type { Widget } from '../shared/dashboard.ts'
+import { dashboardKey, type Widget } from '../shared/dashboard.ts'
 import Shell from './Shell.vue'
 
 const props = defineProps<ShellProps & {
@@ -25,7 +25,7 @@ const { locale, t } = useLocale()
         <Link v-if="appearanceSettingsUrl" class="flint-button flint-button-secondary"
               :href="appearanceSettingsUrl">{{ t('Appearance settings') }}</Link>
       </header>
-      <DashboardWidgets v-if="dashboardWidgets?.length" :key="props.workspace?.entries.dashboard?.revision" :widgets="dashboardWidgets" :shell="props" />
+      <DashboardWidgets v-if="dashboardWidgets?.length" :key="dashboardKey(props, dashboardWidgets)" :widgets="dashboardWidgets" :shell="props" />
     </div>
     <section class="flint-panel flint-section" aria-labelledby="resources-heading">
       <h2 id="resources-heading">{{ t('Resources') }}</h2>

@@ -2,6 +2,7 @@
 package workspace
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -14,21 +15,27 @@ import (
 
 const path = "/settings/workspace"
 
+// Options controls optional personal workspace features.
+type Options struct {
+	// DashboardWidths lets each account override individual widget spans.
+	DashboardWidths bool
+}
+
 // New installs an optional authenticated account preference store.
-func New() panelweb.Module {
+func New(options Options) panelweb.Module {
 	return panelweb.Module{
 		ID:         store.ModuleID,
 		Migrations: []db.Migration{{Name: "2026_12_12_140001_create_flint_workspace", Run: store.Migrate}},
-		Routes:     []panelweb.Route{{Path: path, Method: http.MethodPost, Handler: save}},
+		Routes:     []panelweb.Route{{Path: path, Method: http.MethodPost, Handler: options.save}},
 		Settings: []panelweb.Setting{{
 			ID: "flint.settings.display", Group: panelweb.SettingInterface, Component: "flint.settings.display",
 			Title: "Display preferences", Titles: map[string]string{"ru": "Мой интерфейс"}, Order: 30,
 		}},
-		Share: share,
+		Share: options.share,
 	}
 }
 
-func share(r *web.Request, state *panelweb.PanelState) error {
+func (o Options) share(r *web.Request, state *panelweb.PanelState) error {
 	if !store.Enabled(r) {
 		return nil
 	}
@@ -48,11 +55,20 @@ func share(r *web.Request, state *panelweb.PanelState) error {
 	if err != nil {
 		return err
 	}
-	state.Props["workspace"] = map[string]any{
+	props := map[string]any{
 		"url":     panelweb.MutationURL(r, panelweb.URL(panelweb.BasePath(r), path)),
 		"scope":   store.Scope(r),
 		"entries": entries,
 	}
+	if state.Destination == panelweb.HomeDestination && o.DashboardWidths {
+		props["dashboardWidths"] = true
+	} else if entry, ok := entries[store.DashboardKey]; ok {
+		entries[store.DashboardKey], err = store.LegacyDashboard(entry)
+		if err != nil {
+			return err
+		}
+	}
+	state.Props["workspace"] = props
 	return nil
 }
 
@@ -61,13 +77,16 @@ type change struct {
 	store.Entry
 }
 
-func save(r *web.Request) *web.Response {
+func (o Options) save(r *web.Request) *web.Response {
 	if !store.Enabled(r) {
 		return web.Text("Workspace unavailable.").WithStatus(http.StatusForbidden)
 	}
 	input, invalid := panelweb.ReadJSON[change](r)
 	if invalid != nil {
 		return invalid
+	}
+	if input.Key == store.DashboardKey {
+		return o.saveDashboard(r, input.Entry)
 	}
 	entry, valid := store.Normalize(input.Key, input.Entry)
 	if !valid {
@@ -77,6 +96,24 @@ func save(r *web.Request) *web.Response {
 		return web.Text("Workspace unavailable.").WithStatus(http.StatusForbidden)
 	}
 	current, saved, err := store.Save(r, input.Key, entry)
+	return saveResponse(current, saved, err)
+}
+
+func (o Options) saveDashboard(r *web.Request, entry store.Entry) *web.Response {
+	current, saved, err := store.SaveDashboard(r, entry, o.DashboardWidths)
+	switch {
+	case errors.Is(err, store.ErrDashboardTooLarge):
+		return panelweb.CodedResponseError(r, http.StatusUnprocessableEntity,
+			"workspace_too_large", "Workspace settings are too large.")
+	case errors.Is(err, store.ErrInvalidDashboard):
+		return panelweb.CodedResponseError(r, http.StatusUnprocessableEntity, "invalid_workspace", "Invalid workspace settings.")
+	case err == nil && !o.DashboardWidths:
+		current, err = store.LegacyDashboard(current)
+	}
+	return saveResponse(current, saved, err)
+}
+
+func saveResponse(current store.Entry, saved bool, err error) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}

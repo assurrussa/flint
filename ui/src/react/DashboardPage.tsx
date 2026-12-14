@@ -5,7 +5,7 @@ import type { NavigationLink, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import { DashboardWidgets } from './DashboardWidgets.tsx'
-import type { Widget } from '../shared/dashboard.ts'
+import { dashboardKey, type Widget } from '../shared/dashboard.ts'
 import { Shell } from './Shell.tsx'
 
 export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboardWidgets = [], ...shell }: ShellProps & {
@@ -21,7 +21,7 @@ export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboard
           <h1>{t('Dashboard')}</h1>
           {appearanceSettingsUrl && <Link className="flint-button flint-button-secondary" href={appearanceSettingsUrl}>{t('Appearance settings')}</Link>}
         </header>
-        {!!dashboardWidgets.length && <DashboardWidgets key={shell.workspace?.entries.dashboard?.revision} widgets={dashboardWidgets} shell={shell} />}
+        {!!dashboardWidgets.length && <DashboardWidgets key={dashboardKey(shell, dashboardWidgets)} widgets={dashboardWidgets} shell={shell} />}
       </div>
       <section className="flint-panel flint-section" aria-labelledby="resources-heading">
         <h2 id="resources-heading">{t('Resources')}</h2>

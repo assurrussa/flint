@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { arrange, chartLine, dashboardLayout, mergeDashboardLayout, moveWidget, showWidget, type Widget } from '../src/shared/dashboard.ts'
+import {
+  arrange, chartLine, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
+  saveDashboardLayout, selectedWidth, showWidget, type Widget,
+} from '../src/shared/dashboard.ts'
 import { groupedNavigation } from '../src/shared/navigation.ts'
 import { searchOptions } from '../src/shared/recordNavigation.ts'
 
@@ -39,4 +42,110 @@ test('editing visible widgets preserves the position and visibility of temporari
   const reloaded = { workspace: { url: '/prefs', entries: { dashboard: { revision: '5', value: merged } } } }
   assert.deepEqual(dashboardLayout(reloaded, restored), merged)
   assert.deepEqual(before.hidden, ['inventory', 'trend'])
+})
+
+const cards: Widget[] = ['total', 'actions'].map(key => ({ key, title: key, kind: 'metric', span: 3 }))
+
+test('a numeric width pins even the current default and can be cleared without a reload', async t => {
+  const url = '/office/settings/workspace'
+  const props = { workspace: { url, dashboardWidths: true, entries: {} } }
+  const requests: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+    assert.equal(path, url)
+    const body = JSON.parse(String(init.body))
+    requests.push(body)
+    return Response.json({ revision: String(requests.length), value: body.value })
+  })
+  const initial = dashboardLayout(props, cards)
+  await saveDashboardLayout(props, cards, initial)
+  assert.equal(requests.length, 0)
+  const pinned = resizeWidget(initial, 'total', '3')
+  await saveDashboardLayout(props, cards, pinned)
+  assert.deepEqual(requests, [{ key: 'dashboard', revision: '0', value: pinned }])
+  const changed = cards.map(widget => ({ ...widget, span: 6 }))
+  const saved = dashboardLayout(props, changed)
+  assert.equal(selectedWidth(saved, 'total'), 3)
+  assert.equal(selectedWidth(initial, 'total'), undefined)
+  assert.equal(selectedWidth(showWidget(saved, 'total'), 'total'), 3)
+  await saveDashboardLayout(props, changed, saved)
+  await saveDashboardLayout(props, changed, resizeWidget(saved, 'total', ''))
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests[1], { key: 'dashboard', revision: '1', value: { ...pinned, spans: {} } })
+  assert.equal(selectedWidth(dashboardLayout(props, changed), 'total'), undefined)
+  assert.deepEqual(props.workspace.entries, {})
+})
+
+test('reset clears only available overrides and keeps missing providers in their saved positions', () => {
+  const value = { order: ['actions', 'removed', 'total'], hidden: ['actions', 'removed'], spans: { actions: 12, removed: 1, total: 3 } }
+  const workspace = { url: '/prefs', dashboardWidths: true, entries: { dashboard: { revision: '1', value } } }
+  const active = dashboardLayout({ workspace }, cards)
+  assert.deepEqual(active, { order: ['actions', 'total'], hidden: ['actions'], spans: { actions: 12, total: 3 } })
+  const reset = mergeDashboardLayout({ workspace }, defaultLayout(cards))
+  assert.deepEqual(reset, { order: ['total', 'removed', 'actions'], hidden: ['removed'], spans: { removed: 1 } })
+  const restored = [...cards, { ...cards[0], key: 'removed' }]
+  assert.deepEqual(dashboardLayout({ workspace: { ...workspace, entries: { dashboard: { revision: '2', value: reset } } } }, restored), reset)
+  const legacy = { workspace: { ...workspace, dashboardWidths: undefined } }
+  assert.deepEqual(dashboardLayout(legacy, cards), { order: ['actions', 'total'], hidden: ['actions'] })
+  assert.deepEqual(mergeDashboardLayout(legacy, active), { order: value.order, hidden: ['removed', 'actions'] })
+})
+
+test('Back uses the confirmed dashboard revision only for the same account, panel and mode', async t => {
+  const workspace = { url: '/office/settings/workspace', scope: 'history-owner', dashboardWidths: true, entries: {} }
+  const sent: string[] = []
+  t.mock.method(globalThis, 'fetch', async (_path: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    sent.push(body.revision)
+    return Response.json({ revision: String(Number(body.revision) + 1), value: body.value })
+  })
+  const initial = defaultLayout(cards)
+  const saved = resizeWidget(initial, 'total', '6')
+  await saveDashboardLayout({ workspace }, cards, saved)
+  const oldPage = dashboardSnapshot({ workspace: structuredClone(workspace) })
+  assert.deepEqual(dashboardLayout(oldPage, cards), saved)
+  await saveDashboardLayout(oldPage, cards, saved)
+  assert.deepEqual(sent, ['0'])
+  for (const change of [{ scope: 'other' }, { url: '/staff/settings/workspace' }, { scope: undefined }, { dashboardWidths: false }]) {
+    const layout = dashboardLayout(dashboardSnapshot({ workspace: { ...workspace, ...change } }), cards)
+    assert.equal(selectedWidth(layout, 'total'), undefined)
+  }
+  const newer = { revision: '3', value: resizeWidget(initial, 'total', '12') }
+  receiveDashboard({ workspace: { ...workspace, entries: { dashboard: newer } } })
+  const restored = dashboardSnapshot(oldPage)
+  assert.deepEqual(dashboardLayout(oldPage, cards), saved)
+  assert.deepEqual(dashboardLayout(restored, cards), newer.value)
+  await saveDashboardLayout(restored, cards, initial)
+  assert.deepEqual(sent, ['0', '3'])
+  receiveDashboard({})
+})
+
+test('provider keys are data, including names on Object.prototype', () => {
+  const keys = ['__proto__', 'constructor', 'toString']
+  const widgets = keys.map(key => ({ ...cards[0], key }))
+  const workspace = { url: '/prefs', dashboardWidths: true, entries: {} }
+  let draft = dashboardLayout({ workspace }, widgets)
+  for (const key of keys) {
+    assert.equal(selectedWidth(draft, key), undefined)
+    draft = resizeWidget(draft, key, '7')
+  }
+  const value = mergeDashboardLayout({ workspace }, draft)
+  assert.deepEqual(value.spans, Object.fromEntries(keys.map(key => [key, 7])))
+  const loaded = dashboardLayout({ workspace: { ...workspace, entries: { dashboard: { revision: '1', value } } } }, widgets)
+  assert.deepEqual(loaded, value)
+  for (const key of keys) assert.equal(selectedWidth(resizeWidget(loaded, key, ''), key), undefined)
+})
+
+test('new providers and reordered sets alone never trigger a write, errors keep the confirmed choices', async t => {
+  const value = { order: ['total'], hidden: ['actions', 'total'], spans: { actions: 1, total: 3 } }
+  const workspace = { url: '/prefs', scope: 'one', dashboardWidths: true, entries: { dashboard: { revision: '2', value } } }
+  const requests = t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 'workspace_too_large' }, { status: 422 }))
+  const initial = dashboardLayout({ workspace }, cards)
+  await saveDashboardLayout({ workspace }, cards, { ...initial, hidden: ['total', 'actions'], spans: { total: 3, actions: 1 } })
+  assert.equal(requests.mock.callCount(), 0)
+  await assert.rejects(saveDashboardLayout({ workspace }, cards, defaultLayout(cards)), /size limit/)
+  assert.equal(requests.mock.callCount(), 1)
+  assert.deepEqual(dashboardLayout({ workspace }, cards), initial)
+  const key = dashboardKey({ workspace }, cards)
+  assert.notEqual(dashboardKey({ workspace: { ...workspace, scope: 'two' } }, cards), key)
+  assert.notEqual(dashboardKey({ workspace: { ...workspace, dashboardWidths: false } }, cards), key)
+  assert.notEqual(dashboardKey({ workspace }, cards.slice(1)), key)
 })

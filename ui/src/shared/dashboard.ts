@@ -1,5 +1,5 @@
 import type { Localized, ShellProps } from './contracts.ts'
-import { readWorkspace } from './workspace.ts'
+import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
 export interface Widget {
   key: string
@@ -15,14 +15,59 @@ export interface Widget {
 export interface Layout {
   order: string[]
   hidden: string[]
+  spans?: Record<string, number>
+}
+
+export const widgetWidths = Array.from({ length: 12 }, (_, i) => i + 1)
+
+// Inertia Back can restore a snapshot from before Save. Use the confirmed
+// layout and revision together, only for the same account, panel and editor.
+type Page = Pick<ShellProps, 'workspace'>
+let confirmed: Page = {}
+
+function latest({ workspace }: Page): Page {
+  const page = { workspace }
+  const saved = confirmed.workspace
+  if (!workspace?.scope || saved?.scope !== workspace.scope || saved.url !== workspace.url ||
+    saved.dashboardWidths !== workspace.dashboardWidths) return page
+  return workspaceRevision(confirmed, 'dashboard') > workspaceRevision(page, 'dashboard') ? confirmed : page
+}
+
+export function receiveDashboard(page: Page) {
+  confirmed = page.workspace?.scope ? latest(page) : {}
+}
+
+// Each mounted editor needs its own base revision. A late reply to an
+// earlier page may update history, but must never advance an open draft.
+export function dashboardSnapshot(props: Page): Page {
+  const page = latest(props)
+  if (!page.workspace) return {}
+  const { url, scope, dashboardWidths } = page.workspace
+  const dashboard = {
+    revision: String(workspaceRevision(page, 'dashboard')),
+    value: readWorkspace<Layout>(page, 'dashboard'),
+  }
+  return { workspace: { url, scope, dashboardWidths, entries: { dashboard } } }
+}
+
+export function dashboardKey({ workspace }: ShellProps, widgets: Widget[]) {
+  return JSON.stringify([workspace?.scope, workspace?.url, workspace?.entries.dashboard?.revision,
+    workspace?.dashboardWidths, widgets.map(widget => widget.key)])
+}
+
+export function defaultLayout(widgets: Widget[]): Layout {
+  return { order: widgets.map(widget => widget.key), hidden: [] }
 }
 
 export function dashboardLayout(props: ShellProps, widgets: Widget[]): Layout {
   const layout = readWorkspace<Partial<Layout>>(props, 'dashboard')
-  const available = widgets.map(widget => widget.key)
-  const order = [...new Set([...(layout?.order ?? []), ...available])].filter(key => available.includes(key))
-  const hidden = (layout?.hidden ?? []).filter(key => available.includes(key))
-  return { order, hidden }
+  const available = new Set(widgets.map(widget => widget.key))
+  const order = [...new Set([...(layout?.order ?? []), ...available])].filter(key => available.has(key))
+  const hidden = (layout?.hidden ?? []).filter(key => available.has(key))
+  if (!props.workspace?.dashboardWidths) return { order, hidden }
+  const spans = Object.fromEntries(Object.entries(layout?.spans ?? {})
+    .filter(([key, span]) => available.has(key) && widgetWidths.includes(span)))
+  return { order, hidden, spans }
 }
 
 // Only the widgets delivered on this page can be rearranged. Keep other
@@ -34,7 +79,34 @@ export function mergeDashboardLayout(props: ShellProps, layout: Layout): Layout 
   const order = (original?.order ?? []).map(key => available.has(key) ? layout.order[index++] : key)
   order.push(...layout.order.slice(index))
   const unavailable = (original?.hidden ?? []).filter(key => !available.has(key))
-  return { order, hidden: [...unavailable, ...layout.hidden] }
+  const hidden = [...unavailable, ...layout.hidden]
+  if (!props.workspace?.dashboardWidths) return { order, hidden }
+  const retained = Object.entries(original?.spans ?? {}).filter(([key]) => !available.has(key))
+  const spans = Object.fromEntries([...retained, ...Object.entries(layout.spans ?? {})])
+  return { order, hidden, spans }
+}
+
+// A numeric choice pins the width even when it equals the application's default.
+export function selectedWidth(layout: Layout, key: string) {
+  return layout.spans && Object.hasOwn(layout.spans, key) ? layout.spans[key] : undefined
+}
+
+export function resizeWidget(layout: Layout, key: string, choice: string): Layout {
+  if (choice !== '') return { ...layout, spans: { ...layout.spans, [key]: Number(choice) } }
+  const spans = { ...layout.spans }
+  delete spans[key]
+  return { ...layout, spans }
+}
+
+export async function saveDashboardLayout(props: ShellProps, widgets: Widget[], layout: Layout) {
+  // Compare only the current page's choices. Providers can appear between visits,
+  // and the insertion order of hidden keys and width overrides is immaterial.
+  const saved = dashboardLayout(props, widgets)
+  if (saved.order.length === layout.order.length && saved.order.every((key, index) =>
+    key === layout.order[index] && saved.hidden.includes(key) === layout.hidden.includes(key) &&
+    selectedWidth(saved, key) === selectedWidth(layout, key))) return
+  await saveWorkspace(props, 'dashboard', mergeDashboardLayout(props, layout))
+  receiveDashboard(props)
 }
 
 export function arrange(widgets: Widget[], layout: Layout) {
