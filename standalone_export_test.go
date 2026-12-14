@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	excel "github.com/assurrussa/laravel-go-excel"
@@ -266,6 +267,66 @@ func assertStandaloneExportIdentityAndCancellation(t *testing.T, h historyFixtur
 	}
 	if file, err := h.panel.ExportRows(cancelCtx, cancelDuringCursor, excel.CSV); file != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled export: file=%v err=%v", file, err)
+	}
+	assertExportDirEmpty(t, tmp)
+}
+
+func TestStandaloneExportReleasesSQLiteCursor(t *testing.T) {
+	h := exportFixture(t, true, 10000)
+	ctx, cancel := context.WithTimeout(h.actor(), 5*time.Second)
+	defer cancel()
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	pool := db.From(ctx).Pool()
+	pool.SetMaxOpenConns(1)
+	// A TEMP table also proves that the subsequent read uses the same SQLite connection.
+	const setup = "CREATE TEMP TABLE export_cursor_source AS SELECT id, name FROM history_products"
+	if _, err := db.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+
+	var read int
+	var sourceClosed bool
+	spec := flint.StandaloneExport{
+		Key: "cursor-report", Headers: []string{"Name"}, Formats: []excel.Format{excel.XLSX},
+		Authorize: func(context.Context) (string, error) { return "", nil },
+		MaxRows:   1, MaxBytes: 10000,
+		Rows: func(ctx context.Context, _ string) iter.Seq2[excel.Row, error] {
+			return func(yield func(excel.Row, error) bool) {
+				defer func() { sourceClosed = true }()
+				for row, err := range db.Cursor[struct{ Name string }](ctx, "SELECT name FROM export_cursor_source ORDER BY id") {
+					if err != nil {
+						yield(nil, err)
+						return
+					}
+					if stats := pool.Stats(); stats.InUse != 1 || stats.MaxOpenConnections != 1 {
+						t.Fatalf("cursor did not hold the only pool connection: %+v", stats)
+					}
+					read++
+					if !yield(excel.Row{row.Name}, nil) {
+						return
+					}
+				}
+			}
+		},
+	}
+	file, err := h.panel.ExportRows(ctx, spec, excel.XLSX)
+	if file != nil || !errors.Is(err, flint.ErrExportLimit) {
+		if file != nil {
+			_ = file.Close()
+		}
+		t.Fatalf("row limit did not stop the real cursor: file=%v err=%v", file, err)
+	}
+	if !sourceClosed || read != 2 || pool.Stats().InUse != 0 {
+		t.Fatalf("cursor did not stop before the third row and release the connection: closed=%t read=%d", sourceClosed, read)
+	}
+	count, err := db.SelectOne[int](ctx, "SELECT COUNT(*) FROM export_cursor_source")
+	if err != nil || count != 3 {
+		t.Fatalf("same-connection query after stopping the cursor: count=%d err=%v", count, err)
+	}
+	entries, err := h.journal.List(ctx, audit.Filter{Resource: spec.Key, Kind: "standalone.export", Outcome: audit.Failure})
+	if err != nil || len(entries.Entries) != 1 {
+		t.Fatalf("failure journal after releasing the cursor: %+v, err=%v", entries, err)
 	}
 	assertExportDirEmpty(t, tmp)
 }
