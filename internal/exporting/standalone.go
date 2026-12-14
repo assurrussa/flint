@@ -42,7 +42,9 @@ type StandaloneSource struct {
 
 // PrepareStandalone shares the same bounded file and audit pipeline as CRUD
 // without accepting selected records, fields, or background execution.
-func PrepareStandalone(ctx context.Context, spec StandaloneSource, format excel.Format) (*File, error) {
+func PrepareStandalone(
+	ctx context.Context, spec StandaloneSource, format excel.Format, options excel.FormatOptions,
+) (*File, error) {
 	if !sourceKey.MatchString(spec.Key) || spec.Authorize == nil || spec.Rows == nil ||
 		len(spec.Headers) == 0 || len(spec.Headers) > 16384 || len(spec.Formats) == 0 {
 		return nil, resource.ErrInvalidQuery
@@ -67,10 +69,13 @@ func PrepareStandalone(ctx context.Context, spec StandaloneSource, format excel.
 	if spec.MaxRows <= 0 || spec.MaxBytes <= 0 {
 		return nil, resource.ErrInvalidQuery
 	}
-	return prepare(ctx, standaloneSource{spec}, Request{Format: format}, "", "standalone.export")
+	return prepare(ctx, standaloneSource{StandaloneSource: spec, options: options}, Request{Format: format}, "", "standalone.export")
 }
 
-type standaloneSource struct{ StandaloneSource }
+type standaloneSource struct {
+	StandaloneSource
+	options excel.FormatOptions
+}
 
 func (s standaloneSource) Definition() resource.Descriptor { return resource.Descriptor{Key: s.Key} }
 func (s standaloneSource) ExportFields() []string          { return s.Headers }
@@ -111,7 +116,7 @@ func (s standaloneSource) Export(
 			}
 		}
 	}
-	if err := excel.Write(ctx, dst, format, s.Headers, rows); err != nil {
+	if err := excel.WriteWithOptions(ctx, dst, format, s.Headers, s.options, rows); err != nil {
 		if errors.Is(err, excel.ErrLimit) {
 			return 0, laravelmodel.ErrExportLimit
 		}

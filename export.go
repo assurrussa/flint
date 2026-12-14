@@ -52,9 +52,17 @@ func (p *Panel) ExportRecords(ctx context.Context, key string, request ExportReq
 // source. The context must carry the verified panel principal. Close the
 // returned file even if it is not delivered.
 func (p *Panel) ExportRows(ctx context.Context, source StandaloneExport, format excel.Format) (*ExportFile, error) {
+	return p.ExportRowsWithOptions(ctx, source, format, excel.FormatOptions{})
+}
+
+// ExportRowsWithOptions applies server-controlled codec options to ExportRows.
+// Set a CSV delimiter only when exporting CSV. The default delimiter is a comma.
+func (p *Panel) ExportRowsWithOptions(
+	ctx context.Context, source StandaloneExport, format excel.Format, options excel.FormatOptions,
+) (*ExportFile, error) {
 	ctx, _, err := p.operationContext(db.ReadFromWriter(ctx))
 	if err != nil {
 		return nil, err
 	}
-	return exporting.PrepareStandalone(ctx, source, format)
+	return exporting.PrepareStandalone(ctx, source, format, options)
 }
