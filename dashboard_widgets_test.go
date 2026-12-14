@@ -1,15 +1,19 @@
 package flint_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -19,18 +23,25 @@ func TestDashboardWidgetProviders(t *testing.T) {
 		Key: "count", Title: "Count", Kind: flint.MetricWidget, Span: 3,
 		Load: func(*web.Request) (flint.WidgetData, error) { calls++; return flint.WidgetData{Value: "23"}, nil },
 	}
-	forbidden := metric
-	forbidden.Key = "hidden"
-	forbidden.Authorize = func(*web.Request) error { return resource.ErrForbidden }
-	inaccessible := metric
-	inaccessible.Key = "removed"
-	inaccessible.Destination = "uninstalled"
-	failing := metric
-	failing.Key = "disconnected"
-	failing.Load = func(*web.Request) (flint.WidgetData, error) {
-		return flint.WidgetData{Value: "incomplete"}, errors.New("failed provider")
+	unexpected := func(*web.Request) (string, error) {
+		t.Error("loaded a restricted widget")
+		return "", nil
 	}
-	widgets := flint.DashboardWidgets(metric, forbidden, inaccessible, failing)
+	widgets := flint.DashboardWidgets(
+		metric,
+		dashboard.Metric("hidden", "Hidden").Span(3).
+			Authorize(func(*web.Request) error { return resource.ErrForbidden }).Value(unexpected),
+		dashboard.Metric("removed", "Removed").Span(3).ForResource("uninstalled").Value(unexpected),
+		dashboard.Metric("forbidden", "Forbidden").Span(3).
+			Value(func(*web.Request) (string, error) { return "private", resource.ErrForbidden }),
+		dashboard.Metric("disconnected", "Disconnected").Span(3).
+			Value(func(*web.Request) (string, error) { return "incomplete", errors.New("failed provider") }),
+		dashboard.Actions("links", "Links").Span(6).Items(
+			dashboard.Link("host.private", "Private"),
+			dashboard.Link("host.report", "Report"),
+			dashboard.Link("host.report.details", "Hidden details"),
+		),
+	)
 	denied, reports := protectedNavigation()
 	panel := flint.NewWithModules(panelConfig(), flint.Dashboard(), denied, reports, widgets)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
@@ -40,9 +51,13 @@ func TestDashboardWidgetProviders(t *testing.T) {
 	}
 	client.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard").
 		AssertProp("dashboardWidgets.0.value", "23").
+		AssertProp("dashboardWidgets.1.key", "disconnected").
 		AssertProp("dashboardWidgets.1.failed", true).
 		AssertPropMissing("dashboardWidgets.1.value").
-		AssertPropMissing("dashboardWidgets.2")
+		AssertProp("dashboardWidgets.2.items.0.url", "/admin/report").
+		AssertPropMissing("dashboardWidgets.2.items.1").
+		AssertPropMissing("dashboardWidgets.3").
+		AssertDontSee("failed provider")
 	if calls != 1 {
 		t.Fatalf("got %d metric loads, want one authorized widget", calls)
 	}
@@ -52,4 +67,100 @@ func TestDashboardWidgetProviders(t *testing.T) {
 	if flint.RecordNavigation(flint.RecordNavigationOptions{BadgeInterval: time.Second}).Validate() == nil {
 		t.Fatal("accepted over-frequent automatic refresh")
 	}
+}
+
+func TestDashboardWidgetKeysSurviveJSONAndWorkspace(t *testing.T) {
+	legacy := flint.DashboardWidget{
+		Kind: flint.MetricWidget, Title: "Previous", Span: 3,
+		Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "1"}, nil },
+	}
+	// Invalid UTF-8 becomes the replacement character in JSON. A literal
+	// replacement character is valid and must keep its own slot in the layout.
+	current := dashboard.Metric("orders\uFFFD", "Current").Span(3).ForResource("orders").Count()
+	for _, key := range []string{"orders\xff", "orders\n", current.Key} {
+		legacy.Key = key
+		if err := flint.DashboardWidgets(legacy, current).Validate(); err == nil {
+			t.Errorf("accepted ambiguous or unsavable key %q", key)
+		}
+	}
+	legacy.Key = "orders"
+	if err := flint.DashboardWidgets(legacy, current).Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDashboardHidesCountWithoutVerifiedPrincipal(t *testing.T) {
+	// HTTP-only admission can expose the resource list without granting
+	// access to a direct panel operation such as CountRecords.
+	tasks := flint.Model(reviewResourceDefinition("tasks"), reviewResourceOptions())
+	widgets := flint.DashboardWidgets(
+		dashboard.Metric("total", "Total").Span(3).ForResource("tasks").Count(),
+		dashboard.Actions("browse", "Browse").Span(6).Items(
+			dashboard.Link(flint.ResourceDestination("tasks"), "All tasks"),
+		),
+	)
+	panel := flint.NewWithModules(panelConfig(), flint.Dashboard(), flint.CRUD(tasks), widgets)
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	client.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard").
+		AssertProp("dashboardWidgets.0.key", "browse").
+		AssertProp("dashboardWidgets.0.items.0.url", "/admin/tasks").
+		AssertPropMissing("dashboardWidgets.1")
+}
+
+func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
+	cfg := flint.Config{
+		BasePath: "/office",
+		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "staff", Subject: r.Header.Get("X-Team")}, true, nil
+		},
+		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+	}
+	options := flint.ModelOptions[scopeReviewRow]{
+		Scope: func(ctx context.Context, q *model.Builder[scopeReviewRow]) *model.Builder[scopeReviewRow] {
+			actor, _ := flint.PrincipalFrom(ctx)
+			return q.WhereEq("target_team", actor.Subject)
+		},
+		Authorize: func(ctx context.Context, op resource.Operation, _ *scopeReviewRow) error {
+			actor, _ := flint.PrincipalFrom(ctx)
+			if op == resource.List && actor.Subject != "C" || op == resource.Create && actor.Subject != "B" {
+				return nil
+			}
+			return resource.ErrForbidden
+		},
+	}
+	widgets := flint.DashboardWidgets(
+		dashboard.Metric("total", "Total").Span(3).ForResource("tasks").Count(),
+		dashboard.Actions("browse", "Browse").Span(6).Items(
+			dashboard.Create("tasks", "New task"),
+			dashboard.Link(flint.ResourceDestination("tasks"), "All tasks"),
+		),
+		dashboard.Actions("create", "Create").Span(6).Items(
+			dashboard.Create("uninstalled", "Unavailable"),
+			dashboard.Create("tasks", "New task"),
+		),
+	)
+	tasks := flint.Model(reviewResourceDefinition("tasks"), options)
+	panel := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(tasks), widgets)
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "widgets_"))
+	for _, query := range []string{
+		"CREATE TABLE scope_review_records (id INTEGER PRIMARY KEY, target_team TEXT, name TEXT)",
+		"INSERT INTO scope_review_records VALUES (1, 'A', 'one'), (2, 'B', 'two'), (3, 'A', 'three')",
+	} {
+		if _, err := db.Exec(client.Context(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client.WithHeader("X-Team", "A").Get("/office").AssertOK().
+		AssertProp("dashboardWidgets.0.value", "2").
+		AssertProp("dashboardWidgets.1.items.0.url", "/office/tasks/create").
+		AssertProp("dashboardWidgets.1.items.1.url", "/office/tasks").
+		AssertProp("dashboardWidgets.2.items.0.url", "/office/tasks/create").
+		AssertPropMissing("dashboardWidgets.2.items.1")
+	client.WithHeader("X-Team", "B").Get("/office").AssertOK().
+		AssertProp("dashboardWidgets.0.value", "1").
+		AssertProp("dashboardWidgets.1.items.0.url", "/office/tasks").
+		AssertPropMissing("dashboardWidgets.1.items.1").
+		AssertPropMissing("dashboardWidgets.2")
+	// A create grant alone cannot expose a resource absent from navigation.
+	client.WithHeader("X-Team", "C").Get("/office").AssertOK().AssertPropMissing("dashboardWidgets.0")
 }

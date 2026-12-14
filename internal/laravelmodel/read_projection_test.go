@@ -361,6 +361,9 @@ func TestReadProjectionSkipsPanelRelationsAndKeepsScopePreloads(t *testing.T) {
 	if _, err := db.Exec(ctx, "DROP TABLE related_categories"); err != nil {
 		t.Fatal(err)
 	}
+	if n, err := source.Count(ctx); err != nil || n != 1 {
+		t.Fatalf("count required a display relation: %d, %v", n, err)
+	}
 	if page, err := scalar.List(ctx, resource.Query{}); err != nil || len(page.Items) != 1 || page.Items[0]["id"] != "1" {
 		t.Fatal("scalar list queried an unrelated table", err)
 	}

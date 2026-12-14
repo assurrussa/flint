@@ -60,9 +60,26 @@ test('pins permitted menu links and opens authorized search results and recent r
 
 test('changes widget layout across reloads and restores defaults', async ({ page }) => {
   await signIn(page);
+  // A layout saved under the original widget keys must survive the new Go declarations.
   await page.goto('/admin');
+  const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
+  const revision = props.workspace.entries?.dashboard?.revision ?? '0';
+  const saved = await page.request.post(props.workspace.url, {
+    headers: { 'X-CSRF-Token': await page.locator('meta[name="csrf-token"]').getAttribute('content') },
+    data: { key: 'dashboard', revision, value: {
+      order: ['quick-actions', 'product-count', 'category-activity', 'category-state'],
+      hidden: ['category-state'],
+    } },
+  });
+  expect(saved.status()).toBe(200);
+  await page.reload();
+  const headings = page.locator('.flint-widget h2');
+  await expect(headings).toHaveText(['Quick actions', 'Total products', 'Recent category changes']);
+  const actions = page.getByRole('region', { name: 'Quick actions' });
+  await expect(actions.getByRole('link')).toHaveText(['Add category']);
+  await expect(actions.getByRole('link')).toHaveAttribute('href', '/admin/categories/create');
   const card = page.getByRole('region', { name: 'Total products' });
-  await expect(card.locator('strong')).toHaveText(/^\d+$/);
+  await expect(card.locator('strong')).toHaveText('3');
   const editor = page.locator('.flint-widget-editor');
   await editor.locator('summary').click();
   await editor.getByRole('button', { name: /Move up.*Total products/ }).click();
@@ -74,7 +91,8 @@ test('changes widget layout across reloads and restores defaults', async ({ page
   await expect(editor.getByRole('checkbox').first()).toHaveAccessibleName('Total products');
   await editor.getByRole('button', { name: 'Reset widgets' }).click();
   await Promise.all([workspaceSaved(page, 'dashboard'), editor.getByRole('button', { name: 'Save' }).click()]);
-  await expect(card).toBeVisible();
+  await page.reload();
+  await expect(headings).toHaveText(['Recent category changes', 'Total products', 'Category status', 'Quick actions']);
 });
 
 test('a default sort keeps a record opened from global search in view', async ({ page }) => {

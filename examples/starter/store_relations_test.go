@@ -222,6 +222,13 @@ func TestHostCatalogRelationsAreReadOnlyAndOptional(t *testing.T) {
 			staff.PostJSON(orders+"/bulk-actions/confirm", map[string]any{}).AssertStatus(http.StatusNotFound)
 			staff.PostJSON("/office/demo-products/import/preview", map[string]any{}).AssertStatus(http.StatusNotFound)
 			if !enabled {
+				staff.Get("/office").AssertOK().
+					AssertProp("dashboardWidgets.0.key", "category-activity").
+					AssertProp("dashboardWidgets.1.key", "category-state").
+					AssertProp("dashboardWidgets.2.key", "quick-actions").
+					AssertProp("dashboardWidgets.2.items.0.url", "/office/categories/create").
+					AssertPropMissing("dashboardWidgets.2.items.1").
+					AssertPropMissing("dashboardWidgets.3")
 				for _, path := range []string{stores, "/office/demo-products", "/office/demo-sellers", related, orders, sellerOrders} {
 					staff.Get(path).AssertStatus(http.StatusNotFound)
 				}
