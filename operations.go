@@ -15,6 +15,7 @@ import (
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance/project"
+	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/panel"
@@ -93,6 +94,9 @@ func (p *Panel) operationContextFor(
 		}
 	}
 	ctx = panelstore.WithPrefix(ctx, operations.prefix)
+	if p.config.FeatureScope != nil {
+		ctx = featuregate.WithScope(ctx, p.config.FeatureScope)
+	}
 	if err := p.directHostPolicy(ctx, principal); err != nil {
 		return nil, nil, AccessObservation{}, err
 	}

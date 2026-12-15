@@ -218,7 +218,7 @@ func (s *store[T]) preview(
 func (s *store[T]) checkDriverChoices(ctx context.Context, row T, deps []string, saving bool) error {
 	for _, rel := range s.relations {
 		key := rel.field.field.Key
-		if rel.dependent || !slices.Contains(deps, key) {
+		if rel.dependent || rel.check == nil || rel.list == nil || !slices.Contains(deps, key) {
 			continue
 		}
 		value := reflect.ValueOf(row).FieldByIndex(rel.field.index)

@@ -235,17 +235,32 @@ func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation re
 	if err := s.notify(ctx, operation, row); err != nil {
 		return err
 	}
-	if !s.historyEnabled(ctx) {
-		return nil
+	emitted := row
+	if s.historyEnabled(ctx) {
+		current, err := s.findRowIn(ctx, entry.RecordID, false, false, !restoring)
+		if err != nil {
+			return err
+		}
+		if err := s.checkAccess(ctx, operation, &current); err != nil {
+			return err
+		}
+		if err := s.historyAfter(ctx, current, entry); err != nil {
+			return err
+		}
+		emitted = current
 	}
-	current, err := s.findRowIn(ctx, entry.RecordID, false, false, !restoring)
-	if err != nil {
-		return err
+	if recordID, idErr := s.id(reflect.ValueOf(emitted)); idErr == nil {
+		if restoring {
+			dispatchAfterCommit(ctx, resource.Restored[T]{
+				Resource: s.descriptor.Key, ID: recordID, Record: emitted,
+			})
+		} else {
+			dispatchAfterCommit(ctx, resource.Deleted[T]{
+				Resource: s.descriptor.Key, ID: recordID, Record: emitted, Soft: true,
+			})
+		}
 	}
-	if err := s.checkAccess(ctx, operation, &current); err != nil {
-		return err
-	}
-	return s.historyAfter(ctx, current, entry)
+	return nil
 }
 
 // Model writes use the connection carried by ctx. Reject a scope that routes

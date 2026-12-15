@@ -2,6 +2,7 @@ package laravelmodel
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"go.laravel.com/model"
@@ -143,11 +144,17 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 	if kind == resource.Textarea || kind == resource.HTML {
 		kind = resource.Text
 	}
+	var choices []resource.Choice
+	if field.field.Kind == resource.Select && len(field.field.Options) > 0 {
+		choices = slices.Clone(field.field.Options)
+	}
 
 	return filterBinding[T]{
-		descriptor: resource.Filter{Key: field.field.Key, Kind: kind, Label: field.field.Label, Labels: field.field.Labels},
-		fieldKey:   field.field.Key,
-		legacy:     legacy,
+		descriptor: resource.Filter{
+			Key: field.field.Key, Kind: kind, Label: field.field.Label, Labels: field.field.Labels, Choices: choices,
+		},
+		fieldKey: field.field.Key,
+		legacy:   legacy,
 		prepare: func(raw string, projections map[string]managerProjection[T]) (crud.Predicate[T], error) {
 			parsed, err := field.parseFilter(raw)
 			if err != nil {

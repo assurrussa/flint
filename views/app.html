@@ -20,9 +20,13 @@
   {{end}}
   <title>{{or .Data.brandName "Flint"}}</title>
   <link rel="icon" href="/favicon.ico">
+  {{if .Data.viteTags}}
+  {{.Data.viteTags}}
+  {{else}}
   <link rel="stylesheet" href="{{vendorAsset "flint" "style.css"}}">
-  {{with .Data.documentStyle}}<style>:root { {{.}} }</style>{{end}}
   <script type="module" src="{{vendorAsset "flint" "app.js"}}"></script>
+  {{end}}
+  {{with .Data.documentStyle}}<style>:root { {{.}} }</style>{{end}}
   {{.Head}}
 </head>
 <body>

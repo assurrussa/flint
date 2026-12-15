@@ -18,6 +18,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/exporting"
+	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
@@ -130,7 +131,8 @@ func (h *panelHandler) panelAdmission(r *web.Request) error {
 }
 
 func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (result *web.Response) {
-	r := state.request
+	r := h.withFeatureScope(state.request)
+	state.request = r
 	err := h.panelAdmission(r)
 	route := h.registry.routesByName[r.Route().Name]
 	if err == nil && h.config.access != nil {
@@ -153,35 +155,12 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		}()
 	}
 	if panelAuthorized {
-		err = routeAccess(r, route)
+		err = checkRouteFeatureAndAccess(r, route)
 	}
 	switch {
 	case err == nil:
 		state.authorized = true
-		principal, _ := PrincipalFrom(r)
-		ctx := h.panel.withJournal(r.Context(), principal, true)
-		if cfg := h.operations.background; cfg != nil && cfg.Scope != nil && accesscheck.AllowsMutation(ctx) {
-			partition, scopeErr := cfg.Scope.Current(operationWriter(ctx), principal)
-			if scopeErr != nil {
-				partition = ""
-			}
-			// Preserve an unresolved host partition so scoped writes can fail closed.
-			ctx = exporting.WithPartition(ctx, partition)
-		}
-		r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
-		final := func(req *web.Request) *web.Response {
-			if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(req) ||
-				(h.isAccessRoute(route) && req.Method == http.MethodPost) {
-				return next(req)
-			}
-
-			return h.render(req, next, true)
-		}
-		mw := route.middleware
-		if r.Route().Name == rootRouteName {
-			mw = h.registry.rootMiddleware
-		}
-		return applyRouteMiddleware(r, mw, final)
+		return h.runAuthorizedRoute(r, route, next)
 	case errors.Is(err, ErrAccessUnavailable):
 		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, auth.ErrUnauthenticated):
@@ -200,6 +179,47 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 	default:
 		return web.Fail(err)
 	}
+}
+
+func (h *panelHandler) withFeatureScope(r *web.Request) *web.Request {
+	if h.config.FeatureScope == nil {
+		return r
+	}
+	return r.WithContext(featuregate.WithScope(r.Context(), h.config.FeatureScope))
+}
+
+func checkRouteFeatureAndAccess(r *web.Request, route registeredRoute) error {
+	if !featuregate.Active(r.Context(), route.Feature) {
+		return resource.ErrNotFound
+	}
+	return routeAccess(r, route)
+}
+
+func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute, next web.Next) *web.Response {
+	principal, _ := PrincipalFrom(r)
+	ctx := h.panel.withJournal(r.Context(), principal, true)
+	if cfg := h.operations.background; cfg != nil && cfg.Scope != nil && accesscheck.AllowsMutation(ctx) {
+		partition, scopeErr := cfg.Scope.Current(operationWriter(ctx), principal)
+		if scopeErr != nil {
+			partition = ""
+		}
+		// Preserve an unresolved host partition so scoped writes can fail closed.
+		ctx = exporting.WithPartition(ctx, partition)
+	}
+	r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
+	final := func(req *web.Request) *web.Response {
+		if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(req) ||
+			(h.isAccessRoute(route) && req.Method == http.MethodPost) {
+			return next(req)
+		}
+
+		return h.render(req, next, true)
+	}
+	mw := route.middleware
+	if r.Route().Name == rootRouteName {
+		mw = h.registry.rootMiddleware
+	}
+	return applyRouteMiddleware(r, mw, final)
 }
 
 func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*web.Request, error) {
@@ -425,6 +445,13 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	state.Props["feedbackMessages"] = panelweb.FeedbackMessagesProp(state.Locale, state.LocaleRevision)
 	state.Props["nativeForms"] = accesscheck.AllowsMutation(r.Context()) && panelweb.SupportsInertiaForms(r)
 	state.Props["appearance"] = runtime.Appearance
+	viteTags, err := h.viteDevTags(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	if viteTags != "" {
+		state.ViewData["viteTags"] = viteTags
+	}
 	state.ViewData["locale"] = state.Locale
 	state.ViewData["palette"] = runtime.Appearance.Project.Palette
 	state.ViewData["mode"] = runtime.Appearance.Mode
@@ -685,6 +712,9 @@ func destinationAllowed(destination Navigation, r *web.Request, route registered
 }
 
 func destinationAccess(destination Navigation, r *web.Request, route registeredRoute) error {
+	if !featuregate.Active(r.Context(), destination.Feature) || !featuregate.Active(r.Context(), route.Feature) {
+		return resource.ErrNotFound
+	}
 	presentation := panelweb.CurrentPresentation(r.Context())
 	if presentation.Document != nil && destination.Path != "" && !presentation.Document(destination.Path) {
 		return resource.ErrForbidden

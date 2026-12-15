@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
@@ -20,7 +21,7 @@ func (s *store[T]) DescribeAction(
 		return nil, nil //nolint:nilnil // No visible action.
 	}
 	a := s.recordAction(key)
-	if a == nil {
+	if a == nil || !featuregate.Active(ctx, a.feature) {
 		return nil, resource.ErrNotFound
 	}
 	if err := s.Authorize(ctx, resource.List); err != nil {
