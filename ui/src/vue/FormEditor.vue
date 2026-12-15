@@ -16,6 +16,7 @@ import { useLocale } from './locale.ts'
 import ConflictNotice from './ConflictNotice.vue'
 import EditorField from './EditorField.vue'
 import Shell from './Shell.vue'
+import ShellSlots from './ShellSlots.vue'
 import Icon from './Icon.vue'
 import ImagePreview from './ImagePreview.vue'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
@@ -92,7 +93,7 @@ function apply(event: MouseEvent) {
     <component :is="background || nested ? 'dialog' : 'div'" ref="container" :data-related="nested ? '' : undefined"
       :class="(background || nested) && 'flint-editor-dialog'" :data-surface="nested ? 'modal' : background?.surface" :data-size="layout?.size"
       :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined" :aria-labelledby="background || nested ? prefix + 'flint-editor-title' : undefined">
-      <div class="flint-edit" :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined">
+      <div class="flint-edit" :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || (!nested && !!props.slots?.['resource.form.aside']?.length) || undefined">
         <a v-if="!background && !nested" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
         <header class="flint-heading">
           <h1 :id="prefix + 'flint-editor-title'">{{ heading || title }}<small v-if="heading"> #{{ record?.id }}</small></h1>
@@ -104,6 +105,8 @@ function apply(event: MouseEvent) {
           <button v-if="background || nested" type="button" class="flint-icon-button" :aria-label="t('Close')"
             :disabled="!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
         </header>
+        <ShellSlots v-if="!nested" :entries="props.slots?.['resource.form.before']" :props="{ ...props, resource, record, mode }" />
+        <div :class="!nested && props.slots?.['resource.form.aside']?.length ? 'flint-form-shell' : undefined">
         <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
           <div v-if="tabs" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
                @keydown="moveTab($event, key => selected = key)">
@@ -180,6 +183,11 @@ function apply(event: MouseEvent) {
               data-continue="" :disabled="wholeFormBlocked(state) || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>
           </footer>
         </form>
+        <aside v-if="!nested && props.slots?.['resource.form.aside']?.length" class="flint-form-aside">
+          <ShellSlots :entries="props.slots?.['resource.form.aside']" :props="{ ...props, resource, record, mode }" />
+        </aside>
+        </div>
+        <ShellSlots v-if="!nested" :entries="props.slots?.['resource.form.after']" :props="{ ...props, resource, record, mode }" />
       </div>
     </component>
     <ImagePreview v-if="resource.presentation?.previewField" ref="viewer" :prefix="prefix" />

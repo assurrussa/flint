@@ -408,7 +408,7 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	state := &PanelState{
 		Locale: "en", LocaleRevision: "0",
 		Props: inertia.Props{"homeUrl": h.config.HomeURL, "panelBasePath": h.config.BasePath}, ViewData: make(map[string]any),
-		SlotProps: make(map[string]inertia.Props),
+		SlotProps: make(map[string]any),
 	}
 	runtime := panelweb.StateData(state)
 	runtime.Modules = h.registry.modules
@@ -452,7 +452,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 		}
 		if len(h.registry.searchProviders) > 0 && h.registry.modules["flint.search"] && !h.registry.modules["flint.record-navigation"] {
 			state.Props["recordNavigation"] = map[string]any{
-				"url":          panelweb.URL(panelweb.BasePath(r), searchProvidersPath),
+				opURL:          panelweb.URL(panelweb.BasePath(r), searchProvidersPath),
 				"resources":    []string{},
 				"badgeSeconds": 0,
 			}
@@ -460,23 +460,13 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 	state.Props["navigation"] = state.Navigation
 	state.Props["activeUrl"] = state.ActiveURL
-	slots := h.registry.slots
-	if presentation.Slot != nil {
-		slots = make(map[string][]Slot, len(h.registry.slots))
-		for position, available := range h.registry.slots {
-			for _, slot := range available {
-				if presentation.Slot(slot) {
-					slots[position] = append(slots[position], slot)
-				}
-			}
-		}
-	}
+	slots, allowedSlots := filterRequestSlots(r, h.registry.slots, presentation.Slot, state.Destination)
 	state.Props["slots"] = slots
 	if presentation.Props != nil {
 		presentation.Props(state.Locale, state.Props)
 	}
 	for id := range state.SlotProps {
-		if h.registry.slotOwners[id] == "" && !hasSettingID(runtime.Settings, id) {
+		if !allowedSlots[id] && !hasSettingID(runtime.Settings, id) {
 			delete(state.SlotProps, id)
 		}
 	}
@@ -485,6 +475,62 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 
 	return nil
+}
+
+func filterRequestSlots(
+	r *web.Request,
+	registered map[string][]Slot,
+	allowPresentation func(Slot) bool,
+	destination string,
+) (map[string][]Slot, map[string]bool) {
+	resourceKey := destinationResourceKey(destination)
+	slots := make(map[string][]Slot, len(registered))
+	allowed := make(map[string]bool)
+	for position, available := range registered {
+		for _, slot := range available {
+			if allowPresentation != nil && !allowPresentation(slot) {
+				continue
+			}
+			if !slotMatchesDestination(slot, destination, resourceKey) {
+				continue
+			}
+			if checkAccess(r, slot.Permission, slot.Authorize) != nil {
+				continue
+			}
+			slots[position] = append(slots[position], slot)
+			allowed[slot.ID] = true
+		}
+	}
+	return slots, allowed
+}
+
+func destinationResourceKey(destination string) string {
+	rest, ok := strings.CutPrefix(destination, panelweb.ResourceIDPrefix)
+	if !ok || rest == "" {
+		return ""
+	}
+	if key, found := strings.CutSuffix(rest, ".create"); found {
+		return key
+	}
+	if key, found := strings.CutSuffix(rest, ".edit"); found {
+		return key
+	}
+	return rest
+}
+
+func slotMatchesDestination(slot Slot, destination, resourceKey string) bool {
+	switch slot.Position {
+	case SlotDashboardBefore, SlotDashboardAfter:
+		return destination == HomeDestination
+	case SlotResourceHeaderActions, SlotResourceIndexBefore, SlotResourceIndexAfter,
+		SlotResourceDetail, SlotResourceFormBefore, SlotResourceFormAfter, SlotResourceFormAside:
+		if resourceKey == "" {
+			return false
+		}
+		return slot.Target == "" || slot.Target == resourceKey
+	default:
+		return slot.Target == "" || slot.Target == destination
+	}
 }
 
 func (reg *registry) availableDestinations(r *web.Request) map[string]NavigationItem {

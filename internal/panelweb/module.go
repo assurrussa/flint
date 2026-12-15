@@ -37,23 +37,41 @@ const (
 	SlotBreadcrumbs = "breadcrumbs"
 	// SlotFooter places a component at the bottom of the panel.
 	SlotFooter = "footer"
+	// SlotResourceHeaderActions places controls alongside the resource list heading actions.
+	SlotResourceHeaderActions = "resource.header.actions"
+	// SlotResourceIndexBefore renders above the resource table panel.
+	SlotResourceIndexBefore = "resource.index.before"
+	// SlotResourceIndexAfter renders below the resource table panel.
+	SlotResourceIndexAfter = "resource.index.after"
+	// SlotResourceDetail renders inside the record detail dialog.
+	SlotResourceDetail = "resource.detail"
+	// SlotResourceFormBefore renders above a resource create/edit form.
+	SlotResourceFormBefore = "resource.form.before"
+	// SlotResourceFormAfter renders below a resource create/edit form.
+	SlotResourceFormAfter = "resource.form.after"
+	// SlotResourceFormAside renders in an aside column next to a resource form.
+	SlotResourceFormAside = "resource.form.aside"
+	// SlotDashboardBefore renders on the dashboard above widgets and resources.
+	SlotDashboardBefore = "dashboard.before"
+	// SlotDashboardAfter renders on the dashboard below widgets and resources.
+	SlotDashboardAfter = "dashboard.after"
 )
 
 // Module contributes routes, navigation and client components to a panel.
 // Install one implementation of a module ID per panel. Requires lists module
 // IDs that must also be present and whose Share callbacks run first.
 type Module struct {
-	ID         string
-	Requires   []string
-	RootPage   string
-	Pages           []string
-	Routes          []Route
+	ID       string
+	Requires []string
+	RootPage string
+	Pages    []string
+	Routes   []Route
 	// Middleware wraps every route owned by this module after panel admission and RBAC.
-	Middleware      []web.Middleware
-	Navigation      []Navigation
-	Slots           []Slot
-	Settings        []Setting
-	Migrations      []db.Migration
+	Middleware []web.Middleware
+	Navigation []Navigation
+	Slots      []Slot
+	Settings   []Setting
+	Migrations []db.Migration
 	// Resources adds model registrations to the panel's installed CRUD module.
 	Resources []Registration
 	// ResourcePatches extends already-registered resources before compilation.
@@ -167,14 +185,17 @@ type NavigationItem struct {
 	Group  bool              `json:"group,omitempty"`
 }
 
-// Slot installs a client component in header, sidebar, breadcrumbs or footer.
-// ID is its renderer identifier. Order then ID determine position.
+// Slot installs a client component in a shell, dashboard or resource position.
+// ID is its renderer identifier. Order then ID determine placement.
+// Target optionally scopes a resource slot to one resource key (or a shell slot to one destination).
 type Slot struct {
-	ID           string `json:"id"`
-	Position     string `json:"-"`
-	Order        int    `json:"-"`
-	Permission   string `json:"-"`
-	ShowReadOnly bool   `json:"-"`
+	ID           string                   `json:"id"`
+	Position     string                   `json:"-"`
+	Target       string                   `json:"target,omitempty"`
+	Order        int                      `json:"-"`
+	Permission   string                   `json:"-"`
+	Authorize    func(*web.Request) error `json:"-"`
+	ShowReadOnly bool                     `json:"-"`
 }
 
 // PanelState contains authorized request-local context. Share callbacks can
@@ -188,7 +209,7 @@ type PanelState struct {
 	Destination    string
 	ActiveURL      string
 	Props          inertia.Props
-	SlotProps      map[string]inertia.Props
+	SlotProps      map[string]any
 	ViewData       map[string]any
 	runtime        RuntimeState
 }

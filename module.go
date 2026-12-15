@@ -19,6 +19,7 @@ import (
 	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/resource"
 )
 
 const (
@@ -41,12 +42,40 @@ func Info(r *web.Request, title, body string) *web.Response {
 
 // HomeDestination and slot positions are part of the panel module contract.
 const (
-	HomeDestination = panelweb.HomeDestination
-	SlotHeader      = panelweb.SlotHeader
-	SlotSidebar     = panelweb.SlotSidebar
-	SlotBreadcrumbs = panelweb.SlotBreadcrumbs
-	SlotFooter      = panelweb.SlotFooter
+	HomeDestination           = panelweb.HomeDestination
+	SlotHeader                = panelweb.SlotHeader
+	SlotSidebar               = panelweb.SlotSidebar
+	SlotBreadcrumbs           = panelweb.SlotBreadcrumbs
+	SlotFooter                = panelweb.SlotFooter
+	SlotResourceHeaderActions = panelweb.SlotResourceHeaderActions
+	SlotResourceIndexBefore   = panelweb.SlotResourceIndexBefore
+	SlotResourceIndexAfter    = panelweb.SlotResourceIndexAfter
+	SlotResourceDetail        = panelweb.SlotResourceDetail
+	SlotResourceFormBefore    = panelweb.SlotResourceFormBefore
+	SlotResourceFormAfter     = panelweb.SlotResourceFormAfter
+	SlotResourceFormAside     = panelweb.SlotResourceFormAside
+	SlotDashboardBefore       = panelweb.SlotDashboardBefore
+	SlotDashboardAfter        = panelweb.SlotDashboardAfter
 )
+
+// ShareSlot builds a [Module].Share callback that loads typed data into state.SlotProps[slotID].
+// If load returns [resource.ErrForbidden], the slot data is omitted without failing the request.
+func ShareSlot[T any](slotID string, load func(*web.Request) (T, error)) func(*web.Request, *PanelState) error {
+	return func(r *web.Request, state *PanelState) error {
+		if slotID == "" || load == nil {
+			return errors.New("flint: ShareSlot requires a slot ID and loader")
+		}
+		data, err := load(r)
+		if errors.Is(err, resource.ErrForbidden) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		state.SlotProps[slotID] = data
+		return nil
+	}
+}
 
 type (
 	// Module contributes resources, routes, navigation, settings, migrations and client components.
@@ -76,20 +105,20 @@ type registeredRoute struct {
 }
 
 type registry struct {
-	basePath       string
-	root           string
-	rootMiddleware []web.Middleware
-	modules        map[string]bool
-	ordered      []Module
-	pages        map[string]string
-	routes       []registeredRoute
-	routesByName map[string]registeredRoute
-	navigation   []Navigation
-	navByID      map[string]Navigation
-	navRoutes    map[string]registeredRoute
-	pageOnly     map[string]Route
-	slots        map[string][]Slot
-	slotOwners   map[string]string
+	basePath         string
+	root             string
+	rootMiddleware   []web.Middleware
+	modules          map[string]bool
+	ordered          []Module
+	pages            map[string]string
+	routes           []registeredRoute
+	routesByName     map[string]registeredRoute
+	navigation       []Navigation
+	navByID          map[string]Navigation
+	navRoutes        map[string]registeredRoute
+	pageOnly         map[string]Route
+	slots            map[string][]Slot
+	slotOwners       map[string]string
 	settings         []Setting
 	settingSlots     map[string]string
 	migrations       []db.Migration
@@ -146,7 +175,13 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 func orderModules(modules []Module) ([]Module, error) {
 	byID := make(map[string]Module, len(modules))
 	for _, module := range modules {
-		if _, duplicate := byID[module.ID]; duplicate || !moduleID.MatchString(module.ID) {
+		if _, duplicate := byID[module.ID]; duplicate {
+			if panelweb.ProvidesCRUD(module) {
+				return nil, fmt.Errorf("flint: duplicate CRUD provider %q: install flint.CRUD() once", module.ID)
+			}
+			return nil, fmt.Errorf("flint: invalid or duplicate module ID %q", module.ID)
+		}
+		if !moduleID.MatchString(module.ID) {
 			return nil, fmt.Errorf("flint: invalid or duplicate module ID %q", module.ID)
 		}
 		byID[module.ID] = module
@@ -394,15 +429,34 @@ func (reg *registry) addSlots(module Module) error {
 		if slot.ID == "" || reg.slotOwners[slot.ID] != "" {
 			return fmt.Errorf("invalid or duplicate slot component %q", slot.ID)
 		}
-		switch slot.Position {
-		case SlotHeader, SlotSidebar, SlotBreadcrumbs, SlotFooter:
-		default:
-			return fmt.Errorf("unknown slot position %q", slot.Position)
+		if err := validateSlotPosition(slot); err != nil {
+			return err
 		}
 		reg.slots[slot.Position] = append(reg.slots[slot.Position], slot)
 		reg.slotOwners[slot.ID] = module.ID
 	}
 
+	return nil
+}
+
+func validateSlotPosition(slot Slot) error {
+	switch slot.Position {
+	case SlotHeader, SlotSidebar, SlotBreadcrumbs, SlotFooter:
+		if slot.Target != "" && !moduleID.MatchString(slot.Target) {
+			return fmt.Errorf("slot %q has invalid target %q", slot.ID, slot.Target)
+		}
+	case SlotDashboardBefore, SlotDashboardAfter:
+		if slot.Target != "" {
+			return fmt.Errorf("dashboard slot %q does not accept target %q", slot.ID, slot.Target)
+		}
+	case SlotResourceHeaderActions, SlotResourceIndexBefore, SlotResourceIndexAfter,
+		SlotResourceDetail, SlotResourceFormBefore, SlotResourceFormAfter, SlotResourceFormAside:
+		if slot.Target != "" && !identifier.Resource.MatchString(slot.Target) {
+			return fmt.Errorf("resource slot %q has invalid resource target %q", slot.ID, slot.Target)
+		}
+	default:
+		return fmt.Errorf("unknown slot position %q", slot.Position)
+	}
 	return nil
 }
 
@@ -435,7 +489,7 @@ func (reg *registry) addContributions(module Module) error {
 
 func (reg *registry) compileContributions() error {
 	if len(reg.widgets) > 0 {
-		if !reg.modules["flint.dashboard"] {
+		if !reg.modules["flint.dashboard"] && reg.root != "Flint/Dashboard" {
 			return errors.New("flint: dashboard widgets require flint.dashboard (install flint.Dashboard())")
 		}
 		if err := validateWidgets(reg.widgets); err != nil {

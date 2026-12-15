@@ -24,6 +24,9 @@ type ActionsSpec struct{ declaration }
 // RowsSpec declares a widget populated with labeled rows.
 type RowsSpec struct{ declaration }
 
+// CustomSpec declares a custom client-rendered dashboard widget with typed data T.
+type CustomSpec[T any] struct{ declaration }
+
 type declaration struct {
 	widget   flint.DashboardWidget
 	resource string
@@ -69,6 +72,21 @@ func Monitor(key, title string) RowsSpec {
 	return RowsSpec{declare(key, title, flint.MonitorWidget)}
 }
 
+// Custom starts a custom widget rendered by componentID from the client slot registry.
+func Custom[T any](key, title, componentID string) CustomSpec[T] {
+	d := declare(key, title, flint.CustomWidget)
+	d.widget.Component = componentID
+	if componentID == "" {
+		d.invalid = true
+	}
+	return CustomSpec[T]{declaration: d}
+}
+
+func (d *declaration) permission(key string) {
+	d.invalid = d.invalid || d.widget.Permission != "" || key == ""
+	d.widget.Permission = key
+}
+
 func (d *declaration) forResource(key string) {
 	d.invalid = d.invalid || d.resource != "" || !identifier.Resource.MatchString(key)
 	d.resource = key
@@ -108,6 +126,12 @@ func (s MetricSpec) Titles(titles map[string]string) MetricSpec {
 // ForResource requires a visible resource destination and selects the resource for Count.
 func (s MetricSpec) ForResource(key string) MetricSpec {
 	s.forResource(key)
+	return s
+}
+
+// Permission restricts the metric using a registered RBAC grant on the request RCU decision.
+func (s MetricSpec) Permission(key string) MetricSpec {
+	s.permission(key)
 	return s
 }
 
@@ -172,6 +196,12 @@ func (s RowsSpec) ForResource(key string) RowsSpec {
 	return s
 }
 
+// Permission restricts the widget using a registered RBAC grant on the request RCU decision.
+func (s RowsSpec) Permission(key string) RowsSpec {
+	s.permission(key)
+	return s
+}
+
 // Authorize restricts the widget before its loader runs.
 func (s RowsSpec) Authorize(check func(*web.Request) error) RowsSpec {
 	s.authorize(check)
@@ -186,5 +216,52 @@ func (s RowsSpec) Rows(load func(*web.Request) ([]flint.WidgetItem, error)) flin
 	return s.build(func(r *web.Request) (flint.WidgetData, error) {
 		items, err := load(r)
 		return flint.WidgetData{Items: cloneItems(items)}, err
+	})
+}
+
+// Span sets the required width in a twelve-column grid.
+func (s CustomSpec[T]) Span(n int) CustomSpec[T] {
+	s.widget.Span = n
+	return s
+}
+
+// Titles supplies translations of the default title.
+func (s CustomSpec[T]) Titles(titles map[string]string) CustomSpec[T] {
+	s.widget.Titles = maps.Clone(titles)
+	return s
+}
+
+// EmptyState supplies plain text when the custom widget returns nil/empty state.
+func (s CustomSpec[T]) EmptyState(text string, translations map[string]string) CustomSpec[T] {
+	s.widget.EmptyState = &flint.WidgetEmptyState{Text: text, Translations: maps.Clone(translations)}
+	return s
+}
+
+// ForResource requires the resource to be visible in navigation.
+func (s CustomSpec[T]) ForResource(key string) CustomSpec[T] {
+	s.forResource(key)
+	return s
+}
+
+// Permission restricts the custom widget using a registered RBAC grant on the request RCU decision.
+func (s CustomSpec[T]) Permission(key string) CustomSpec[T] {
+	s.permission(key)
+	return s
+}
+
+// Authorize restricts the custom widget before its loader runs.
+func (s CustomSpec[T]) Authorize(check func(*web.Request) error) CustomSpec[T] {
+	s.authorize(check)
+	return s
+}
+
+// Load attaches a typed data loader for this custom widget.
+func (s CustomSpec[T]) Load(load func(*web.Request) (T, error)) flint.DashboardWidget {
+	if load == nil {
+		return s.build(nil)
+	}
+	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+		data, err := load(r)
+		return flint.WidgetData{Data: data}, err
 	})
 }

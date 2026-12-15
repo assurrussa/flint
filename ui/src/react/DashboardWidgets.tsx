@@ -1,16 +1,19 @@
 import { Link } from '@inertiajs/react'
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties } from 'react'
+import registry from 'virtual:flint-slots'
 import type { ShellProps } from '../shared/contracts.ts'
 import {
   arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, focusMovedWidget, focusWidgetResult,
   handleEditorKey, maxValue, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
-  showWidget, widgetEmptyText, widgetPosition, widgetWidths, type Layout, type Widget,
+  showWidget, widgetEmptyText, widgetPosition, widgetWidths, type CustomWidgetProps, type Layout, type Widget,
 } from '../shared/dashboard.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
 import { Icon } from './Icon.tsx'
 import '../shared/dashboard.css'
+
+const customWidgets = registry as Record<string, ComponentType<CustomWidgetProps> | undefined>
 
 export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell: ShellProps }) {
   const { language, t } = useLocale()
@@ -118,7 +121,15 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
         <section className="flint-panel flint-widget" key={widget.key} data-kind={widget.kind} aria-label={title(widget)}
           style={{ '--widget-span': selectedWidth(layout, widget.key) ?? widget.span } as CSSProperties}>
           <h2>{title(widget)}</h2>
-          {widget.failed ? <p role="status">{t('Unable to load widget.')}</p> : <>
+          {widget.failed ? <p role="status">{t('Unable to load widget.')}</p>
+            : widget.kind === 'custom' ? (() => {
+              const Custom = widget.component ? customWidgets[widget.component] : undefined
+              if (!Custom) return <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>
+              if (widget.data === undefined && widget.emptyState) {
+                return <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>
+              }
+              return <Custom {...shell} widget={widget} data={widget.data} />
+            })() : <>
             {widget.value && <strong>{widget.value}</strong>}
             {widget.kind === 'chart' && !!widget.items?.length && <svg viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
               <polyline points={chartLine(widget)} stroke="currentColor" fill="none" strokeWidth="2" vectorEffect="non-scaling-stroke" />

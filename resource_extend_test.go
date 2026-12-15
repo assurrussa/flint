@@ -289,9 +289,13 @@ func TestExtendResourceFailClosedNarrowScopeAndAuthorizeAdd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListRecords failed: %v", err)
 	}
-	var names []string
+	names := make([]string, 0, len(list.Records))
 	for _, rec := range list.Records {
-		names = append(names, rec.Values["name"].(string))
+		name, ok := rec.Values["name"].(string)
+		if !ok {
+			t.Fatalf("record name = %#v, want string", rec.Values["name"])
+		}
+		names = append(names, name)
 	}
 	slices.Sort(names)
 	want := []string{"Book Published", "Music Published"}

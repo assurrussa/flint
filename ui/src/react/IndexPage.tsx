@@ -29,6 +29,7 @@ import { useLocale } from './locale.ts'
 import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
 import { RowActions } from './RowActions.tsx'
 import { Shell } from './Shell.tsx'
+import { SlotOutlet } from './SlotOutlet.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { Pager } from '../datagrid/react/Pager.tsx'
 import { GridImage } from '../datagrid/react/GridImage.tsx'
@@ -291,19 +292,28 @@ export function IndexPage(props: ListProps) {
         />
   )
 
+  const headerActionSlots = props.slots?.['resource.header.actions']
+  const headingPrimaryAction = props.titleAction?.url ? (
+    <a className="flint-button" href={props.titleAction.url}><Icon name="plus" />{localized(language, props.titleAction.label, props.titleAction.labels)}</a>
+  ) : props.titleAction ? (
+    <p className="flint-list-title-hint">{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
+  ) : resource.canCreate ? (
+    <a className="flint-button" href={resource.url + '/create' + formSuffix} data-flint-form-trigger="" data-flint-create=""
+      onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
+  ) : null
+
   return (
     <Shell {...props} title={title} active={resource.url}>
       <header className="flint-heading">
         <h1 tabIndex={-1} data-flint-list-heading="">{title}</h1>
-        {props.titleAction?.url ? (
-          <a className="flint-button" href={props.titleAction.url}><Icon name="plus" />{localized(language, props.titleAction.label, props.titleAction.labels)}</a>
-        ) : props.titleAction ? (
-          <p className="flint-list-title-hint">{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
-        ) : resource.canCreate && (
-          <a className="flint-button" href={resource.url + '/create' + formSuffix} data-flint-form-trigger="" data-flint-create=""
-            onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
-        )}
+        {headerActionSlots?.length ? (
+          <div className="flint-heading-actions">
+            <SlotOutlet entries={headerActionSlots} props={{ ...props, resource }} />
+            {headingPrimaryAction}
+          </div>
+        ) : headingPrimaryAction}
       </header>
+      <SlotOutlet entries={props.slots?.['resource.index.before']} props={{ ...props, resource }} />
       <section key={scope} className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
         <div className="flint-list-toolbar">
           {searchField && (
@@ -418,6 +428,7 @@ export function IndexPage(props: ListProps) {
             onNavigate={url => router.get(url, {}, { preserveScroll: true })} />}
         </div>
       </section>
+      <SlotOutlet entries={props.slots?.['resource.index.after']} props={{ ...props, resource }} />
       <dialog ref={dialog} data-surface={resource.presentation?.view} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
         onPointerDown={event => { backdrop.current = event.button === 0 && isDialogBackdrop(event) }}
         onClick={event => {
@@ -494,6 +505,7 @@ export function IndexPage(props: ListProps) {
                 {item.kind !== 'file' && <span>{item.label}</span>}
               </li>)}</ul>}
         </section>}
+        {viewed && <SlotOutlet entries={props.slots?.['resource.detail']} props={{ ...props, resource, record: viewed }} />}
         {viewed && (viewed.editUrl || !!viewed.recordActions?.length) && <footer className="flint-detail-actions">
           {actionButtons(viewed)}
           {viewed.editUrl && <a className="flint-button" href={viewed.editUrl + formSuffix}

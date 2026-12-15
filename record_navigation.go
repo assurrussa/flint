@@ -24,6 +24,7 @@ import (
 const (
 	navigationPath      = "/navigation/records"
 	searchProvidersPath = "/search/items"
+	searchItemsKey      = "items"
 	maxSearchResults    = 25
 )
 
@@ -53,7 +54,7 @@ func RecordNavigation(options RecordNavigationOptions) Module {
 		},
 		Share: func(r *web.Request, state *PanelState) error {
 			state.Props["recordNavigation"] = map[string]any{
-				"url":       panelweb.URL(panelweb.BasePath(r), navigationPath),
+				opURL:       panelweb.URL(panelweb.BasePath(r), navigationPath),
 				"resources": keys, "badgeSeconds": int(options.BadgeInterval / time.Second),
 			}
 			return nil
@@ -123,6 +124,23 @@ func navigationMatches(r *web.Request, keys []string) *web.Response {
 			return web.Abort(http.StatusInternalServerError)
 		}
 	}
+	matched, err := collectResourceMatches(r, keys, term, recent)
+	if err != nil {
+		return web.Abort(http.StatusInternalServerError)
+	}
+	if term != "" && len(matched) < maxSearchResults {
+		extra, err := querySearchProviders(r, term, From(r).operations.Load().searchProviders, maxSearchResults-len(matched))
+		if err != nil {
+			return web.Abort(http.StatusInternalServerError)
+		}
+		matched = append(matched, extra...)
+	}
+	return web.JSON(map[string]any{searchItemsKey: matched}).WithHeader("Cache-Control", "private, no-store")
+}
+
+func collectResourceMatches(
+	r *web.Request, keys []string, term string, recent []workspace.RecordRef,
+) ([]navigationResult, error) {
 	recentByKey := make(map[string][]string)
 	for _, item := range recent {
 		recentByKey[item.Resource] = append(recentByKey[item.Resource], item.ID)
@@ -143,7 +161,7 @@ func navigationMatches(r *web.Request, keys []string) *web.Response {
 			continue
 		}
 		if err != nil {
-			return web.Abort(http.StatusInternalServerError)
+			return nil, err
 		}
 		definition := source.Definition()
 		for _, row := range rows {
@@ -154,8 +172,8 @@ func navigationMatches(r *web.Request, keys []string) *web.Response {
 				matched = append(matched, item)
 			}
 		}
-		if len(matched) >= 25 {
-			matched = matched[:25]
+		if len(matched) >= maxSearchResults {
+			matched = matched[:maxSearchResults]
 			break
 		}
 	}
@@ -164,14 +182,7 @@ func navigationMatches(r *web.Request, keys []string) *web.Response {
 			matched = append(matched, item)
 		}
 	}
-	if term != "" && len(matched) < maxSearchResults {
-		extra, err := querySearchProviders(r, term, From(r).operations.Load().searchProviders, maxSearchResults-len(matched))
-		if err != nil {
-			return web.Abort(http.StatusInternalServerError)
-		}
-		matched = append(matched, extra...)
-	}
-	return web.JSON(map[string]any{"items": matched}).WithHeader("Cache-Control", "private, no-store")
+	return matched, nil
 }
 
 func serveSearchProviders(r *web.Request) *web.Response {
@@ -183,7 +194,7 @@ func serveSearchProviders(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abort(http.StatusInternalServerError)
 	}
-	return web.JSON(map[string]any{"items": matched}).WithHeader("Cache-Control", "private, no-store")
+	return web.JSON(map[string]any{searchItemsKey: matched}).WithHeader("Cache-Control", "private, no-store")
 }
 
 func querySearchProviders(

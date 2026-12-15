@@ -169,3 +169,38 @@ func TestInvalidDeclarationsFailAtStartup(t *testing.T) {
 		t.Fatal("accepted more than 100 widgets")
 	}
 }
+
+func TestCustomWidgetSpec(t *testing.T) {
+	type payload struct {
+		Count int `json:"count"`
+	}
+	req := &web.Request{}
+	w := dashboard.Custom[payload]("funnel", "Funnel", "sales.funnel").
+		Span(6).
+		Titles(map[string]string{"ru": "Воронка"}).
+		Permission("sales.view").
+		ForResource("orders").
+		EmptyState("No funnel data", nil).
+		Load(func(r *web.Request) (payload, error) {
+			if r != req {
+				t.Fatal("custom loader lost request")
+			}
+			return payload{Count: 5}, nil
+		})
+	if err := flint.DashboardWidgets(w).Validate(); err != nil {
+		t.Fatalf("custom widget validation failed: %v", err)
+	}
+	if w.Kind != flint.CustomWidget || w.Component != "sales.funnel" || w.Permission != "sales.view" {
+		t.Fatalf("unexpected custom widget: %+v", w)
+	}
+	data, err := w.Load(req)
+	if err != nil || !reflect.DeepEqual(data.Data, payload{Count: 5}) {
+		t.Fatalf("unexpected custom data: %+v, %v", data, err)
+	}
+	bad := dashboard.Custom[payload]("empty-comp", "Bad", "").Span(6).Load(func(*web.Request) (payload, error) {
+		return payload{}, nil
+	})
+	if err := flint.DashboardWidgets(bad).Validate(); err == nil {
+		t.Fatal("expected custom widget without component ID to fail validation")
+	}
+}

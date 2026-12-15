@@ -23,6 +23,7 @@ export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export { refreshNotificationCenter } from '../shared/inbox.ts'
 export { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
 export type { PageProps } from '../shared/page.ts'
+export type { CustomWidgetProps, Widget } from '../shared/dashboard.ts'
 export type { FormSurface, FormTab, NavigationBadge, ProfilePageProps, ResourcePresentation } from '../shared/contracts.ts'
 
 export type { Field, FieldValue, SettingComponentProps, SettingItem, SettingsSection, VueFieldProps, ShellProps, SlotProps } from '../shared/contracts.ts'
