@@ -39,8 +39,8 @@ func TestConsumerModuleResources(t *testing.T) {
 						Rows(func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }),
 				)
 				modules = append(modules, flint.Dashboard(), widgets)
-				panel := flint.NewWithModules(flint.Config{
-					Client: client, BasePath: "/office", AuthorizePrincipal: allowPanel,
+				panel := flint.New(flint.Config{
+					Client: client, BasePath: "/office", Authorize: allowPanel,
 					ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil },
 				}, modules...)
 				return panel, openConsumer(t, panel, migrations.All, database)
@@ -49,7 +49,7 @@ func TestConsumerModuleResources(t *testing.T) {
 			sellerModule := sellers.Module(ownerResource[models.DemoSeller]())
 			storeModule := stores.Module(ownerResource[models.DemoStore]())
 			crud := flint.CRUD(consumerCategories())
-			widths := flint.WorkspaceWithOptions(flint.WorkspaceOptions{DashboardWidths: true})
+			widths := flint.Workspace(flint.WorkspaceOptions{DashboardWidths: true})
 			panel, first := start(3, sellerModule, crud, storeModule, widths)
 			ctx := flint.WithPrincipal(first.Context(), owner)
 			seller := models.DemoSeller{Name: "Before edit", Revision: 1}

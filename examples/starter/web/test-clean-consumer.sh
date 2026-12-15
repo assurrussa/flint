@@ -121,6 +121,8 @@ cat > flint_contract.go <<'GO'
 package main
 
 import (
+	"context"
+
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/otp"
@@ -136,10 +138,10 @@ var _ laravel.Package = (*admininvite.Package)(nil)
 
 // Compile the public extension contract from outside the Flint module.
 func extension(resolve func(*web.Request) (flint.Principal, bool, error)) *flint.Panel {
-	return flint.NewWithModules(flint.Config{
+	return flint.New(flint.Config{
 		ResolvePrincipal: resolve,
-		Authorize: func(r *web.Request) error {
-			if _, ok := flint.PrincipalFrom(r); !ok {
+		Authorize: func(ctx context.Context, _ flint.Principal) error {
+			if _, ok := flint.PrincipalFrom(ctx); !ok {
 				return auth.ErrUnauthenticated
 			}
 			return nil

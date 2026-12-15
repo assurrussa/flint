@@ -20,9 +20,9 @@ import (
 
 // New installs global palette settings. The supplied policy
 // controls changes. All administrators with panel access can view the settings.
-func New(legacy func(*web.Request) error, authorize func(context.Context, panel.Principal) error) panelweb.Module {
-	service := project.NewService(appearance.ProjectStore{}, principalPolicy(authorize, legacy == nil))
-	handler := appearanceHandler{service: service, legacy: legacy}
+func New(authorize func(context.Context, panel.Principal) error) panelweb.Module {
+	service := project.NewService(appearance.ProjectStore{}, principalPolicy(authorize))
+	handler := appearanceHandler{service: service}
 	module := panelweb.Module{
 		ID: panelweb.AppearanceID, Pages: []string{panelweb.AppearancePage},
 		Migrations: []db.Migration{appearance.ProjectMigration, appearance.ThemeOverridesMigration, appearance.BrandMigration},
@@ -50,7 +50,7 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 			}
 			view := &panelweb.StateData(state).Appearance
 			view.Project = project
-			view.CanEditProject = accesscheck.AllowsMutation(r.Context()) && handler.webService(r).CanSave(r.Context()) == nil
+			view.CanEditProject = accesscheck.AllowsMutation(r.Context()) && handler.service.CanSave(r.Context()) == nil
 			public, err := appearance.ReadBrand(r.Context())
 			if err != nil {
 				return err
@@ -69,10 +69,10 @@ func New(legacy func(*web.Request) error, authorize func(context.Context, panel.
 	return module
 }
 
-func principalPolicy(authorize func(context.Context, panel.Principal) error, portable bool) func(context.Context) error {
+func principalPolicy(authorize func(context.Context, panel.Principal) error) func(context.Context) error {
 	return func(ctx context.Context) error {
 		principal, ok := panel.PrincipalFrom(ctx)
-		if !portable || !ok || !principal.Valid() {
+		if !ok || !principal.Valid() {
 			return resource.ErrForbidden
 		}
 
@@ -94,26 +94,10 @@ func principalPolicy(authorize func(context.Context, panel.Principal) error, por
 
 type appearanceHandler struct {
 	service project.Service
-	legacy  func(*web.Request) error
-}
-
-func (h appearanceHandler) webService(r *web.Request) project.Service {
-	if h.legacy == nil {
-		return h.service
-	}
-
-	return project.NewService(appearance.ProjectStore{}, func(ctx context.Context) error {
-		if decision := accesscheck.From(ctx); decision != nil {
-			if err := decision.Check(ctx, accesscheck.AppearanceUpdate); err != nil {
-				return err
-			}
-		}
-		return h.legacy(r)
-	})
 }
 
 func (h appearanceHandler) save(r *web.Request) *web.Response {
-	execute, err := h.webService(r).PrepareSave(r.Context())
+	execute, err := h.service.PrepareSave(r.Context())
 	if err != nil {
 		return appearanceRejection(r, err)
 	}

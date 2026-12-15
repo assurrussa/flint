@@ -71,11 +71,11 @@ func TestFlintLeavesNativeCommunicationsToTheHost(t *testing.T) {
 			"MAIL_MAILER":       "host",
 			"MAIL_FROM_ADDRESS": "host@example.test",
 		}),
-		Packages: []laravel.Package{flint.NewWithModules(flint.Config{
+		Packages: []laravel.Package{flint.New(flint.Config{
 			ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 				return flint.Principal{Namespace: "host", Subject: "staff"}, true, nil
 			},
-			AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+			Authorize: func(context.Context, flint.Principal) error { return nil },
 		})},
 		Drivers: []db.Driver{sqlite.Driver},
 		Migrations: []db.Migration{

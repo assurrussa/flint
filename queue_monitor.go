@@ -40,16 +40,18 @@ type QueueMonitorTarget struct {
 	Workflows *WorkflowMonitorConfig
 }
 
-// QueueMonitor exposes read-only depths from Laravel's configured queue drivers.
-// It requires Flint Access and never registers queues, jobs, or migrations.
-func QueueMonitor(targets ...QueueMonitorTarget) Module {
-	return queueMonitor(nil, targets)
+// QueueMonitorOptions configures read-only queue monitoring targets and
+// optional host-owned queue snapshots.
+type QueueMonitorOptions struct {
+	Targets   []QueueMonitorTarget
+	Snapshots []QueueSnapshotSource
 }
 
-// QueueMonitorWithSnapshots adds host-owned queue snapshots next to the native
-// Laravel metrics. It never inspects or operates on a host source's jobs.
-func QueueMonitorWithSnapshots(sources []QueueSnapshotSource, targets ...QueueMonitorTarget) Module {
-	return queueMonitor(slices.Clone(sources), targets)
+// QueueMonitor exposes read-only depths from Laravel's configured queue drivers
+// and optional host-owned queue snapshots. It requires Flint Access and never
+// registers queues, jobs, or migrations.
+func QueueMonitor(options QueueMonitorOptions) Module {
+	return queueMonitor(slices.Clone(options.Snapshots), options.Targets)
 }
 
 func queueMonitor(sources []QueueSnapshotSource, targets []QueueMonitorTarget) Module {

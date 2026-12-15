@@ -11,10 +11,10 @@ import (
 )
 
 func monitoringModules(
-	env *config.Env, panel flint.Config, modules []flint.Module, sources []flint.QueueSnapshotSource,
+	env *config.Env, independent, hasAccess bool, modules []flint.Module, sources []flint.QueueSnapshotSource,
 ) (configured []flint.Module, demo bool) {
-	monitorWorkflows := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_WORKFLOW_MONITOR", true)
-	monitorQueues := panel.IndependentAuth && panel.Access != nil && env.Bool("FLINT_QUEUE_MONITOR", true)
+	monitorWorkflows := independent && hasAccess && env.Bool("FLINT_WORKFLOW_MONITOR", true)
+	monitorQueues := independent && hasAccess && env.Bool("FLINT_QUEUE_MONITOR", true)
 	monitorDemo := monitorWorkflows && monitorQueues && monitoringDemoEnabled(env)
 	const group = "starter.monitoring"
 	if monitorWorkflows || monitorQueues {
@@ -64,11 +64,7 @@ func monitoringModules(
 		if monitorDemo && len(sources) == 0 {
 			sources = monitoringDemoSnapshots()
 		}
-		if len(sources) != 0 {
-			add(flint.QueueMonitorWithSnapshots(sources, targets...))
-		} else {
-			add(flint.QueueMonitor(targets...))
-		}
+		add(flint.QueueMonitor(flint.QueueMonitorOptions{Targets: targets, Snapshots: sources}))
 	}
 	return modules, monitorDemo
 }

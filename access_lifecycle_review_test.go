@@ -13,7 +13,7 @@ import (
 
 func TestAccessRestartsAfterLifetimeCancellation(t *testing.T) {
 	source := readOnlyAccessSource{flint.AccessSnapshot{Generation: 1}}
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{Source: source}})
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Source: source}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	lifetime, stop := context.WithCancel(client.Context())
 	defer stop()
@@ -73,7 +73,7 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 	actor := flint.Principal{Namespace: "staff", Subject: "manager"}
 	bus := accessPublicationBus{changes: make(chan uint64, 1)}
 	source := &accessMutationFixture{}
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{Source: source, Bus: bus}})
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Source: source, Bus: bus}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	ctx := flint.WithPrincipal(client.Context(), actor)
 	change := flint.AccessChange{ExpectedGeneration: 1, Operation: flint.AccessAddMember, Principal: actor}
@@ -112,11 +112,12 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 
 func TestAccessBootstrapPublishesCommittedGeneration(t *testing.T) {
 	bus := accessPublicationBus{changes: make(chan uint64, 1)}
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+		Headless:              true,
 		Bus:                   bus,
 		VerifyBootstrapTarget: bootstrapStaff("manager"),
 		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
-	}})
+	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()

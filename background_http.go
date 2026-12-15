@@ -23,35 +23,43 @@ const (
 	operationCenterProp = "operationCenter"
 )
 
-func (p *Panel) installBackground(modules []Module, ops *panelOperations) error {
-	for i, m := range modules {
-		pkg, ok := m.Package.(operationPackage)
-		if !ok {
-			continue
-		}
-		if _, conflict := ops.resources["operations"]; conflict {
-			return errors.New("flint: background operations reserve /operations")
-		}
-		if p.config.AuthorizePrincipal == nil && (p.config.Authorize != nil || p.config.Access == nil) {
-			return errors.New("flint: background operations require AuthorizePrincipal or Access")
-		}
-		cfg := pkg.cfg
-		ops.background = &cfg
-		m = panelweb.CloneModule(m)
-		m.Share = p.shareOperations
-		m.Routes = append(m.Routes, p.operationRoutes()...)
-		for _, key := range slices.Sorted(maps.Keys(ops.resources)) {
-			model := ops.resources[key]
-			if model.CanQueueExport() {
-				m.Routes = append(m.Routes, Route{Method: http.MethodPost, Path: "/" + key + "/export/queue", Handler: p.exportCommand(key)})
-			}
-			if model.CanQueueImport() {
-				limit := model.ImportMaxBytes()
-				m.Routes = append(m.Routes, panelweb.UploadRoute("/"+key+"/import/preview/queue", p.previewCommand(key, limit), limit))
-			}
-		}
-		modules[i] = m
+func compileBackgroundBefore(raw any) error {
+	ctx, ok := raw.(*compileContext)
+	if !ok {
+		return errors.New("flint: invalid background compile context")
 	}
+	return ctx.panel.installBackgroundModule(ctx)
+}
+
+func (p *Panel) installBackgroundModule(ctx *compileContext) error {
+	m := ctx.module
+	pkg, ok := m.Package.(operationPackage)
+	if !ok {
+		return nil
+	}
+	ops := ctx.operations
+	if _, conflict := ops.resources["operations"]; conflict {
+		return errors.New("flint: background operations reserve /operations")
+	}
+	if p.config.Authorize == nil && p.config.access == nil {
+		return errors.New("flint: background operations require Config.Authorize or Access")
+	}
+	cfg := pkg.cfg
+	ops.background = &cfg
+	m = panelweb.CloneModule(m)
+	m.Share = p.shareOperations
+	m.Routes = append(m.Routes, p.operationRoutes()...)
+	for _, key := range slices.Sorted(maps.Keys(ops.resources)) {
+		model := ops.resources[key]
+		if model.CanQueueExport() {
+			m.Routes = append(m.Routes, Route{Method: http.MethodPost, Path: "/" + key + "/export/queue", Handler: p.exportCommand(key)})
+		}
+		if model.CanQueueImport() {
+			limit := model.ImportMaxBytes()
+			m.Routes = append(m.Routes, panelweb.UploadRoute("/"+key+"/import/preview/queue", p.previewCommand(key, limit), limit))
+		}
+	}
+	ctx.modules[ctx.index] = m
 	return nil
 }
 

@@ -69,7 +69,28 @@ type Module struct {
 	extendRoutes  RouteExtension
 
 	projectAppearance *project.Service
+	feature           any
+	beforeCompile     func(any) error
+	afterCompile      func(any) error
 }
+
+// SetModuleFeature attaches internal configuration to a built-in module.
+func SetModuleFeature(module *Module, feature any) { module.feature = feature }
+
+// ModuleFeature returns the internal configuration attached to a built-in module.
+func ModuleFeature(module Module) any { return module.feature }
+
+// SetCompileHooks attaches internal pre- and post-registry compile hooks to a built-in module.
+func SetCompileHooks(module *Module, before, after func(any) error) {
+	module.beforeCompile = before
+	module.afterCompile = after
+}
+
+// ModuleBeforeCompile returns the pre-registry compile hook, if any.
+func ModuleBeforeCompile(module Module) func(any) error { return module.beforeCompile }
+
+// ModuleAfterCompile returns the post-registry compile hook, if any.
+func ModuleAfterCompile(module Module) func(any) error { return module.afterCompile }
 
 // Route declares a method and path relative to the panel base. A Page without a Handler
 // renders the declared Inertia component. A Handler may supply dynamic props.

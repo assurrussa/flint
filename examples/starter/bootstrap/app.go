@@ -88,25 +88,30 @@ func build(
 	env *config.Env, video DemoVideo, compose func([]flint.Module) []flint.Module, queueSnapshots ...flint.QueueSnapshotSource,
 ) (laravel.Options, *flint.Panel) {
 	env = applyExampleDefaults(env)
-	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", ""), IndependentAuth: independentAuth(env)}
+	independent := independentAuth(env)
+	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", "")}
 	site, signIn, signOut := "/", "/login", "/logout"
 	if panel.BasePath == "/" {
 		site, signIn, signOut = "/site", "/site/login", "/site/logout"
 	}
 	panel.HomeURL = site
-	var adminErr error
-	if panel.IndependentAuth {
-		adminErr = configureIndependentAuth(env, &panel)
+	var (
+		adminErr       error
+		independentCfg flint.IndependentAuthConfig
+		accessCfg      *flint.AccessConfig
+		pilot          *categoryLivePilot
+	)
+	if independent {
+		independentCfg, accessCfg, adminErr = configureIndependentAuth(env)
+		independentCfg.Invitations = starterInvitations(env, independent, accessCfg != nil, independentCfg)
 	}
-	panel.AdminInvitations = starterInvitations(env, panel)
-	legacyPolicies := env.Bool("FLINT_TEST_LEGACY_POLICIES", false)
-	var pilot *categoryLivePilot
-	if video.Live && panel.IndependentAuth && panel.Access != nil {
-		configureUploadLiveAccess(panel.Access)
+	if video.Live && independent && accessCfg != nil {
+		configureUploadLiveAccess(accessCfg)
 	}
-	if env.Bool("FLINT_REALTIME", false) && !panel.IndependentAuth {
+	if env.Bool("FLINT_REALTIME", false) && !independent {
 		pilot = new(categoryLivePilot)
-		panel.Access = categoryLiveAccess()
+		accessCfg = categoryLiveAccess()
+		accessCfg.Headless = true
 	}
 	if name := env.String("FLINT_CLIENT", ""); name != "" {
 		panel.Client = flint.Client(name)
@@ -115,31 +120,30 @@ func build(
 		panel.ClientFS = os.DirFS(directory)
 	}
 
+	profileMigrations := configureProfileEditor(env, independent, &independentCfg)
+	surfaces := demoResources(env, independent, accessCfg != nil)
+	demoMessages := surfaces.messages
+	auditModules, auditMigrations := catalogueHistory(env, &panel, accessCfg, surfaces.editableProducts)
 	var modules []flint.Module
-	if panel.IndependentAuth {
+	if independent {
 		modules = independentModules(
-			panel.Access != nil, env.Bool("FLINT_ACCESS_DIRECTORY", true), env.Bool("FLINT_ROLE_PREVIEW", true),
+			independentCfg, accessCfg, env.Bool("FLINT_ACCESS_DIRECTORY", true), env.Bool("FLINT_ROLE_PREVIEW", true),
 		)
 	} else {
 		panel.LoginURL = signIn
-		if legacyPolicies {
-			panel.Authorize = policies.Panel
-		} else if pilot == nil {
-			panel.AuthorizePrincipal = policies.PanelPrincipal
+		if pilot == nil {
+			panel.Authorize = policies.PanelPrincipal
 		}
 		if env.Bool("FLINT_DIAGNOSTICS", false) {
 			panel.DiagnoseError = diagnoseStarterError
 		}
-		modules = hostModules(env, legacyPolicies, pilot, signOut)
+		modules = hostModules(env, accessCfg, pilot, signOut)
 	}
-	surfaces := demoResources(env, panel.IndependentAuth, panel.Access != nil)
-	demoMessages := surfaces.messages
-	modules, auditMigrations := catalogueHistory(env, &panel, modules, surfaces.editableProducts)
-	profileMigrations := configureProfileEditor(env, &panel)
+	modules = append(modules, auditModules...)
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
 	modules, backgroundErr := backgroundModules(env, surfaces.editableProducts, modules)
-	modules = append(modules, demoNavigation(panel.IndependentAuth))
-	modules = append(modules, workspaceModules(env, panel.IndependentAuth, surfaces)...)
+	modules = append(modules, demoNavigation(independent))
+	modules = append(modules, workspaceModules(env, independent, surfaces)...)
 	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
 		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
 		const customSidebarID = "starter.sidebar"
@@ -154,11 +158,11 @@ func build(
 		})
 	}
 
-	modules, monitorDemo := monitoringModules(env, panel, modules, queueSnapshots)
+	modules, monitorDemo := monitoringModules(env, independent, accessCfg != nil, modules, queueSnapshots)
 	if pilot != nil {
 		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.gateway.serverRuntime})
 	}
-	appPanel := flint.NewWithModules(panel, compose(modules)...)
+	appPanel := flint.New(panel, compose(modules)...)
 	options := laravel.Options{
 		Env:      env,
 		Packages: []laravel.Package{appPanel},
@@ -195,7 +199,7 @@ func build(
 		},
 	}
 	options.Migrations = append(options.Migrations, profileMigrations...)
-	if !panel.IndependentAuth && env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
+	if !independent && env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		options.Migrations = append(slices.Clone(options.Migrations), migrations.AdminProfile())
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.AdminProfile)
 	}
@@ -211,29 +215,26 @@ func build(
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.Monitoring)
 		options.Jobs = append(options.Jobs, seeders.MonitorJob{})
 	}
-	if panel.AdminInvitations || env.String("QUEUE_CONNECTION", "") == databaseDriver {
+	if independentCfg.Invitations || env.String("QUEUE_CONNECTION", "") == databaseDriver {
 		options.Migrations = append(slices.Clone(options.Migrations),
 			db.Migration{Name: "2026_12_06_100001_create_queue_tables", Run: queue.CreateTables},
 		)
 	}
-	if panel.AdminInvitations || env.String("WORKFLOW_STORE", "") == databaseDriver {
+	if independentCfg.Invitations || env.String("WORKFLOW_STORE", "") == databaseDriver {
 		options.Migrations = append(slices.Clone(options.Migrations),
 			db.Migration{Name: "2026_12_06_100002_create_workflow_tables", Run: workflow.CreateTables},
 		)
 	}
 	if pilot != nil {
-		wireCategoryPilot(&options, pilot, appPanel, legacyPolicies)
+		wireCategoryPilot(&options, pilot, appPanel)
 	}
 	return options, appPanel
 }
 
-func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel *flint.Panel, unsupportedAuth bool) {
+func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel *flint.Panel) {
 	pilot.panel = panel
 	register := options.Register
 	options.Register = func(registrar *laravel.Registrar) error {
-		if unsupportedAuth {
-			return errors.New("FLINT_REALTIME requires the starter's host login and principal policy")
-		}
 		if registrar.Config().Session.Driver != databaseDriver {
 			return errors.New("flint starter realtime requires SESSION_DRIVER=database")
 		}
@@ -277,21 +278,23 @@ func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAv
 	return modules
 }
 
-func independentModules(access, directory, preview bool) []flint.Module {
-	modules := append(flint.StandardModules(), flint.Locale(), flint.PersonalTheme(),
-		flint.ProjectAppearanceWithPolicy(nil), flint.Version(), flint.Settings())
-	if access && directory {
-		modules = append(modules, flint.AccessWithAdministrators())
-	} else if access {
-		modules = append(modules, flint.Access())
-	}
-	if access && preview {
-		modules = append(modules, flint.RolePreview())
+func independentModules(
+	independentCfg flint.IndependentAuthConfig, accessCfg *flint.AccessConfig, directory, preview bool,
+) []flint.Module {
+	modules := append(flint.StandardModules(), flint.IndependentAuth(independentCfg), flint.Locale(), flint.PersonalTheme(),
+		flint.ProjectAppearance(nil), flint.Version(), flint.Settings())
+	if accessCfg != nil {
+		cfg := *accessCfg
+		cfg.Administrators = directory
+		modules = append(modules, flint.Access(cfg))
+		if preview {
+			modules = append(modules, flint.RolePreview())
+		}
 	}
 	return modules
 }
 
-func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot, signOut string) []flint.Module {
+func hostModules(env *config.Env, accessCfg *flint.AccessConfig, pilot *categoryLivePilot, signOut string) []flint.Module {
 	registrations := []flint.Registration{categoryResource(
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
@@ -304,19 +307,20 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())
 	}
-	appearanceModule := flint.ProjectAppearanceWithPolicy(policies.AppearancePrincipal)
-	if legacyPolicies {
-		appearanceModule = flint.ProjectAppearance(policies.ProjectAppearance)
-	}
 	profile := flint.ProfileOptions{Identity: profileIdentity, LogoutURL: signOut}
 	if env.Bool(profileEditorOption, false) {
 		profile.Identity = editableHostIdentity
 		profile.Editor = demoProfileEditor(false)
 	}
-	return append(flint.StandardModules(),
+	modules := append(flint.StandardModules(),
 		flint.Module{ID: "starter.host-resources", Resources: registrations},
-		appearanceModule, flint.Locale(), flint.PersonalTheme(), flint.Profile(profile), flint.Version(), flint.Settings(),
+		flint.ProjectAppearance(policies.AppearancePrincipal),
+		flint.Locale(), flint.PersonalTheme(), flint.Profile(profile), flint.Version(), flint.Settings(),
 	)
+	if accessCfg != nil {
+		modules = append(modules, flint.Access(*accessCfg))
+	}
+	return modules
 }
 
 var errExampleAudit = errors.New("example audit participant rejected the transaction")

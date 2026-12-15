@@ -2,6 +2,7 @@ package flint_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -115,8 +116,15 @@ func diagnosticClient(
 	t.Helper()
 	cfg := panelConfig()
 	cfg.DiagnoseError = policy
-	cfg.Authorize = func(r *web.Request) error {
+	cfg.ResolvePrincipal = func(r *web.Request) (flint.Principal, bool, error) {
+		subject := "operator"
 		if r.Header.Get("X-Test-Denied") == "panel auth error" {
+			subject = "auth-error"
+		}
+		return flint.Principal{Namespace: "test", Subject: subject}, true, nil
+	}
+	cfg.Authorize = func(_ context.Context, p flint.Principal) error {
+		if p.Subject == "auth-error" {
 			return errStorage
 		}
 		return nil
@@ -132,7 +140,7 @@ func diagnosticClient(
 		}
 	}
 	fail := func(*web.Request) *web.Response { return web.Fail(errStorage) }
-	panel := flint.NewWithModules(cfg, flint.Module{ID: "host.failures", Routes: []flint.Route{
+	panel := flint.New(cfg, flint.Module{ID: "host.failures", Routes: []flint.Route{
 		{Method: http.MethodGet, Path: "/fail/{id}", Handler: fail, Authorize: routeAuth},
 		{Method: http.MethodDelete, Path: "/fail/{id}", Handler: fail, Authorize: routeAuth},
 	}})

@@ -30,32 +30,31 @@ func TestAutonomousAccessBeforeFirstSnapshot(t *testing.T) {
 		Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "report-reader"}},
 	}}
 	noContent := func(*web.Request) *web.Response { return web.NoContent() }
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-		Access: &flint.AccessConfig{
-			Source: source, RefreshInterval: time.Hour, MaxAge: 200 * time.Millisecond,
-			Permissions: []string{autonomous, fromFlint, denied}, Policies: &flint.AccessPolicies{
-				AllowColdStart: true,
-				Admission: func(_ context.Context, request flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
-					return flint.AdmissionDecision{Allowed: request.Principal == actor, ObservedAt: observed}, nil
+	}, flint.Access(flint.AccessConfig{
+		Source: source, RefreshInterval: time.Hour, MaxAge: 200 * time.Millisecond,
+		Permissions: []string{autonomous, fromFlint, denied}, Policies: &flint.AccessPolicies{
+			AllowColdStart: true,
+			Admission: func(_ context.Context, request flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
+				return flint.AdmissionDecision{Allowed: request.Principal == actor, ObservedAt: observed}, nil
+			},
+			Default: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+				return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: observed}, nil
+			},
+			ByPermission: map[string]flint.BusinessAccessPolicy{
+				fromFlint: func(_ context.Context, request flint.AccessRequest, view flint.SnapshotView) (flint.AccessDecision, error) {
+					return view.Grants(request.Permission)
 				},
-				Default: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-					return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: observed}, nil
-				},
-				ByPermission: map[string]flint.BusinessAccessPolicy{
-					fromFlint: func(_ context.Context, request flint.AccessRequest, view flint.SnapshotView) (flint.AccessDecision, error) {
-						return view.Grants(request.Permission)
-					},
-					denied: func(_ context.Context, request flint.AccessRequest, _ flint.SnapshotView) (flint.AccessDecision, error) {
-						if request.Socket != nil && (request.Socket.EventName != "audit" || request.Socket.Action != flint.SocketDeliver) {
-							t.Errorf("socket operation was not available to the policy: %+v", request.Socket)
-						}
-						return flint.AccessDecision{}, nil
-					},
+				denied: func(_ context.Context, request flint.AccessRequest, _ flint.SnapshotView) (flint.AccessDecision, error) {
+					if request.Socket != nil && (request.Socket.EventName != "audit" || request.Socket.Action != flint.SocketDeliver) {
+						t.Errorf("socket operation was not available to the policy: %+v", request.Socket)
+					}
+					return flint.AccessDecision{}, nil
 				},
 			},
 		},
-	}, flint.Access(), flint.Module{ID: "reports", Routes: []flint.Route{
+	}), flint.Module{ID: "reports", Routes: []flint.Route{
 		{Method: "GET", Path: "/autonomous", Permission: autonomous, Handler: noContent},
 		{Method: "GET", Path: "/cached", Permission: fromFlint, Handler: noContent},
 	}})
@@ -123,9 +122,10 @@ func TestHostListGrantControlsVisibilityBeforeCount(t *testing.T) {
 		}
 		return flint.AccessDecision{Mode: mode}, nil
 	}
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
-		Source: source, Policies: &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{list: policy}},
-	}}, flint.CRUD(scopedAccessRegistration()))
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+		Headless: true,
+		Source:   source, Policies: &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{list: policy}},
+	}), flint.CRUD(scopedAccessRegistration()))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "host_policy_"))
 	ctx := flint.WithPrincipal(client.Context(), actor)
 	for _, query := range []string{
@@ -166,9 +166,9 @@ func TestHostListGrantControlsVisibilityBeforeCount(t *testing.T) {
 }
 
 func TestAutonomousAdmissionEnablesIndependentSignInDuringInitialization(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{
-		IndependentAuth: true,
-		Access: &flint.AccessConfig{Source: readOnlyAccessSource{}, Policies: &flint.AccessPolicies{
+	panel := flint.New(flint.Config{},
+		flint.IndependentAuth(),
+		flint.Access(flint.AccessConfig{Headless: true, Source: readOnlyAccessSource{}, Policies: &flint.AccessPolicies{
 			AllowColdStart: true,
 			Admission: func(context.Context, flint.AdmissionRequest, flint.SnapshotView) (flint.AdmissionDecision, error) {
 				return flint.AdmissionDecision{Allowed: true}, nil
@@ -176,8 +176,8 @@ func TestAutonomousAdmissionEnablesIndependentSignInDuringInitialization(t *test
 			Default: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
 				return flint.AccessDecision{Mode: flint.AccessAll}, nil
 			},
-		}},
-	})
+		}}),
+	)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "autonomous_login_"))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Get("/admin/login").AssertOK()
@@ -197,7 +197,7 @@ func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.
 	boris := flint.Principal{Namespace: "staff", Subject: "boris"}
 	source := &changingAccessSource{}
 	source.current.Store(&flint.AccessSnapshot{Generation: 1, Members: []flint.Principal{anna, boris}})
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{Source: source}})
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Source: source}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "watch_policy_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.
 
 func TestAccessRevocationWindowAllowsForBackToBackSlowReads(t *testing.T) {
 	t.Parallel()
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{RefreshInterval: time.Second}})
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, RefreshInterval: time.Second}))
 	if err := panel.ValidateAccessRevocationDelay(25*time.Second, 5*time.Second); !errors.Is(err, flint.ErrAccessInvalid) {
 		t.Fatalf("short window accepted despite the source read timeout: %v", err)
 	}
@@ -281,10 +281,11 @@ func TestSuperuserUsesCurrentOwnedPermissionsAndHostPolicy(t *testing.T) {
 		}
 		return flint.AccessDecision{Mode: flint.AccessDeny}, nil
 	}
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
-		Source: source, Permissions: []string{delegated},
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+		Headless: true,
+		Source:   source, Permissions: []string{delegated},
 		Policies: &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{delegated: policy}},
-	}}, flint.CRUD(scopedAccessRegistration()))
+	}), flint.CRUD(scopedAccessRegistration()))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "owner_policy_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)

@@ -52,12 +52,12 @@ func operationFixture(t *testing.T, driver db.Driver, dsn string, scope flint.Op
 	opts.Export.AllowQueue().Limits(500, 10000)
 	cfg := flint.Config{
 		BasePath: "/backoffice", Journal: j,
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+		Authorize: func(context.Context, flint.Principal) error { return nil },
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "staff", Subject: "staff"}, true, nil
 		},
 	}
-	p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Scope: scope}))
 	app := appearanceAppOptions(t, p, "ops_")
 	app.Env = app.Env.With(map[string]string{"QUEUE_CONNECTION": "database"})

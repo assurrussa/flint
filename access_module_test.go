@@ -24,10 +24,6 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 	cfg := panelConfig()
 	cfg.Client, cfg.ClientFS = frontend, nil
 	cfg.Authorize = nil
-	cfg.Access = &flint.AccessConfig{
-		Permissions: []string{"reports.view"}, VerifyBootstrapTarget: bootstrapStaff("manager"),
-		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
-	}
 	cfg.ResolvePrincipal = func(r *web.Request) (flint.Principal, bool, error) {
 		subject := r.Header.Get("X-Test-Subject")
 		if subject == "" {
@@ -36,7 +32,10 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 		return flint.Principal{Namespace: "staff", Subject: subject}, true, nil
 	}
 
-	panel := flint.NewWithModules(cfg, flint.Access())
+	panel := flint.New(cfg, flint.Access(flint.AccessConfig{
+		Permissions: []string{"reports.view"}, VerifyBootstrapTarget: bootstrapStaff("manager"),
+		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
+	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
@@ -88,7 +87,8 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil }
-	cfg.Access = &flint.AccessConfig{
+
+	panel := flint.New(cfg, flint.Access(flint.AccessConfig{
 		Permissions: []string{"reports.view", "reports.review"},
 		Delegated: map[string]flint.AccessPolicy{
 			"reports.review": func(context.Context, flint.Principal) ([]flint.ScopeRef, error) { return nil, nil },
@@ -101,9 +101,7 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 			},
 			Assignments: []flint.AccessAssignment{{Principal: manager, RoleID: "manager"}},
 		}},
-	}
-
-	panel := flint.NewWithModules(cfg, flint.Access())
+	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)
@@ -140,7 +138,7 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 	source.current.Store(&snapshot)
 	var cfg flint.Config
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil }
-	cfg.Access = &flint.AccessConfig{
+	accessCfg := flint.AccessConfig{
 		Source: source, MaxAge: time.Minute, RefreshInterval: time.Hour,
 		Delegated: map[string]flint.AccessPolicy{
 			delegated: func(context.Context, flint.Principal) ([]flint.ScopeRef, error) { return []flint.ScopeRef{{}}, nil },
@@ -180,7 +178,7 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 		})
 		reports.Navigation = append(reports.Navigation, flint.Navigation{ID: key, Title: key, Path: path})
 	}
-	panel := flint.NewWithModules(cfg, flint.Access(), flint.Search(), reports)
+	panel := flint.New(cfg, flint.Access(accessCfg), flint.Search(), reports)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)
@@ -218,15 +216,14 @@ func TestAccessMutationAppliesRoutePermission(t *testing.T) {
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil }
-	cfg.Access = &flint.AccessConfig{Source: source}
-	module := flint.Access()
+	module := flint.Access(flint.AccessConfig{Source: source})
 	for i, route := range module.Routes {
 		if route.Method == http.MethodPost {
 			module.Routes[i].Permission = "access.write"
 		}
 	}
 
-	panel := flint.NewWithModules(cfg, module)
+	panel := flint.New(cfg, module)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)
@@ -254,7 +251,6 @@ func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
 	const key = "reports.view"
 	cfg := flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil },
-		Access:           &flint.AccessConfig{Source: source},
 	}
 	reports := flint.Module{
 		ID: "reports",
@@ -264,7 +260,7 @@ func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
 		}},
 		Navigation: []flint.Navigation{{ID: key, Title: "Reports", Path: "/reports"}},
 	}
-	panel := flint.NewWithModules(cfg, flint.Access(), flint.Search(), reports)
+	panel := flint.New(cfg, flint.Access(flint.AccessConfig{Source: source}), flint.Search(), reports)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "owner_navigation_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)

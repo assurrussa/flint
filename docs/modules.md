@@ -1,11 +1,11 @@
 # Flint module lifecycle
 
-A host registers Flint once with Laravel and passes the features it wants to `NewWithModules`. For a runnable one-file integration and a module with its own handler, start with [the minimal example](../examples/minimal). To exercise features together, use [the full starter](../examples/starter).
+A host registers Flint once with Laravel and passes the features it wants to `flint.New`. For a runnable one-file integration and a module with its own handler, start with [the minimal example](../examples/minimal). To exercise features together, use [the full starter](../examples/starter).
 
 | Option | Installs or requires |
 | --- | --- |
 | `StandardModules()` | Dashboard, CRUD, sidebar, breadcrumbs and search. The host supplies authentication and panel admission |
-| `NewWithModules(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
+| `flint.New(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
 | Dashboard, CRUD, Sidebar, Search, Breadcrumbs, Version | Selected routes, navigation, components or model registrations. The host owns its model schema |
 | [NavigationBadges](#sidebar-icons-counts-and-labels) | Optional icons and host-supplied counts or labels for visible sidebar links |
 | [Workspace](workspace.md) | Per-account views, display, navigation and widget settings with one migration |
@@ -15,9 +15,9 @@ A host registers Flint once with Laravel and passes the features it wants to `Ne
 | [RecordNavigation, DashboardWidgets](navigation-dashboard.md) | Resource search, badge refresh and dashboard providers selected by the host |
 | PersonalTheme, Locale, ProjectAppearance | Independent controls and their own Laravel migrations |
 | Settings and Profile | UI and slots; independent authentication supplies a profile with sign-out if the host has not provided one |
-| AccessConfig and Access | AccessConfig installs the authorization runtime and, with the built-in source, its schema; `Access()` adds the operator UI |
-| IndependentAuth + optional AdminSSO | Separate admin accounts and sessions; external login is used only if an adapter was supplied |
-| NotificationPreferencesConfig | Stored settings and native Laravel delivery resolution; Headless omits the built-in page. A mail or Telegram transport is always separate |
+| Access | `flint.Access(cfg)` installs the authorization runtime, its schema (with the built-in source) and operator UI (`Headless: true` omits the UI; `Administrators: true` adds the administrator directory) |
+| IndependentAuth | `flint.IndependentAuth(cfg)` adds separate admin accounts, sessions, MFA, invitations, optional SSO and default profile |
+| NotificationPreferences | `flint.NotificationPreferences(cfg)` adds stored settings and native Laravel delivery resolution; `Headless` omits the built-in page. A mail or Telegram transport is always separate |
 
 Disabling a module is a configuration change at startup, not dynamic code unloading. Disabled features do not publish their routes or navigation. Their tables are not removed. The standard React/Vue bundles can include components the current panel does not use.
 
@@ -25,7 +25,7 @@ Use the standard modules in an existing Laravel application:
 
 ```go
 modules := append(flint.StandardModules(), catalog.Module())
-panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: policies.Staff}, modules...)
+panel := flint.New(flint.Config{Authorize: policies.Staff}, modules...)
 return panel.Run(options)
 ```
 
@@ -63,7 +63,7 @@ func Module() flint.Module {
 The host selects the modules and installs CRUD once.
 
 ```go
-panel := flint.NewWithModules(config, suppliers.Module(), flint.CRUD(), invoices.Module())
+panel := flint.New(config, suppliers.Module(), flint.CRUD(), invoices.Module())
 ```
 
 Both resources use the built-in React or Vue screens. The host can also pass
@@ -76,7 +76,7 @@ the field. Flint checks these references at startup.
 The [independent starter](../examples/starter/bootstrap/catalog.go) uses one
 CRUD module for its optional product catalogue and posts with attachments.
 
-**For a custom screen**, pass `flint.Page` to `NewWithModules` and provide a
+**For a custom screen**, pass `flint.Page` to `flint.New` and provide a
 React or Vue component. The host supplies the Vite build through `Config.ClientFS`.
 Your component can use its own markup, any application components or the
 optional `DataGrid` from the SDK's `/datagrid` entry point. [Add an admin
@@ -98,7 +98,7 @@ only to the report module, use the following alternative at bootstrap.
 ```go
 reportsPage := reports.Module(loadSummary)
 reportsPage.Package = reports.Cache{}
-panel := flint.NewWithModules(config, flint.Sidebar(), reportsPage)
+panel := flint.New(config, flint.Sidebar(), reportsPage)
 options.Packages = append(options.Packages, panel)
 ```
 
@@ -209,7 +209,7 @@ reports := flint.Module{
 }
 ```
 
-Pass `reports` to `NewWithModules` and register the two components in the
+Pass `reports` to `flint.New` and register the two components in the
 chosen Inertia client. Without a handler Flint renders the declared component.
 For a page using `Sidebar()` and `Breadcrumbs()`, Flint uses the declared parent
 to build the trail and active link. It defaults to the panel home, regardless
@@ -248,7 +248,7 @@ func statusModule(label func(*web.Request) string) flint.Module {
 }
 ```
 
-Add the module to `NewWithModules`. Register the component in the client
+Add the module to `flint.New`. Register the component in the client
 with `slots: { 'app.status': './Status.vue' }` or its React equivalent
 in `flintBuild`. It receives `SlotProps`, including the label at
 `data?.label`. Use a slot for values shown across screens. Keep data used
@@ -281,7 +281,7 @@ func panelWithBadges(cfg flint.Config, reports, catalog flint.Module, countOpen 
         }
     })
     modules := append(flint.StandardModules(), reports, catalog, badges)
-    return flint.NewWithModules(cfg, modules...)
+    return flint.New(cfg, modules...)
 }
 ```
 

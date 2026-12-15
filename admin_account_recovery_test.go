@@ -45,9 +45,9 @@ func (m accountRecoveryMailbox) requireEvent(t *testing.T, event string) flint.A
 func startAccountRecoveryTest(t *testing.T) (*laraveltest.Client, accountRecoveryMailbox) {
 	t.Helper()
 	mailbox := make(accountRecoveryMailbox, 8)
-	panel := flint.NewWithModules(flint.Config{
-		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{Mail: mailbox},
-	})
+	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+		Security: flint.AdminSecurityConfig{Mail: mailbox},
+	}))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "recovery_forms_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))

@@ -58,7 +58,7 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		dashboard.Create(demoMessageKey, "New message", dashboard.Labels(map[string]string{"ru": "Новое сообщение"})),
 	))
 	return []flint.Module{
-		flint.WorkspaceWithOptions(flint.WorkspaceOptions{
+		flint.Workspace(flint.WorkspaceOptions{
 			DashboardWidths: env.Bool("FLINT_DASHBOARD_WIDTHS", true),
 		}),
 		flint.RecordNavigation(flint.RecordNavigationOptions{

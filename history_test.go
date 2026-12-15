@@ -87,7 +87,7 @@ func newHistoryFixture(t *testing.T, enabled bool) historyFixture {
 		}, Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "editor"}, {Principal: reader, RoleID: "editor"}},
 	}}
 	cfg := flint.Config{
-		BasePath: "/manage", Access: &flint.AccessConfig{Source: source},
+		BasePath: "/manage",
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			if r.Header.Get("X-User") == "reader" {
 				return reader, true, nil
@@ -101,7 +101,9 @@ func newHistoryFixture(t *testing.T, enabled bool) historyFixture {
 		},
 		Authorize: func(context.Context, audit.Entry) error { return nil },
 	})
-	modules := []flint.Module{flint.Dashboard(), flint.CRUD(historyResource())}
+	modules := []flint.Module{
+		flint.Access(flint.AccessConfig{Headless: true, Source: source}), flint.Dashboard(), flint.CRUD(historyResource()),
+	}
 	if enabled {
 		cfg.Journal = j
 		source.snapshot.Roles = append(source.snapshot.Roles, flint.AccessRole{
@@ -116,7 +118,7 @@ func newHistoryFixture(t *testing.T, enabled bool) historyFixture {
 		})
 		modules = append(modules, flint.AuditLog(), flint.RolePreview())
 	}
-	p := flint.NewWithModules(cfg, modules...)
+	p := flint.New(cfg, modules...)
 	opts := appearanceAppOptions(t, p, "fixture_")
 	if enabled {
 		opts.Migrations = j.Migrations()

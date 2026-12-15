@@ -94,7 +94,7 @@ func reportFixtureWithAccess(
 		},
 	})
 	cfg := flint.Config{
-		BasePath: "/manage", Access: &flint.AccessConfig{Source: source},
+		BasePath: "/manage",
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			if r.Header.Get("X-User") == "reader" {
 				return reader, true, nil
@@ -103,12 +103,14 @@ func reportFixtureWithAccess(
 		},
 	}
 	j := audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})
-	modules := []flint.Module{flint.Dashboard(), flint.CRUD(registration)}
+	modules := []flint.Module{
+		flint.Access(flint.AccessConfig{Headless: true, Source: source}), flint.Dashboard(), flint.CRUD(registration),
+	}
 	if journalEnabled {
 		cfg.Journal = j
 		modules = append(modules, flint.AuditLog())
 	}
-	p := flint.NewWithModules(cfg, modules...)
+	p := flint.New(cfg, modules...)
 	opts := appearanceAppOptions(t, p, "fixture_")
 	if journalEnabled {
 		opts.Migrations = j.Migrations()
@@ -369,8 +371,9 @@ func TestExportContextForLoadedRows(t *testing.T) {
 	def, opts := reportDefinition(10000, nil, func(context.Context) error { return nil })
 	def.Pagination = datagrid.Pagination{Style: datagrid.LoadMore, DefaultSize: 1}
 	opts.Export.Scope(func(context.Context) (string, error) { return scope, nil })
-	cfg := flint.Config{BasePath: "/manage", Authorize: func(*web.Request) error { return nil }}
-	p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
+	cfg := panelConfig()
+	cfg.BasePath, cfg.ClientFS = "/manage", nil
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "fixture_"))
 	seedReports(t, client.Context())
 	list := client.Get("/manage/reports").AssertOK()
@@ -469,9 +472,13 @@ func TestExportStateless(t *testing.T) {
 		{name: "journal_requires_principal", journal: audit.New(audit.Config{})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := flint.Config{BasePath: "/manage", Authorize: func(*web.Request) error { return nil }, Journal: tc.journal}
+			cfg := panelConfig()
+			cfg.BasePath, cfg.ClientFS, cfg.Journal = "/manage", nil, tc.journal
+			if tc.journal != nil {
+				cfg.ResolvePrincipal = nil
+			}
 			reports := reportResource(10000, nil, func(context.Context) error { return nil })
-			p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(reports))
+			p := flint.New(cfg, flint.Dashboard(), flint.CRUD(reports))
 			opts := appearanceAppOptions(t, p, "fixture_")
 			if tc.journal != nil {
 				opts.Migrations = tc.journal.Migrations()
@@ -481,13 +488,18 @@ func TestExportStateless(t *testing.T) {
 				c.Command("migrate --force").AssertSuccessful()
 			}
 			seedReports(t, c.Context())
-			list := c.Get("/manage/reports").AssertOK()
-			result := c.Post(exportPath, url.Values{"format": {"csv"}})
 			if tc.journal != nil {
-				result.AssertStatus(http.StatusForbidden)
-				list.AssertDontSee("exportUrl")
+				c.WithoutRedirects().Get("/manage/reports").AssertRedirect("/login")
+				c.WithHeader("Accept", "application/json").Post(exportPath, url.Values{"format": {"csv"}}).
+					AssertStatus(http.StatusUnauthorized)
+				_, err := p.ExportRecords(c.Context(), exportKey, flint.ExportRequest{Format: excel.CSV})
+				if !errors.Is(err, flint.ErrUnauthenticated) {
+					t.Fatalf("export without principal: %v", err)
+				}
 				return
 			}
+			list := c.Get("/manage/reports").AssertOK()
+			result := c.Post(exportPath, url.Values{"format": {"csv"}})
 			list.AssertSee("exportUrl")
 			result.AssertOK().AssertSee("1,One,10").AssertDontSee("2,Two,30")
 		})

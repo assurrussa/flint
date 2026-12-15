@@ -35,7 +35,7 @@ var (
 // RunAuthMail runs the independent authentication outbox until ctx is canceled.
 // The caller supplies the server's Laravel application context and joins on shutdown.
 func (p *Panel) RunAuthMail(ctx context.Context) error {
-	sender := p.config.AdminSecurity.Mail
+	sender := p.config.adminSecurity.Mail
 	if sender == nil {
 		return nil
 	}
@@ -44,7 +44,7 @@ func (p *Panel) RunAuthMail(ctx context.Context) error {
 		return errors.New("flint: register the panel before running auth mail")
 	}
 	ctx = panelstore.WithPrefix(ctx, operations.prefix)
-	if !p.config.AdminInvitations {
+	if !p.config.adminInvitations {
 		return adminauth.RunMailExcept(ctx, sender, adminauth.InvitationMailEvent, p.authMailReady.Store)
 	}
 	return adminauth.RunMail(ctx, sender, p.authMailReady.Store)
@@ -55,7 +55,7 @@ func (p *Panel) RunAuthMail(ctx context.Context) error {
 // Supply the server's Laravel application context and join it on shutdown.
 func (p *Panel) RunAuthMailCleanup(ctx context.Context) error {
 	operations := p.operations.Load()
-	if operations == nil || !p.config.IndependentAuth {
+	if operations == nil || !p.config.independentAuth {
 		return errors.New("flint: register the independent panel before running auth mail cleanup")
 	}
 	return adminauth.RunMailCleanup(panelstore.WithPrefix(ctx, operations.prefix))
@@ -63,12 +63,12 @@ func (p *Panel) RunAuthMailCleanup(ctx context.Context) error {
 
 // AuthMailReady reports the outbox database's last observed status.
 func (p *Panel) AuthMailReady() bool {
-	return p.config.AdminSecurity.Mail == nil || p.authMailReady.Load()
+	return p.config.adminSecurity.Mail == nil || p.authMailReady.Load()
 }
 
 // ReportAdminRecovery reports a spent recovery token in the server configuration.
 func (p *Panel) ReportAdminRecovery(ctx context.Context) error {
-	settings := p.config.AdminSecurity
+	settings := p.config.adminSecurity
 	operations := p.operations.Load()
 	if settings.RecoveryToken == "" || operations == nil {
 		return nil

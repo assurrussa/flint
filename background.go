@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/queue"
 
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 // OperationsConfig uses a durable Laravel queue and a private disk shared by web and workers.
@@ -110,10 +111,12 @@ func BackgroundOperations(cfg OperationsConfig) Module {
 	if cfg.Disk == "" {
 		cfg.Disk = "local"
 	}
-	return Module{
+	module := Module{
 		ID: operationModule, Pages: []string{operationsPage}, Package: operationPackage{cfg},
 		Migrations: []db.Migration{operationMigration(), notificationOutboxMigration(), operationDismissMigration()},
 	}
+	panelweb.SetCompileHooks(&module, compileBackgroundBefore, nil)
+	return module
 }
 
 type operationPackage struct{ cfg OperationsConfig }

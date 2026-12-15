@@ -21,10 +21,9 @@ import (
 func TestDirectOperationsBelongToRegisteredApplication(t *testing.T) {
 	want := flint.Principal{Namespace: "staff", Subject: "employee-42"}
 	cfg := panelConfig()
-	cfg.Authorize = nil
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return want, true, nil }
 	policyCalls := 0
-	cfg.AuthorizePrincipal = func(ctx context.Context, principal flint.Principal) error {
+	cfg.Authorize = func(ctx context.Context, principal flint.Principal) error {
 		policyCalls++
 		if _, isRequest := ctx.(*web.Request); isRequest {
 			t.Error("the shared panel policy received an HTTP request")
@@ -36,13 +35,15 @@ func TestDirectOperationsBelongToRegisteredApplication(t *testing.T) {
 		return nil
 	}
 	const prefix = "staff_"
-	panel := flint.NewWithModules(cfg, flint.ProjectAppearance(nil))
+	panel := flint.New(cfg, flint.ProjectAppearance(nil))
 	options := appearanceAppOptions(t, panel, prefix)
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()
 	client.Get("/admin").AssertOK()
 
-	other := flint.NewWithModules(panelConfig(), flint.ProjectAppearance(nil))
+	otherCfg := panelConfig()
+	otherCfg.Authorize = func(context.Context, flint.Principal) error { return resource.ErrForbidden }
+	other := flint.New(otherCfg, flint.ProjectAppearance(nil))
 	foreign := laraveltest.New(t, appearanceAppOptions(t, other, prefix))
 	foreign.Command("migrate --force").AssertSuccessful()
 	ctx := flint.WithPrincipal(foreign.Context(), want)
@@ -59,13 +60,13 @@ func TestDirectOperationsBelongToRegisteredApplication(t *testing.T) {
 		t.Fatalf("anonymous record count: %v", err)
 	}
 	if _, err := other.CountRecords(ctx, "products"); !errors.Is(err, resource.ErrForbidden) {
-		t.Fatalf("HTTP-only policy admitted a direct count: %v", err)
+		t.Fatalf("denied policy admitted a direct count: %v", err)
 	}
 	if _, err := panel.ReadProjectAppearance(ctx); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("read with context from another installation: %v", err)
 	}
-	if _, err := other.ReadProjectAppearance(flint.WithPrincipal(t.Context(), want)); !errors.Is(err, resource.ErrForbidden) {
-		t.Fatalf("legacy-only policy admitted a direct call: %v", err)
+	if _, err := other.ReadProjectAppearance(ctx); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("denied policy admitted a direct call: %v", err)
 	}
 	if _, err := panel.ReadProjectAppearance(t.Context()); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("anonymous direct call: %v", err)

@@ -14,7 +14,7 @@ Keep the admission policy and authentication from your
 and breadcrumbs. This example shows the complete module list for a small panel.
 
 ```go
-panel := flint.NewWithModules(config,
+panel := flint.New(config,
     flint.Sidebar(), flint.Breadcrumbs(),
     flint.Page(flint.PageOptions{
         ID: "analytics", Path: "/analytics",
@@ -297,7 +297,7 @@ func reportsModule() flint.Module {
 ```
 
 Add `reportsModule()`, `flint.Sidebar()`, and `flint.Breadcrumbs()` to the
-module list you pass to `flint.NewWithModules`, unless the sidebar and
+module list you pass to `flint.New`, unless the sidebar and
 breadcrumbs are already installed. Keep your panel admission policy and
 other modules. `WithNavigation` takes the path and component from the GET
 route, so do not register them again in `Module.Pages` or `Module.Navigation`.

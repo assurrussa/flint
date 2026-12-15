@@ -31,7 +31,7 @@ func (h *panelHandler) bindIndependentAdmission(r *web.Request, id int64) (*web.
 }
 
 func (h *panelHandler) securityAccount(r *web.Request) (*web.Request, adminauth.Account, bool, error) {
-	account, ok, err := independentAccount(r, h.config.AdminSecurity, h.config.AdminSSO)
+	account, ok, err := independentAccount(r, h.config.adminSecurity, h.config.adminSSO)
 	if !ok || err != nil {
 		return r, account, false, err
 	}

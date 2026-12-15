@@ -443,13 +443,14 @@ func newSSOBrowser(
 	t *testing.T, stub *testSSOProvider, authorize ...func(context.Context, flint.Principal) error,
 ) *webtest.Client {
 	t.Helper()
-	cfg := flint.Config{
-		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired}, AdminSSO: stub,
-	}
+	var cfg flint.Config
 	if len(authorize) > 0 {
-		cfg.AuthorizePrincipal = authorize[0]
+		cfg.Authorize = authorize[0]
 	}
-	p := flint.NewWithModules(cfg)
+	p := flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{
+		Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+		SSO:      stub,
+	}))
 	app := laraveltest.New(t, appearanceAppOptions(t, p, "test_sso_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))

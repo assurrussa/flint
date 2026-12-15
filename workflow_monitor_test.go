@@ -55,7 +55,7 @@ func TestWorkflowMonitorHTTP(t *testing.T) {
 	}
 }
 
-func workflowMonitorAccess() *flint.AccessConfig {
+func workflowMonitorAccess() flint.Module {
 	snapshot := flint.AccessSnapshot{Generation: 1}
 	for name, permissions := range map[string][]string{
 		"member":           nil,
@@ -68,20 +68,20 @@ func workflowMonitorAccess() *flint.AccessConfig {
 		snapshot.Roles = append(snapshot.Roles, flint.AccessRole{ID: name, Name: name, Permissions: permissions})
 		snapshot.Assignments = append(snapshot.Assignments, flint.AccessAssignment{Principal: principal, RoleID: name})
 	}
-	return &flint.AccessConfig{Source: readOnlyAccessSource{snapshot}}
+	return flint.Access(flint.AccessConfig{Headless: true, Source: readOnlyAccessSource{snapshot}})
 }
 
 func TestWorkflowMonitorRequiresItsInertiaPage(t *testing.T) {
 	monitor := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
 		Scenarios: map[string]flint.WorkflowMonitorScenario{monitorScenario: {Title: "Test invitation"}},
 	})
-	assertStartupError(t, flint.NewWithModules(panelConfig(), monitor), `requires page "Flint/Monitor/Workflows"`)
+	assertStartupError(t, flint.New(panelConfig(), monitor), `requires page "Flint/Monitor/Workflows"`)
 }
 
 func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, dsn string) {
 	t.Helper()
 	cfg := flint.Config{
-		BasePath: "/panel", Client: variant, Access: workflowMonitorAccess(),
+		BasePath: "/panel", Client: variant,
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			subject := r.Header.Get("X-Test-Subject")
 			return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
@@ -95,7 +95,7 @@ func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 		AllowRun:              func(_ context.Context, _ string, id workflow.RunID) bool { return id != privateRunID },
 		DefaultJournalSummary: true,
 	})
-	panel := flint.NewWithModules(cfg, flint.Sidebar(), flint.ProjectAppearance(nil), flint.PersonalTheme(), monitor)
+	panel := flint.New(cfg, workflowMonitorAccess(), flint.Sidebar(), flint.ProjectAppearance(nil), flint.PersonalTheme(), monitor)
 	prefix := "monitor_" + string(variant) + "_"
 	options := appearanceAppOptions(t, panel, prefix)
 	env := map[string]string{"WORKFLOW_STORE": "database"}

@@ -38,16 +38,16 @@ func (testMCPPackage) Register(*laravel.Registrar) error { return nil }
 func TestMCPStartupContracts(t *testing.T) {
 	spec := flint.MCPResource{Key: exportKey, List: []string{"id"}}
 	module := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, spec)
-	host := flint.Config{Access: &flint.AccessConfig{}}
-	assertStartupError(t, flint.NewWithModules(host, flint.Settings(), module), "MCP requires independent authentication")
-	cfg := flint.Config{IndependentAuth: true}
-	assertStartupError(t, flint.NewWithModules(cfg, flint.Settings(), module), "built-in Access")
-	cfg.Access = &flint.AccessConfig{}
-	assertStartupError(t, flint.NewWithModules(cfg, flint.Settings(), module), "unknown or duplicate MCP resource")
+	access := flint.Access(flint.AccessConfig{Headless: true})
+	assertStartupError(t, flint.New(flint.Config{}, access, flint.Settings(), module), "MCP requires independent authentication")
+	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), flint.Settings(), module), "built-in Access")
+	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), access, flint.Settings(), module),
+		"unknown or duplicate MCP resource")
 	def, opts := reportDefinition(1024, nil, nil)
 	crud := flint.CRUD(flint.Model(def, opts))
 	twice := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, spec, spec)
-	assertStartupError(t, flint.NewWithModules(cfg, flint.Settings(), crud, twice), "unknown or duplicate MCP resource")
+	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), access, flint.Settings(), crud, twice),
+		"unknown or duplicate MCP resource")
 }
 
 type mcpPartition struct {
@@ -110,10 +110,10 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 			return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: time.Now()}, nil
 		},
 	}}
-	return flint.NewWithModules(flint.Config{
-		BasePath: "/panel", IndependentAuth: true, AdminSecurity: security,
-		Access: &flint.AccessConfig{Permissions: []string{"reports.related"}, Policies: policies},
-	}, flint.Dashboard(), flint.Settings(), flint.CRUD(flint.Model(def, opts), flint.Model(extra, extraOpts)), module)
+	return flint.New(flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(flint.IndependentAuthConfig{Security: security}),
+		flint.Access(flint.AccessConfig{Headless: true, Permissions: []string{"reports.related"}, Policies: policies}),
+		flint.Dashboard(), flint.Settings(), flint.CRUD(flint.Model(def, opts), flint.Model(extra, extraOpts)), module)
 }
 
 type mcpFixture struct {

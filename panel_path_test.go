@@ -35,7 +35,7 @@ func TestPanelBasePathHostRoutesStaySeparate(t *testing.T) {
 						},
 					}},
 				}
-				panel := flint.NewWithModules(cfg, flint.Sidebar(), module)
+				panel := flint.New(cfg, flint.Sidebar(), module)
 				client := laraveltest.New(t, laravel.Options{
 					Packages: []laravel.Package{panel},
 					Routes: laravel.Routes{
@@ -61,7 +61,7 @@ func TestPanelBasePathHostRoutesStaySeparate(t *testing.T) {
 
 func TestIndependentSessionFollowsConfiguredPanel(t *testing.T) {
 	const base = "/panel"
-	panel := flint.NewWithModules(flint.Config{BasePath: base, IndependentAuth: true})
+	panel := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "panel_path_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))
@@ -109,7 +109,7 @@ func TestPanelBasePathRejectsAmbiguousSegments(t *testing.T) {
 		t.Run(base, func(t *testing.T) {
 			cfg := panelConfig()
 			cfg.BasePath = base
-			if err := flint.NewWithModules(cfg).Register(nil); err == nil || !strings.Contains(err.Error(), "invalid panel base path") {
+			if err := flint.New(cfg).Register(nil); err == nil || !strings.Contains(err.Error(), "invalid panel base path") {
 				t.Fatalf("Register = %v", err)
 			}
 		})

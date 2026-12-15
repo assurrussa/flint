@@ -43,7 +43,7 @@ func TestDashboardWidgetProviders(t *testing.T) {
 		),
 	)
 	denied, reports := protectedNavigation()
-	panel := flint.NewWithModules(panelConfig(), flint.Dashboard(), denied, reports, widgets)
+	panel := flint.New(panelConfig(), flint.Dashboard(), denied, reports, widgets)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.Get("/admin/report/details").AssertOK().AssertPropMissing("dashboardWidgets")
 	if calls != 0 {
@@ -108,7 +108,7 @@ func TestDashboardWidgetEmptyStates(t *testing.T) {
 	)
 	feed.EmptyState.Text = "changed"
 	feed.EmptyState.Translations["ru"] = "changed"
-	panel := flint.NewWithModules(panelConfig(), flint.Dashboard(), widgets)
+	panel := flint.New(panelConfig(), flint.Dashboard(), widgets)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard").
 		AssertProp("dashboardWidgets.0.emptyState.text", "No changes").
@@ -149,21 +149,26 @@ func TestDashboardWidgetKeysSurviveJSONAndWorkspace(t *testing.T) {
 	}
 }
 
-func TestDashboardHidesCountWithoutVerifiedPrincipal(t *testing.T) {
-	// HTTP-only admission can expose the resource list without granting
-	// access to a direct panel operation such as CountRecords.
-	tasks := flint.Model(reviewResourceDefinition("tasks"), reviewResourceOptions())
+func TestDashboardHidesCountWhenListPolicyDenies(t *testing.T) {
+	// A denied list policy hides the count metric and resource shortcut without failing the dashboard.
+	opts := reviewResourceOptions()
+	opts.Authorize = func(context.Context, resource.Operation, *scopeReviewRow) error {
+		return resource.ErrForbidden
+	}
+	tasks := flint.Model(reviewResourceDefinition("tasks"), opts)
 	widgets := flint.DashboardWidgets(
 		dashboard.Metric("total", "Total").Span(3).ForResource("tasks").Count(),
 		dashboard.Actions("browse", "Browse").Span(6).Items(
 			dashboard.Link(flint.ResourceDestination("tasks"), "All tasks"),
+			dashboard.Link(flint.HomeDestination, "Home"),
 		),
 	)
-	panel := flint.NewWithModules(panelConfig(), flint.Dashboard(), flint.CRUD(tasks), widgets)
+	panel := flint.New(panelConfig(), flint.Dashboard(), flint.CRUD(tasks), widgets)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard").
 		AssertProp("dashboardWidgets.0.key", "browse").
-		AssertProp("dashboardWidgets.0.items.0.url", "/admin/tasks").
+		AssertProp("dashboardWidgets.0.items.0.url", "/admin").
+		AssertPropMissing("dashboardWidgets.0.items.1").
 		AssertPropMissing("dashboardWidgets.1")
 }
 
@@ -173,7 +178,7 @@ func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "staff", Subject: r.Header.Get("X-Team")}, true, nil
 		},
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}
 	options := flint.ModelOptions[scopeReviewRow]{
 		Scope: func(ctx context.Context, q *model.Builder[scopeReviewRow]) *model.Builder[scopeReviewRow] {
@@ -200,7 +205,7 @@ func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 		),
 	)
 	tasks := flint.Model(reviewResourceDefinition("tasks"), options)
-	panel := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(tasks), widgets)
+	panel := flint.New(cfg, flint.Dashboard(), flint.CRUD(tasks), widgets)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "widgets_"))
 	for _, query := range []string{
 		"CREATE TABLE scope_review_records (id INTEGER PRIMARY KEY, target_team TEXT, name TEXT)",

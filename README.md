@@ -47,8 +47,8 @@ Each optional workflow lives in its own Go package under [`workflows/`](workflow
 Use Go 1.27.5 and Laravel Go v0.3.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
 
 ```go
-panel := flint.NewWithModules(flint.Config{
-    AuthorizePrincipal: policies.PanelPrincipal, // your application's staff policy
+panel := flint.New(flint.Config{
+    Authorize: policies.PanelPrincipal, // your application's staff policy
 }, flint.Dashboard()) // omit Dashboard, or add only the features you need
 options.Packages = append(options.Packages, panel)
 laravel.Run(options)
@@ -114,7 +114,7 @@ For a complete example with the host's existing sign-in, see
 [Add a product resource](docs/installation.md#add-products-to-the-same-panel)
 and its [executable Go example](example_model_test.go).
 
-Create a typed registration and pass it to `flint.CRUD(category)` in `NewWithModules`, alongside the other modules you want. For example:
+Create a typed registration and pass it to `flint.CRUD(category)` in `flint.New`, alongside the other modules you want. For example:
 
 ```go
 // fields is github.com/assurrussa/flint/resource/fields.
@@ -130,7 +130,7 @@ category := flint.Model(flint.Resource[models.Category]{
 })
 ```
 
-Open `/admin/categories` for the resource. The same [DataGrid](docs/datagrid.md) can also be used on a custom page without registering CRUD. The `settings` key is reserved for the panel. `flint.New` remains available as the older preset; use `NewWithModules` when you want exact control over the installed modules.
+Open `/admin/categories` for the resource. The same [DataGrid](docs/datagrid.md) can also be used on a custom page without registering CRUD. The `settings` key is reserved for the panel. Pass only the modules you need to `flint.New`.
 
 `Scope` restricts which records a user may see. `Authorize` checks operations and receives the selected model for updates and deletes. Return `resource.ErrForbidden` for a denial. Declare only data the panel is allowed to expose. `Column` defaults to `Key`. URLs, filters, forms and errors use the public key. Flint validates the binding during application startup.
 
@@ -161,14 +161,14 @@ Use a stable namespace of up to 128 bytes from `a-z`, `0-9`, `.`, `_` and `-`. F
 
 ### Use Flint's separate sign-in
 
-Set `flint.Config{IndependentAuth: true}` in `flint.NewWithModules` or `flint.New`. Run the host commands below and open `/admin/login`.
+Pass `flint.IndependentAuth(...)` to `flint.New`. Run the host commands below and open `/admin/login`.
 
 ```sh
 go run . migrate
 go run . flint:admin:create editor@example.test
 ```
 
-The command prompts twice for the administrator's password. Flint stores its own account and password hash. Use at least 12 characters and keep the password within bcrypt's 72-byte input limit. Application users keep signing in through the site's own form. With `IndependentAuth` set to false, Flint uses the existing Laravel-host sign-in.
+The command prompts twice for the administrator's password. Flint stores its own account and password hash. Use at least 12 characters and keep the password within bcrypt's 72-byte input limit. Application users keep signing in through the site's own form. Without `flint.IndependentAuth(...)`, Flint uses the existing Laravel-host sign-in.
 
 Flint uses the `flint_admin_session` cookie, scoped to the configured panel path (by default `/admin`) on the current host. The session expires after 120 minutes of inactivity. Production deployments should use HTTPS and set the application's public URL accordingly. Login rotates the cookie and CSRF token. Logging out from the panel revokes the server-side session in Flint. The site keeps its own cookie and session.
 
@@ -186,7 +186,7 @@ Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or unde
 
 ## Compose the panel
 
-Use `NewWithModules` when the host chooses which features to install. Without modules, the authenticated `/admin` page and Flint's error page use the default Flint palette. A host can add [sidebar icons, counts and labels](docs/modules.md#sidebar-icons-counts-and-labels) to authorized links.
+Use `flint.New` to choose which features to install. Without modules, the authenticated `/admin` page and Flint's error page use the default Flint palette. A host can add [sidebar icons, counts and labels](docs/modules.md#sidebar-icons-counts-and-labels) to authorized links.
 
 A panel can consist entirely of application pages. This example serves
 `/admin/analytics` with an authorized menu entry, breadcrumbs and a personal
@@ -194,7 +194,7 @@ inbox. Build the `Analytics` component in your [custom client](#build-a-panel-wi
 and run the host migrations for the inbox.
 
 ```go
-panel := flint.NewWithModules(config,
+panel := flint.New(config,
     flint.Sidebar(), flint.Breadcrumbs(), flint.NotificationCenter(),
     flint.Page(flint.PageOptions{
         ID: "analytics", Path: "/analytics", Title: "Analytics", Component: "Analytics",
@@ -212,9 +212,9 @@ or [Laravel cache driver](examples/laravel-driver). The [module guide](docs/modu
 shows how to combine them and add authorized settings.
 
 ```go
-flint.NewWithModules(
-    flint.Config{Authorize: policies.Panel},
-    flint.Dashboard(), flint.CRUD(category), flint.ProjectAppearance(policies.ProjectAppearance),
+flint.New(
+    flint.Config{Authorize: policies.PanelPrincipal},
+    flint.Dashboard(), flint.CRUD(category), flint.ProjectAppearance(policies.AppearancePrincipal),
     flint.Sidebar(), flint.Breadcrumbs(), flint.Version(),
     flint.Search(), flint.Locale(), flint.PersonalTheme(), flint.Settings(),
     flint.Profile(flint.ProfileOptions{Identity: profileIdentity, LogoutURL: "/logout"}),
@@ -295,7 +295,7 @@ The default Flint palette uses a solid blue primary button in light mode and a p
 
 See the [project appearance screen](docs/starter-appearance-vue.png) in the Vue starter.
 
-At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`, or set `flint.Config.AuthorizeAppearance` when using the compatibility constructor. Editors can preview Flint, Ocean, Graphite, Emerald, Violet, or Mono in both modes side by side and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
+At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`. Editors can preview Flint, Ocean, Graphite, Emerald, Violet, or Mono in both modes side by side and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
 
 Light and dark themes can each set an accent. It supplies the theme's base colors for the panel and guest forms, including the sidebar, surfaces, borders, and the primary button fill when it follows the palette. An explicit link color, page background, or primary button fill takes precedence. Reset returns the draft to Flint. Existing installations keep their saved palette and overrides until an editor applies a change. Run the host's `go run . migrate` when upgrading an installation with `ProjectAppearance` enabled.
 
@@ -307,9 +307,9 @@ Both clients and the built-in sign-in forms use the project fill for primary act
 
 ## Call panel operations from Go
 
-Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.AuthorizePrincipal` to check admission for both the browser and Go callers. Choose either `AuthorizePrincipal` or the legacy `Authorize` callback. Panels using the legacy callback serve browser requests. Use `AuthorizePrincipal` for direct operations with a shared host policy. Opt-in RBAC can also supply admission. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
+Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.Authorize` to check admission for both the browser and Go callers. Opt-in RBAC (`flint.Access(...)`) can also supply admission. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
 
-For shared appearance edits, install `flint.ProjectAppearanceWithPolicy(policies.ChangeAppearance)`. With `flint.New`, set `Config.AuthorizeAppearancePrincipal` instead. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
+For shared appearance edits, install `flint.ProjectAppearance(policies.ChangeAppearance)`. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
 
 Register a separate `*flint.Panel` for each Laravel application. Bind the caller's context to that application using `app.Context(ctx)`. Authenticate the producer of each command in the host adapter and pass the resulting identity with `flint.WithPrincipal`.
 
@@ -384,7 +384,7 @@ permissions, state and revisions as the browser.
 
 ## Roles and permissions
 
-Enable opt-in panel membership, scoped roles, and shared permission checks with `Config.Access`. Add `flint.Access()` for the React or Vue management page. The [access guide](docs/access.md) covers bootstrap, startup readiness, host policies, background refresh and Redis.
+Enable opt-in panel membership, scoped roles, and shared permission checks with `flint.Access(...)` (set `AccessConfig.Headless: true` if you only want the API without the UI page). The [access guide](docs/access.md) covers bootstrap, startup readiness, host policies, background refresh and Redis.
 
 For independent administrators, see [administrator authentication](docs/admin-auth.md). To send and verify one-time email codes for application actions, see [host confirmations](docs/otp.md).
 It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.

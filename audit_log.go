@@ -16,6 +16,7 @@ import (
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/history"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -31,7 +32,7 @@ const (
 // journal's migrations nor grants access to record snapshots.
 func AuditLog() Module {
 	canView := func(r *web.Request) error { return authorizeAudit(r) }
-	return Module{
+	module := Module{
 		ID: auditModuleID, Pages: []string{auditPage},
 		Navigation: []Navigation{{
 			ID: auditModuleID, Path: auditPath, Title: "Audit log", Parent: HomeDestination, Order: 84,
@@ -42,6 +43,21 @@ func AuditLog() Module {
 			Authorize: canView, Handler: auditPageHandler, ReadOnlyView: true,
 		}},
 	}
+	panelweb.SetCompileHooks(&module, func(raw any) error {
+		ctx, ok := raw.(*compileContext)
+		if !ok {
+			return errors.New("flint: invalid audit log compile context")
+		}
+		if ctx.panel.config.Journal == nil {
+			return errors.New("flint: AuditLog requires Config.Journal")
+		}
+		if ctx.panel.config.access == nil {
+			return errors.New("flint: AuditLog requires Access")
+		}
+		ctx.operations.auditLog = true
+		return nil
+	}, nil)
+	return module
 }
 
 // AuditFilter selects a page of event headers. Until is an exclusive bound.

@@ -22,7 +22,7 @@ photoProfile.Processing = processor.Field("article-photo")
 photoProfile.SavedRenditions = mediaresizer.SavedRenditions
 // Use photoProfile in a field declaration or in the panel's UploadProfiles.
 modules := append(flint.StandardModules(), uploads.Module(), catalog.Module())
-panel := flint.NewWithModules(config, modules...)
+panel := flint.New(config, modules...)
 ```
 
 `media.Preset` is from `github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer`. For resumable MP4, start with `uploads.Video()`, then assign a video profile to `Processing`. An automatic profile applies to new eligible uploads. A manual video profile lets the author choose compression in the upload form. If the model can disappear from normal use when its parent is trashed, define the same query predicate in `ModelOptions.MediaScope` so in-flight source reads and promotion respect that lifecycle without requiring a request.

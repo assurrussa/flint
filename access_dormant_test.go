@@ -252,20 +252,20 @@ func (f dormantAccessFixture) start(t *testing.T, features ...flint.Module) (*fl
 	t.Helper()
 	cfg := flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return f.manager, true, nil },
-		Access: &flint.AccessConfig{
-			Source:                f.source,
-			VerifyBootstrapTarget: bootstrapStaff("manager"),
-			Permissions:           []string{dormantReportsRead, appearanceViewProbe},
-			Policies: &flint.AccessPolicies{
-				Admission: bootstrapStaffAdmission("manager"),
-				ByPermission: map[string]flint.BusinessAccessPolicy{
-					appearanceViewProbe: inspectAppearanceSnapshot,
-				},
+	}
+	accessMod := flint.Access(flint.AccessConfig{
+		Source:                f.source,
+		VerifyBootstrapTarget: bootstrapStaff("manager"),
+		Permissions:           []string{dormantReportsRead, appearanceViewProbe},
+		Policies: &flint.AccessPolicies{
+			Admission: bootstrapStaffAdmission("manager"),
+			ByPermission: map[string]flint.BusinessAccessPolicy{
+				appearanceViewProbe: inspectAppearanceSnapshot,
 			},
 		},
-	}
-	modules := append([]flint.Module{flint.Access()}, features...)
-	panel := flint.NewWithModules(cfg, modules...)
+	})
+	modules := append([]flint.Module{accessMod}, features...)
+	panel := flint.New(cfg, modules...)
 	f.options.Packages = []laravel.Package{panel}
 	client := laraveltest.New(t, f.options)
 	client.Command("migrate --force").AssertSuccessful()

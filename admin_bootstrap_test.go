@@ -14,7 +14,7 @@ import (
 func TestFirstAdminSetupBrowser(t *testing.T) {
 	const setupPath = "/admin/auth/register"
 	token := strings.Repeat("a4", 32)
-	panel := flint.NewWithModules(flint.Config{IndependentAuth: true, FirstAdminSetupToken: token})
+	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{FirstAdminSetupToken: token}))
 	setup := laraveltest.New(t, appearanceAppOptions(t, panel, "setup_browser_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))

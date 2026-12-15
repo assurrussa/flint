@@ -85,11 +85,11 @@ func operationEvent(op Operation) string {
 // Only the winning terminal transition inserts a row, in its own transaction.
 // The built-in inbox is independent of external delivery.
 func (p *Panel) enqueueNotice(ctx context.Context, op Operation) error {
-	if p.operations.Load().background.Notify == nil || p.config.Notifications == nil ||
+	if p.operations.Load().background.Notify == nil || p.config.notifications == nil ||
 		(op.Status != OperationReady && op.Status != OperationFailed) {
 		return nil
 	}
-	if _, err := p.config.Notifications.kind(operationEvent(op)); err != nil {
+	if _, err := p.config.notifications.kind(operationEvent(op)); err != nil {
 		return noticeFailure(err)
 	}
 	now := date.Now(ctx).UnixMilli()
@@ -161,7 +161,7 @@ func (m operationMessage) Messages(notification.Routes) (notification.Messages, 
 
 func (p *Panel) sendNotice(ctx context.Context, id string) (err error) {
 	build := p.operations.Load().background.Notify
-	if build == nil || p.config.Notifications == nil {
+	if build == nil || p.config.notifications == nil {
 		return nil
 	}
 	// A mismatched host payload or route can panic in Laravel. Fail only

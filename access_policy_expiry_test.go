@@ -28,13 +28,13 @@ func TestSnapshotBasedAdmissionCannotFinishAfterExpiry(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		view := freshPolicyView(t)
-		panel := NewWithModules(Config{Access: &AccessConfig{Policies: &AccessPolicies{
+		panel := New(Config{}, Access(AccessConfig{Headless: true, Policies: &AccessPolicies{
 			Admission: func(_ context.Context, _ AdmissionRequest, snapshot SnapshotView) (AdmissionDecision, error) {
 				member, err := snapshot.Member()
 				time.Sleep(time.Second)
 				return AdmissionDecision{Allowed: member}, err
 			},
-		}}})
+		}}))
 		if _, err := panel.authorizeAdmission(t.Context(), view, nil); !errors.Is(err, ErrAccessUnavailable) {
 			t.Fatalf("snapshot-based admission after expiry: got %v, want ErrAccessUnavailable", err)
 		}
@@ -99,11 +99,11 @@ func TestPolicyDenialRequiresFreshSnapshotEvidence(t *testing.T) {
 					time.Sleep(time.Second)
 					return tc.policyErr
 				}
-				panel := NewWithModules(Config{Access: &AccessConfig{Policies: &AccessPolicies{
+				panel := New(Config{}, Access(AccessConfig{Headless: true, Policies: &AccessPolicies{
 					Admission: func(_ context.Context, _ AdmissionRequest, snapshot SnapshotView) (AdmissionDecision, error) {
 						return AdmissionDecision{}, deny(snapshot)
 					},
-				}}})
+				}}))
 				if _, err := panel.authorizeAdmission(t.Context(), view, nil); !matches(err) {
 					t.Errorf("admission denial: got %v, want %v", err, tc.wantErr)
 				}
@@ -207,13 +207,13 @@ func TestBusinessGrantPreservesAdmissionFreshness(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				principal := Principal{Namespace: "staff", Subject: "operator"}
 				const permission = "orders.view"
-				panel := NewWithModules(Config{Access: &AccessConfig{Policies: &AccessPolicies{
+				panel := New(Config{}, Access(AccessConfig{Headless: true, Policies: &AccessPolicies{
 					Admission: tc.admission,
 					Default: func(context.Context, AccessRequest, SnapshotView) (AccessDecision, error) {
 						time.Sleep(time.Second)
 						return AccessDecision{Mode: AccessAll}, nil
 					},
-				}}})
+				}}))
 				cache, err := rbaccache.Start(t.Context(), policyExpirySource{
 					Generation: 2, Members: []Principal{principal},
 				}, rbaccache.Options{RefreshInterval: time.Hour, MaxAge: time.Second})

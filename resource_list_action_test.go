@@ -7,7 +7,6 @@ import (
 
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
-	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
@@ -16,7 +15,8 @@ import (
 func TestResourceListTitleAction(t *testing.T) {
 	for _, frontend := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(frontend), func(t *testing.T) {
-			cfg := flint.Config{BasePath: "/office", Client: frontend, Authorize: func(*web.Request) error { return nil }}
+			cfg := panelConfig()
+			cfg.BasePath, cfg.Client, cfg.ClientFS = "/office", frontend, nil
 			create, list := true, true
 			var target string
 			calls := 0
@@ -45,7 +45,7 @@ func TestResourceListTitleAction(t *testing.T) {
 					}
 				},
 			})
-			panel := flint.NewWithModules(cfg, flint.CRUD(registration))
+			panel := flint.New(cfg, flint.CRUD(registration))
 			app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 			execConnectionFixture(t, app.Context(), connectionRecordsDDL)
 			const path = "/office/reports"
@@ -70,7 +70,8 @@ func TestResourceListTitleAction(t *testing.T) {
 }
 
 func TestResourceListTitleActionTrash(t *testing.T) {
-	cfg := flint.Config{Authorize: func(*web.Request) error { return nil }}
+	cfg := panelConfig()
+	cfg.ClientFS = nil
 	def := connectedDeleteDefinition("reports", true)
 	var captured resource.ListContext
 	reg := flint.Model(def, flint.ModelOptions[connectedTrashRow]{
@@ -83,7 +84,7 @@ func TestResourceListTitleActionTrash(t *testing.T) {
 			return resource.ListTitleAction{}, nil
 		},
 	})
-	panel := flint.NewWithModules(cfg, flint.CRUD(reg))
+	panel := flint.New(cfg, flint.CRUD(reg))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 	execConnectionFixture(t, app.Context(),
 		"CREATE TABLE connected_trash_rows (id INTEGER PRIMARY KEY, name TEXT, revision INTEGER, deleted_at TIMESTAMP)")

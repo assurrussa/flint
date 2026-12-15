@@ -20,7 +20,7 @@ func (p *Panel) registerCommands(registrar *laravel.Registrar, prefix string, se
 
 	admin := append(p.adminProvisionCommands(prefix), adminauth.PasswordCommand(prefix, security))
 	for _, command := range admin {
-		registrar.Commands(requiring(command, p.config.IndependentAuth,
+		registrar.Commands(requiring(command, p.config.independentAuth,
 			"enable IndependentAuth (FLINT_INDEPENDENT_AUTH=true in the starter)"))
 	}
 
@@ -34,12 +34,11 @@ func (p *Panel) registerCommands(registrar *laravel.Registrar, prefix string, se
 
 func (p *Panel) accessBootstrapCommand(prefix string) laravel.Command {
 	var verify func(context.Context, Principal) error
-	if p.config.Access != nil {
-		verify = p.config.Access.VerifyBootstrapTarget
+	if p.config.access != nil {
+		verify = p.config.access.VerifyBootstrapTarget
 	}
-	independent := p.config.IndependentAuth
-	requireVerifier := !independent || p.hasCustomAdmission() ||
-		p.config.Authorize != nil || p.config.AuthorizePrincipal != nil
+	independent := p.config.independentAuth
+	requireVerifier := !independent || p.hasCustomAdmission() || p.config.Authorize != nil
 	publish := func(ctx context.Context, generation uint64) error {
 		bus, err := p.accessBus(ctx, prefix)
 		if err != nil {

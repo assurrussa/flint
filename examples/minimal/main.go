@@ -38,11 +38,11 @@ func options(password string) laravel.Options {
 
 	// This is the only Flint wiring. A real application supplies its own
 	// login and admission policy; omit ResolvePrincipal to use Laravel Auth.
-	admin := flint.NewWithModules(flint.Config{
+	admin := flint.New(flint.Config{
 		BasePath:         os.Getenv("FLINT_MINIMAL_BASE_PATH"),
 		Client:           flint.Client(os.Getenv("FLINT_MINIMAL_CLIENT")),
 		ResolvePrincipal: previewPrincipal,
-		AuthorizePrincipal: func(_ context.Context, principal flint.Principal) error {
+		Authorize: func(_ context.Context, principal flint.Principal) error {
 			if principal.Namespace == "preview" && principal.Subject == "operator" {
 				return nil
 			}

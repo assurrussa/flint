@@ -47,10 +47,14 @@ func TestDuplicateInvitationRunsDoNotDuplicateDeliveryOrAccount(t *testing.T) {
 func checkDuplicateInvitationRuns(t *testing.T, driver db.Driver, dsn string) {
 	t.Helper()
 	const prefix, email = "dupe_invite_", "duplicate-run@example.test"
-	panel := flint.NewWithModules(flint.Config{
-		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}, AdminInvitations: true,
-		AdminSecurity: flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
-	}, flint.Settings(), flint.AccessWithAdministrators())
+	panel := flint.New(flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(flint.IndependentAuthConfig{
+			Invitations: true,
+			Security:    flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+		}),
+		flint.Settings(),
+		flint.Access(flint.AccessConfig{Administrators: true}),
+	)
 	options := appearanceAppOptions(t, panel, prefix)
 	env := map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4", "QUEUE_CONNECTION": "database", "WORKFLOW_STORE": "database",
