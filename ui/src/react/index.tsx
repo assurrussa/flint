@@ -1,7 +1,7 @@
 import { createInertiaApp, router } from '@inertiajs/react'
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import registry from 'virtual:flint-pages'
+import registry, { automaticPages } from 'virtual:flint-pages'
 
 import '../shared/style.css'
 import '../shared/feedback.css'
@@ -11,12 +11,17 @@ import { currentLocale, translate } from '../shared/locale.ts'
 import { installSettingsNavigation } from '../shared/settingsDraft.ts'
 import { initializeGuestDocument } from '../shared/guest.ts'
 import { installNavigationBadges } from '../shared/navigationBadges.ts'
+import { customPage } from './CustomPage.tsx'
+import type { PageProps } from '../shared/page.ts'
 
 export { HtmlEditor } from './HtmlEditor.tsx'
 export { ChoicePicker } from './ChoicePicker.tsx'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
 export type { FieldChoice } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
+export { refreshNotificationCenter } from '../shared/inbox.ts'
+export { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
+export type { PageProps } from '../shared/page.ts'
 export type { FormSurface, FormTab, NavigationBadge, ProfilePageProps, ResourcePresentation } from '../shared/contracts.ts'
 
 export type { Field, FieldValue, ReactFieldProps, SettingComponentProps, SettingItem, SettingsSection, ShellProps, SlotProps } from '../shared/contracts.ts'
@@ -25,6 +30,7 @@ export type { RecordDetailProps } from '../shared/recordDetail.ts'
 export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '../shared/feedback.ts'
 export { Shell } from './Shell.tsx'
 
+for (const name of automaticPages) registry[name] = customPage(registry[name] as ComponentType<PageProps<unknown>>)
 const pages = registry as Record<string, ComponentType>
 
 export function mountFlint(options: FlintMountOptions = {}) {

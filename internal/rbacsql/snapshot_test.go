@@ -24,8 +24,8 @@ func TestSnapshotUsesPrimary(t *testing.T) {
 	}
 
 	ctx := t.Context()
-	writer, _ := openStore(t, writerURL, postgres.Driver)
-	stale, _ := openStore(t, staleURL, postgres.Driver)
+	writer, _, _ := openStore(t, writerURL, postgres.Driver)
+	stale, _, _ := openStore(t, staleURL, postgres.Driver)
 	anna := panel.Principal{Namespace: panel.LaravelNamespace, Subject: "42"}
 	if generation, err := writer.Bootstrap(ctx, anna); generation != 1 || err != nil {
 		t.Fatalf("bootstrap writer only: generation=%d err=%v", generation, err)

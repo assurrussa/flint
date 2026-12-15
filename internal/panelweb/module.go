@@ -87,6 +87,7 @@ type Route struct {
 	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
 	// The handler and its callbacks must not write or redirect to a live action.
 	ReadOnlyView bool
+	api          bool
 	binary       bool
 	uploadLimit  int64
 	navigation   *Navigation

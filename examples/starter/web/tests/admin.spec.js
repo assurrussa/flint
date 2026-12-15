@@ -26,6 +26,18 @@ async function openCategories(page) {
   await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
 }
 
+test('stock pages share the personal inbox and opening the bell keeps history intact', async ({ page }) => {
+  await signIn(page);
+  await openPanelFromHost(page);
+  await openCategories(page);
+  const bell = page.getByRole('button', { name: 'Notifications', exact: true });
+  await bell.click();
+  await expect(page.getByText('No notifications yet.')).toBeVisible();
+  await page.getByRole('link', { name: 'All notifications' }).click();
+  await expect(page).toHaveURL('/admin/notifications');
+  await expect(page.getByRole('main').getByText('No notifications yet.')).toBeVisible();
+});
+
 test('isolates the application and panel across browser history', async ({ page }) => {
   const runtimeErrors = [];
   page.on('pageerror', (error) => runtimeErrors.push(error.message));

@@ -169,8 +169,9 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 				ctx = exporting.WithPartition(ctx, partition)
 			}
 		}
-		r = r.WithContext(context.WithValue(ctx, verifiedUploadRequest{}, accessIdentity{h.panel, principal}))
-		if panelweb.IsFileRoute(route.Route) || isPanelMutation(r) || (h.isAccessRoute(route) && r.Method == http.MethodPost) {
+		r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
+		if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(r) ||
+			(h.isAccessRoute(route) && r.Method == http.MethodPost) {
 			return next(r)
 		}
 
