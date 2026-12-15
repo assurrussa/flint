@@ -8,28 +8,36 @@ test('styles dashboard actions and separates the wrapped return link', async ({ 
   await page.goto('/admin');
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'Русский', exact: true }).click();
-  const home = page.locator('#flint-sidebar').getByRole('link', { name: 'Вернуться в приложение' });
-  await expect(home).toBeVisible();
-  const spacing = await home.evaluate(el => {
-    const section = el.parentElement;
-    const border = Number.parseFloat(getComputedStyle(section).borderTopWidth);
-    return el.getBoundingClientRect().top - (section.getBoundingClientRect().top + border);
-  });
-  expect(spacing).toBeGreaterThan(2);
-  const arrange = page.locator('.flint-widget-editor summary');
-  const appearance = page.locator('.flint-dashboard-overview .flint-heading .flint-button');
-  const quick = page.locator('.flint-widget[data-kind="actions"] a').first();
-  for (const control of [arrange, appearance, quick]) {
-    await expect(control).toBeVisible();
-    await expect(control.locator('svg')).toHaveCount(1);
-    expect(await control.locator('svg').evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(32);
+  try {
+    const home = page.locator('#flint-sidebar').getByRole('link', { name: 'Вернуться в приложение' });
+    await expect(home).toBeVisible();
+    const spacing = await home.evaluate(el => {
+      const section = el.parentElement;
+      const border = Number.parseFloat(getComputedStyle(section).borderTopWidth);
+      return el.getBoundingClientRect().top - (section.getBoundingClientRect().top + border);
+    });
+    expect(spacing).toBeGreaterThan(2);
+    const arrange = page.locator('.flint-widget-editor summary');
+    const appearance = page.locator('.flint-dashboard-overview .flint-heading .flint-button');
+    const quick = page.locator('.flint-widget[data-kind="actions"] a').first();
+    for (const control of [arrange, appearance, quick]) {
+      await expect(control).toBeVisible();
+      await expect(control.locator('svg')).toHaveCount(1);
+      expect(await control.locator('svg').evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(32);
+    }
+    await expect(arrange).not.toHaveClass(/flint-button-secondary/);
+    await expect(appearance).toHaveClass(/flint-button-secondary/);
+    await page.screenshot({ path: info.outputPath('dashboard.png'), fullPage: true });
+    await arrange.focus();
+    await arrange.press('Enter');
+    await expect(page.locator('.flint-widget-editor')).toHaveAttribute('open', '');
+  } finally {
+    // The next browser context signs in to the same account.
+    await page.locator('.flint-locale summary').click();
+    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('.flint-locale')).toHaveAttribute('aria-busy', 'false');
   }
-  await expect(arrange).not.toHaveClass(/flint-button-secondary/);
-  await expect(appearance).toHaveClass(/flint-button-secondary/);
-  await page.screenshot({ path: info.outputPath('dashboard.png'), fullPage: true });
-  await arrange.focus();
-  await arrange.press('Enter');
-  await expect(page.locator('.flint-widget-editor')).toHaveAttribute('open', '');
 });
 
 async function workspaceSaved(page, key) {
