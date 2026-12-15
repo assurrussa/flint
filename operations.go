@@ -35,6 +35,7 @@ type panelOperations struct {
 	mcp                *mcpService
 	developer          *developerService
 	background         *OperationsConfig
+	inbox              *inboxService
 	auditLog           bool
 	serverUnavailable  atomic.Bool
 	serverRuntimes     []func(context.Context, func(context.Context) error) error
@@ -176,10 +177,10 @@ func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resour
 }
 
 // The browser can reuse its authenticated request and native host admission.
-type verifiedUploadRequest struct{}
+type verifiedPanelRequest struct{}
 
 func (p *Panel) uploadContext(ctx context.Context) (context.Context, *panelOperations, error) {
-	identity, ok := ctx.Value(verifiedUploadRequest{}).(accessIdentity)
+	identity, ok := ctx.Value(verifiedPanelRequest{}).(accessIdentity)
 	if !ok || identity.panel != p || !p.isVerifiedAccess(ctx, identity.principal) {
 		return p.operationContext(ctx)
 	}

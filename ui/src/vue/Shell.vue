@@ -11,6 +11,7 @@ import { operationSummary, watchOperationCenter, type OperationCenter } from '..
 import '../shared/operations.css'
 import Brand from './Brand.vue'
 import Icon from './Icon.vue'
+import NotificationBell from './NotificationBell.vue'
 import { useLocale } from './locale.ts'
 import ShellSlots from './ShellSlots.vue'
 
@@ -86,6 +87,7 @@ function select(event: MouseEvent) {
             <span v-else-if="center.active" class="flint-operations-active" />
           </Link>
           <ShellSlots :entries="configured.header" :props="props" />
+          <NotificationBell v-if="notificationCenter" :center="notificationCenter" />
         </div>
       </div>
     </header>

@@ -1,7 +1,7 @@
 import { createInertiaApp, router } from '@inertiajs/vue3'
 import { createApp, h } from 'vue'
 import type { DefineComponent } from 'vue'
-import registry from 'virtual:flint-pages'
+import registry, { automaticPages } from 'virtual:flint-pages'
 
 import '../shared/style.css'
 import '../shared/feedback.css'
@@ -11,12 +11,16 @@ import { currentLocale, translate } from '../shared/locale.ts'
 import { installSettingsNavigation } from '../shared/settingsDraft.ts'
 import { initializeGuestDocument } from '../shared/guest.ts'
 import { installNavigationBadges } from '../shared/navigationBadges.ts'
+import { customPage } from './CustomPage.ts'
 
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { default as ChoicePicker } from './ChoicePicker.vue'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
 export type { FieldChoice } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
+export { refreshNotificationCenter } from '../shared/inbox.ts'
+export { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
+export type { PageProps } from '../shared/page.ts'
 export type { FormSurface, FormTab, NavigationBadge, ProfilePageProps, ResourcePresentation } from '../shared/contracts.ts'
 
 export type { Field, FieldValue, SettingComponentProps, SettingItem, SettingsSection, VueFieldProps, ShellProps, SlotProps } from '../shared/contracts.ts'
@@ -25,6 +29,7 @@ export type { RecordDetailProps } from '../shared/recordDetail.ts'
 export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '../shared/feedback.ts'
 export { default as Shell } from './Shell.vue'
 
+for (const name of automaticPages) registry[name] = customPage(registry[name] as DefineComponent)
 const pages = registry as Record<string, DefineComponent>
 
 export function mountFlint(options: FlintMountOptions = {}) {

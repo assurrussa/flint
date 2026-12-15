@@ -17,6 +17,10 @@ publishing and cache invalidation in the application.
 | P1 | Save a record and its links together | [Product collections](../examples/starter/README.md#build-a-product-collection) | Choose a seller and products, change the seller, correct selections, save and reopen. An invalid link must prevent the entire save. |
 | P1 | Edit an existing table without adding a version column | [Training sessions and snapshots](relation-forms.md#edit-without-a-revision-column) | Change only the instructors in a second tab. Keep the first draft and reject its stale save. |
 | P1 | Search and select records on a custom page | [ChoicePicker for React and Vue](relation-forms.md#use-the-picker-on-a-custom-page) | Resolve initial labels outside the first page. Check keyboard selection, limits and out-of-order responses using the packaged SDKs. |
+| P1.5.1 | Build an application screen | [Pages and automatic registration](custom-pages.md) | Open a nested detail page under a custom prefix and verify the authorized parent link in React and Vue. |
+| P1.5.2 | Refresh data or run an action | [Panel requests](custom-pages.md#connect-actions-to-the-shell) | Change an analytics period, publish a review and refresh a menu count. Reject direct calls after permission loss. |
+| P1.5.3 | Follow up on important events | [Notification center](notification-center.md) | Retry delivery, restart the app and mark a snapshot read while another message arrives. Verify isolation by account and scope. |
+| P1.5.4 | Build a panel without resources | [Independent consumer](../examples/starter/web/testdata/consumer/custom_pages.go) | Run `make test-consumer` against the packaged Go module and both SDKs. |
 | P2 | Remove or restore an individual record | [Explicit delete and restore](resource-forms.md#use-a-separate-database-for-ordinary-forms) | Test stale revisions, separate grants and transaction rollback. Bulk changes remain unavailable on an explicit connection. |
 
 ## Further work
@@ -26,7 +30,7 @@ that would make each addition useful to another application.
 
 | Priority | What already works | Proposed capability | Acceptance example |
 | --- | --- | --- | --- |
-| P2 | [Form sections and tabs](resource-forms.md) | Save individual sections independently | Update shipping details while keeping a draft billing address. Resolve a conflict in just one section. |
+| P2.1 | [Form sections and tabs](resource-forms.md) | Save individual sections independently | Update shipping details while keeping a draft billing address. Resolve a conflict in just one section. |
 | P2 | [Inline edits](resource-forms.md#quick-edits-and-copies) and [record actions](resource-actions.md) | Reuse an action form in a custom grid | Review the affected records before confirming a move. Keep the page, filters and keyboard focus. Recheck permission at submission. |
 | P2 | [DataGrid](datagrid.md) and [repeaters](reactive-forms.md) | Edit selected cells across rows | Fill a group of prices, identify an invalid cell, preview the differences and submit changed rows only. |
 | P2 | [Administrator directory](access.md) and personal profiles | Delegate editing of staff details | Separate actor and target. Deny revoked access and stale writes, and audit the changed keys without storing private values. |

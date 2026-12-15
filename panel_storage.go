@@ -17,7 +17,7 @@ func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Respo
 	registered := h.registry.routesByName[r.Route().Name]
 	route := registered.Route
 	ctx := panelstore.WithPrefix(r.Context(), h.config.TablePrefix)
-	if registered.module == operationModule || panelweb.IsUploadRoute(route) ||
+	if registered.module == operationModule || registered.module == inboxModule || panelweb.IsUploadRoute(route) ||
 		(panelweb.IsFileRoute(route) && route.Method == http.MethodPost) {
 		// Avoid authorizing a file or background operation against a stale session or staff grant.
 		// This must precede both principal resolution and panel admission.

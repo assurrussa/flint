@@ -42,6 +42,7 @@ Laravel configuration.
 
 | Try it | What to change | How to verify |
 | --- | --- | --- |
+| [Custom pages](custom-pages.md) | Use your own components, API and [personal notifications](notification-center.md) without resources | `make test-consumer` |
 | [Product resource](../examples/laravel-resource) | Declare fields, policy and model scope in the app | `go test ./examples/laravel-resource` |
 | [About module](../examples/minimal) | Add or remove a single Inertia page and its navigation | `make minimal-react`, then restart with `make minimal-vue EXTRA=0` |
 | [Named cache store](../examples/laravel-driver) | Register a Laravel driver, select it and switch stores with the same report page | `go test ./examples/laravel-driver` |
@@ -75,12 +76,11 @@ the field. Flint checks these references at startup.
 The [independent starter](../examples/starter/bootstrap/catalog.go) uses one
 CRUD module for its optional product catalogue and posts with attachments.
 
-**For a custom screen**, declare its route in a Flint module. Import `Shell`
-from `@assurrussa/flint-react` or `@assurrussa/flint-vue`. For a standalone
-grid, import `DataGrid` from the same SDK's `/datagrid` entry point. The host
-registers the page with `flintBuild` from `/build` and supplies the resulting
-Vite build through `Config.ClientFS`. Follow [Add an admin page](custom-pages.md)
-for a working list and detail page in each client.
+**For a custom screen**, pass `flint.Page` to `NewWithModules` and provide a
+React or Vue component. The host supplies the Vite build through `Config.ClientFS`.
+Your component can use its own markup, any application components or the
+optional `DataGrid` from the SDK's `/datagrid` entry point. [Add an admin
+page](custom-pages.md) shows a complete panel with no resource registrations.
 
 **For a Laravel service or driver**, install a `laravel.Package` in the host's
 `laravel.Options.Packages`. In its `Register` method, use the Laravel registrar
@@ -174,11 +174,26 @@ The same settings groups appear on [mobile in Vue](starter-settings-vue.png).
 
 ## Add a page
 
-For the complete setup, including the Vite registry and React or Vue shell,
-follow [Add an admin page](custom-pages.md).
+`flint.Page` returns a module that owns one screen and its optional API.
+The same `ID` identifies the module and the navigation destination. For
+example, a Vue client can supply `pages/Reports/Index.vue`, and a React
+client can supply `pages/Reports/Index.tsx`.
 
-Give the normal module route a title and a stable navigation ID. There is no
-second path declaration or separate registration in `Module.Pages`:
+```go
+reports := flint.Page(flint.PageOptions{
+    ID: "app.reports", Path: "/reports", Title: "Reports",
+    Component: "Reports/Index", Order: 10,
+})
+```
+
+Use `Load` for request-specific props. Declare additional handlers in `API`
+to share the page's access rules while leaving the handlers out of the menu.
+Removing the module also removes these endpoints. See the [page and API
+example](custom-pages.md#load-data-and-refresh-it) for access, data loading
+and SDK setup.
+
+For multiple screens in a single module or a custom Inertia response, use
+`Route.WithNavigation`. It declares each path and component once.
 
 ```go
 reports := flint.Module{
@@ -211,6 +226,33 @@ and its link. A parent is navigation, not inherited access control: protect an
 individual report in its own handler or policy. POST actions and redirects can
 continue to reference an existing destination without declaring another page.
 Existing `Route` and `Navigation` declarations keep working.
+
+## Share a header control
+
+Register an application-wide indicator in `SlotHeader`. Its module can
+provide fresh data on each authorized request through `PanelState.SlotProps`.
+The following example uses a host callback that returns a label already
+scoped to the current viewer.
+
+```go
+func statusModule(label func(*web.Request) string) flint.Module {
+    const id = "app.status"
+    return flint.Module{
+        ID: id,
+        Slots: []flint.Slot{{ID: id, Position: flint.SlotHeader, Order: 30}},
+        Share: func(r *web.Request, state *flint.PanelState) error {
+            state.SlotProps[id] = inertia.Props{"label": label(r)}
+            return nil
+        },
+    }
+}
+```
+
+Add the module to `NewWithModules`. Register the component in the client
+with `slots: { 'app.status': './Status.vue' }` or its React equivalent
+in `flintBuild`. It receives `SlotProps`, including the label at
+`data?.label`. Use a slot for values shown across screens. Keep data used
+only by one screen in that page's loader.
 
 ## Sidebar icons, counts and labels
 

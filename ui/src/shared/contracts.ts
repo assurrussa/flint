@@ -204,6 +204,7 @@ export interface SettingItem {
 }
 
 export interface ShellProps {
+  notificationCenter?: import('./inbox.ts').NotificationCenter
   operationCenter?: import('./operations.ts').OperationCenter
   recordNavigation?: { url: string, resources: string[], badgeSeconds: number }
   workspace?: {

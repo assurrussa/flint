@@ -1,15 +1,183 @@
 # Add an admin page
 
-This guide adds **Reports** to the sidebar. A click opens a report inside the
-same Flint shell. The detail page is hidden from the sidebar, but still shows
-**Home → Reports → Report details** and a **Back to reports** link.
+Use `flint.Page` for a screen whose data and markup belong to your application.
+You can build a panel entirely from these pages. No resource registration,
+CRUD module or DataGrid is required. A page can contain your own chart,
+table, editor or a few lines of text.
 
-Start with a [working Flint installation](installation.md). This example uses
-a single sample report visible to admitted staff. It does not require a model
-or migrations. For model-backed lists and editing, use [Resources](datagrid.md)
-instead of writing the CRUD screens yourself.
+![Analytics in the React consumer with a period selector, chart and source list](custom-analytics-react.png)
+
+## Start with one page
+
+Keep the admission policy and authentication from your
+[Flint installation](installation.md). Add the page alongside the sidebar
+and breadcrumbs. This example shows the complete module list for a small panel.
+
+```go
+panel := flint.NewWithModules(config,
+    flint.Sidebar(), flint.Breadcrumbs(),
+    flint.Page(flint.PageOptions{
+        ID: "analytics", Path: "/analytics",
+        Title: "Analytics", Component: "Analytics",
+    }),
+)
+```
+
+Run `go run . flint:prepare-ui` in the application root. In the generated
+`flint-ui/react` or `flint-ui/vue` directory, add `pages/Analytics.tsx`
+or `pages/Analytics.vue`. New scaffolds set `pagesDir: './pages'` in
+`flintBuild`. The SDK discovers components when you build, wraps each in
+`Shell` and includes its name in the client manifest. A nested file such as
+`pages/Reviews/Show.vue` maps to `Reviews/Show`. Keep reusable components
+outside this directory. The `Flint/` namespace is reserved for built-in pages.
+
+For an existing client, run `go run . flint:prepare-ui` from the application
+root, then `npm install ./flint-sdk.tgz` in the client directory.
+Preparation preserves the Vite configuration. Add `pagesDir` there to opt in.
+Explicit `pages` entries take precedence, including `false` to omit a page.
+Explicit components still control their own layout, as in the
+[Reports example](#register-the-list-and-detail-routes).
+
+## Load data and refresh it
+
+Replace the page declaration above with `analyticsPage(visits)`. The
+application supplies `visits`, a function that returns daily counts for the
+current viewer. It can query a model, call a service or use cached data.
+The same function supplies the initial Inertia data and a separate JSON API.
+
+```go
+func analyticsPage(visits func(*web.Request) ([]int, error)) flint.Module {
+    return flint.Page(flint.PageOptions{
+        ID: "analytics", Path: "/analytics",
+        Title: "Analytics", Component: "Analytics",
+        Load: func(r *web.Request) (any, error) {
+            daily, err := visits(r)
+            if err != nil {
+                return nil, err
+            }
+            return map[string]any{
+                "daily": daily,
+                "metricsUrl": flint.PanelURL(r, "/analytics/metrics"),
+            }, nil
+        },
+        API: []flint.Route{{
+            Method: http.MethodGet, Path: "/analytics/metrics",
+            Handler: func(r *web.Request) *web.Response {
+                daily, err := visits(r)
+                if err != nil {
+                    return web.Fail(err)
+                }
+                return web.JSON(daily)
+            },
+        }},
+    })
+}
+```
+
+`PageProps<T>` extends `ShellProps` with `page.title`, optional `page.back`
+and `data`. The title uses the active locale and the `Titles` map. The
+server resolves the nearest accessible parent for the back link. Without
+`Load`, `data` is `null`. Return only browser-safe, authorized values from
+the loader. Inertia may preserve them in history.
+
+**React** in `pages/Analytics.tsx`
+
+```tsx
+import type { PageProps } from '@assurrussa/flint-react'
+
+export default function Analytics({ page, data }: PageProps<{ daily: number[], metricsUrl: string }>) {
+  return <>
+    <h1>{page.title}</h1>
+    <ol>{data.daily.map((count, day) => <li key={day}>{count}</li>)}</ol>
+  </>
+}
+```
+
+**Vue** in `pages/Analytics.vue`
+
+```vue
+<script setup lang="ts">
+import type { PageProps } from '@assurrussa/flint-vue'
+defineProps<PageProps<{ daily: number[], metricsUrl: string }>>()
+</script>
+
+<template>
+  <h1>{{ page.title }}</h1>
+  <ol><li v-for="(count, day) in data.daily" :key="day">{{ count }}</li></ol>
+</template>
+```
+
+[Build and serve the client](#build-and-open-the-page), then open
+`/admin/analytics` or the same path under your configured panel prefix.
+To refresh just the counts, import `panelRequest` from the same SDK.
+
+```ts
+async function refresh(metricsUrl: string, signal: AbortSignal) {
+  const { response, data } = await panelRequest<number[]>(metricsUrl, { signal })
+  if (!response.ok) throw new Error('Could not load the daily counts.')
+  return data
+}
+```
+
+`panelRequest<T>` accepts `method` (default `GET`), `body` and `signal`.
+The result contains the HTTP `response` and parsed `data`, including arrays.
+Check `response.ok` before using the result. Catch network failures, invalid
+JSON and aborts separately from HTTP rejections. Cancel superseded requests
+and ignore late responses when the page closes. The helper handles session
+and CSRF headers for panel writes and rejects redirects and URLs outside
+the current panel. Use your own client for an external service.
+
+## Connect actions to the shell
+
+`Permission` and `Authorize` protect the page, its menu entry and every
+endpoint in `API`. Endpoint policies further restrict access. Each callback
+sees the actual request, including that endpoint's route parameters. Check
+the record scope in each handler. A separate detail page with `Parent` set
+needs its own access policy. A hidden page still accepts direct visits.
+API handlers run without document hooks such as `Module.Share`. Resolve the
+data needed by the handler from the authorized request and your services.
+
+Share a mutation URL with `flint.PanelMutationURL` only after authorizing
+the action. Check the permission again on submission. After a successful
+action, update the component's own state and call the SDK helpers that
+apply to your panel. For example, this handler expects a JSON success
+response from the application.
+
+```ts
+async function approve(approveUrl: string) {
+  const { response } = await panelRequest(approveUrl, { method: 'POST' })
+  if (!response.ok) throw new Error('Approval failed.')
+  notify({ type: 'success', message: 'Review approved.' })
+  refreshNavigationBadges()
+  refreshNotificationCenter()
+}
+```
+
+Import these functions from `@assurrussa/flint-react` or `@assurrussa/flint-vue`.
+`notify` shows a temporary message. Send a persistent notification explicitly
+from Go with `panel.Notify` when the [notification center](notification-center.md)
+is installed. Use `await confirmAction(options)` to request confirmation.
+For custom asynchronous work, call `const finish = beginProgress()` before the
+operation and `finish()` in a `finally` block. Refresh
+helpers request current server state. For an application-wide control, use
+the [header slot](modules.md#share-a-header-control) and its own shared props.
+
+Run `make test-consumer` to exercise an [independent panel](../examples/starter/web/testdata/consumer/custom_pages.go)
+under `/office` with both packaged clients. Its [React](../examples/starter/web/testdata/consumer/pages/Analytics.tsx)
+and [Vue](../examples/starter/web/testdata/consumer/pages/Analytics.vue) analytics
+pages refresh a chart and a list by period. [Review moderation](../examples/starter/web/testdata/consumer/reviews.go)
+uses an application model, a hand-written table, a hidden detail page,
+an approval endpoint and a personal notification. The [browser scenarios](../examples/starter/web/tests/custom-pages.spec.js)
+exercise those screens without a CRUD module.
+
+![The Vue consumer with a review table, menu badge and personal notification](custom-reviews-bell-vue.png)
 
 ## Register the list and detail routes
+
+Choose `Module.Routes` when you want to render the Inertia response yourself.
+This example adds **Reports** to the sidebar and explicitly registers both
+components. Its hidden detail page still shows **Home → Reports → Report
+details** and a **Back to reports** link.
 
 Add `bootstrap/reports.go` to your application:
 
@@ -200,7 +368,8 @@ Serve this bundle instead of the stock bundle. For local development, set
 directory. Set `Client: flint.Vue` when using the Vue bundle. In a deployed app,
 prefer embedding the build and passing an `fs.FS` rooted at its `dist` directory.
 
-Start the host, sign in, and click **Reports → Daily report → Back to reports**.
+For the Reports example, start the host, sign in, and click
+**Reports → Daily report → Back to reports**.
 The active sidebar item remains **Reports** on the detail page. With
 `BasePath: "/panel"`, the page is `/panel/reports/daily` and Back points to
 `/panel/reports`. An unknown report returns 404. If Flint rejects the client

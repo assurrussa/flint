@@ -1,6 +1,6 @@
 # Flint
 
-Flint adds a model-backed admin panel to a Laravel Go application. Define a resource and its permitted fields in Go. The embedded React or Vue client supplies the dashboard, resource lists and forms, and appearance settings.
+Flint adds an admin panel to a Laravel Go application. Use the embedded React or Vue client for model-backed lists and forms, build [your own pages](docs/custom-pages.md), or combine both. The panel provides authentication hooks, authorized navigation, a shared layout and an optional [notification center](docs/notification-center.md).
 
 ## Start here
 
@@ -184,6 +184,23 @@ Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or unde
 ## Compose the panel
 
 Use `NewWithModules` when the host chooses which features to install. Without modules, the authenticated `/admin` page and Flint's error page use the default Flint palette. A host can add [sidebar icons, counts and labels](docs/modules.md#sidebar-icons-counts-and-labels) to authorized links.
+
+A panel can consist entirely of application pages. This example serves
+`/admin/analytics` with an authorized menu entry, breadcrumbs and a personal
+inbox. Build the `Analytics` component in your [custom client](#build-a-panel-with-custom-components)
+and run the host migrations for the inbox.
+
+```go
+panel := flint.NewWithModules(config,
+    flint.Sidebar(), flint.Breadcrumbs(), flint.NotificationCenter(),
+    flint.Page(flint.PageOptions{
+        ID: "analytics", Path: "/analytics", Title: "Analytics", Component: "Analytics",
+    }),
+)
+```
+
+See [analytics and moderation](examples/starter/web/testdata/consumer/custom_pages.go)
+for initial data, separate JSON handlers and a hidden detail page.
 
 A feature package can supply its own models and policies through `Module.Resources`.
 Install `flint.CRUD()` once to serve the resources from all enabled modules.
@@ -372,7 +389,7 @@ It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 ## Build a panel with custom components
 
 1. Select the client in your application configuration and run the package command `go run . flint:prepare-ui` from the application root. It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
-2. Place the component in that directory. In `vite.config.ts`, pass its ID and path in `flintBuild` with `fields`, `pages`, or `slots`. Reference the same ID in the field or module registration.
+2. Add `pages/Analytics.tsx` or `pages/Analytics.vue`. New scaffolds include `pagesDir: './pages'` in `flintBuild`. Existing projects can enable it in `vite.config.ts`. Discovered pages use the standard shell. Explicit `pages` entries take precedence and control their own layout. Register custom fields and slots explicitly with `fields` and `slots`.
 3. Run `npm ci` and `npm run build` in the generated directory. Embed the resulting `dist` in the application's Go binary, select it as an `fs.FS` rooted at `dist`, and set `flint.Config.ClientFS` to that filesystem.
 4. Restart the application. Flint validates the client, contract and component registry at startup. The browser loads that bundle from the configured panel (by default `/admin`). Clients built with older SDK archives should be rebuilt before changing the panel path.
 
@@ -472,7 +489,9 @@ for prerequisites.
 Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 `make check-all` to require them alongside the normal checks. For each engine,
 set the `FLINT_TEST_{POSTGRES,MYSQL}_URL` starter DSN and the separate DSNs
-listed by `make test-integration-db`. It fails early if any of those required
+listed by `make test-integration-db`, including `FLINT_TEST_INBOX_POSTGRES_URL`
+and `FLINT_TEST_INBOX_MYSQL_URL` for notification delivery and reads.
+It fails early if any of those required
 DSNs are missing. Use **dedicated disposable databases**; tests run migrations,
 write fixtures, and may clean up tables. Redis and the PostgreSQL replica
 scenarios remain opt-in via their test environment variables.

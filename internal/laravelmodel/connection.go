@@ -65,6 +65,13 @@ func writeAuthorityContext(ctx context.Context) context.Context {
 	return ctx
 }
 
+// UsesSeparateWriter reports whether a resource selected a business pool
+// distinct from the panel's. Panel writes cannot join that transaction.
+func UsesSeparateWriter(ctx context.Context) bool {
+	_, ok := ctx.Value(writeAuthorityKey{}).(*db.DB)
+	return ok
+}
+
 // Snapshots and membership queries read through the transaction context.
 // A custom writer must not route just the parent to a different database.
 func (s *store[T]) requiredConnection(ctx context.Context) *db.DB {

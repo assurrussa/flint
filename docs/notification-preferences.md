@@ -2,6 +2,10 @@
 
 This optional module applies only to events a host opts in to for **Flint panel accounts**. It does not intercept Laravel calls, create a sender, install NotifyHub or Telegram, change mail templates, or affect notifications to other application users. Login, account recovery, MFA and proof of ownership of an email address are separate flows.
 
+Install the [notification center](notification-center.md) to offer a persistent
+panel inbox as a channel. Preferences and personal history can be enabled
+independently.
+
 ## Install and choose defaults
 
 Use `NewWithModules` with `Settings()`; include `Profile()` for the host account menu (independent sign-in adds its own profile). A nil `Config.Notifications` means no settings link, table, routes, or test button. Run the host's normal `go run . migrate` after opting in. SQLite, PostgreSQL and MySQL use the same migration; the installation's table prefix applies.
