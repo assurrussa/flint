@@ -172,6 +172,14 @@ exercise those screens without a CRUD module.
 
 ![The Vue consumer with a review table, menu badge and personal notification](custom-reviews-bell-vue.png)
 
+## Run a resource action
+
+For a registered resource, pass the visible rows and their revisions to
+[`flint.DescribeAction`](resource-actions.md#use-an-action-on-a-custom-page).
+Both SDKs provide `RecordActionButton` for a single row or a selection on the
+current page. The page owns the table and its refresh callback. Flint supplies
+the form, localized confirmation, authorized targets and write endpoints.
+
 ## Save a resource section
 
 When a page edits an existing resource, use the same

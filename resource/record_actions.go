@@ -1,5 +1,24 @@
 package resource
 
+// ActionDescriptor describes one registered action for the visible rows of a
+// custom page. Each POST independently checks the supplied IDs and revisions.
+type ActionDescriptor struct {
+	Action        RecordActionInfo `json:"action"`
+	CollectionURL string           `json:"collectionUrl"`
+	BulkURL       string           `json:"bulkUrl,omitempty"`
+	Rows          []ActionTarget   `json:"rows"`
+}
+
+// ActionTarget retains the revision displayed by the page. Stale rows have no
+// action URL and require a fresh read before they can be confirmed.
+type ActionTarget struct {
+	RevisionedID
+	URL            string            `json:"url,omitempty"`
+	Disabled       string            `json:"disabled,omitempty"`
+	DisabledLabels map[string]string `json:"disabledLabels,omitempty"`
+	Stale          bool              `json:"stale,omitempty"`
+}
+
 // RecordActionInfo is shared by the rows that grant the action.
 // RecordActionState carries any restriction specific to one row.
 type RecordActionInfo struct {

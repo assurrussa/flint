@@ -121,14 +121,18 @@ func (s *store[T]) availableRecordActions(ctx context.Context, row T, canEdit bo
 			}
 			return nil, err
 		}
-		state := resource.RecordActionState{Key: action.info.Key}
-		if action.available != nil {
-			state.Disabled = action.available(ctx, row)
-			state.DisabledLabels = maps.Clone(action.disabledLabels[state.Disabled])
-		}
-		states = append(states, state)
+		states = append(states, action.state(ctx, row))
 	}
 	return states, nil
+}
+
+func (a *boundAction[T]) state(ctx context.Context, row T) resource.RecordActionState {
+	state := resource.RecordActionState{Key: a.info.Key}
+	if a.available != nil {
+		state.Disabled = a.available(ctx, row)
+		state.DisabledLabels = maps.Clone(a.disabledLabels[state.Disabled])
+	}
+	return state
 }
 
 func (s *store[T]) actionPolicy(ctx context.Context, a *boundAction[T], row *T) error {

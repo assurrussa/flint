@@ -24,3 +24,23 @@ if [ "$stale" = 1 ]; then
   printf '%s\n' 'Generated Flint assets differ. Run make ui-build.' >&2
   exit 1
 fi
+
+# Vite removes type imports. Check the consumer against the actual package
+# declarations as well, so a missing public type cannot pass the browser build.
+consumer="$ui/../examples/starter/web/testdata/consumer"
+mkdir -p "$stage/consumer/pages"
+cp "$consumer"/ActionDesk.* "$stage/consumer/"
+cp "$consumer"/pages/*Desk.* "$stage/consumer/pages/"
+for client in react vue; do
+  package="$stage/consumer/node_modules/@assurrussa/flint-$client"
+  mkdir -p "$package"
+  tar -xzf "$stage/sdk/flint-$client.tgz" -C "$package" --strip-components=1
+done
+cp "$ui/tsconfig.json" "$stage/tsconfig.json"
+cat > "$stage/consumer/tsconfig.json" <<'JSON'
+{
+  "extends": "../tsconfig.json",
+  "include": ["*.tsx", "*.vue", "pages", "../src/shared/virtual.d.ts"]
+}
+JSON
+"$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer" --noEmit

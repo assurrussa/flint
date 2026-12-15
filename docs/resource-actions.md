@@ -112,7 +112,8 @@ with `DisabledLabels` and static options with `ChoiceLabels`. The
 ## Apply one action to a selection
 
 Select up to 100 rows on the current page. The confirmation shows how many
-qualify. If seven of ten qualify, the client submits exactly those seven IDs
+qualify, lists the affected IDs and lets staff expand the reasons for
+skipped records they can see. If seven of ten qualify, the client submits exactly those seven IDs
 and revisions with one shared form. The server locks the selection in a
 consistent order, checks it before running handlers and verifies each record
 again before writing. A stale revision, failed check, invalid change or
@@ -126,6 +127,103 @@ that remains visible. When the revision changes, the viewer reloads its
 items so staff can review the current order before confirming it again.
 Load-more lists support single-record commands and restart at the first
 batch after a refresh. Bulk actions require page selection.
+
+## Use an action on a custom page
+
+Register `Action` or `FormAction` on the resource once. On each page load and
+refresh, pass the displayed IDs and revisions to `flint.DescribeAction`. Here
+`loadVisibleTickets` applies the host's filters and returns the visible rows
+with their corresponding `[]resource.RevisionedID`. The [working example](../examples/starter/web/testdata/consumer/action_desks.go)
+uses `flint.From(r).ListRecords` to load the page.
+
+```go
+func ticketDeskData(r *web.Request) (any, error) {
+    rows, refs, err := loadVisibleTickets(r)
+    if err != nil {
+        return nil, err
+    }
+    move, err := flint.DescribeAction(r, "tickets", "move", refs)
+    if err != nil {
+        return nil, err
+    }
+    return map[string]any{"rows": rows, "move": move}, nil
+}
+```
+
+Use this loader in an authorized [Flint page](custom-pages.md) and its
+read endpoint. Keep both behind the panel's request checks. The page
+controls what it displays. The descriptor describes only the action.
+
+- Supply up to 100 unique IDs and their nonnegative integer revisions as
+  strings. Flint looks up the page in one scoped query, preserves the input
+  order and checks list access, update rights and the action policy.
+  `AuthorizeEdit` still governs ordinary edits separately.
+- Hidden rows are omitted. An authorized but unavailable row can carry a
+  translated reason. A stale row keeps the submitted revision and has no
+  action URL. A nil descriptor without an error hides the button, including
+  in role preview. Propagate errors from the loader.
+- The descriptor contains the action metadata, allowed targets and
+  server-generated URLs. The button uses the existing POST routes. The
+  server authorizes and checks every submitted row again inside the write
+  transaction. The client fixes the set the operator reviewed. The server
+  relies on its own access checks.
+
+Both SDKs export `RecordActionButton`, `ActionDescriptor` and `ActionRefreshReason`.
+Pass either `recordId` for one row or `selectedIds` for an action with
+`AllowBulk()`. Keep the component mounted while refreshing the table.
+
+```tsx
+import { RecordActionButton } from '@assurrussa/flint-react'
+
+<RecordActionButton action={data.move} selectedIds={selectedIds}
+  onRefresh={refreshPage} />
+```
+
+```vue
+<script setup lang="ts">
+import { RecordActionButton } from '@assurrussa/flint-vue'
+</script>
+
+<template>
+  <RecordActionButton :action="data.move" :selected-ids="selectedIds"
+    :on-refresh="refreshPage" />
+</template>
+```
+
+The callback has this signature in both clients.
+
+```ts
+type RefreshPage = (reason: ActionRefreshReason) => Promise<ActionDescriptor | null>
+```
+
+Reload the current filtered, sorted page in place. Replace the table data
+and descriptor with the new response objects. Return the fresh descriptor,
+or `null` if the action disappeared. A rejected form is discarded. If a new
+read still allows the action, the user can open a new form and choose a
+different destination.
+Reject the promise if reading failed. Clear the selection on `success`.
+For `conflict`, `denied`, `unknown` and `stale`, keep only selected IDs still
+on the page. Pass `focusFallback` to return a stable focus target such as
+the page checkbox when the trigger disappears. See the complete
+[React](../examples/starter/web/testdata/consumer/ActionDesk.tsx) and
+[Vue](../examples/starter/web/testdata/consumer/ActionDesk.vue) implementations.
+
+| Response | What the operator can do |
+| --- | --- |
+| `422` | Correct the highlighted field without losing the draft. |
+| `409` | Review refreshed IDs and retained input. Only previously submitted IDs can be confirmed again. |
+| `403` or `404` | Reload permissions and rows. The rejected submission is closed. |
+| Unconfirmed result | Check the table before starting another action. |
+| Write succeeded but refresh failed | Retry the read alone. |
+
+The independent consumer supplies TicketDesk for moving tickets and
+OrderDesk for the starter's existing `demo-orders.cancel` action. Run
+`make test-browser-action-forms` on SQLite or
+`make test-browser-action-forms-sql` with [disposable databases](../examples/starter/README.md#run-the-checks).
+
+![Reviewing three eligible tickets and two skipped tickets in React](starter-actions-react.png)
+
+![Cancelling a single order with a conditional comment in Vue](starter-actions-vue.png)
 
 ## Call an action from Go
 

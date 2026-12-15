@@ -49,6 +49,7 @@ help:
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, lint-install, browser-install' \
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (disposable PostgreSQL and MySQL fixtures)' \
+	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (disposable PostgreSQL and MySQL fixtures)' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -154,7 +155,7 @@ lint-fix:
 	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
 	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --fix --timeout=5m $(GO_PACKAGES)
 
-# Test servers use temporary SQLite databases unless given dedicated section fixtures.
+# Test servers use temporary SQLite databases unless given dedicated browser fixtures.
 test-browser:
 	$(BROWSER_ASSETS)
 	$(BROWSER_STANDARD)
@@ -184,16 +185,24 @@ test-browser-sections-sql: check-section-sql-fixtures
 	$(call BROWSER_SECTIONS,postgres)
 	$(call BROWSER_SECTIONS,mysql)
 
-.PHONY: check-section-sql-fixtures
-check-section-sql-fixtures:
+.PHONY: check-section-sql-fixtures check-action-form-sql-fixtures test-browser-action-forms test-browser-action-forms-sql
+check-section-sql-fixtures: FIXTURE_GROUP = SECTIONS
+check-action-form-sql-fixtures: FIXTURE_GROUP = ACTION_FORMS
+check-section-sql-fixtures check-action-form-sql-fixtures:
 	@set -eu; for engine in POSTGRES MYSQL; do for client in REACT VUE; do \
-	  var="FLINT_TEST_SECTIONS_$${client}_$${engine}_URL"; \
+	  var="FLINT_TEST_$(FIXTURE_GROUP)_$${client}_$${engine}_URL"; \
 	  if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; exit 1; fi; \
 	done; done
 
 test-browser-actions:
 	$(BROWSER_ASSETS)
 	$(BROWSER_ACTIONS)
+
+test-browser-action-forms:
+	$(BROWSER_ENV) sh examples/starter/web/test-clean-consumer.sh action-forms
+
+test-browser-action-forms-sql: check-action-form-sql-fixtures
+	$(BROWSER_ENV) sh examples/starter/web/test-clean-consumer.sh action-forms-sql
 
 test-browser-imports:
 	$(BROWSER_ASSETS)
@@ -283,8 +292,8 @@ test-consumer:
 check: test
 	$(MAKE) check-common
 
-check-all: check-section-sql-fixtures test-integration-db
-	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1
+check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integration-db
+	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1
 
 check-common:
 	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid

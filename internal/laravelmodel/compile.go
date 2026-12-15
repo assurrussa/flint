@@ -164,6 +164,7 @@ type Compiled interface {
 	HasBulkActions() bool
 	ActionPermissions() []string
 	RecordActionInfo(key string) (resource.RecordActionInfo, bool)
+	DescribeAction(ctx context.Context, key string, rows []resource.RevisionedID) (*resource.ActionDescriptor, error)
 	ExecuteAction(ctx context.Context, input ActionRequest) (resource.ActionOutcome, error)
 	RunAction(ctx context.Context, id, key, revision string) (bool, error)
 	UpdateMany(ctx context.Context, key string, records []resource.RevisionedID) error

@@ -23,6 +23,7 @@ publishing and cache invalidation in the application.
 | P1.5.4 | Build a panel without resources | [Independent consumer](../examples/starter/web/testdata/consumer/custom_pages.go) | Run `make test-consumer` against the packaged Go module and both SDKs. |
 | P2 | Remove or restore an individual record | [Explicit delete and restore](resource-forms.md#use-a-separate-database-for-ordinary-forms) | Test stale revisions, separate grants and transaction rollback. Bulk changes remain unavailable on an explicit connection. |
 | P2.1 | Save part of an existing form | [Independent sections](resource-forms.md#save-one-section-at-a-time) | Save shipping while keeping billing and order items in draft. Resolve a same-section conflict without replacing another editor's changes. |
+| P2.2 | Run a resource action from a custom table | [Action forms in React and Vue](resource-actions.md#use-an-action-on-a-custom-page) | Move three of five tickets and cancel an order in the packaged clients. Revoke a permission before submission. After a conflict, preserve the draft and confirm the refreshed set manually. |
 
 ## Further work
 
@@ -31,7 +32,6 @@ that would make each addition useful to another application.
 
 | Priority | What already works | Proposed capability | Acceptance example |
 | --- | --- | --- | --- |
-| P2 | [Inline edits](resource-forms.md#quick-edits-and-copies) and [record actions](resource-actions.md) | Reuse an action form in a custom grid | Review the affected records before confirming a move. Keep the page, filters and keyboard focus. Recheck permission at submission. |
 | P2 | [DataGrid](datagrid.md) and [repeaters](reactive-forms.md) | Edit selected cells across rows | Fill a group of prices, identify an invalid cell, preview the differences and submit changed rows only. |
 | P2 | [Administrator directory](access.md) and personal profiles | Delegate editing of staff details | Separate actor and target. Deny revoked access and stale writes, and audit the changed keys without storing private values. |
 | P3 | [File fields and previews](../integrations/gouploads/README.md) | Manage an ordered gallery | Upload several images, retry a failed item and replace the cover without losing existing files. |
