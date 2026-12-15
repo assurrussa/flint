@@ -172,6 +172,20 @@ export interface Profile {
   securityUrl?: string
 }
 
+export interface ProfilePageProps extends ShellProps {
+  profileForm?: {
+    url: string
+    fields: {
+      key: string
+      label: string
+      labels?: Localized
+      required?: boolean
+      value: string
+      error?: string
+    }[]
+  }
+}
+
 export type SettingsSection = 'interface' | 'appearance'
 
 export interface SettingItem {

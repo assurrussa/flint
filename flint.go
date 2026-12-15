@@ -121,6 +121,9 @@ type Config struct {
 	// IndependentAuth enables Flint accounts and a separate browser session under BasePath.
 	// Authorize can add an application policy for those accounts.
 	IndependentAuth bool
+	// AdminProfile adds host-owned fields to the built-in independent profile.
+	// For a host-owned profile, set ProfileOptions.Editor instead.
+	AdminProfile *ProfileEditor
 	// AdminSecurity configures independent login, recovery and optional mail.
 	AdminSecurity AdminSecurityConfig
 	// AdminSSO is an optional external browser identity provider for IndependentAuth.
@@ -195,6 +198,7 @@ type Panel struct {
 	config        Config
 	modules       []Module
 	legacy        bool
+	customProfile bool
 	operations    atomic.Pointer[panelOperations]
 	accessMu      sync.Mutex
 	authMailReady atomic.Bool
@@ -274,13 +278,10 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	}
 
 	if cfg.IndependentAuth && !hasProfile {
-		owned = append(owned, Profile(ProfileOptions{
-			Identity: independentProfile, LogoutURL: panelweb.URL(cfg.BasePath, panelweb.AdminLogoutPath),
-			UpdateName: updateIndependentProfile,
-		}))
+		owned = append(owned, independentProfileModule(cfg))
 	}
 
-	return &Panel{config: cfg, modules: owned}
+	return &Panel{config: cfg, modules: owned, customProfile: hasProfile}
 }
 
 // Register validates the configuration before installing the panel.
@@ -399,6 +400,9 @@ func (r *registry) registerPackages(registrar *laravel.Registrar) error {
 }
 
 func (p *Panel) validateIndependent(app config.App) error {
+	if p.config.AdminProfile != nil && (!p.config.IndependentAuth || p.customProfile) {
+		return errors.New("flint: AdminProfile requires the built-in IndependentAuth profile")
+	}
 	if err := validateAdminSetup(p.config); err != nil {
 		return err
 	}

@@ -135,6 +135,7 @@ func build(
 	surfaces := demoResources(env, panel.IndependentAuth, panel.Access != nil)
 	demoMessages := surfaces.messages
 	modules, auditMigrations := catalogueHistory(env, &panel, modules, surfaces.editableProducts)
+	profileMigrations := configureProfileEditor(env, &panel)
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
 	modules, backgroundErr := backgroundModules(env, surfaces.editableProducts, modules)
 	modules = append(modules, demoNavigation(panel.IndependentAuth))
@@ -193,6 +194,7 @@ func build(
 			return nil
 		},
 	}
+	options.Migrations = append(options.Migrations, profileMigrations...)
 	if !panel.IndependentAuth && env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		options.Migrations = append(slices.Clone(options.Migrations), migrations.AdminProfile())
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.AdminProfile)
@@ -301,11 +303,14 @@ func hostModules(env *config.Env, legacyPolicies bool, pilot *categoryLivePilot,
 	if legacyPolicies {
 		appearanceModule = flint.ProjectAppearance(policies.ProjectAppearance)
 	}
+	profile := flint.ProfileOptions{Identity: profileIdentity, LogoutURL: signOut}
+	if env.Bool(profileEditorOption, false) {
+		profile.Identity = editableHostIdentity
+		profile.Editor = demoProfileEditor(false)
+	}
 	return append(flint.StandardModules(),
 		flint.Module{ID: "starter.host-resources", Resources: registrations},
-		appearanceModule, flint.Locale(), flint.PersonalTheme(), flint.Profile(flint.ProfileOptions{
-			Identity: profileIdentity, LogoutURL: signOut,
-		}), flint.Version(), flint.Settings(),
+		appearanceModule, flint.Locale(), flint.PersonalTheme(), flint.Profile(profile), flint.Version(), flint.Settings(),
 	)
 }
 

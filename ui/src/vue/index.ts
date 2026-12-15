@@ -14,7 +14,7 @@ import { installNavigationBadges } from '../shared/navigationBadges.ts'
 
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
-export type { FormSurface, FormTab, NavigationBadge, ResourcePresentation } from '../shared/contracts.ts'
+export type { FormSurface, FormTab, NavigationBadge, ProfilePageProps, ResourcePresentation } from '../shared/contracts.ts'
 
 export type { Field, FieldValue, SettingComponentProps, SettingItem, SettingsSection, VueFieldProps, ShellProps, SlotProps } from '../shared/contracts.ts'
 export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'

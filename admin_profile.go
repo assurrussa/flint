@@ -16,6 +16,28 @@ import (
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
+func independentProfileModule(cfg Config) Module {
+	options := ProfileOptions{
+		Identity: independentProfile, LogoutURL: panelweb.URL(cfg.BasePath, panelweb.AdminLogoutPath),
+		Editor: cfg.AdminProfile,
+	}
+	if cfg.AdminProfile == nil {
+		options.UpdateName = updateIndependentProfile
+		return Profile(options)
+	}
+	return profile.NewIndependent(options, func(r *web.Request) (adminauth.Account, error) {
+		account, err := profileAccount(r)
+		if err != nil {
+			return adminauth.Account{}, err
+		}
+		version, ok := r.Session().Value[int64](adminVersionKey)
+		if !ok || account.SecurityVersion != version {
+			return adminauth.Account{}, adminauth.ErrInvalid
+		}
+		return account, nil
+	})
+}
+
 func independentProfile(r *web.Request) (ProfileIdentity, error) {
 	account, err := profileAccount(r)
 	if err != nil {

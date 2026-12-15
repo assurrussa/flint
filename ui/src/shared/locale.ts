@@ -559,6 +559,7 @@ const russian: Record<string, string> = {
   'Remove logo': 'Удалить логотип',
   'Save brand': 'Сохранить оформление',
   'Save name': 'Сохранить имя',
+  'Save profile': 'Сохранить профиль',
   'PNG or WebP, up to 1 MiB and 1024 × 1024 pixels.': 'PNG или WebP, до 1 МиБ и 1024 × 1024 пикселей.',
   'Back to profile': 'К профилю',
   'Breadcrumbs': 'Хлебные крошки',
