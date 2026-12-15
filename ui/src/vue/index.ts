@@ -16,9 +16,29 @@ import { customPage } from './CustomPage.ts'
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { default as ChoicePicker } from './ChoicePicker.vue'
 export { default as RecordActionButton } from './RecordActionButton.vue'
+export {
+  Alert, Badge, Button, Drawer, FileUpload, FormField, Icon, Modal, PageHeader, Panel, RichTextEditor, SectionEditor, Tabs,
+  type SectionFieldSpec, type TabItem,
+} from './primitives.ts'
+export { useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
+export {
+  claimPendingWrite, classifyWriteReply, createWriteState, focusFirstInvalid, hasOverlappingWrite,
+  pendingWritesSnapshot, restoreFocus, subscribePendingWrites,
+  type ClassifiedWriteOutcome, type FocusTarget, type PendingWrite, type WriteEngine, type WritePayload,
+  type WritePhase, type WriteReply, type WriteRunOptions, type WriteState, type WriteStateOptions,
+} from '../shared/writeState.ts'
+export {
+  createSectionEditorState, type StandaloneSectionOptions, type StandaloneSectionState,
+} from '../shared/sectionEditor.ts'
+export type { IconName } from '../shared/icons.ts'
+export type { FileFieldConfig } from '../shared/fileField.ts'
+export type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
+export type { FileRemoval } from '../shared/editor.ts'
 export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from '../shared/actionButton.ts'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
-export type { FieldChoice, SectionDescriptor, SectionResult, SectionState } from '../shared/contracts.ts'
+export type {
+  FieldChoice, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult, SectionState,
+} from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export { refreshNotificationCenter } from '../shared/inbox.ts'
 export { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'

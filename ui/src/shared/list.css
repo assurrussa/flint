@@ -185,21 +185,6 @@
 }
 .flint-list-export .flint-list-action { min-block-size: var(--flint-control-height); }
 
-.flint-record-badge {
-  background: var(--flint-surface-muted);
-  border-radius: 1rem;
-  color: var(--flint-muted);
-  display: inline-block;
-  font-size: .84rem;
-  font-weight: 600;
-  line-height: 1.4;
-  padding: .1rem .55rem;
-}
-.flint-record-badge[data-tone="info"] { background: light-dark(#e9f2ff, #1c3653); color: light-dark(#20568e, #b4d7ff); }
-.flint-record-badge[data-tone="success"] { background: light-dark(#e4f6eb, #173f33); color: light-dark(#1b6843, #9de3bb); }
-.flint-record-badge[data-tone="danger"] { background: var(--flint-danger-surface); color: var(--flint-danger); }
-.flint-record-badge[data-tone="warning"] { background: var(--flint-warning-surface); color: var(--flint-warning); }
-
 .flint-list-popover:popover-open:has(.flint-record-action) {
   display: flex;
   flex-direction: column;

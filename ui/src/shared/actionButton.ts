@@ -7,6 +7,9 @@ import {
   reviewActionDraft, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
 import { rejectionNotice } from './request.ts'
+import {
+  claimPendingWrite, hasOverlappingWrite, pendingWritesSnapshot, subscribePendingWrites, type PendingWrite,
+} from './writeState.ts'
 
 /** The server supplies both the action and the grants for this page of records. */
 export interface ActionDescriptor {
@@ -60,26 +63,11 @@ function projectAction({ action: descriptor, recordId, selectedIds }: ActionTarg
 
 // A row can appear in multiple buttons. Hold all overlapping submissions until
 // the host has verified the result, including when only the read has failed.
-interface PendingWrite {
-  href: string
-  collectionUrl: string
-  ids: Set<string>
-}
-
-let pending: PendingWrite[] = []
-const subscribers = new Set<() => void>()
-
-function setPending(next: PendingWrite[]) {
-  pending = next
-  for (const publish of subscribers) publish()
-}
-
 function overlaps(collectionUrl: string, draft: ActionDraft['control'], writes: PendingWrite[]) {
-  return writes.some(write => write.collectionUrl === collectionUrl && write.href === window.location.href &&
-    draft.records.some(record => write.ids.has(record.id)))
+  return hasOverlappingWrite(collectionUrl, draft.records.map(record => record.id), writes)
 }
 
-export function actionButtonView(target: ActionTarget, language: Language, writes = pending) {
+export function actionButtonView(target: ActionTarget, language: Language, writes = pendingWritesSnapshot()) {
   const view = projectAction(target, language)
   const control = view?.control
   if (control && target.action && overlaps(target.action.collectionUrl, control, writes)) {
@@ -107,18 +95,16 @@ export function createActionButton() {
   let state: ButtonState = { busy: false }
   let active: AbortController | undefined
   let owner: { key: string, collectionUrl: string, href: string } | undefined
-  let write: PendingWrite | undefined
-  let snapshot = { ...state, pending }
+  let releasePending: (() => void) | undefined
+  let snapshot = { ...state, pending: pendingWritesSnapshot() }
   function publish() {
-    snapshot = { ...state, pending }
+    snapshot = { ...state, pending: pendingWritesSnapshot() }
     for (const fn of listeners) fn()
   }
 
   function release() {
-    if (!write) return
-    const completed = write
-    write = undefined
-    setPending(pending.filter(item => item !== completed))
+    releasePending?.()
+    releasePending = undefined
   }
 
   function update(next: ButtonState) {
@@ -155,8 +141,8 @@ export function createActionButton() {
       const fresh = await props.onRefresh(task.reason)
       if (signal.aborted) return
       const previous = task.review
-      if (source !== window.location.href || write && source !== write.href) return update({ busy: false })
-      if (fresh && write && (fresh.collectionUrl !== owner?.collectionUrl || fresh.action.key !== owner.key)) {
+      if (source !== window.location.href || releasePending && source !== owner?.href) return update({ busy: false })
+      if (fresh && releasePending && (fresh.collectionUrl !== owner?.collectionUrl || fresh.action.key !== owner.key)) {
         throw new Error('Unexpected action descriptor')
       }
       if (previous && fresh) {
@@ -190,13 +176,13 @@ export function createActionButton() {
     if (!draft || !draft.control.records.length || draft.control.disabled || state.busy || !owner) return
     const source = props.action
     if (window.location.href !== owner.href || source?.action.key !== owner.key ||
-        source.collectionUrl !== owner.collectionUrl || overlaps(owner.collectionUrl, draft.control, pending) ||
+        source.collectionUrl !== owner.collectionUrl || overlaps(owner.collectionUrl, draft.control, pendingWritesSnapshot()) ||
         draft.control.records.some(row => rejected.get(source)?.has(row.id))) return cancel()
     active = new AbortController()
     const { signal } = active
-    write = { href: owner.href, collectionUrl: owner.collectionUrl, ids: new Set(draft.control.records.map(row => row.id)) }
+    release()
     update({ busy: true, draft: state.draft })
-    setPending([...pending, write])
+    releasePending = claimPendingWrite(owner.collectionUrl, draft.control.records.map(row => row.id))
     const result = await panelRequest<ActionReply>(draft.control.url, {
       method: 'POST', body: actionPayload(draft.control, draft), signal,
     }).catch(() => undefined)
@@ -234,13 +220,13 @@ export function createActionButton() {
     getState: () => snapshot,
     subscribe(fn: () => void) {
       listeners.add(fn)
-      subscribers.add(publish)
-      if (snapshot.pending !== pending) publish()
+      const unsubscribePending = subscribePendingWrites(publish)
+      if (snapshot.pending !== pendingWritesSnapshot()) publish()
       return () => {
         listeners.delete(fn)
+        unsubscribePending()
         if (!listeners.size) {
           active?.abort()
-          subscribers.delete(publish)
           release()
         }
       }

@@ -29,7 +29,7 @@ fi
 # declarations as well, so a missing public type cannot pass the browser build.
 consumer="$ui/../examples/starter/web/testdata/consumer"
 mkdir -p "$stage/consumer/pages"
-cp "$consumer"/ActionDesk.* "$stage/consumer/"
+cp "$consumer"/ActionDesk.* "$consumer"/SessionTitle.* "$stage/consumer/"
 cp "$consumer"/pages/*Desk.* "$stage/consumer/pages/"
 for client in react vue; do
   package="$stage/consumer/node_modules/@assurrussa/flint-$client"

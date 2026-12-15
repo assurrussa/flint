@@ -36,15 +36,25 @@ try {
     const gridEntry = client === 'react' ? './datagrid/react/DataGrid.tsx' : './datagrid/vue/index.ts'
     const fieldProps = client === 'react' ? 'ReactFieldProps' : 'VueFieldProps'
     const types = "export type { Field, FieldValue, SettingsSection, SettingItem, SettingComponentProps, ShellProps, SlotProps, " + fieldProps + " } from './shared/contracts.ts'\n"
+    const clientPropTypes = client === 'react'
+      ? 'AlertProps, AlertTone, BadgeProps, BadgeTone, ButtonProps, DialogSurfaceProps, FileUploadProps, FormFieldProps, PageHeaderProps, PanelProps, RichTextEditorProps, SectionEditorProps, TabsProps, '
+      : ''
     await writeFile(join(stage, 'index.d.ts'), types +
       "export type { RecordDetailProps } from './shared/recordDetail.ts'\n" +
       "export type { PageProps } from './shared/page.ts'\n" +
       "export type { CustomWidgetProps, Widget } from './shared/dashboard.ts'\n" +
       "export type { PanelRequestOptions } from './shared/panelRequest.ts'\n" +
-      "export type { SectionDescriptor, SectionResult, SectionState } from './shared/contracts.ts'\n" +
+      "export type { IconName } from './shared/icons.ts'\n" +
+      "export type { FileFieldConfig } from './shared/fileField.ts'\n" +
+      "export type { MediaProcessingStatus, UploadStatus } from './shared/tusUpload.ts'\n" +
+      "export type { FileRemoval } from './shared/editor.ts'\n" +
+      "export type { Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult, SectionState } from './shared/contracts.ts'\n" +
       "export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
       "export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from './shared/actionButton.ts'\n" +
-      `export { ChoicePicker, HtmlEditor, RecordActionButton, Shell, beginProgress, confirmAction, mountFlint, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter } from '${entry}'\n` +
+      "export type { ClassifiedWriteOutcome, FocusTarget, PendingWrite, WriteEngine, WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions } from './shared/writeState.ts'\n" +
+      "export type { StandaloneSectionOptions, StandaloneSectionState } from './shared/sectionEditor.ts'\n" +
+      `export { Alert, Badge, Button, ChoicePicker, Drawer, FileUpload, FormField, HtmlEditor, Icon, Modal, PageHeader, Panel, RecordActionButton, RichTextEditor, SectionEditor, Shell, Tabs, beginProgress, claimPendingWrite, classifyWriteReply, confirmAction, createSectionEditorState, createWriteState, focusFirstInvalid, hasOverlappingWrite, mountFlint, notify, panelRequest, pendingWritesSnapshot, refreshNavigationBadges, refreshNotificationCenter, restoreFocus, subscribePendingWrites, useLocale, usePanelRequest, useSectionEditor, useWriteState } from '${entry}'\n` +
+      `export type { ${clientPropTypes}PanelRequestResult, SectionFieldSpec, TabItem } from '${entry}'\n` +
       `export type { ChoicePickerProps, ChoiceSource, ChoiceValue, FieldChoice } from '${entry}'\n` +
       `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
 
