@@ -207,8 +207,9 @@ func TestHostProfileEditor(t *testing.T) {
 	if loads != 0 {
 		t.Fatal("profile fields loaded on home page")
 	}
-	client.Get(path).AssertOK().AssertProp("profileForm.url", path).AssertPropMissing("profile.securityUrl")
-	form := url.Values{"name": {"Jane"}, profileExtraKey: {"Value"}}
+	page := client.Get(path).AssertOK().AssertProp("profileForm.url", path).AssertPropMissing("profile.securityUrl")
+	token := page.Request.Session().Token()
+	form := url.Values{"_token": {token}, "name": {"Jane"}, profileExtraKey: {"Value"}}
 	for _, request := range nonNativeProfileClients(client.Client) {
 		request.Post(path, url.Values{profileExtraKey: {"bad"}}).AssertStatus(http.StatusBadRequest)
 		request.Post(path, form).AssertStatus(http.StatusBadRequest)
@@ -219,14 +220,23 @@ func TestHostProfileEditor(t *testing.T) {
 	client.WithHeader("Accept", "text/html, */*;q=0.8").Post(path, form).AssertRedirect(path)
 	client.Get(path).AssertOK().AssertProp(profileFirstValue, "Jane").AssertProp(profileExtraValue, "Value")
 	user.Namespace = "partners"
-	client.Get(path).AssertOK().AssertProp(profileFirstValue, "").AssertProp(profileExtraValue, "")
-	client.Post(path, url.Values{"name": {"John"}}).AssertRedirect(path)
+	other := client.NewBrowser().WithoutRedirects().WithHeader("Sec-Fetch-Site", "same-origin")
+	otherPage := other.Get(path).AssertOK().AssertProp(profileFirstValue, "").AssertProp(profileExtraValue, "")
+	otherToken := otherPage.Request.Session().Token()
+	// An older tab keeps its form when another account starts a new session.
+	other.Post(path, form).AssertStatus(419)
+	other.Post(path, url.Values{"name": {"Missing token"}}).AssertStatus(419)
+	if validations != 1 || saves != 1 {
+		t.Fatalf("stale profile reached the host: validations=%d saves=%d", validations, saves)
+	}
+	other.Get(path).AssertOK().AssertProp(profileFirstValue, "").AssertProp(profileExtraValue, "")
+	other.Post(path, url.Values{"_token": {otherToken}, "name": {"John"}}).AssertRedirect(path)
 	user.Namespace = "staff"
-	client.Post(path, url.Values{"name": {"Draft"}, profileExtraKey: {"bad"}}).
+	client.Post(path, url.Values{"_token": {token}, "name": {"Draft"}, profileExtraKey: {"bad"}}).
 		AssertStatus(http.StatusUnprocessableEntity).AssertProp(profileFirstValue, "Draft").
 		AssertProp("profileForm.fields.1.error", "Invalid entry.")
-	client.Post(path, url.Values{"name": {" "}}).AssertStatus(http.StatusUnprocessableEntity)
-	client.Post(path, url.Values{"name": {"Jane", "Joe"}}).AssertStatus(http.StatusBadRequest)
+	client.Post(path, url.Values{"_token": {token}, "name": {" "}}).AssertStatus(http.StatusUnprocessableEntity)
+	client.Post(path, url.Values{"_token": {token}, "name": {"Jane", "Joe"}}).AssertStatus(http.StatusBadRequest)
 	client.Post(path+"?id=2", form).AssertStatus(http.StatusBadRequest)
 	client.PostJSON(path, map[string]string{"name": "Joe", "id": "2"}).AssertStatus(http.StatusBadRequest)
 	client.Get(path).AssertOK().AssertProp(profileFirstValue, "Jane").AssertProp(profileExtraValue, "Value")

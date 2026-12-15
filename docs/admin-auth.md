@@ -112,6 +112,10 @@ Custom clients should submit a native HTML form to `profileForm.url` with
 needs the full HTML page to display validation errors. It returns HTTP 400
 before calling `Validate` or `Save` for requests that prefer JSON, exclude
 HTML or send `X-Requested-With: XMLHttpRequest`, `X-Inertia` or `X-Flint-Form`.
+The editor also checks the form's `_token` against the current session on
+same-origin submissions. A missing or stale token stops the write before
+validation, so a tab left open through a sign-in change cannot save its
+draft under the new account. Reload the profile before submitting again.
 
 - Key storage by both `Principal.Namespace` and `Principal.Subject`. Panel
   admission still applies to every visit and submission.
@@ -127,8 +131,12 @@ HTML or send `X-Requested-With: XMLHttpRequest`, `X-Inertia` or `X-Flint-Form`.
   changed. A successful change triggers a notification after commit.
 
 See the [Starter callbacks](../examples/starter/bootstrap/profile_editor.go)
-for both login modes. Rebuild custom clients with the matching SDK before
+for both login modes and the [database test](../examples/starter/profile_editor_test.go)
+for partial updates, clearing and disabling the editor. Rebuild custom clients with the matching SDK before
 enabling the editor. Use keyed Go literals for `Config` and `ProfileOptions`.
+
+The Starter shows the same fields in [React on desktop](starter-profile-editor-react.png)
+and [Vue on mobile](starter-profile-editor-vue.png).
 
 ### Branding and saved sign-in
 
