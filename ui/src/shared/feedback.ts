@@ -49,6 +49,10 @@ export function feedbackWithin(dialog: HTMLDialogElement) {
   return active?.within(dialog)
 }
 
+export function hasConfirmationOverride() {
+  return active?.customConfirmation === true
+}
+
 export function confirmAction(request: ConfirmationRequest): Promise<boolean> {
   return active?.confirm(request) ?? Promise.resolve(false)
 }
@@ -130,6 +134,7 @@ function install(router: Pick<Router, 'on'>, translate: (message: string) => str
 
   return {
     within: view.within,
+    customConfirmation: options.confirm !== undefined,
     confirm(request: ConfirmationRequest): Promise<boolean> {
       if (!ask || pending) return Promise.resolve(false)
       const source = window.location.href

@@ -196,6 +196,30 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
   .flint-editor-dialog .flint-notifications { inset-block: auto 5.5rem; max-height: 25dvh; }
 }
 
+.flint-action-selection {
+  display: grid;
+  gap: .625rem;
+  padding: .875rem;
+  border-radius: .625rem;
+  background: var(--flint-surface-muted);
+  overflow-wrap: anywhere;
+  font-size: .9375rem;
+}
+.flint-action-selection summary { cursor: pointer; color: var(--flint-accent-text); }
+.flint-action-selection details > div { margin-block-start: .5rem; }
+.flint-action-selection details[open] { max-block-size: 12rem; overflow: auto; }
+.flint-action-ids { display: flex; flex-wrap: wrap; gap: .375rem; }
+.flint-action-ids span {
+  min-width: 0;
+  padding: .125rem .5rem;
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: .375rem;
+  font-variant-numeric: tabular-nums;
+}
+.flint-action-dialog .flint-editor-actions .flint-button { white-space: normal; overflow-wrap: anywhere; }
+.flint-action-retry { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
 .flint-section-groups {
   display: grid;
   min-inline-size: 0;

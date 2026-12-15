@@ -15,6 +15,8 @@ import { customPage } from './CustomPage.ts'
 
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { default as ChoicePicker } from './ChoicePicker.vue'
+export { default as RecordActionButton } from './RecordActionButton.vue'
+export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from '../shared/actionButton.ts'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
 export type { FieldChoice, SectionDescriptor, SectionResult, SectionState } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'

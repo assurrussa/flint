@@ -102,6 +102,12 @@ test('handles row, detail and bulk order actions with conflicts and cancellation
   expect((await raced).status()).toBe(409);
   await expect(page.locator('.flint-record-badge[data-tone="warning"]')).toHaveCount(1);
   await expect(page.locator('.flint-record-badge[data-tone="info"]')).toHaveCount(8);
+  const review = page.locator('.flint-action-dialog[open]');
+  await expect(review.locator('.flint-conflict')).toContainText('The selection changed.');
+  await expect(button(review, 'Start processing 8 of 9')).toBeVisible();
+  await review.getByText('Skipped 1', { exact: true }).click();
+  await expect(review.locator('details[open]')).toContainText('#10');
+  await button(review, 'Close').click();
 
   await all.check();
   await button(bulk, 'Cancel order 9 of 10').click();
@@ -113,6 +119,7 @@ test('handles row, detail and bulk order actions with conflicts and cancellation
   await expect(comment).toHaveAttribute('aria-required', 'true');
   await button(dialog, 'Cancel order 9 of 10').click();
   await expect(comment).toHaveAttribute('aria-invalid', 'true');
+  await expect(comment).toBeFocused();
   await expect(reason).toHaveValue('other');
   await reason.selectOption({ label: 'Customer request' });
   await expect(comment).toHaveCount(0);
@@ -121,7 +128,18 @@ test('handles row, detail and bulk order actions with conflicts and cancellation
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
   await capture(page, info, 'cancel-mobile');
+  // The record still qualifies for cancellation but the old revision must be rejected.
+  await post(page, orders + '/4/actions/process', { revision: '2', confirmed: true });
+  const conflict = page.waitForResponse(response => response.url().endsWith('/bulk-actions/cancel'));
   await button(dialog, 'Cancel order 9 of 10').click();
+  expect((await conflict).status()).toBe(409);
+  await expect(dialog.locator('.flint-conflict')).toContainText('Available now: 9');
+  await expect(comment).toHaveValue('The customer rescheduled delivery.');
+  await expect(reason).toHaveValue('other');
+  await expect(page.locator('.flint-record-badge[data-tone="danger"]')).toHaveCount(0);
+  const confirmed = page.waitForRequest(request => request.url().endsWith('/bulk-actions/cancel'));
+  await button(dialog, 'Cancel order 9').click();
+  expect((await confirmed).postDataJSON().records).toContainEqual({ id: '4', revision: '3' });
   await expect(dialog).toHaveCount(0);
   await page.setViewportSize({ width: 1350, height: 870 });
   await expect(page.locator('.flint-record-badge[data-tone="danger"]')).toHaveCount(9);
@@ -177,8 +195,12 @@ test('refreshes both the order and its visible items when confirmation conflicts
   await expect(items).toContainText('3,800.00');
   await expect(items).not.toContainText('3,400.00');
   await expect(details.locator('[data-tone="neutral"]')).toHaveText('Draft');
-  await confirm(page, details, 'Confirm order');
+  const review = page.locator('.flint-action-dialog[open]');
+  await expect(review.locator('.flint-conflict')).toContainText('The selection changed.');
+  await expect(review.locator('.flint-action-ids')).toHaveText('#' + edit.split('/').at(-2));
+  await button(review, 'Confirm order').click();
   await expect(details.locator('[data-tone="info"]')).toHaveText('Confirmed');
+  await expect(details.locator('header > button').first()).toBeFocused();
 });
 
 test('an order operator can confirm but cannot cancel without the separate permission', async ({ page, browser }) => {

@@ -16,6 +16,8 @@ import type { PageProps } from '../shared/page.ts'
 
 export { HtmlEditor } from './HtmlEditor.tsx'
 export { ChoicePicker } from './ChoicePicker.tsx'
+export { RecordActionButton } from './RecordActionButton.tsx'
+export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from '../shared/actionButton.ts'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
 export type { FieldChoice, SectionDescriptor, SectionResult, SectionState } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'

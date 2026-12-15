@@ -17,9 +17,9 @@ No resource or grid registration is required.
   the current viewer's permissions.
 
 To use the client examples with an installed Flint application, prepare the
-React or Vue client and copy this directory's `reports.ts`, `reports.css`
-and matching `.tsx` or `.vue` files into its `pages/` directory, preserving
-the `Reviews/` subdirectory. Use the generated Vite configuration with
+React or Vue client. Copy `reports.ts`, `reports.css`, `Analytics` and the
+`Reviews/Index` and `Reviews/Show` components into its `pages/` directory.
+Use `.tsx` for React or `.vue` for Vue and preserve `Reviews/`. Use the generated Vite configuration with
 `pagesDir: './pages'`. Rebuild the client and serve its `dist` via
 `Config.ClientFS`. Adapt the Go declarations and model to your own host.
 
@@ -27,3 +27,28 @@ Run `make test-consumer` at the repository root to exercise both packaged
 SDKs. The [browser tests](../../../tests/custom-pages.spec.js) run these
 pages with the original generated scaffold before the consumer adds any
 custom fields, slots or explicitly registered pages.
+
+## Resource actions on application pages
+
+The [action example](../action_desks.go) keeps the starter's independent
+administrator login and catalogue under `/panel`. It adds a Ticket model,
+migration and seeder. Each page calls `ListRecords` for the current query
+and passes those IDs and revisions to `flint.DescribeAction`.
+
+- [TicketDesk](TicketDesk.tsx) ([Vue](TicketDesk.vue)) moves open tickets
+  between queues. The action requires `tickets.move` and explains why
+  closed tickets are skipped.
+- [OrderDesk](OrderDesk.tsx) ([Vue](OrderDesk.vue)) reuses the registered
+  `demo-orders.cancel` action, including its conditional comment field.
+
+Copy the two page components, `actionDesk.ts` and `actionDesk.css` into
+`pages/`. Put [ActionDesk.tsx](../ActionDesk.tsx) or
+[ActionDesk.vue](../ActionDesk.vue) beside the `pages/` directory. This
+shared table passes either `recordId` or `selectedIds` to the SDK's
+`RecordActionButton`. Its async `onRefresh` reloads the same filter, sort
+and page, then returns the new action descriptor. If the read fails, the
+callback throws so the button can offer to retry the read.
+
+Run `make test-browser-action-forms` for the [SQLite browser tests](../../../tests/action-forms.spec.js)
+on both packaged clients. The SQL target `make test-browser-action-forms-sql`
+requires separate disposable PostgreSQL and MySQL databases per client.

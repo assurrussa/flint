@@ -630,6 +630,23 @@ target and `make check-all` require these additional variables.
 Use different database names for the two clients. The harness runs migrations
 and seeds demo records and test accounts. Discard the databases after the run.
 
+The [independent consumer](web/testdata/consumer/action_desks.go) adds
+TicketDesk and OrderDesk under `/panel`. It registers its own ticket migration
+and seeder, and uses the starter's existing order cancellation action. Run
+`make test-browser-action-forms` for both packaged clients on SQLite. Provide
+four additional empty databases for `make test-browser-action-forms-sql` or
+`make check-all`.
+
+| Client | PostgreSQL | MySQL |
+| --- | --- | --- |
+| React | `FLINT_TEST_ACTION_FORMS_REACT_POSTGRES_URL` | `FLINT_TEST_ACTION_FORMS_REACT_MYSQL_URL` |
+| Vue | `FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL` | `FLINT_TEST_ACTION_FORMS_VUE_MYSQL_URL` |
+
+The [browser tests](web/tests/action-forms.spec.js) move tickets, cancel an
+order, revoke an operator's access and recover from a conflict. See
+[using an action on a custom page](../../docs/resource-actions.md#use-an-action-on-a-custom-page)
+for the Go, React and Vue contracts.
+
 Run `make test-browser-operations` from the repository root to exercise
 background exports and confirmed imports in both clients. Each test server
 uses a temporary SQLite database and replaces its Laravel queue worker

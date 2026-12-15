@@ -11,6 +11,7 @@ import (
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -19,9 +20,42 @@ type actionDescription struct {
 	BulkURL string `json:"bulkUrl,omitempty"`
 }
 
+// DescribeAction supplies the same URLs to a custom page as to the resource list.
+func DescribeAction(
+	r *web.Request, model laravelmodel.Compiled, key string, rows []resource.RevisionedID,
+) (*resource.ActionDescriptor, error) {
+	if model == nil {
+		return nil, resource.ErrNotFound
+	}
+	d, err := model.DescribeAction(r, key, rows)
+	if err != nil || d == nil {
+		return d, err
+	}
+	h := resourceHandler{base: "/" + model.Definition().Key}
+	d.CollectionURL = h.collectionURL(r)
+	for i, row := range d.Rows {
+		if !row.Stale {
+			d.Rows[i].URL = h.actionURL(r, row.ID, key)
+		}
+	}
+	d.BulkURL = h.bulkActionURL(r, d.Action)
+	return d, nil
+}
+
+func (h resourceHandler) actionURL(r *web.Request, id, key string) string {
+	return panelweb.MutationURL(r.Context(), h.recordURL(r, id)+"/actions/"+key)
+}
+
+func (h resourceHandler) bulkActionURL(r *web.Request, info resource.RecordActionInfo) string {
+	if !info.Bulk {
+		return ""
+	}
+	return panelweb.MutationURL(r.Context(), h.collectionURL(r)+"/bulk-actions/"+info.Key)
+}
+
 func (h resourceHandler) putActionLinks(r *web.Request, row *panelweb.ResourceListRow, record resource.Record) {
 	for _, state := range record.RecordActions {
-		url := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/actions/"+state.Key)
+		url := h.actionURL(r, record.ID, state.Key)
 		if url == "" {
 			continue
 		}
@@ -54,9 +88,7 @@ func (h resourceHandler) putRecordActions(r *web.Request, props inertia.Props, r
 				// A policy can grant this action for the first time on any page.
 				row.RecordActions[i].Description = &info
 			}
-			if info.Bulk {
-				description.BulkURL = panelweb.MutationURL(r.Context(), h.collectionURL(r)+"/bulk-actions/"+link.Key)
-			}
+			description.BulkURL = h.bulkActionURL(r, info)
 			actions = append(actions, description)
 		}
 	}
@@ -108,6 +140,9 @@ func (h resourceHandler) executeAction(r *web.Request, input laravelmodel.Action
 	ctx := panelweb.WithNoticeLocale(r, panelweb.NoticeLocale(r))
 	outcome, err := h.resource.ExecuteAction(ctx, input)
 	if err != nil {
+		if errors.Is(err, rbac.ErrUnavailable) {
+			return h.resourceError(r, err)
+		}
 		var conflict *resource.ConflictError
 		if input.Bulk && errors.Is(err, resource.ErrInvalidQuery) {
 			return panelweb.CodedResponseError(r, http.StatusBadRequest, "invalid_selection", "Select valid records.")

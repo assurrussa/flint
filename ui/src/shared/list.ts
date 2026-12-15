@@ -6,7 +6,11 @@ import { confirmAction, notifyServer, readNotification, type Notification } from
 import { csrfToken } from './csrf.ts'
 import type { IconName } from './icons.ts'
 import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
-import { actionError, actionPayload, type ActionControl, type ActionDraft, type ActionValidation } from './recordActions.ts'
+import {
+  actionCatalog, actionError, actionPayload, changeActionValue, confirmWithHost, invalidActionDraft, newActionDraft,
+  recordActionControls, reviewActionDraft, type ActionControl, type ActionDraft, type ActionValidation,
+} from './recordActions.ts'
+import { viewedRecord } from './recordDetail.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
 // The server supplies the export URL with the next list. Keep the previous
@@ -220,7 +224,7 @@ export function formQuerySuffix({ formQuery, gridScroll }: Pick<ListProps, 'form
 }
 
 type ListRouter = Pick<Router, 'get' | 'reload'>
-type RefreshResult = { status: 'loaded' | 'failed' | 'cancelled', notification?: Notification, details?: FailureDetails }
+type RefreshResult = { status: 'loaded' | 'failed' | 'cancelled', page?: ListProps, notification?: Notification, details?: FailureDetails }
 
 function refreshList(router: ListRouter, props: ListProps, isActive: () => boolean, explicit = false) {
   return new Promise<RefreshResult>(resolve => {
@@ -260,7 +264,7 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
             typeof fresh.pageSize !== 'number' || fresh.pageSize <= 0) return
         const refresh = (fresh.gridPager as ListProps['gridPager'])?.refresh
         if (!refresh) {
-          result = { status: 'loaded', notification: readNotification(flash?.notification ?? fresh.refreshNotification) }
+          result = { status: 'loaded', page: fresh as unknown as ListProps, notification: readNotification(flash?.notification ?? fresh.refreshNotification) }
           return
         }
 
@@ -273,7 +277,7 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
           preserveState: true,
           onSuccess: ({ props: corrected, flash }) => {
             if (!accepted || !isActive()) result = { status: 'cancelled' }
-            else if (!(corrected.gridPager as ListProps['gridPager'])?.refresh) result = { status: 'loaded', notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
+            else if (!(corrected.gridPager as ListProps['gridPager'])?.refresh) result = { status: 'loaded', page: corrected as unknown as ListProps, notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
           },
           onFinish: () => resolve(result),
         })
@@ -322,10 +326,22 @@ export function recordChanges(resource: Resource, conflict: ListState['conflict'
     !Object.is(before.values[key], current.values[key]))
 }
 
+function reviewListAction(draft: ActionDraft, page?: ListProps) {
+  if (!page) return
+  const { action, row, records } = draft.control
+  const catalog = actionCatalog(page).filter(entry => entry.key === action.key)
+  const target = row ? viewedRecord(page, row.id) : records.map(({ id }) =>
+    viewedRecord(page, id) ?? { id, values: {} })
+  if (!target) return
+  const [control] = recordActionControls(catalog, target, currentLocale.getState().language)
+  return reviewActionDraft(draft, control)
+}
+
 export function createListActions(router: ListRouter) {
   const listeners = new Set<() => void>()
   let state: ListState = { busy: false, error: false, message: '', needsRefresh: false }
   let confirming = false
+  let awaitingReview: ActionDraft | undefined
 
   function update(patch: Partial<ListState>) {
     state = { ...state, ...patch }
@@ -340,6 +356,10 @@ export function createListActions(router: ListRouter) {
     update({ busy: false, needsRefresh: result.status !== 'loaded' && state.needsRefresh })
     if (!listeners.size || result.status === 'failed' && window.location.href !== source) return
     if (result.status === 'loaded') {
+      if (awaitingReview) {
+        update({ actionForm: reviewListAction(awaitingReview, result.page) })
+        awaitingReview = undefined
+      }
       notifyServer(result.notification)
     } else if (result.status === 'failed') {
       const notice = result.notification ?? feedbackMessage(refreshError)
@@ -377,22 +397,15 @@ export function createListActions(router: ListRouter) {
 
   async function beginAction(props: ListProps, control: ActionControl, trigger?: HTMLElement) {
     if (confirming || state.actionForm || state.busy || state.needsRefresh || !control.records.length || control.disabled) return
-    const { action } = control
-    if (action.form) {
-      const values = { ...action.form.initialValues }
-      for (const field of action.form.fields) {
-        if (field.kind === 'boolean' && !field.nullable && !Object.hasOwn(values, field.key)) values[field.key] = false
-      }
-      update({ actionForm: { control, values, trigger, validation: 0 }, message: '', conflict: undefined })
+    const approval = confirmWithHost(control, currentLocale.getState().language, trigger)
+    if (!approval && (control.action.form || control.confirm)) {
+      update({ actionForm: newActionDraft(control, trigger), message: '', conflict: undefined })
       return
     }
     const source = window.location.href
     confirming = true
     try {
-      if (control.confirm && !await confirmAction({
-        title: control.title, confirmLabel: control.label, cancelLabel: translate(currentLocale.getState().language, 'Cancel'),
-        danger: action.danger, trigger,
-      })) return
+      if (approval && !await approval) return
       if (listeners.size && window.location.href === source) await executeAction(props, control)
     } finally {
       confirming = false
@@ -402,15 +415,7 @@ export function createListActions(router: ListRouter) {
   function changeActionField(key: string, value: EditorValue) {
     const draft = state.actionForm
     if (!draft || state.busy) return
-    const values = { ...draft.values, [key]: value }
-    if (value === null) {
-      const field = draft.control.action.form?.fields.find(field => field.key === key)
-      // Clearing a non-nullable input restores the unset create state for both rules and submission.
-      if (field && !field.nullable && (field.kind === 'integer' || field.kind === 'select')) delete values[key]
-    }
-    const errors = { ...draft.errors }
-    delete errors[key]
-    update({ actionForm: { ...draft, values, errors, message: '' } })
+    update({ actionForm: changeActionValue(draft, key, value) })
   }
 
   function cancelAction() {
@@ -418,7 +423,8 @@ export function createListActions(router: ListRouter) {
   }
 
   function submitAction(props: ListProps) {
-    if (state.actionForm) return executeAction(props, state.actionForm.control, state.actionForm)
+    const draft = state.actionForm
+    if (draft?.control.records.length && !draft.control.disabled) return executeAction(props, draft.control, draft)
   }
 
   function executeAction(props: ListProps, control: ActionControl, draft?: ActionDraft) {
@@ -465,7 +471,7 @@ export function createListActions(router: ListRouter) {
 
     const source = window.location.href
     const ownsPage = () => window.location.href === source && listeners.size > 0
-    let invalidForm: ActionDraft | undefined
+    let nextForm: ActionDraft | undefined
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
       const { response, data } = await requestJSON<ActionValidation & { location: string, record: RecordData, message?: string }>(url, method, body)
@@ -485,10 +491,7 @@ export function createListActions(router: ListRouter) {
         if (response.status === 422) {
           const summary = actionError(data, currentLocale.getState().language, draft)
           if (draft) {
-            invalidForm = {
-              ...draft, errors: data.errors, errorCodes: data.errorCodes, errorParams: data.errorParams,
-              validation: draft.validation + 1, message: summary || data.message || notice?.message,
-            }
+            nextForm = invalidActionDraft(draft, data, summary || data.message || notice?.message || '')
             return
           }
           if (summary) notice = { ...notice, type: 'error', message: summary }
@@ -507,6 +510,10 @@ export function createListActions(router: ListRouter) {
         if (response.ok) notifyServer(notice)
         return
       }
+      if (response.status === 409 && draft) {
+        if (result.status === 'loaded') nextForm = reviewListAction(draft, result.page)
+        else awaitingReview = draft
+      }
       const failed = result.status === 'failed'
       const partial = failed && response.ok
       // An unchanged row action succeeds without a write notification.
@@ -521,7 +528,7 @@ export function createListActions(router: ListRouter) {
       update({ error: true, message: unknownDelete, needsRefresh: true })
       notifyServer(notice)
     } finally {
-      update({ busy: false, ...(draft && { actionForm: invalidForm }) })
+      update({ busy: false, ...(draft && { actionForm: nextForm }) })
     }
   }
 
