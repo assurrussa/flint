@@ -233,7 +233,43 @@ func (f orderFixture) checkOrderEdit(t *testing.T, foreign models.DemoOrderItem)
 	f.browser.send(http.MethodDelete, record, `{"revision":"3"}`, f.headers).wantStatus(t, http.StatusOK)
 	f.browser.get(record+"/edit").wantStatus(t, http.StatusNotFound)
 	f.browser.send(http.MethodPatch, record+"/restore", `{"revision":"4"}`, f.headers).wantStatus(t, http.StatusOK)
-	f.latest(t, 1, 20000, 5)
+	f.checkOrderSections(t, record)
+}
+
+func (f orderFixture) checkOrderSections(t *testing.T, record string) {
+	t.Helper()
+	_, items := f.latest(t, 1, 20000, 5)
+	type section struct {
+		SaveURL  string `json:"saveUrl"`
+		Snapshot string `json:"snapshot"`
+	}
+	var page struct {
+		Props struct {
+			SectionState struct {
+				Sections map[string]section `json:"sections"`
+			} `json:"sectionState"`
+		} `json:"props"`
+	}
+	readCatalogPage(t, f.browser.get(record+"/edit"), &page)
+	save := func(key string, values map[string]string, status int) {
+		t.Helper()
+		s := page.Props.SectionState.Sections[key]
+		if s.SaveURL != record+"/sections/"+key || s.Snapshot == "" {
+			t.Fatalf("missing or incorrect %s section", key)
+		}
+		f.send(t, http.MethodPatch, s.SaveURL, map[string]any{"snapshot": s.Snapshot, "values": values}, status)
+	}
+	save("shipping", map[string]string{"fulfillment": "delivery"}, http.StatusUnprocessableEntity)
+	shipping := map[string]string{"fulfillment": "delivery", "address": "42 Market Street"}
+	save("shipping", shipping, http.StatusOK)
+	// The billing snapshot predates the shipping change. It must still work.
+	save("billing", map[string]string{"billing_address": "18 Park Avenue"}, http.StatusOK)
+	save("shipping", map[string]string{"address": "Stale"}, http.StatusConflict)
+	order, after := f.latest(t, 1, 20000, 7)
+	if order.Fulfillment != "delivery" || order.Address != shipping["address"] ||
+		order.BillingAddress != "18 Park Avenue" || !slices.Equal(items, after) {
+		t.Fatalf("section edits changed unrelated data: %+v, %+v", order, after)
+	}
 }
 
 func (f orderFixture) checkSellerOrders(t *testing.T, seller models.DemoSeller, product int64) {

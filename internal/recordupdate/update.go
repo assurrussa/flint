@@ -31,6 +31,22 @@ type Store[T any] struct {
 func Run[T any](
 	ctx context.Context, store Store[T], id, expected string, validate func(T) (map[string]any, error),
 ) (resource.UpdateOutcome, error) {
+	return RunChecked(ctx, store, id, func(row T) error {
+		revision, versioned := store.Revision(row)
+		if !versioned {
+			return nil
+		}
+		return CheckRevision(expected, revision, func() (resource.Record, error) {
+			return store.Project(ctx, row)
+		})
+	}, validate)
+}
+
+// RunChecked verifies the caller's concurrency condition on the authorized,
+// locked row. Writes always advance the stored revision, including for sections.
+func RunChecked[T any](
+	ctx context.Context, store Store[T], id string, check func(T) error, validate func(T) (map[string]any, error),
+) (resource.UpdateOutcome, error) {
 	row, err := store.Lock(ctx, id)
 	if err != nil {
 		return resource.UpdateOutcome{}, err
@@ -38,14 +54,10 @@ func Run[T any](
 	if err := store.Authorize(ctx, &row); err != nil {
 		return resource.UpdateOutcome{}, err
 	}
-	revision, versioned := store.Revision(row)
-	if versioned {
-		if err := CheckRevision(expected, revision, func() (resource.Record, error) {
-			return store.Project(ctx, row)
-		}); err != nil {
-			return resource.UpdateOutcome{}, err
-		}
+	if err := check(row); err != nil {
+		return resource.UpdateOutcome{}, err
 	}
+	revision, versioned := store.Revision(row)
 
 	changes, err := validate(row)
 	if err != nil {

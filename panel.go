@@ -165,9 +165,11 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		ctx := h.panel.withJournal(r.Context(), principal, true)
 		if cfg := h.operations.background; cfg != nil && cfg.Scope != nil && accesscheck.AllowsMutation(ctx) {
 			partition, scopeErr := cfg.Scope.Current(operationWriter(ctx), principal)
-			if scopeErr == nil && partition != "" {
-				ctx = exporting.WithPartition(ctx, partition)
+			if scopeErr != nil {
+				partition = ""
 			}
+			// Preserve an unresolved host partition so scoped writes can fail closed.
+			ctx = exporting.WithPartition(ctx, partition)
 		}
 		r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
 		if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(r) ||

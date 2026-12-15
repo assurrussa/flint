@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -25,23 +26,25 @@ var browserFiles embed.FS
 const clientContract = 9
 
 type clientManifest struct {
-	RelationForms bool     `json:"relationForms,omitempty"`
-	HTMLEditor    bool     `json:"htmlEditor,omitempty"`
-	Client        Client   `json:"client"`
-	Contract      int      `json:"contract"`
-	Components    []string `json:"components"`
-	Pages         []string `json:"pages"`
-	Slots         []string `json:"slots"`
+	IndependentSections bool     `json:"independentSections,omitempty"`
+	RelationForms       bool     `json:"relationForms,omitempty"`
+	HTMLEditor          bool     `json:"htmlEditor,omitempty"`
+	Client              Client   `json:"client"`
+	Contract            int      `json:"contract"`
+	Components          []string `json:"components"`
+	Pages               []string `json:"pages"`
+	Slots               []string `json:"slots"`
 }
 
 type clientBundle struct {
-	relationForms bool
-	htmlEditor    bool
-	files         fs.FS
-	version       string
-	components    []string
-	pages         []string
-	slots         []string
+	independentSections bool
+	relationForms       bool
+	htmlEditor          bool
+	files               fs.FS
+	version             string
+	components          []string
+	pages               []string
+	slots               []string
 }
 
 func supportedClient(client Client) bool {
@@ -68,13 +71,14 @@ func loadBundle(client Client, files fs.FS) (clientBundle, error) {
 	}
 
 	return clientBundle{
-		htmlEditor:    manifest.HTMLEditor,
-		relationForms: manifest.RelationForms,
-		files:         files,
-		version:       "flint:" + string(client) + ":" + fingerprint,
-		components:    manifest.Components,
-		pages:         manifest.Pages,
-		slots:         manifest.Slots,
+		htmlEditor:          manifest.HTMLEditor,
+		independentSections: manifest.IndependentSections,
+		relationForms:       manifest.RelationForms,
+		files:               files,
+		version:             "flint:" + string(client) + ":" + fingerprint,
+		components:          manifest.Components,
+		pages:               manifest.Pages,
+		slots:               manifest.Slots,
 	}, nil
 }
 
@@ -185,6 +189,9 @@ func fingerprintAssets(files fs.FS) (string, error) {
 }
 
 func (b clientBundle) checkComponents(definition resource.Descriptor) error {
+	if !b.independentSections && laravelmodel.HasIndependentSections(definition.Presentation) {
+		return fmt.Errorf("flint: resource %s requires independent sections. Rebuild the client with the bundled SDK", definition.Key)
+	}
 	many := slices.ContainsFunc(definition.Fields, func(f resource.Field) bool { return f.RelationMany })
 	if !b.relationForms && (definition.Snapshot || many) {
 		return fmt.Errorf("flint: resource %s requires relation forms. Rebuild the client with the bundled SDK", definition.Key)

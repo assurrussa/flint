@@ -1,7 +1,7 @@
 import type { Page } from '@inertiajs/core'
 
 import type { Appearance } from './appearance.ts'
-import type { Language } from './locale.ts'
+import type { Language, Parameters } from './locale.ts'
 import type { Notification } from './feedback.ts'
 
 import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/contract.ts'
@@ -48,6 +48,8 @@ export interface Filter {
 }
 
 export interface FormGroup {
+  key?: string
+  saveIndependently?: boolean
   title: string
   titles?: Localized
   fields: string[]
@@ -439,7 +441,33 @@ export interface ReactiveForm {
   initial: FormPreview
 }
 
+export interface SectionDescriptor {
+  key: string
+  saveUrl: string
+  snapshot: string
+  values: Values
+}
+
+export interface SectionState {
+  sections: Record<string, SectionDescriptor>
+  remainderSnapshot: string
+  revision?: string
+  snapshot?: string
+}
+
+export interface SectionResult extends FailureDetails {
+  key?: string
+  changed?: boolean
+  sectionState?: SectionState
+  code?: string
+  message?: string
+  errors?: Record<string, string>
+  errorCodes?: Record<string, string>
+  errorParams?: Record<string, Parameters>
+}
+
 export interface FormProps extends ShellProps {
+  sectionState?: SectionState
   reactive?: ReactiveForm
   relationsUrl?: string
   hasRelations?: boolean

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import type { Field } from '../shared/contracts.ts'
 import { editorHasChanges, editorUploadsReady, type EditorState } from '../shared/editor.ts'
+import { wholeFormBlocked } from '../shared/sectionEditor.ts'
 import { display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { readonlyRows } from '../shared/repeater.ts'
@@ -56,7 +57,7 @@ const compared = computed(() => {
       <p>{{ t('Reopen the record to edit the latest version.') }}</p>
     </template>
     <button v-else type="button" class="flint-button" :class="{ 'flint-button-danger': deleting }"
-            :disabled="state.busy || (!deleting && (!editorHasChanges('edit', state) || !editorUploadsReady(state)))"
+            :disabled="wholeFormBlocked(state) || (!deleting && (!editorHasChanges('edit', state) || !editorUploadsReady(state)))"
             @click="$emit('apply', $event)">
       {{ t(deleting ? 'Delete current record' : 'Apply my changes') }}
     </button>

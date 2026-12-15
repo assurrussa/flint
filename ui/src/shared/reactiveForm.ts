@@ -113,7 +113,7 @@ export function createReactiveForm(
 ) {
   const groups = definition.repeaters ?? []
   // Validation redirects can update page props while the old draft is still open.
-  const { revision, snapshot } = props.record ?? {}
+  let { revision, snapshot } = props.record ?? {}
   const initial = definition.initial ?? {}
   let next = 0
   const initialRows: DraftRows = Object.fromEntries(groups.map(group => [
@@ -276,6 +276,14 @@ export function createReactiveForm(
       })
     },
     refresh: () => schedule(draft.rows, true),
+    rebase(nextRevision?: string, nextSnapshot?: string, refresh = false) {
+      revision = nextRevision
+      snapshot = nextSnapshot
+      // Late lookups and previews still carry the prior record version.
+      // Preserve row identities and never reinitialize from the page props.
+      if (draft.pending || refresh) schedule(draft.rows, true)
+      else update({ generation: draft.generation + 1 })
+    },
     changed(key: string) {
       if (!definition.dependencies?.includes(key)) return
       // A second edit can cancel the first preview. Before switching the

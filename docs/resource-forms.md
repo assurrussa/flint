@@ -43,6 +43,97 @@ sizes fail registration. Closing a section or switching tabs retains the
 draft, editor history and selected files. Validation opens the section
 containing the first invalid control.
 
+## Save one section at a time
+
+Open a draft [starter order](../examples/starter/bootstrap/orders.go), edit
+its billing address, change a quantity and choose delivery. Enter a shipping
+address and click **Save Shipping**. The shipping details are now stored.
+The billing address, quantity and recalculated total remain in the open
+form. Cancelling the form discards those drafts and keeps the saved address.
+On [products](../examples/starter/bootstrap/catalog.go), save the name or
+price separately while a photo is selected for the next full save. See
+the [React order editor](starter-sections-react.png) and the
+[Vue product conflict](starter-sections-vue.png).
+
+For an existing resource, put a unique, stable `Key` and
+`SaveIndependently: true` on each group that needs a separate save button.
+The order already declares the fields, conditional rules and row policy.
+
+```go
+definition.Concurrency = flint.Concurrency{RevisionColumn: "revision"}
+definition.Presentation.EditLayout = &resource.FormLayout{
+    Tabs: []resource.FormTab{{
+        Key: "order", Title: "Order",
+        Fields: []string{"seller", "items", "total"},
+        Sections: []resource.FormSection{
+            {
+                Key: "shipping", Title: "Shipping",
+                Fields: []string{"fulfillment", "address"},
+                SaveIndependently: true,
+            },
+            {
+                Key: "billing", Title: "Billing",
+                Fields: []string{"billing_address"},
+                SaveIndependently: true,
+            },
+        },
+    }},
+}
+```
+
+- Declare independent groups in `EditLayout`. Creating a record and editing a
+  child through a Relation Manager still use a single save. The regular
+  **Save** button checks the whole record. Remove the opt-in to return to
+  ordinary editing. No Flint table or section column is needed.
+- Use readable, updatable built-in text, boolean, integer or fixed-choice
+  single-select fields. Fields with custom Go JSON or text encoders or
+  decoders, display formatters, list text callbacks or custom components
+  cannot participate. The same restrictions apply to conditional drivers.
+  Keep files, relationships, computed controls, repeaters and fields
+  that drive reactive calculations or
+  dependent choices outside the group. Flint rejects incompatible
+  declarations during registration.
+- Use either a numeric revision or [snapshot mode](relation-forms.md#edit-without-a-revision-column).
+  Last-write-wins resources cannot opt in. A verified panel principal and
+  a stable Laravel `APP_KEY` shared by all replicas are required.
+- Rebuild custom React and Vue clients with the bundled SDK. Flint checks
+  the `independentSections` manifest flag only for resources that opt in.
+  Use named fields in Go `resource.FormSection` literals when upgrading.
+
+### What happens if another editor saves first?
+
+Two people can start with the same order and save **Shipping** and
+**Billing** in either order. Flint checks the original values of the
+requested section and its conditional dependencies under the record lock.
+The server evaluates the submitted fields against the latest stored model.
+A draft in another group never reaches the validator. The host's
+`ValidateUpdate` still checks the complete candidate, so a business rule
+can prevent an individual save.
+
+Keep a condition and its driver together if users need to change both in
+one step. For an external driver, the server checks its **stored** value.
+Save the driver first or use a full save to submit both changes together.
+
+If both editors change **Shipping**, the second sees the current values
+beside their draft. **Use current values** replaces only that section.
+**Keep my changes** keeps the edits for review. Press **Save Shipping**
+again to submit them. A second concurrent change can cause another
+conflict. An edit made while a request is in flight stays in draft.
+
+The editor also checks for changes to other drafts before advancing the
+version used by the full form. Resolve outstanding section conflicts
+before saving or deleting the whole record. If data outside those sections
+changed on the server, reopen the record and review it before a full save.
+After an unconfirmed request, check the stored state before retrying.
+
+A section snapshot compares contents, even on a resource with a revision
+column. It cannot detect a change followed by a return to the original
+values. Use the ordinary revision-checked save when every intervening
+write must cause a conflict.
+
+See [saving from a custom page](custom-pages.md#save-a-resource-section)
+for the HTTP contract and working examples in both SDKs.
+
 ## Related records
 
 Add [relation tabs](relation-manager.md) through `ModelOptions.RelationManagers`.

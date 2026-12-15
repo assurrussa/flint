@@ -1,13 +1,18 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
-import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordData, Repeater, Values } from './contracts.ts'
+import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordData, Repeater, SectionResult, Values } from './contracts.ts'
 import { createReactiveForm, moveErrors, type Draft, type FormChanges, type RowAction } from './reactiveForm.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
-import { writableValues } from './formRules.ts'
+import { fieldEntry, writableValues } from './formRules.ts'
 import { confirmDiscard, guardEditor } from './editorGuard.ts'
 import { beginProgress, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
+import { panelRequest } from './panelRequest.ts'
+import {
+  completeSections, reconcileSections, resolveSectionConflict, sectionChanges, sectionDraft,
+  sectionErrors, sectionProblem, wholeFormBlocked, type SectionDraft,
+} from './sectionEditor.ts'
 import { watchMediaProcessing, uploadTus, type MediaProcessingStatus, type UploadStatus } from './tusUpload.ts'
 
 type Mutation = 'save' | 'delete'
@@ -19,6 +24,7 @@ interface Conflict {
 }
 
 export interface EditorState {
+  section?: SectionDraft
   draft?: Draft
   files: Record<string, File>
   tus: Record<string, UploadStatus>
@@ -103,6 +109,8 @@ function validationMessage(language: Language, count: number) {
 }
 
 export function editorMessage(language: Language, state: EditorState) {
+  if (state.section?.stopped) return translate(language, state.section.stopped)
+  if (state.section?.stale) return translate(language, 'Other fields changed. Reopen the record before saving the whole form.')
   const formError = localizedError(language, state.errors._form, state.errorCodes._form, state.errorParams._form)
     || state.draft?.problems._form
   if (formError && (!state.code || state.code === 'check_fields')) return translate(language, formError)
@@ -227,8 +235,8 @@ export interface NestedEditor {
 
 export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>, nested?: NestedEditor) {
   const initial: Values = { ...(props.mode === 'create' ? props.initialValues : undefined), ...props.record?.values }
-  const baseRevision = props.record?.revision
-  const baseSnapshot = props.record?.snapshot
+  let baseRevision = props.record?.revision
+  let baseSnapshot = props.record?.snapshot
   const fields = formFields(props)
   // A fresh token cannot safely authorize replacement of a stale collection.
   const reopen = baseSnapshot !== undefined || fields.some(field => field.relationMany) || !!props.reactive?.repeaters?.length
@@ -239,7 +247,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   let edited: Values = {}
-  let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: initial, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
+  let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: { ...initial }, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
+  if (!nested && props.mode === 'edit' && props.submitUrl && props.sectionState) {
+    state.section = sectionDraft(props.sectionState)
+  }
+  let sending: { controller: AbortController, touched: Set<string> } | undefined
   const form = props.reactive && createReactiveForm(props, props.reactive, () => state.values, draft => {
     const resolved = !draft.pending && !draft.failed && !Object.keys(draft.problems).length
       && !Object.keys(state.errors).length && state.code === 'check_fields'
@@ -256,7 +268,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function syncGuard() {
     // Empty create forms may be submitted, but have no draft to discard.
-    if (router?.on && subscribers.size && !committed && editorHasChanges('edit', state)) {
+    const partial = state.section && (state.section.pending || state.section.conflicts.size || Object.keys(changedValues(initial, edited)).length)
+    if (router?.on && subscribers.size && !committed && (partial || editorHasChanges('edit', state))) {
       releaseGuard ??= guardEditor(router)
     } else {
       releaseGuard?.()
@@ -271,7 +284,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function clearError(key: string) {
-    if (!form || !Object.hasOwn(state.errors, key)) return
+    if ((!form && !state.section) || !Object.hasOwn(state.errors, key)) return
     const errors = { ...state.errors }
     const errorCodes = { ...state.errorCodes }
     const errorParams = { ...state.errorParams }
@@ -282,6 +295,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     show({ errors, errorCodes, errorParams, ...(resolved && { code: undefined, message: '' }) })
   }
 
+  function draftValues() {
+    const values = { ...initial, ...edited }
+    return { values, changed: writableValues(props, values, changedValues(initial, edited)) }
+  }
+
   function set(key: string, value: EditorValue) {
     // A new HTML control displays an absent value as null. Undo must
     // restore omission, including for a non-nullable string column.
@@ -290,9 +308,18 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     } else {
       edited = { ...edited, [key]: value }
     }
-    const values = { ...initial, ...edited }
+    sending?.touched.add(key)
+    let section = state.section
+    if (section?.notices.size) {
+      const owner = Object.values(section.base.sections).find(group => Object.hasOwn(group.values, key))
+      if (owner) {
+        const notices = new Map(section.notices)
+        notices.delete(owner.key)
+        section = { ...section, notices }
+      }
+    }
     clearError(key)
-    show({ values, changed: writableValues(props, values, changedValues(initial, edited)) })
+    show({ ...draftValues(), section })
     form?.changed(key)
   }
 
@@ -436,7 +463,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function dismiss(destination = props.backUrl ?? props.resource.url) {
     // A completed write keeps Save latched, but must still allow leaving.
-    if (confirming || (state.busy && !committed && state.code !== 'unconfirmed_mutation')) return
+    if (confirming || state.section?.pending || (state.busy && !committed && state.code !== 'unconfirmed_mutation')) return
     if (!nested) return visitDestination(destination)
     if (!editorHasChanges('edit', state)) return nested.dismiss()
     confirming = true
@@ -453,13 +480,14 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   async function remove(compare = false, trigger?: HTMLElement) {
-    if (!props.deleteUrl || confirming || state.busy) return
+    if (!props.deleteUrl || confirming || wholeFormBlocked(state)) return
     const conflict = state.conflict
     if (compare ? conflict?.operation !== 'delete' : conflict) return
     const source = window.location.href
     confirming = true
     try {
-      if (await confirmRecordRemoval(props.resource, conflict?.record ?? props.record, trigger) &&
+      const record = state.section && props.record ? { ...props.record, values: initial } : props.record
+      if (await confirmRecordRemoval(props.resource, conflict?.record ?? record, trigger) &&
           subscribers.size > 0 && window.location.href === source && state.conflict === conflict) {
         await submit('delete', compare)
       }
@@ -468,8 +496,72 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
   }
 
+  function resolveSection(key: string, keep: boolean) {
+    const draft = state.section
+    const conflict = draft?.conflicts.get(key)
+    if (!draft || !conflict || draft.pending || draft.stopped || state.busy) return
+    const section = resolveSectionConflict(draft, conflict, keep, initial, edited)
+    show({ ...draftValues(), ...sectionErrors(state, conflict), section })
+  }
+
+  async function saveSection(key: string) {
+    const draft = state.section
+    const group = fieldEntry(draft?.base.sections, key)
+    if (!draft || !group || draft.stopped || draft.pending || draft.conflicts.has(key) || state.busy || confirming) return
+    const values = sectionChanges(group, state.changed)
+    if (!Object.keys(values).length) return
+    const controller = new AbortController()
+    const touched = new Set<string>()
+    sending = { controller, touched }
+    const notices = new Map(draft.notices)
+    notices.delete(key)
+    show({ section: { ...draft, pending: key, notices } })
+    const reply = await panelRequest<SectionResult>(group.saveUrl, {
+      method: 'PATCH', signal: controller.signal, body: { snapshot: group.snapshot, values },
+    }).catch(() => undefined)
+    sending = undefined
+    if (controller.signal.aborted) return
+    const { pending: _, ...latest } = state.section!
+    const data = reply?.data ?? {}
+    const status = reply?.response.status ?? 0
+    const saved = status === 200 && data.key === key && typeof data.changed === 'boolean'
+    const conflict = status === 409 && data.code === 'section_changed'
+    if ((saved || conflict) && data.sectionState && completeSections(draft.base, data.sectionState)) {
+      const section = reconcileSections(latest, data.sectionState, key, saved ? values : undefined, initial, edited, touched)
+      if (!section.stale) {
+        baseRevision = section.base.revision
+        baseSnapshot = section.base.snapshot
+        form?.rebase(baseRevision, baseSnapshot, !!state.conflict)
+      }
+      const clearConflict = state.conflict ? { conflict: undefined, message: '', code: undefined } : {}
+      show({ section, ...draftValues(), ...sectionErrors(state, group), ...clearConflict })
+      return
+    }
+    if (data.errorCodes?._form === 'invalid_snapshot' || [401, 403, 404, 419].includes(status)) {
+      const stopped = status === 422 ? 'Reopen the record before saving.'
+        : rejectionNotice(status, reply?.response.headers)?.message ?? 'Reopen the record to edit the latest version.'
+      show({ section: { ...latest, stopped } })
+      return
+    }
+    if (status >= 400 && status < 500 && status !== 409) {
+      const errors = new Map(latest.notices)
+      const outdated = Object.keys(group.values).some(field => touched.has(field))
+      if (status === 422 && !outdated) errors.set(key, sectionProblem(group, data))
+      if (status !== 422) {
+        const notice = rejectionNotice(status, reply?.response.headers)
+        errors.set(key, { message: notice?.message ?? 'The operation could not be completed.', error: true })
+      }
+      show({ section: { ...latest, notices: errors }, ...(status === 422 && !outdated && sectionErrors(state, group, data)) })
+      return
+    }
+    const stopped = saved && !data.sectionState ? 'Section saved. You can no longer edit this record.'
+      : status === 409 ? 'Reopen the record to edit the latest version.'
+        : 'The result could not be confirmed. Check the record before retrying.'
+    show({ section: { ...latest, stopped } })
+  }
+
   async function submit(operation: Mutation, compare = false, continueEditing = false) {
-    if (state.busy || (state.conflict && !compare)) return
+    if (wholeFormBlocked(state) || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
     if (compare && state.conflict?.reopen) return
     if (!deleting && (!editorHasChanges(props.mode, state) || !editorUploadsReady(state))) return
@@ -557,6 +649,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   return {
+    saveSection,
+    resolveSection,
     set,
     changeRows,
     setRow,
@@ -599,6 +693,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         // React can immediately re-subscribe; only abort for a genuine unmount.
         queueMicrotask(() => {
           if (subscribers.size) return
+          sending?.controller.abort()
           form?.cancel()
           uploads.forEach(upload => upload.controller.abort())
           savedWatch?.abort()

@@ -40,6 +40,7 @@ try {
       "export type { RecordDetailProps } from './shared/recordDetail.ts'\n" +
       "export type { PageProps } from './shared/page.ts'\n" +
       "export type { PanelRequestOptions } from './shared/panelRequest.ts'\n" +
+      "export type { SectionDescriptor, SectionResult, SectionState } from './shared/contracts.ts'\n" +
       "export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
       `export { ChoicePicker, HtmlEditor, Shell, beginProgress, confirmAction, mountFlint, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter } from '${entry}'\n` +
       `export type { ChoicePickerProps, ChoiceSource, ChoiceValue, FieldChoice } from '${entry}'\n` +

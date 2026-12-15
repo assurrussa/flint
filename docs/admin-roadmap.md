@@ -22,6 +22,7 @@ publishing and cache invalidation in the application.
 | P1.5.3 | Follow up on important events | [Notification center](notification-center.md) | Retry delivery, restart the app and mark a snapshot read while another message arrives. Verify isolation by account and scope. |
 | P1.5.4 | Build a panel without resources | [Independent consumer](../examples/starter/web/testdata/consumer/custom_pages.go) | Run `make test-consumer` against the packaged Go module and both SDKs. |
 | P2 | Remove or restore an individual record | [Explicit delete and restore](resource-forms.md#use-a-separate-database-for-ordinary-forms) | Test stale revisions, separate grants and transaction rollback. Bulk changes remain unavailable on an explicit connection. |
+| P2.1 | Save part of an existing form | [Independent sections](resource-forms.md#save-one-section-at-a-time) | Save shipping while keeping billing and order items in draft. Resolve a same-section conflict without replacing another editor's changes. |
 
 ## Further work
 
@@ -30,7 +31,6 @@ that would make each addition useful to another application.
 
 | Priority | What already works | Proposed capability | Acceptance example |
 | --- | --- | --- | --- |
-| P2.1 | [Form sections and tabs](resource-forms.md) | Save individual sections independently | Update shipping details while keeping a draft billing address. Resolve a conflict in just one section. |
 | P2 | [Inline edits](resource-forms.md#quick-edits-and-copies) and [record actions](resource-actions.md) | Reuse an action form in a custom grid | Review the affected records before confirming a move. Keep the page, filters and keyboard focus. Recheck permission at submission. |
 | P2 | [DataGrid](datagrid.md) and [repeaters](reactive-forms.md) | Edit selected cells across rows | Fill a group of prices, identify an invalid cell, preview the differences and submit changed rows only. |
 | P2 | [Administrator directory](access.md) and personal profiles | Delegate editing of staff details | Separate actor and target. Deny revoked access and stale writes, and audit the changed keys without storing private values. |

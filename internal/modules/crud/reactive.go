@@ -12,6 +12,11 @@ import (
 )
 
 func (h resourceHandler) installFormRoutes(module *panelweb.Module) {
+	if h.resource.HasSections() {
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPatch, Path: h.base + "/{id}/sections/{section}", Handler: h.saveSection,
+		})
+	}
 	if h.resource.HasRepeaters() {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodGet, Path: h.base + "/{id}/repeater", ReadOnlyView: true, Handler: h.detailGroups,

@@ -41,12 +41,24 @@ func historyResource() flint.Registration {
 	}
 	return flint.Model(flint.Resource[historyProduct]{
 		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Presentation: resource.Presentation{EditLayout: &resource.FormLayout{Tabs: []resource.FormTab{{
+			Key: "item", Title: "Item", Sections: []resource.FormSection{
+				{Key: "identity", Title: "Identity", Fields: []string{"name"}, SaveIndependently: true},
+				{Key: "cost", Title: "Cost", Fields: []string{"price"}, SaveIndependently: true},
+			},
+		}}}},
 		Fields: []flint.Field{fields.Integer("price", "Price", fields.Editable()), fields.Text("name", "Name", fields.Editable())},
 	}, flint.ModelOptions[historyProduct]{
 		Scope: func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
 			return q.WhereEq("team", "north")
 		},
 		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
+		AfterWrite: func(_ context.Context, _ resource.Operation, row historyProduct) error {
+			if row.Name == "Rejected" {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
 		History: flint.History[historyProduct]().Fields("price", "name").AuthorizeView(allow).AllowRestore().AuthorizeRestore(allow).
 			Scope(func(_ context.Context, row historyProduct) (string, error) { return "team/" + row.Team, nil }),
 	})

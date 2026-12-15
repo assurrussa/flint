@@ -24,6 +24,7 @@ BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
 BROWSER_ORDERS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:orders
+BROWSER_SECTIONS = $(BROWSER_ENV) FLINT_TEST_SECTIONS=$(1) $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:actions
 # Start fresh directory fixtures to stay within the normal owner sign-in limits.
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
@@ -39,7 +40,7 @@ BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue test-dokploy-mcp \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
-	test-ui test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-actions test-browser-imports test-browser-operations test-browser-monitoring test-browser-messages \
+	test-ui test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-actions test-browser-imports test-browser-operations test-browser-monitoring test-browser-messages \
 	test-browser-mcp test-datagrid test-starter-uploads test-starter-video test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
@@ -47,6 +48,7 @@ help:
 	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, lint-install, browser-install' \
+	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (disposable PostgreSQL and MySQL fixtures)' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -152,7 +154,7 @@ lint-fix:
 	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
 	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --fix --timeout=5m $(GO_PACKAGES)
 
-# The test servers use their own temporary SQLite databases, not the demo .env writer.
+# Test servers use temporary SQLite databases unless given dedicated section fixtures.
 test-browser:
 	$(BROWSER_ASSETS)
 	$(BROWSER_STANDARD)
@@ -172,6 +174,22 @@ test-browser-relations:
 test-browser-orders:
 	$(BROWSER_ASSETS)
 	$(BROWSER_ORDERS)
+
+test-browser-sections:
+	$(BROWSER_ASSETS)
+	$(call BROWSER_SECTIONS,sqlite)
+
+test-browser-sections-sql: check-section-sql-fixtures
+	$(BROWSER_ASSETS)
+	$(call BROWSER_SECTIONS,postgres)
+	$(call BROWSER_SECTIONS,mysql)
+
+.PHONY: check-section-sql-fixtures
+check-section-sql-fixtures:
+	@set -eu; for engine in POSTGRES MYSQL; do for client in REACT VUE; do \
+	  var="FLINT_TEST_SECTIONS_$${client}_$${engine}_URL"; \
+	  if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; exit 1; fi; \
+	done; done
 
 test-browser-actions:
 	$(BROWSER_ASSETS)
@@ -265,8 +283,8 @@ test-consumer:
 check: test
 	$(MAKE) check-common
 
-check-all: test-integration-db
-	$(MAKE) check-common
+check-all: check-section-sql-fixtures test-integration-db
+	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1
 
 check-common:
 	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid
@@ -284,6 +302,11 @@ check-common:
 	  $(BROWSER_DIRECTORY); \
 	  $(BROWSER_RELATIONS); \
 	  $(BROWSER_ORDERS); \
+	  $(call BROWSER_SECTIONS,sqlite); \
+	  if [ "$(FLINT_CHECK_SECTION_SQL)" = 1 ]; then \
+	    $(call BROWSER_SECTIONS,postgres); \
+	    $(call BROWSER_SECTIONS,mysql); \
+	  fi; \
 	  $(BROWSER_ACTIONS); \
 	  $(BROWSER_IMPORTS); \
 	  $(BROWSER_OPERATIONS); \

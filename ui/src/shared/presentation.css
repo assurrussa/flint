@@ -203,6 +203,12 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
   align-content: start;
 }
 .flint-field-group, .flint-form-control { min-inline-size: 0; }
+.flint-section-actions { margin-block-start: .8rem; display: grid; gap: .65rem; min-width: 0; }
+.flint-section-actions .flint-actions { justify-content: flex-end; }
+.flint-section-actions .flint-button { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.flint-section-actions [role="status"] { color: var(--flint-muted); font-size: .9rem; }
+.flint-section-actions .flint-conflict { min-width: 0; overflow-wrap: anywhere; }
+.flint-section-actions .flint-table :is(th, td) { white-space: pre-wrap; }
 .flint-field-group > :is(summary, h3) {
   font-size: 1rem;
   font-weight: 600;
