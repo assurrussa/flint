@@ -60,12 +60,26 @@ type FormLayout struct {
 
 // FormSection groups a tab's remaining fields below its ungrouped controls.
 type FormSection struct {
-	Title       string            `json:"title"`
-	Titles      map[string]string `json:"titles,omitempty"`
-	Fields      []string          `json:"fields"`
-	Columns     int               `json:"columns,omitempty"`
-	Collapsible bool              `json:"collapsible,omitempty"`
-	Collapsed   bool              `json:"collapsed,omitempty"`
+	// Key identifies the section across locales. Independent saving requires
+	// a unique key in the resource's EditLayout.
+	Key string `json:"key,omitempty"`
+	// SaveIndependently enables a partial update of this saved record.
+	SaveIndependently bool              `json:"saveIndependently,omitempty"`
+	Title             string            `json:"title"`
+	Titles            map[string]string `json:"titles,omitempty"`
+	Fields            []string          `json:"fields"`
+	Columns           int               `json:"columns,omitempty"`
+	Collapsible       bool              `json:"collapsible,omitempty"`
+	Collapsed         bool              `json:"collapsed,omitempty"`
+}
+
+// SectionDescriptor is the authorized edit state of one saved record section.
+// Submit changed fields to SaveURL with this Snapshot. The URL grants no access.
+type SectionDescriptor struct {
+	Key      string         `json:"key"`
+	SaveURL  string         `json:"saveUrl"`
+	Snapshot string         `json:"snapshot"`
+	Values   map[string]any `json:"values"`
 }
 
 // When compares a scalar field against its public string representation,

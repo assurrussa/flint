@@ -108,8 +108,11 @@ applying changes again.
 This mode compares current contents. It cannot detect a value that changed
 and then returned to its original state, or changes outside the declared
 fields and memberships. Use a numeric revision when every transition matters.
-Snapshot mode covers ordinary edits. It does not enable deletion, inline or
-bulk actions, or nested row editors.
+Snapshot mode covers ordinary edits and [independent scalar sections](resource-forms.md#save-one-section-at-a-time).
+For example, the [custom session page](custom-pages.md#save-a-resource-section)
+can rename a session after a change to its instructors. A stale full save
+still conflicts. Snapshot mode does not enable deletion, inline or bulk
+actions, or nested row editors.
 
 ## Use the picker on a custom page
 

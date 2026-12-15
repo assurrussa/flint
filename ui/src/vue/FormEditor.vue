@@ -20,6 +20,8 @@ import Icon from './Icon.vue'
 import ImagePreview from './ImagePreview.vue'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import FieldGroup from './FieldGroup.vue'
+import SectionActions from './SectionActions.vue'
+import { wholeFormBlocked } from '../shared/sectionEditor.ts'
 import { formBackground, formLayout, formSections, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
 import '../shared/presentation.css'
@@ -37,9 +39,9 @@ const form = shallowRef<HTMLFormElement | null>(null)
 const background = formBackground(toRaw(props.resource))
 const container = shallowRef<HTMLElement>()
 const heading = computed(() => recordTitle(props.resource, props.record && manages.value.values
-  ? { ...props.record, values: { ...props.record.values, ...manages.value.values } } : props.record))
+  ? { ...props.record, values: { ...props.record.values, ...manages.value.values } } : props.record, state.value.section))
 const layout = computed(() => formLayout(props))
-const sections = computed(() => formSections(props, locale.value.language, state.value.tus, state.value.values))
+const sections = computed(() => formSections(props, locale.value.language, state.value.tus, state.value.values, state.value))
 const selected = shallowRef(sections.value[0]!.key)
 const shown = computed(() => sections.value.filter(shownSection))
 const active = computed(() => shown.value.find(section => section.key === selected.value) ?? shown.value[0] ?? sections.value[0]!)
@@ -100,7 +102,7 @@ function apply(event: MouseEvent) {
                @click="link.newTab || editor.leave($event, link.url)">{{ localized(locale.language, link.title, link.titles) }}</a>
           </div>
           <button v-if="background || nested" type="button" class="flint-icon-button" :aria-label="t('Close')"
-            :disabled="state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
+            :disabled="!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
         </header>
         <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
           <div v-if="tabs" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
@@ -151,6 +153,7 @@ function apply(event: MouseEvent) {
                                @update:model-value="editor.set(field.key, $event)" @file="(file, processing) => editor.setFile(field.key, file, processing)" />
                   </template>
                 </div>
+                <SectionActions v-if="group.controls" :controls="group.controls" :title="group.title ?? ''" :editor="editor" />
               </FieldGroup>
             </div>
             <button v-if="active === section && photo && src" type="button" class="flint-form-image"
@@ -165,16 +168,16 @@ function apply(event: MouseEvent) {
           <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
           <footer class="flint-actions flint-editor-actions">
             <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
-                    :disabled="state.busy || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">
+                    :disabled="wholeFormBlocked(state) || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">
               <Icon name="trash" />{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}
             </button>
             <button v-if="nested" type="button" class="flint-button flint-button-secondary" @click="editor.dismiss()">{{ t('Cancel') }}</button>
             <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
-            <button v-if="submitUrl" class="flint-button" type="submit" data-flint-save="" :disabled="state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
+            <button v-if="submitUrl" class="flint-button" type="submit" data-flint-save="" :disabled="wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
               {{ t('Save') }}
             </button>
             <button v-if="hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
-              data-continue="" :disabled="state.busy || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>
+              data-continue="" :disabled="wholeFormBlocked(state) || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>
           </footer>
         </form>
       </div>

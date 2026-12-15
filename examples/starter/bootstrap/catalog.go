@@ -19,6 +19,7 @@ import (
 const (
 	demoCatalogNameKey = "name"
 	demoPriceKey       = "price"
+	demoPriceRU        = "Цена"
 	demoSellerKey      = "seller"
 	demoProductKey     = "product"
 	demoSellerRU       = "Продавец"
@@ -227,7 +228,7 @@ func demoUploadProfiles() map[string]resource.Upload {
 
 func demoProducts(editable, photoUploads, video, audited bool) flint.Registration {
 	price := fields.Integer(demoPriceKey, "Price", fields.Sortable(), fields.Currency(demoCurrency),
-		fields.Labels(map[string]string{"ru": "Цена"}))
+		fields.Labels(map[string]string{"ru": demoPriceRU}))
 	price.Create, price.Update = editable, editable
 	definition := flint.Resource[models.DemoProduct]{
 		Key: "demo-products", Title: "Demo products", Titles: map[string]string{"ru": demoProductsRU},
@@ -325,20 +326,31 @@ func demoProducts(editable, photoUploads, video, audited bool) flint.Registratio
 			{Key: demoProductKey, Title: "Product", Titles: map[string]string{"ru": demoProductRU}, Fields: productFields},
 			{Key: "relations", Title: "Relations", Titles: map[string]string{"ru": "Связи"}, Fields: []string{demoSellerKey}},
 		}
-		if len(productFields) > 2 {
-			definition.Presentation.EditLayout = &resource.FormLayout{Tabs: []resource.FormTab{
-				{
-					Key: demoProductKey, Title: "Product", Titles: map[string]string{"ru": demoProductRU},
-					Fields: productFields[:2],
-					Sections: []resource.FormSection{{
-						Title: "Media", Titles: map[string]string{"ru": "Медиа"}, Fields: productFields[2:], Collapsible: true,
-					}},
-				},
-				definition.Presentation.Tabs[1],
-			}}
-		}
+		definition.Presentation.EditLayout = productEditLayout(productFields[2:], definition.Presentation.Tabs[1])
 	}
 	return flint.Model(definition, options)
+}
+
+func productEditLayout(media []string, relations resource.FormTab) *resource.FormLayout {
+	product := resource.FormTab{
+		Key: demoProductKey, Title: "Product", Titles: map[string]string{"ru": demoProductRU},
+		Sections: []resource.FormSection{
+			{
+				Key: demoCatalogNameKey, Title: "Product name", Titles: map[string]string{"ru": "Название товара"},
+				Fields: []string{demoCatalogNameKey}, SaveIndependently: true,
+			},
+			{
+				Key: demoPriceKey, Title: "Price", Titles: map[string]string{"ru": demoPriceRU},
+				Fields: []string{demoPriceKey}, SaveIndependently: true,
+			},
+		},
+	}
+	if len(media) != 0 {
+		product.Sections = append(product.Sections, resource.FormSection{
+			Title: "Media", Titles: map[string]string{"ru": "Медиа"}, Fields: media, Collapsible: true,
+		})
+	}
+	return &resource.FormLayout{Tabs: []resource.FormTab{product, relations}}
 }
 
 func productManagers(editable bool) []flint.RelationManager[models.DemoProduct] {

@@ -116,6 +116,9 @@ type Compiled interface {
 	HistoryAccess(ctx context.Context, id string) (HistoryAccess, error)
 	HistoryScope(ctx context.Context, id string) (string, error)
 	HasManagers() bool
+	HasSections() bool
+	EditSections(ctx context.Context, id string) (resource.Record, *SectionState, error)
+	SaveSection(ctx context.Context, id, key string, input SectionInput) (SectionOutcome, error)
 	HasReactiveForm() bool
 	HasRepeaters() bool
 	ReactiveForm(ctx context.Context, id string, record resource.Record) (*resource.ReactiveForm, error)
@@ -177,6 +180,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	sections           map[string]editSection
 	reactive           *reactivePlan[T]
 	parentFields       map[string]binding
 	groups             []boundGroup[T]
@@ -228,6 +232,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	}
 
 	if err := compiled.compileForm(nil); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+	if err := compiled.compileSections(); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	if err := compiled.bindRecordActions(); err != nil {

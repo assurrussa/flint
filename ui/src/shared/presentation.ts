@@ -3,6 +3,7 @@ import type { Page, Router } from '@inertiajs/core'
 import { controlState, type FormField } from './formRules.ts'
 import type { Field, FormLayout, FormProps, FormTab, ListProps, ListRecord, Resource, Values } from './contracts.ts'
 import { formFields, type EditorState } from './editor.ts'
+import { sectionControls } from './sectionEditor.ts'
 import { feedbackWithin } from './feedback.ts'
 import { fileUploadStatusLabel } from './fileField.ts'
 import { display, rowActionTrigger } from './list.ts'
@@ -11,6 +12,8 @@ import { keyboardModifiesClick } from './navigation.ts'
 import { isDialogBackdrop, recordMediaSource } from './recordDetail.ts'
 
 export interface FieldGroup {
+  saveKey?: string
+  controls?: ReturnType<typeof sectionControls>
   fields: FormField[]
   title?: string
   columns: number
@@ -48,6 +51,7 @@ export function arrangeFields(fields: FormField[], language: Language, layout?: 
     for (const group of tab.sections ?? []) {
       const controls = take(group.fields)
       if (controls.length) groups.push({
+        ...(group.saveIndependently && group.key && { saveKey: group.key }),
         fields: controls, title: localized(language, group.title, group.titles), columns: group.columns ?? columns,
         collapsible: group.collapsible, collapsed: group.collapsed,
       })
@@ -69,7 +73,7 @@ export function formLayout(props: FormProps) {
   return props.mode === 'create' ? p?.createLayout : p?.editLayout
 }
 
-export function formSections(props: FormProps, language: Language, uploads: EditorState['tus'] = {}, values: Values = {}): FormSection[] {
+export function formSections(props: FormProps, language: Language, uploads: EditorState['tus'] = {}, values: Values = {}, state?: EditorState): FormSection[] {
   const fields = formFields(props, true).map(field => controlState(props, field, values))
   for (const group of props.reactive?.repeaters ?? []) {
     fields.push({
@@ -86,6 +90,9 @@ export function formSections(props: FormProps, language: Language, uploads: Edit
   // A pending or failed upload blocks Save across all tabs. Keep the cause
   // visible without changing which field receives focus after validation.
   for (const section of sections) {
+    if (state?.section) for (const group of section.groups) {
+      if (group.saveKey) group.controls = sectionControls(state, group.saveKey, group.fields, language)
+    }
     for (const field of section.fields) {
       const step = uploads[field.key]?.step
       if (!step || step === 'ready') continue
@@ -99,10 +106,11 @@ export function formSections(props: FormProps, language: Language, uploads: Edit
 // Keep inactive controls mounted so tab changes preserve editor history and
 // files, but remove empty destinations from keyboard navigation.
 export function shownSection(section: FormSection) {
-  return section.fields.some(field => !field.concealed)
+  return section.fields.some(field => !field.concealed) || section.groups.some(group => group.controls?.conflict)
 }
 
 export function invalidSection(section: FormSection, state: EditorState) {
+  if (section.groups.some(group => group.controls?.conflict || group.controls?.error)) return true
   const errors = { ...state.errors, ...state.errorCodes, ...state.draft?.problems }
   return section.fields.some(field => !field.inactive && (errors[field.key] ||
     field.repeater && Object.keys(errors).some(key => key.startsWith(field.key + '.'))))
@@ -155,10 +163,11 @@ export function moveTab(event: KeyboardEvent, select: (key: string) => void) {
   buttons[next]!.focus()
 }
 
-export function recordTitle(resource: Resource, record?: FormProps['record'] | ListRecord | null) {
+export function recordTitle(resource: Resource, record?: FormProps['record'] | ListRecord | null, section?: EditorState['section']) {
   const key = resource.presentation?.titleField
   if (!key || !resource.fields.some(field => field.key === key && field.read && !field.hideOnDetail)) return
-  const name = record?.values[key]
+  const group = section && Object.values(section.base.sections).find(item => Object.hasOwn(item.values, key))
+  const name = group ? group.values[key] : record?.values[key]
   return typeof name === 'string' && name.trim() ? name : undefined
 }
 

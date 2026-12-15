@@ -74,6 +74,18 @@ Project appearance uses a use case with a read and compare-and-swap storage cont
 
 `Panel.ReadRecordForUpdate` and `Panel.UpdateRecord` use the resource compiled during registration. The host defines record scope with its Laravel model query and checks the selected record with its operation policy. The update use case checks the expected revision, validates the supplied fields, compares them with the stored values and returns whether it wrote a change. If the caller supplies a transaction, its outer commit still controls durability. The Laravel adapter supplies a transaction for the scoped lock, write, re-read and `AfterWrite` hook. The HTTP adapter translates the existing JSON request into the same operation and maps its outcome to the existing web response.
 
+An [independent section](resource-forms.md#save-one-section-at-a-time) uses
+the same locked update path. Its signed snapshot binds the verified
+principal, panel table prefix, current partition, configured access scope,
+resource, record, section, stored values and conditional drivers. After
+authorization, the writer compares the snapshot with the locked row
+and validates the candidate against
+current data. A changed versioned row advances once. The response supplies
+fresh section snapshots and a separate digest of the other editable data
+so the client can detect stale drafts before a full save. Full saves still
+check their own revision or whole-record snapshot. Custom pages can obtain
+one section through [`flint.EditSection`](custom-pages.md#save-a-resource-section).
+
 ## Schema ownership
 
 One naming policy supplies the physical names used by Flint migrations and repositories. The panel resolves the prefix at registration from `Config.TablePrefix`, the Laravel environment variable `FLINT_TABLE_PREFIX`, or the default `flint_`. Choose the prefix before migrating the database. An explicit schema move is required to change it later. Prefer the standard names for upgrading an existing installation.

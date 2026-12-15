@@ -5,7 +5,8 @@ defineProps<{ group: FieldGroup }>()
 
 <template>
   <component :is="group.collapsible ? 'details' : 'div'" class="flint-field-group"
-             :hidden="group.fields.every(field => field.concealed)" :open="group.collapsible && !group.collapsed || undefined">
+             :hidden="!group.controls?.conflict && !group.controls?.error && group.fields.every(field => field.concealed)"
+             :open="group.collapsible && (!!group.controls?.conflict || group.controls?.error || !group.collapsed) || undefined">
     <summary v-if="group.collapsible">{{ group.title }}</summary>
     <h3 v-else-if="group.title">{{ group.title }}</h3>
     <slot />

@@ -58,6 +58,20 @@ func WithPrefix(ctx context.Context, prefix string) context.Context {
 	return context.WithValue(ctx, prefixKey{}, prefix)
 }
 
+type partitionKey struct{}
+
+// WithPartition binds a request to the host's trusted data partition.
+func WithPartition(ctx context.Context, partition string) context.Context {
+	return context.WithValue(ctx, partitionKey{}, partition)
+}
+
+// Partition distinguishes an unconfigured scope from a failed resolution
+// (an explicitly bound empty partition).
+func Partition(ctx context.Context) (string, bool) {
+	partition, configured := ctx.Value(partitionKey{}).(string)
+	return partition, configured
+}
+
 // Table returns the physical name for a Flint table suffix.
 func Table(ctx context.Context, name string) string {
 	prefix, ok := ctx.Value(prefixKey{}).(string)

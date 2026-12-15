@@ -2,9 +2,10 @@ import type { ReactNode } from 'react'
 import type { FieldGroup as Group } from '../shared/presentation.ts'
 
 export function FieldGroup({ group, children }: { group: Group, children: ReactNode }) {
-  const hidden = group.fields.every(field => field.concealed)
+  const reveal = !!group.controls?.conflict || group.controls?.error
+  const hidden = !reveal && group.fields.every(field => field.concealed)
   if (group.collapsible) {
-    return <details className="flint-field-group" hidden={hidden} open={!group.collapsed}>
+    return <details className="flint-field-group" hidden={hidden} open={reveal || !group.collapsed}>
       <summary>{group.title}</summary>
       {children}
     </details>

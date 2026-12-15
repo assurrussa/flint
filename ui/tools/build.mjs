@@ -128,6 +128,7 @@ function flintRegistry(client, options) {
           contract: 9,
           htmlEditor: true,
           relationForms: true,
+          independentSections: true,
           components: keys(registries.fields),
           pages: keys(registries.pages),
           slots: keys(registries.slots),
