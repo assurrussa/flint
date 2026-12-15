@@ -51,10 +51,14 @@ func AuthorizeRichTextVideo(
 	ctx context.Context, resources map[string]laravelmodel.Compiled, slot resource.UploadTarget, field resource.Field,
 ) error {
 	parent := resources[slot.Resource]
+	parentMedia, ok := parent.(laravelmodel.MediaResource)
+	if !ok {
+		return resource.ErrNotFound
+	}
 	if err := parent.Authorize(ctx, resource.List); err != nil {
 		return err
 	}
-	if err := parent.AuthorizeUploadRow(ctx, slot.RecordID); err != nil {
+	if err := parentMedia.AuthorizeUploadRow(ctx, slot.RecordID); err != nil {
 		return err
 	}
 	target := resources[field.RichTextUpload.Resource]
@@ -158,11 +162,15 @@ func (h resourceHandler) retryRichTextVideo(r *web.Request) *web.Response {
 	if err := AuthorizeRichTextVideo(ctx, h.resources, slot, field); err != nil {
 		return h.resourceError(r, err)
 	}
-	item, err := h.resource.RichTextImage(ctx, slot.RecordID, slot.Field, r.PathValue("image"))
+	mediaCap, ok := h.media()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	item, err := mediaCap.RichTextImage(ctx, slot.RecordID, slot.Field, r.PathValue("image"))
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	status, managed, err := h.resource.ProcessedRichTextVideo(ctx, slot, item)
+	status, managed, err := mediaCap.ProcessedRichTextVideo(ctx, slot, item)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -193,7 +201,11 @@ func (h resourceHandler) richTextVideoRetry(
 			return nil, resource.ErrNotFound
 		}
 		target := resource.UploadTarget{Resource: binding.Resource, RecordID: id, Field: binding.FileField}
-		if err := h.resources[target.Resource].AuthorizeUploadRow(ctx, target.RecordID); err != nil {
+		targetMedia, ok := h.resources[target.Resource].(laravelmodel.MediaResource)
+		if !ok {
+			return nil, resource.ErrNotFound
+		}
+		if err := targetMedia.AuthorizeUploadRow(ctx, target.RecordID); err != nil {
 			return nil, err
 		}
 		return func() error { return retry.RetryFile(ctx, target, item.Key) }, nil

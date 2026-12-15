@@ -17,8 +17,9 @@ import (
 func attachmentUpload(
 	source, target laravelmodel.Compiled, binding *resource.RichTextAttachmentUpload,
 ) *resource.Upload {
-	if target == nil || !resource.ValidRichTextImageID(binding.IDPrefix+"1") ||
-		!target.HasCreateRelation(binding.ParentField, source.ModelType()) {
+	targetMedia, ok := target.(laravelmodel.MediaResource)
+	if !ok || !resource.ValidRichTextImageID(binding.IDPrefix+"1") ||
+		!targetMedia.HasCreateRelation(binding.ParentField, source.ModelType()) {
 		return nil
 	}
 	for _, field := range target.Definition().Fields {
@@ -44,9 +45,13 @@ func validateRichTextUploads(resources map[string]laravelmodel.Compiled) error {
 			if upload == nil {
 				return fmt.Errorf("resource %q field %q: invalid RichText attachment resource, parent or file field", key, field.Key)
 			}
-			compiled.BindRichTextVideo(field.Key, *upload)
+			sourceMedia, ok := compiled.(laravelmodel.MediaResource)
+			if !ok {
+				return fmt.Errorf("resource %q field %q requires media capability", key, field.Key)
+			}
+			sourceMedia.BindRichTextVideo(field.Key, *upload)
 			if field.RichTextMedia == nil {
-				compiled.BindRichTextAttachmentResource(field.Key, target)
+				sourceMedia.BindRichTextAttachmentResource(field.Key, target)
 			}
 		}
 	}

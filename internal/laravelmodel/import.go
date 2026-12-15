@@ -15,18 +15,6 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-type importResource interface {
-	ImportFormats() []excel.Format
-	ImportMaxBytes() int64
-	CanApplyImport() bool
-	CanQueueImport() bool
-	ReadImportReport(ctx context.Context, req importing.ApplyRequest) (importing.Report, error)
-	PrepareImportApply(ctx context.Context) (func(importing.ApplyRequest) (importing.Report, error), error)
-	PrepareImport(ctx context.Context) (func(importing.Request) (importing.Preview, error), error)
-	bindImportTargets(resources map[string]Compiled) error
-	importLookup(key string, source any) (importLookup, string, error)
-}
-
 type (
 	importAlias      struct{ key, projection string }
 	importResolution struct{ key, target, column string }

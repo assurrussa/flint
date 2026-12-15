@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/date"
 
 	"github.com/assurrussa/flint/internal/importing"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -59,17 +60,17 @@ func (p *Panel) queuePreview(ctx context.Context, key string, req QueueImportPre
 		}
 		return p.remapPreview(ctx, owner, c, source)
 	}
-	model := p.operations.Load().resources[key]
-	if model == nil || !model.CanQueueImport() {
+	imp, ok := p.operations.Load().resources[key].(laravelmodel.Importable)
+	if !ok || !imp.CanQueueImport() {
 		return Operation{}, ErrOperationUnavailable
 	}
-	if _, err := model.PrepareImport(ctx); err != nil {
+	if _, err := imp.PrepareImport(ctx); err != nil {
 		return Operation{}, err
 	}
-	if source.Reader == nil || source.Size <= 0 || !slices.Contains(model.ImportFormats(), source.Format) {
+	if source.Reader == nil || source.Size <= 0 || !slices.Contains(imp.ImportFormats(), source.Format) {
 		return Operation{}, ErrInvalidImport
 	}
-	if source.Size > model.ImportMaxBytes() {
+	if source.Size > imp.ImportMaxBytes() {
 		return Operation{}, ErrImportLimit
 	}
 	c.in.Export.Format, c.format = source.Format, string(source.Format)
@@ -124,7 +125,11 @@ func (p *Panel) repeatChild(ctx context.Context, owner operationOwner, c operati
 		return Operation{}, false, err
 	}
 	if c.kind == applyKind {
-		if _, err := model.PrepareImportApply(ctx); err != nil {
+		imp, ok := model.(laravelmodel.Importable)
+		if !ok {
+			return Operation{}, false, ErrOperationUnavailable
+		}
+		if _, err := imp.PrepareImportApply(ctx); err != nil {
 			return Operation{}, false, err
 		}
 	}
@@ -174,7 +179,8 @@ func (p *Panel) ReadImportPreview(ctx context.Context, id string) (OperationPrev
 		return OperationPreview{}, ErrOperationUnavailable
 	}
 	out := OperationPreview{ImportPreview: *in.Preview}
-	if in.Confirmation != "" && row.Successor == "" && p.operations.Load().resources[row.Resource].CanApplyImport() {
+	if imp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Importable); ok &&
+		in.Confirmation != "" && row.Successor == "" && imp.CanApplyImport() {
 		deadline := importing.ConfirmationExpires(in.Confirmation)
 		out.CanApply = date.Now(ctx).Before(deadline)
 		out.ConfirmBefore = &deadline
@@ -206,7 +212,11 @@ func (p *Panel) queueImportApply(
 	if err != nil {
 		return Operation{}, err
 	}
-	if _, err := p.operations.Load().resources[row.Resource].PrepareImportApply(ctx); err != nil {
+	imp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Importable)
+	if !ok {
+		return Operation{}, ErrOperationUnavailable
+	}
+	if _, err := imp.PrepareImportApply(ctx); err != nil {
 		return Operation{}, err
 	}
 	if in.Preview == nil || in.Confirmation == "" {
@@ -232,6 +242,10 @@ func (p *Panel) ReadImportReport(ctx context.Context, id string) (ImportReport, 
 	if err != nil {
 		return ImportReport{}, err
 	}
-	return p.operations.Load().resources[row.Resource].ReadImportReport(importing.WithScope(ctx, in.Partition),
+	imp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Importable)
+	if !ok {
+		return ImportReport{}, ErrOperationUnavailable
+	}
+	return imp.ReadImportReport(importing.WithScope(ctx, in.Partition),
 		ImportApplyRequest{Request: req, Confirmation: in.Confirmation})
 }

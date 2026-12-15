@@ -82,10 +82,11 @@ func TestExportHonorsResourcePolicy(t *testing.T) {
 		}
 		return resource.ErrForbidden
 	}
-	c, err := laravelmodel.Compile(def, opts)
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Exportable](t, compiled)
 	global := exportGrants{"resource.orders.list": {{}}, "resource.orders.export": {{}}}
 	for _, ctx := range []context.Context{t.Context(), accesscheck.Bind(t.Context(), global)} {
 		if _, err := c.AuthorizeExport(ctx); !errors.Is(err, resource.ErrForbidden) {
@@ -108,10 +109,11 @@ func TestExportRequiresExplicitProjectionAndGrant(t *testing.T) {
 		}
 	}
 	opts.Export = orderExport()
-	c, err := laravelmodel.Compile(def, opts)
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Exportable](t, compiled)
 	opts.Export.Formats("html")
 	c.ExportFormats()[1] = "html"
 	opts.Export.Fields("secret")
@@ -133,10 +135,11 @@ func TestExportRequiresExplicitProjectionAndGrant(t *testing.T) {
 		t.Fatalf("global access: %q, %v", scope, err)
 	}
 	opts.Export = orderExport().Limits(3, 256).Authorize(func(context.Context) error { return nil })
-	c, err = laravelmodel.Compile(def, opts)
+	compiled, err = laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c = asCap[laravelmodel.Exportable](t, compiled)
 	if rows, size := c.ExportLimits(); rows != 3 || size != 256 || c.ExportMaxSelected() != 3 {
 		t.Fatalf("wrong custom limits %d rows, %d bytes", rows, size)
 	}
@@ -152,10 +155,11 @@ func TestExportRequiresExplicitProjectionAndGrant(t *testing.T) {
 
 func TestExportRejectsInvalidSelection(t *testing.T) {
 	def, opts := exportDefinition()
-	c, err := laravelmodel.Compile(def, opts)
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Exportable](t, compiled)
 	for _, selection := range []laravelmodel.ExportSelection{
 		{Fields: []string{}},
 		{Fields: []string{"secret"}},
@@ -214,11 +218,11 @@ func TestExportIntersectsListAndDownloadAccess(t *testing.T) {
 	grants := exportGrants{"resource.orders.list": {a, b}, "resource.orders.export": {a}}
 	ctx := accesscheck.Bind(t.Context(), grants)
 	for _, scope := range []string{"", "bad", "org/b", "unknown/a"} {
-		c, err := laravelmodel.Compile(def, orgExportOptions(scope))
+		compiled, err := laravelmodel.Compile(def, orgExportOptions(scope))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := c.AuthorizeExport(ctx); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := asCap[laravelmodel.Exportable](t, compiled).AuthorizeExport(ctx); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("accepted scope %q: %v", scope, err)
 		}
 	}
@@ -227,10 +231,11 @@ func TestExportIntersectsListAndDownloadAccess(t *testing.T) {
 	if _, err := laravelmodel.Compile(def, opts); err == nil {
 		t.Fatal("accepted a scoped export without a partition")
 	}
-	c, err := laravelmodel.Compile(def, orgExportOptions("org/a"))
+	compiled, err := laravelmodel.Compile(def, orgExportOptions("org/a"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Exportable](t, compiled)
 	if scope, err := c.AuthorizeExport(ctx); err != nil || scope != "org/a" {
 		t.Fatalf("valid partition: %q, %v", scope, err)
 	}
@@ -244,7 +249,7 @@ func TestExportFilteredOrders(t *testing.T) {
 	resourceDatabases(t, checkFilteredOrders)
 }
 
-func teamExport(t *testing.T) laravelmodel.Compiled {
+func teamExport(t *testing.T) laravelmodel.Exportable {
 	t.Helper()
 	c, err := laravelmodel.Compile(resource.Definition[initialTeam]{
 		Key: "teams", Title: "Teams", Fields: []resource.Field{fields.Boolean("active", "Active")},
@@ -257,7 +262,7 @@ func teamExport(t *testing.T) laravelmodel.Compiled {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c
+	return asCap[laravelmodel.Exportable](t, c)
 }
 
 func TestExportMatchesExactStringKeys(t *testing.T) {
@@ -322,10 +327,11 @@ func TestExportPostgresNarrowIDPreservesTransaction(t *testing.T) {
 	}
 	def, opts := exportDefinition()
 	opts.Export.Authorize(func(context.Context) error { return nil })
-	c, err := laravelmodel.Compile(def, opts)
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Exportable](t, compiled)
 	err = db.Transaction(ctx, func(tx context.Context) error {
 		selection := laravelmodel.ExportSelection{RecordIDs: []string{"2147483648"}}
 		_, err := c.Export(tx, resource.Query{}, selection, excel.CSV, "", io.Discard, 10)
@@ -384,10 +390,11 @@ func checkFilteredOrders(t *testing.T, dsn string, driver db.Driver) {
 		visited++
 		return resolve(ctx, row)
 	}
-	c, err := laravelmodel.Compile(def, opts)
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Exportable](t, compiled)
 	scope, err := c.AuthorizeExport(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -418,7 +425,7 @@ func checkFilteredOrders(t *testing.T, dsn string, driver db.Driver) {
 	checkExportConnections(t, ctx)
 }
 
-func checkOrderSelection(t *testing.T, ctx context.Context, c laravelmodel.Compiled, q resource.Query, scope string) {
+func checkOrderSelection(t *testing.T, ctx context.Context, c laravelmodel.Exportable, q resource.Query, scope string) {
 	t.Helper()
 	check := func(selection laravelmodel.ExportSelection, want string, count int) {
 		t.Helper()
@@ -457,10 +464,11 @@ func checkMismatchedExportScope(t *testing.T, ctx context.Context) {
 	opts.AccessScopes = func(_ context.Context, row exportOrder) ([]rbac.ScopeRef, error) {
 		return []rbac.ScopeRef{{Kind: "team", ID: "west"}, {Kind: "org", ID: row.Org}}, nil
 	}
-	c, err := laravelmodel.Compile(def, opts)
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Exportable](t, compiled)
 	scope, err := c.AuthorizeExport(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -474,7 +482,7 @@ func checkMismatchedExportScope(t *testing.T, ctx context.Context) {
 	}
 }
 
-func expectOrderCSV(t *testing.T, ctx context.Context, c laravelmodel.Compiled, q resource.Query, scope, want string, n int) {
+func expectOrderCSV(t *testing.T, ctx context.Context, c laravelmodel.Exportable, q resource.Query, scope, want string, n int) {
 	t.Helper()
 	var output bytes.Buffer
 	rows, err := c.Export(ctx, q, laravelmodel.ExportSelection{}, excel.CSV, scope, &output, 10)
@@ -527,10 +535,11 @@ func checkExportNestedQuery(t *testing.T, ctx context.Context, orders *db.DB, qu
 		_, err := db.Exec(ctx, "SELECT 1")
 		return nil, err
 	}
-	c, err := laravelmodel.Compile(def, opts)
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Exportable](t, compiled)
 	scope, err := c.AuthorizeExport(ctx)
 	if err != nil {
 		t.Fatal(err)

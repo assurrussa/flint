@@ -10,12 +10,16 @@ import (
 
 // BindRichTextAttachmentResource resolves the registered attachment once the catalogue is complete.
 func (s *store[T]) BindRichTextAttachmentResource(field string, target Compiled) {
+	mediaTarget, ok := target.(MediaResource)
+	if !ok {
+		return
+	}
 	for i := range s.fields {
 		f := &s.fields[i].field
 		if f.Key != field || f.RichTextUpload == nil || f.RichTextMedia != nil {
 			continue
 		}
-		source := attachmentMediaSource{target: target, binding: *f.RichTextUpload, extra: f.RichTextImages}
+		source := attachmentMediaSource{target: mediaTarget, binding: *f.RichTextUpload, extra: f.RichTextImages}
 		for _, declared := range target.Definition().Fields {
 			if declared.Key == source.binding.FileField && declared.Upload != nil && declared.Upload.Processing != nil {
 				source.managed = true
@@ -29,7 +33,7 @@ func (s *store[T]) BindRichTextAttachmentResource(field string, target Compiled)
 }
 
 type attachmentMediaSource struct {
-	target  Compiled
+	target  MediaResource
 	binding resource.RichTextAttachmentUpload
 	extra   resource.RichTextImageSource
 	managed bool

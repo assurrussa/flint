@@ -42,7 +42,7 @@ func TestImportRelationRowDenialAndAccessFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	products := importScopedProducts(t)
+	products := asCap[laravelmodel.Importable](t, importScopedProducts(t))
 	grants := importGrants{exportGrants: exportGrants{
 		"resource.products.list": {{}}, "resource.products.import": {{}}, "resource.products.create": {{}},
 		"resource.categories.list": {{}},

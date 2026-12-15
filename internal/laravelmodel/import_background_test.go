@@ -32,7 +32,7 @@ type queuedItem struct {
 
 func queuedImport(
 	t *testing.T, ctx context.Context, policy func(context.Context, resource.Operation, *queuedItem) error,
-) laravelmodel.Compiled {
+) laravelmodel.Importable {
 	t.Helper()
 	if err := importing.Migration().Run(ctx); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func queuedImport(
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c
+	return asCap[laravelmodel.Importable](t, c)
 }
 
 func TestImportExpiresDuringPlanLocks(t *testing.T) {
@@ -236,7 +236,7 @@ func checkBackgroundImport(t *testing.T, dsn string, driver db.Driver) {
 }
 
 func checkImportCompletion(
-	t *testing.T, ctx context.Context, c laravelmodel.Compiled, in importing.ApplyRequest, client *laraveltest.Client,
+	t *testing.T, ctx context.Context, c laravelmodel.Importable, in importing.ApplyRequest, client *laraveltest.Client,
 ) {
 	t.Helper()
 	abort := errors.New("lost operation lease")

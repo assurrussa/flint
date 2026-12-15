@@ -66,17 +66,18 @@ func TestBulkUpdatePreflightsScopePolicyAndRevisionBeforeWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	actions := asCap[laravelmodel.ActionExecutable](t, store)
 	first := resource.RevisionedID{ID: "1", Revision: "1"}
 	for _, attempt := range []struct {
 		id   string
 		want error
 	}{{"2", resource.ErrForbidden}, {"3", resource.ErrNotFound}} {
-		err := store.UpdateMany(ctx, "rename", []resource.RevisionedID{first, {ID: attempt.id, Revision: "1"}})
+		err := actions.UpdateMany(ctx, "rename", []resource.RevisionedID{first, {ID: attempt.id, Revision: "1"}})
 		if !errors.Is(err, attempt.want) || writes != 0 {
 			t.Fatalf("rejected batch ran writer: %v, writes=%d", err, writes)
 		}
 	}
-	if err := store.UpdateMany(ctx, "rename", []resource.RevisionedID{first}); err != nil {
+	if err := actions.UpdateMany(ctx, "rename", []resource.RevisionedID{first}); err != nil {
 		t.Fatal(err)
 	}
 	row, err := model.Query[trashFixture]().Find(ctx, 1)

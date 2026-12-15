@@ -41,10 +41,11 @@ func (p *Panel) ExportRecords(ctx context.Context, key string, request ExportReq
 	if err != nil {
 		return nil, err
 	}
-	if len(model.ExportFormats()) == 0 {
+	exp, ok := model.(laravelmodel.Exportable)
+	if !ok || len(exp.ExportFormats()) == 0 {
 		return nil, ErrOperationUnavailable
 	}
-	return exporting.Prepare(ctx, model, request, "")
+	return exporting.Prepare(ctx, exp, request, "")
 }
 
 // ExportRows prepares a bounded download for a host-owned list with no CRUD

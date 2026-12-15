@@ -46,10 +46,11 @@ func TestImportRequiresExplicitFieldsAndAuthority(t *testing.T) {
 		}
 	}
 	opts.Import = spec()
-	c, err := laravelmodel.Compile(def, opts)
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := asCap[laravelmodel.Importable](t, compiled)
 	opts.Import.Formats("xls").AllowQueue()
 	c.ImportFormats()[0] = "xls"
 	if !slices.Equal(c.ImportFormats(), []excel.Format{excel.CSV, excel.XLSX}) || c.ImportMaxBytes() != 5<<20 || c.CanQueueImport() {
@@ -117,18 +118,19 @@ func TestImportRequiresBothResourcesAndAppliesRelationScope(t *testing.T) {
 		"resource.products.list": {{}}, "resource.products.import": {{}}, "resource.products.create": {{}},
 		"resource.categories.list": {{}},
 	}
-	if _, err := products.PrepareImport(accesscheck.Bind(ctx, previewOnlyGrants{grants})); !errors.Is(err, resource.ErrForbidden) {
+	imp := asCap[laravelmodel.Importable](t, products)
+	if _, err := imp.PrepareImport(accesscheck.Bind(ctx, previewOnlyGrants{grants})); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("role preview admitted: %v", err)
 	}
 	for _, key := range []string{"resource.products.list", "resource.products.import", "resource.categories.list"} {
 		grant := grants[key]
 		delete(grants, key)
-		if _, err := products.PrepareImport(accesscheck.Bind(ctx, grants)); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := imp.PrepareImport(accesscheck.Bind(ctx, grants)); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("allowed missing %s: %v", key, err)
 		}
 		grants[key] = grant
 	}
-	preview, err := products.PrepareImport(accesscheck.Bind(ctx, grants))
+	preview, err := imp.PrepareImport(accesscheck.Bind(ctx, grants))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +205,7 @@ func TestImportMatchesStoredScalarsAndReportsEmptyValidationErrors(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, err := compiled.PrepareImport(ctx)
+	preview, err := asCap[laravelmodel.Importable](t, compiled).PrepareImport(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

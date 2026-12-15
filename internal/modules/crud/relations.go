@@ -55,30 +55,38 @@ func (h resourceHandler) relationsURL(r *web.Request, id string) string {
 }
 
 func (h resourceHandler) putRelationLinks(r *web.Request, rows []panelweb.ResourceListRow, filters map[string]string) {
-	if !h.resource.HasManagers() && !h.resource.HasRepeaters() {
+	mgrs, hasMgrs := h.managers()
+	hasManagers := hasMgrs && mgrs.HasManagers()
+	react, hasReact := h.reactive()
+	hasRepeaters := hasReact && react.HasRepeaters()
+	if !hasManagers && !hasRepeaters {
 		return
 	}
 	if trashed, _ := strconv.ParseBool(filters["deleted"]); trashed && h.resource.Definition().SoftDelete {
 		return
 	}
 	for i := range rows {
-		if h.resource.HasManagers() {
+		if hasManagers {
 			rows[i].RelationsURL = h.relationsURL(r, rows[i].ID)
 		}
-		if h.resource.HasRepeaters() {
+		if hasRepeaters {
 			rows[i].RepeaterURL = h.recordURL(r, rows[i].ID) + "/repeater"
 		}
 	}
 }
 
 func (h resourceHandler) relationTabs(r *web.Request) *web.Response {
+	mgrs, ok := h.managers()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	parent := r.PathValue("parent")
-	available, err := h.resource.DescribeManagers(r, parent)
+	available, err := mgrs.DescribeManagers(r, parent)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
 	tabs := make([]relationTab, 0, len(available))
-	for _, manager := range h.resource.Managers() {
+	for _, manager := range mgrs.Managers() {
 		info, ok := available[manager.Key()]
 		if !ok {
 			continue
@@ -132,7 +140,11 @@ func (h resourceHandler) relation(
 	serve func(relationHandler, *web.Request) *web.Response,
 ) func(*web.Request) *web.Response {
 	return func(r *web.Request) *web.Response {
-		for _, manager := range h.resource.Managers() {
+		mgrs, ok := h.managers()
+		if !ok {
+			return h.resourceError(r, resource.ErrNotFound)
+		}
+		for _, manager := range mgrs.Managers() {
 			if manager.Key() != r.PathValue("relation") {
 				continue
 			}

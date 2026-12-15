@@ -123,7 +123,8 @@ func TestReactivePreviewScopesAndCalculations(t *testing.T) {
 	if err != nil || len(form.Choices["item"]) > 0 {
 		t.Fatalf("base choices: %+v, %v", form, err)
 	}
-	spec, err := compiled.ReactiveForm(ctx, "", form)
+	react := asCap[laravelmodel.ReactiveResource](t, compiled)
+	spec, err := react.ReactiveForm(ctx, "", form)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,17 +136,17 @@ func TestReactivePreviewScopesAndCalculations(t *testing.T) {
 		t.Fatalf("draft-free relation search: %v", err)
 	}
 	input := quoteValues()
-	result, err := compiled.PreviewForm(ctx, "", input, nil)
+	result, err := react.PreviewForm(ctx, "", input, nil)
 	if err != nil || len(result.Invalid) != 0 || result.Computed["unit_price"] != "151" || result.Computed["subtotal"] != "302" ||
 		result.Computed["total"] != "312" || len(result.Choices["item"]) != 51 || result.Choices["item"][50].Value != "51" {
 		t.Fatalf("preview: %+v, %v", result, err)
 	}
-	result, err = compiled.PreviewForm(ctx, "", input, &resource.FormSearch{Field: "item", Term: "%"})
+	result, err = react.PreviewForm(ctx, "", input, &resource.FormSearch{Field: "item", Term: "%"})
 	if err != nil || len(result.Invalid) != 0 || len(result.Choices["item"]) != 1 || result.Choices["item"][0].Value != "54" {
 		t.Fatalf("scoped literal search: %+v, %v", result, err)
 	}
 	input.Values["vendor"] = json.RawMessage(`"west"`)
-	result, err = compiled.PreviewForm(ctx, "", input, nil)
+	result, err = react.PreviewForm(ctx, "", input, nil)
 	if err != nil || result.Invalid["item"] == "" || result.Invalid["method"] == "" || len(result.Computed) > 0 ||
 		len(result.Choices["item"]) != 1 || result.Choices["item"][0].Value != "52" {
 		t.Fatalf("stale selection: %+v, %v", result, err)
@@ -197,7 +198,7 @@ func TestReactiveChoiceDisabledByRuleRetainsStoredSelection(t *testing.T) {
 	patch := resource.Mutation{Revision: record.Revision, Values: map[string]json.RawMessage{
 		"vendor": json.RawMessage(`"west"`), "quantity": json.RawMessage("3"),
 	}}
-	preview, err := c.PreviewForm(ctx, record.ID, patch, nil)
+	preview, err := asCap[laravelmodel.ReactiveResource](t, c).PreviewForm(ctx, record.ID, patch, nil)
 	if err != nil || len(preview.Invalid) != 0 || !slices.Contains(preview.Disabled, "method") {
 		t.Fatalf("inactive preview: %+v, %v", preview, err)
 	}
@@ -236,16 +237,17 @@ func TestReactivePreviewOnlyRequestsWritableDrivers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	create, err := c.ReactiveForm(ctx, "", resource.Record{})
+	react := asCap[laravelmodel.ReactiveResource](t, c)
+	create, err := react.ReactiveForm(ctx, "", resource.Record{})
 	if err != nil || slices.Contains(create.Dependencies, "quantity") || !slices.Contains(create.Dependencies, "vendor") {
 		t.Fatalf("create inputs: %+v, %v", create, err)
 	}
-	edit, err := c.ReactiveForm(ctx, record.ID, record)
+	edit, err := react.ReactiveForm(ctx, record.ID, record)
 	if err != nil || slices.Contains(edit.Dependencies, "vendor") || !slices.Contains(edit.Dependencies, "quantity") {
 		t.Fatalf("edit inputs: %+v, %v", edit, err)
 	}
 	delete(input.Values, "vendor")
-	result, err := c.PreviewForm(ctx, record.ID, input, nil)
+	result, err := react.PreviewForm(ctx, record.ID, input, nil)
 	if err != nil || result.Computed["total"] != "312" {
 		t.Fatalf("missing stored driver: %+v, %v", result, err)
 	}
@@ -288,7 +290,7 @@ func TestReactiveCallbackErrorsStayOnDraftFields(t *testing.T) {
 	ctx, compiled := quoteFixture(t)
 	input := quoteValues()
 	input.Values["quantity"] = json.RawMessage(`"0"`)
-	result, err := compiled.PreviewForm(ctx, "", input, nil)
+	result, err := asCap[laravelmodel.ReactiveResource](t, compiled).PreviewForm(ctx, "", input, nil)
 	if err != nil || result.Invalid["quantity"] != "Must be positive." || result.Computed["total"] != nil {
 		t.Fatalf("callback preview: %+v, %v", result, err)
 	}
