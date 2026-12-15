@@ -89,7 +89,12 @@ func (store *Store) execute(ctx context.Context, tx *sql.Tx, query string, args 
 	return err
 }
 
-func (store *Store) generation(ctx context.Context, tx *sql.Tx) (uint64, error) {
+type snapshotReader interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func (store *Store) generation(ctx context.Context, tx snapshotReader) (uint64, error) {
 	var generation uint64
 	query := "SELECT generation FROM " + store.table(generationTable) + " WHERE singleton_id = 1"
 	err := tx.QueryRowContext(ctx, query).Scan(&generation)
@@ -114,7 +119,35 @@ func (store *Store) Load(ctx context.Context) (rbac.Snapshot, error) {
 	return snapshot, nil
 }
 
-func (store *Store) load(ctx context.Context, tx *sql.Tx) (rbac.Snapshot, error) {
+// LoadInTransaction uses the active Laravel transaction on the catalogue's
+// writer pool. A delivery must not wait for another connection to become free.
+func (store *Store) LoadInTransaction(ctx context.Context) (rbac.Snapshot, error) {
+	if err := panelstore.ValidatePrefix(store.prefix); err != nil {
+		return rbac.Snapshot{}, err
+	}
+	tx := db.From(ctx)
+	if !tx.InTransaction() || store.writer == nil || store.writer.Pool() != tx.Pool() {
+		return rbac.Snapshot{}, rbac.ErrDenied
+	}
+	// A host transaction can run at READ COMMITTED. Keep catalogue changes
+	// out until all relations have been read, and reject an older consistent
+	// read view if the host opened one before acquiring the lock on MySQL.
+	head, err := db.Table(store.table(generationTable)).WhereEq("singleton_id", 1).
+		SharedLock().First[struct{ Generation uint64 }](ctx)
+	if err != nil {
+		return rbac.Snapshot{}, err
+	}
+	snapshot, err := store.load(ctx, tx)
+	if err != nil {
+		return rbac.Snapshot{}, err
+	}
+	if snapshot.Generation != head.Generation {
+		return rbac.Snapshot{}, rbac.ErrConflict
+	}
+	return snapshot, nil
+}
+
+func (store *Store) load(ctx context.Context, tx snapshotReader) (rbac.Snapshot, error) {
 	generation, err := store.generation(ctx, tx)
 	if err != nil {
 		return rbac.Snapshot{}, err
@@ -141,7 +174,7 @@ func (store *Store) load(ctx context.Context, tx *sql.Tx) (rbac.Snapshot, error)
 	return snapshot, nil
 }
 
-func collect[T any](ctx context.Context, tx *sql.Tx, query string, scan func(*sql.Rows) (T, error)) ([]T, error) {
+func collect[T any](ctx context.Context, tx snapshotReader, query string, scan func(*sql.Rows) (T, error)) ([]T, error) {
 	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err

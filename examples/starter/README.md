@@ -71,6 +71,14 @@ extensions. Both switches preserve saved preferences. Set
 `FLINT_BADGE_INTERVAL` to 5–86400 seconds for periodic sidebar updates. The
 default of zero leaves automatic polling off.
 
+The starter also enables the [notification center](../../docs/notification-center.md)
+by default. Run `go run . migrate` after upgrading, then open the header bell
+or visit `/admin/notifications` under the default prefix. Only messages sent
+explicitly by the application appear here. Set `FLINT_NOTIFICATION_CENTER=false`
+to disable it and retain existing history. The [standalone pages example](web/testdata/consumer/custom_pages.go)
+shows how to deliver a message when a moderator publishes a review. Run
+`make test-consumer` from the repository root to exercise both clients.
+
 ## Try native model relationships
 
 With independent login and Flint Access, owners can edit the catalogue.

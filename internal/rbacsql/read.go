@@ -10,7 +10,7 @@ import (
 	"github.com/assurrussa/flint/internal/rbac"
 )
 
-func (store *Store) readMembers(ctx context.Context, tx *sql.Tx) ([]panel.Principal, error) {
+func (store *Store) readMembers(ctx context.Context, tx snapshotReader) ([]panel.Principal, error) {
 	query := "SELECT member_namespace, member_subject FROM " + store.table(membersTable) + " ORDER BY member_key"
 	return collect(ctx, tx, query, func(row *sql.Rows) (panel.Principal, error) {
 		var principal panel.Principal
@@ -24,7 +24,7 @@ func (store *Store) readMembers(ctx context.Context, tx *sql.Tx) ([]panel.Princi
 	})
 }
 
-func (store *Store) includeOwners(ctx context.Context, tx *sql.Tx, snapshot *rbac.Snapshot) error {
+func (store *Store) includeOwners(ctx context.Context, tx snapshotReader, snapshot *rbac.Snapshot) error {
 	query := "SELECT o.account_id FROM " + store.activeOwners() + " ORDER BY o.account_id"
 	owners, err := collect(ctx, tx, query, func(row *sql.Rows) (panel.Principal, error) {
 		var id int64
@@ -49,7 +49,7 @@ func (store *Store) includeOwners(ctx context.Context, tx *sql.Tx, snapshot *rba
 	return nil
 }
 
-func (store *Store) readRoles(ctx context.Context, tx *sql.Tx) ([]rbac.Role, error) {
+func (store *Store) readRoles(ctx context.Context, tx snapshotReader) ([]rbac.Role, error) {
 	query := "SELECT role_id, display_name FROM " + store.table(rolesTable) + " ORDER BY role_id"
 	roles, err := collect(ctx, tx, query, func(row *sql.Rows) (rbac.Role, error) {
 		role := rbac.Role{Permissions: []string{}}
@@ -85,7 +85,7 @@ func (store *Store) readRoles(ctx context.Context, tx *sql.Tx) ([]rbac.Role, err
 	return roles, nil
 }
 
-func (store *Store) readAssignments(ctx context.Context, tx *sql.Tx) ([]rbac.Assignment, error) {
+func (store *Store) readAssignments(ctx context.Context, tx snapshotReader) ([]rbac.Assignment, error) {
 	query := "SELECT m.member_namespace, m.member_subject, a.role_id, a.scope_kind, a.scope_id FROM " +
 		store.table(assignmentsTable) + " a LEFT JOIN " + store.table(membersTable) +
 		" m ON m.member_key = a.member_key ORDER BY a.assignment_key"

@@ -266,10 +266,15 @@ func backgroundModules(env *config.Env, editable bool, modules []flint.Module) (
 }
 
 func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAvailability) []flint.Module {
-	if !env.Bool("FLINT_WORKSPACE", true) {
-		return nil
+	var modules []flint.Module
+	if env.Bool("FLINT_NOTIFICATION_CENTER", true) {
+		modules = append(modules, flint.NotificationCenter())
 	}
-	return append(demoWorkspace(env, independent, surfaces), demoGallery())
+	if env.Bool("FLINT_WORKSPACE", true) {
+		modules = append(modules, demoWorkspace(env, independent, surfaces)...)
+		modules = append(modules, demoGallery())
+	}
+	return modules
 }
 
 func independentModules(access, directory, preview bool) []flint.Module {

@@ -529,11 +529,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	if err != nil {
 		return nil, err
 	}
-	for _, module := range registry.ordered {
-		if module.ServerRuntime != nil {
-			operations.serverRuntimes = append(operations.serverRuntimes, module.ServerRuntime)
-		}
-	}
+	operations.installModules(registry)
 
 	if p.config.IndependentAuth {
 		for _, page := range []string{accountSecurityPage, guestPage} {
@@ -558,4 +554,15 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		panel: p, config: p.config, version: bundle.version, registry: registry, operations: operations,
 		invitation: invitation,
 	}, nil
+}
+
+func (operations *panelOperations) installModules(registry *registry) {
+	for _, module := range registry.ordered {
+		if pkg, ok := module.Package.(inboxPackage); ok {
+			operations.inbox = &inboxService{inboxPackage: pkg, registry: registry}
+		}
+		if module.ServerRuntime != nil {
+			operations.serverRuntimes = append(operations.serverRuntimes, module.ServerRuntime)
+		}
+	}
 }

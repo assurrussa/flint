@@ -13,6 +13,7 @@ import (
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -94,10 +95,26 @@ func (p *Panel) operationActor(ctx context.Context) (context.Context, operationO
 	return context.WithValue(ctx, operationAccessKey{}, p), owner, nil
 }
 
+func (p *Panel) operationSnapshot(ctx context.Context, ops *panelOperations) (rbac.Snapshot, error) {
+	source := p.newAccessSource(ctx, ops)
+	if !db.InTransaction(ctx) || p.config.Access.Source != nil {
+		return source.Load(ctx)
+	}
+	if runtime := ops.access.Load(); runtime != nil {
+		// The HTTP runtime already knows which pool owns this installation.
+		source = runtime.source
+	}
+	store, ok := source.(*rbacsql.Store)
+	if !ok {
+		return rbac.Snapshot{}, ErrAccessUnavailable
+	}
+	return store.LoadInTransaction(ctx)
+}
+
 func (p *Panel) operationDecision(ctx context.Context, actor Principal) (accessDecision, error) {
 	ops := p.operations.Load()
 	now := time.Now()
-	snapshot, err := p.newAccessSource(ctx, ops).Load(ctx)
+	snapshot, err := p.operationSnapshot(ctx, ops)
 	if err != nil {
 		return accessDecision{}, errors.Join(ErrAccessUnavailable, err)
 	}

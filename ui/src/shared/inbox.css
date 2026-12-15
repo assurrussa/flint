@@ -1,0 +1,118 @@
+.flint-inbox > summary {
+  list-style: none;
+  position: relative;
+}
+.flint-inbox > summary::-webkit-details-marker { display: none; }
+.flint-inbox > summary strong {
+  position: absolute;
+  inset-block-start: .05rem;
+  inset-inline-end: -.15rem;
+  min-inline-size: 1.1rem;
+  padding-inline: .23rem;
+  border-radius: 2rem;
+  font-size: .725rem;
+  line-height: 1.1rem;
+  text-align: center;
+  color: var(--flint-accent-ink);
+  background: var(--flint-accent);
+}
+.flint-inbox-popover {
+  position: absolute;
+  inset-block-start: calc(100% + .3rem);
+  inset-inline-end: var(--flint-page-gutter);
+  inline-size: min(27rem, calc(100% - 2 * var(--flint-page-gutter)));
+  max-block-size: calc(100dvh - var(--flint-header-height) - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--flint-surface);
+  color: var(--flint-ink);
+  border: 1px solid var(--flint-border);
+  border-radius: .75rem;
+  box-shadow: var(--flint-dialog-shadow);
+}
+.flint-inbox-title { flex-wrap: wrap; }
+.flint-inbox-heading, .flint-inbox-tools, .flint-inbox-paging {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .75rem var(--flint-panel-padding);
+}
+.flint-inbox-heading { padding-block-end: .45rem; }
+.flint-inbox-heading a { font-size: .9rem; }
+.flint-inbox-popover .flint-inbox-tools { padding-block: 0 .45rem; }
+.flint-inbox-paging { border-top: 1px solid var(--flint-border); }
+.flint-inbox-tools:empty { display: none; }
+.flint-inbox-filters {
+  display: inline-flex;
+  border-radius: .55rem;
+  padding: .2rem;
+  background: var(--flint-surface-muted);
+}
+.flint-inbox-action, .flint-inbox-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .4rem .65rem;
+  background: transparent;
+  border: 0;
+  border-radius: .4rem;
+  font: inherit;
+  font-weight: 600;
+  font-size: .875rem;
+  color: var(--flint-ink);
+  cursor: pointer;
+}
+.flint-inbox-filters button[aria-pressed="true"] {
+  background: var(--flint-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
+}
+.flint-inbox-action {
+  color: var(--flint-link);
+  padding-inline: .35rem;
+  margin-inline: -.35rem;
+}
+.flint-inbox-action svg { inline-size: 1rem; block-size: 1rem; }
+.flint-inbox-action:hover, .flint-inbox-filters button:hover { background: var(--flint-hover); }
+.flint-inbox-feed button:disabled { opacity: .65; cursor: wait; }
+.flint-inbox-message { margin: 0; padding: var(--flint-panel-padding); overflow-wrap: anywhere; }
+.flint-inbox-message[role="alert"] { color: var(--flint-danger); }
+.flint-inbox-message[role="status"] { color: var(--flint-muted); }
+.flint-inbox-list { list-style: none; margin: 0; padding: 0; }
+.flint-inbox-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: var(--flint-panel-padding);
+  border-block-start: 1px solid var(--flint-border);
+}
+.flint-inbox-list li[data-unread="true"] {
+  background: color-mix(in srgb, var(--flint-accent) 5%, transparent);
+  box-shadow: inset .2rem 0 var(--flint-accent);
+}
+.flint-inbox-list li:last-child { border-end-end-radius: .7rem; border-end-start-radius: .7rem; }
+.flint-inbox-content { min-width: 0; overflow-wrap: anywhere; }
+.flint-inbox-content h2 { margin: 0; font-size: 1rem; font-weight: 550; }
+.flint-inbox-list li[data-unread="true"] h2 { font-weight: 750; }
+.flint-inbox-content p { margin: .25rem 0; white-space: pre-line; }
+.flint-inbox-content time { color: var(--flint-muted); font-size: .825rem; }
+.flint-inbox-list .flint-inbox-action { flex: none; }
+.flint-inbox-popover .flint-inbox-list li { flex-direction: column; align-items: flex-start; gap: .25rem; }
+.flint-inbox-popover .flint-inbox-content p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+@container flint-main (max-width: 38rem) {
+  .flint-inbox-history .flint-inbox-list li { flex-direction: column; align-items: flex-start; gap: .25rem; }
+}
+@container flint-header (max-width: 32rem) {
+  .flint-header-actions:has(.flint-inbox) .flint-account-identity { display: none; }
+  .flint-header-actions:has(.flint-inbox) .flint-locale summary > span { position: absolute; clip-path: inset(100%); }
+}
+@container flint-header (max-width: 24rem) {
+  .flint-topbar-inner:has(.flint-inbox) { padding-inline: .3rem; gap: 0; }
+  .flint-header-actions:has(.flint-inbox) { gap: 0; }
+}
+@media (pointer: coarse) {
+  .flint-inbox-action, .flint-inbox-filters button { min-block-size: 44px; }
+}

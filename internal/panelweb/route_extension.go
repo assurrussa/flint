@@ -14,6 +14,15 @@ func FileRoute(path string, handler web.Handler, readOnlyView bool) Route {
 
 func IsFileRoute(route Route) bool { return route.binary }
 
+// APIRoute keeps the panel's authentication, policies and CSRF middleware
+// without running navigation, shared props or Inertia for a data endpoint.
+func APIRoute(route Route) Route {
+	route.api = true
+	return route
+}
+
+func IsAPIRoute(route Route) bool { return route.api }
+
 // UploadRoute receives one bounded multipart file and a small set of controls.
 func UploadRoute(path string, handler web.Handler, maxBytes int64) Route {
 	return Route{Method: http.MethodPost, Path: path, Handler: handler, uploadLimit: maxBytes}

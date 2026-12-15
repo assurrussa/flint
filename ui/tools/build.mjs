@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { existsSync, readdirSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { normalizePath } from 'vite'
 
@@ -17,6 +17,7 @@ const pages = {
   'Flint/Monitor/QueueJobs': 'MonitorPage',
   'Flint/Monitor/Queues': 'MonitorPage',
   'Flint/Operations': 'OperationsPage',
+  'Flint/Notifications': 'NotificationsPage',
   'Flint/Monitor/Workflows': 'MonitorPage',
   'Flint/Resources/Form': 'FormPage',
   'Flint/Resources/Index': 'IndexPage',
@@ -58,6 +59,23 @@ function registry(defaults, overrides) {
     .sort(([left], [right]) => left.localeCompare(right))
 }
 
+function discoverPages(directory, extension, overrides) {
+  const files = Object.create(null)
+  function visit(folder, prefix) {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      const path = join(folder, entry.name)
+      if (entry.isDirectory()) visit(path, prefix + entry.name + '/')
+      if (!entry.isFile() || !entry.name.endsWith(extension)) continue
+      const name = prefix + entry.name.slice(0, -extension.length)
+      if (name.startsWith('Flint/')) throw new Error('Reserved Flint page name: ' + name)
+      if (!Object.hasOwn(overrides, name)) files[name] = path
+    }
+  }
+  if (existsSync(directory)) visit(directory, '')
+  return files
+}
+
 function flintRegistry(client, options) {
   const registries = {
     fields: registry({}, options.fields),
@@ -66,11 +84,18 @@ function flintRegistry(client, options) {
   }
   const prefix = '\0virtual:flint-'
   let root
+  let automatic = []
 
   return {
     name: 'flint-registry',
     configResolved(config) {
       root = config.root
+      if (options.pagesDir) {
+        const directory = resolve(root, options.pagesDir)
+        const files = discoverPages(directory, client === 'react' ? '.tsx' : '.vue', options.pages ?? {})
+        automatic = Object.keys(files).sort()
+        registries.pages = registry(Object.fromEntries(registries.pages), files)
+      }
     },
     resolveId(id) {
       const key = id.replace(/^virtual:flint-/, '')
@@ -90,7 +115,8 @@ function flintRegistry(client, options) {
         return `import entry${index} from ${JSON.stringify(path)}`
       })
       const pairs = entries.map(([key], index) => `[${JSON.stringify(key)}, entry${index}]`)
-      return `${imports.join('\n')}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
+      const names = entries === registries.pages ? `export const automaticPages = ${JSON.stringify(automatic)}\n` : ''
+      return `${imports.join('\n')}\n${names}export default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
     },
     generateBundle() {
       const keys = entries => entries.map(([key]) => key)

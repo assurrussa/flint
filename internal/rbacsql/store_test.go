@@ -54,7 +54,7 @@ func runStore(t *testing.T, url string, driver db.Driver) {
 	t.Helper()
 
 	ctx := t.Context()
-	first, second := openStore(t, url, driver)
+	first, second, connection := openStore(t, url, driver)
 	anna := panel.Principal{Namespace: panel.LaravelNamespace, Subject: "17"}
 	olga := panel.Principal{Namespace: panel.AdminNamespace, Subject: "17"}
 	teamA := rbac.ScopeRef{Kind: "crm.team", ID: "A"}
@@ -83,6 +83,13 @@ func runStore(t *testing.T, url string, driver db.Driver) {
 		Principal: olga, RoleID: "editor", Scope: teamA,
 	}})
 	snapshot := read(t, ctx, second)
+	inTransaction, err := db.TransactionValue(connection.Context(ctx), first.LoadInTransaction)
+	if err != nil || !reflect.DeepEqual(inTransaction, snapshot) {
+		t.Fatalf("transaction snapshot = %+v, %v, want %+v", inTransaction, err, snapshot)
+	}
+	if _, err := db.TransactionValue(connection.Context(ctx), second.LoadInTransaction); !errors.Is(err, rbac.ErrDenied) {
+		t.Fatalf("other pool's transaction: %v", err)
+	}
 	index, err := rbac.NewIndex(snapshot)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +122,7 @@ func runStore(t *testing.T, url string, driver db.Driver) {
 	assertConcurrentRemoval(t, first, second, anna, olga, generation)
 }
 
-func openStore(t *testing.T, url string, driver db.Driver) (writer, reader *rbacsql.Store) {
+func openStore(t *testing.T, url string, driver db.Driver) (writer, reader *rbacsql.Store, connection *db.DB) {
 	t.Helper()
 
 	first, err := db.Open(db.Config{URL: url}, driver)
@@ -138,7 +145,7 @@ func openStore(t *testing.T, url string, driver db.Driver) (writer, reader *rbac
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = second.Close() })
-	return rbacsql.New(prefix, first), rbacsql.New(prefix, second)
+	return rbacsql.New(prefix, first), rbacsql.New(prefix, second), first
 }
 
 func read(t *testing.T, ctx context.Context, store *rbacsql.Store) rbac.Snapshot {
