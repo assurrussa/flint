@@ -79,6 +79,7 @@ test('previews an order, keeps invalid selections, and saves the reordered items
 
   await page.goto(orders + '/create');
   const seller = page.getByRole('combobox', { name: 'Seller' });
+  await expect(page.locator('[data-section-key]')).toHaveCount(0);
   await button(page, 'Add item').click();
   await expect(product(page)).toBeDisabled();
   await expect(quantity(page)).toHaveValue('1');
@@ -102,7 +103,7 @@ test('previews an order, keeps invalid selections, and saves the reordered items
   await expect(quantity(page)).toHaveValue('4');
   await total(page, '3,800.00');
 
-  const address = page.getByLabel('Address');
+  const address = page.getByLabel('Address', { exact: true });
   await expect(address).toBeHidden();
   await page.getByLabel('Fulfillment').selectOption('delivery');
   await expect(address).toBeVisible();
@@ -134,7 +135,7 @@ test('previews an order, keeps invalid selections, and saves the reordered items
   const editor = page.locator('dialog.flint-editor-dialog[data-surface="drawer"]');
   await expect(product(editor)).toHaveValue('Cable Clip');
   await expect(quantity(editor)).toHaveValue('5');
-  await expect(editor.getByLabel('Address')).toHaveValue('42 Market Street');
+  await expect(editor.getByLabel('Address', { exact: true })).toHaveValue('42 Market Street');
   await button(line(editor), 'Remove item').click();
   await total(editor, '3,000.00');
   await button(editor, 'Save').click();
@@ -162,6 +163,7 @@ test('keeps the seller draft while creating and editing an order in its tab', as
   await expect(child).toHaveCount(0);
   await button(panel.getByRole('row').filter({ hasText: '1,400.00' }), 'Edit').click();
   await expect(quantity(child)).toHaveValue('7');
+  await expect(child.locator('[data-section-key]')).toHaveCount(0);
   await quantity(child).fill('8');
   await total(child, '1,600.00');
   await button(child, 'Save').click();

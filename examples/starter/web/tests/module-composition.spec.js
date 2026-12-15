@@ -60,6 +60,7 @@ test('external module composition: replace landing, extend Settings, approve a s
     expect((await denied.goto(panel + '/training-sessions/create')).status()).toBe(403);
     if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
       expect((await denied.request.get(panel + '/training-instructors?id=1')).status()).toBe(403);
+      expect((await denied.request.get(panel + '/session-title/1')).status()).toBe(403);
     }
   } finally {
     await editor.close();
@@ -67,22 +68,26 @@ test('external module composition: replace landing, extend Settings, approve a s
 });
 
 if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
-  test('external module composition: detect a links-only conflict in a second database', async ({ page, context }) => {
+  const sessions = panel + '/training-sessions';
+
+  async function createSession(page, title) {
     await signIn(page);
-    const sessions = panel + '/training-sessions';
-    const save = page.getByRole('button', { name: 'Save', exact: true });
     await page.goto(sessions + '/create');
-    const sessionTitle = page.getByRole('textbox', { name: 'Session title', exact: true });
-    await sessionTitle.fill('Typography');
+    await page.getByRole('textbox', { name: 'Session title', exact: true }).fill(title);
     await page.getByRole('combobox', { name: 'Campus' }).fill('Down');
     await page.getByRole('option', { name: 'Downtown' }).click();
     const instructors = page.getByRole('combobox', { name: 'Instructors' });
     await instructors.fill('Jordan');
     await page.getByRole('option', { name: 'Jordan Bell' }).click();
-    await save.click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page).toHaveURL(sessions);
+    return page.getByRole('row').filter({ hasText: title });
+  }
 
-    const row = page.getByRole('row').filter({ hasText: 'Typography' });
+  test('external module composition: detect a links-only conflict in a second database', async ({ page, context }) => {
+    const row = await createSession(page, 'Typography');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const sessionTitle = page.getByRole('textbox', { name: 'Session title', exact: true });
     await row.getByRole('link', { name: 'Edit', exact: true }).click();
     const remove = page.getByRole('button', { name: 'Remove Jordan Bell' });
     await expect(remove).toBeVisible();
@@ -107,6 +112,87 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
   });
 
   if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+    test('external module composition: rename a session with the packaged section API', async ({ page, context }) => {
+      const row = await createSession(page, 'Design systems');
+      const edit = await row.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href');
+      await row.getByRole('link', { name: 'Design systems' }).click();
+      await expect(page).toHaveURL(/\/office\/session-title\/\d+$/);
+      const input = tab => tab.getByRole('textbox', { name: 'Session title' });
+      const save = tab => tab.getByRole('button', { name: 'Save title' });
+      await expect(input(page)).toHaveValue('Design systems');
+      const other = await context.newPage();
+      try {
+        // Change the membership after the title snapshot was issued.
+        await other.goto(edit);
+        await other.getByRole('button', { name: 'Remove Jordan Bell' }).click();
+        await other.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(other).toHaveURL(sessions);
+        await other.goto(page.url());
+        await expect(input(other)).toHaveValue('Design systems');
+
+        const error = page.locator('.flint-field-error');
+        await input(page).fill('');
+        await save(page).click();
+        await expect(error).toBeVisible();
+        await input(page).fill('Corrected title');
+        await expect(error).toHaveCount(0);
+
+        // Hold the real validation response until a new draft exists.
+        const validated = Promise.withResolvers();
+        const release = Promise.withResolvers();
+        await page.route('**/sections/heading', async route => {
+          const response = await route.fetch();
+          validated.resolve(response.status());
+          await release.promise;
+          await route.fulfill({ response });
+        }, { times: 1 });
+        const writes = [];
+        page.on('request', request => {
+          if (request.method() === 'PATCH') writes.push(request);
+        });
+        await input(page).fill('');
+        await save(page).click();
+        try {
+          expect(await validated.promise).toBe(422);
+          await expect(save(page)).toBeDisabled();
+          await input(page).fill('Library design');
+        } finally {
+          release.resolve();
+        }
+        await expect(save(page)).toBeEnabled();
+        await expect(input(page)).toHaveValue('Library design');
+        await expect(error).toHaveCount(0);
+        await save(page).click();
+        await expect(page.getByText('Session title saved.', { exact: true })).toBeVisible();
+        expect(writes).toHaveLength(2);
+        expect(writes[1].url()).toMatch(/\/office\/training-sessions\/\d+\/sections\/heading$/);
+        expect(writes[1].postDataJSON()).toEqual({ snapshot: expect.any(String), values: { title: 'Library design' } });
+
+        await input(other).fill('Design patterns');
+        await save(other).click();
+        await expect(other.getByText('Current title: Library design')).toBeVisible();
+        await expect(input(other)).toHaveValue('Design patterns');
+        await other.getByRole('button', { name: 'Keep my draft' }).click();
+        await expect(save(other)).toBeEnabled();
+        await save(other).click();
+        await expect(other.getByText('Session title saved.', { exact: true })).toBeVisible();
+
+        await input(page).fill('Design basics');
+        await save(page).click();
+        await page.getByRole('button', { name: 'Use current title' }).click();
+        await expect(input(page)).toHaveValue('Design patterns');
+        await expect(save(page)).toBeDisabled();
+        expect(writes).toHaveLength(3);
+        await page.getByRole('link', { name: 'Back to sessions' }).click();
+        await expect(page).toHaveURL(sessions);
+        await page.goto(edit);
+        await expect(input(page)).toHaveValue('Design patterns');
+        await expect(page.getByRole('button', { name: 'Remove Jordan Bell' })).toHaveCount(0);
+      } finally {
+        await other.close();
+      }
+    });
+
     test('external module composition: shortlist instructors in a standalone SDK picker', async ({ page }) => {
       await signIn(page);
       await page.goto(panel + '/training-planner');

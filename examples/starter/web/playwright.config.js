@@ -6,6 +6,7 @@ const docs = process.env.FLINT_TEST_DOCS === '1';
 const preferences = process.env.FLINT_TEST_PREFERENCES === '1';
 const relations = process.env.FLINT_TEST_RELATIONS === '1';
 const orders = process.env.FLINT_TEST_ORDERS === '1';
+const sections = process.env.FLINT_TEST_SECTIONS;
 const actions = process.env.FLINT_TEST_ACTIONS === '1';
 const imports = process.env.FLINT_TEST_IMPORTS === '1';
 const operations = process.env.FLINT_TEST_OPERATIONS === '1';
@@ -13,7 +14,7 @@ const mcp = process.env.FLINT_TEST_MCP === '1';
 const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
 const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
-const adminDirectory = mcp || remote || operations || actions || imports || orders || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const adminDirectory = mcp || remote || operations || actions || imports || orders || !!sections || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
@@ -29,7 +30,26 @@ const targets = [
   { name: 'vue', client: 'vue', port: vuePort },
 ];
 
+// Give each client its own database. Keep credentials out of Playwright's
+// configuration and pass only the fixture variable name to test-server.sh.
+if (sections && sections !== 'sqlite') {
+  if (!['postgres', 'mysql'].includes(sections)) throw new Error('Unsupported section test database');
+  const fixtures = new Set();
+  for (const target of targets) {
+    const key = `FLINT_TEST_SECTIONS_${target.name.toUpperCase()}_${sections.toUpperCase()}_URL`;
+    const url = URL.canParse(process.env[key]) && new URL(process.env[key]);
+    const schemes = sections === 'postgres' ? ['postgres:', 'postgresql:'] : ['mysql:'];
+    if (!url || !schemes.includes(url.protocol) || !/^\/[\w-]+$/.test(url.pathname)) {
+      throw new Error(`Set ${key} to a disposable ${sections} database`);
+    }
+    if (fixtures.has(url.pathname)) throw new Error('Use different section database names for React and Vue');
+    fixtures.add(url.pathname);
+    target.sectionFixture = key;
+  }
+}
+
 if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+  if (sections) throw new Error('Run section tests with both embedded clients');
   const client = process.env.FLINT_TEST_CUSTOM_CLIENT ?? 'vue';
   targets.splice(0, targets.length, {
     name: `custom-${client}`,
@@ -41,7 +61,7 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 
 export default defineConfig({
   testDir: './tests',
-  ...(docs ? {testMatch: '**/screenshots.spec.js'} :
+  ...(sections ? {testMatch: '**/sections.spec.js'} : docs ? {testMatch: '**/screenshots.spec.js'} :
     profileEditor ? {testMatch: '**/profile-editor.spec.js'} :
     preferences ? {testMatch: '**/notification-preferences.spec.js'} :
     messages ? {testMatch: ['**/richtext.spec.js', '**/richtext_media.spec.js']} : monitoring ? {testMatch: '**/monitoring.spec.js'} :
@@ -55,7 +75,7 @@ export default defineConfig({
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
-        '**/collections.spec.js', '**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js',
+        '**/collections.spec.js', '**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
   fullyParallel: false,
@@ -65,7 +85,7 @@ export default defineConfig({
     name,
     use: {baseURL: `http://${host}:${port}`},
   })),
-  webServer: targets.map(({port, client, directory}) => ({
+  webServer: targets.map(({port, client, directory, sectionFixture}) => ({
     command: './web/test-server.sh',
     cwd: '..',
     url: `http://${host}:${port}/login`,
@@ -76,6 +96,8 @@ export default defineConfig({
       APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
       APP_URL: `http://${host}:${port}`,
       FLINT_TEST_PORT: String(port),
+      FLINT_TEST_SECTION_FIXTURE: sectionFixture ?? '',
+      ...(sections && { FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_PRODUCT_UPLOADS: 'true', FLINT_STARTER_VIDEO: 'false' }),
       FLINT_MCP: String(mcp),
       FLINT_MCP_PROPOSALS: String(proposals),
       FLINT_MCP_REMOTE: String(remote),

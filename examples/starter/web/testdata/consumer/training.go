@@ -68,12 +68,26 @@ func trainingDatabase(ctx context.Context) (*db.DB, error) {
 }
 
 func trainingModule(conn *db.DB, customClient bool) flint.Module {
+	renameLink := func(ctx context.Context, row TrainingSession) string {
+		if !customClient {
+			return ""
+		}
+		return flint.PanelURLFromContext(ctx, "/session-title/"+strconv.FormatInt(row.ID, 10))
+	}
 	session := flint.Model(flint.Resource[TrainingSession]{
 		Key: "training-sessions", Title: "Training sessions",
 		Concurrency: flint.Concurrency{Snapshot: true},
 		Fields: []flint.Field{
-			fields.Text("title", "Session title", fields.Editable(), fields.Required()),
+			fields.Text("title", "Session title", fields.Editable(), fields.Required(), fields.LinkUsing(renameLink)),
 		},
+		Presentation: resource.Presentation{EditLayout: &resource.FormLayout{
+			Tabs: []resource.FormTab{{
+				Key: "session", Title: "Session", Fields: []string{"campus", "instructors"},
+				Sections: []resource.FormSection{{
+					Key: "heading", Title: "Heading", Fields: []string{"title"}, SaveIndependently: true,
+				}},
+			}},
+		}},
 	}, flint.ModelOptions[TrainingSession]{
 		Connection: conn,
 		Scope: func(_ context.Context, q *model.Builder[TrainingSession]) *model.Builder[TrainingSession] {
@@ -103,6 +117,18 @@ func trainingModule(conn *db.DB, customClient bool) flint.Module {
 		module.Routes = plannerRoutes(conn)
 	}
 	return module
+}
+
+// Both the built-in editor and this page use the registered model's policy,
+// connection and update handler. The page only needs the heading.
+func sessionTitlePage() flint.Module {
+	return flint.Page(flint.PageOptions{
+		ID: "training.title", Path: "/session-title/{id}", Title: "Rename session", Component: "SessionTitle",
+		Parent: flint.ResourceDestination("training-sessions"), Hidden: true, Authorize: policies.ProjectAppearance,
+		Load: func(r *web.Request) (any, error) {
+			return flint.EditSection(r, "training-sessions", r.PathValue("id"), "heading")
+		},
+	})
 }
 
 func activeInstructors(_ context.Context, q *model.Builder[Instructor]) *model.Builder[Instructor] {

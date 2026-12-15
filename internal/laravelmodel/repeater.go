@@ -26,6 +26,7 @@ type boundGroup[T any] interface {
 	metadata() resource.Repeater
 	developerGroup(all map[string]Compiled) DeveloperRepeater
 	dependencies() []string
+	sectionRows(ctx context.Context, parent *T) ([]resource.RevisionedID, error)
 	prepare(
 		ctx context.Context, draft *Draft[T], input resource.Mutation, search *resource.FormSearch,
 	) ([]resource.FormRow, groupWriter[T], error)

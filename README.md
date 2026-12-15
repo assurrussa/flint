@@ -19,7 +19,8 @@ checkout. Create your first Flint account as shown in the [starter sign-in steps
 
 The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
-[form layouts](docs/resource-forms.md), [related records and the SDK picker](docs/relation-forms.md), [reactive forms and order items](docs/reactive-forms.md),
+[form layouts](docs/resource-forms.md), [saving one section at a time](docs/resource-forms.md#save-one-section-at-a-time),
+[related records and the SDK picker](docs/relation-forms.md), [reactive forms and order items](docs/reactive-forms.md),
 [record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md),
 [CSV and XLSX imports](docs/resource-import.md), [background operations](docs/background-operations.md),
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
@@ -495,6 +496,14 @@ It fails early if any of those required
 DSNs are missing. Use **dedicated disposable databases**; tests run migrations,
 write fixtures, and may clean up tables. Redis and the PostgreSQL replica
 scenarios remain opt-in via their test environment variables.
+
+Run `make test-browser-sections` for the React and Vue section editors on
+SQLite. `make test-browser-sections-sql` runs the same scenarios on PostgreSQL
+and MySQL. Give each client and engine its own empty test database using
+`FLINT_TEST_SECTIONS_REACT_POSTGRES_URL`, `FLINT_TEST_SECTIONS_VUE_POSTGRES_URL`,
+`FLINT_TEST_SECTIONS_REACT_MYSQL_URL` and `FLINT_TEST_SECTIONS_VUE_MYSQL_URL`.
+`make check-all` requires all four URLs in addition to the Go test fixtures
+and runs all six client and database combinations.
 
 Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
 GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.

@@ -48,3 +48,9 @@ func addDemoOrderLifecycle(ctx context.Context) error {
 		table.Index("status")
 	})
 }
+
+func addDemoOrderBillingAddress(ctx context.Context) error {
+	return schema.Alter(ctx, "demo_orders", func(table *schema.Blueprint) {
+		table.String("billing_address").Default("")
+	})
+}

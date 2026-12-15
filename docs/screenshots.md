@@ -27,3 +27,14 @@ files in `docs/`. The regular test suite leaves them untouched.
 The scenario uploads the [lamp photo](../examples/starter/web/testdata/signal-lamp.png)
 through the product form. The seed data stays unchanged. Review the images
 after capture for clipped text, missing images and unexpected notifications.
+
+## Independent sections
+
+Run the [section scenarios](../examples/starter/web/tests/sections.spec.js)
+with capture enabled to refresh the [React order editor](starter-sections-react.png)
+and the [Vue product conflict](starter-sections-vue.png). The command uses
+temporary SQLite databases.
+
+```sh
+FLINT_TEST_SECTION_SCREENSHOTS=1 make test-browser-sections
+```

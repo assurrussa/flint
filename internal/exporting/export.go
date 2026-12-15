@@ -83,12 +83,10 @@ func (w *boundedFile) Write(p []byte) (int, error) {
 	return n, err
 }
 
-type partitionKey struct{}
-
 // WithPartition binds a browser selection to the host's trusted partition
 // even when a resource scopes its query outside the Access scope adapters.
 func WithPartition(ctx context.Context, partition string) context.Context {
-	return context.WithValue(ctx, partitionKey{}, partition)
+	return panelstore.WithPartition(ctx, partition)
 }
 
 // SelectionContext detects changes between page visits, including changes of
@@ -99,7 +97,7 @@ func SelectionContext(ctx context.Context, key, scope string, filters map[string
 		"panel": {panelstore.Table(ctx, "")}, "resource": {key},
 		"principal": {panel.PreferenceKey(principal)}, "scope": {scope},
 	}
-	if partition, _ := ctx.Value(partitionKey{}).(string); partition != "" {
+	if partition, _ := panelstore.Partition(ctx); partition != "" {
 		values.Set("partition", partition)
 	}
 	for field, value := range filters {

@@ -78,6 +78,10 @@ func (s *store[T]) editState(ctx context.Context, row T, record *resource.Record
 	return nil
 }
 
+func invalidSnapshot() error {
+	return formValidation("invalid_snapshot", "Reopen the record before saving.")
+}
+
 func validSnapshotEncoding(token string) bool {
 	_, err := hex.DecodeString(token)
 	return err == nil
@@ -88,9 +92,7 @@ func (s *store[T]) checkSnapshot(ctx context.Context, row T, expected string, lo
 		return nil
 	}
 	if len(expected) != 2*sha256.Size || !validSnapshotEncoding(expected) {
-		return codedValidation(map[string]fieldProblem{"_form": {
-			code: "invalid_snapshot", message: "Reopen the record before saving.",
-		}})
+		return invalidSnapshot()
 	}
 	current, err := s.project(ctx, row)
 	if err != nil {

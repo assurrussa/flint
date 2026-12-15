@@ -110,6 +110,11 @@ func runComposition(env *config.Env) error {
 		return err
 	}
 	defer training.Close()
-	host, panel := compositionOptions(env, trainingModule(training, env.String("FLINT_CLIENT_DIR", "") != ""))
+	custom := env.String("FLINT_CLIENT_DIR", "") != ""
+	modules := []flint.Module{trainingModule(training, custom)}
+	if custom {
+		modules = append(modules, sessionTitlePage())
+	}
+	host, panel := compositionOptions(env, modules...)
 	return panel.Run(host)
 }

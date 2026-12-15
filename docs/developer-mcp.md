@@ -85,8 +85,8 @@ restart. Remove the original key from the shell with `unset FLINT_MCP_DEV_TOKEN`
 
 Try asking **Which tab should contain an old price next to the current
 product price?** With the editable starter catalogue, the price is a sortable
-integer in RUB minor units. The edit layout puts `name` and `price` on the
-`product` tab, with uploads grouped separately. The host-login example
+integer in RUB minor units. The `product` tab has separate sections for
+`name`, `price` and the media uploads. The host-login example
 declares a read-only catalogue. The starter exposes `demo-products` and
 `demo-sellers`. Turning off `FLINT_DEMO_CATALOG` leaves just the client tool.
 

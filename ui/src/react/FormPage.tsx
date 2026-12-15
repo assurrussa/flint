@@ -16,6 +16,8 @@ import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { RelationPanel, RelationTabs, useRelations } from './RelationTable.tsx'
 import { EditorField } from './EditorField.tsx'
 import { FieldGroup } from './FieldGroup.tsx'
+import { SectionActions } from './SectionActions.tsx'
+import { wholeFormBlocked } from '../shared/sectionEditor.ts'
 import { formBackground, formLayout, formSections, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
 import '../shared/presentation.css'
@@ -68,7 +70,7 @@ function ConflictNotice({ fields, state, apply }: {
         </div>)}
         <p>{t('Reopen the record to edit the latest version.')}</p>
       </> : <button type="button" className={deleting ? "flint-button flint-button-danger" : "flint-button"} onClick={event => apply(event.currentTarget)}
-        disabled={state.busy || (!deleting && (!editorHasChanges('edit', state) || !editorUploadsReady(state)))}>
+        disabled={wholeFormBlocked(state) || (!deleting && (!editorHasChanges('edit', state) || !editorUploadsReady(state)))}>
         {t(deleting ? 'Delete current record' : 'Apply my changes')}
       </button>}
     </section>
@@ -85,14 +87,14 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const { language, t } = useLocale()
   const title = t(mode === 'create' ? 'New record' : 'Edit record')
   const heading = recordTitle(resource, props.record && manages.values
-    ? { ...props.record, values: { ...props.record.values, ...manages.values } } : props.record)
+    ? { ...props.record, values: { ...props.record.values, ...manages.values } } : props.record, state.section)
   const message = editorMessage(language, state)
   const form = useRef<HTMLFormElement>(null)
   const focusedValidation = useRef(0)
   const [background] = useState(() => formBackground(resource))
   const dialog = useRef<HTMLDialogElement>(null)
   const layout = formLayout(props)
-  const sections = formSections(props, language, state.tus, state.values)
+  const sections = formSections(props, language, state.tus, state.values, state)
   const [selected, select] = useState(sections[0]!.key)
   const shown = sections.filter(shownSection)
   const active = shown.find(section => section.key === selected) ?? shown[0] ?? sections[0]!
@@ -134,7 +136,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
             target={link.newTab ? '_blank' : undefined} rel={link.newTab ? 'noopener' : undefined}
             onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localized(language, link.title, link.titles)}</a>)}
         </div>}
-        {(nested || background) && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={state.busy && state.code !== 'unconfirmed_mutation'}
+        {(nested || background) && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'}
           onClick={() => editor.dismiss()}><Icon name="close" /></button>}
       </header>
       <form ref={form} className="flint-panel flint-form" onSubmit={event => {
@@ -187,6 +189,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                     </div>
                   ))}
                 </div>
+                {group.controls && <SectionActions group={group} editor={editor} />}
               </FieldGroup>)}
             </div>
             {active === section && photo && src && <button className="flint-form-image" type="button"
@@ -209,15 +212,15 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
         }} />
         <footer className="flint-actions flint-editor-actions">
           {props.deleteUrl && <button className="flint-button flint-button-danger" type="button"
-            disabled={state.busy || !!state.conflict} onClick={event => void editor.remove(false, event.currentTarget)}>
+            disabled={wholeFormBlocked(state) || !!state.conflict} onClick={event => void editor.remove(false, event.currentTarget)}>
             <Icon name="trash" />{t(resource.softDelete ? 'Move to trash' : 'Delete')}
           </button>}
           {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
             : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
           {props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
-            disabled={state.busy || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>{t('Save')}</button>}
+            disabled={wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>{t('Save')}</button>}
           {props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
-            type="submit" data-continue="" disabled={state.busy || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
+            type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
         </footer>
       </form>
     </div>
