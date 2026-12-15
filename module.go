@@ -18,6 +18,8 @@ import (
 
 	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/resource"
 )
 
 const (
@@ -40,12 +42,40 @@ func Info(r *web.Request, title, body string) *web.Response {
 
 // HomeDestination and slot positions are part of the panel module contract.
 const (
-	HomeDestination = panelweb.HomeDestination
-	SlotHeader      = panelweb.SlotHeader
-	SlotSidebar     = panelweb.SlotSidebar
-	SlotBreadcrumbs = panelweb.SlotBreadcrumbs
-	SlotFooter      = panelweb.SlotFooter
+	HomeDestination           = panelweb.HomeDestination
+	SlotHeader                = panelweb.SlotHeader
+	SlotSidebar               = panelweb.SlotSidebar
+	SlotBreadcrumbs           = panelweb.SlotBreadcrumbs
+	SlotFooter                = panelweb.SlotFooter
+	SlotResourceHeaderActions = panelweb.SlotResourceHeaderActions
+	SlotResourceIndexBefore   = panelweb.SlotResourceIndexBefore
+	SlotResourceIndexAfter    = panelweb.SlotResourceIndexAfter
+	SlotResourceDetail        = panelweb.SlotResourceDetail
+	SlotResourceFormBefore    = panelweb.SlotResourceFormBefore
+	SlotResourceFormAfter     = panelweb.SlotResourceFormAfter
+	SlotResourceFormAside     = panelweb.SlotResourceFormAside
+	SlotDashboardBefore       = panelweb.SlotDashboardBefore
+	SlotDashboardAfter        = panelweb.SlotDashboardAfter
 )
+
+// ShareSlot builds a [Module].Share callback that loads typed data into state.SlotProps[slotID].
+// If load returns [resource.ErrForbidden], the slot data is omitted without failing the request.
+func ShareSlot[T any](slotID string, load func(*web.Request) (T, error)) func(*web.Request, *PanelState) error {
+	return func(r *web.Request, state *PanelState) error {
+		if slotID == "" || load == nil {
+			return errors.New("flint: ShareSlot requires a slot ID and loader")
+		}
+		data, err := load(r)
+		if errors.Is(err, resource.ErrForbidden) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		state.SlotProps[slotID] = data
+		return nil
+	}
+}
 
 type (
 	// Module contributes resources, routes, navigation, settings, migrations and client components.
@@ -60,33 +90,44 @@ type (
 	Slot = panelweb.Slot
 	// PanelState contains authorized request-local context and page properties.
 	PanelState = panelweb.PanelState
+	// SearchItem represents one server-side result displayed in the command palette.
+	SearchItem = panelweb.SearchItem
+	// SearchProvider returns authorized command-palette results for a search term.
+	SearchProvider = panelweb.SearchProvider
 )
 
 type registeredRoute struct {
 	Route
-	name     string
-	module   string
-	document bool
+	name       string
+	module     string
+	document   bool
+	middleware []web.Middleware
 }
 
 type registry struct {
-	basePath     string
-	root         string
-	modules      map[string]bool
-	ordered      []Module
-	pages        map[string]string
-	routes       []registeredRoute
-	routesByName map[string]registeredRoute
-	navigation   []Navigation
-	navByID      map[string]Navigation
-	navRoutes    map[string]registeredRoute
-	pageOnly     map[string]Route
-	slots        map[string][]Slot
-	slotOwners   map[string]string
-	settings     []Setting
-	settingSlots map[string]string
-	migrations   []db.Migration
-	migrationIDs map[string]bool
+	basePath         string
+	root             string
+	rootMiddleware   []web.Middleware
+	modules          map[string]bool
+	ordered          []Module
+	pages            map[string]string
+	routes           []registeredRoute
+	routesByName     map[string]registeredRoute
+	navigation       []Navigation
+	navByID          map[string]Navigation
+	navRoutes        map[string]registeredRoute
+	pageOnly         map[string]Route
+	slots            map[string][]Slot
+	slotOwners       map[string]string
+	settings         []Setting
+	settingSlots     map[string]string
+	migrations       []db.Migration
+	migrationIDs     map[string]bool
+	widgets          []DashboardWidget
+	widgetComponents map[string]string
+	badgeProviders   []NavigationBadgeProvider
+	searchProviders  []SearchProvider
+	permissions      []string
 }
 
 var moduleID = identifier.Module
@@ -103,6 +144,7 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 		routesByName: make(map[string]registeredRoute), navByID: make(map[string]Navigation),
 		navRoutes: make(map[string]registeredRoute), pageOnly: make(map[string]Route), slots: make(map[string][]Slot),
 		slotOwners: make(map[string]string), migrationIDs: make(map[string]bool),
+		widgetComponents: make(map[string]string),
 	}
 	if err := reg.addNavigation([]Navigation{{
 		ID: HomeDestination, Title: "Home", Titles: map[string]string{"ru": "Главная"}, Path: "/", Order: -1000,
@@ -113,6 +155,9 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 		if err := reg.add(module); err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
+	}
+	if err := reg.compileContributions(); err != nil {
+		return nil, err
 	}
 	if err := reg.compileSettings(ordered); err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
@@ -130,7 +175,13 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 func orderModules(modules []Module) ([]Module, error) {
 	byID := make(map[string]Module, len(modules))
 	for _, module := range modules {
-		if _, duplicate := byID[module.ID]; duplicate || !moduleID.MatchString(module.ID) {
+		if _, duplicate := byID[module.ID]; duplicate {
+			if panelweb.ProvidesCRUD(module) {
+				return nil, fmt.Errorf("flint: duplicate CRUD provider %q: install flint.CRUD() once", module.ID)
+			}
+			return nil, fmt.Errorf("flint: invalid or duplicate module ID %q", module.ID)
+		}
+		if !moduleID.MatchString(module.ID) {
 			return nil, fmt.Errorf("flint: invalid or duplicate module ID %q", module.ID)
 		}
 		byID[module.ID] = module
@@ -183,6 +234,9 @@ func (reg *registry) add(module Module) error {
 			return err
 		}
 	}
+	if err := validateMiddleware(module.Middleware); err != nil {
+		return err
+	}
 	if err := reg.addPages(module); err != nil {
 		return err
 	}
@@ -193,6 +247,9 @@ func (reg *registry) add(module Module) error {
 		return err
 	}
 	if err := reg.addSlots(module); err != nil {
+		return err
+	}
+	if err := reg.addContributions(module); err != nil {
 		return err
 	}
 	for _, migration := range module.Migrations {
@@ -226,7 +283,20 @@ func (reg *registry) addPages(module Module) error {
 		return fmt.Errorf("root page %q must be declared by its module", module.RootPage)
 	}
 	reg.root = module.RootPage
+	reg.rootMiddleware = slices.Clone(module.Middleware)
 
+	return nil
+}
+
+func validateMiddleware(list []web.Middleware) error {
+	for _, mw := range list {
+		if mw == nil {
+			return errors.New("middleware entry cannot be nil")
+		}
+		if v := reflect.ValueOf(mw); (v.Kind() == reflect.Pointer || v.Kind() == reflect.Func) && v.IsNil() {
+			return errors.New("middleware entry cannot be nil")
+		}
+	}
 	return nil
 }
 
@@ -245,6 +315,9 @@ func (reg *registry) addRoutes(module Module) error {
 		} else if route.Page != "" && reg.pages[route.Page] != module.ID {
 			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)
 		}
+		if err := validateMiddleware(route.Middleware); err != nil {
+			return fmt.Errorf("route %q: %w", route.Path, err)
+		}
 		if route.Handler == nil && route.Page == "" {
 			return fmt.Errorf("route %q requires a page or handler", route.Path)
 		}
@@ -252,9 +325,15 @@ func (reg *registry) addRoutes(module Module) error {
 			page := route.Page
 			route.Handler = func(*web.Request) *web.Response { return inertia.Render(page) }
 		}
+		var combined []web.Middleware
+		if len(module.Middleware) > 0 || len(route.Middleware) > 0 {
+			combined = make([]web.Middleware, 0, len(module.Middleware)+len(route.Middleware))
+			combined = append(combined, module.Middleware...)
+			combined = append(combined, route.Middleware...)
+		}
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
 		reg.registerRoute(registeredRoute{
-			Route: route, name: name, module: module.ID,
+			Route: route, name: name, module: module.ID, middleware: combined,
 		})
 	}
 
@@ -350,15 +429,80 @@ func (reg *registry) addSlots(module Module) error {
 		if slot.ID == "" || reg.slotOwners[slot.ID] != "" {
 			return fmt.Errorf("invalid or duplicate slot component %q", slot.ID)
 		}
-		switch slot.Position {
-		case SlotHeader, SlotSidebar, SlotBreadcrumbs, SlotFooter:
-		default:
-			return fmt.Errorf("unknown slot position %q", slot.Position)
+		if err := validateSlotPosition(slot); err != nil {
+			return err
 		}
 		reg.slots[slot.Position] = append(reg.slots[slot.Position], slot)
 		reg.slotOwners[slot.ID] = module.ID
 	}
 
+	return nil
+}
+
+func validateSlotPosition(slot Slot) error {
+	switch slot.Position {
+	case SlotHeader, SlotSidebar, SlotBreadcrumbs, SlotFooter:
+		if slot.Target != "" && !moduleID.MatchString(slot.Target) {
+			return fmt.Errorf("slot %q has invalid target %q", slot.ID, slot.Target)
+		}
+	case SlotDashboardBefore, SlotDashboardAfter:
+		if slot.Target != "" {
+			return fmt.Errorf("dashboard slot %q does not accept target %q", slot.ID, slot.Target)
+		}
+	case SlotResourceHeaderActions, SlotResourceIndexBefore, SlotResourceIndexAfter,
+		SlotResourceDetail, SlotResourceFormBefore, SlotResourceFormAfter, SlotResourceFormAside:
+		if slot.Target != "" && !identifier.Resource.MatchString(slot.Target) {
+			return fmt.Errorf("resource slot %q has invalid resource target %q", slot.ID, slot.Target)
+		}
+	default:
+		return fmt.Errorf("unknown slot position %q", slot.Position)
+	}
+	return nil
+}
+
+func (reg *registry) addContributions(module Module) error {
+	for _, key := range module.Permissions {
+		if !rbac.ValidPermission(key) {
+			return fmt.Errorf("invalid permission %q", key)
+		}
+		reg.permissions = append(reg.permissions, key)
+	}
+	for _, provider := range module.SearchProviders {
+		if provider == nil {
+			return errors.New("search provider cannot be nil")
+		}
+		reg.searchProviders = append(reg.searchProviders, provider)
+	}
+	if module.NavigationBadges != nil {
+		reg.badgeProviders = append(reg.badgeProviders, module.NavigationBadges)
+	}
+	for _, widget := range module.Widgets {
+		reg.widgets = append(reg.widgets, widget)
+		if widget.Kind == CustomWidget && strings.TrimSpace(widget.Component) != "" {
+			if _, exists := reg.widgetComponents[widget.Component]; !exists {
+				reg.widgetComponents[widget.Component] = module.ID
+			}
+		}
+	}
+	return nil
+}
+
+func (reg *registry) compileContributions() error {
+	if len(reg.widgets) > 0 {
+		if !reg.modules["flint.dashboard"] && reg.root != "Flint/Dashboard" {
+			return errors.New("flint: dashboard widgets require flint.dashboard (install flint.Dashboard())")
+		}
+		if err := validateWidgets(reg.widgets); err != nil {
+			return err
+		}
+	}
+	if len(reg.searchProviders) > 0 && reg.modules["flint.search"] && !reg.modules["flint.record-navigation"] {
+		reg.registerRoute(registeredRoute{
+			Route:  Route{Method: http.MethodGet, Path: searchProvidersPath, Handler: serveSearchProviders},
+			name:   "flint.route.search.items",
+			module: "flint.search",
+		})
+	}
 	return nil
 }
 

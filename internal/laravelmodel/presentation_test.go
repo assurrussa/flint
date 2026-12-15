@@ -259,7 +259,7 @@ func TestGridEmptyStateSnapshotBeforeBoot(t *testing.T) {
 	registration := flint.Model(def, options())
 	empty.Text = ""
 	empty.Translations["ru"] = "changed"
-	compiled, err := panelweb.CompileRegistration(registration, nil)
+	compiled, err := panelweb.CompileRegistration(registration, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

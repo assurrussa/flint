@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3'
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { Head } from '@inertiajs/vue3'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { currentLocale } from '../shared/locale.ts'
 import { backdropClick, closeNavigation, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
-import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
-import '../shared/operations.css'
+import type { OperationCenter } from '../shared/operations.ts'
 import Brand from './Brand.vue'
 import Icon from './Icon.vue'
-import NotificationBell from './NotificationBell.vue'
 import { useLocale } from './locale.ts'
 import ShellSlots from './ShellSlots.vue'
 
@@ -23,14 +21,7 @@ const closed = ref(sidebarClosed())
 const drawerOpen = ref(false)
 const configured = computed(() => props.slots ?? {})
 const hasSidebar = computed(() => !!configured.value.sidebar?.length)
-const { t, locale } = useLocale()
-const watched = shallowRef<OperationCenter>()
-const center = computed(() => props.operationsSummary ?? watched.value)
-const hint = computed(() => center.value && operationSummary(center.value, locale.value.language))
-watch(() => props.operationCenter, (value, _, cleanup) => {
-  watched.value = value
-  if (value && !props.operationsSummary) cleanup(watchOperationCenter(value, next => { watched.value = next }))
-}, { immediate: true })
+const { t } = useLocale()
 const sidebarState = computed(() => hasSidebar.value ? closed.value ? 'compact' : 'open' : 'none')
 
 watch(() => props.workspace, () => receiveDisplay(props), { immediate: true })
@@ -80,14 +71,7 @@ function select(event: MouseEvent) {
         </button>
         <span v-else-if="!configured.header?.length" class="flint-topbar-title">{{ title }}</span>
         <div class="flint-header-actions">
-          <Link v-if="center" :href="center.url" class="flint-icon-button flint-operations-link"
-                :aria-label="t('My operations')" :aria-description="hint" :title="hint">
-            <Icon name="queue" /><span class="flint-operations-label">{{ t('My operations') }}</span>
-            <strong v-if="center.unread">{{ center.unread }}</strong>
-            <span v-else-if="center.active" class="flint-operations-active" />
-          </Link>
           <ShellSlots :entries="configured.header" :props="props" />
-          <NotificationBell v-if="notificationCenter" :center="notificationCenter" />
         </div>
       </div>
     </header>

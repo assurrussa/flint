@@ -1,18 +1,16 @@
 import { panelURL } from '../shared/panelPath.ts'
 import { Head, Link, usePage } from '@inertiajs/react'
-import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import registry from 'virtual:flint-slots'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
-import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ProfilePageProps, ShellProps, SlotProps } from '../shared/contracts.ts'
+import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ProfilePageProps, ShellProps } from '../shared/contracts.ts'
 import { currentLocale, localized, localizedError } from '../shared/locale.ts'
 import { closeNavigation, initials, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
-import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
-import '../shared/operations.css'
+import type { OperationCenter } from '../shared/operations.ts'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
-import { NotificationBell } from './NotificationBell.tsx'
+import { SlotOutlet } from './SlotOutlet.tsx'
 import { useLocale } from './locale.ts'
 
 interface Props extends ShellProps {
@@ -20,33 +18,6 @@ interface Props extends ShellProps {
   title: string
   children: ReactNode
   operationsSummary?: OperationCenter
-}
-
-const slots = registry as Record<string, ComponentType<SlotProps>>
-
-function Slot({ entries, props }: { entries?: { id: string }[], props: SlotProps }) {
-  return entries?.map(({ id }) => {
-    const Component = slots[id]
-    return Component && <Component key={id} {...props} data={props.slotProps?.[id]} />
-  })
-}
-
-function OperationIndicator({ center, summary }: { center: OperationCenter, summary?: OperationCenter }) {
-  const { t, language } = useLocale()
-  const [current, setCurrent] = useState(center)
-  useLayoutEffect(() => {
-    if (summary) return
-    setCurrent(center)
-    return watchOperationCenter(center, setCurrent)
-  }, [center, !!summary])
-  const state = summary ?? current
-  const hint = operationSummary(state, language)
-  return <Link href={state.url} className="flint-icon-button flint-operations-link"
-    aria-label={t('My operations')} aria-description={hint} title={hint}>
-    <Icon name="queue" /><span className="flint-operations-label">{t('My operations')}</span>
-    {!!state.unread && <strong>{state.unread}</strong>}
-    {!state.unread && !!state.active && <span className="flint-operations-active" />}
-  </Link>
 }
 
 export function Shell({ title, children, operationsSummary, ...props }: Props) {
@@ -86,14 +57,14 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
   }
 
   const sidebarState = hasSidebar ? closed ? 'compact' : 'open' : 'none'
-  const footer = <Slot entries={configured.footer} props={props} />
+  const footer = <SlotOutlet entries={configured.footer} props={props} />
   return (
     <div className="flint-layout" data-sidebar={sidebarState}>
       <Head title={title} />
       {hasSidebar && (
         <aside className="flint-sidebar" id="flint-sidebar">
           <Brand brand={props.brand} href={props.dashboardUrl} expanded={!closed} onToggle={toggleSidebar} />
-          <Slot entries={configured.sidebar} props={{ ...props, sidebarCollapsed: closed }} />
+          <SlotOutlet entries={configured.sidebar} props={{ ...props, sidebarCollapsed: closed }} />
           <div className="flint-sidebar-footer">{footer}</div>
         </aside>
       )}
@@ -108,10 +79,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
           )}
           {!hasSidebar && !configured.header?.length && <span className="flint-topbar-title">{title}</span>}
           <div className="flint-header-actions">
-            {(props.operationCenter || operationsSummary) &&
-              <OperationIndicator center={(props.operationCenter ?? operationsSummary)!} summary={operationsSummary} />}
-            <Slot entries={configured.header} props={props} />
-            {props.notificationCenter && <NotificationBell center={props.notificationCenter} />}
+            <SlotOutlet entries={configured.header} props={{ ...props, operationsSummary }} />
           </div>
         </div>
       </header>
@@ -120,7 +88,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
                 onClick={event => { if (event.target === event.currentTarget) closeNavigation(dialog.current) }}>
           <div className="flint-menu-body">
             <Brand brand={props.brand} href={props.dashboardUrl} onClose={() => closeNavigation(dialog.current)} />
-            <Slot entries={configured.sidebar} props={{ ...props, onNavigate: event => {
+            <SlotOutlet entries={configured.sidebar} props={{ ...props, onNavigate: event => {
               if (!keyboardModifiesClick(event)) closeNavigation(dialog.current, true)
             } }} />
             <div className="flint-sidebar-footer">{footer}</div>
@@ -134,7 +102,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
             <a className="flint-button flint-button-secondary" href={props.layoutNotice.linkUrl}>{props.layoutNotice.linkLabel}</a>
           </div>
         </div>}
-        <Slot entries={configured.breadcrumbs} props={props} />
+        <SlotOutlet entries={configured.breadcrumbs} props={props} />
         {children}
       </main>
       {configured.footer?.length ? <footer className="flint-panel-footer">{footer}</footer> : null}

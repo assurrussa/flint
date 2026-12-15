@@ -1,18 +1,49 @@
 import { installRolePreview, rolePreviewLabel } from '../shared/rolePreview.ts'
 import { Link } from '@inertiajs/react'
-import { useEffect, useRef, useSyncExternalStore, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, useState } from 'react'
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
 import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
 import { currentLocale, localized, translate, type Language } from '../shared/locale.ts'
 import { closeDisclosure, groupedNavigation, handleDisclosure, initials, type SidebarLink } from '../shared/navigation.ts'
+import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
+import '../shared/operations.css'
 import { favorites, toggleFavorite, watchFavorites } from '../shared/recordNavigation.ts'
 import '../shared/navigation.css'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
+import { NotificationBell } from './NotificationBell.tsx'
 import { useLocale } from './locale.ts'
 
 export { Search } from './Search.tsx'
+
+export function OperationIndicator({ operationCenter, operationsSummary }: SlotProps) {
+  const center = operationCenter ?? operationsSummary
+  const { t, language } = useLocale()
+  const [current, setCurrent] = useState<OperationCenter | undefined>(center)
+  useLayoutEffect(() => {
+    if (!operationCenter || operationsSummary) {
+      setCurrent(operationCenter ?? operationsSummary)
+      return
+    }
+    setCurrent(operationCenter)
+    return watchOperationCenter(operationCenter, setCurrent)
+  }, [operationCenter, !!operationsSummary])
+  const state = operationsSummary ?? current
+  if (!state) return null
+  const hint = operationSummary(state, language)
+  return <Link href={state.url} className="flint-icon-button flint-operations-link"
+    aria-label={t('My operations')} aria-description={hint} title={hint}>
+    <Icon name="queue" /><span className="flint-operations-label">{t('My operations')}</span>
+    {!!state.unread && <strong>{state.unread}</strong>}
+    {!state.unread && !!state.active && <span className="flint-operations-active" />}
+  </Link>
+}
+
+export function NotificationBellSlot({ notificationCenter }: SlotProps) {
+  if (!notificationCenter) return null
+  return <NotificationBell center={notificationCenter} />
+}
 
 const languageOptions = { en: 'English', ru: 'Русский' } as const
 
