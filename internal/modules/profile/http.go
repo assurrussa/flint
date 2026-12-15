@@ -2,6 +2,7 @@ package profile
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"maps"
 	"mime"
@@ -144,6 +145,12 @@ func (e editor) save(r *web.Request) *web.Response {
 	input, ok := e.submitted(r)
 	if !ok {
 		return web.Abort(http.StatusBadRequest)
+	}
+	// Laravel accepts same-origin requests without a token check. A form
+	// opened before another account signed in still belongs to the old session.
+	token := r.PostForm.Get("_token")
+	if token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(r.Session().Token())) != 1 {
+		return web.Text("CSRF token mismatch.").WithStatus(419).WithHeader(adminauth.CSRFMismatchHeader, "1")
 	}
 	values := maps.Clone(input)
 	name := user.account.DisplayName
