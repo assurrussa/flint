@@ -70,7 +70,7 @@ func TestStandaloneExportCustomRoute(t *testing.T) {
 		t.Fatalf("denial reached host cursor %d times", rowsOpened)
 	}
 	assertExportDirEmpty(t, tmp)
-	client.Get(path).AssertOK().AssertSee("Название\nApricot\nAvocado").AssertDontSee("Banana").
+	client.Get(path).AssertOK().AssertSee("Name\nApricot\nAvocado").AssertDontSee("Banana").
 		AssertHeader("Cache-Control", "private, no-store")
 	client.Get("/admin/host-list?prefix=B").AssertOK().AssertSee("Banana").AssertDontSee("Apricot")
 	client.Get("/admin/host-report").AssertNotFound()
@@ -101,7 +101,7 @@ func standaloneExportRoute(t *testing.T, tmp string, actor flint.Principal, rows
 				return web.Abort(http.StatusBadRequest)
 			}
 			source := flint.StandaloneExport{
-				Key: "host-report", Headers: []string{"Название"}, Formats: []excel.Format{excel.CSV},
+				Key: "host-report", Headers: []string{"Name"}, Formats: []excel.Format{excel.CSV},
 				Authorize: func(ctx context.Context) (string, error) {
 					assertExportDirEmpty(t, tmp)
 					principal, _ := flint.PrincipalFrom(ctx)
@@ -150,7 +150,7 @@ func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 		}
 	}
 	spec := flint.StandaloneExport{
-		Key: "host-report", Headers: []string{"Название"}, Formats: []excel.Format{excel.CSV, excel.XLSX},
+		Key: "host-report", Headers: []string{"Name"}, Formats: []excel.Format{excel.CSV, excel.XLSX},
 		Authorize: func(context.Context) (string, error) { return "team/north", nil }, Rows: rows,
 		MaxRows: 2, MaxBytes: 10000,
 	}

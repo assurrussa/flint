@@ -160,7 +160,13 @@ For ordinary list, form and write checks, `Authorize`, `AuthorizeEdit`,
 for authority lookups. The `EXISTS` predicate returned by `AccessScopeQuery`
 is still part of the business query and must use tables available there.
 
-An explicit connection supports ordinary create and edit. Deletion stays
+An explicit connection supports ordinary create and edit, including
+`BelongsTo`, `BelongsToMany` and `DependentRelation` selectors. Their
+search, preview and membership checks use the business database. Attach
+and detach policies receive the caller's authority context. See
+[relation forms and snapshots](relation-forms.md) for examples.
+
+Deletion stays
 disabled until you opt in separately. Choose one of the following.
 
 - For trash and restore, declare `SoftDelete: true` on the resource and a
@@ -174,8 +180,9 @@ and runs `AfterWrite` in the business transaction. A failed hook rolls back
 the transition. A revision column alone never enables deletion on this connection.
 
 Built-in record history, spreadsheet import, actions, batch writes (including
-bulk trash and restore), file receipts and relation/repeater/reactive form
-writes still fail at startup with an explicit connection.
+bulk trash and restore), file receipts, relation managers, repeaters,
+dynamic choices and computed fields still fail at startup with an explicit
+connection.
 Normal reads and Resource exports can use the resource connection;
 the panel journal and other panel tables are not moved. If the host
 needs a durable change notice, persist it in the business database

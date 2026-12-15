@@ -57,8 +57,8 @@ function ConflictNotice({ fields, state, apply }: {
           </table>
         </div>
       )}
-      {!deleting && !!state.draft?.groups.length ? <>
-        {state.draft.groups.map(group => <div key={group.key}>
+      {conflict.reopen ? <>
+        {state.draft?.groups.map(group => <div key={group.key}>
           {conflict.record.repeaters && <>
             <h3>{t('Current value')}</h3>
             <Repeater prefix="current-" view={readonlyRows(group, language, conflict.record.repeaters[group.key])} />

@@ -24,7 +24,7 @@ const (
 
 // This consumer uses the existing starter's Laravel users, routes, schema
 // and login. The panel is assembled entirely through Flint's public API.
-func compositionOptions(env *config.Env) (laravel.Options, *flint.Panel) {
+func compositionOptions(env *config.Env, extra ...flint.Module) (laravel.Options, *flint.Panel) {
 	return bootstrap.BuildWithModules(env.With(map[string]string{
 		"FLINT_BASE_PATH": compositionBase, "FLINT_INDEPENDENT_AUTH": "false",
 	}), func([]flint.Module) []flint.Module {
@@ -34,7 +34,8 @@ func compositionOptions(env *config.Env) (laravel.Options, *flint.Panel) {
 				modules[i] = catalogDashboard()
 			}
 		}
-		return append(modules, flint.Settings(), flint.PersonalTheme(), reviewModule())
+		modules = append(modules, flint.Settings(), flint.PersonalTheme(), reviewModule())
+		return append(modules, extra...)
 	})
 }
 
@@ -104,6 +105,11 @@ func reviewModule() flint.Module {
 
 // Keep this fixture a generated-consumer entry point, not a second starter.
 func runComposition(env *config.Env) error {
-	host, panel := compositionOptions(env)
+	training, err := trainingDatabase(context.Background())
+	if err != nil {
+		return err
+	}
+	defer training.Close()
+	host, panel := compositionOptions(env, trainingModule(training, env.String("FLINT_CLIENT_DIR", "") != ""))
 	return panel.Run(host)
 }

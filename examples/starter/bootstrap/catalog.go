@@ -88,10 +88,14 @@ func independentDemoCatalog(
 }
 
 func demoCatalog(editable, photoUploads, video, audited bool) []flint.Registration {
-	return []flint.Registration{
+	resources := []flint.Registration{
 		demoProducts(editable, photoUploads, video, audited), demoSellers(editable, video),
 		demoStores(editable), demoOrders(editable),
 	}
+	if editable {
+		resources = append(resources, demoCollections())
+	}
+	return resources
 }
 
 func demoCatalogName(label, russian string, editable bool) flint.Field {
@@ -256,6 +260,7 @@ func demoProducts(editable, photoUploads, video, audited bool) flint.Registratio
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
 		demoCatalogWriters(&options, demoProductKey)
+		protectCollectionProducts(&options)
 		options.ValidateCreate, options.ValidateUpdate = validateDemoPrice, validateDemoPrice
 		options.Relations = []flint.Relation[models.DemoProduct]{
 			flint.BelongsTo[models.DemoProduct](demoSellerKey, "Seller account", demoSellerKey,
@@ -372,6 +377,16 @@ func demoCatalogPermission[T any](ctx context.Context, operation resource.Operat
 	default:
 		return resource.ErrForbidden
 	}
+}
+
+// Orders and collections both expose seller and product names.
+func checkCatalogChoices(ctx context.Context) error {
+	for _, key := range []string{"demo-products", "demo-sellers"} {
+		if err := flint.From(ctx).CheckAccess(ctx, flint.ResourcePermission(key, resource.List)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func demoCatalogRead[T any](ctx context.Context, operation resource.Operation, _ *T) error {

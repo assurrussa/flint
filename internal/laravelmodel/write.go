@@ -89,7 +89,7 @@ func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db
 	if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
 		return err
 	}
-	if s.options.Connection != nil || s.options.Create == nil {
+	if s.requiredConnection(ctx) != nil || s.options.Create == nil {
 		if _, err := s.writeScope(ctx, resource.Create); err != nil {
 			return err
 		}
@@ -129,9 +129,26 @@ func (s *store[T]) UpdateWithOutcome(
 func (s *store[T]) UpdateRecord(
 	ctx context.Context, id string, command resource.UpdateCommand,
 ) (resource.UpdateOutcome, error) {
+	values := maps.Clone(command.Values)
+	input := resource.Mutation{Snapshot: command.Snapshot, Values: make(map[string]json.RawMessage)}
+	for _, m := range s.many {
+		key := m.metadata().Key
+		if value, ok := values[key]; ok {
+			ids, valid := value.([]string)
+			if !valid {
+				return resource.UpdateOutcome{}, codedValidation(map[string]fieldProblem{key: invalidChoice()})
+			}
+			raw, err := json.Marshal(ids)
+			if err != nil {
+				return resource.UpdateOutcome{}, err
+			}
+			input.Values[key] = raw
+			delete(values, key)
+		}
+	}
 	return s.update(ctx, id, command.Revision, func() (map[string]any, error) {
-		return validateValues(s.fields, resource.Update, command.Values, binding.decodeValue)
-	}, resource.Mutation{})
+		return validateValues(s.fields, resource.Update, values, binding.decodeValue)
+	}, input)
 }
 
 func (s *store[T]) update(
@@ -227,6 +244,9 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 			if err := s.authorize(ctx, resource.Update, row); err != nil {
 				return err
 			}
+			if err := s.checkSnapshot(ctx, *row, input.Snapshot, true); err != nil {
+				return err
+			}
 			return s.verifyHistoryRestore(ctx, *row, input, plan)
 		},
 		Revision:         s.version,
@@ -266,6 +286,9 @@ func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]a
 		}
 	}
 
+	if len(changes) == 0 {
+		return nil
+	}
 	return update(ctx, row, changes)
 }
 
@@ -382,7 +405,11 @@ func (s *store[T]) after(
 	} else if err != nil {
 		return resource.Record{}, err
 	}
-	return s.project(ctx, scoped)
+	record, err := s.project(ctx, scoped)
+	if err == nil && record.CanUpdate {
+		err = s.editState(ctx, scoped, &record, true)
+	}
+	return record, err
 }
 
 func (s *store[T]) notify(ctx context.Context, operation resource.Operation, row T) error {
@@ -466,6 +493,9 @@ func (s *store[T]) assign(row reflect.Value, values db.Values, operation resourc
 
 func (s *store[T]) validate(operation resource.Operation, mutation resource.Mutation) (db.Values, error) {
 	supplied := maps.Clone(mutation.Values)
+	for _, m := range s.many {
+		delete(supplied, m.metadata().Key)
+	}
 	if supplied == nil {
 		supplied = make(map[string]json.RawMessage, len(mutation.StoredFiles))
 	}

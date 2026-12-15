@@ -77,7 +77,7 @@ func runStore(t *testing.T, url string, driver db.Driver) {
 
 	generation = apply(t, ctx, first, anna, generation, rbac.Change{Operation: rbac.AddMember, Principal: olga})
 	generation = apply(t, ctx, first, anna, generation, rbac.Change{Operation: rbac.CreateRole, Role: rbac.Role{
-		ID: "editor", Name: "Редактор", Permissions: []string{"team.read", "team.update"},
+		ID: "editor", Name: "Editor", Permissions: []string{"team.read", "team.update"},
 	}})
 	generation = apply(t, ctx, first, anna, generation, rbac.Change{Operation: rbac.AssignRole, Assignment: rbac.Assignment{
 		Principal: olga, RoleID: "editor", Scope: teamA,

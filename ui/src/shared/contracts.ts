@@ -29,6 +29,9 @@ export interface Field {
   nullable: boolean
   required: boolean
   filter: boolean
+  relationMany?: boolean
+  minItems?: number
+  maxItems?: number
   sortable?: boolean
   component?: string
   richTextPreset?: 'compact' | 'article'
@@ -254,6 +257,7 @@ export interface SettingComponentProps extends SlotProps {
 export interface RecordData {
   id: string
   revision?: string
+  snapshot?: string
   values: Values
   repeaterUrl?: string
   repeaters?: Record<string, RepeaterRow[]>

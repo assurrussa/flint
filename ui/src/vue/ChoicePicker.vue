@@ -1,34 +1,36 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import type { EditorValue, FieldChoice } from '../shared/contracts.ts'
-import type { ChoiceSource } from '../shared/choiceSearch.ts'
-import { createChoicePicker, initialChoicePicker, pickerLabel, pickerOptions, revealChoice } from '../shared/choiceSearch.ts'
+import type { FieldChoice } from '../shared/contracts.ts'
+import type { ChoicePickerProps, ChoiceValue } from '../shared/choiceSearch.ts'
+import { createChoicePicker, initialChoicePicker, pickerView, revealChoice } from '../shared/choiceSearch.ts'
 import { useLocale } from './locale.ts'
 
-const props = defineProps<{
-  id: string, url: ChoiceSource, choices: FieldChoice[], value?: EditorValue, required: boolean,
-  nullable: boolean, disabled: boolean, errorId?: string
-}>()
-const emit = defineEmits<{ change: [value: EditorValue] }>()
-const { t } = useLocale()
+const props = defineProps<ChoicePickerProps & { modelValue?: ChoiceValue }>()
+const emit = defineEmits<{ 'update:modelValue': [value: ChoiceValue] }>()
+const { locale, t } = useLocale()
+const input = shallowRef<HTMLInputElement>()
 const state = shallowRef(initialChoicePicker())
 const picker = createChoicePicker(next => { state.value = next })
-watch(() => props.url, (_url, _old, cleanup) => {
+watch([() => props.source, () => props.disabled || props.searchDisabled], (_next, _old, cleanup) => {
   picker.close()
   cleanup(() => picker.cancel())
 }, { immediate: true })
-const open = computed(() => state.value.query !== undefined && !props.disabled)
-const label = computed(() => pickerLabel(state.value, props.choices, props.value))
-const options = computed(() => pickerOptions(state.value, props.choices,
-  props.nullable && !props.required && props.value != null ? t('No selection') : undefined))
+watch([() => props.modelValue, () => props.choices, () => props.resolve, () => props.source], (_next, _old, cleanup) => {
+  const abort = picker.sync(props.modelValue, props.choices, props.resolve, props.source)
+  if (abort) cleanup(abort)
+}, { immediate: true, deep: true })
+const view = computed(() => pickerView(state.value, props, props.modelValue, locale.value.language))
 const listID = computed(() => props.id + '-choices')
 watch(() => state.value.index, index => revealChoice(listID.value, index), { flush: 'post' })
-const notice = computed(() => state.value.status === 'loading' ? t('Searching options…') : state.value.status === 'error'
-  ? t('Could not search options.') : !options.value.length ? t('No matching options.') : '')
 
 function pick(choice: FieldChoice) {
   picker.select(choice)
-  emit('change', choice.value || null)
+  emit('update:modelValue', view.value.add(choice))
+}
+
+function remove(id: string) {
+  emit('update:modelValue', view.value.remove(id))
+  input.value?.focus()
 }
 
 function keys(event: KeyboardEvent) {
@@ -36,14 +38,14 @@ function keys(event: KeyboardEvent) {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     picker.open()
-    picker.move(event.key === 'ArrowDown' ? 1 : -1, options.value.length)
-  } else if (open.value && event.key === 'Escape') {
+    picker.move(event.key === 'ArrowDown' ? 1 : -1, view.value.options.length)
+  } else if (view.value.open && event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
     picker.close()
-  } else if (open.value && event.key === 'Enter') {
+  } else if (view.value.open && event.key === 'Enter') {
     event.preventDefault()
-    const choice = options.value[state.value.index]
+    const choice = view.value.options[state.value.index]
     if (choice) pick(choice)
   }
 }
@@ -51,20 +53,29 @@ function keys(event: KeyboardEvent) {
 
 <template>
   <div class="flint-choice-picker">
-    <input :id="id" role="combobox" type="text" maxlength="100" autocomplete="off"
-           aria-autocomplete="list" :aria-controls="listID" :aria-expanded="open"
-           :aria-activedescendant="open && options[state.index] ? listID + '-' + state.index : undefined"
-           :aria-required="required" :aria-invalid="!!errorId" :aria-describedby="errorId" :disabled="disabled"
-           :value="open ? state.query : label" :placeholder="(open ? label : '') || t('Search options')"
+    <div v-if="view.selection.length" class="flint-choice-selection">
+      <button v-for="item in view.selection" :key="item.value" type="button" :disabled="disabled"
+              :aria-label="t('Remove {name}', { name: item.label })" @click="remove(item.value)">
+        {{ item.label }}<span aria-hidden="true">×</span>
+      </button>
+    </div>
+    <div v-if="view.hint" :id="id + '-minimum'" class="flint-field-hint">{{ view.hint }}</div>
+    <div v-if="state.lookupFailed" class="flint-field-error" role="alert">{{ t('Could not load selected options.') }}</div>
+    <input ref="input" :id="id" role="combobox" type="text" maxlength="100" autocomplete="off"
+           :aria-label="label" aria-autocomplete="list" :aria-controls="listID" :aria-expanded="view.open"
+           :aria-activedescendant="view.open && view.options[state.index] ? listID + '-' + state.index : undefined"
+           :aria-required="required || !!minItems" :aria-invalid="!!errorId" :disabled="view.inputDisabled"
+           :aria-describedby="[errorId, view.hint && id + '-minimum'].filter(Boolean).join(' ') || undefined"
+           :value="view.open ? state.query : view.label" :placeholder="(view.open ? view.label : '') || t('Search options')"
            @focus="picker.open()" @click="picker.open()" @blur="picker.close()"
-           @input="picker.search(url, ($event.target as HTMLInputElement).value)" @keydown="keys">
-    <div class="flint-choice-popup" :hidden="!open">
-      <ul :id="listID" role="listbox" :aria-labelledby="id + '-label'">
-        <li v-for="(choice, index) in options" :id="listID + '-' + index" :key="choice.value" role="option"
-            :aria-selected="choice.value === (value ?? '')" :data-active="index === state.index"
+           @input="picker.search(source, ($event.target as HTMLInputElement).value)" @keydown="keys">
+    <div class="flint-choice-popup" :hidden="!view.open">
+      <ul :id="listID" role="listbox" :aria-label="label || t('Search options')">
+        <li v-for="(choice, index) in view.options" :id="listID + '-' + index" :key="choice.value" role="option"
+            :aria-selected="choice.value === (modelValue ?? '')" :data-active="index === state.index"
             @mousedown.prevent @click="pick(choice)">{{ choice.label }}</li>
       </ul>
-      <p v-if="notice" role="status">{{ notice }}</p>
+      <p v-if="view.notice" role="status">{{ view.notice }}</p>
     </div>
   </div>
 </template>

@@ -314,6 +314,24 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 				break
 			}
 		}
+		if s.descriptor.Snapshot || len(s.many) > 0 {
+			txctx, err := s.writeContext(ctx)
+			if err != nil {
+				return resource.Record{}, err
+			}
+			return db.TransactionValue(txctx, func(tx context.Context) (resource.Record, error) {
+				q, err := s.writeScope(tx, resource.Update)
+				if err != nil {
+					return resource.Record{}, err
+				}
+				q = s.trashScope(q, false)
+				row, err := s.findOn(tx, q, id, true, true)
+				if err != nil {
+					return resource.Record{}, err
+				}
+				return s.editForm(tx, q, row)
+			})
+		}
 		base, err := s.readScope(ctx)
 		if err != nil {
 			return resource.Record{}, err
@@ -337,6 +355,9 @@ func (s *store[T]) editForm(ctx context.Context, builder *model.Builder[T], row 
 
 	record, err := s.project(ctx, row)
 	if err != nil {
+		return resource.Record{}, err
+	}
+	if err := s.editState(ctx, row, &record, true); err != nil {
 		return resource.Record{}, err
 	}
 	if err := s.withRichTextImages(ctx, &record); err != nil {

@@ -76,6 +76,10 @@ type InitialValue struct {
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
+	// RelationMany is a form selection backed by native pivot rows, never a JSON column.
+	RelationMany   bool                `json:"relationMany,omitempty"`
+	MinItems       int                 `json:"minItems,omitempty"`
+	MaxItems       int                 `json:"maxItems,omitempty"`
 	Initial        *InitialValue       `json:"-"`
 	RichTextImages RichTextImageSource `json:"-"`
 	RichTextMedia  RichTextMediaLookup `json:"-"`
@@ -124,8 +128,10 @@ type Field struct {
 	ToggleFilter Filter `json:"-"`
 }
 
-// Concurrency protects versioned writes or explicitly allows the last write.
+// Concurrency selects a revision, a state snapshot or explicit last-write-wins updates.
 type Concurrency struct {
+	// Snapshot compares editable columns and related IDs without a revision column.
+	Snapshot       bool
 	RevisionColumn string
 	LastWriteWins  bool
 }
@@ -186,6 +192,7 @@ type Definition[T any] struct {
 
 // Descriptor is the renderer-independent metadata exposed by a resource.
 type Descriptor struct {
+	Snapshot        bool              `json:"-"`
 	DirectView      bool              `json:"-"`
 	Navigation      Navigation        `json:"-"`
 	Key             string            `json:"key"`
@@ -297,6 +304,7 @@ type RecordDetail struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	Snapshot          string                     `json:"snapshot,omitempty"`
 	FieldLinks        map[string]string          `json:"-"`
 	CanViewHistory    bool                       `json:"-"`
 	RecordActions     []RecordActionState        `json:"-"`
@@ -318,6 +326,7 @@ type Record struct {
 // An explicit null detaches an optional file on a versioned model update,
 // without deleting the stored bytes. Only StoredFiles may supply a disk key.
 type Mutation struct {
+	Snapshot string `json:"snapshot,omitempty"`
 	// Repeaters contains complete edited groups. Omitting a group preserves it.
 	Repeaters map[string][]RowInput      `json:"repeaters,omitempty"`
 	Removed   map[string][]RevisionedID  `json:"removed,omitempty"`
@@ -339,6 +348,7 @@ type Mutation struct {
 // field with a custom JSON or text decoder, supply its exact model scalar type
 // after decoding it in the caller's transport.
 type UpdateCommand struct {
+	Snapshot string
 	Values   map[string]any
 	Revision string
 }

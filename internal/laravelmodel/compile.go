@@ -86,7 +86,7 @@ type Options[T any] struct {
 	// ListScope adds a condition group after validating the effective list
 	// filters. The map is private to this call. Return nil for no extra condition.
 	ListScope func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)
-	// Relations declares native belongs_to fields, appended after the ordinary fields.
+	// Relations declares native belongs_to and belongs_to_many form selectors.
 	Relations []Relation[T]
 	// RelationManagers adds collection tabs to the saved record's viewer and editor.
 	RelationManagers []RelationManager[T]
@@ -186,6 +186,7 @@ type store[T any] struct {
 	descriptor         resource.Descriptor
 	fields             []binding
 	relations          []relationBinding[T]
+	many               []manyBinding[T]
 	managers           []boundManager[T]
 	listText           []listFormatter[T]
 	listLinks          []listLink[T]
@@ -308,6 +309,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		return nil, err
 	}
 	descriptor := resource.Descriptor{
+		Snapshot:    def.Concurrency.Snapshot,
 		BulkRestore: def.BulkRestore, BulkTrash: def.BulkTrash, CompactActions: def.CompactActions,
 		Key: def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
@@ -331,7 +333,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		})
 	}
 
-	relations, err := compileRelations(options.Relations, fields, bulkUpdates)
+	relations, many, err := compileSelectors(&descriptor, options.Relations, fields, bulkUpdates)
 	if err != nil {
 		return nil, err
 	}
@@ -350,8 +352,8 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 
 	return &store[T]{
-		initialValues: initial,
-		pagination:    paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText, listLinks: listLinks,
+		initialValues: initial, many: many,
+		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText, listLinks: listLinks,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
 		projectedRelations: projectedRelationNames(fields),
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,
@@ -410,6 +412,13 @@ func revisionField(mode resource.Concurrency, columns map[string]binding, key bi
 }
 
 func validateWriteMode[T any](def resource.Definition[T], options Options[T], fields []binding) error {
+	if def.Concurrency.Snapshot {
+		if def.Concurrency.RevisionColumn != "" || def.Concurrency.LastWriteWins ||
+			options.Delete != nil || len(options.Repeaters) != 0 {
+			return errors.New("snapshot requires ordinary edits without another concurrency mode, deletion or repeaters")
+		}
+		return nil
+	}
 	if def.Concurrency.RevisionColumn != "" || def.Concurrency.LastWriteWins || options.Update != nil && options.Delete != nil {
 		return nil
 	}

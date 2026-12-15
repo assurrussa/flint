@@ -50,6 +50,7 @@
 
 :is(.flint-field, .flint-account-form, .auth-card, :where(.flint-security-content) .security-form)
   :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="color"]), textarea, select),
+.flint-choice-picker > input,
 .flint-list-search > input[type="search"],
 .flint-widget-row select,
 .flint-mode select {
@@ -138,7 +139,21 @@
   max-height: 20rem;
 }
 
-.flint-choice-picker { position: relative; }
+.flint-choice-picker { position: relative; min-inline-size: 0; }
+.flint-choice-picker > input { inline-size: 100%; }
+.flint-choice-selection {
+  display: flex; flex-wrap: wrap; gap: .35rem; margin-block-end: .4rem;
+}
+.flint-choice-selection button {
+  display: inline-flex; align-items: center; gap: .5rem; text-align: start;
+  font: inherit; font-size: .9rem; overflow-wrap: anywhere;
+  max-inline-size: 100%; min-block-size: 2rem; padding: .2rem .6rem;
+  border: 1px solid var(--flint-border); border-radius: var(--flint-control-radius);
+  background: var(--flint-surface-muted); color: var(--flint-ink); cursor: pointer;
+}
+.flint-choice-selection button:hover:enabled { background: var(--flint-hover); }
+.flint-choice-selection button:disabled { cursor: not-allowed; color: var(--flint-muted); }
+.flint-choice-selection button span { font-size: 1.1rem; }
 .flint-choice-popup {
   position: absolute; z-index: 5; inset: 100% 0 auto;
   margin-top: .25rem; border: 1px solid var(--flint-border);

@@ -49,6 +49,12 @@ func (s *store[T]) validationKey(op resource.Operation, path string) string {
 			key = field.field.Key
 		}
 	}
+	for _, m := range s.many {
+		field := m.validationBinding()
+		if field.writable(op) && (field.field.Key == path || field.matchesValidationPath(reflect.TypeFor[T](), path)) {
+			return field.field.Key
+		}
+	}
 	return key
 }
 
