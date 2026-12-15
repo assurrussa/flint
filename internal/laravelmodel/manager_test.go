@@ -216,8 +216,9 @@ func TestArticleManagerScopesCountsAndPages(t *testing.T) {
 	ctx := articleFixture(t, &queries)
 	access := new(editorialAccess)
 	source := bindArticle(t, access, laravelmodel.Related[article, comment]("comments", "comments").Columns("body"))
-	tab := source.Managers()[0]
-	info, err := source.DescribeManagers(ctx, "1")
+	mgrs := asCap[laravelmodel.ManagerHost](t, source)
+	tab := mgrs.Managers()[0]
+	info, err := mgrs.DescribeManagers(ctx, "1")
 	item := info["comments"]
 	if err != nil || item.Count == nil || *item.Count != 1 || item.CanCreate || item.Title != "Comments" {
 		t.Fatalf("tab: %+v, %v", info, err)
@@ -243,7 +244,7 @@ func TestArticleManagerScopesCountsAndPages(t *testing.T) {
 	}
 	checkArticleSummaries(t, ctx, source)
 	access.denyList = true
-	info, err = source.DescribeManagers(ctx, "1")
+	info, err = mgrs.DescribeManagers(ctx, "1")
 	if err != nil || len(info) != 0 {
 		t.Fatalf("forbidden tab: %+v, %v", info, err)
 	}
@@ -277,7 +278,7 @@ func TestArticleManagerChildUsesResourceLifecycle(t *testing.T) {
 	ctx := articleFixture(t, new(atomic.Int32))
 	access := new(editorialAccess)
 	source := bindArticle(t, access, laravelmodel.Related[article, comment]("comments", "comments").AllowCreate().AllowEdit())
-	tab := source.Managers()[0]
+	tab := asCap[laravelmodel.ManagerHost](t, source).Managers()[0]
 	for _, id := range []string{"2", "3", "4"} {
 		if _, err := tab.Form(ctx, "1", id); !errors.Is(err, resource.ErrNotFound) {
 			t.Errorf("unavailable child %s: %v", id, err)
@@ -323,7 +324,7 @@ func TestArticleManagerAttachIsAtomicAndScoped(t *testing.T) {
 	ctx := articleFixture(t, new(atomic.Int32))
 	source := bindArticle(t, new(editorialAccess), laravelmodel.Related[article, articleTag]("tags", "tags").
 		AllowAttach(allowTag).AllowDetach(allowTag))
-	tab := source.Managers()[0]
+	tab := asCap[laravelmodel.ManagerHost](t, source).Managers()[0]
 	if err := tab.Attach(ctx, "1", []string{"A", "C"}); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("locked tag: %v", err)
 	}
@@ -361,7 +362,7 @@ func TestArticleManagerConcurrentAttach(t *testing.T) {
 	ctx := articleFixture(t, new(atomic.Int32))
 	source := bindArticle(t, new(editorialAccess), laravelmodel.Related[article, articleTag]("tags", "tags").
 		AllowAttach(allowTag))
-	tab := source.Managers()[0]
+	tab := asCap[laravelmodel.ManagerHost](t, source).Managers()[0]
 	start := make(chan struct{})
 	results := make(chan error, 2)
 	for range 2 {

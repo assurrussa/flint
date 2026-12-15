@@ -172,15 +172,16 @@ func checkLessonSelection(t *testing.T, ctx context.Context, c laravelmodel.Comp
 	if err != nil || len(choices) != 1 || choices[0].Label != "East" {
 		t.Fatalf("campus search: %v %v", choices, err)
 	}
+	react := asCap[laravelmodel.ReactiveResource](t, c)
 	preview := lessonInput(`["1"]`)
 	delete(preview.Values, "name")
 	search := &resource.FormSearch{Field: "teachers", Term: "Taylor"}
-	result, err := c.PreviewForm(ctx, "", preview, search)
+	result, err := react.PreviewForm(ctx, "", preview, search)
 	if err != nil || len(result.Choices["teachers"]) != 1 {
 		t.Fatalf("preview: %+v %v", result, err)
 	}
 	a.switchPool = true
-	if _, err := c.PreviewForm(ctx, "", preview, search); err == nil {
+	if _, err := react.PreviewForm(ctx, "", preview, search); err == nil {
 		t.Fatal("preview accepted another pool")
 	}
 	if _, err := c.Create(ctx, lessonInput(`["1"]`)); err == nil {
@@ -204,7 +205,7 @@ func checkLessonSelection(t *testing.T, ctx context.Context, c laravelmodel.Comp
 	if err != nil || edit.Snapshot != saved.Snapshot {
 		t.Fatalf("edit: %+v %v", edit, err)
 	}
-	if _, err = c.ReactiveForm(ctx, "1", edit); err != nil {
+	if _, err = react.ReactiveForm(ctx, "1", edit); err != nil {
 		t.Fatal(err)
 	}
 	_, err = c.UpdateRecord(ctx, "1", resource.UpdateCommand{Values: map[string]any{"name": "Missing snapshot"}})
@@ -261,7 +262,8 @@ func checkLessonConflicts(t *testing.T, ctx, biz context.Context, c laravelmodel
 	if third.Snapshot == second.Snapshot {
 		t.Fatal("scalar change did not change the snapshot")
 	}
-	if _, err := c.PreviewForm(ctx, "1", resource.Mutation{Snapshot: second.Snapshot}, nil); !errors.As(err, &conflict) {
+	react := asCap[laravelmodel.ReactiveResource](t, c)
+	if _, err := react.PreviewForm(ctx, "1", resource.Mutation{Snapshot: second.Snapshot}, nil); !errors.As(err, &conflict) {
 		t.Fatalf("stale preview: %v", err)
 	}
 	latest := checkConcurrentLessons(t, ctx, c, third)

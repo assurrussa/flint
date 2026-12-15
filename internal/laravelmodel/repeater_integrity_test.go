@@ -95,10 +95,11 @@ func TestRepeaterVerifiesPlainRelationBeforeComputing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	react := asCap[laravelmodel.ReactiveResource](t, c)
 	values := map[string]json.RawMessage{"item": json.RawMessage("51")}
 	input := resource.Mutation{Repeaters: map[string][]resource.RowInput{"quotes": {{Values: values}}}}
 	search := &resource.FormSearch{Group: "quotes", Field: "item", Term: "Item 51"}
-	preview, err := c.PreviewForm(ctx, "", input, search)
+	preview, err := react.PreviewForm(ctx, "", input, search)
 	rows := preview.Rows["quotes"]
 	if err != nil || len(rows) != 1 || rows[0].Computed["total"] != "5100" || calls != 1 {
 		t.Fatalf("active item: rows=%+v, calls=%d, err=%v", rows, calls, err)
@@ -107,7 +108,7 @@ func TestRepeaterVerifiesPlainRelationBeforeComputing(t *testing.T) {
 		t.Fatalf("search in plain row selector: %+v", hits)
 	}
 	values["item"] = json.RawMessage("53") // Inactive under this relationship's scope.
-	preview, err = c.PreviewForm(ctx, "", input, nil)
+	preview, err = react.PreviewForm(ctx, "", input, nil)
 	rows = preview.Rows["quotes"]
 	var invalid *resource.ValidationError
 	if err != nil {

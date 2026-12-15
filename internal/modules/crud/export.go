@@ -34,12 +34,16 @@ func exportIdentityAvailable(r *web.Request) bool {
 func (h resourceHandler) putExport(
 	r *web.Request, props inertia.Props, query resource.Query, rows []panelweb.ResourceListRow,
 ) error {
-	formats := h.resource.ExportFormats()
+	exp, ok := h.exportable()
+	if !ok {
+		return nil
+	}
+	formats := exp.ExportFormats()
 	target := panelweb.MutationURL(r.Context(), h.collectionURL(r)+exportPath)
 	if len(formats) == 0 || target == "" || !exportIdentityAvailable(r) {
 		return nil
 	}
-	scope, err := h.resource.AuthorizeExport(r)
+	scope, err := exp.AuthorizeExport(r)
 	if err != nil {
 		if errors.Is(err, resource.ErrForbidden) {
 			return nil
@@ -48,12 +52,12 @@ func (h resourceHandler) putExport(
 	}
 	selection := resource.Query{Filters: query.Filters, Sort: query.Sort}
 	props["exportUrl"] = panelweb.ListPageURL(target, selection, 0).String()
-	if panelweb.OperationsEnabled(r) && h.resource.CanQueueExport() {
+	if panelweb.OperationsEnabled(r) && exp.CanQueueExport() {
 		props["exportQueueUrl"] = panelweb.ListPageURL(target+"/queue", selection, 0).String()
 	}
 	props["exportFormats"] = formats
-	props["exportFields"] = h.resource.ExportFields()
-	props["exportMaxSelected"] = h.resource.ExportMaxSelected()
+	props["exportFields"] = exp.ExportFields()
+	props["exportMaxSelected"] = exp.ExportMaxSelected()
 	key := exporting.SelectionContext(r, h.resource.Definition().Key, scope, query.Filters)
 	props["exportContext"] = key
 	// InfiniteScroll appends rows without replacing top-level page props.
@@ -118,7 +122,11 @@ func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	file, err := exporting.Prepare(r, h.resource, req, r.PostForm.Get("exportContext"))
+	exp, ok := h.exportable()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	file, err := exporting.Prepare(r, exp, req, r.PostForm.Get("exportContext"))
 	if errors.Is(err, exporting.ErrSelectionEmpty) {
 		return panelweb.PanelRejection(r, http.StatusConflict, "No records are available. Refresh your selection.")
 	}

@@ -20,6 +20,7 @@ import (
 
 type attachmentProjectionResource struct {
 	laravelmodel.Compiled
+	laravelmodel.MediaResource
 	fields            []resource.Field
 	model             reflect.Type
 	relation          reflect.Type

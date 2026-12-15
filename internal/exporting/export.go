@@ -123,7 +123,7 @@ type source interface {
 
 // Prepare checks the policy, releases the DB cursor and records the outcome
 // before handing the caller a file. A success records generation, not delivery.
-func Prepare(ctx context.Context, model laravelmodel.Compiled, req Request, expectedContext string) (*File, error) {
+func Prepare(ctx context.Context, model laravelmodel.Exportable, req Request, expectedContext string) (*File, error) {
 	return prepare(ctx, model, req, expectedContext, Event)
 }
 
@@ -212,7 +212,7 @@ func (f *File) generate(
 // LogOutcome records the final result under the supplied context. A worker
 // calls it in the same writer transaction that publishes the operation.
 func LogOutcome(
-	ctx context.Context, model laravelmodel.Compiled, scope string, req Request, rows, skipped int, cause error,
+	ctx context.Context, model laravelmodel.Exportable, scope string, req Request, rows, skipped int, cause error,
 ) error {
 	return logOutcome(ctx, model, scope, req, rows, skipped, cause, Event)
 }

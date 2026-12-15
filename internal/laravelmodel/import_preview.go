@@ -330,13 +330,15 @@ func (s *store[T]) validateImport(ctx context.Context, op resource.Operation, ca
 		}
 		// Mirror recordupdate.Run without dropping inputs needed later by
 		// uniqueness checks. Unchanged fields are not edits to locked controls.
-		changes = maps.Clone(changes)
-		s.dropUnchanged(candidate, changes)
-		if len(changes) == 0 {
-			return nil
-		}
+		_, err := s.evaluateUpdateCandidate(ctx, candidate, changes, candidateOptions[T]{
+			CloneChanges:     true,
+			DiscardUnchanged: true,
+			SkipUnchanged:    true,
+			AccessOps:        []resource.Operation{resource.List, resource.Import, op},
+		})
+		return err
 	}
-	s.assign(reflect.ValueOf(&candidate).Elem(), changes, op, true)
+	candidate = s.applyCandidate(candidate, nil, op, changes)
 	for _, permission := range []resource.Operation{resource.List, resource.Import, op} {
 		if err := s.checkAccess(ctx, permission, &candidate); err != nil {
 			return err

@@ -101,13 +101,14 @@ func TestAttachmentResourceUsesRelatedRowsAndCurrentReadPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parent.BindRichTextAttachmentResource("body", target)
-	list, err := parent.RichTextImageOptions(ctx, parentID, "body")
+	media := asCap[laravelmodel.MediaResource](t, parent)
+	media.BindRichTextAttachmentResource("body", target)
+	list, err := media.RichTextImageOptions(ctx, parentID, "body")
 	if err != nil || len(list) != 1 || list[0].ID != "clip-1" || list[0].Label != "Clip" || list[0].Kind != resource.RichTextVideo {
 		t.Fatalf("related picker = %+v, %v", list, err)
 	}
 	for _, id := range []string{"clip-2", "clip-3"} {
-		if _, err := parent.RichTextImage(ctx, parentID, "body", id); !errors.Is(err, resource.ErrNotFound) {
+		if _, err := media.RichTextImage(ctx, parentID, "body", id); !errors.Is(err, resource.ErrNotFound) {
 			t.Fatalf("outside picker %s = %v", id, err)
 		}
 	}
@@ -122,12 +123,12 @@ func TestAttachmentResourceUsesRelatedRowsAndCurrentReadPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	added, err := parent.RichTextImage(ctx, parentID, "body", "clip-"+created.ID)
+	added, err := media.RichTextImage(ctx, parentID, "body", "clip-"+created.ID)
 	if err != nil || added.Label != "New clip" {
 		t.Fatalf("created related media = %+v, %v", added, err)
 	}
 	allow = false
-	if _, err := parent.RichTextImage(ctx, parentID, "body", "clip-1"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := media.RichTextImage(ctx, parentID, "body", "clip-1"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("lookup after policy change = %v", err)
 	}
 }

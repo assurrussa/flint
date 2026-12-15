@@ -16,7 +16,7 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-func queuedOrders(t *testing.T) laravelmodel.Compiled {
+func queuedOrders(t *testing.T) laravelmodel.Exportable {
 	t.Helper()
 	def, opts := exportDefinition()
 	opts.Export.Authorize(func(context.Context) error { return nil })
@@ -29,10 +29,11 @@ func queuedOrders(t *testing.T) laravelmodel.Compiled {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if syncOnly.CanQueueExport() || !orders.CanQueueExport() {
+	expOrders := asCap[laravelmodel.Exportable](t, orders)
+	if asCap[laravelmodel.Exportable](t, syncOnly).CanQueueExport() || !expOrders.CanQueueExport() {
 		t.Fatal("queued exports require an explicit opt-in before registration")
 	}
-	return orders
+	return expOrders
 }
 
 func TestNormalizeQueuedExport(t *testing.T) {

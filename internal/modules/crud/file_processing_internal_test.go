@@ -17,6 +17,7 @@ import (
 
 type retryableFileResource struct {
 	laravelmodel.Compiled
+	laravelmodel.MediaResource
 	mayUpdate bool
 	mayRead   bool
 }

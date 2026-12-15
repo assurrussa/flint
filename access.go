@@ -673,8 +673,10 @@ func validateWithoutAccess(ops *panelOperations, registry *registry) error {
 		}
 	}
 	for _, compiled := range ops.resources {
-		if keys := compiled.ActionPermissions(); len(keys) != 0 {
-			return fmt.Errorf("flint: action permission %q requires AccessConfig", keys[0])
+		if actions, ok := compiled.(laravelmodel.ActionExecutable); ok {
+			if keys := actions.ActionPermissions(); len(keys) != 0 {
+				return fmt.Errorf("flint: action permission %q requires AccessConfig", keys[0])
+			}
 		}
 	}
 	return nil
@@ -735,14 +737,16 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 }
 
 func registerResourcePermissions(keys map[string]bool, key string, compiled laravelmodel.Compiled) {
-	if len(compiled.ImportFormats()) != 0 {
+	if imp, ok := compiled.(laravelmodel.Importable); ok && len(imp.ImportFormats()) != 0 {
 		keys[ResourcePermission(key, resource.Import)] = true
 	}
-	if len(compiled.ExportFormats()) != 0 {
+	if exp, ok := compiled.(laravelmodel.Exportable); ok && len(exp.ExportFormats()) != 0 {
 		keys[ResourcePermission(key, resource.Export)] = true
 	}
-	for _, permission := range compiled.ActionPermissions() {
-		keys[permission] = true
+	if actions, ok := compiled.(laravelmodel.ActionExecutable); ok {
+		for _, permission := range actions.ActionPermissions() {
+			keys[permission] = true
+		}
 	}
 	for _, op := range resourceOperations(compiled.Definition()) {
 		keys[ResourcePermission(key, op)] = true

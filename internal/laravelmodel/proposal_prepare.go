@@ -123,12 +123,10 @@ func (p *proposalPlan[T]) source(ctx context.Context, op resource.Operation, id 
 }
 
 func (p *proposalPlan[T]) candidate(ctx context.Context, original T, op resource.Operation, values db.Values) (T, string, error) {
-	row := original
 	s := p.store
-	target := reflect.ValueOf(&row).Elem()
-	s.assign(target, values, op, true)
+	row := s.applyCandidate(original, nil, op, values)
 	if op == resource.Create {
-		target.FieldByIndex(s.revision.index).SetInt(1)
+		reflect.ValueOf(&row).Elem().FieldByIndex(s.revision.index).SetInt(1)
 	}
 	for _, permission := range []resource.Operation{resource.List, op} {
 		if err := s.checkAccess(ctx, permission, &row); err != nil {
@@ -185,7 +183,7 @@ func (p *proposalPlan[T]) preview(
 		if op == resource.Create {
 			err = s.checkCreateValues(ctx, row, values)
 		} else {
-			err = s.validateUpdateCandidate(ctx, original, values)
+			_, err = s.evaluateUpdateCandidate(ctx, row, values, candidateOptions[T]{SkipAssign: true})
 		}
 	}
 	if err != nil {

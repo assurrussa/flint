@@ -78,7 +78,7 @@ func checkStoredScope(t *testing.T, beforeHook bool) {
 		Key: "settle", Bulk: true, Confirmed: true,
 		Records: []resource.RevisionedID{{ID: "1", Revision: "1"}, {ID: "2", Revision: "1"}},
 	}
-	out, err := compiled.ExecuteAction(ctx, req)
+	out, err := asCap[laravelmodel.ActionExecutable](t, compiled).ExecuteAction(ctx, req)
 	if !errors.Is(err, resource.ErrForbidden) || out.Changed != 0 || len(out.Records) != 0 {
 		t.Fatalf("expected rollback on denied settlement scope, got %+v, %v", out, err)
 	}

@@ -168,10 +168,11 @@ func (p *Panel) operationModel(ctx context.Context, row operationRow, in *operat
 		return nil, ErrOperationUnavailable
 	}
 	if row.Kind == exportKind {
-		if !model.CanQueueExport() {
+		exp, ok := model.(laravelmodel.Exportable)
+		if !ok || !exp.CanQueueExport() {
 			return nil, ErrOperationUnavailable
 		}
-		scope, err := model.AuthorizeExport(ctx)
+		scope, err := exp.AuthorizeExport(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -180,10 +181,11 @@ func (p *Panel) operationModel(ctx context.Context, row operationRow, in *operat
 		}
 		return model, nil
 	}
-	if !model.CanQueueImport() || row.Kind == applyKind && !model.CanApplyImport() {
+	imp, ok := model.(laravelmodel.Importable)
+	if !ok || !imp.CanQueueImport() || row.Kind == applyKind && !imp.CanApplyImport() {
 		return nil, ErrOperationUnavailable
 	}
-	if _, err := model.PrepareImport(ctx); err != nil {
+	if _, err := imp.PrepareImport(ctx); err != nil {
 		return nil, err
 	}
 	return model, nil

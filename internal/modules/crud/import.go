@@ -22,34 +22,42 @@ const (
 )
 
 func (h resourceHandler) putImport(r *web.Request, props inertia.Props) error {
-	formats := h.resource.ImportFormats()
+	imp, ok := h.importable()
+	if !ok {
+		return nil
+	}
+	formats := imp.ImportFormats()
 	target := panelweb.MutationURL(r.Context(), h.collectionURL(r)+importPreviewPath)
 	if len(formats) == 0 || target == "" {
 		return nil
 	}
-	if _, err := h.resource.PrepareImport(r); err != nil {
+	if _, err := imp.PrepareImport(r); err != nil {
 		if errors.Is(err, resource.ErrForbidden) && !errors.Is(err, rbac.ErrUnavailable) {
 			return nil
 		}
 		return err
 	}
 	props["importPreviewUrl"] = target
-	if panelweb.OperationsEnabled(r) && h.resource.CanQueueImport() {
+	if panelweb.OperationsEnabled(r) && imp.CanQueueImport() {
 		props["importQueueUrl"] = target + "/queue"
 	}
-	if h.resource.CanApplyImport() {
+	if imp.CanApplyImport() {
 		props["importApplyUrl"] = panelweb.MutationURL(r.Context(), h.collectionURL(r)+importApplyPath)
 	}
 	props["importFormats"] = formats
-	props["importMaxBytes"] = h.resource.ImportMaxBytes()
+	props["importMaxBytes"] = imp.ImportMaxBytes()
 	return nil
 }
 
 func (h resourceHandler) previewImport(r *web.Request) *web.Response {
-	preview, err := h.resource.PrepareImport(r)
+	imp, ok := h.importable()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	preview, err := imp.PrepareImport(r)
 	var result importing.Preview
 	if err == nil {
-		result, err = readImport(r, h.resource.ImportMaxBytes(), preview)
+		result, err = readImport(r, imp.ImportMaxBytes(), preview)
 	}
 	if err != nil {
 		return h.importError(r, err, importing.Report{})
@@ -58,10 +66,14 @@ func (h resourceHandler) previewImport(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) applyImport(r *web.Request) *web.Response {
-	apply, err := h.resource.PrepareImportApply(r)
+	imp, ok := h.importable()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	apply, err := imp.PrepareImportApply(r)
 	var report importing.Report
 	if err == nil {
-		report, err = readImportUpload(r, h.resource.ImportMaxBytes(), true, apply)
+		report, err = readImportUpload(r, imp.ImportMaxBytes(), true, apply)
 	}
 	if err != nil {
 		return h.importError(r, err, report)

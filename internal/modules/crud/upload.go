@@ -71,7 +71,11 @@ func (h resourceHandler) readFormMutation(r *web.Request, operation resource.Ope
 		// other values before the disk write. Only actual keys reach the model.
 		mutation.StoredFiles[key] = "pending"
 	}
-	if err := h.resource.PreflightUpload(r, r.PathValue("id"), operation, mutation); err != nil {
+	mediaCap, ok := h.media()
+	if !ok {
+		return zero, h.resourceError(r, resource.ErrNotFound)
+	}
+	if err := mediaCap.PreflightUpload(r, r.PathValue("id"), operation, mutation); err != nil {
 		return zero, h.resourceError(r, err)
 	}
 	for key, uploads := range form.Files {
@@ -212,7 +216,11 @@ func (h resourceHandler) file(r *web.Request) *web.Response {
 		if !field.Read || field.Key != fieldKey || field.Upload == nil {
 			continue
 		}
-		key, err := h.resource.FileKey(r, r.PathValue("id"), fieldKey)
+		mediaCap, ok := h.media()
+		if !ok {
+			return web.Abort(http.StatusNotFound)
+		}
+		key, err := mediaCap.FileKey(r, r.PathValue("id"), fieldKey)
 		if err != nil {
 			return h.resourceError(r, err)
 		}

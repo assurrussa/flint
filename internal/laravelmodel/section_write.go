@@ -75,12 +75,19 @@ func (s *store[T]) SaveSection(ctx context.Context, id, key string, input Sectio
 // Validate against the stored links and children without replacing either
 // collection or recalculating prices for an unrelated scalar change.
 func (s *store[T]) validateSectionCandidate(ctx context.Context, row T, changes map[string]any) error {
-	if len(changes) == 0 {
-		return nil
+	opts := candidateOptions[T]{SkipUnchanged: true}
+	if len(s.many) != 0 || len(s.groups) != 0 {
+		opts.Prepare = func(ctx context.Context, prospective *T) error {
+			return s.prepareSectionCandidate(ctx, &row, prospective)
+		}
 	}
+	_, err := s.evaluateUpdateCandidate(ctx, row, changes, opts)
+	return err
+}
+
+func (s *store[T]) prepareSectionCandidate(ctx context.Context, original, prospective *T) error {
 	if len(s.many) != 0 {
-		draft := Draft[T]{Current: row, Original: &row, Saving: true}
-		s.assign(reflect.ValueOf(&draft.Current).Elem(), changes, resource.Update, true)
+		draft := Draft[T]{Current: *prospective, Original: original, Saving: true}
 		if err := s.checkDriverChoices(ctx, draft.Current, s.formDependencies(), true); err != nil {
 			return err
 		}
@@ -91,14 +98,14 @@ func (s *store[T]) validateSectionCandidate(ctx context.Context, row T, changes 
 		if len(writes) != 0 {
 			return resource.ErrForbidden
 		}
-		row = draft.Current
+		*prospective = draft.Current
 	}
 	for _, group := range s.groups {
-		if _, err := group.sectionRows(ctx, &row); err != nil {
+		if _, err := group.sectionRows(ctx, prospective); err != nil {
 			return err
 		}
 	}
-	return s.validateUpdateCandidate(ctx, row, changes)
+	return nil
 }
 
 func (s *store[T]) sectionChanges(row T, group editSection, values map[string]json.RawMessage) (map[string]any, error) {
@@ -111,8 +118,8 @@ func (s *store[T]) sectionChanges(row T, group editSection, values map[string]js
 	}
 	// Check even unchanged submitted controls before RunChecked drops no-ops.
 	if s.hasFormRules() {
-		s.assign(reflect.ValueOf(&row).Elem(), changes, resource.Update, true)
-		if err := s.checkFormRules(resource.Update, row, changes); err != nil {
+		candidate := s.applyCandidate(row, nil, resource.Update, changes)
+		if err := s.checkFormRules(resource.Update, candidate, changes); err != nil {
 			return nil, err
 		}
 	}
