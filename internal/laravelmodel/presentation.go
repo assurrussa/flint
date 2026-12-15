@@ -21,11 +21,14 @@ func compilePresentation(d *resource.Descriptor, p resource.Presentation, overfl
 		}
 		d.OverflowActions = &placement
 	}
-	d.Presentation = clonePresentation(&p)
+	d.Presentation = ClonePresentation(&p)
 	return validatePresentation(d.Presentation, d.Fields)
 }
 
-func clonePresentation(p *resource.Presentation) *resource.Presentation {
+func clonePresentation(p *resource.Presentation) *resource.Presentation { return ClonePresentation(p) }
+
+// ClonePresentation returns a deep copy of p, or nil when p is empty.
+func ClonePresentation(p *resource.Presentation) *resource.Presentation {
 	if p == nil || (p.View == "" && p.Edit == "" && p.Create == "" &&
 		p.TitleField == "" && p.PreviewField == "" && len(p.Tabs) == 0 &&
 		p.Grid == nil && p.ViewLayout == nil && p.CreateLayout == nil && p.EditLayout == nil &&

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -153,40 +154,28 @@ type Registration = panelweb.Registration
 // [ModelOptions]. Flint validates the registration when Laravel boots the panel.
 // The host owns the model and its migrations.
 func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
-	definition.Titles = maps.Clone(definition.Titles)
-	definition.Presentation.Grid = laravelmodel.CloneGridPresentation(definition.Presentation.Grid)
-	definition.Actions = slices.Clone(definition.Actions)
-	for i := range definition.Actions {
-		definition.Actions[i].Labels = maps.Clone(definition.Actions[i].Labels)
-	}
-	definition.Fields = slices.Clone(definition.Fields)
-	for i, field := range definition.Fields {
-		definition.Fields[i].Badges = resource.CloneBadges(field.Badges)
-		if field.UploadProfile != nil {
-			name := *field.UploadProfile
-			definition.Fields[i].UploadProfile = &name
-		}
-		definition.Fields[i].Labels = maps.Clone(field.Labels)
-		definition.Fields[i].Options = slices.Clone(field.Options)
-		definition.Fields[i].ToggleFilter.Labels = maps.Clone(field.ToggleFilter.Labels)
-	}
-	options.Filters = slices.Clone(options.Filters)
-	options.DefaultFilters = maps.Clone(options.DefaultFilters)
-	options.Relations = slices.Clone(options.Relations)
-	options.RelationManagers = slices.Clone(options.RelationManagers)
-	options.Reactive = slices.Clone(options.Reactive)
-	options.RecordActions = slices.Clone(options.RecordActions)
-	options.Repeaters = slices.Clone(options.Repeaters)
+	base := cloneResourceDraft(definition, options)
 
-	return panelweb.NewRegistration(func(profiles map[string]resource.Upload) (laravelmodel.Compiled, error) {
-		resolved, err := laravelmodel.ResolveUploadProfiles(definition.Fields, profiles, definition.UploadDirectory)
-		if err != nil {
-			return nil, fmt.Errorf("resource %s: %w", definition.Key, err)
-		}
-		def := definition
-		def.Fields = resolved
-		return laravelmodel.Compile(def, options)
-	})
+	return panelweb.NewRegistration(
+		base.definition.Key,
+		reflect.TypeFor[T](),
+		func(profiles map[string]resource.Upload, patches []panelweb.ResourcePatch) (laravelmodel.Compiled, error) {
+			draft := cloneResourceDraft(base.definition, base.options)
+			for _, patch := range patches {
+				if err := panelweb.PatchApply(patch, &draft); err != nil {
+					return nil, err
+				}
+			}
+			resolved, err := laravelmodel.ResolveUploadProfiles(
+				draft.definition.Fields, profiles, draft.definition.UploadDirectory,
+			)
+			if err != nil {
+				return nil, fmt.Errorf("resource %s: %w", draft.definition.Key, err)
+			}
+			draft.definition.Fields = resolved
+			return laravelmodel.Compile(draft.definition, draft.options)
+		},
+	)
 }
 
 // Panel is a Laravel package that mounts a Flint administrative panel.
@@ -505,6 +494,11 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	for _, module := range p.modules {
 		ctx.modules = append(ctx.modules, panelweb.CloneModule(module))
 	}
+	ordered, err := orderModules(ctx.modules)
+	if err != nil {
+		return nil, err
+	}
+	ctx.modules = ordered
 	resources, err := admincrud.InstallResources(
 		ctx.modules, bundle.checkComponents, p.config.UploadProfiles, p.config.Journal != nil,
 	)

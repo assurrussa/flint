@@ -10,12 +10,14 @@ func CloneModule(module Module) Module {
 	module.Pages = slices.Clone(module.Pages)
 	module.Routes = slices.Clone(module.Routes)
 	for i, route := range module.Routes {
+		module.Routes[i].Middleware = slices.Clone(route.Middleware)
 		if item := route.navigation; item != nil {
 			cloned := *item
 			cloned.Titles = maps.Clone(item.Titles)
 			module.Routes[i].navigation = &cloned
 		}
 	}
+	module.Middleware = slices.Clone(module.Middleware)
 	module.Navigation = slices.Clone(module.Navigation)
 	for i, navigation := range module.Navigation {
 		module.Navigation[i].Titles = maps.Clone(navigation.Titles)
@@ -27,6 +29,7 @@ func CloneModule(module Module) Module {
 	}
 	module.Migrations = slices.Clone(module.Migrations)
 	module.Resources = slices.Clone(module.Resources)
+	module.ResourcePatches = slices.Clone(module.ResourcePatches)
 
 	return module
 }

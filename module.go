@@ -64,15 +64,17 @@ type (
 
 type registeredRoute struct {
 	Route
-	name     string
-	module   string
-	document bool
+	name       string
+	module     string
+	document   bool
+	middleware []web.Middleware
 }
 
 type registry struct {
-	basePath     string
-	root         string
-	modules      map[string]bool
+	basePath       string
+	root           string
+	rootMiddleware []web.Middleware
+	modules        map[string]bool
 	ordered      []Module
 	pages        map[string]string
 	routes       []registeredRoute
@@ -183,6 +185,9 @@ func (reg *registry) add(module Module) error {
 			return err
 		}
 	}
+	if err := validateMiddleware(module.Middleware); err != nil {
+		return err
+	}
 	if err := reg.addPages(module); err != nil {
 		return err
 	}
@@ -226,7 +231,20 @@ func (reg *registry) addPages(module Module) error {
 		return fmt.Errorf("root page %q must be declared by its module", module.RootPage)
 	}
 	reg.root = module.RootPage
+	reg.rootMiddleware = slices.Clone(module.Middleware)
 
+	return nil
+}
+
+func validateMiddleware(list []web.Middleware) error {
+	for _, mw := range list {
+		if mw == nil {
+			return errors.New("middleware entry cannot be nil")
+		}
+		if v := reflect.ValueOf(mw); (v.Kind() == reflect.Pointer || v.Kind() == reflect.Func) && v.IsNil() {
+			return errors.New("middleware entry cannot be nil")
+		}
+	}
 	return nil
 }
 
@@ -245,6 +263,9 @@ func (reg *registry) addRoutes(module Module) error {
 		} else if route.Page != "" && reg.pages[route.Page] != module.ID {
 			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)
 		}
+		if err := validateMiddleware(route.Middleware); err != nil {
+			return fmt.Errorf("route %q: %w", route.Path, err)
+		}
 		if route.Handler == nil && route.Page == "" {
 			return fmt.Errorf("route %q requires a page or handler", route.Path)
 		}
@@ -252,9 +273,15 @@ func (reg *registry) addRoutes(module Module) error {
 			page := route.Page
 			route.Handler = func(*web.Request) *web.Response { return inertia.Render(page) }
 		}
+		var combined []web.Middleware
+		if len(module.Middleware) > 0 || len(route.Middleware) > 0 {
+			combined = make([]web.Middleware, 0, len(module.Middleware)+len(route.Middleware))
+			combined = append(combined, module.Middleware...)
+			combined = append(combined, route.Middleware...)
+		}
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
 		reg.registerRoute(registeredRoute{
-			Route: route, name: name, module: module.ID,
+			Route: route, name: name, module: module.ID, middleware: combined,
 		})
 	}
 

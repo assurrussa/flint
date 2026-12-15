@@ -169,12 +169,19 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 			ctx = exporting.WithPartition(ctx, partition)
 		}
 		r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
-		if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(r) ||
-			(h.isAccessRoute(route) && r.Method == http.MethodPost) {
-			return next(r)
-		}
+		final := func(req *web.Request) *web.Response {
+			if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(req) ||
+				(h.isAccessRoute(route) && req.Method == http.MethodPost) {
+				return next(req)
+			}
 
-		return h.render(r, next, true)
+			return h.render(req, next, true)
+		}
+		mw := route.middleware
+		if r.Route().Name == rootRouteName {
+			mw = h.registry.rootMiddleware
+		}
+		return applyRouteMiddleware(r, mw, final)
 	case errors.Is(err, ErrAccessUnavailable):
 		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, auth.ErrUnauthenticated):
@@ -276,6 +283,21 @@ func routeAccess(r *web.Request, route registeredRoute) error {
 		return route.Authorize(r)
 	}
 	return nil
+}
+
+func applyRouteMiddleware(r *web.Request, list []web.Middleware, final web.Next) *web.Response {
+	if len(list) == 0 {
+		return final(r)
+	}
+	next := final
+	for i := len(list) - 1; i >= 0; i-- {
+		mw := list[i]
+		inner := next
+		next = func(req *web.Request) *web.Response {
+			return mw.Handle(req, inner)
+		}
+	}
+	return next(r)
 }
 
 func (h *panelHandler) signIn(r *web.Request) *web.Response {

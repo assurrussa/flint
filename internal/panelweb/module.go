@@ -46,14 +46,18 @@ type Module struct {
 	ID         string
 	Requires   []string
 	RootPage   string
-	Pages      []string
-	Routes     []Route
-	Navigation []Navigation
-	Slots      []Slot
-	Settings   []Setting
-	Migrations []db.Migration
+	Pages           []string
+	Routes          []Route
+	// Middleware wraps every route owned by this module after panel admission and RBAC.
+	Middleware      []web.Middleware
+	Navigation      []Navigation
+	Slots           []Slot
+	Settings        []Setting
+	Migrations      []db.Migration
 	// Resources adds model registrations to the panel's installed CRUD module.
 	Resources []Registration
+	// ResourcePatches extends already-registered resources before compilation.
+	ResourcePatches []ResourcePatch
 	// Package registers this optional module's Laravel services and external routes.
 	Package  laravel.Package
 	Validate func() error
@@ -104,6 +108,8 @@ type Route struct {
 	// Permission requires a global RBAC grant for this route.
 	Permission string
 	Authorize  func(*web.Request) error
+	// Middleware wraps this route after panel admission, RBAC and module middleware.
+	Middleware []web.Middleware
 	Handler    web.Handler
 	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
 	// The handler and its callbacks must not write or redirect to a live action.
