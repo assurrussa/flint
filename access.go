@@ -459,6 +459,20 @@ func (p *Panel) CheckAccess(ctx context.Context, permission string, scopes ...Sc
 	return err
 }
 
+// CheckPermission checks a registered RBAC permission against the current
+// request's bound RCU access decision without reloading access storage.
+// It honors RolePreview narrowing, AccessPolicies and Delegated host wrappers.
+func CheckPermission(ctx context.Context, permission string, scopes ...ScopeRef) error {
+	decision, ok := accesscheck.From(ctx).(accessDecision)
+	if !ok {
+		return ErrAccessUnavailable
+	}
+	if !decision.view.registered[permission] {
+		return ErrOperationUnavailable
+	}
+	return decision.Check(ctx, permission, scopes...)
+}
+
 // EvaluateAccess checks a registered operation and returns its authorization
 // freshness. The caller supplies the verified principal in the Laravel app
 // context. Use Socket only for trusted socket metadata verified by an adapter.
@@ -672,6 +686,18 @@ func validateWithoutAccess(ops *panelOperations, registry *registry) error {
 			return fmt.Errorf("flint: permission %q requires AccessConfig", route.Permission)
 		}
 	}
+	for _, widget := range registry.widgets {
+		if widget.Permission != "" {
+			return fmt.Errorf("flint: widget permission %q requires AccessConfig", widget.Permission)
+		}
+	}
+	for _, slots := range registry.slots {
+		for _, slot := range slots {
+			if slot.Permission != "" {
+				return fmt.Errorf("flint: slot permission %q requires AccessConfig", slot.Permission)
+			}
+		}
+	}
 	for _, compiled := range ops.resources {
 		if actions, ok := compiled.(laravelmodel.ActionExecutable); ok {
 			if keys := actions.ActionPermissions(); len(keys) != 0 {
@@ -714,6 +740,21 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 		if route.Permission != "" {
 			keys[route.Permission] = true
 		}
+	}
+	for _, widget := range registry.widgets {
+		if widget.Permission != "" {
+			keys[widget.Permission] = true
+		}
+	}
+	for _, slots := range registry.slots {
+		for _, slot := range slots {
+			if slot.Permission != "" {
+				keys[slot.Permission] = true
+			}
+		}
+	}
+	for _, key := range registry.permissions {
+		keys[key] = true
 	}
 	for _, key := range cfg.Permissions {
 		keys[key] = true

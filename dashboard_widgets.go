@@ -14,61 +14,38 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// WidgetKind selects a built-in, accessible renderer in both clients.
-type WidgetKind string
+// WidgetKind selects a built-in or custom widget renderer in both clients.
+type WidgetKind = panelweb.WidgetKind
 
 const (
-	MetricWidget       WidgetKind = "metric"
-	ChartWidget        WidgetKind = "chart"
-	DistributionWidget WidgetKind = "distribution"
-	ListWidget         WidgetKind = "list"
-	ActivityWidget     WidgetKind = "activity"
-	ActionsWidget      WidgetKind = "actions"
-	MonitorWidget      WidgetKind = "monitor"
+	MetricWidget       = panelweb.MetricWidget
+	ChartWidget        = panelweb.ChartWidget
+	DistributionWidget = panelweb.DistributionWidget
+	ListWidget         = panelweb.ListWidget
+	ActivityWidget     = panelweb.ActivityWidget
+	ActionsWidget      = panelweb.ActionsWidget
+	MonitorWidget      = panelweb.MonitorWidget
+	CustomWidget       = panelweb.CustomWidget
 )
 
-// DashboardWidget describes a home-page widget. Span is its width in a
-// twelve-column grid. Destination limits the widget to a visible menu item.
-// Load must scope its own data, including activity, to the current viewer.
-type DashboardWidget struct {
-	Key         string                                 `json:"key"`
-	Title       string                                 `json:"title"`
-	Titles      map[string]string                      `json:"titles,omitempty"`
-	Kind        WidgetKind                             `json:"kind"`
-	Span        int                                    `json:"span"`
-	Destination string                                 `json:"-"`
-	Authorize   func(*web.Request) error               `json:"-"`
-	Load        func(*web.Request) (WidgetData, error) `json:"-"`
-	EmptyState  *WidgetEmptyState                      `json:"-"`
-}
-
-// WidgetEmptyState supplies plain text for a row widget with no visible data.
-type WidgetEmptyState struct {
-	Text         string            `json:"text"`
-	Translations map[string]string `json:"translations,omitempty"`
-}
-
-// WidgetData is display data, never executable content.
-type WidgetData struct {
-	Value string       `json:"value,omitempty"`
-	Items []WidgetItem `json:"items,omitempty"`
-}
-
-// WidgetItem links to an authorized panel destination. Create additionally
-// checks permission to open a resource's ordinary create form.
-type WidgetItem struct {
-	Label       string            `json:"label"`
-	Labels      map[string]string `json:"labels,omitempty"`
-	Detail      string            `json:"detail,omitempty"`
-	Value       int64             `json:"value"`
-	Destination string            `json:"-"`
-	Create      bool              `json:"-"`
-}
+type (
+	// DashboardWidget describes a home-page widget. Span is its width in a
+	// twelve-column grid. Destination limits the widget to a visible menu item.
+	// Load must scope its own data, including activity, to the current viewer.
+	DashboardWidget = panelweb.DashboardWidget
+	// WidgetEmptyState supplies plain text for a widget with no visible data.
+	WidgetEmptyState = panelweb.WidgetEmptyState
+	// WidgetData is display data, never executable content.
+	WidgetData = panelweb.WidgetData
+	// WidgetItem links to an authorized panel destination.
+	WidgetItem = panelweb.WidgetItem
+)
 
 type loadedWidget struct {
 	DashboardWidget
 	Value      string            `json:"value,omitempty"`
 	Items      []widgetLink      `json:"items,omitempty"`
+	Data       any               `json:"data,omitempty"`
 	Failed     bool              `json:"failed,omitempty"`
 	EmptyState *WidgetEmptyState `json:"emptyState,omitempty"`
 }
@@ -79,8 +56,8 @@ type widgetLink struct {
 }
 
 // DashboardWidgets extends Dashboard without replacing the default resource list.
-// Providers run only on the home page. A failing data source leaves the other
-// widgets usable. Role previews do not call host-supplied providers.
+// Any module can also contribute widgets via [Module].Widgets; all widgets are
+// aggregated in module order. Role previews do not call host-supplied providers.
 func DashboardWidgets(widgets ...DashboardWidget) Module {
 	items := slices.Clone(widgets)
 	for i := range items {
@@ -90,34 +67,36 @@ func DashboardWidgets(widgets ...DashboardWidget) Module {
 		}
 	}
 	return Module{
-		ID: "flint.dashboard-widgets", Requires: []string{"flint.dashboard"},
+		ID:       "flint.dashboard-widgets",
+		Requires: []string{"flint.dashboard"},
+		Widgets:  items,
 		Validate: func() error { return validateWidgets(items) },
-		Share: func(r *web.Request, state *PanelState) error {
-			if state.Destination != panelweb.HomeDestination {
-				return nil
-			}
-			links := map[string]string{}
-			for _, link := range state.Navigation {
-				if link.URL != "" {
-					links[link.ID] = link.URL
-				}
-			}
-			data := make([]loadedWidget, 0, len(items))
-			for _, item := range items {
-				if item.Destination != "" && links[item.Destination] == "" {
-					continue
-				}
-				if item.Authorize != nil && item.Authorize(r) != nil {
-					continue
-				}
-				if widget, ok := loadWidget(r, item, links); ok {
-					data = append(data, widget)
-				}
-			}
-			state.Props["dashboardWidgets"] = data
-			return nil
-		},
 	}
+}
+
+func shareDashboardWidgets(r *web.Request, state *PanelState, items []DashboardWidget) {
+	if state.Destination != panelweb.HomeDestination {
+		return
+	}
+	links := make(map[string]string, len(state.Navigation))
+	for _, link := range state.Navigation {
+		if link.URL != "" {
+			links[link.ID] = link.URL
+		}
+	}
+	data := make([]loadedWidget, 0, len(items))
+	for _, item := range items {
+		if item.Destination != "" && links[item.Destination] == "" {
+			continue
+		}
+		if checkAccess(r, item.Permission, item.Authorize) != nil {
+			continue
+		}
+		if widget, ok := loadWidget(r, item, links); ok {
+			data = append(data, widget)
+		}
+	}
+	state.Props["dashboardWidgets"] = data
 }
 
 func loadWidget(r *web.Request, item DashboardWidget, links map[string]string) (loadedWidget, bool) {
@@ -130,12 +109,13 @@ func loadWidget(r *web.Request, item DashboardWidget, links map[string]string) (
 		return widget, true
 	}
 	widget.Value = values.Value
+	widget.Data = values.Data
 	for _, entry := range values.Items {
 		if link, allow := widgetDestination(r, entry, links); allow {
 			widget.Items = append(widget.Items, widgetLink{WidgetItem: entry, URL: link})
 		}
 	}
-	if widget.Value == "" && len(widget.Items) == 0 {
+	if widget.Value == "" && len(widget.Items) == 0 && widget.Data == nil {
 		widget.EmptyState = item.EmptyState
 	}
 	return widget, item.Kind != ActionsWidget || len(widget.Items) > 0
@@ -151,8 +131,18 @@ func validateWidgetKind(w DashboardWidget) error {
 		if w.EmptyState != nil && strings.TrimSpace(w.EmptyState.Text) == "" {
 			return fmt.Errorf("flint: dashboard widget %q needs nonblank empty state text", w.Key)
 		}
+	case CustomWidget:
+		if strings.TrimSpace(w.Component) == "" {
+			return fmt.Errorf("flint: custom dashboard widget %q requires a component ID", w.Key)
+		}
+		if w.EmptyState != nil && strings.TrimSpace(w.EmptyState.Text) == "" {
+			return fmt.Errorf("flint: dashboard widget %q needs nonblank empty state text", w.Key)
+		}
 	default:
 		return errors.New("flint: unknown dashboard widget kind")
+	}
+	if w.Kind != CustomWidget && strings.TrimSpace(w.Component) != "" {
+		return fmt.Errorf("flint: dashboard widget %q sets a component ID on non-custom kind %q", w.Key, w.Kind)
 	}
 	return nil
 }

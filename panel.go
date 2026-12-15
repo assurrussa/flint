@@ -270,17 +270,21 @@ func (h *panelHandler) isAccessRoute(route registeredRoute) bool {
 }
 
 func routeAccess(r *web.Request, route registeredRoute) error {
-	if route.Permission != "" {
+	return checkAccess(r, route.Permission, route.Authorize)
+}
+
+func checkAccess(r *web.Request, permission string, authorize func(*web.Request) error) error {
+	if permission != "" {
 		decision := accesscheck.From(r.Context())
 		if decision == nil {
 			return ErrAccessUnavailable
 		}
-		if err := decision.Check(r.Context(), route.Permission); err != nil {
+		if err := decision.Check(r.Context(), permission); err != nil {
 			return err
 		}
 	}
-	if route.Authorize != nil {
-		return route.Authorize(r)
+	if authorize != nil {
+		return authorize(r)
 	}
 	return nil
 }
@@ -436,6 +440,21 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 		if module.Share != nil && (presentation.Module == nil || presentation.Module(module)) {
 			if err := module.Share(panelweb.WithNoticeLocale(r, state.Locale), state); err != nil {
 				return err
+			}
+		}
+	}
+	if presentation.Module == nil {
+		if len(h.registry.widgets) > 0 {
+			shareDashboardWidgets(r, state, h.registry.widgets)
+		}
+		if len(h.registry.badgeProviders) > 0 {
+			shareNavigationBadges(r, state, h.registry.badgeProviders)
+		}
+		if len(h.registry.searchProviders) > 0 && h.registry.modules["flint.search"] && !h.registry.modules["flint.record-navigation"] {
+			state.Props["recordNavigation"] = map[string]any{
+				"url":          panelweb.URL(panelweb.BasePath(r), searchProvidersPath),
+				"resources":    []string{},
+				"badgeSeconds": 0,
 			}
 		}
 	}

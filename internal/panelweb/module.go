@@ -58,6 +58,14 @@ type Module struct {
 	Resources []Registration
 	// ResourcePatches extends already-registered resources before compilation.
 	ResourcePatches []ResourcePatch
+	// Widgets contributes home-page widgets aggregated across all installed modules.
+	Widgets []DashboardWidget
+	// NavigationBadges decorates visible authorized navigation destinations.
+	NavigationBadges NavigationBadgeProvider
+	// SearchProviders adds server-side search sources to the command palette.
+	SearchProviders []SearchProvider
+	// Permissions declares RBAC permission keys registered when Access is installed.
+	Permissions []string
 	// Package registers this optional module's Laravel services and external routes.
 	Package  laravel.Package
 	Validate func() error
@@ -165,6 +173,7 @@ type Slot struct {
 	ID           string `json:"id"`
 	Position     string `json:"-"`
 	Order        int    `json:"-"`
+	Permission   string `json:"-"`
 	ShowReadOnly bool   `json:"-"`
 }
 
@@ -259,3 +268,86 @@ type AppearanceView struct {
 	Project        appearance.Project `json:"project"`
 	CanEditProject bool               `json:"canEditProject"`
 }
+
+// WidgetKind selects a built-in or custom widget renderer in both clients.
+type WidgetKind string
+
+const (
+	MetricWidget       WidgetKind = "metric"
+	ChartWidget        WidgetKind = "chart"
+	DistributionWidget WidgetKind = "distribution"
+	ListWidget         WidgetKind = "list"
+	ActivityWidget     WidgetKind = "activity"
+	ActionsWidget      WidgetKind = "actions"
+	MonitorWidget      WidgetKind = "monitor"
+	CustomWidget       WidgetKind = "custom"
+)
+
+// DashboardWidget describes a home-page widget. Span is its width in a
+// twelve-column grid. Destination limits the widget to a visible menu item.
+// Permission checks a registered RBAC grant against the request-bound RCU decision.
+// Load must scope its own data, including activity, to the current viewer.
+type DashboardWidget struct {
+	Key         string                                 `json:"key"`
+	Title       string                                 `json:"title"`
+	Titles      map[string]string                      `json:"titles,omitempty"`
+	Kind        WidgetKind                             `json:"kind"`
+	Component   string                                 `json:"component,omitempty"`
+	Span        int                                    `json:"span"`
+	Destination string                                 `json:"-"`
+	Permission  string                                 `json:"-"`
+	Authorize   func(*web.Request) error               `json:"-"`
+	Load        func(*web.Request) (WidgetData, error) `json:"-"`
+	EmptyState  *WidgetEmptyState                      `json:"-"`
+}
+
+// WidgetEmptyState supplies plain text for a widget with no visible data.
+type WidgetEmptyState struct {
+	Text         string            `json:"text"`
+	Translations map[string]string `json:"translations,omitempty"`
+}
+
+// WidgetData is display data, never executable content.
+type WidgetData struct {
+	Value string       `json:"value,omitempty"`
+	Items []WidgetItem `json:"items,omitempty"`
+	Data  any          `json:"data,omitempty"`
+}
+
+// WidgetItem links to an authorized panel destination. Create additionally
+// checks permission to open a resource's ordinary create form.
+type WidgetItem struct {
+	Label       string            `json:"label"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	Detail      string            `json:"detail,omitempty"`
+	Value       int64             `json:"value"`
+	Destination string            `json:"-"`
+	Create      bool              `json:"-"`
+}
+
+// NavigationBadge decorates a sidebar entry. Icon names come from Flint's
+// icon set. A positive Count takes precedence over a localized Text label.
+// Tone may be neutral (default), primary, success, warning or danger.
+type NavigationBadge struct {
+	Icon  string            `json:"icon,omitempty"`
+	Count int               `json:"count,omitempty"`
+	Text  string            `json:"text,omitempty"`
+	Texts map[string]string `json:"texts,omitempty"`
+	Tone  string            `json:"tone,omitempty"`
+}
+
+// NavigationBadgeProvider returns an optional decoration for a visible destination ID.
+type NavigationBadgeProvider func(r *web.Request, destinationID string) (NavigationBadge, bool)
+
+// SearchItem represents one server-side result displayed in the command palette.
+type SearchItem struct {
+	ID     string            `json:"id"`
+	Title  string            `json:"title"`
+	Titles map[string]string `json:"titles,omitempty"`
+	URL    string            `json:"url"`
+	Group  string            `json:"group"`
+	Groups map[string]string `json:"groups,omitempty"`
+}
+
+// SearchProvider returns authorized command-palette results for a non-empty search term.
+type SearchProvider func(r *web.Request, query string) ([]SearchItem, error)

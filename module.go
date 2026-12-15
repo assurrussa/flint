@@ -18,6 +18,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 )
 
 const (
@@ -60,6 +61,10 @@ type (
 	Slot = panelweb.Slot
 	// PanelState contains authorized request-local context and page properties.
 	PanelState = panelweb.PanelState
+	// SearchItem represents one server-side result displayed in the command palette.
+	SearchItem = panelweb.SearchItem
+	// SearchProvider returns authorized command-palette results for a search term.
+	SearchProvider = panelweb.SearchProvider
 )
 
 type registeredRoute struct {
@@ -85,10 +90,15 @@ type registry struct {
 	pageOnly     map[string]Route
 	slots        map[string][]Slot
 	slotOwners   map[string]string
-	settings     []Setting
-	settingSlots map[string]string
-	migrations   []db.Migration
-	migrationIDs map[string]bool
+	settings         []Setting
+	settingSlots     map[string]string
+	migrations       []db.Migration
+	migrationIDs     map[string]bool
+	widgets          []DashboardWidget
+	widgetComponents map[string]string
+	badgeProviders   []NavigationBadgeProvider
+	searchProviders  []SearchProvider
+	permissions      []string
 }
 
 var moduleID = identifier.Module
@@ -105,6 +115,7 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 		routesByName: make(map[string]registeredRoute), navByID: make(map[string]Navigation),
 		navRoutes: make(map[string]registeredRoute), pageOnly: make(map[string]Route), slots: make(map[string][]Slot),
 		slotOwners: make(map[string]string), migrationIDs: make(map[string]bool),
+		widgetComponents: make(map[string]string),
 	}
 	if err := reg.addNavigation([]Navigation{{
 		ID: HomeDestination, Title: "Home", Titles: map[string]string{"ru": "Главная"}, Path: "/", Order: -1000,
@@ -115,6 +126,9 @@ func compileRegistry(modules []Module, bundle clientBundle, basePath string) (*r
 		if err := reg.add(module); err != nil {
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
+	}
+	if err := reg.compileContributions(); err != nil {
+		return nil, err
 	}
 	if err := reg.compileSettings(ordered); err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
@@ -198,6 +212,9 @@ func (reg *registry) add(module Module) error {
 		return err
 	}
 	if err := reg.addSlots(module); err != nil {
+		return err
+	}
+	if err := reg.addContributions(module); err != nil {
 		return err
 	}
 	for _, migration := range module.Migrations {
@@ -386,6 +403,52 @@ func (reg *registry) addSlots(module Module) error {
 		reg.slotOwners[slot.ID] = module.ID
 	}
 
+	return nil
+}
+
+func (reg *registry) addContributions(module Module) error {
+	for _, key := range module.Permissions {
+		if !rbac.ValidPermission(key) {
+			return fmt.Errorf("invalid permission %q", key)
+		}
+		reg.permissions = append(reg.permissions, key)
+	}
+	for _, provider := range module.SearchProviders {
+		if provider == nil {
+			return errors.New("search provider cannot be nil")
+		}
+		reg.searchProviders = append(reg.searchProviders, provider)
+	}
+	if module.NavigationBadges != nil {
+		reg.badgeProviders = append(reg.badgeProviders, module.NavigationBadges)
+	}
+	for _, widget := range module.Widgets {
+		reg.widgets = append(reg.widgets, widget)
+		if widget.Kind == CustomWidget && strings.TrimSpace(widget.Component) != "" {
+			if _, exists := reg.widgetComponents[widget.Component]; !exists {
+				reg.widgetComponents[widget.Component] = module.ID
+			}
+		}
+	}
+	return nil
+}
+
+func (reg *registry) compileContributions() error {
+	if len(reg.widgets) > 0 {
+		if !reg.modules["flint.dashboard"] {
+			return errors.New("flint: dashboard widgets require flint.dashboard (install flint.Dashboard())")
+		}
+		if err := validateWidgets(reg.widgets); err != nil {
+			return err
+		}
+	}
+	if len(reg.searchProviders) > 0 && reg.modules["flint.search"] && !reg.modules["flint.record-navigation"] {
+		reg.registerRoute(registeredRoute{
+			Route:  Route{Method: http.MethodGet, Path: searchProvidersPath, Handler: serveSearchProviders},
+			name:   "flint.route.search.items",
+			module: "flint.search",
+		})
+	}
 	return nil
 }
 
