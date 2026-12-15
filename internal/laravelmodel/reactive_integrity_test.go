@@ -38,7 +38,7 @@ func TestReactiveHiddenDependencyKeepsStoredResults(t *testing.T) {
 	patch := resource.Mutation{Revision: saved.Revision, Values: map[string]json.RawMessage{
 		"vendor": json.RawMessage(`"west"`), "method": json.RawMessage(`"west"`),
 	}}
-	preview, err := c.PreviewForm(ctx, saved.ID, patch, nil)
+	preview, err := asCap[laravelmodel.ReactiveResource](t, c).PreviewForm(ctx, saved.ID, patch, nil)
 	if err != nil || len(preview.Computed) != 0 || len(preview.Invalid) != 0 || !slices.Contains(preview.Disabled, "item") {
 		t.Fatalf("hidden product preview: %+v, %v", preview, err)
 	}
@@ -73,9 +73,10 @@ func TestRepeaterWithoutPositionRejectsUnpersistableOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	react := asCap[laravelmodel.ReactiveResource](t, c)
 	x, y, extra := basketItem("1", "1", "2"), basketItem("2", "3", "3"), basketItem("", "", "4")
 	for _, patch := range []resource.Mutation{basketEdit(y, x), basketEdit(x, extra, y)} {
-		if _, err = c.PreviewForm(ctx, "1", patch, nil); !errors.Is(err, resource.ErrInvalidQuery) {
+		if _, err = react.PreviewForm(ctx, "1", patch, nil); !errors.Is(err, resource.ErrInvalidQuery) {
 			t.Errorf("preview accepted an order that cannot be persisted: %v", err)
 		}
 		if _, err = c.Update(ctx, "1", patch); !errors.Is(err, resource.ErrInvalidQuery) {
@@ -86,7 +87,7 @@ func TestRepeaterWithoutPositionRejectsUnpersistableOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, err := c.PreviewForm(ctx, "1", resource.Mutation{}, nil)
+	preview, err := react.PreviewForm(ctx, "1", resource.Mutation{}, nil)
 	if err != nil || len(preview.Rows["lines"]) != 3 || saved.Values["total"] != "2" || preview.Computed["total"] != "2" {
 		t.Fatalf("append and reload: saved=%+v, preview=%+v, err=%v", saved, preview, err)
 	}

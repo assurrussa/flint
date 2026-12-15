@@ -58,7 +58,8 @@ func TestRepeaterFormMetadataIsIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	form, err := c.ReactiveForm(ctx, "", resource.Record{})
+	react := asCap[laravelmodel.ReactiveResource](t, c)
+	form, err := react.ReactiveForm(ctx, "", resource.Record{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestRepeaterFormMetadataIsIsolated(t *testing.T) {
 	first.Labels["ru"] = "rewritten"
 	first.Fields[0].Labels["ru"] = "rewritten"
 	delete(first.InitialValues, "quantity")
-	detail, err := c.DetailGroups(ctx, "1")
+	detail, err := react.DetailGroups(ctx, "1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,9 +132,10 @@ func basketEdit(items ...resource.RowInput) resource.Mutation {
 
 func TestRepeaterCommitAndPreview(t *testing.T) {
 	ctx, c, _ := basketFixture(t)
+	react := asCap[laravelmodel.ReactiveResource](t, c)
 	x, y := basketItem("1", "1", "2"), basketItem("2", "3", "3")
 	input := basketEdit(y, x)
-	result, err := c.PreviewForm(ctx, "1", input, nil)
+	result, err := react.PreviewForm(ctx, "1", input, nil)
 	if err != nil || result.Computed["total"] != "5" || result.Rows["lines"][0].ID != "2" {
 		t.Fatalf("preview: %+v, %v", result, err)
 	}
@@ -143,7 +145,7 @@ func TestRepeaterCommitAndPreview(t *testing.T) {
 	if record, err := c.Update(ctx, "1", input); err != nil || record.Revision != "2" {
 		t.Fatalf("reorder: %+v, %v", record, err)
 	}
-	rows, err := c.DetailGroups(ctx, "1")
+	rows, err := react.DetailGroups(ctx, "1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,10 +158,11 @@ func TestRepeaterCommitAndPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	var conflict *resource.ConflictError
-	if _, err = c.PreviewForm(ctx, "1", input, nil); !errors.As(err, &conflict) || len(conflict.Current.Repeaters["lines"]) != 2 {
+	_, err = react.PreviewForm(ctx, "1", input, nil)
+	if !errors.As(err, &conflict) || len(conflict.Current.Repeaters["lines"]) != 2 {
 		t.Fatalf("outdated preview: %v", err)
 	}
-	updated, err := c.DetailGroups(ctx, "1")
+	updated, err := react.DetailGroups(ctx, "1")
 	if err != nil || updated.Initial.Rows["lines"][0].Revision != "4" {
 		t.Fatalf("omitted collection: %+v, %v", updated, err)
 	}
@@ -196,7 +199,7 @@ func TestRepeaterTransactionAndRowPolicy(t *testing.T) {
 		}
 	}
 	p.deny = resource.List
-	if _, err := c.DetailGroups(ctx, "1"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := asCap[laravelmodel.ReactiveResource](t, c).DetailGroups(ctx, "1"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("partial detail: %v", err)
 	}
 	p.deny = ""

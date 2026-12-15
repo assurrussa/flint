@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/exporting"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -51,11 +52,11 @@ func (p *Panel) installBackgroundModule(ctx *compileContext) error {
 	m.Routes = append(m.Routes, p.operationRoutes()...)
 	for _, key := range slices.Sorted(maps.Keys(ops.resources)) {
 		model := ops.resources[key]
-		if model.CanQueueExport() {
+		if exp, ok := model.(laravelmodel.Exportable); ok && exp.CanQueueExport() {
 			m.Routes = append(m.Routes, Route{Method: http.MethodPost, Path: "/" + key + "/export/queue", Handler: p.exportCommand(key)})
 		}
-		if model.CanQueueImport() {
-			limit := model.ImportMaxBytes()
+		if imp, ok := model.(laravelmodel.Importable); ok && imp.CanQueueImport() {
+			limit := imp.ImportMaxBytes()
 			m.Routes = append(m.Routes, panelweb.UploadRoute("/"+key+"/import/preview/queue", p.previewCommand(key, limit), limit))
 		}
 	}
@@ -130,22 +131,22 @@ func (p *Panel) operationView(op Operation) operationView {
 	}
 	switch op.Kind {
 	case exportKind:
-		if model.CanQueueExport() {
+		if exp, ok := model.(laravelmodel.Exportable); ok && exp.CanQueueExport() {
 			v.DownloadURL = base + "/download"
 		}
 	case previewKind:
-		if model.CanQueueImport() {
+		if imp, ok := model.(laravelmodel.Importable); ok && imp.CanQueueImport() {
 			v.PreviewURL = base + "/preview"
 			if op.Superseded {
 				return v
 			}
 			v.RemapURL = base + "/remap"
-			if model.CanApplyImport() {
+			if imp.CanApplyImport() {
 				v.ApplyURL = base + "/apply"
 			}
 		}
 	case applyKind:
-		if model.CanQueueImport() && model.CanApplyImport() {
+		if imp, ok := model.(laravelmodel.Importable); ok && imp.CanQueueImport() && imp.CanApplyImport() {
 			v.ReportURL = base + "/report"
 		}
 	}

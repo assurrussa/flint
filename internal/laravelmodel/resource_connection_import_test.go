@@ -50,7 +50,7 @@ func TestResourceConnectionImportLookup(t *testing.T) {
 		t.Fatal(err)
 	}
 	preview := func(ctx context.Context, category string) (importing.Preview, error) {
-		check, err := products.PrepareImport(accesscheck.Bind(ctx, exportGrants{
+		check, err := asCap[laravelmodel.Importable](t, products).PrepareImport(accesscheck.Bind(ctx, exportGrants{
 			"resource.products.list": {{}}, "resource.products.import": {{}}, "resource.products.create": {{}},
 			"resource.categories.list": {{}},
 		}))

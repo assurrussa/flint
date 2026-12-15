@@ -80,13 +80,14 @@ func TestManySelectionInvalidPostgresUUIDPreservesTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	react := asCap[laravelmodel.ReactiveResource](t, c)
 	bad := resource.Mutation{Values: map[string]json.RawMessage{"teams": json.RawMessage(`["not-a-uuid"]`)}}
 	check := func(ctx context.Context) error {
-		_, err := c.PreviewForm(ctx, "", bad, nil)
+		_, err := react.PreviewForm(ctx, "", bad, nil)
 		requireReactionCode(t, err, "teams", "invalid_choice")
 		_, err = c.Create(ctx, bad)
 		requireReactionCode(t, err, "teams", "invalid_choice")
-		preview, err := c.PreviewForm(ctx, "", resource.Mutation{}, nil)
+		preview, err := react.PreviewForm(ctx, "", resource.Mutation{}, nil)
 		if err != nil || len(preview.Choices["teams"]) != 1 || preview.Choices["teams"][0].Value != id {
 			t.Fatalf("valid preview after bad UUID: %+v, error=%v", preview, err)
 		}

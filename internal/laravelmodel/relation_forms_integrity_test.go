@@ -56,7 +56,7 @@ func TestRelationFormRejectsImplicitPoolWithCustomWriters(t *testing.T) {
 	check("edit", err)
 	_, err = c.SearchChoices(ctx, "", resource.Create, "campus", "Remote")
 	check("search", err)
-	_, err = c.PreviewForm(ctx, "", resource.Mutation{}, nil)
+	_, err = asCap[laravelmodel.ReactiveResource](t, c).PreviewForm(ctx, "", resource.Mutation{}, nil)
 	check("preview", err)
 
 	opts.Relations, opts.Reactive = nil, nil

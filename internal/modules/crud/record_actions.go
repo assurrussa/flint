@@ -24,10 +24,11 @@ type actionDescription struct {
 func DescribeAction(
 	r *web.Request, model laravelmodel.Compiled, key string, rows []resource.RevisionedID,
 ) (*resource.ActionDescriptor, error) {
-	if model == nil {
+	actions, ok := model.(laravelmodel.ActionExecutable)
+	if !ok {
 		return nil, resource.ErrNotFound
 	}
-	d, err := model.DescribeAction(r, key, rows)
+	d, err := actions.DescribeAction(r, key, rows)
 	if err != nil || d == nil {
 		return d, err
 	}
@@ -66,7 +67,8 @@ func (h resourceHandler) putActionLinks(r *web.Request, row *panelweb.ResourceLi
 
 // Share a form once per page. An action hidden by every row gets no metadata.
 func (h resourceHandler) putRecordActions(r *web.Request, props inertia.Props, rows []panelweb.ResourceListRow) {
-	if !h.resource.HasActions() {
+	actionsCap, ok := h.actions()
+	if !ok || !actionsCap.HasActions() {
 		return
 	}
 	var actions []actionDescription
@@ -78,7 +80,7 @@ func (h resourceHandler) putRecordActions(r *web.Request, props inertia.Props, r
 				continue
 			}
 			seen[link.Key] = true
-			info, ok := h.resource.RecordActionInfo(link.Key)
+			info, ok := actionsCap.RecordActionInfo(link.Key)
 			if !ok {
 				continue
 			}
@@ -119,7 +121,11 @@ func (h resourceHandler) runRecordAction(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) runBulkAction(r *web.Request) *web.Response {
-	if _, ok := h.resource.RecordActionInfo(r.PathValue("action")); !ok {
+	actions, ok := h.actions()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	if _, ok := actions.RecordActionInfo(r.PathValue("action")); !ok {
 		return h.resourceError(r, resource.ErrNotFound)
 	}
 	command, invalid := panelweb.ReadJSON[struct {
@@ -136,9 +142,13 @@ func (h resourceHandler) runBulkAction(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) executeAction(r *web.Request, input laravelmodel.ActionRequest) *web.Response {
+	actions, ok := h.actions()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	// JSON mutations skip the Inertia page that normally binds the locale.
 	ctx := panelweb.WithNoticeLocale(r, panelweb.NoticeLocale(r))
-	outcome, err := h.resource.ExecuteAction(ctx, input)
+	outcome, err := actions.ExecuteAction(ctx, input)
 	if err != nil {
 		if errors.Is(err, rbac.ErrUnavailable) {
 			return h.resourceError(r, err)

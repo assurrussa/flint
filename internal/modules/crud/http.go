@@ -37,6 +37,46 @@ type resourceHandler struct {
 	hasTUS       bool
 }
 
+func (h resourceHandler) exportable() (laravelmodel.Exportable, bool) {
+	v, ok := h.resource.(laravelmodel.Exportable)
+	return v, ok
+}
+
+func (h resourceHandler) importable() (laravelmodel.Importable, bool) {
+	v, ok := h.resource.(laravelmodel.Importable)
+	return v, ok
+}
+
+func (h resourceHandler) auditable() (laravelmodel.Auditable, bool) {
+	v, ok := h.resource.(laravelmodel.Auditable)
+	return v, ok
+}
+
+func (h resourceHandler) sections() (laravelmodel.SectionEditable, bool) {
+	v, ok := h.resource.(laravelmodel.SectionEditable)
+	return v, ok
+}
+
+func (h resourceHandler) actions() (laravelmodel.ActionExecutable, bool) {
+	v, ok := h.resource.(laravelmodel.ActionExecutable)
+	return v, ok
+}
+
+func (h resourceHandler) reactive() (laravelmodel.ReactiveResource, bool) {
+	v, ok := h.resource.(laravelmodel.ReactiveResource)
+	return v, ok
+}
+
+func (h resourceHandler) managers() (laravelmodel.ManagerHost, bool) {
+	v, ok := h.resource.(laravelmodel.ManagerHost)
+	return v, ok
+}
+
+func (h resourceHandler) media() (laravelmodel.MediaResource, bool) {
+	v, ok := h.resource.(laravelmodel.MediaResource)
+	return v, ok
+}
+
 func (h resourceHandler) index(r *web.Request) *web.Response {
 	query, err := listQuery(r)
 	if err != nil {
@@ -59,7 +99,10 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	definition := h.resource.Definition()
-	bulkUpdates := h.resource.BulkUpdates()
+	var bulkUpdates []resource.BulkUpdate
+	if actions, ok := h.actions(); ok {
+		bulkUpdates = actions.BulkUpdates()
+	}
 	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0)
 	h.putRelationLinks(r, rows, query.Filters)
 
@@ -380,7 +423,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	if err := h.putReactive(r, props, record, nil); err != nil {
 		return h.resourceError(r, err)
 	}
-	if h.resource.HasManagers() && props["submitUrl"] != nil {
+	if managers, ok := h.managers(); ok && managers.HasManagers() && props["submitUrl"] != nil {
 		props["hasRelations"] = true
 	}
 	if selection := formQuery(selection); selection != "" {
@@ -406,7 +449,16 @@ func (h resourceHandler) createProps(
 }
 
 func (h resourceHandler) editForm(r *web.Request) *web.Response {
-	record, sections, err := h.resource.EditSections(r, r.PathValue("id"))
+	var (
+		record   resource.Record
+		sections *laravelmodel.SectionState
+		err      error
+	)
+	if editable, ok := h.sections(); ok {
+		record, sections, err = editable.EditSections(r, r.PathValue("id"))
+	} else {
+		record, err = h.resource.Form(r, r.PathValue("id"), resource.Update)
+	}
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -422,7 +474,7 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		sectionURLs(r, target, sections)
 		props["sectionState"] = sections
 	}
-	if h.resource.HasManagers() {
+	if managers, ok := h.managers(); ok && managers.HasManagers() {
 		props["relationsUrl"] = h.relationsURL(r, record.ID)
 	}
 	if back := h.listLocation(r); back != h.collectionURL(r) {
@@ -498,7 +550,8 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 	}
 
 	location := h.writeLocation(r, record)
-	if h.resource.HasManagers() && record.CanUpdate && record.Values != nil && r.URL.Query().Get("continue") == "edit" {
+	if managers, ok := h.managers(); ok && managers.HasManagers() &&
+		record.CanUpdate && record.Values != nil && r.URL.Query().Get("continue") == "edit" {
 		location = withSelection(h.recordURL(r, record.ID)+"/edit", h.formSelection(r))
 	}
 	return mutationSuccess(r, location, "Record created.", record)
@@ -568,7 +621,11 @@ func (h resourceHandler) restoreMany(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) runAction(r *web.Request) *web.Response {
-	if _, ok := h.resource.RecordActionInfo(r.PathValue("action")); ok {
+	actions, ok := h.actions()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	if _, ok := actions.RecordActionInfo(r.PathValue("action")); ok {
 		return h.runRecordAction(r)
 	}
 	command, invalid := panelweb.ReadJSON[struct {
@@ -577,7 +634,7 @@ func (h resourceHandler) runAction(r *web.Request) *web.Response {
 	if invalid != nil {
 		return invalid
 	}
-	changed, err := h.resource.RunAction(r, r.PathValue("id"), r.PathValue("action"), command.Revision)
+	changed, err := actions.RunAction(r, r.PathValue("id"), r.PathValue("action"), command.Revision)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -623,6 +680,10 @@ func (h resourceHandler) transitionTrashMany(
 }
 
 func (h resourceHandler) updateMany(r *web.Request) *web.Response {
+	actions, ok := h.actions()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	if err := h.resource.Authorize(r, resource.List); err != nil {
 		return h.resourceError(r, err)
 	}
@@ -632,7 +693,7 @@ func (h resourceHandler) updateMany(r *web.Request) *web.Response {
 	if invalid != nil {
 		return invalid
 	}
-	if err := h.resource.UpdateMany(r, r.PathValue("action"), command.Records); err != nil {
+	if err := actions.UpdateMany(r, r.PathValue("action"), command.Records); err != nil {
 		var conflict *resource.ConflictError
 		switch {
 		case errors.Is(err, resource.ErrInvalidQuery):

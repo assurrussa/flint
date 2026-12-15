@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint/internal/exporting"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
@@ -169,11 +170,11 @@ func (p *Panel) queueExport(
 	if err != nil {
 		return Operation{}, err
 	}
-	model := p.operations.Load().resources[key]
-	if model == nil || !model.CanQueueExport() {
+	exp, ok := p.operations.Load().resources[key].(laravelmodel.Exportable)
+	if !ok || !exp.CanQueueExport() {
 		return Operation{}, ErrOperationUnavailable
 	}
-	scope, err := model.AuthorizeExport(ctx)
+	scope, err := exp.AuthorizeExport(ctx)
 	if err != nil {
 		return Operation{}, err
 	}
@@ -181,7 +182,7 @@ func (p *Panel) queueExport(
 	if selection != "" && selection != exporting.SelectionContext(ctx, key, scope, req.Request.Filters) {
 		return Operation{}, exporting.ErrSelectionChanged
 	}
-	normalized, err := exporting.Normalize(ctx, model, req.Request, scope)
+	normalized, err := exporting.Normalize(ctx, exp, req.Request, scope)
 	if err != nil {
 		return Operation{}, err
 	}
@@ -201,8 +202,11 @@ func (p *Panel) OpenExport(ctx context.Context, id string) (*ExportDownload, err
 	if err != nil {
 		return nil, err
 	}
-	model := p.operations.Load().resources[row.Resource]
-	fingerprint, err := exporting.Fingerprint(ctx, model, in.Export, in.Scope)
+	exp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Exportable)
+	if !ok {
+		return nil, ErrOperationUnavailable
+	}
+	fingerprint, err := exporting.Fingerprint(ctx, exp, in.Export, in.Scope)
 	if err != nil && !errors.Is(err, ErrExportSelectionEmpty) && !errors.Is(err, ErrExportLimit) {
 		return nil, err
 	}
@@ -258,11 +262,11 @@ func checkDownload(file *storage.File, in *operationInput) error {
 }
 
 func (p *Panel) readSource(ctx context.Context, row operationRow, in *operationInput) (ImportRequest, error) {
-	model := p.operations.Load().resources[row.Resource]
-	if model == nil || !model.CanQueueImport() {
+	imp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Importable)
+	if !ok || !imp.CanQueueImport() {
 		return ImportRequest{}, ErrOperationUnavailable
 	}
-	if in.Size <= 0 || in.Size > model.ImportMaxBytes() {
+	if in.Size <= 0 || in.Size > imp.ImportMaxBytes() {
 		return ImportRequest{}, ErrImportLimit
 	}
 	disk, err := storedDisk(ctx, in.Object)

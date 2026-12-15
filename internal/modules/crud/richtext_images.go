@@ -55,6 +55,10 @@ func (h resourceHandler) richTextMediaOptions(
 }
 
 func (h resourceHandler) richTextImageOptions(r *web.Request) *web.Response {
+	mediaCap, ok := h.media()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	id, field := r.PathValue("id"), r.PathValue("field")
 	var items []resource.RichTextImage
 	var err error
@@ -63,10 +67,10 @@ func (h resourceHandler) richTextImageOptions(r *web.Request) *web.Response {
 			return web.Abort(http.StatusNotFound)
 		}
 		var item resource.RichTextImage
-		item, err = h.resource.RichTextImage(r, id, field, mediaID)
+		item, err = mediaCap.RichTextImage(r, id, field, mediaID)
 		items = []resource.RichTextImage{item}
 	} else {
-		items, err = h.resource.RichTextImageOptions(r, id, field)
+		items, err = mediaCap.RichTextImageOptions(r, id, field)
 	}
 	if err != nil {
 		return h.resourceError(r, err)
@@ -79,7 +83,7 @@ func (h resourceHandler) richTextImageOptions(r *web.Request) *web.Response {
 		if item.Kind != resource.RichTextVideo {
 			continue
 		}
-		result, managed, err := h.resource.ProcessedRichTextVideo(r, slot, item)
+		result, managed, err := mediaCap.ProcessedRichTextVideo(r, slot, item)
 		if err != nil {
 			// The public choice is the already authorized original. A failed status
 			// read grants no access to a derivative and must not hide the original.
@@ -112,11 +116,15 @@ func (h resourceHandler) richTextImageOptions(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) richTextImage(r *web.Request) *web.Response {
+	mediaCap, ok := h.media()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	id := r.PathValue("image")
 	if !resource.ValidRichTextImageID(id) {
 		return web.Abort(http.StatusNotFound)
 	}
-	image, err := h.resource.RichTextImage(r, r.PathValue("id"), r.PathValue("field"), id)
+	image, err := mediaCap.RichTextImage(r, r.PathValue("id"), r.PathValue("field"), id)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -124,7 +132,7 @@ func (h resourceHandler) richTextImage(r *web.Request) *web.Response {
 		if variant != "compressed" {
 			return web.Abort(http.StatusNotFound)
 		}
-		result, _, err := h.resource.ProcessedRichTextVideo(r, h.uploadTarget(r.PathValue("id"), r.PathValue("field")), image)
+		result, _, err := mediaCap.ProcessedRichTextVideo(r, h.uploadTarget(r.PathValue("id"), r.PathValue("field")), image)
 		if err != nil {
 			return h.resourceError(r, err)
 		}

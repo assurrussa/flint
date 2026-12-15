@@ -131,8 +131,9 @@ func sectionInput(d resource.SectionDescriptor, key, value string) laravelmodel.
 
 func checkSectionWriters(t *testing.T, ctx context.Context, c laravelmodel.Compiled, id string) {
 	t.Helper()
+	sec := asCap[laravelmodel.SectionEditable](t, c)
 	read := func() *laravelmodel.SectionState {
-		_, state, err := c.EditSections(ctx, id)
+		_, state, err := sec.EditSections(ctx, id)
 		if err != nil || state == nil {
 			t.Fatalf("section state: %+v %v", state, err)
 		}
@@ -140,15 +141,17 @@ func checkSectionWriters(t *testing.T, ctx context.Context, c laravelmodel.Compi
 	}
 	first := read()
 	secondActor := panel.WithPrincipal(ctx, panel.Principal{Namespace: "staff", Subject: "2"})
-	_, second, err := c.EditSections(secondActor, id)
+	_, second, err := sec.EditSections(secondActor, id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
 	var a, b error
-	wg.Go(func() { _, a = c.SaveSection(ctx, id, "ship", sectionInput(first.Sections["ship"], "shipping", "new")) })
 	wg.Go(func() {
-		_, b = c.SaveSection(secondActor, id, "bill", sectionInput(second.Sections["bill"], "billing", "updated"))
+		_, a = sec.SaveSection(ctx, id, "ship", sectionInput(first.Sections["ship"], "shipping", "new"))
+	})
+	wg.Go(func() {
+		_, b = sec.SaveSection(secondActor, id, "bill", sectionInput(second.Sections["bill"], "billing", "updated"))
 	})
 	wg.Wait()
 	current := read()
@@ -165,7 +168,7 @@ func checkSectionWriters(t *testing.T, ctx context.Context, c laravelmodel.Compi
 		t.Fatalf("stale full update: %v", err)
 	}
 	same := func(value string) error {
-		_, err := c.SaveSection(ctx, id, "ship", sectionInput(current.Sections["ship"], "shipping", value))
+		_, err := sec.SaveSection(ctx, id, "ship", sectionInput(current.Sections["ship"], "shipping", value))
 		return err
 	}
 	wg.Go(func() { a = same("one") })
@@ -178,11 +181,11 @@ func checkSectionWriters(t *testing.T, ctx context.Context, c laravelmodel.Compi
 		t.Fatalf("same section: %v %v", a, b)
 	}
 	last := read()
-	noChange, err := c.SaveSection(ctx, id, "bill", sectionInput(last.Sections["bill"], "billing", "updated"))
+	noChange, err := sec.SaveSection(ctx, id, "bill", sectionInput(last.Sections["bill"], "billing", "updated"))
 	if err != nil || noChange.Changed || noChange.State.Revision != last.Revision {
 		t.Fatalf("no-op %+v %v", noChange, err)
 	}
-	_, err = c.SaveSection(ctx, id, "bill", sectionInput(last.Sections["bill"], "billing", "rollback"))
+	_, err = sec.SaveSection(ctx, id, "bill", sectionInput(last.Sections["bill"], "billing", "rollback"))
 	if !errors.Is(err, errInventoryAudit) || read().Sections["bill"].Snapshot != last.Sections["bill"].Snapshot ||
 		read().Revision != last.Revision {
 		t.Fatalf("rollback: %v", err)

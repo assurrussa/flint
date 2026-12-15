@@ -77,11 +77,15 @@ func (h resourceHandler) authorizedProcessingFile(
 		if field.Key != target.Field || !managedReadableFile(field) {
 			continue
 		}
+		mediaCap, ok := h.media()
+		if !ok {
+			return nil, "", resource.ErrNotFound
+		}
 		ctx := db.Writer(r)
-		if err := h.resource.AuthorizeUploadRow(ctx, target.RecordID); err != nil {
+		if err := mediaCap.AuthorizeUploadRow(ctx, target.RecordID); err != nil {
 			return nil, "", err
 		}
-		key, err := h.resource.FileKey(ctx, target.RecordID, target.Field)
+		key, err := mediaCap.FileKey(ctx, target.RecordID, target.Field)
 		return field.Upload, key, err
 	}
 	return nil, "", resource.ErrNotFound

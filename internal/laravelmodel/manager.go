@@ -139,7 +139,11 @@ type manager[T, R any] struct {
 // BindManagers resolves references after registration, including self-references.
 func BindManagers(resources map[string]Compiled) error {
 	for key, source := range resources {
-		if err := source.bindManagers(resources); err != nil {
+		binder, ok := source.(managerBinder)
+		if !ok {
+			continue
+		}
+		if err := binder.bindManagers(resources); err != nil {
 			return fmt.Errorf("resource %q: %w", key, err)
 		}
 	}

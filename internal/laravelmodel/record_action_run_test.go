@@ -36,7 +36,7 @@ func basketRename(
 func TestRecordActionSkipsUnrelatedRepeater(t *testing.T) {
 	ctx, _, policy := basketFixture(t)
 	policy.deny = resource.List
-	compiled := basketRename(t, policy, nil)
+	compiled := asCap[laravelmodel.ActionExecutable](t, basketRename(t, policy, nil))
 	result, err := compiled.ExecuteAction(ctx, laravelmodel.ActionRequest{
 		Key: "rename", Bulk: true, Confirmed: true,
 		Records: []resource.RevisionedID{{ID: "1", Revision: "1"}, {ID: "2", Revision: "1"}},
@@ -56,13 +56,14 @@ func TestRecordActionRechecksAfterEarlierHook(t *testing.T) {
 	if _, err := db.Exec(ctx, "UPDATE baskets SET name = 'Original' WHERE id = 1"); err != nil {
 		t.Fatal(err)
 	}
-	compiled := basketRename(t, policy, func(tx context.Context, _ resource.Operation, row basket) error {
+	renamed := basketRename(t, policy, func(tx context.Context, _ resource.Operation, row basket) error {
 		if row.ID != 1 {
 			t.Fatal("stale second row reached the write hook")
 		}
 		_, err := db.Exec(tx, "UPDATE baskets SET revision = 3 WHERE id = 2")
 		return err
 	})
+	compiled := asCap[laravelmodel.ActionExecutable](t, renamed)
 	result, err := compiled.ExecuteAction(ctx, laravelmodel.ActionRequest{
 		Key: "rename", Bulk: true, Confirmed: true,
 		Records: []resource.RevisionedID{{ID: "2", Revision: "1"}, {ID: "1", Revision: "1"}},

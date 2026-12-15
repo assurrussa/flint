@@ -22,10 +22,11 @@ func sectionURLs(r *web.Request, target string, state *laravelmodel.SectionState
 
 // EditSection supplies the same descriptor to a custom page as to the stock editor.
 func EditSection(r *web.Request, model laravelmodel.Compiled, id, key string) (resource.SectionDescriptor, error) {
-	if model == nil || !model.HasSections() {
+	editable, ok := model.(laravelmodel.SectionEditable)
+	if !ok || !editable.HasSections() {
 		return resource.SectionDescriptor{}, resource.ErrNotFound
 	}
-	record, state, err := model.EditSections(r, id)
+	record, state, err := editable.EditSections(r, id)
 	if err != nil {
 		return resource.SectionDescriptor{}, err
 	}
@@ -42,12 +43,16 @@ func EditSection(r *web.Request, model laravelmodel.Compiled, id, key string) (r
 }
 
 func (h resourceHandler) saveSection(r *web.Request) *web.Response {
+	editable, ok := h.sections()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	input, invalid := panelweb.ReadJSON[laravelmodel.SectionInput](r)
 	if invalid != nil {
 		return invalid
 	}
 	id := r.PathValue("id")
-	result, err := h.resource.SaveSection(r, id, r.PathValue("section"), input)
+	result, err := editable.SaveSection(r, id, r.PathValue("section"), input)
 	if err != nil {
 		conflict, ok := errors.AsType[*laravelmodel.SectionConflictError](err)
 		if !ok || errors.Is(err, rbac.ErrUnavailable) {

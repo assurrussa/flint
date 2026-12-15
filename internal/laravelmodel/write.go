@@ -293,19 +293,8 @@ func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]a
 }
 
 func (s *store[T]) validateUpdateCandidate(ctx context.Context, candidate T, changes map[string]any) error {
-	if !s.hasFormRules() && s.options.ValidateUpdate == nil && (accesscheck.From(ctx) == nil || s.options.AccessScopes == nil) {
-		return nil
-	}
-	s.assign(reflect.ValueOf(&candidate).Elem(), changes, resource.Update, true)
-	if s.options.AccessScopes != nil {
-		if err := s.checkAccess(ctx, resource.Update, &candidate); err != nil {
-			return err
-		}
-	}
-	if err := s.checkFormRules(resource.Update, candidate, changes); err != nil {
-		return err
-	}
-	return s.validateModel(ctx, resource.Update, candidate)
+	_, err := s.evaluateUpdateCandidate(ctx, candidate, changes, candidateOptions[T]{})
+	return err
 }
 
 func (s *store[T]) dropUnchanged(row T, values map[string]any) {
@@ -466,29 +455,7 @@ func (s *store[T]) version(row T) (int64, bool) {
 }
 
 func (s *store[T]) assign(row reflect.Value, values db.Values, operation resource.Operation, detachEmbedded bool) {
-	for _, field := range s.fields {
-		value, exists := values[field.field.Column]
-		if !exists || !field.writable(operation) {
-			continue
-		}
-		parent := row
-		for _, index := range field.index[:len(field.index)-1] {
-			embedded := parent.Field(index)
-			if embedded.Kind() == reflect.Pointer {
-				if embedded.IsNil() || detachEmbedded {
-					detached := reflect.New(embedded.Type().Elem())
-					if !embedded.IsNil() {
-						detached.Elem().Set(embedded.Elem())
-					}
-					embedded.Set(detached)
-				}
-				embedded = embedded.Elem()
-			}
-			parent = embedded
-		}
-
-		parent.Field(field.index[len(field.index)-1]).Set(reflect.ValueOf(value))
-	}
+	applyBindings(s.fields, row, values, operation, detachEmbedded)
 }
 
 func (s *store[T]) validate(operation resource.Operation, mutation resource.Mutation) (db.Values, error) {

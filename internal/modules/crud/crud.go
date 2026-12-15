@@ -62,7 +62,7 @@ func InstallResources(
 		return nil, err
 	}
 	for _, compiled := range resources {
-		if compiled.CanApplyImport() {
+		if imp, ok := compiled.(laravelmodel.Importable); ok && imp.CanApplyImport() {
 			if !history {
 				return nil, fmt.Errorf("resource %q requires a journal for import writes", compiled.Definition().Key)
 			}
@@ -88,7 +88,7 @@ func installRegistration(
 	order := len(resources)
 	resources[definition.Key] = compiled
 	installResource(module, compiled, definition, order, resources)
-	if history && compiled.HasHistory() {
+	if aud, ok := compiled.(laravelmodel.Auditable); history && ok && aud.HasHistory() {
 		handlerFor(compiled, resources, definition, "/"+definition.Key).installHistoryRoutes(module)
 	}
 	return nil
@@ -150,16 +150,16 @@ func installResource(
 			},
 		})
 	}
-	if len(compiled.ExportFormats()) != 0 {
+	if exp, ok := compiled.(laravelmodel.Exportable); ok && len(exp.ExportFormats()) != 0 {
 		download := panelweb.FileRoute(path+exportPath, h.exportRecords, false)
 		download.Method = http.MethodPost
 		module.Routes = append(module.Routes, download)
 	}
-	if len(compiled.ImportFormats()) != 0 {
-		preview := panelweb.UploadRoute(path+importPreviewPath, h.previewImport, compiled.ImportMaxBytes())
+	if imp, ok := compiled.(laravelmodel.Importable); ok && len(imp.ImportFormats()) != 0 {
+		preview := panelweb.UploadRoute(path+importPreviewPath, h.previewImport, imp.ImportMaxBytes())
 		module.Routes = append(module.Routes, preview)
-		if compiled.CanApplyImport() {
-			apply := panelweb.UploadRoute(path+importApplyPath, h.applyImport, compiled.ImportMaxBytes())
+		if imp.CanApplyImport() {
+			apply := panelweb.UploadRoute(path+importApplyPath, h.applyImport, imp.ImportMaxBytes())
 			module.Routes = append(module.Routes, apply)
 		}
 	}
@@ -208,7 +208,7 @@ func installResource(
 	}
 	h.installListActions(module, definition)
 	h.installFormRoutes(module)
-	if compiled.HasManagers() {
+	if mgrs, ok := compiled.(laravelmodel.ManagerHost); ok && mgrs.HasManagers() {
 		h.installRelationRoutes(module)
 	}
 }
@@ -225,20 +225,22 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 			Method: http.MethodPost, Path: path + "/bulk-restore", Handler: h.restoreMany,
 		})
 	}
-	if len(h.resource.BulkUpdates()) != 0 {
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodPost, Path: path + "/bulk-update/{action}", Handler: h.updateMany,
-		})
-	}
-	if h.resource.HasActions() {
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodPost, Path: path + "/{id}/actions/{action}", Handler: h.runAction,
-		})
-	}
-	if h.resource.HasBulkActions() {
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodPost, Path: path + "/bulk-actions/{action}", Handler: h.runBulkAction,
-		})
+	if actions, ok := h.actions(); ok {
+		if len(actions.BulkUpdates()) != 0 {
+			module.Routes = append(module.Routes, panelweb.Route{
+				Method: http.MethodPost, Path: path + "/bulk-update/{action}", Handler: h.updateMany,
+			})
+		}
+		if actions.HasActions() {
+			module.Routes = append(module.Routes, panelweb.Route{
+				Method: http.MethodPost, Path: path + "/{id}/actions/{action}", Handler: h.runAction,
+			})
+		}
+		if actions.HasBulkActions() {
+			module.Routes = append(module.Routes, panelweb.Route{
+				Method: http.MethodPost, Path: path + "/bulk-actions/{action}", Handler: h.runBulkAction,
+			})
+		}
 	}
 	if definition.SoftDelete {
 		module.Routes = append(module.Routes,

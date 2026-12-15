@@ -205,7 +205,11 @@ func (h resourceHandler) tusStatus(r *web.Request) *web.Response {
 		if _, ok := settings.Resumable.(resource.UploadProcessing); !ok {
 			return web.Abort(http.StatusNotFound)
 		}
-		original, err = h.resource.FileKey(r, record.ID, field)
+		mediaCap, ok := h.media()
+		if !ok {
+			return web.Abort(http.StatusNotFound)
+		}
+		original, err = mediaCap.FileKey(r, record.ID, field)
 	} else {
 		original, err = resolveCompleted(r, settings, target, input.Receipt)
 	}

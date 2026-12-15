@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"mime"
@@ -15,7 +14,6 @@ import (
 	"strings"
 	"unicode"
 
-	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -96,39 +94,11 @@ type Options[T any] struct {
 	Repeaters []Group[T]
 }
 
-// Compiled provides typed updates and compatibility for existing JSON mutations.
+// Compiled provides core model-backed resource operations. Optional capabilities
+// such as export, import, audit history, sections, actions, reactive forms,
+// relation managers, and media handling are exposed via narrow capability interfaces.
 type Compiled interface {
 	resource.Compiled
-	importResource
-	ExportFormats() []excel.Format
-	ExportFields() []string
-	ExportMaxSelected() int
-	ExportLimits() (int, int64)
-	CanQueueExport() bool
-	AuthorizeExport(ctx context.Context) (string, error)
-	ValidateExport(ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string) error
-	Export(
-		ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
-	) (int, error)
-	HasHistory() bool
-	TracksViews() bool
-	LogView(ctx context.Context, id string) error
-	HistoryAccess(ctx context.Context, id string) (HistoryAccess, error)
-	HistoryScope(ctx context.Context, id string) (string, error)
-	HasManagers() bool
-	HasSections() bool
-	EditSections(ctx context.Context, id string) (resource.Record, *SectionState, error)
-	SaveSection(ctx context.Context, id, key string, input SectionInput) (SectionOutcome, error)
-	HasReactiveForm() bool
-	HasRepeaters() bool
-	ReactiveForm(ctx context.Context, id string, record resource.Record) (*resource.ReactiveForm, error)
-	PreviewForm(
-		ctx context.Context, id string, input resource.Mutation, search *resource.FormSearch,
-	) (resource.FormPreview, error)
-	DetailGroups(ctx context.Context, id string) (*resource.ReactiveForm, error)
-	Managers() []Manager
-	DescribeManagers(ctx context.Context, parentID string) (map[string]ManagerInfo, error)
-	bindManagers(resources map[string]Compiled) error
 	ReadRecord(ctx context.Context, id string) (resource.RecordDetail, error)
 	FocusedRecord(ctx context.Context, id string) (resource.Record, error)
 	DuplicateForm(ctx context.Context, id string, filters map[string]string) (resource.Record, error)
@@ -138,36 +108,12 @@ type Compiled interface {
 	Count(ctx context.Context) (int, error)
 	Pagination() datagrid.Pagination
 	ModelType() reflect.Type
-	BindRichTextVideo(field string, upload resource.Upload)
-	BindRichTextAttachmentResource(field string, target Compiled)
-	ProcessedRichTextVideo(
-		ctx context.Context, slot resource.UploadTarget, item resource.RichTextImage,
-	) (result resource.ProcessingResult, managed bool, err error)
-	HasCreateRelation(key string, target reflect.Type) bool
-	AuthorizeUploadRow(ctx context.Context, id string) error
-	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
-	FileKey(ctx context.Context, id, key string) (string, error)
-	AuthorizeDetailRow(ctx context.Context, id string) error
-	DetailAttachments(
-		ctx context.Context, parentID string, binding resource.RichTextAttachmentUpload, id string, limit int,
-	) ([]DetailAttachment, error)
-	RichTextImage(ctx context.Context, id, field, image string) (resource.RichTextImage, error)
-	RichTextImageOptions(ctx context.Context, id, field string) ([]resource.RichTextImage, error)
 	SearchChoices(ctx context.Context, id string, op resource.Operation, key, term string) ([]resource.Choice, error)
 	UpdateWithOutcome(ctx context.Context, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	UpdateRecord(ctx context.Context, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)
 	Restore(ctx context.Context, id, revision string) error
 	RestoreMany(ctx context.Context, records []resource.RevisionedID) error
 	TrashMany(ctx context.Context, records []resource.RevisionedID) error
-	BulkUpdates() []resource.BulkUpdate
-	HasActions() bool
-	HasBulkActions() bool
-	ActionPermissions() []string
-	RecordActionInfo(key string) (resource.RecordActionInfo, bool)
-	DescribeAction(ctx context.Context, key string, rows []resource.RevisionedID) (*resource.ActionDescriptor, error)
-	ExecuteAction(ctx context.Context, input ActionRequest) (resource.ActionOutcome, error)
-	RunAction(ctx context.Context, id, key, revision string) (bool, error)
-	UpdateMany(ctx context.Context, key string, records []resource.RevisionedID) error
 }
 
 type binding struct {

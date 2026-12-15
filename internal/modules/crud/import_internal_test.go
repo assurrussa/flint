@@ -24,6 +24,7 @@ import (
 
 type failingImport struct {
 	laravelmodel.Compiled
+	laravelmodel.Importable
 	admission error
 	preview   error
 }

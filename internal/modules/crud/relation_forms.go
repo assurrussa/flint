@@ -47,6 +47,7 @@ func (h relationHandler) form(r *web.Request) *web.Response {
 // write. Both must authorize the child through the same parent as the write.
 type relatedUploadTarget struct {
 	laravelmodel.Compiled
+	laravelmodel.MediaResource
 	manager  laravelmodel.Manager
 	parentID string
 }
@@ -77,7 +78,10 @@ func (h relationHandler) save(r *web.Request) *web.Response {
 	if id != "" {
 		op = resource.Update
 	}
-	target := relatedUploadTarget{Compiled: h.resource, manager: h.manager, parentID: h.parentID}
+	media, _ := h.media()
+	target := relatedUploadTarget{
+		Compiled: h.resource, MediaResource: media, manager: h.manager, parentID: h.parentID,
+	}
 	h.resource = target
 	mutation, invalid := h.readFormMutation(r, op)
 	if invalid != nil {

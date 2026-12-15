@@ -22,13 +22,17 @@ func (h resourceHandler) installHistoryRoutes(module *panelweb.Module) {
 		panelweb.Route{Method: http.MethodGet, Path: base + "/restore", Handler: h.historyPreview},
 		panelweb.Route{Method: http.MethodPost, Path: base + "/restore", Handler: h.historyRestore},
 	)
-	if h.resource.TracksViews() {
+	if aud, ok := h.auditable(); ok && aud.TracksViews() {
 		module.Routes = append(module.Routes, panelweb.Route{Method: http.MethodPost, Path: base + "/view", Handler: h.logView})
 	}
 }
 
 func (h resourceHandler) logView(r *web.Request) *web.Response {
-	if err := h.resource.LogView(r, r.PathValue("id")); err != nil {
+	aud, ok := h.auditable()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	if err := aud.LogView(r, r.PathValue("id")); err != nil {
 		return h.resourceError(r, err)
 	}
 	return relationJSON(map[string]bool{"ok": true})
@@ -103,7 +107,7 @@ func (h resourceHandler) historyRestore(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) putHistoryLinks(r *web.Request, row *panelweb.ResourceListRow, record resource.Record) {
-	if h.resource.TracksViews() && laravelmodel.Journal(r) != nil && !record.CanRestore {
+	if aud, ok := h.auditable(); ok && aud.TracksViews() && laravelmodel.Journal(r) != nil && !record.CanRestore {
 		row.HistoryViewURL = panelweb.MutationURL(r.Context(), h.recordURL(r, row.ID)+historyPath+"/view")
 	}
 	if record.CanViewHistory {
