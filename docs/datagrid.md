@@ -204,7 +204,7 @@ records outside the reader's scope.
 | --- | --- |
 | An empty unfiltered list | Use **New record** if the server offers it in the heading. |
 | No search results | **Clear search** keeps the filters, including the trash selection. |
-| No matches for the applied filters | **Reset filters** keeps the search and exits the trash. With both conditions applied, readers can change either one. |
+| No matches for the applied filters | Remove a single condition under the toolbar or use **Reset filters** to keep the search and exit the trash. |
 | Empty trash | **Reset filters** returns to active records. |
 | An empty page beyond the results | **Back to results** returns to the last counted page. Cursor lists offer **First page**. Simple lists offer **Previous** and a shortcut to the first page for larger jumps. |
 
@@ -221,6 +221,32 @@ to display the `emptyLabel` supplied by its host.
 literals continue to work. Rebuild custom clients with the updated SDK to
 display the new messages. Older clients ignore the optional field, and
 updated clients use the built-in text with older servers.
+
+### Remove one active filter
+
+The buttons below the toolbar show the conditions applied to the current
+results, even when **Filters** is closed. For example, remove **Seller**
+to search across sellers while keeping the selected store. **Clear search**
+and **Reset filters** still operate separately. Changes in the form only
+take effect when submitted.
+
+A link can explicitly ask for a false toggle (`filter.active=0`) or an
+empty exact text match (`filter.name=`). Applying another filter preserves
+these conditions even though the checkbox or text input looks empty. Use
+the condition's remove button to drop it.
+
+Removing a condition starts on the first page and clears the row selection.
+It keeps the applied search, remaining filters, sort, page size and column
+layout. Saved views stay unchanged. Use the browser's Back button to return
+to the previous results. With the keyboard, press Enter or Space to remove a
+condition. Focus moves to a nearby condition, or to **Filters** after the
+last removal.
+
+The embedded React and Vue clients use the existing public filter labels,
+translated badge values and boolean choices. No additional query is needed.
+Rebuild a custom client with the matching SDK to use the new controls.
+See the [React list](starter-active-filters-react.png) and the
+[Vue mobile list](starter-active-filters-vue.png) in the Starter.
 
 ### Automatic scrolling in Resources
 
@@ -241,8 +267,10 @@ and visibility; Flint itself filters by the deletion state. Deletion and
 restoration use native Laravel model updates, increment the revision and both
 run the existing write hooks. Restoring requires an explicit `resource.Restore`
 policy decision (and its own permission when Access is enabled). There is no
-permanent-delete endpoint for an opted-in resource. The trash mutations use
-the request database connection, not a database selected inside `Scope`.
+permanent-delete endpoint for an opted-in resource. Individual trash and
+restore operations use [the resource connection](resource-forms.md#use-a-separate-database-for-ordinary-forms)
+when configured. Otherwise they use the request database. Selecting a different
+database inside `Scope` alone cannot redirect a native write.
 
 ## List search and relation filters
 
@@ -272,6 +300,49 @@ page-specific restrictions, use `crud.Search` instead of field-based
 `Searchable()` and add the required conditions in a typed Laravel
 `WhereHas` callback. A regular `crud.Scope` can likewise define a named
 filter with additional conditions.
+
+## Defaults and context for model lists
+
+`ModelOptions.DefaultFilters` sets server-side fallbacks for registered
+filters. For example, open a catalogue in city 1 and show only active
+products until the operator searches for a particular product.
+
+```go
+// Declare city as an integer field and name with fields.Searchable().
+options.Filters = []crud.Option[Product]{crud.WithFilters(crud.Exact[Product]("city"))}
+options.DefaultFilters = map[string]string{"city": "1"}
+options.ListScope = func(ctx context.Context, filters map[string]string) (crud.Predicate[Product], error) {
+    if filters[resource.Search] != "" {
+        return nil, nil
+    }
+    return func(q *model.Builder[Product]) *model.Builder[Product] {
+        return q.WhereEq("active", true)
+    }, nil
+}
+```
+
+Flint validates defaults at startup and incoming filter values before calling
+`ListScope`. The callback and the [heading action](resource-actions.md#add-an-action-to-the-list-heading)
+each receive a private copy of the effective values. A submitted value overrides
+its fallback. An empty named filter restores its fallback. An exact local
+`Filterable()` text field still matches the empty string. Built-in search trims
+whitespace and custom search preserves it. Soft-delete selection stays separate.
+
+The toolbar, removable conditions and URLs represent the user's selection.
+Resetting the filters returns to the server defaults. Use the resource title
+or a heading hint to explain a default that may surprise operators.
+
+The extra predicates are grouped with AND after the host scope. Lists, default
+counts, navigation searches, external list projections and exports use the same
+constraints. Direct record lookups, recent record IDs and relation managers
+keep their own query context. A record found with a different city filter
+can still be read if its access policy allows it. The browser's `/view`
+route opens that record over the index, so the list query must also succeed.
+For example, a denied default list returns HTTP 403 even if `ReadRecord`
+can read that record directly.
+Keep mandatory row restrictions in `Scope` and permissions in `Authorize`.
+The [list tests](../resource_list_scope_test.go) exercise the HTTP and Go APIs
+and CSV downloads with two teams.
 
 ## Create form suggestions
 

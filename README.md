@@ -6,6 +6,8 @@ Flint adds a model-backed admin panel to a Laravel Go application. Define a reso
 
 [Read the Flint guide](docs/index.md), follow [Installation](docs/installation.md),
 or [add your first admin page](docs/custom-pages.md).
+For an existing back office, use the [admin migration roadmap](docs/admin-roadmap.md)
+to decide what belongs in the host and what Flint already supports.
 
 - **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
 - **Add a model-backed CRUD screen:** [the resource example](examples/laravel-resource) separates the Laravel Go model, the Flint resource, and the application build.
@@ -135,6 +137,11 @@ The runnable consumer in [examples/starter](examples/starter) includes policies,
 
 ### Identify the panel account
 
+To let people edit their own details in either login mode, add
+[profile fields](docs/admin-auth.md#add-fields-to-the-current-users-profile).
+The host supplies the fields, validation and storage. Both embedded clients
+render the form on the standard profile page.
+
 Flint uses the authenticated Laravel user's ID by default. To use another identity provider, set `Config.ResolvePrincipal` to a function that returns the stable account identity from trusted authentication state. Flint resolves the principal once before panel authorization. Policies and profile callbacks can read it with `flint.PrincipalFrom(ctx)`. With a custom resolver, use that principal for panel authorization, resource scope, permissions and profile display. Laravel continues to expose the host session through its own authentication API.
 
 ```go
@@ -251,7 +258,12 @@ options.Filters = []crud.Option[Category]{
 
 Use `crud.Scope` for a predicate with a `bool`, `int64`, or `string` input. Flint validates `filter.<key>` parameters before invoking any condition. It applies each condition as a separate `AND` group on top of the application's access scope. The same predicates apply to rows and the result count.
 
-New filters skip empty and absent inputs and accept explicit `false` or `0`. Clearing a toggle omits its parameter. Older exact text filters declared with `Field.Filter` continue to match the empty string when a URL explicitly requests it.
+New filters skip empty and absent inputs and accept explicit `false` or `0`. Unchecking a previously enabled toggle omits its parameter. Older exact text filters declared with `Field.Filter` continue to match the empty string when a URL explicitly requests it.
+
+Operators can [remove one applied filter](docs/datagrid.md#remove-one-active-filter).
+The host can [set defaults and narrow a list](docs/datagrid.md#defaults-and-context-for-model-lists)
+or [change the heading action](docs/resource-actions.md#add-an-action-to-the-list-heading)
+based on the effective filters.
 
 The resource list can refresh the current query, preview its readable fields, and delete an authorized row after confirmation. Versioned deletions use the row revision so a concurrent update requires another review.
 

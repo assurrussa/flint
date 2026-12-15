@@ -58,7 +58,7 @@ func (s *store[T]) Count(ctx context.Context) (int, error) {
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return 0, err
 	}
-	builder, err := s.filter(ctx, nil, false)
+	builder, err := s.listQuery(ctx, nil, false)
 	if err != nil {
 		return 0, err
 	}
@@ -78,7 +78,7 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 		return resource.Page{}, err
 	}
 	result, err := s.readPage(ctx, query, func() (*model.Builder[T], error) {
-		return s.filter(ctx, filters, trashed)
+		return s.listQuery(ctx, filters, trashed)
 	})
 	if err != nil {
 		return resource.Page{}, err
@@ -268,7 +268,11 @@ func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashe
 	if err != nil {
 		return nil, err
 	}
-	builder, err := s.visible(ctx, s.trashScope(s.scoped(ctx), trashed))
+	base, err := s.readScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	builder, err := s.visible(ctx, s.trashScope(base, trashed))
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +314,11 @@ func (s *store[T]) Form(ctx context.Context, id string, operation resource.Opera
 				break
 			}
 		}
-		builder := s.trashScope(s.scoped(ctx), false)
+		base, err := s.readScope(ctx)
+		if err != nil {
+			return resource.Record{}, err
+		}
+		builder := s.trashScope(base, false)
 		row, err := s.findOn(ctx, builder, id, false, true)
 		if err != nil {
 			return resource.Record{}, err
@@ -346,7 +354,12 @@ func (s *store[T]) findRow(ctx context.Context, id string, lock, requireVisible 
 }
 
 func (s *store[T]) findRowIn(ctx context.Context, id string, lock, requireVisible, trashed bool) (T, error) {
-	return s.findOn(ctx, s.trashScope(s.scoped(ctx), trashed), id, lock, requireVisible)
+	builder, err := s.readScope(ctx)
+	if err != nil {
+		var empty T
+		return empty, err
+	}
+	return s.findOn(ctx, s.trashScope(builder, trashed), id, lock, requireVisible)
 }
 
 func (s *store[T]) findOn(ctx context.Context, builder *model.Builder[T], id string, lock, requireVisible bool) (T, error) {
@@ -481,5 +494,10 @@ func (s *store[T]) permission(ctx context.Context, operation resource.Operation,
 }
 
 func (s *store[T]) deleteEnabled() bool {
-	return s.options.Connection == nil && (s.descriptor.Versioned || s.options.Delete != nil || s.lastWriteWins)
+	// A revision policy alone must never enable deletion on an existing
+	// resource with an explicit connection.
+	if s.options.Connection != nil {
+		return s.descriptor.SoftDelete || s.options.Delete != nil
+	}
+	return s.descriptor.Versioned || s.options.Delete != nil || s.lastWriteWins
 }

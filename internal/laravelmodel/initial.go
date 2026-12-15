@@ -78,7 +78,11 @@ func (s *store[T]) CreateForm(ctx context.Context, filters map[string]string) (r
 	if err := s.Authorize(ctx, resource.Create); err != nil {
 		return resource.Record{}, err
 	}
-	return s.formChoices(ctx, s.scoped(ctx), resource.Create, reflect.Value{}, filters, resource.Record{Values: s.createValues()})
+	builder, err := s.readScope(ctx)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return s.formChoices(ctx, builder, resource.Create, reflect.Value{}, filters, resource.Record{Values: s.createValues()})
 }
 
 func (s *store[T]) createValues() map[string]any {
@@ -149,5 +153,9 @@ func (s *store[T]) DuplicateForm(ctx context.Context, id string, filters map[str
 			values[field.field.Key] = selected
 		}
 	}
-	return s.formChoices(ctx, s.scoped(ctx), resource.Create, raw, filters, resource.Record{Values: values})
+	builder, err := s.readScope(ctx)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return s.formChoices(ctx, builder, resource.Create, raw, filters, resource.Record{Values: values})
 }

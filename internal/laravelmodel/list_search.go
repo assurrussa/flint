@@ -30,6 +30,7 @@ func compileListSearch[T any](fields []binding) (filterBinding[T], error) {
 		return filterBinding[T]{}, nil
 	}
 	return filterBinding[T]{
+		trimSearch: true,
 		descriptor: resource.Filter{
 			Key: resource.Search, Label: "Search", Kind: resource.Search, Labels: map[string]string{"ru": "Поиск"},
 		},

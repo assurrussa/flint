@@ -189,16 +189,16 @@ interface ListBackground {
 // draft, or upload credential goes into history, storage or the form request.
 const backgrounds = new WeakMap<Resource, ListBackground>()
 type ToolbarControl = 'search' | 'filters'
-const focusTargets = new WeakMap<Resource, { record: string } | { control: ToolbarControl }>()
+const focusTargets = new WeakMap<Resource, { record: string } | { control: ToolbarControl, filterIndex?: number }>()
 
 // Bind focus to the destination resource just before a successful list visit
 // replaces the toolbar. Interrupted visits and history restores don't inherit it.
-export function afterListReset(resource: Resource, control: ToolbarControl) {
+export function afterListReset(resource: Resource, control: ToolbarControl, filterIndex?: number) {
   const trigger = document.activeElement
   return (page: Page) => {
     const next = page.props as Partial<ListProps>
     if (next.resource?.url === resource.url && next.page !== undefined && document.activeElement === trigger) {
-      focusTargets.set(next.resource, { control })
+      focusTargets.set(next.resource, { control, filterIndex })
     }
   }
 }
@@ -289,8 +289,16 @@ export function restoreListFocus(resource: Resource) {
   if (!focus) return
   focusTargets.delete(resource)
   if ('control' in focus) {
+    if (document.activeElement !== document.body) return
+    if (focus.filterIndex !== undefined) {
+      const buttons = document.querySelectorAll<HTMLButtonElement>('.flint-active-filters button')
+      if (buttons.length) {
+        buttons[Math.min(focus.filterIndex, buttons.length - 1)].focus()
+        return
+      }
+    }
     const selector = focus.control === 'search' ? '.flint-list-search input' : '[aria-controls="flint-list-filters"]'
-    if (document.activeElement === document.body) document.querySelector<HTMLElement>(selector)?.focus()
+    document.querySelector<HTMLElement>(selector)?.focus()
     return
   }
   const target = document.querySelector<HTMLElement>('[data-flint-form-trigger="' + CSS.escape(focus.record) + '"]')

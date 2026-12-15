@@ -215,7 +215,7 @@ func readAdministrators(r *web.Request) *web.Response {
 		AdministratorInvitationLink(r *web.Request) (string, bool)
 	}); ok && !trashed {
 		if link, show := issuer.AdministratorInvitationLink(r); show {
-			action := panelweb.ListTitleAction{
+			action := resource.ListTitleAction{
 				URL: link, Label: "Invite administrator", Labels: map[string]string{"ru": "Пригласить администратора"},
 			}
 			if link == "" {

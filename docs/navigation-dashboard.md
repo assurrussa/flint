@@ -11,6 +11,41 @@ enables these extensions by default. Set `FLINT_WORKSPACE=false` to omit them
 from the starter. This retains saved settings. The Go application controls
 which resources and widgets participate. Both clients use the same contracts.
 
+## Place resources in the sidebar
+
+Set `resource.Navigation` on a resource before calling `flint.Model`. CRUD
+already provides the list URL, title and list policy. With the default
+placement, links appear under Home in registration order.
+
+For example, add a Catalog heading and place an existing product list under
+it. Register this module alongside `flint.StandardModules()`. Use the same
+parent ID for other lists in the group.
+
+```go
+func Catalog(products flint.Resource[Product], policy flint.ModelOptions[Product]) flint.Module {
+    const group = "host.catalog"
+    products.Navigation = resource.Navigation{Parent: group, Order: 10}
+    return flint.Module{
+        ID: group,
+        Navigation: []flint.Navigation{{
+            ID: group, Title: "Catalog", Group: true, Parent: flint.HomeDestination,
+        }},
+        Resources: []flint.Registration{flint.Model(products, policy)},
+    }
+}
+```
+
+`Parent` accepts an existing destination ID. To put a photo resource under
+Products, set `Parent: flint.ResourceDestination("products")`. Flint rejects
+unknown parents and cycles at startup. Smaller `Order` values come first,
+zero uses the registration position, and the destination ID breaks ties.
+
+`Hidden: true` removes a link from the sidebar and page search. Authorized
+users can still open the list and see it in breadcrumbs on create and edit
+pages. Each resource keeps its own access policy regardless of its parent.
+An inaccessible parent drops out of the trail, and a group with no visible
+links disappears from the sidebar.
+
 ## Search, favorites and shortcuts
 
 ```go

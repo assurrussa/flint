@@ -140,11 +140,23 @@ const (
 	RowDelete  RowAction = "delete"
 )
 
+// Navigation places the resource's list in the panel without changing its URL
+// or access policy. The zero value keeps the default placement.
+type Navigation struct {
+	// Parent is a destination ID, including a group or another resource. Defaults to Home.
+	Parent string
+	// Order sorts destinations in ascending order. Zero keeps registration order.
+	Order int
+	// Hidden omits the link from the sidebar and page search, retaining breadcrumbs.
+	Hidden bool
+}
+
 // Definition binds a resource declaration to its application model.
 type Definition[T any] struct {
 	Key         string
 	Title       string
 	Titles      map[string]string
+	Navigation  Navigation
 	Fields      []Field
 	Concurrency Concurrency
 	Pagination  datagrid.Pagination
@@ -175,6 +187,7 @@ type Definition[T any] struct {
 // Descriptor is the renderer-independent metadata exposed by a resource.
 type Descriptor struct {
 	DirectView      bool              `json:"-"`
+	Navigation      Navigation        `json:"-"`
 	Key             string            `json:"key"`
 	Title           string            `json:"title"`
 	Fields          []Field           `json:"fields"`

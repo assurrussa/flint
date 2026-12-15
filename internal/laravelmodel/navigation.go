@@ -38,7 +38,11 @@ func (s *store[T]) navigationRows(ctx context.Context, term string, ids []string
 	}
 	filters := map[string]string{}
 	limit := len(ids)
+	// Detail links and recent records identify rows directly. Reapplying the
+	// default list here would hide records found with an explicit filter.
+	source := s.filter
 	if ids == nil {
+		source = s.listQuery
 		if term == "" || !slices.ContainsFunc(s.descriptor.Filters, func(f resource.Filter) bool {
 			return f.Kind == resource.Search && f.Key == resource.Search
 		}) {
@@ -56,7 +60,7 @@ func (s *store[T]) navigationRows(ctx context.Context, term string, ids []string
 			}
 		}
 	}
-	q, err := s.filter(ctx, filters, false)
+	q, err := source(ctx, filters, false)
 	if err != nil {
 		return nil, err
 	}

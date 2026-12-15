@@ -34,6 +34,11 @@ test('named grid views survive reload, honor explicit filters and reset cleanly'
   await button('Customize view').click();
   await expect(density).toHaveValue(snapshot.value.views[0].layout.density ?? '');
   await button('Done').click();
+  await button('Remove filter Name').press('Enter');
+  await expect(page).toHaveURL(url => url.searchParams.get('view') === '~' && !url.searchParams.has('filter.name'));
+  await page.reload();
+  await expect(page.getByRole('row').filter({ hasText: 'Restricted' })).toBeVisible();
+  await expect(views.getByRole('option', { name: 'Only office ★', exact: true })).toHaveCount(1);
   await page.goto(path + '?filter.name=Missing');
   await expect(page.locator('.flint-list .datagrid-empty[role="status"]')).toContainText('No records match these filters.');
   await button('Reset filters').press('Enter');

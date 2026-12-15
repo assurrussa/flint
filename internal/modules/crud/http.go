@@ -68,6 +68,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
 		listFilterProps(definition.Fields, query.Filters),
 	)
+	if err := h.putTitleAction(r, props, query, page.CanCreate); err != nil {
+		return h.resourceError(r, err)
+	}
 	if p := definition.Presentation; p != nil && len(p.Duplicate) != 0 && page.CanCreate &&
 		panelweb.MutationURL(r.Context(), collection) != "" {
 		params, _ := url.ParseQuery(formQuery(query))
@@ -76,13 +79,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 			rows[i].DuplicateURL = collection + "/create?" + params.Encode()
 		}
 	}
-	options := make(map[string][]resource.Choice)
-	for i, row := range rows {
-		if row.InlineURL != "" {
-			maps.Copy(options, page.Records[i].Choices)
-		}
-	}
-	if len(options) > 0 {
+	if options := inlineChoices(rows, page.Records); len(options) > 0 {
 		props["inlineChoices"] = options
 	}
 	if h.focused != nil {
@@ -132,6 +129,16 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render(indexPage, props)
+}
+
+func inlineChoices(rows []panelweb.ResourceListRow, records []resource.Record) map[string][]resource.Choice {
+	options := make(map[string][]resource.Choice)
+	for i, row := range rows {
+		if row.InlineURL != "" {
+			maps.Copy(options, records[i].Choices)
+		}
+	}
+	return options
 }
 
 func listFilterProps(fields []resource.Field, filters map[string]string) map[string]string {

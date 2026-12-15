@@ -40,9 +40,14 @@ export type ListFilter = Filter & { choices?: FieldChoice[] }
 
 export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 'filters'>, language: Language): ListFilter[] {
   return resourceFilters(resource).filter(filter => filter.kind !== 'search').map(filter => {
-    if (filter.kind === 'boolean') return { ...filter, choices: [
-      { value: 'true', label: translate(language, 'Yes') }, { value: 'false', label: translate(language, 'No') },
-    ] }
+    if (filter.kind === 'boolean') {
+      // Keep direct or saved URLs like enabled=1 selected on a second submit.
+      const current = filters?.[filter.key]
+      return { ...filter, choices: [
+        { value: current && toggleChecked(current) ? current : 'true', label: translate(language, 'Yes') },
+        { value: current && !toggleChecked(current) ? current : 'false', label: translate(language, 'No') },
+      ] }
+    }
     if (filter.kind !== 'text') return filter
     const badges = resource.fields.find(field => field.key === filter.key)?.badges
     if (!badges) return filter
@@ -72,6 +77,22 @@ interface EmptyList {
   icon?: IconName
 }
 
+function filterLabelValue(filter: ListFilter, raw: string, language: Language) {
+  if (raw === '') return translate(language, 'Empty string')
+  if (filter.kind === 'toggle' && toggleChecked(raw)) return ''
+  if (filter.kind === 'boolean' || filter.kind === 'toggle') {
+    return translate(language, toggleChecked(raw) ? 'Yes' : 'No')
+  }
+  const choice = filter.choices?.find(item => item.value === raw)
+  if (choice) return localized(language, choice.label, choice.labels)
+  return filter.kind === 'text' || filter.kind === 'integer' ? raw : ''
+}
+
+// Only an exact local Filterable field can match an empty string.
+function matchesEmpty(resource: Resource, key: string) {
+  return !key.includes('.') && resource.fields.some(field => field.filter && field.key === key)
+}
+
 // Use the query returned with the page, never drafts in the toolbar. Trash
 // counts towards Reset filters, but has its own message when used alone.
 export function listResult(props: ListProps, language: Language, pending: boolean, failed: boolean) {
@@ -79,11 +100,18 @@ export function listResult(props: ListProps, language: Language, pending: boolea
   const searchField = resourceSearch(resource)
   const searchValue = searchField ? filters[searchField.key] ?? '' : ''
   const trash = !!resource.softDelete && toggleChecked(filters.deleted)
-  const extra = Object.keys(filters).filter(key => {
-    if (key === searchField?.key || (resource.softDelete && key === 'deleted')) return false
-    // Only legacy exact filters on local fields match an empty string.
-    return filters[key] !== '' || (!key.includes('.') && resource.fields.some(field => field.filter && field.key === key))
-  }).length
+  const applied = new Set(Object.keys(filters).filter(key => {
+    if (key === searchField?.key) return false
+    if (resource.softDelete && key === 'deleted') return trash
+    return filters[key] !== '' || matchesEmpty(resource, key)
+  }))
+  const extra = applied.size - Number(trash)
+  const filterFields = listFilters(props, language)
+  // Display only public filter descriptors, in the order the host declared.
+  const activeFilters = filterFields.filter(field => applied.has(field.key)).map(field => ({
+    key: field.key, label: localized(language, field.label, field.labels),
+    value: filterLabelValue(field, filters[field.key], language),
+  }))
   const rows = props.gridScroll?.data ?? props.rows ?? []
   const t = (key: string) => translate(language, key)
   function emptyState(): EmptyList {
@@ -104,7 +132,13 @@ export function listResult(props: ListProps, language: Language, pending: boolea
     const label = custom?.translations?.[language]?.trim() || custom?.text.trim() || t('No records available yet.')
     return { label, icon: 'folder' }
   }
-  return { rows, searchField, searchValue, filterCount: extra + Number(trash), empty: emptyState() }
+  return { rows, searchField, searchValue, filterFields, activeFilters, filterCount: applied.size, empty: emptyState() }
+}
+
+export function withoutListFilter(props: ListProps, key: string, view?: string) {
+  const filters = { ...props.filters }
+  delete filters[key]
+  return pageURL({ ...props, filters }, view)
 }
 
 // Reset must keep the exact applied search, even when a saved URL contains spaces.
@@ -127,14 +161,21 @@ export function listSearchFilters(filters: Record<string, string>, key: string, 
   return next
 }
 
-export function filterValues(form: HTMLFormElement, sort?: GridSort, size?: number, view?: string) {
-  const filters: Record<string, string> = sort ? { sort: sortValue(sort) } : {}
-  if (view) filters.view = view
-  if (size !== undefined) filters.perPage = String(size)
-  new FormData(form).forEach((value, key) => {
-    if (typeof value === 'string' && value !== '') filters[key] = value
-  })
-  return filters
+export function listFilterURL(props: ListLocation, form: FormData, view?: string) {
+  const filters: Record<string, string> = {}
+  for (const { key, kind } of resourceFilters(props.resource)) {
+    const value = form.get('filter.' + key)
+    const previous = props.filters?.[key]
+    if (kind === 'toggle') {
+      // Unchecked alone cannot distinguish false from an absent condition.
+      // Keep an explicit false until its chip is removed or filters are reset.
+      if (value === 'true') filters[key] = previous && toggleChecked(previous) ? previous : 'true'
+      else if (previous && !toggleChecked(previous) && !(props.resource.softDelete && key === 'deleted')) filters[key] = previous
+    } else if (typeof value === 'string' && (value !== '' || (previous === '' && matchesEmpty(props.resource, key)))) {
+      filters[key] = value
+    }
+  }
+  return pageURL({ ...props, filters }, view)
 }
 
 function sortValue(sort: GridSort) {

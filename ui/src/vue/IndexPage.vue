@@ -13,7 +13,7 @@ import { exportChecks, exportScope, keepListExport, resumeListExport } from '../
 import ExportControls from './ExportControls.vue'
 import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
-import { appliedSearchFilters, createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listFilters, listResult, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, toggleChecked, watchListNavigation } from '../shared/list.ts'
+import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
@@ -25,6 +25,7 @@ import RepeaterPreview from './RepeaterPreview.vue'
 import DetailLayout from './DetailLayout.vue'
 import InlineEdit from './InlineEdit.vue'
 import '../shared/list.css'
+import '../shared/activeFilters.css'
 import '../shared/presentation.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -52,7 +53,6 @@ const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
 const { locale, t } = useLocale()
-const filterFields = computed(() => listFilters(props, locale.value.language))
 const title = computed(() => localized(locale.value.language, props.resource.title, props.resource.titles))
 const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
   label: localized(locale.value.language, field.label, field.labels), sortable: field.sortable, image: field.display })))
@@ -70,8 +70,16 @@ const navigating = ref(false)
 const result = computed(() => listResult(props, locale.value.language, state.value.busy || navigating.value, state.value.error))
 const searchField = computed(() => result.value.searchField)
 const searchValue = computed(() => result.value.searchValue)
+const filterFields = computed(() => result.value.filterFields)
 const filterCount = computed(() => result.value.filterCount)
 const filtersOpen = ref(filterCount.value > 0)
+// A locale or loading-state update must not write applied values over a draft.
+const searchDraft = ref(searchValue.value)
+watch(searchValue, value => { searchDraft.value = value })
+const filterDraft = ref<Record<string, string>>({})
+watch(() => JSON.stringify(props.filters), () => {
+  filterDraft.value = Object.fromEntries(filterFields.value.map(({ key }) => [key, props.filters?.[key] ?? '']))
+}, { immediate: true })
 const importTrigger = ref<HTMLButtonElement>()
 function closeImport(refresh: boolean) {
   importTrigger.value = undefined
@@ -190,7 +198,7 @@ function updateSelected(event: MouseEvent, action: BulkUpdateAction) {
 
 function filter(event: Event) {
   if (!state.value.busy && event.currentTarget instanceof HTMLFormElement) {
-    router.get(props.resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props), gridQueryHint(layoutState.value)))
+    router.get(listFilterURL(props, new FormData(event.currentTarget), gridQueryHint(layoutState.value)))
   }
 }
 
@@ -216,6 +224,13 @@ function resetFilters() {
       onBeforeUpdate: afterListReset(props.resource, 'filters'),
     })
   }
+}
+
+function removeFilter(key: string, index: number) {
+  if (state.value.busy || navigating.value || layoutState.value.busy) return
+  router.get(withoutListFilter(props, key, gridQueryHint(layoutState.value)), {}, {
+    onBeforeUpdate: afterListReset(props.resource, 'filters', index),
+  })
 }
 
 function changeSort(sort: GridSort) {
@@ -264,7 +279,7 @@ function actionLabel(kind: RowAction) {
       <div class="flint-list-toolbar">
         <form v-if="searchField" class="flint-list-search" role="search" @keydown="preventRepeatedEnter"
               :key="searchField.key + ':' + searchValue" @submit.prevent="submitSearch">
-          <input autocomplete="off" type="search" name="search" :value="searchValue"
+          <input autocomplete="off" type="search" name="search" v-model="searchDraft"
                  :aria-label="localized(locale.language, searchField.label, searchField.labels)"
                  :placeholder="localized(locale.language, searchField.label, searchField.labels)">
           <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Search') }}</button>
@@ -287,6 +302,15 @@ function actionLabel(kind: RowAction) {
         <ExportControls v-if="exportKey" :key="exportKey" :list="props" :exporter="exporter"
           :state="exportState" :busy="exportBusy" :columns="gridColumns" :layout="layoutState.layout" />
         <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy" />
+      </div>
+      <div v-if="result.activeFilters.length" class="flint-active-filters" role="group" :aria-label="t('Active filters')">
+        <button v-for="(filter, index) in result.activeFilters" :key="filter.key" type="button"
+                :aria-label="t('Remove filter {name}', { name: filter.label })" :aria-description="filter.value || undefined"
+                :aria-disabled="state.busy || navigating || layoutState.busy"
+                @keydown="preventRepeatedEnter" @click="removeFilter(filter.key, index)">
+          <span>{{ filter.label }}<template v-if="filter.value"> · <strong>{{ filter.value }}</strong></template></span>
+          <Icon name="close" />
+        </button>
       </div>
       <div v-if="!exportState.ids && selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
         <strong aria-live="polite">{{ t('Selected: {count}', { count: selected.length }) }}</strong>
@@ -319,11 +343,11 @@ function actionLabel(kind: RowAction) {
             <div v-else class="flint-field">
               <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
               <select v-if="field.choices" :id="'filter-' + field.key" :name="'filter.' + field.key"
-                      :value="filters?.[field.key] ?? ''">
+                      v-model="filterDraft[field.key]">
                 <option value="">{{ t('Any') }}</option>
                 <option v-for="choice in field.choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
               </select>
-              <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key" :value="filters?.[field.key] ?? ''"
+              <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key" v-model="filterDraft[field.key]"
                      :inputmode="field.kind === 'integer' ? 'numeric' : undefined">
             </div>
           </template>
