@@ -688,26 +688,26 @@ test('HTML marks can nest in equivalent orders without changing the source', asy
   const source = editor.locator('textarea');
   const visual = editor.locator('[contenteditable="true"]');
   for (const original of [
-    '<p><strong><em>Текст</em></strong></p>',
-    '<p><em><strong>Текст</strong></em></p>',
-    '<p><i>Before <u><b>Текст</b></u> after</i></p>',
+    '<p><strong><em>Text</em></strong></p>',
+    '<p><em><strong>Text</strong></em></p>',
+    '<p><i>Before <u><b>Text</b></u> after</i></p>',
   ]) {
     await source.fill(original);
     await editor.locator('[data-html-mode="visual"]').click();
     await expect(visual).toBeVisible({ timeout: 1500 });
-    await expect(visual.locator('strong')).toHaveText('Текст');
-    await expect(visual.locator('em').filter({ hasText: 'Текст' })).toBeVisible();
-    if (original.includes('<u>')) await expect(visual.locator('u')).toHaveText('Текст');
+    await expect(visual.locator('strong')).toHaveText('Text');
+    await expect(visual.locator('em').filter({ hasText: 'Text' })).toBeVisible();
+    if (original.includes('<u>')) await expect(visual.locator('u')).toHaveText('Text');
     await visual.press('x');
     await visual.press('ControlOrMeta+z');
     await editor.locator('[data-html-mode="source"]').click();
     await expect(source).toHaveValue(original);
   }
   for (const original of [
-    '<p><em><strong class="keep">Текст</strong></em></p>',
-    '<p><em><strong>Текст</em></strong></p>',
-    '<p><em></em>Текст</p>',
-    '<strong><p>Текст</p></strong>',
+    '<p><em><strong class="keep">Text</strong></em></p>',
+    '<p><em><strong>Text</em></strong></p>',
+    '<p><em></em>Text</p>',
+    '<strong><p>Text</p></strong>',
   ]) {
     await source.fill(original);
     await editor.locator('[data-html-mode="visual"]').click();

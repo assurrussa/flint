@@ -13,6 +13,9 @@ import { initializeGuestDocument } from '../shared/guest.ts'
 import { installNavigationBadges } from '../shared/navigationBadges.ts'
 
 export { default as HtmlEditor } from './HtmlEditor.vue'
+export { default as ChoicePicker } from './ChoicePicker.vue'
+export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
+export type { FieldChoice } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export type { FormSurface, FormTab, NavigationBadge, ProfilePageProps, ResourcePresentation } from '../shared/contracts.ts'
 

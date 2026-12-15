@@ -149,8 +149,8 @@ identify cells by paths such as `items.1.quantity`.
 Use one level of owned `has_many` rows with ordinary scalar and choice
 controls. A row may depend on a plain parent field. Nested repeaters,
 rich text, uploads and custom components inside a row are unsupported.
-Use [relation tabs](relation-manager.md) for independently saved records or
-many-to-many links.
+Use [relation tabs](relation-manager.md) for independently saved records or links.
+Use [BelongsToMany](relation-forms.md) to commit a set of links with the parent.
 
 Run `make test-browser-orders` from the repository root for both clients.
 The [starter database tests](../examples/starter/demo_orders_test.go) cover

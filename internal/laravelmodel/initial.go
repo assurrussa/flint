@@ -87,6 +87,11 @@ func (s *store[T]) CreateForm(ctx context.Context, filters map[string]string) (r
 
 func (s *store[T]) createValues() map[string]any {
 	values := make(map[string]any, len(s.initialValues))
+	for _, m := range s.many {
+		if f := m.metadata(); f.Create {
+			values[f.Key] = []string{}
+		}
+	}
 	for key, value := range s.initialValues {
 		if keys, ok := value.([]string); ok {
 			value = slices.Clone(keys)

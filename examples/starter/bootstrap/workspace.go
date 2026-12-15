@@ -26,6 +26,9 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 	}
 	if surfaces.catalog || (!independent && env.Bool("FLINT_DEMO_CATALOG", true)) {
 		keys = append(keys, "demo-products", "demo-sellers", "demo-stores", demoOrdersKey)
+		if surfaces.editableProducts {
+			keys = append(keys, demoCollectionsKey)
+		}
 		widgets = append(widgets, dashboard.Metric("product-count", "Total products").
 			Titles(map[string]string{"ru": "Всего товаров"}).
 			Span(3).ForResource("demo-products").Count())

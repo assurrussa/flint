@@ -393,7 +393,7 @@ a conventional model-backed resource and a specialized resource.
 | Understand an [empty resource list](#empty-resource-lists) | The resource owns messages, permissions and toolbar actions. | React and Vue distinguish an empty catalog from search, filters, trash, failed refresh and an out-of-range page. A reader without a create grant sees no create link. |
 | Change a model | Create forms support explicit initial values and scoped relation suggestions. Writes use typed Laravel validation, transactional hooks and optimistic concurrency. | Suggestions can be changed or cleared. Direct writes retain their omission semantics. A stale edit cannot silently overwrite a newer record. |
 | Show per-row commands | A standalone grid resolves actions from callbacks. Versioned resources using the native writer support [typed actions](resource-actions.md) in a row, detail view and selection. | Both embedded clients hide denied actions and explain disabled transitions. The starter exercises a shared cancellation form and rollback after a conflict. |
-| Use relationships | `flint.BelongsTo` supports native Laravel Go associations with `int64` or `string` IDs. [Collection tabs](relation-manager.md) support child forms and many-to-many links. | In the starter, edit a seller's products, attach stores to a product and follow the reverse collection on the store. Both clients keep parent edits while a child form is open. |
+| Use relationships | `flint.BelongsTo` supports native Laravel Go associations with `int64` or `string` IDs. [Form selectors](relation-forms.md) save a set of links with the parent. [Collection tabs](relation-manager.md) save changes independently. | In the starter, edit a seller's products, attach stores to a product and follow the reverse collection on the store. Both clients keep parent edits while a child form is open. |
 | Use the grid alone | Standalone React and Vue examples run without Flint's shell or CRUD routes. A Laravel-model source is optional. | The same renderer works with a model or another source without registering a resource. Its Go core is removable without the panel or ORM. |
 
 The optional [Workspace module](workspace.md#product-lists) persists personal
@@ -610,8 +610,7 @@ saves an empty array for an optional MultiSelect. Submitted values must be
 configured keys and cannot contain duplicates. A retired key already in
 storage remains readable and is preserved when the field is omitted from an
 update; to change the selection, remove retired keys before saving. Choice
-filtering and relation-backed multi-selection are not part of these field
-types. Inline editing supports single-select fields. Use matching Flint server and client SDK versions.
+filtering is unavailable for these field types. Use [BelongsToMany](relation-forms.md) for a join table. Inline editing supports single-select fields. Use matching Flint server and client SDK versions.
 
 ### HTML source and visual editing
 

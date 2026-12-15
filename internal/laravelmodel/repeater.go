@@ -148,7 +148,8 @@ func (s *store[T]) compileForm(parent map[string]binding) error {
 	seen := map[string]bool{}
 	for _, spec := range s.options.Repeaters {
 		key := spec.groupKey()
-		if !s.descriptor.Versioned || !publicKey.MatchString(key) || seen[key] || controls[key].field.Key != "" {
+		if !s.descriptor.Versioned || !publicKey.MatchString(key) || s.manyByKey(key) != nil ||
+			seen[key] || controls[key].field.Key != "" {
 			return fmt.Errorf("repeater %q requires a unique key and versioned parent", key)
 		}
 		seen[key] = true
@@ -188,6 +189,9 @@ func (g RepeaterSpec[T, R]) bindGroup(parent *store[T], controls map[string]bind
 			field.Component != "" || !field.Read || field.Create != field.Update {
 			return nil, fmt.Errorf("unsupported repeater field %q", field.Key)
 		}
+	}
+	if slices.ContainsFunc(g.relations, func(r Relation[R]) bool { return r.many != nil }) {
+		return nil, errors.New("many-to-many selectors belong on the parent form")
 	}
 	if err := validateChoiceSearchFields(g.fields); err != nil {
 		return nil, err

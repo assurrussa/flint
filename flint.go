@@ -42,7 +42,7 @@ type Field = resource.Field
 
 type BulkUpdate = resource.BulkUpdate
 
-// Concurrency configures the revision policy of a resource.
+// Concurrency configures how a resource handles concurrent edits.
 type Concurrency = resource.Concurrency
 
 // ModelOptions connects a [Resource] to the host application. Scope limits
@@ -78,6 +78,19 @@ func BelongsTo[T, R any](
 	options ...fields.Option,
 ) Relation[T] {
 	return laravelmodel.BelongsTo[T](key, title, name, scope, label, options...)
+}
+
+// ManyRelation configures a many-to-many selector before Build adds it to Relations.
+type ManyRelation[T, R any] = laravelmodel.ManyRelation[T, R]
+
+// BelongsToMany edits links to existing records together with the parent form.
+// Declare the pivot on the native model, then grant each kind of change explicitly.
+func BelongsToMany[T, R any](
+	key, title, name string,
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
+	label func(R) string, options ...fields.Option,
+) ManyRelation[T, R] {
+	return laravelmodel.BelongsToMany[T](key, title, name, scope, label, options...)
 }
 
 // Client selects the embedded browser client.

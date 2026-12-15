@@ -1,4 +1,5 @@
 import type { EditorValue, FieldChoice } from './contracts.ts'
+import { localized, translate, type Language } from './locale.ts'
 
 // A relation can have any nonempty string ID. Keep the disabled placeholder
 // ("") separate from an explicit null without reserving a real ID.
@@ -8,7 +9,47 @@ export function emptyRelationValue(choices: FieldChoice[]) {
   return key
 }
 
+export type ChoiceValue = string | string[] | null
 export type ChoiceSource = string | ((term: string, signal: AbortSignal) => Promise<FieldChoice[]>)
+
+export interface ChoicePickerProps {
+  id: string
+  label?: string
+  /** Available choices, including the labels of preselected IDs when known. */
+  choices?: FieldChoice[]
+  /** A same-origin URL returning {choices}, or a callback scoped to the current draft. */
+  source?: ChoiceSource
+  /** Resolve selected IDs not included in choices in one request. */
+  resolve?: (ids: string[], signal: AbortSignal) => Promise<FieldChoice[]>
+  multiple?: boolean
+  minItems?: number
+  maxItems?: number
+  required?: boolean
+  nullable?: boolean
+  disabled?: boolean
+  /** Block new choices while allowing the user to remove existing selections. */
+  searchDisabled?: boolean
+  errorId?: string
+}
+
+export function choiceValue(value?: EditorValue): ChoiceValue {
+  return value == null || typeof value === 'boolean' ? null : Array.isArray(value) ? value : String(value)
+}
+
+function selectedIDs(value?: ChoiceValue) {
+  return Array.isArray(value) ? value : value ? [value] : []
+}
+
+// A malformed external response must not put objects in JSX or numeric IDs
+// in a field whose values must round-trip as strings.
+export function remoteChoices(data: unknown): FieldChoice[] {
+  if (!Array.isArray(data) || !data.every(item => item && typeof item.value === 'string' &&
+    typeof item.label === 'string' && (item.disabled == null || typeof item.disabled === 'boolean') &&
+    (item.labels == null || (typeof item.labels === 'object' && Object.values(item.labels).every(label => typeof label === 'string'))))) {
+    throw new Error('Invalid choice response')
+  }
+  return data
+}
 
 export function scheduleChoiceSearch(url: ChoiceSource, term: string, receive: (items: FieldChoice[]) => void, failed: () => void) {
   const controller = new AbortController()
@@ -16,19 +57,18 @@ export function scheduleChoiceSearch(url: ChoiceSource, term: string, receive: (
     try {
       if (typeof url === 'function') {
         const choices = await url(term, controller.signal)
-        if (!controller.signal.aborted) receive(choices)
+        if (!controller.signal.aborted) receive(remoteChoices(choices))
         return
       }
       const target = new URL(url, location.href)
       if (target.origin !== location.origin) throw new Error('Invalid choice search URL')
       target.searchParams.set('q', term)
       const response = await fetch(target, {
-        headers: { Accept: 'application/json' }, signal: controller.signal,
+        headers: { Accept: 'application/json' }, signal: controller.signal, redirect: 'error',
       })
       if (!response.ok) throw new Error('Choice search failed')
       const body = await response.json() as { choices?: FieldChoice[] }
-      if (!Array.isArray(body.choices)) throw new Error('Invalid choice response')
-      if (!controller.signal.aborted) receive(body.choices)
+      if (!controller.signal.aborted) receive(remoteChoices(body.choices))
     } catch {
       if (!controller.signal.aborted) failed()
     }
@@ -37,20 +77,23 @@ export function scheduleChoiceSearch(url: ChoiceSource, term: string, receive: (
 }
 
 export interface ChoicePickerState {
-  query: string | undefined
-  results: FieldChoice[] | undefined
-  selected: FieldChoice | undefined
+  query?: string
+  results?: FieldChoice[]
+  selected: FieldChoice[]
   index: number
   status: 'idle' | 'loading' | 'error'
+  lookupFailed: boolean
 }
 
 export function initialChoicePicker(): ChoicePickerState {
-  return { query: undefined, results: undefined, selected: undefined, index: -1, status: 'idle' }
+  return { selected: [], index: -1, status: 'idle', lookupFailed: false }
 }
 
 export function createChoicePicker(publish: (state: ChoicePickerState) => void) {
   let state = initialChoicePicker()
   let cancel = () => {}
+  let sourceContext: ChoiceSource | undefined
+  let resolving: AbortController | undefined
   const patch = (next: Partial<ChoicePickerState>) => { state = { ...state, ...next }; publish(state) }
   const close = () => {
     cancel()
@@ -59,18 +102,43 @@ export function createChoicePicker(publish: (state: ChoicePickerState) => void) 
   }
   return {
     open() { if (state.query === undefined) patch({ query: '' }) },
-    search(url: ChoiceSource, query: string) {
+    search(source: ChoiceSource | undefined, query: string) {
       const term = query.trim()
       cancel()
-      patch({ query, results: undefined, index: -1, status: term ? 'loading' : 'idle' })
-      if (term) cancel = scheduleChoiceSearch(url, term,
+      patch({ query, results: undefined, index: -1, status: term && source ? 'loading' : 'idle' })
+      if (term && source) cancel = scheduleChoiceSearch(source, term,
         results => patch({ results, status: 'idle' }),
         () => patch({ results: [], status: 'error' }))
     },
     close,
     cancel() { cancel() },
+    // Keep labels only for current values. The search results are not an
+    // authority for preselected IDs, which may lie outside the first page.
+    sync(value: ChoiceValue | undefined, choices: FieldChoice[] = [], resolve?: ChoicePickerProps['resolve'], source?: ChoiceSource) {
+      resolving?.abort()
+      // The same ID can name different records in two sources. Keep the
+      // controlled IDs and explicit choices, never a previous source's cache.
+      const changed = sourceContext !== source
+      sourceContext = source
+      if (changed) close()
+      const missing = selectedIDs(value).filter(id => !choices.some(choice => choice.value === id))
+      const selected = changed ? [] : state.selected.filter(choice => missing.includes(choice.value))
+      if (state.lookupFailed || selected.length !== state.selected.length) patch({ selected, lookupFailed: false })
+      if (!missing.length || !resolve) return
+      const controller = resolving = new AbortController()
+      async function load(lookup: NonNullable<ChoicePickerProps['resolve']>) {
+        try {
+          const result = await lookup(missing, controller.signal)
+          if (!controller.signal.aborted) patch({ selected: remoteChoices(result).filter(choice => missing.includes(choice.value)) })
+        } catch {
+          if (!controller.signal.aborted) patch({ selected: [], lookupFailed: true })
+        }
+      }
+      void load(resolve)
+      return () => controller.abort()
+    },
     select(choice: FieldChoice) {
-      state = { ...state, selected: choice }
+      state = { ...state, selected: [...state.selected.filter(item => item.value !== choice.value), choice] }
       close()
     },
     move(direction: 1 | -1, count: number) {
@@ -80,16 +148,44 @@ export function createChoicePicker(publish: (state: ChoicePickerState) => void) 
   }
 }
 
-export function pickerOptions(state: ChoicePickerState, choices: FieldChoice[], clearLabel?: string) {
-  if (state.query?.trim()) return state.results ?? []
-  const available = choices.filter(choice => !choice.disabled)
-  return clearLabel ? [{ value: '', label: clearLabel }, ...available] : available
+export function pickerOptions(state: ChoicePickerState, choices: FieldChoice[], clearLabel?: string, language: Language = 'en') {
+  const term = state.query?.trim().toLocaleLowerCase()
+  const items = term ? state.results ?? (state.status === 'idle'
+    ? choices.filter(item => localized(language, item.label, item.labels).toLocaleLowerCase().includes(term)) : []) : choices
+  const available = items.filter(choice => choice.value && !choice.disabled)
+  return !term && clearLabel ? [{ value: '', label: clearLabel }, ...available] : available
 }
 
-export function pickerLabel(state: ChoicePickerState, choices: FieldChoice[], value?: EditorValue) {
+export function pickerLabel(state: ChoicePickerState, choices: FieldChoice[], value?: EditorValue, language: Language = 'en') {
   if (typeof value !== 'string') return ''
-  const known = choices.find(choice => choice.value === value)
-  return known?.label ?? (state.selected?.value === value ? state.selected.label : '')
+  const known = choices.find(choice => choice.value === value) ?? state.selected.find(choice => choice.value === value)
+  return known ? localized(language, known.label, known.labels) : ''
+}
+
+export function pickerView(state: ChoicePickerState, props: ChoicePickerProps, value: ChoiceValue | undefined, language: Language) {
+  const { choices = [], multiple, nullable, required, minItems, maxItems } = props
+  const ids = selectedIDs(value)
+  const limit = multiple && maxItems != null && ids.length >= maxItems
+  const clearLabel = !multiple && nullable && !required && value != null ? translate(language, 'No selection') : undefined
+  const inputDisabled = props.disabled || props.searchDisabled
+  const options = limit || inputDisabled ? [] : pickerOptions(state, choices, clearLabel, language)
+    .filter(item => !multiple || !ids.includes(item.value))
+    .map(item => ({ ...item, label: localized(language, item.label, item.labels) }))
+  const notice = limit ? translate(language, 'Selection limit reached ({count}).', { count: maxItems })
+    : state.status === 'loading' ? translate(language, 'Searching options…')
+    : state.status === 'error' ? translate(language, 'Could not search options.')
+    : !options.length ? translate(language, 'No matching options.') : ''
+  const hint = multiple && minItems && ids.length < minItems
+    ? translate(language, 'Select at least {count}.', { count: minItems }) : ''
+  const selection = multiple ? ids.map(id => ({
+    value: id, label: pickerLabel(state, choices, id, language) || translate(language, 'Unavailable'),
+  })) : []
+  return {
+    inputDisabled, open: state.query !== undefined && !inputDisabled, label: multiple ? '' : pickerLabel(state, choices, value, language),
+    selection, options, notice, hint,
+    add: (choice: FieldChoice) => multiple ? [...ids, choice.value] : choice.value || null,
+    remove: (id: string) => ids.filter(key => key !== id),
+  }
 }
 
 export function revealChoice(listID: string, index: number) {

@@ -119,12 +119,7 @@ func authorizeDemoOrder(ctx context.Context, op resource.Operation, order *model
 	if err := demoCatalogPermission(ctx, op, order); err != nil {
 		return err
 	}
-	for _, key := range []string{"demo-products", "demo-sellers"} {
-		if err := flint.From(ctx).CheckAccess(ctx, flint.ResourcePermission(key, resource.List)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return checkCatalogChoices(ctx)
 }
 
 func demoOrderItems(editable bool) flint.Group[models.DemoOrder] {

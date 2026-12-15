@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
-import { emptyRelationValue } from '../shared/choiceSearch.ts'
+import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
@@ -23,6 +23,7 @@ const props = defineProps<{
   choices?: FieldChoice[]
   allowEmptySelection?: boolean
   searchUrl?: ChoiceSource
+  searchDisabled?: boolean
   images?: RichTextImageOption[]
   videoChoicesUrl?: string
   mediaUpload?: RichTextUpload
@@ -97,9 +98,11 @@ function update(event: Event) {
     <RichTextField v-else-if="field.kind === 'richtext'" :id="id"
                    :images="images" :video-choices-url="videoChoicesUrl" :media-upload="mediaUpload" :preset="field.richTextPreset" :value="typeof scalarValue === 'string' ? scalarValue : null"
                    :disabled="disabled" :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />
-    <ChoicePicker v-else-if="searchUrl" :id="id" :url="searchUrl" :choices="choices ?? []" :value="modelValue"
-                  :required="!!field.required" :nullable="!!field.nullable" :disabled="disabled" :error-id="errorID"
-                  @change="emit('update:modelValue', $event)" />
+    <ChoicePicker v-else-if="searchUrl || field.relationMany" :id="id" :source="searchUrl" :choices="choices"
+                  :label="localized(locale.language, field.label, field.labels)" :search-disabled="searchDisabled"
+                  :model-value="choiceValue(modelValue)" :multiple="field.relationMany" :min-items="field.minItems" :max-items="field.maxItems"
+                  :required="field.required" :nullable="field.nullable" :disabled="disabled" :error-id="errorID"
+                  @update:model-value="emit('update:modelValue', $event)" />
     <select v-else-if="options && field.kind === 'multiselect'" v-model="multiValue" v-bind="attributes" multiple>
       <option v-for="choice in options" :key="choice.value" :value="choice.value" :disabled="choice.disabled">{{ choice.label }}</option>
     </select>

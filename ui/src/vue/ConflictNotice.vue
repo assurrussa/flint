@@ -44,14 +44,14 @@ const compared = computed(() => {
         </tbody>
       </table>
     </div>
-    <template v-if="!deleting && state.draft?.groups.length">
-      <div v-for="group in state.draft.groups" :key="group.key">
+    <template v-if="conflict.reopen">
+      <div v-for="group in state.draft?.groups" :key="group.key">
         <template v-if="conflict.record.repeaters">
           <h3>{{ t('Current value') }}</h3>
           <Repeater prefix="current-" :view="readonlyRows(group, locale.language, conflict.record.repeaters[group.key])" />
         </template>
         <h3>{{ t('Your change') }}</h3>
-        <Repeater prefix="draft-" :view="readonlyRows(group, locale.language, state.draft.rows[group.key])" />
+        <Repeater v-if="state.draft" prefix="draft-" :view="readonlyRows(group, locale.language, state.draft.rows[group.key])" />
       </div>
       <p>{{ t('Reopen the record to edit the latest version.') }}</p>
     </template>

@@ -1,0 +1,249 @@
+package laravelmodel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+const belongsToManyKind = "belongs_to_many"
+
+// ManyRelation builds a selector backed by an existing Laravel belongs_to_many field.
+type ManyRelation[T, R any] struct {
+	field          resource.Field
+	name           string
+	scope          func(context.Context, *model.Builder[R]) *model.Builder[R]
+	label          func(R) string
+	attach, detach func(context.Context, T, R) error
+}
+
+// BelongsToMany starts a form-only selector. The relation owns the join table and keys.
+func BelongsToMany[T, R any](key, title, name string,
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option,
+) ManyRelation[T, R] {
+	f := fields.MultiSelect(key, title, nil, options...)
+	f.RelationMany, f.HideOnIndex, f.HideOnDetail = true, true, true
+	f.MaxItems = 100
+	return ManyRelation[T, R]{field: f, name: name, scope: scope, label: label}
+}
+
+// MinItems sets the lower bound, including on create.
+func (m ManyRelation[T, R]) MinItems(n int) ManyRelation[T, R] { m.field.MinItems = n; return m }
+
+// MaxItems bounds the selection independently of the search result page.
+func (m ManyRelation[T, R]) MaxItems(n int) ManyRelation[T, R] { m.field.MaxItems = n; return m }
+
+// AllowAttach grants a change for a particular candidate parent and selected record.
+func (m ManyRelation[T, R]) AllowAttach(fn func(context.Context, T, R) error) ManyRelation[T, R] {
+	m.attach = fn
+	return m
+}
+
+// AllowDetach grants removal of a particular existing link.
+func (m ManyRelation[T, R]) AllowDetach(fn func(context.Context, T, R) error) ManyRelation[T, R] {
+	m.detach = fn
+	return m
+}
+
+// Build finalizes a relation for ModelOptions.Relations. Missing grants deny that change.
+func (m ManyRelation[T, R]) Build() Relation[T] {
+	if m.field.Required && m.field.MinItems == 0 {
+		m.field.MinItems = 1
+	}
+	m.field.Required = m.field.MinItems > 0
+	m.field.Labels = maps.Clone(m.field.Labels)
+	return Relation[T]{field: m.field, name: m.name, many: m.bind}
+}
+
+type manyBinding[T any] interface {
+	metadata() resource.Field
+	validationBinding() binding
+	current(ctx context.Context, parent T, lock bool) ([]string, error)
+	resolve(ctx context.Context, draft *Draft[T], raw json.RawMessage, term string,
+		preview *resource.FormPreview) (groupWriter[T], error)
+}
+
+type manyField[T, R any] struct {
+	spec   ManyRelation[T, R]
+	index  []int
+	target relatedModel[R]
+	ready  func(T) bool
+	narrow func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R]
+}
+
+func (m *manyField[T, R]) metadata() resource.Field { return m.spec.field }
+
+func (m *manyField[T, R]) validationBinding() binding {
+	return binding{field: m.spec.field, index: m.index}
+}
+
+func (m ManyRelation[T, R]) validateField() error {
+	f := m.field
+	if f.Component != "" || f.Column != "" || f.Initial != nil || f.Sortable || f.Searchable || f.Filter ||
+		f.Upload != nil || f.Display != "" || f.Nullable || f.ListText != nil || f.ListLink != nil || f.ToggleFilter.Kind != "" {
+		return fmt.Errorf("relation %q is a form selector, not a mapped column", f.Key)
+	}
+	return nil
+}
+
+func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("invalid Laravel relationship %q: %v", m.name, v)
+		}
+	}()
+	f := m.field
+	if !publicKey.MatchString(f.Key) || strings.TrimSpace(f.Label) == "" || !f.Read || !f.Create && !f.Update ||
+		f.MinItems < 0 || f.MaxItems < 1 || f.MaxItems > 1000 || f.MinItems > f.MaxItems || m.scope == nil || m.label == nil {
+		return nil, fmt.Errorf("relation %q needs a readable editable field, valid bounds, scope and label", f.Key)
+	}
+	if err = m.validateField(); err != nil {
+		return nil, err
+	}
+	field, ok := reflect.TypeFor[T]().FieldByNameFunc(func(n string) bool { return db.ColumnName(n) == m.name })
+	tag, opts, _ := strings.Cut(field.Tag.Get("model"), ",")
+	if !publicKey.MatchString(m.name) || !ok || !field.IsExported() || len(field.Index) != 1 ||
+		field.Type != reflect.TypeFor[[]R]() || tag != belongsToManyKind || strings.Contains(opts, "scope=") {
+		return nil, fmt.Errorf("relation %q requires a direct belongs_to_many slice with scope supplied by the selector", m.name)
+	}
+	model.Related[R](new(T), m.name)
+	columns, err := mappedColumns(reflect.TypeFor[R]())
+	if err != nil {
+		return nil, err
+	}
+	key, err := primaryKey(reflect.TypeFor[R](), columns)
+	if err != nil {
+		return nil, err
+	}
+	target := relatedModel[R]{key: key, scope: m.scope, label: m.label}
+	if f.ChoiceSearchColumn != "" {
+		if _, err = target.choiceSearch(f); err != nil {
+			return nil, err
+		}
+	}
+	return &manyField[T, R]{spec: m, index: field.Index, target: target}, nil
+}
+
+func compileSelectors[T any](d *resource.Descriptor, declared []Relation[T], fields []binding, bulk []resource.BulkUpdate,
+) ([]relationBinding[T], []manyBinding[T], error) {
+	var single []Relation[T]
+	var result []manyBinding[T]
+	names := map[string]bool{}
+	for _, rel := range declared {
+		if rel.many == nil {
+			single = append(single, rel)
+			continue
+		}
+		if !d.Versioned && !d.Snapshot {
+			return nil, nil, errors.New("many-to-many forms require a revision or snapshot")
+		}
+		if names[rel.name] || slices.ContainsFunc(d.Fields, func(f resource.Field) bool { return f.Key == rel.field.Key }) {
+			return nil, nil, fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
+		}
+		names[rel.name] = true
+		bound, err := rel.many()
+		if err != nil {
+			return nil, nil, err
+		}
+		result = append(result, bound)
+		d.Fields = append(d.Fields, bound.metadata())
+	}
+	relations, err := compileRelations(single, fields, bulk)
+	return relations, result, err
+}
+
+func (s *store[T]) manyByKey(key string) manyBinding[T] {
+	for _, m := range s.many {
+		if m.metadata().Key == key {
+			return m
+		}
+	}
+	return nil
+}
+
+func (s *store[T]) bindManyDependency(plan *reactivePlan[T], step formStep[T], m manyBinding[T]) error {
+	if step.bindMany == nil {
+		return fmt.Errorf("relation %q requires DependentRelation", step.key)
+	}
+	ready := func(row T) bool {
+		run := reactionRun[T]{draft: Draft[T]{Current: row}}
+		return run.ready(plan, step)
+	}
+	if err := step.bindMany(m, ready); err != nil {
+		return err
+	}
+	for _, key := range step.deps {
+		if !reactiveScalar(plan.bindings[key]) {
+			return fmt.Errorf("relation %q requires a scalar form dependency, got %q", step.key, key)
+		}
+		if err := plan.addDependency(s, key); err != nil {
+			return err
+		}
+	}
+	plan.manyDeps[step.key] = step.deps
+	return nil
+}
+
+func manySearchTerm(f resource.Field, search *resource.FormSearch) (string, error) {
+	if search == nil || search.Field != f.Key {
+		return "", nil
+	}
+	if f.ChoiceSearchColumn == "" {
+		return "", resource.ErrInvalidQuery
+	}
+	return strings.TrimSpace(search.Term), nil
+}
+
+func (s *store[T]) resolveMany(ctx context.Context, draft *Draft[T], input resource.Mutation,
+	search *resource.FormSearch, preview *resource.FormPreview, writes []groupWriter[T],
+) ([]groupWriter[T], error) {
+	op := resource.Create
+	if draft.Original != nil {
+		op = resource.Update
+	}
+	for _, m := range s.many {
+		f := m.metadata()
+		raw, supplied := input.Values[f.Key]
+		if supplied && raw == nil {
+			return nil, codedValidation(map[string]fieldProblem{f.Key: invalidChoice()})
+		}
+		if !(binding{field: f}).writable(op) {
+			if raw != nil || search != nil && search.Field == f.Key {
+				return nil, resource.ErrForbidden
+			}
+			if !draft.Saving || op != resource.Update {
+				continue
+			}
+		}
+		term, err := manySearchTerm(f, search)
+		if err != nil {
+			return nil, err
+		}
+		run := reactionRun[T]{draft: *draft, result: *preview}
+		if !run.ready(s.reactive, formStep[T]{deps: s.reactive.manyDeps[f.Key]}) {
+			preview.Disabled = append(preview.Disabled, f.Key)
+			if !draft.Saving {
+				continue
+			}
+		}
+		write, err := m.resolve(ctx, draft, raw, term, preview)
+		if err != nil {
+			return nil, err
+		}
+		if write != nil {
+			writes = append(writes, write)
+		}
+	}
+	return writes, nil
+}

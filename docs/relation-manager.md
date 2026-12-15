@@ -84,6 +84,10 @@ fall outside the collection.
 
 ## Attach and detach existing records
 
+For a selection that should wait for the parent save, use a
+[relation form](relation-forms.md). Each relationship has one write path
+on a resource. A read-only tab can still display those links.
+
 Keep the intermediate table and column names on the [Laravel model](../examples/starter/models/demo_catalog.go).
 Give each parent and target pair a unique database constraint. In the product
 registration, use typed policies for the operations you support.

@@ -11,6 +11,7 @@ import (
 )
 
 type reactivePlan[T any] struct {
+	manyDeps         map[string][]string
 	steps            []formStep[T]
 	deps, parentDeps []string
 	bindings, parent map[string]binding
@@ -23,14 +24,25 @@ func (s *store[T]) compileReactive() error {
 	for _, field := range s.fields {
 		plan.bindings[field.field.Key] = field
 	}
+	plan.manyDeps = make(map[string][]string)
 	steps := make(map[string]formStep[T])
 	for _, rule := range s.options.Reactive {
 		if value := reflect.ValueOf(rule); !value.IsValid() || value.Kind() == reflect.Pointer && value.IsNil() {
 			return errors.New("missing reactive form rule")
 		}
 		step := rule.reaction()
-		if _, exists := steps[step.key]; exists {
+		if s.options.Connection != nil && step.bindMany == nil {
+			return errors.New("resource connection only supports dependent relation rules")
+		}
+		_, multi := plan.manyDeps[step.key]
+		if _, exists := steps[step.key]; exists || multi {
 			return fmt.Errorf("multiple reactive definitions for %q", step.key)
+		}
+		if m := s.manyByKey(step.key); m != nil {
+			if err := s.bindManyDependency(plan, step, m); err != nil {
+				return err
+			}
+			continue
 		}
 		field := plan.bindings[step.key]
 		if !reactiveScalar(field) || step.resolve == nil {
@@ -47,7 +59,7 @@ func (s *store[T]) compileReactive() error {
 			return fmt.Errorf("select field %q requires 1–250 choices or DynamicChoices", f.field.Key)
 		}
 	}
-	if len(steps) == 0 {
+	if len(steps) == 0 && len(s.many) == 0 {
 		return nil
 	}
 	if err := plan.order(s, steps); err != nil {
@@ -174,6 +186,10 @@ func (s *store[T]) reactiveFields() []resource.ReactiveField {
 		fields = append(fields, resource.ReactiveField{
 			Key: step.key, Computed: step.compute != nil, Searchable: step.field.field.ChoiceSearchColumn != "",
 		})
+	}
+	for _, m := range s.many {
+		f := m.metadata()
+		fields = append(fields, resource.ReactiveField{Key: f.Key, Searchable: f.ChoiceSearchColumn != ""})
 	}
 	return fields
 }
