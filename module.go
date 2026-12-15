@@ -348,6 +348,9 @@ func (reg *registry) addPageNavigation(owner string, route *Route, item Navigati
 	if item.Parent == "" {
 		item.Parent = HomeDestination
 	}
+	if item.Feature == "" {
+		item.Feature = route.Feature
+	}
 	if strings.ContainsAny(route.Path, "{}") {
 		if !item.Hidden {
 			return fmt.Errorf("route %q: inline navigation for a parameterized page must be hidden", route.Path)

@@ -21,6 +21,7 @@ type writePlan[T any] struct {
 	checkScope    func(context.Context, *T) error
 	beforeWrite   func() error
 	action, group string
+	recordAction  string
 	metadata      map[string]any
 	restore       *restoreVersion
 }

@@ -133,7 +133,9 @@ type Route struct {
 	Destination string
 	// Permission requires a global RBAC grant for this route.
 	Permission string
-	Authorize  func(*web.Request) error
+	// Feature gates this route behind a registered go.laravel.com/feature flag (fail-closed, 404 when inactive).
+	Feature   string
+	Authorize func(*web.Request) error
 	// Middleware wraps this route after panel admission, RBAC and module middleware.
 	Middleware []web.Middleware
 	Handler    web.Handler
@@ -171,7 +173,9 @@ type Navigation struct {
 	Order  int
 	Hidden bool
 	// Group makes this destination a non-link heading for its visible children.
-	Group     bool
+	Group bool
+	// Feature hides this destination when the named go.laravel.com/feature flag is inactive.
+	Feature   string
 	Authorize func(*web.Request) error
 }
 
@@ -317,6 +321,7 @@ type DashboardWidget struct {
 	Span        int                                    `json:"span"`
 	Destination string                                 `json:"-"`
 	Permission  string                                 `json:"-"`
+	Feature     string                                 `json:"-"`
 	Authorize   func(*web.Request) error               `json:"-"`
 	Load        func(*web.Request) (WidgetData, error) `json:"-"`
 	EmptyState  *WidgetEmptyState                      `json:"-"`

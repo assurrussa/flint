@@ -56,6 +56,9 @@ func (b binding) decode(raw json.RawMessage, provided bool, operation resource.O
 	if !provided {
 		return nil, b.omitted(operation)
 	}
+	if val, problem, handled := b.decodeExtraJSON(raw, operation); handled {
+		return val, problem
+	}
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) && (b.field.Required || !b.field.Nullable) {
 		return nil, missingValueProblem()
 	}
@@ -84,6 +87,9 @@ func (b binding) decodeValue(input any, provided bool, operation resource.Operat
 
 	if b.field.Kind == resource.MultiSelect {
 		return b.decodeMultiInput(input, operation)
+	}
+	if val, problem, handled := b.decodeExtraGoValue(input, operation); handled {
+		return val, problem
 	}
 	decoded := reflect.New(b.typ).Elem()
 	target := decoded

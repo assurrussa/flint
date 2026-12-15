@@ -122,7 +122,7 @@ func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := primaryKey(reflect.TypeFor[R](), columns)
+	key, err := primaryKey(reflect.TypeFor[R](), columns, "")
 	if err != nil {
 		return nil, err
 	}
@@ -138,11 +138,29 @@ func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
 func compileSelectors[T any](d *resource.Descriptor, declared []Relation[T], fields []binding, bulk []resource.BulkUpdate,
 ) ([]relationBinding[T], []manyBinding[T], error) {
 	var single []Relation[T]
+	var virtual []relationBinding[T]
 	var result []manyBinding[T]
 	names := map[string]bool{}
 	for _, rel := range declared {
-		if rel.many == nil {
+		if rel.many == nil && rel.virtual == nil {
+			if names[rel.name] {
+				return nil, nil, fmt.Errorf("duplicate relationship %q", rel.name)
+			}
+			names[rel.name] = true
 			single = append(single, rel)
+			continue
+		}
+		if rel.virtual != nil {
+			if names[rel.name] || slices.ContainsFunc(d.Fields, func(f resource.Field) bool { return f.Key == rel.field.Key }) {
+				return nil, nil, fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
+			}
+			names[rel.name] = true
+			bound, err := rel.virtual()
+			if err != nil {
+				return nil, nil, err
+			}
+			virtual = append(virtual, bound)
+			d.Fields = append(d.Fields, bound.field.field)
 			continue
 		}
 		if !d.Versioned && !d.Snapshot {
@@ -160,7 +178,11 @@ func compileSelectors[T any](d *resource.Descriptor, declared []Relation[T], fie
 		d.Fields = append(d.Fields, bound.metadata())
 	}
 	relations, err := compileRelations(single, fields, bulk)
-	return relations, result, err
+	if err != nil {
+		return nil, nil, err
+	}
+	relations = append(relations, virtual...)
+	return relations, result, nil
 }
 
 func (s *store[T]) manyByKey(key string) manyBinding[T] {

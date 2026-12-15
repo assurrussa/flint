@@ -239,7 +239,7 @@ func developerProjection[T any](all map[string]Compiled, p *relationProjection) 
 		if field.Key == p.column && field.Column == p.column && field.Read && field.Upload == nil {
 			kind, _, _ = strings.Cut(association.Tag.Get("model"), ",")
 			switch kind {
-			case belongsToKind, "has_one", hasManyKind, belongsToManyKind:
+			case belongsToKind, hasOneKind, hasManyKind, belongsToManyKind:
 				return key, kind
 			default:
 				return "", ""

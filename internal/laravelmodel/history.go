@@ -199,12 +199,14 @@ func (b binding) historyField() bool {
 func (b binding) readablePrimitive() bool {
 	f := b.field
 	if !f.Read || f.Upload != nil || f.Kind == resource.RichText ||
-		f.Kind == resource.HTML || f.Component != "" || f.Display != "" || f.ListText != nil ||
+		f.Kind == resource.HTML || f.Kind == resource.JSON ||
+		f.Component != "" || f.Display != "" || f.ListText != nil ||
 		b.relation || b.projection != nil {
 		return false
 	}
-	if f.Kind == resource.MultiSelect {
-		// The standard multi-select adapter emits only public choice keys.
+	switch f.Kind {
+	case resource.MultiSelect, resource.Date, resource.DateTime, resource.Decimal, resource.Float:
+		// Native adapters emit explicit public wire scalars or choice keys.
 		return true
 	}
 	t := reflect.PointerTo(b.scalarType())

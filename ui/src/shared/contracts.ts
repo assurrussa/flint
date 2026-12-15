@@ -8,7 +8,9 @@ import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/cont
 
 export type RowAction = 'view' | 'edit' | 'restore' | 'delete'
 
-export type FieldValue = string | number | boolean | null
+export type JSONPrimitive = string | number | boolean | null
+export type JSONValue = JSONPrimitive | { [key: string]: JSONValue } | JSONValue[]
+export type FieldValue = JSONValue
 export type EditorValue = FieldValue | string[]
 export type Values = Record<string, EditorValue>
 export type Localized = Partial<Record<Language, string>>
@@ -19,7 +21,8 @@ export interface Field {
   badges?: Record<string, { label: string; labels?: Localized; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }>
   label: string
   labels?: Localized
-  kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer' | string
+  kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer'
+    | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'select' | 'multiselect' | string
   read: boolean
   hideOnIndex?: boolean
   hideOnDetail?: boolean
@@ -45,6 +48,7 @@ export interface Filter {
   label: string
   labels?: Localized
   kind: string
+  choices?: FieldChoice[]
 }
 
 export interface FormGroup {

@@ -80,7 +80,7 @@ func (s *store[T]) createInTransaction(
 		}
 	}
 
-	return s.after(ctx, resource.Create, row, plan.checkScope, audit.Entry{
+	return s.after(ctx, resource.Create, row, plan.checkScope, plan.recordAction, audit.Entry{
 		Action: plan.action, GroupID: plan.group, Metadata: plan.metadata,
 	})
 }
@@ -263,7 +263,7 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 			return s.writeUpdate(ctx, row, changes, revision, plan)
 		},
 		AfterWrite: func(ctx context.Context, row T) (resource.Record, error) {
-			return s.after(ctx, resource.Update, row, plan.checkScope, before)
+			return s.after(ctx, resource.Update, row, plan.checkScope, plan.recordAction, before)
 		},
 	}
 	return ops
@@ -344,14 +344,22 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 			return err
 		}
 		if s.historyEnabled(ctx) {
-			return Journal(ctx).Append(ctx, entry)
+			if err := Journal(ctx).Append(ctx, entry); err != nil {
+				return err
+			}
+		}
+		if deletedID, idErr := s.id(reflect.ValueOf(row)); idErr == nil {
+			dispatchAfterCommit(ctx, resource.Deleted[T]{
+				Resource: s.descriptor.Key, ID: deletedID, Record: row, Soft: false,
+			})
 		}
 		return nil
 	})
 }
 
 func (s *store[T]) after(
-	ctx context.Context, operation resource.Operation, row T, checkScope func(context.Context, *T) error, before audit.Entry,
+	ctx context.Context, operation resource.Operation, row T, checkScope func(context.Context, *T) error,
+	recordAction string, before audit.Entry,
 ) (resource.Record, error) {
 	id, err := s.id(reflect.ValueOf(row))
 	if err != nil {
@@ -376,18 +384,21 @@ func (s *store[T]) after(
 	if s.options.AfterWrite != nil {
 		// Project the row after the hook. A host-only create that leaves the
 		// viewer's scope still commits, but must not return its former fields.
-		scoped, err = reload()
+		reloaded, reloadErr := reload()
 		if operation == resource.Create && checkScope == nil && accesscheck.From(ctx) == nil && !s.historyEnabled(ctx) &&
-			errors.Is(err, resource.ErrNotFound) {
+			errors.Is(reloadErr, resource.ErrNotFound) {
+			s.emitWriteEvent(ctx, operation, recordAction, id, scoped)
 			return resource.Record{ID: id}, nil
 		}
-		if err != nil {
-			return resource.Record{}, err
+		if reloadErr != nil {
+			return resource.Record{}, reloadErr
 		}
+		scoped = reloaded
 	}
 	if err := s.historyAfter(ctx, scoped, before); err != nil {
 		return resource.Record{}, err
 	}
+	s.emitWriteEvent(ctx, operation, recordAction, id, scoped)
 	if err := s.checkVisibility(ctx, &scoped); errors.Is(err, resource.ErrNotFound) {
 		// Permission to write does not grant permission to read the resulting record.
 		return resource.Record{ID: id}, nil
@@ -399,6 +410,27 @@ func (s *store[T]) after(
 		err = s.editState(ctx, scoped, &record, true)
 	}
 	return record, err
+}
+
+func (s *store[T]) emitWriteEvent(ctx context.Context, operation resource.Operation, recordAction, id string, row T) {
+	if operation == resource.Create {
+		dispatchAfterCommit(ctx, resource.Created[T]{
+			Resource: s.descriptor.Key, ID: id, Record: row,
+		})
+		return
+	}
+	if operation != resource.Update {
+		return
+	}
+	if recordAction != "" {
+		dispatchAfterCommit(ctx, resource.RecordActionExecuted[T]{
+			Resource: s.descriptor.Key, Action: recordAction, ID: id, Record: row,
+		})
+		return
+	}
+	dispatchAfterCommit(ctx, resource.Updated[T]{
+		Resource: s.descriptor.Key, ID: id, Record: row,
+	})
 }
 
 func (s *store[T]) notify(ctx context.Context, operation resource.Operation, row T) error {

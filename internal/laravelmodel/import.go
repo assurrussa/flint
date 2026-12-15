@@ -236,7 +236,7 @@ func (s *store[T]) importProjection(key string) (binding, bool) {
 			// A belongs_to lookup must go through ResolveBy and both resources' policies.
 			related := reflect.TypeFor[T]().FieldByIndex(b.projection.index)
 			kind, _, _ := strings.Cut(related.Tag.Get("model"), ",")
-			return b, kind == "has_one" && related.Type.Kind() == reflect.Pointer && importVisible(b.field)
+			return b, kind == hasOneKind && related.Type.Kind() == reflect.Pointer && importVisible(b.field)
 		}
 	}
 	return binding{}, false

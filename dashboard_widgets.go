@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/workspace"
 	"github.com/assurrussa/flint/resource"
@@ -86,6 +87,9 @@ func shareDashboardWidgets(r *web.Request, state *PanelState, items []DashboardW
 	}
 	data := make([]loadedWidget, 0, len(items))
 	for _, item := range items {
+		if !featuregate.Active(r.Context(), item.Feature) {
+			continue
+		}
 		if item.Destination != "" && links[item.Destination] == "" {
 			continue
 		}
