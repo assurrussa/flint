@@ -277,6 +277,23 @@ remains available for 24 hours after commit subject to current access.
 
 In a development build the panel footer shows the short Git revision when available. For a local `go run`, pass the branch with `FLINT_SOURCE_BRANCH="$(git branch --show-current)" go run . serve`.
 
+## Edit your own profile
+
+Set `FLINT_DEMO_PROFILE_EDITOR=true` and run `go run . migrate` before
+starting the server. Open **Profile** from the account menu. Change the
+display name, patronymic or job title, save, then reload. Clear an optional
+field and save again. Both login modes use the stock React and Vue forms.
+
+The [starter editor](bootstrap/profile_editor.go) stores application fields
+by account namespace and subject. Independent Flint accounts keep their
+built-in display name. Under host login the starter supplies the name too.
+Turning off the example preserves the stored details. The separate resource
+below demonstrates another administrator's business record.
+
+From the repository root, run `FLINT_TEST_PROFILE_EDITOR=1 make test-browser`
+and `FLINT_TEST_PROFILE_EDITOR=1 make test-browser-accounts` to exercise
+both login modes on disposable databases.
+
 ## Extend a host administrator
 
 The starter can show a separate **Admin profiles** resource. Use it to try
