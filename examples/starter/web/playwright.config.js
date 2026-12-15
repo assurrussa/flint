@@ -30,6 +30,17 @@ const targets = [
   { name: 'react', client: '', port: reactPort },
   { name: 'vue', client: 'vue', port: vuePort },
 ];
+const requestedClients = process.env.FLINT_TEST_CLIENTS
+  ? process.env.FLINT_TEST_CLIENTS.split(',').map(v => v.trim()).filter(Boolean)
+  : null;
+if (requestedClients) {
+  if (requestedClients.length === 0 || requestedClients.some(c => c !== 'react' && c !== 'vue')) {
+    throw new Error('FLINT_TEST_CLIENTS must list react and/or vue');
+  }
+  for (let i = targets.length - 1; i >= 0; i--) {
+    if (!requestedClients.includes(targets[i].name)) targets.splice(i, 1);
+  }
+}
 
 if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
   if (sections) throw new Error('Run section tests with both embedded clients');
@@ -49,7 +60,8 @@ if (engine && engine !== 'sqlite') {
   if (!['postgres', 'mysql'].includes(engine)) throw new Error('Unsupported browser test database');
   const group = actionForms ? 'ACTION_FORMS' : 'SECTIONS';
   const names = new Set();
-  for (const client of ['react', 'vue']) {
+  const validationClients = requestedClients ?? ['react', 'vue'];
+  for (const client of validationClients) {
     const key = `FLINT_TEST_${group}_${client.toUpperCase()}_${engine.toUpperCase()}_URL`;
     const url = URL.canParse(process.env[key]) && new URL(process.env[key]);
     const schemes = engine === 'postgres' ? ['postgres:', 'postgresql:'] : ['mysql:'];
