@@ -49,7 +49,9 @@ func compileInitialValues[T any](fields []binding, filters []filterBinding[T]) (
 }
 
 func (b binding) customInitialDecoder() bool {
-	return b.field.Kind != resource.MultiSelect && hasWireDecoder(reflect.PointerTo(b.scalarType()))
+	return b.field.Kind != resource.MultiSelect &&
+		!isNativeTypedKind(b.field.Kind) &&
+		hasWireDecoder(reflect.PointerTo(b.scalarType()))
 }
 
 // Named scalars may have custom marshalers. The browser submits the displayed

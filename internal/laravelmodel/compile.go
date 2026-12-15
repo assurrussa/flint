@@ -587,6 +587,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 	descriptor.Filters = slices.Clone(descriptor.Filters)
 	for i := range descriptor.Filters {
 		descriptor.Filters[i].Labels = maps.Clone(descriptor.Filters[i].Labels)
+		descriptor.Filters[i].Choices = slices.Clone(descriptor.Filters[i].Choices)
 	}
 
 	return descriptor

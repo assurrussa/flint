@@ -28,6 +28,9 @@
 }
 .flint-list .flint-filters { border-block-end: 1px solid var(--flint-border); }
 .flint-filter-fields, .flint-filter-actions { align-items: end; display: flex; flex-wrap: wrap; gap: .5rem; min-inline-size: 0; }
+.flint-range-filter { align-items: center; display: flex; gap: .35rem; min-inline-size: 0; }
+.flint-range-filter input { flex: 1 1 6.5rem; min-inline-size: 0; }
+.flint-range-filter > span { color: var(--flint-muted); flex: none; }
 .flint-filter-actions { margin-inline-start: auto; }
 .flint-filter-toggle {
   align-items: center;

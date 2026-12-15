@@ -249,6 +249,14 @@
   .flint-file-picker { grid-template-columns: auto minmax(0, 1fr); }
   .flint-file-choice { grid-column: 1 / -1; }
 }
+.flint-field textarea.flint-json-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: .875rem;
+  min-block-size: 6rem;
+  resize: vertical;
+  tab-size: 2;
+}
+
 @media (forced-colors: active) {
   .flint-file-choice { border-color: ButtonText; }
   .flint-file-choice:has(input:focus-visible) { outline-color: Highlight; }

@@ -13,5 +13,5 @@ const badge = computed(() => fieldBadge(props.field, props.value, locale.value.l
 
 <template>
   <span v-if="badge" class="flint-record-badge" :data-tone="badge.tone">{{ badge.label }}</span>
-  <template v-else>{{ display(value, locale.language, field.currency) }}</template>
+  <template v-else>{{ display(value, locale.language, field.currency, undefined, field.kind) }}</template>
 </template>

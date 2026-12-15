@@ -284,6 +284,9 @@ func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashe
 }
 
 func (b binding) parseFilter(raw string) (any, error) {
+	if parsed, handled, err := b.parseExtraFilter(raw); handled {
+		return parsed, err
+	}
 	switch b.field.Kind {
 	case resource.Boolean:
 		return strconv.ParseBool(raw)
@@ -476,6 +479,9 @@ func (b binding) publicValue(value reflect.Value) any {
 			return nil
 		}
 		return value.String()
+	}
+	if out, handled := b.publicExtraValue(value); handled {
+		return out
 	}
 	if b.field.Kind != resource.Integer {
 		return value.Interface()

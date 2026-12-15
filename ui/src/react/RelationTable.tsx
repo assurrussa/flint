@@ -104,7 +104,10 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
         ? <GridImage value={row.values[column.key]} display={column.image} alt={column.label} />
         : row.downloads[column.key] ? <a href={row.downloads[column.key]} download>{t('Download')}</a>
         : row.badges[column.key] ? <span className="flint-record-badge" data-tone={row.badges[column.key]?.tone}>{row.badges[column.key]?.label}</span>
-        : row.values[column.key] ?? '—'}
+        : (() => {
+            const value = row.values[column.key]
+            return value && typeof value === 'object' ? JSON.stringify(value) : value ?? '—'
+          })()}
       renderLeadingCell={picker ? row => row.canAttach && <input type="checkbox" aria-label={t('Select record {id}', { id: row.id })}
         disabled={busy || (selected.length >= maxRelationSelection && !selected.includes(row.id))}
         checked={selected.includes(row.id)} onChange={() => table.select(row.id)} /> : undefined} />}

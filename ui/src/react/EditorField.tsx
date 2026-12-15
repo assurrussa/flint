@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import { type ComponentType, useEffect, useState } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
@@ -7,6 +7,7 @@ import type { FileRemoval } from '../shared/editor.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { currencyInputHint, entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
+import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/temporal.ts'
 import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import { useLocale } from './locale.ts'
 import { ChoicePicker } from './ChoicePicker.tsx'
@@ -62,8 +63,21 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
   const single = field.kind === 'select'
   const canClearSelection = single && !field.required && (field.nullable || allowEmptySelection)
   const emptyValue = options && !multi && !single ? emptyRelationValue(options) : ''
-  const customValue = Array.isArray(value) ? null : value ?? null
+  const customValue = Array.isArray(value) && field.kind !== 'json' ? null : value ?? null
   const label = localized(language, field.label, field.labels)
+  const [jsonText, setJsonText] = useState(() => field.kind === 'json' ? formatJSONDraft(value) : '')
+  useEffect(() => {
+    if (field.kind !== 'json') return
+    if (typeof value === 'string') {
+      setJsonText(value)
+      return
+    }
+    setJsonText(current => {
+      const parsed = parseJSONDraft(current)
+      if (parsed.valid && JSON.stringify(parsed.value) === JSON.stringify(value ?? null)) return current
+      return formatJSONDraft(value)
+    })
+  }, [field.kind, value])
   return (
     <div className="flint-field" data-field-invalid={error ? '' : undefined} role={readOnlyFile ? 'group' : undefined} aria-labelledby={readOnlyFile ? `${id}-label` : undefined}>
       {readOnlyFile ? <span className="flint-field-label" id={`${id}-label`}>{label}</span>
@@ -85,7 +99,7 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
               required={field.required} nullable={field.nullable} disabled={disabled} errorId={errorID} onChange={onChange} />
         : options
           ? <select {...attributes} multiple={multi}
-              value={multi ? (Array.isArray(value) ? value : []) : (value === null ? emptyValue : String(value ?? ''))}
+              value={multi ? (Array.isArray(value) ? (value as unknown[]).map(String) : []) : (value === null ? emptyValue : String(value ?? ''))}
               onChange={({ currentTarget: input }) => {
                 onChange(multi ? Array.from(input.selectedOptions, option => option.value)
                   : input.value === emptyValue ? null : input.value)
@@ -99,11 +113,24 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
           : field.kind === 'boolean'
           ? <input {...attributes} type="checkbox" checked={value === true}
               onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />
+          : field.kind === 'date'
+            ? <input {...attributes} type="date" value={typeof value === 'string' ? value : ''}
+                onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />
+          : field.kind === 'datetime'
+            ? <input {...attributes} type="datetime-local" value={rfc3339ToLocalInput(value)}
+                onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />
+          : field.kind === 'json'
+            ? <textarea {...attributes} className="flint-json-input" spellCheck={false} value={jsonText}
+                onChange={event => {
+                  const raw = event.currentTarget.value
+                  setJsonText(raw)
+                  onChange(parseJSONDraft(raw).value)
+                }} />
           : field.kind === 'textarea'
             ? <textarea {...attributes} value={String(value ?? '')}
                 onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />
-            : <input {...attributes} type="text" value={String(value ?? '')}
-                inputMode={field.kind === 'integer' ? 'numeric' : undefined}
+            : <input {...attributes} type="text" value={value == null ? '' : String(value)}
+                inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined}
                 onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />}
       {hint && <p id={`${id}-hint`} className="flint-field-hint">{hint}</p>}
       {!field.upload && !choices && field.nullable && !field.required && value != null && (

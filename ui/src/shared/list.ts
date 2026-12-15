@@ -12,6 +12,7 @@ import {
 } from './recordActions.ts'
 import { viewedRecord } from './recordDetail.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
+import { formatDateTimeDisplay, formatRange, formatRangeChip, isRangeFilterKind, localInputToRFC3339 } from './temporal.ts'
 
 // The server supplies the export URL with the next list. Keep the previous
 // selection unavailable during navigation, including interrupted visits.
@@ -52,6 +53,17 @@ export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 
         { value: current && !toggleChecked(current) ? current : 'false', label: translate(language, 'No') },
       ] }
     }
+    if ('choices' in filter && filter.choices?.length) {
+      const choices = filter.choices.map(choice => ({
+        ...choice,
+        label: localized(language, choice.label, choice.labels),
+      }))
+      const current = filters?.[filter.key]
+      if (current && !choices.some(choice => choice.value === current)) {
+        choices.push({ value: current, label: current })
+      }
+      return { ...filter, choices }
+    }
     if (filter.kind !== 'text') return filter
     const badges = resource.fields.find(field => field.key === filter.key)?.badges
     if (!badges) return filter
@@ -89,7 +101,19 @@ function filterLabelValue(filter: ListFilter, raw: string, language: Language) {
   }
   const choice = filter.choices?.find(item => item.value === raw)
   if (choice) return localized(language, choice.label, choice.labels)
-  return filter.kind === 'text' || filter.kind === 'integer' ? raw : ''
+  if (isRangeFilterKind(filter.kind)) return formatRangeChip(raw)
+  switch (filter.kind) {
+    case 'text':
+    case 'integer':
+    case 'date':
+    case 'datetime':
+    case 'decimal':
+    case 'float':
+    case 'select':
+      return raw
+    default:
+      return ''
+  }
 }
 
 // Only an exact local Filterable field can match an empty string.
@@ -168,8 +192,17 @@ export function listSearchFilters(filters: Record<string, string>, key: string, 
 export function listFilterURL(props: ListLocation, form: FormData, view?: string) {
   const filters: Record<string, string> = {}
   for (const { key, kind } of resourceFilters(props.resource)) {
-    const value = form.get('filter.' + key)
     const previous = props.filters?.[key]
+    if (isRangeFilterKind(kind)) {
+      const from = form.get('filter.' + key + '.from')
+      const to = form.get('filter.' + key + '.to')
+      const range = typeof from === 'string' || typeof to === 'string'
+        ? formatRange(typeof from === 'string' ? from : '', typeof to === 'string' ? to : '')
+        : String(form.get('filter.' + key) ?? '').trim()
+      if (range !== '') filters[key] = range
+      continue
+    }
+    const value = form.get('filter.' + key)
     if (kind === 'toggle') {
       // Unchecked alone cannot distinguish false from an absent condition.
       // Keep an explicit false until its chip is removed or filters are reset.
@@ -584,10 +617,18 @@ function money(value: string, currency: string, language: Language, fractionDigi
     .map(part => part.type === 'fraction' ? fraction : part.value).join('')
 }
 
-export function display(value: EditorValue | undefined, language: Language = 'en', currency?: string, fractionDigits?: number) {
+export function display(value: EditorValue | undefined, language: Language = 'en', currency?: string, fractionDigits?: number, kind?: string) {
   if (value === null || value === undefined || value === '') return '—'
-  if (Array.isArray(value)) return value.length ? value.join(', ') : '—'
+  if (Array.isArray(value)) {
+    if (!value.length) return '—'
+    if (value.every(item => typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean')) {
+      return value.join(', ')
+    }
+    return JSON.stringify(value)
+  }
+  if (typeof value === 'object') return JSON.stringify(value)
   if (typeof value === 'boolean') return translate(language, value ? 'Yes' : 'No')
+  if (kind === 'datetime' && typeof value === 'string') return formatDateTimeDisplay(value, language)
   if (currency && /^[A-Z]{3}$/.test(currency) && /^-?\d+$/.test(String(value))) return money(String(value), currency, language, fractionDigits)
   return String(value)
 }
@@ -600,7 +641,8 @@ export function currencyInputHint(currency: string | undefined, language: Langua
 
 export function entryValue(kind: string, input: HTMLInputElement | HTMLTextAreaElement): FieldValue {
   if (kind === 'boolean' && input instanceof HTMLInputElement) return input.checked
-  if (kind === 'integer') {
+  if (kind === 'datetime') return localInputToRFC3339(input.value)
+  if (kind === 'integer' || kind === 'decimal' || kind === 'float' || kind === 'date') {
     return input.value === '' ? null : input.value
   }
   return input.value

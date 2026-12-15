@@ -17,12 +17,11 @@ func compileChoiceOptions(field resource.Field, typ reflect.Type) (map[string]st
 		if len(field.Options) != 0 {
 			return nil, errors.New("options require a select field")
 		}
-		return nil, compatibleKind(field.Kind, typ.Kind())
+		return nil, compatibleFieldType(field, typ)
 	}
-	if len(field.Options) > 250 || field.Component != "" || field.Filter ||
-		(field.Kind == resource.MultiSelect && len(field.Options) == 0) ||
-		(field.Kind == resource.MultiSelect && field.Sortable) {
-		return nil, errors.New("select fields require 1–250 choices and do not support custom renderers or filters")
+	if len(field.Options) > 250 ||
+		(field.Kind == resource.MultiSelect && (len(field.Options) == 0 || field.Sortable || field.Filter)) {
+		return nil, errors.New("select fields require 1–250 choices; multiselect cannot be sorted or exact-filtered")
 	}
 	if field.Kind == resource.Select {
 		// An empty declaration must have a DynamicChoices rule. The complete

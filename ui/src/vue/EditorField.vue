@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
@@ -9,6 +9,7 @@ import type { EditorValue, Field, FieldChoice, PendingUpload, RichTextImageOptio
 import type { FileRemoval } from '../shared/editor.ts'
 import { currencyInputHint, entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
+import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/temporal.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import ChoicePicker from './ChoicePicker.vue'
 import ResourceFileField from './ResourceFileField.vue'
@@ -61,11 +62,29 @@ const multiValue = computed({
   get: () => Array.isArray(props.modelValue) ? props.modelValue : [],
   set: (values: string[]) => emit('update:modelValue', values),
 })
-const scalarValue = computed(() => Array.isArray(props.modelValue) ? null : props.modelValue ?? null)
+const scalarValue = computed(() => Array.isArray(props.modelValue) && props.field.kind !== 'json' ? null : props.modelValue ?? null)
 const customValue = computed(() => scalarValue.value)
 const staticSelect = computed(() => props.field.kind === 'select')
 const canClearSelection = computed(() => staticSelect.value && !props.field.required && (props.field.nullable || props.allowEmptySelection))
 const emptyValue = computed(() => options.value && !staticSelect.value ? emptyRelationValue(options.value) : '')
+const jsonText = ref(props.field.kind === 'json' ? formatJSONDraft(props.modelValue) : '')
+watch([() => props.field.kind, () => props.modelValue], ([kind, value]) => {
+  if (kind !== 'json') return
+  if (typeof value === 'string') {
+    jsonText.value = value
+    return
+  }
+  const parsed = parseJSONDraft(jsonText.value)
+  if (parsed.valid && JSON.stringify(parsed.value) === JSON.stringify(value ?? null)) return
+  jsonText.value = formatJSONDraft(value)
+})
+
+function updateJSON(event: Event) {
+  const input = event.currentTarget
+  if (!(input instanceof HTMLTextAreaElement)) return
+  jsonText.value = input.value
+  emit('update:modelValue', parseJSONDraft(input.value).value)
+}
 
 function update(event: Event) {
   const input = event.currentTarget
@@ -115,10 +134,16 @@ function update(event: Event) {
     </select>
     <input v-else-if="field.kind === 'boolean'" v-bind="attributes" type="checkbox" :checked="modelValue === true"
            @change="update">
+    <input v-else-if="field.kind === 'date'" v-bind="attributes" type="date"
+           :value="typeof modelValue === 'string' ? modelValue : ''" @input="update">
+    <input v-else-if="field.kind === 'datetime'" v-bind="attributes" type="datetime-local"
+           :value="rfc3339ToLocalInput(modelValue)" @input="update">
+    <textarea v-else-if="field.kind === 'json'" v-bind="attributes" class="flint-json-input" spellcheck="false"
+              :value="jsonText" @input="updateJSON" />
     <textarea v-else-if="field.kind === 'textarea'" v-bind="attributes" :value="String(modelValue ?? '')"
               @input="update" />
-    <input v-else v-bind="attributes" type="text" :value="String(modelValue ?? '')"
-           :inputmode="field.kind === 'integer' ? 'numeric' : undefined" @input="update">
+    <input v-else v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
+           :inputmode="field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined" @input="update">
     <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">{{ hint }}</p>
     <button v-if="!field.upload && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
