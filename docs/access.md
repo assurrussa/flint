@@ -82,9 +82,29 @@ The callback receives the verified participant, permission, intent and trusted s
 
 For renewable delivery authorization, a typed host decision supplies `ObservedAt` from the start of its authoritative read. `ValidUntil` can shorten the authorization. Flint uses the oldest observation of the conditions that approved the operation and applies any applicable snapshot expiry. Legacy callbacks do not establish freshness for a renewable socket lease. Callbacks may return ordinary grants without timing metadata for use with HTTP and Go operations.
 
+### Share one employee lookup per HTTP request
+
+When an existing staff directory decides who can enter the panel and read
+reports, wrap its lookup once with [`laravel.OnceFor`](https://github.com/laravel/go-framework/blob/v0.3.0/docs/context.md#keyed-values).
+Pass the same wrapped function to `Policies.Admission` and the
+`Policies.ByPermission["reports.view"]` callback. Use the verified
+`flint.Principal` as the key so identical subjects in different namespaces
+stay separate. Each policy evaluates its own rule against the employee record.
+Other permissions keep their existing policies.
+
+Laravel shares the lookup result and any directory error within the request.
+Return errors to Flint and deny missing or inactive employees. The next HTTP
+request reads the directory again, so a revoked grant takes effect then.
+Use the scoped context supplied by Laravel. Background work derived from that
+context can share its values. The example denies socket access because renewable
+leases require their own freshness checks.
+
+Run the [staff directory example](../access_external_example_test.go) with
+`go test . -run '^ExampleAccessPolicies_externalStaff$' -count=1`.
+
 ### Use Laravel Go policies
 
-Laravel Go exposes typed authorization policies through `auth.Ability`. To reuse a host policy for a write, resolve the host actor from the verified `Principal` and call the policy in `AuthorizePrincipal` or `ModelOptions.Authorize`, depending on what it protects. In the pinned Laravel Go v0.2.0, `auth.Allows(ctx, actor, ability)` runs the policy with an explicit actor, so the adapter can also use it outside HTTP. Return `resource.ErrForbidden` for a denied model operation and propagate infrastructure errors. The host controls any mapping from independent Flint accounts to its own actors. [Laravel Go authorization](https://laravel.com/go/docs/authorization)
+Laravel Go exposes typed authorization policies through `auth.Ability`. To reuse a host policy for a write, resolve the host actor from the verified `Principal` and call the policy in `AuthorizePrincipal` or `ModelOptions.Authorize`, depending on what it protects. The call `auth.Allows(ctx, actor, ability)` runs the policy with an explicit actor, so the adapter can also use it outside HTTP. Return `resource.ErrForbidden` for a denied model operation and propagate infrastructure errors. The host controls any mapping from independent Flint accounts to its own actors. [Laravel Go authorization](https://laravel.com/go/docs/authorization)
 
 A host that already uses an ACL can return permitted scopes for selected keys through `AccessConfig.Delegated`. A normal denial returns an empty scope set. To own the whole membership and role catalogue, provide an `AccessSource` that maps the host's data into Flint snapshots. Each installation defines its identity and permission mappings explicitly.
 

@@ -75,7 +75,10 @@ func (r relatedModel[R]) searchItems(
 func (s *store[T]) SearchChoices(
 	ctx context.Context, id string, op resource.Operation, key, term string,
 ) ([]resource.Choice, error) {
-	builder := s.scoped(ctx)
+	builder, err := s.readScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.authorizeChoiceForm(ctx, builder, id, op); err != nil {
 		return nil, err
 	}

@@ -58,6 +58,11 @@ test('list recovery preserves a custom search verbatim and retains an empty exac
   await page.getByRole('link', { name: 'Back to results', exact: true }).click();
   await expect(empty).toHaveText('No records match these filters.');
   expect(new URL(page.url()).searchParams.get('filter.status')).toBe('');
+  await page.getByRole('textbox', { name: 'Seller', exact: true }).fill('Northwind');
+  await button(page, 'Apply filters').click();
+  await expect(page).toHaveURL(url => url.searchParams.get('filter.seller.name') === 'Northwind');
+  expect(new URL(page.url()).searchParams.get('filter.status')).toBe('');
+  await expect(button(page, 'Remove filter Status')).toContainText('Empty string');
   await button(page, 'Reset filters').click();
   await expect(page).toHaveURL(new RegExp(orders + '$'));
   await expect(page.locator('.flint-list .datagrid-table tbody tr').first()).toBeVisible();

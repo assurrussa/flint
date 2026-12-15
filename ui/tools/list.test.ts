@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { Field, ListProps, ListRecord, RecordAction } from '../src/shared/contracts.ts'
-import { appliedSearchFilters, createListActions, entryValue, formQuerySuffix, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, selectableRows, watchListNavigation } from '../src/shared/list.ts'
+import { appliedSearchFilters, createListActions, entryValue, formQuerySuffix, listFilterURL, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, selectableRows, watchListNavigation, withoutListFilter } from '../src/shared/list.ts'
 import { recordDetailProps, viewedRecord } from '../src/shared/recordDetail.ts'
 import { actionCatalog, actionFields, actionPayload, fieldBadge, recordActionControls } from '../src/shared/recordActions.ts'
 
@@ -54,6 +54,84 @@ test('an empty exact filter is meaningful on a local field but ignored for relat
   assert.equal(query({ name: '' }).filterCount, 1)
   assert.equal(query({ 'shops.name': '' }).empty.label, 'No products')
   assert.equal(query({ 'shops.name': '', deleted: 'true' }).empty.label, 'Trash is empty.')
+})
+
+test('active filters follow descriptor order and translate public labels, badges, booleans and empty values', () => {
+  const base: Field = { key: 'name', label: 'Name', kind: 'text', read: true, filter: true, create: false, update: false, required: false, nullable: false }
+  const status: Field = { ...base, key: 'status', label: 'Status', badges: {
+    open: { label: 'Open', labels: { ru: 'Открыт' }, tone: 'info' },
+  } }
+  const page: ListProps = {
+    ...products, resource: { ...products.resource, fields: [base, status], filters: [
+      ...products.resource.filters!, status, base,
+      { key: 'active', label: 'Active', kind: 'boolean' },
+      { key: 'zero', label: 'Minimum', kind: 'integer' },
+      { key: 'stores.name', label: 'Stores', labels: { ru: 'Магазины' }, kind: 'text' },
+      { key: 'external', label: 'External', kind: 'custom' },
+    ] },
+    filters: { q: 'Lamp', 'stores.name': 'City', name: '', zero: '0', active: 'false', status: 'open', deleted: '1', external: 'opaque' },
+  }
+  const ru = listResult(page, 'ru', false, false)
+  assert.equal(ru.filterCount, ru.activeFilters.length)
+  assert.deepEqual(ru.activeFilters, [
+    { key: 'deleted', label: 'Deleted', value: '' },
+    { key: 'status', label: 'Status', value: 'Открыт' },
+    { key: 'name', label: 'Name', value: 'Пустая строка' },
+    { key: 'active', label: 'Active', value: 'Нет' },
+    { key: 'zero', label: 'Minimum', value: '0' },
+    { key: 'stores.name', label: 'Магазины', value: 'City' },
+    { key: 'external', label: 'External', value: '' },
+  ])
+  const en = listResult({ ...page, filters: { active: 'T', 'stores.name': '', deleted: 'false', status: 'open' } }, 'en', false, false)
+  assert.deepEqual(en.activeFilters.map(filter => filter.value), ['Open', 'Yes'])
+  assert.deepEqual(listResult({ ...page, filters: { unknown: 'private' } }, 'en', false, false).activeFilters, [])
+})
+
+test('boolean selects retain the accepted spelling in a saved or direct URL', () => {
+  const resource = { ...products.resource, filters: [{ key: 'enabled', label: 'Enabled', kind: 'boolean' }] }
+  for (const enabled of ['1', 'true', 'T', 'True', '0', 'false', 'F', 'FALSE']) {
+    const [filter] = listFilters({ resource, filters: { enabled } }, 'en')
+    const expected = ['1', 'true', 'T', 'True'].includes(enabled) ? 'Yes' : 'No'
+    assert.equal(filter.choices?.find(choice => choice.value === enabled)?.label, expected)
+  }
+})
+
+test('applying the filter form preserves exact empty strings and explicit toggle values from saved views', () => {
+  const name: Field = { key: 'name', label: 'Name', kind: 'text', read: true, filter: true, create: false, update: false, required: false, nullable: false }
+  const page: ListProps = {
+    ...products, sort: { key: 'name', direction: 'descending' }, gridPager: { sizes: [{ size: 20, url: '/office/products' }] },
+    resource: { ...products.resource, fields: [name, { ...name, key: 'shops.name' }], filters: [
+      ...products.resource.filters!, name, { ...name, key: 'shops.name' },
+      { key: 'active', label: 'Only active', kind: 'toggle' },
+      { key: 'count', label: 'Count', kind: 'integer' },
+    ] },
+    filters: { q: ' item ', name: '', 'shops.name': '', active: 'F', deleted: 'false' },
+  }
+  const form = new FormData()
+  form.set('filter.q', ' item ')
+  form.set('filter.name', '')
+  form.set('filter.shops.name', '')
+  form.set('filter.count', '0')
+  assert.equal(listFilterURL(page, form, '~'),
+    '/office/products?view=%7E&perPage=20&sort=-name&filter.q=+item+&filter.name=&filter.active=F&filter.count=0')
+  form.set('filter.active', 'true')
+  assert.equal(new URL(listFilterURL(page, form), 'https://example.test').searchParams.get('filter.active'), 'true')
+  form.delete('filter.active')
+  const changed = { ...page, filters: { active: 'true', name: 'old' } }
+  assert.equal(listFilterURL(changed, form), '/office/products?perPage=20&sort=-name&filter.q=+item+&filter.count=0')
+})
+
+test('removing one condition preserves the exact query, pinned view hint, order and size without page position', () => {
+  const filters = { q: ' Lamp ', name: '', deleted: 'true', 'stores.name': 'Main' }
+  const page: ListProps = { ...products, filters, sort: { key: 'name', direction: 'descending' }, page: 5,
+    gridPager: { sizes: [{ size: 20, url: '/office/products' }] }, formQuery: 'page=5&cursor=old',
+    gridScroll: { data: [row] } }
+  assert.equal(withoutListFilter(page, 'stores.name', '~'),
+    '/office/products?view=%7E&perPage=20&sort=-name&filter.q=+Lamp+&filter.name=&filter.deleted=true')
+  assert.equal(withoutListFilter(page, 'deleted'),
+    '/office/products?perPage=20&sort=-name&filter.q=+Lamp+&filter.name=&filter.stores.name=Main')
+  assert.equal(withoutListFilter({ ...products, filters: { name: 'Desk' } }, 'name', '~'), '/office/products?view=%7E')
+  assert.deepEqual(filters, { q: ' Lamp ', name: '', deleted: 'true', 'stores.name': 'Main' })
 })
 
 test('an empty resource falls back to plain text, then the built-in message for older servers', () => {

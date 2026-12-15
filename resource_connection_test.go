@@ -2,11 +2,14 @@ package flint_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"path/filepath"
 	"testing"
 
+	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
@@ -109,6 +112,8 @@ func newResourceConnectionFixture(t *testing.T, frontend flint.Client) *resource
 			return q.On(business)
 		},
 		Authorize: authorizeConnectionRecord, ValidateCreate: f.validate, ValidateUpdate: f.validate, AfterWrite: f.afterWrite,
+		Export: flint.Export[connectionRecord]().Fields("name").Formats(excel.CSV).
+			Authorize(func(context.Context) error { return nil }),
 	})
 	ordinary := flint.Model(connectionDefinition("ordinary-records"), flint.ModelOptions[connectionRecord]{
 		Scope:     func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
@@ -176,6 +181,39 @@ func TestResourceConnectionWrites(t *testing.T) {
 	}
 }
 
+func TestResourceConnectionReadIsolation(t *testing.T) {
+	for _, frontend := range []flint.Client{flint.React, flint.Vue} {
+		t.Run(string(frontend), func(t *testing.T) {
+			f := newResourceConnectionFixture(t, frontend)
+			business := f.business.Context(t.Context())
+			execConnectionFixture(t, business, "INSERT INTO connection_records VALUES (1, 'business', 27)")
+			operator := exampleUser("42")
+			staff := f.app.ActingAs(&operator)
+			ctx := flint.WithPrincipal(f.app.Context(), flint.Principal{Namespace: "laravel", Subject: "42"})
+			request := flint.ExportRequest{Format: excel.CSV}
+			file, err := f.panel.ExportRecords(ctx, "connected-records", request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(file)
+			if closeErr := file.Close(); closeErr != nil || err != nil || string(body) != "name\nbusiness\n" {
+				t.Fatalf("business export = %q, errors: %v, %v", body, err, closeErr)
+			}
+			f.badScope = true
+			for _, path := range []string{connectedList, connectedRow + "/edit", connectedList + "/create"} {
+				staff.Get(path).AssertStatus(http.StatusInternalServerError).AssertDontSee("panel sentinel")
+			}
+			if file, err = f.panel.ExportRecords(ctx, "connected-records", request); err == nil {
+				_ = file.Close()
+				t.Fatal("export opened a cursor on the wrong connection")
+			}
+			f.badScope = false
+			staff.Get(connectedList).AssertOK().AssertProp("rows.0.values.name", "business")
+			staff.Get(connectedRow+"/edit").AssertOK().AssertProp("record.values.name", "business")
+		})
+	}
+}
+
 func connectionForm(name, revision string) map[string]any {
 	return map[string]any{"revision": revision, "values": map[string]string{"name": name}}
 }
@@ -236,4 +274,80 @@ func TestResourceConnectionRejectsHistory(t *testing.T) {
 	})
 	assertStartupError(t, flint.NewWithModules(flint.Config{AuthorizePrincipal: connectionStaff}, flint.CRUD(registration)),
 		"resource connection does not support built-in history or import")
+}
+
+func TestResourceConnectionLegacyReadScope(t *testing.T) {
+	tenant, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "tenant.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tenant.Close() })
+	const key = "legacy-records"
+	selected := tenant
+	opts := flint.ModelOptions[connectionRecord]{
+		Scope: func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] {
+			return q.On(selected)
+		},
+		Authorize: authorizeConnectionRecord,
+	}
+	reg := flint.Model(connectionDefinition(key), opts)
+	stop := errors.New("custom writer called")
+	opts.Create = func(context.Context, *connectionRecord) error { return stop }
+	opts.Update = func(context.Context, *connectionRecord, db.Values) error { return stop }
+	opts.Delete = func(context.Context, *connectionRecord) error { return stop }
+	custom := flint.Model(connectionDefinition("custom-records"), opts)
+	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: connectionStaff}, flint.CRUD(reg, custom))
+	app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
+	ctx := flint.WithPrincipal(app.Context(), flint.Principal{Namespace: "laravel", Subject: "42"})
+	execConnectionFixture(t, ctx, connectionRecordsDDL, "INSERT INTO connection_records VALUES (1, 'panel sentinel', 1)",
+		"CREATE TABLE connection_staff (subject TEXT PRIMARY KEY)", "INSERT INTO connection_staff VALUES ('42')")
+	business := tenant.Context(t.Context())
+	execConnectionFixture(t, business, connectionRecordsDDL,
+		"INSERT INTO connection_records VALUES (1, 'tenant', 1), (2, 'tenant second', 1)")
+	row, err := panel.ReadRecord(ctx, key, "1")
+	if err != nil || row.Values["name"] != "tenant" {
+		t.Fatalf("legacy scope read: %+v, %v", row, err)
+	}
+	mutation := resource.Mutation{Values: map[string]json.RawMessage{"name": json.RawMessage(`"created"`)}}
+	if _, err = panel.CreateRecord(ctx, key, mutation); err == nil {
+		t.Error("create used the panel database with an unrelated post-write scope")
+	}
+	update := resource.UpdateCommand{Revision: "1", Values: map[string]any{"name": "changed"}}
+	if _, err = panel.UpdateRecord(ctx, key, "1", update); err == nil {
+		t.Error("update used a tenant row to modify the panel database")
+	}
+	if err = panel.DeleteRecord(ctx, key, "1", "1"); err == nil {
+		t.Error("delete used a tenant row to remove a panel record")
+	}
+	assertConnectionRecord(t, ctx, 1, "panel sentinel", 1)
+	assertConnectionCount(t, ctx, "connection_records", 1)
+	assertConnectionRecord(t, business, 1, "tenant", 1)
+	assertConnectionCount(t, business, "connection_records", 2)
+
+	if _, err = panel.CreateRecord(ctx, "custom-records", mutation); !errors.Is(err, stop) {
+		t.Fatalf("custom create: %v", err)
+	}
+	if _, err = panel.UpdateRecord(ctx, "custom-records", "1", update); !errors.Is(err, stop) {
+		t.Fatalf("custom update: %v", err)
+	}
+	if err = panel.DeleteRecord(ctx, "custom-records", "1", "1"); !errors.Is(err, stop) {
+		t.Fatalf("custom delete: %v", err)
+	}
+
+	// A handle for the app pool must join the write transaction, including
+	// when reloading a change that has not yet committed.
+	selected = db.From(ctx)
+	created, err := panel.CreateRecord(ctx, key, mutation)
+	if err != nil || created.ID != "2" || created.Values["name"] != "created" {
+		t.Fatalf("same-pool create: %+v, %v", created, err)
+	}
+	updated, err := panel.UpdateRecord(ctx, key, "2", update)
+	if err != nil || updated.Record.Values["name"] != "changed" {
+		t.Fatalf("same-pool update: %+v, %v", updated, err)
+	}
+	if err = panel.DeleteRecord(ctx, key, "2", "2"); err != nil {
+		t.Fatalf("same-pool delete: %v", err)
+	}
+	assertConnectionRecord(t, ctx, 1, "panel sentinel", 1)
+	assertConnectionCount(t, ctx, "connection_records", 1)
 }

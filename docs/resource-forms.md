@@ -133,6 +133,12 @@ Set `flint.ModelOptions[T].Connection` to a host-owned Laravel Go
 business database. Leave it nil to keep normal app-connection behaviour.
 The application opens, migrates and closes the business connection.
 
+On a resource without `Connection`, an existing `Scope` can still select a
+different pool for reads. Native create, update and delete use the calling
+transaction and reject a scope on a different pool. If the scope selects the
+same pool, Flint uses the active transaction. Legacy custom writers continue
+to own their database selection unless you specify `Connection`.
+
 ```go
 options := flint.ModelOptions[Tariff]{
     Connection: businessDB,
@@ -145,7 +151,8 @@ Use the supplied scoped builder. If an existing scope calls
 `On(businessDB)`, Flint keeps its predicates and rebinds the write
 query to the transaction on that pool. Locking, validation, the model
 write, `AfterWrite` and the result read run on that transaction. A
-write scope that points to another pool is rejected. A call already
+scope that selects another pool fails for reads and writes, including
+counts, navigation searches, record forms and exports. A call already
 inside a transaction on another pool is also rejected, not committed
 separately. Authentication and sessions stay on the application database.
 For ordinary list, form and write checks, `Authorize`, `AuthorizeEdit`,
@@ -153,15 +160,35 @@ For ordinary list, form and write checks, `Authorize`, `AuthorizeEdit`,
 for authority lookups. The `EXISTS` predicate returned by `AccessScopeQuery`
 is still part of the business query and must use tables available there.
 
-This opt-in currently supports ordinary create and edit only. It does
-not enable delete/restore, built-in record history, spreadsheet import,
-action/batch writes, file receipts, or relation/repeater/reactive form
-writes on another database. Unsupported declarations fail at startup.
+An explicit connection supports ordinary create and edit. Deletion stays
+disabled until you opt in separately. Choose one of the following.
+
+- For trash and restore, declare `SoftDelete: true` on the resource and a
+  revision column. The model must include a nullable `deleted_at` timestamp.
+- For permanent deletion, set `ModelOptions.Delete` to your delete callback
+  (for example, `model.Delete[Tariff]`). Use the supplied transaction context.
+
+Grant delete and restore separately through the resource policy. An individual
+delete or restore locks the scoped record, checks its revision when configured
+and runs `AfterWrite` in the business transaction. A failed hook rolls back
+the transition. A revision column alone never enables deletion on this connection.
+
+Built-in record history, spreadsheet import, actions, batch writes (including
+bulk trash and restore), file receipts and relation/repeater/reactive form
+writes still fail at startup with an explicit connection.
 Normal reads and Resource exports can use the resource connection;
 the panel journal and other panel tables are not moved. If the host
 needs a durable change notice, persist it in the business database
 from `AfterWrite` using the supplied transaction. There is no shared
 transaction between the panel and business databases.
+
+Relation Manager tabs require the parent and child queries to use the
+same connection, even for read-only tabs. A writable tab cannot target a
+resource with an explicit connection. For a read-only tab, Flint checks
+the effective connections when resolving its count or opening the tab.
+When another resource looks up a related record during an import or an
+MCP proposal, its query must use both the target's configured database and
+the caller's connection. Cross-database lookups fail before reading the row.
 
 ### Read replicas
 

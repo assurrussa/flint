@@ -176,6 +176,7 @@ func Model[T any](definition Resource[T], options ModelOptions[T]) Registration 
 		definition.Fields[i].ToggleFilter.Labels = maps.Clone(field.ToggleFilter.Labels)
 	}
 	options.Filters = slices.Clone(options.Filters)
+	options.DefaultFilters = maps.Clone(options.DefaultFilters)
 	options.Relations = slices.Clone(options.Relations)
 	options.RelationManagers = slices.Clone(options.RelationManagers)
 	options.Reactive = slices.Clone(options.Reactive)

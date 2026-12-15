@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint/internal/modelscope"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -20,9 +21,7 @@ func validateResourceConnection[T any](def resource.Definition[T], options Optio
 		return errors.New("resource connection must have an available writer")
 	case options.History != nil || options.Import != nil:
 		return errors.New("resource connection does not support built-in history or import")
-	case def.SoftDelete || def.BulkTrash || def.BulkRestore || options.Delete != nil:
-		return errors.New("resource connection does not support delete or restore")
-	case len(def.Actions)+len(def.BulkUpdates)+len(options.RecordActions) != 0:
+	case def.BulkTrash || def.BulkRestore || len(def.Actions)+len(def.BulkUpdates)+len(options.RecordActions) != 0:
 		return errors.New("resource connection does not support actions or batch writes")
 	case len(options.Relations)+len(options.RelationManagers)+len(options.Repeaters)+len(options.Reactive) != 0:
 		return errors.New("resource connection does not support relation or reactive writes")
@@ -40,7 +39,7 @@ func validateResourceConnection[T any](def resource.Definition[T], options Optio
 }
 
 // Select the business writer without changing the caller's admission or
-// permission database. Only ordinary create and update can opt in.
+// permission database for individual resource writes.
 func (s *store[T]) writeContext(ctx context.Context) (context.Context, error) {
 	conn := s.options.Connection
 	if conn == nil {
@@ -66,12 +65,41 @@ func writeAuthorityContext(ctx context.Context) context.Context {
 	return ctx
 }
 
-// A host may still call On with its read connection. Laravel's Builder.On
-// replaces the ambient connection, so rebind a matching pool to its active
-// transaction after rejecting any route to a different database.
-func (s *store[T]) writeScope(ctx context.Context) (*model.Builder[T], error) {
+// Check the declared pool even when another resource owns the operation.
+// For example, import and proposal lookups also have to share the caller's
+// connection. An old scope must not silently redirect those reads to it.
+func (s *store[T]) scopeConnection(ctx context.Context, builder *model.Builder[T]) (*db.DB, error) {
+	selected, err := modelscope.Connection(ctx, s.key.field.Column, builder)
+	if err != nil {
+		return nil, err
+	}
+	if conn := s.options.Connection; conn != nil && selected.Pool() != conn.Pool() {
+		return nil, errors.New("resource scope must use the configured database")
+	}
+	return selected, nil
+}
+
+// A scope may choose a tenant connection when no pool was declared.
+func (s *store[T]) readScope(ctx context.Context) (*model.Builder[T], error) {
 	query := s.scoped(ctx)
-	if s.options.Connection == nil {
+	conn := s.options.Connection
+	if conn == nil {
+		return query, nil
+	}
+	if _, err := s.scopeConnection(ctx, query); err != nil {
+		return nil, err
+	}
+	// Restore the selected pool's transaction and explicit writer preference
+	// even when a legacy scope binds its own handle to the same pool.
+	return query.On(conn.Within(ctx)), nil
+}
+
+// Native model writes always use the transaction carried by ctx, even when
+// a legacy scope pins a different connection. Require the same pool before
+// locking or writing and rebind a matching handle to the active transaction.
+func (s *store[T]) writeScope(ctx context.Context, op resource.Operation) (*model.Builder[T], error) {
+	query := s.scoped(ctx)
+	if s.options.Connection == nil && s.customWriter(op) {
 		return query, nil
 	}
 	conn, err := s.scopeConnection(ctx, query)
@@ -80,7 +108,20 @@ func (s *store[T]) writeScope(ctx context.Context) (*model.Builder[T], error) {
 	}
 	tx := db.From(ctx)
 	if !db.InTransaction(ctx) || conn.Within(ctx) != tx {
-		return nil, errors.New("resource write scope must use the configured database transaction")
+		return nil, errors.New("resource write scope must use the active transaction on the context database connection")
 	}
 	return query.On(tx), nil
+}
+
+func (s *store[T]) customWriter(op resource.Operation) bool {
+	switch op {
+	case resource.Create:
+		return s.options.Create != nil
+	case resource.Update:
+		return s.options.Update != nil
+	case resource.Delete:
+		return s.options.Delete != nil
+	default:
+		return false
+	}
 }

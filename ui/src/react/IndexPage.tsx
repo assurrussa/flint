@@ -10,7 +10,7 @@ import { ActionDialog } from './ActionDialog.tsx'
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
-import { appliedSearchFilters, createListActions, display, filterValues, formQuerySuffix, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listFilters, type ListFilter, listResult, rowActionGroups, rowActionTrigger, selectableRows, selectedPageSize, toggleChecked, watchListNavigation } from '../shared/list.ts'
+import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, type ListFilter, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
@@ -22,6 +22,7 @@ import { RepeaterPreview } from './Repeater.tsx'
 import { DetailLayout } from './DetailLayout.tsx'
 import { InlineEdit } from './InlineEdit.tsx'
 import '../shared/list.css'
+import '../shared/activeFilters.css'
 import '../shared/presentation.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
@@ -71,7 +72,6 @@ export function IndexPage(props: ListProps) {
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
   const { language, t } = useLocale()
-  const filterFields = listFilters(props, language)
   const title = localized(language, resource.title, resource.titles)
   const gridColumns = columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels),
     sortable: field.sortable, image: field.display }))
@@ -84,7 +84,8 @@ export function IndexPage(props: ListProps) {
   const [actions] = useState(() => createListActions(router))
   const { busy, error, message, needsRefresh, conflict, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
   const [navigating, setNavigating] = useState(false)
-  const { searchField, searchValue, filterCount, rows, empty } = listResult(props, language, busy || navigating, error)
+  const { searchField, searchValue, filterFields, activeFilters, filterCount, rows, empty } =
+    listResult(props, language, busy || navigating, error)
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
   useLayoutEffect(() => watchListNavigation(router, pending => {
@@ -136,7 +137,7 @@ export function IndexPage(props: ListProps) {
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!busy) router.get(resource.url, filterValues(event.currentTarget, props.sort, selectedPageSize(props), gridQueryHint(layoutState)))
+    if (!busy) router.get(listFilterURL(props, new FormData(event.currentTarget), gridQueryHint(layoutState)))
   }
 
   function search(term: string) {
@@ -156,6 +157,13 @@ export function IndexPage(props: ListProps) {
     const next = appliedSearchFilters(props)
     router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)), {}, {
       onBeforeUpdate: afterListReset(resource, 'filters'),
+    })
+  }
+
+  function removeFilter(key: string, index: number) {
+    if (busy || navigating || layoutState.busy) return
+    router.get(withoutListFilter(props, key, gridQueryHint(layoutState)), {}, {
+      onBeforeUpdate: afterListReset(resource, 'filters', index),
     })
   }
 
@@ -327,6 +335,16 @@ export function IndexPage(props: ListProps) {
             state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
           {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
         </div>
+        {activeFilters.length > 0 && <div className="flint-active-filters" role="group" aria-label={t('Active filters')}>
+          {activeFilters.map((filter, index) => (
+            <button key={filter.key} type="button" aria-label={t('Remove filter {name}', { name: filter.label })}
+              aria-description={filter.value || undefined} aria-disabled={busy || navigating || layoutState.busy}
+              onKeyDown={preventRepeatedEnter} onClick={() => removeFilter(filter.key, index)}>
+              <span>{filter.label}{filter.value && <> · <strong>{filter.value}</strong></>}</span>
+              <Icon name="close" />
+            </button>
+          ))}
+        </div>}
         {!exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
           <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
           {props.bulkTrashUrl && selectedForTrash.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
