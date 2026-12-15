@@ -75,7 +75,7 @@ func UsesSeparateWriter(ctx context.Context) bool {
 // Snapshots and membership queries read through the transaction context.
 // A custom writer must not route just the parent to a different database.
 func (s *store[T]) requiredConnection(ctx context.Context) *db.DB {
-	if s.options.Connection == nil && (s.descriptor.Snapshot || len(s.many) != 0) {
+	if s.options.Connection == nil && (s.descriptor.Snapshot || len(s.many) != 0 || s.HasSections()) {
 		return db.From(ctx)
 	}
 	return s.options.Connection

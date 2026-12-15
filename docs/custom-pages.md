@@ -172,6 +172,71 @@ exercise those screens without a CRUD module.
 
 ![The Vue consumer with a review table, menu badge and personal notification](custom-reviews-bell-vue.png)
 
+## Save a resource section
+
+When a page edits an existing resource, use the same
+[independent section](resource-forms.md#save-one-section-at-a-time) as
+its built-in editor. The [training application](../examples/starter/web/testdata/consumer/training.go)
+uses a separate business connection and a table without a revision column.
+Its title editor can rename a session while someone else changes the
+instructor list.
+
+Register the resource with CRUD and put the `title` field in an independent
+section keyed `heading`. Register this hidden page alongside the resource.
+
+```go
+flint.Page(flint.PageOptions{
+    ID: "training.title", Path: "/session-title/{id}",
+    Title: "Rename session", Component: "SessionTitle",
+    Parent: flint.ResourceDestination("training-sessions"), Hidden: true,
+    Authorize: policies.ProjectAppearance,
+    Load: func(r *web.Request) (any, error) {
+        return flint.EditSection(r, "training-sessions", r.PathValue("id"), "heading")
+    },
+})
+```
+
+`flint.EditSection` uses the current authorized panel request and returns
+a `resource.SectionDescriptor`. The descriptor contains only this section's
+key, values, opaque snapshot and save URL. The resource checks its scope
+and update policy on both load and save. Keep write restrictions in that
+policy. A page-specific `Authorize` callback alone cannot protect a
+separately registered resource route.
+
+In the [React page](../examples/starter/web/testdata/consumer/SessionTitle.tsx)
+and [Vue page](../examples/starter/web/testdata/consumer/SessionTitle.vue),
+the initial descriptor is `data` in `PageProps<SectionDescriptor>`. Both
+SDKs export `SectionDescriptor`, `SectionResult` and `SectionState`.
+
+```ts
+const { response, data } = await panelRequest<SectionResult>(section.saveUrl, {
+  method: 'PATCH',
+  body: { snapshot: section.snapshot, values: { title } },
+})
+const latest = data?.sectionState?.sections[section.key]
+```
+
+Use the supplied URL. For example, a session in the external application
+might save to `/office/training-sessions/42/sections/heading`. Send only
+changed, editable keys in this section. The section snapshot and the
+full-record snapshot have different purposes.
+
+| Response | Action |
+| --- | --- |
+| `200` | Check `changed`, then use the returned descriptor as the new baseline. Keep edits made after submission. If `sectionState` is absent, stop editing because access changed. |
+| `409` with `section_changed` | Show the latest values next to the draft. Let the user accept them or keep the draft for a separate manual save. |
+| `422` | Show the field errors. Keep the original snapshot while correcting input. Reopen the page for an invalid snapshot. |
+| `403` or `404` | Stop editing. The operation or record is unavailable. |
+
+If the result is uncertain, reopen the record before retrying. For several
+editable groups on one screen, the built-in editor already handles
+reconciliation across sections and drafts outside them.
+
+Run `make test-consumer` to exercise both page implementations against the
+packaged SDKs. The [browser scenario](../examples/starter/web/tests/module-composition.spec.js)
+opens the title link in **Training sessions**, removes an instructor in
+another tab, saves the title and resolves two conflicting renames.
+
 ## Register the list and detail routes
 
 Choose `Module.Routes` when you want to render the Inertia response yourself.

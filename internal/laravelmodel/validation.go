@@ -88,6 +88,10 @@ func (e *codedValidationError) Unwrap() error { return e.ValidationError }
 
 func (e *codedValidationError) FieldErrorCodes() map[string]string { return e.codes }
 
+func formValidation(code, message string) error {
+	return codedValidation(map[string]fieldProblem{"_form": {code: code, message: message}})
+}
+
 func codedValidation(problems map[string]fieldProblem) error {
 	fields := make(map[string]string, len(problems))
 	codes := make(map[string]string, len(problems))

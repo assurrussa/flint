@@ -406,7 +406,7 @@ func (h resourceHandler) createProps(
 }
 
 func (h resourceHandler) editForm(r *web.Request) *web.Response {
-	record, err := h.resource.Form(r, r.PathValue("id"), resource.Update)
+	record, sections, err := h.resource.EditSections(r, r.PathValue("id"))
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -417,6 +417,10 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	}
 	if err := h.putReactive(r, props, record, nil); err != nil {
 		return h.resourceError(r, err)
+	}
+	if sections != nil && props["submitUrl"] != nil {
+		sectionURLs(r, target, sections)
+		props["sectionState"] = sections
 	}
 	if h.resource.HasManagers() {
 		props["relationsUrl"] = h.relationsURL(r, record.ID)

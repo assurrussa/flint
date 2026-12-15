@@ -177,11 +177,14 @@ for client in react vue; do
 
     cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "web/custom/CategoryDetail.$extension" "$output/"
     cp "web/testdata/consumer/TrainingPlanner.$extension" web/testdata/consumer/instructors.ts "$output/"
+    mkdir -p "$output/training"
+    cp "web/testdata/consumer/SessionTitle.$extension" "$output/training/"
     cat >"$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
 import { flintBuild } from '@assurrussa/flint-$client/build'
 
 export default defineConfig(() => flintBuild('$client', {
+  pagesDir: './training',
   pages: { 'Training/Planner': './TrainingPlanner.$extension' },
   fields: { 'demo.description': './DescriptionField.$extension' },
   slots: {

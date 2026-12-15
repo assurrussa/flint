@@ -46,7 +46,7 @@ func checkLegacyOrder(t *testing.T, setup *laraveltest.Client) {
 	ctx := setup.Context()
 	order, err := model.Find[models.DemoOrder](ctx, 21)
 	if err != nil || order.Status != models.OrderDraft || order.CancelReason != "" || order.CancelComment != nil ||
-		order.Revision != 7 || order.Total != 1277 || order.SellerID != 11 {
+		order.BillingAddress != "" || order.Revision != 7 || order.Total != 1277 || order.SellerID != 11 {
 		t.Fatalf("legacy order after upgrade: %+v, %v", order, err)
 	}
 	if item, err := model.Find[models.DemoOrderItem](ctx, 21); err != nil || item.OrderID != order.ID || item.Price != 1277 {

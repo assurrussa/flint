@@ -34,6 +34,15 @@ mkdir "$sandbox/web"
 ln -s "$starter/web/dist" "$sandbox/web/dist"
 cd "$sandbox"
 export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite"
+case "${FLINT_TEST_SECTION_FIXTURE:-}" in
+    '') ;;
+    FLINT_TEST_SECTIONS_REACT_POSTGRES_URL|FLINT_TEST_SECTIONS_VUE_POSTGRES_URL|\
+    FLINT_TEST_SECTIONS_REACT_MYSQL_URL|FLINT_TEST_SECTIONS_VUE_MYSQL_URL)
+        DATABASE_URL="$(printenv "$FLINT_TEST_SECTION_FIXTURE")"
+        (cd "$starter" && FLINT_TEST_CHECK_SECTION_DB=1 go test -count=1 -run '^TestCheckSectionBrowserDatabase$' .)
+        ;;
+    *) echo 'Invalid section database fixture' >&2; exit 1 ;;
+esac
 "$app" migrate --force
 "$app" db:seed --force
 if [ "${FLINT_MONITOR_DEMO:-false}" = true ]; then

@@ -17,11 +17,13 @@ import (
 )
 
 const (
-	demoOrdersKey   = "demo-orders"
-	fulfillmentKey  = "fulfillment"
-	orderItemsKey   = "items"
-	demoCurrency    = "RUB"
-	maxDemoQuantity = 10_000
+	demoOrdersKey      = "demo-orders"
+	fulfillmentKey     = "fulfillment"
+	shippingAddressKey = "address"
+	billingAddressKey  = "billing_address"
+	orderItemsKey      = "items"
+	demoCurrency       = "RUB"
+	maxDemoQuantity    = 10_000
 )
 
 func validateDemoPrice(_ context.Context, product models.DemoProduct) (validation.Errors, error) {
@@ -31,6 +33,14 @@ func validateDemoPrice(_ context.Context, product models.DemoProduct) (validatio
 	}
 	if product.Price < 0 || product.Price > models.MaxDemoPrice {
 		invalid.Add(demoPriceKey, "Enter a price from 0 to 1,000,000,000 kopecks.")
+	}
+	return invalid, nil
+}
+
+func validateBillingAddress(_ context.Context, order models.DemoOrder) (validation.Errors, error) {
+	var invalid validation.Errors
+	if utf8.RuneCountInString(order.BillingAddress) > 255 {
+		invalid.Add(billingAddressKey, "Enter a billing address of at most 255 characters.")
 	}
 	return invalid, nil
 }
@@ -48,7 +58,10 @@ func demoOrders(editable bool) flint.Registration {
 			fields.Select(fulfillmentKey, "Fulfillment", []resource.Choice{
 				{Value: "pickup", Label: "Pickup"}, {Value: "delivery", Label: "Delivery"},
 			}, fields.Editable(), fields.Initial("pickup"), fields.Required(), fields.Labels(map[string]string{"ru": "Получение"})),
-			fields.Text("address", "Address", fields.Editable(), fields.HideOnIndex(), fields.Labels(map[string]string{"ru": "Адрес"})),
+			fields.Text(shippingAddressKey, "Address", fields.Editable(), fields.HideOnIndex(),
+				fields.Labels(map[string]string{"ru": "Адрес"})),
+			fields.Text(billingAddressKey, "Billing address", fields.Editable(), fields.HideOnIndex(),
+				fields.Labels(map[string]string{"ru": "Адрес для счёта"})),
 			fields.Integer("total", "Total", fields.Currency(demoCurrency), fields.Sortable(),
 				fields.Labels(map[string]string{"ru": "Итого"})),
 			fields.Text(cancelReasonKey, "Cancellation reason", fields.HideOnIndex(), fields.Badges(orderReasonBadges()),
@@ -61,9 +74,9 @@ func demoOrders(editable bool) flint.Registration {
 			CreateLayout: &resource.FormLayout{Size: "xl"}, EditLayout: &resource.FormLayout{Size: "xl"},
 			Tabs: []resource.FormTab{{
 				Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},
-				Fields: []string{demoSellerKey, orderItemsKey, "total", fulfillmentKey, "address"},
+				Fields: []string{demoSellerKey, orderItemsKey, "total", fulfillmentKey, shippingAddressKey, billingAddressKey},
 			}},
-			Rules: map[string]resource.FieldRules{"address": {VisibleWhen: delivery, RequiredWhen: delivery}},
+			Rules: map[string]resource.FieldRules{shippingAddressKey: {VisibleWhen: delivery, RequiredWhen: delivery}},
 		},
 	}
 	options := flint.ModelOptions[models.DemoOrder]{
@@ -84,6 +97,21 @@ func demoOrders(editable bool) flint.Registration {
 		},
 	}
 	if editable {
+		definition.Presentation.EditLayout.Tabs = []resource.FormTab{{
+			Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},
+			Fields: []string{demoSellerKey, orderItemsKey, "total"},
+			Sections: []resource.FormSection{
+				{
+					Key: "shipping", Title: "Shipping", Titles: map[string]string{"ru": "Доставка"},
+					Fields: []string{fulfillmentKey, shippingAddressKey}, SaveIndependently: true,
+				},
+				{
+					Key: "billing", Title: "Billing", Titles: map[string]string{"ru": "Оплата"},
+					Fields: []string{billingAddressKey}, SaveIndependently: true,
+				},
+			},
+		}}
+		options.ValidateCreate, options.ValidateUpdate = validateBillingAddress, validateBillingAddress
 		options.Scope = demoCatalogScope[models.DemoOrder]
 		options.Authorize = authorizeDemoOrder
 		options.AuthorizeEdit = canEditDemoOrder
@@ -128,7 +156,7 @@ func demoOrderItems(editable bool) flint.Group[models.DemoOrder] {
 		Fields(
 			fields.Integer("quantity", "Quantity", fields.Editable(), fields.Initial(int64(1)), fields.Required(),
 				fields.Labels(map[string]string{"ru": "Количество"})),
-			fields.Integer(demoPriceKey, "Unit price", fields.Currency(demoCurrency), fields.Labels(map[string]string{"ru": "Цена"})),
+			fields.Integer(demoPriceKey, "Unit price", fields.Currency(demoCurrency), fields.Labels(map[string]string{"ru": demoPriceRU})),
 			fields.Integer("amount", "Amount", fields.Currency(demoCurrency), fields.Labels(map[string]string{"ru": "Сумма"})),
 		).
 		Relations(flint.BelongsTo[models.DemoOrderItem](demoProductKey, "Product", demoProductKey, orderProducts,

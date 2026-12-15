@@ -173,6 +173,27 @@ and revision in `demo_order_items`. Moving the order to the trash preserves
 its items for restoration. From the repository root, run
 `make test-browser-orders` to try the React and Vue flows on fresh databases.
 
+### Save part of an order
+
+Run the pending migrations to add an empty billing address to existing orders.
+Open a draft from **Demo orders** in two tabs. In the first, change an item
+quantity, choose **Delivery**, enter an address and click **Save Shipping**.
+In the second tab enter a billing address and click **Save Billing**. Both
+addresses are saved. The new quantity and recalculated total remain a draft
+in the first tab until you click **Save**. Closing the form can discard that
+draft while keeping both addresses.
+
+Change the billing address in both tabs and save one. When the second editor
+shows **Section changed**, compare the two values. **Use current values** takes
+the saved address. **Keep my changes** retains your text for review. Click
+**Save Billing** again to submit it.
+
+The [order](bootstrap/orders.go) and [product](bootstrap/catalog.go) resources
+use the same [section controls](../../docs/resource-forms.md). Try editing a
+product's name, price and photo, then choose **Save Price**. The name and
+photo selection stay in the editor. New records and records edited from a
+seller's relation tab use the ordinary form-wide save.
+
 ### Confirm, process or cancel an order
 
 Run the pending migrations. New and existing orders start as **Draft**.
@@ -595,6 +616,19 @@ databases in `FLINT_TEST_STARTER_CATALOG_POSTGRES_URL` and
 `FLINT_TEST_STARTER_CATALOG_MYSQL_URL`. Both are required by
 `make test-integration-db` and `make check-all`. Run `make test-browser-relations`
 for the React and Vue scenarios with local SQLite fixtures.
+
+Run `make test-browser-sections` for independent saves in React and Vue on
+SQLite. `make test-browser-sections-sql` runs those scenarios on PostgreSQL
+and MySQL. Give each client a fresh, empty database on each engine. The SQL
+target and `make check-all` require these additional variables.
+
+| Client | PostgreSQL | MySQL |
+| --- | --- | --- |
+| React | `FLINT_TEST_SECTIONS_REACT_POSTGRES_URL` | `FLINT_TEST_SECTIONS_REACT_MYSQL_URL` |
+| Vue | `FLINT_TEST_SECTIONS_VUE_POSTGRES_URL` | `FLINT_TEST_SECTIONS_VUE_MYSQL_URL` |
+
+Use different database names for the two clients. The harness runs migrations
+and seeds demo records and test accounts. Discard the databases after the run.
 
 Run `make test-browser-operations` from the repository root to exercise
 background exports and confirmed imports in both clients. Each test server
