@@ -71,6 +71,13 @@ import (
 
 func main() {
     env := config.ReadEnv(".")
+    if env.Bool("FLINT_TEST_CUSTOM_PAGES", false) {
+        if err := runCustomPages(env); err != nil {
+            fmt.Fprintln(os.Stderr, err)
+            os.Exit(1)
+        }
+        return
+    }
     if env.Bool("FLINT_TEST_MODULE_COMPOSITION", false) {
         if err := runComposition(env); err != nil {
             fmt.Fprintln(os.Stderr, err)
@@ -158,6 +165,16 @@ for client in react vue; do
         react) extension=tsx ;;
         vue) extension=vue ;;
     esac
+    # Use the generated client exactly as shipped. These pages need neither a
+    # Vite registration per page nor any DataGrid import in the application.
+    mkdir -p "$output/pages/Reviews"
+    cp web/testdata/consumer/pages/*."$extension" web/testdata/consumer/pages/*.css web/testdata/consumer/pages/*.ts "$output/pages/"
+    cp web/testdata/consumer/pages/Reviews/*."$extension" "$output/pages/Reviews/"
+    npm --prefix "$output" ci --no-audit --no-fund
+    npm --prefix "$output" run build
+    FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
+
     cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "web/custom/CategoryDetail.$extension" "$output/"
     cp "web/testdata/consumer/TrainingPlanner.$extension" web/testdata/consumer/instructors.ts "$output/"
     cat >"$output/vite.config.ts" <<VITE

@@ -7,7 +7,8 @@ client, then install only the panel features you need.
 ## Getting started
 
 - [Installation](installation.md): try Flint locally or add it to a Laravel Go application.
-- [Add an admin page](custom-pages.md): build a Reports list and detail page with breadcrumbs and a Back link.
+- [Custom pages](custom-pages.md) shows how to build your own React or Vue screens with initial data, protected API calls and shared navigation.
+- [Notification center](notification-center.md) covers the header bell, personal history and delivery from Go.
 - [Modules](modules.md): learn how routes, menu items, permissions, and optional services fit together.
 - [Admin migration roadmap](admin-roadmap.md) maps existing back-office tasks to Flint features and acceptance checks.
 - [A Laravel cache driver](../examples/laravel-driver) shows how to switch a named store independently of a panel page.

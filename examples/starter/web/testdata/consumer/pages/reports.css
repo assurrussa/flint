@@ -1,0 +1,52 @@
+.report-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+  gap: 1.25rem;
+}
+.report-dashboard .flint-heading { grid-column: 1 / -1; margin: 0; }
+.report-dashboard h2, .review-detail h2 { font-size: 1.125rem; margin: 0 0 1rem; }
+.report-dashboard p { margin: .5rem 0 0; color: var(--flint-page-muted); }
+.report-dashboard select {
+  border: 1px solid var(--flint-input-border);
+  border-radius: .5rem;
+  background: var(--flint-input-background);
+  color: var(--flint-ink);
+  font: inherit;
+  padding: .55rem;
+}
+.report-total { display: block; font-size: 2.4rem; line-height: 1; }
+.report-chart {
+  display: flex;
+  height: 11rem;
+  align-items: end;
+  margin-top: 2rem;
+  gap: clamp(.15rem, 1vw, .85rem);
+  background: repeating-linear-gradient(0deg, var(--flint-border) 0 1px, transparent 1px 25%);
+}
+.report-chart span {
+  background: var(--flint-accent);
+  flex: 1;
+  border-radius: .35rem .35rem 0 0;
+}
+.report-axis, .report-sources li { display: flex; justify-content: space-between; gap: .5rem; }
+.report-axis { color: var(--flint-muted); font-size: .875rem; margin-top: .5rem; }
+.report-sources { list-style: none; margin: 0; padding: 0; }
+.report-sources li { padding: .9rem 0; border-top: 1px solid var(--flint-border); }
+.review-queue { overflow-x: auto; }
+.review-queue table { width: 100%; text-align: left; border-collapse: collapse; }
+.review-queue th, .review-queue td { padding: 1rem; border-bottom: 1px solid var(--flint-border); }
+.review-queue thead th { background: var(--flint-surface-muted); color: var(--flint-muted); }
+.review-queue tr:last-child td, .review-queue tbody tr:last-child th { border: 0; }
+.review-queue td:last-child { text-align: right; }
+.review-queue a { color: var(--flint-link); }
+.review-detail { max-width: 46rem; }
+.review-detail p { color: var(--flint-muted); }
+.review-detail blockquote {
+  border-left: .25rem solid var(--flint-accent);
+  margin: 1.4rem 0;
+  padding: .5rem 1rem;
+  line-height: 1.65;
+}
+@media (max-width: 52rem) {
+  .report-dashboard { grid-template-columns: minmax(0, 1fr); }
+}

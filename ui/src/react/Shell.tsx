@@ -12,6 +12,7 @@ import { operationSummary, watchOperationCenter, type OperationCenter } from '..
 import '../shared/operations.css'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
+import { NotificationBell } from './NotificationBell.tsx'
 import { useLocale } from './locale.ts'
 
 interface Props extends ShellProps {
@@ -110,6 +111,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
             {(props.operationCenter || operationsSummary) &&
               <OperationIndicator center={(props.operationCenter ?? operationsSummary)!} summary={operationsSummary} />}
             <Slot entries={configured.header} props={props} />
+            {props.notificationCenter && <NotificationBell center={props.notificationCenter} />}
           </div>
         </div>
       </header>

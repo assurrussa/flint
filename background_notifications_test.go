@@ -27,6 +27,7 @@ type noticeFixture struct {
 	canExport bool
 	verified  bool
 	fail      bool
+	inbox     bool
 }
 
 func (f *noticeFixture) Send(_ context.Context, msg *mail.Email) error {
@@ -37,7 +38,7 @@ func (f *noticeFixture) Send(_ context.Context, msg *mail.Email) error {
 	return nil
 }
 
-func (f *noticeFixture) contacts(_ context.Context, p flint.Principal) (map[string]flint.NotificationContact, error) {
+func (f *noticeFixture) contacts(ctx context.Context, p flint.Principal) (map[string]flint.NotificationContact, error) {
 	if p.Namespace != "staff" || p.Subject != "staff" {
 		return nil, resource.ErrForbidden
 	}
@@ -47,6 +48,13 @@ func (f *noticeFixture) contacts(_ context.Context, p flint.Principal) (map[stri
 	if f.verified {
 		out["mail"] = flint.NotificationContact{Name: "mail", Value: mail.Addr("staff@example.test")}
 	}
+	if f.inbox {
+		contact, err := f.panel.InboxContact(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out[flint.NotificationInbox] = contact
+	}
 	return out, nil
 }
 
@@ -55,12 +63,23 @@ func (f *noticeFixture) build(_ context.Context, notice flint.OperationNotice) (
 	if notice.Channel == flint.NotificationMail {
 		return notification.Messages{Mail: mail.Message{Subject: notice.Event, Text: notice.URL}}, nil
 	}
+	if notice.Channel == flint.NotificationInbox {
+		return flint.InboxMessage{
+			IdempotencyKey: notice.IdempotencyKey, Kind: notice.Event, Title: "Export ready",
+			Destination: "flint.operations", Reference: notice.Operation.ID,
+		}.Messages(nil)
+	}
 	return notification.Messages{Channels: []any{telegramText{Text: notice.URL}}}, nil
 }
 
 func newNoticeFixture(t *testing.T) *noticeFixture {
 	t.Helper()
-	f := &noticeFixture{canExport: true, verified: true}
+	return newNoticeApp(t, false)
+}
+
+func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
+	t.Helper()
+	f := &noticeFixture{canExport: true, verified: true, inbox: inbox}
 	def, opts := reportDefinition(10_000, nil, func(context.Context) error {
 		if !f.canExport {
 			return resource.ErrForbidden
@@ -83,8 +102,27 @@ func newNoticeFixture(t *testing.T) *noticeFixture {
 			},
 		},
 	}
-	f.panel = flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
-		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Notify: f.build}))
+	modules := []flint.Module{
+		flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Notify: f.build}),
+	}
+	if inbox {
+		ready := &cfg.Notifications.Kinds[0]
+		ready.Channels = append(ready.Channels, flint.NotificationInbox)
+		modules = append(modules, flint.NotificationCenter(flint.NotificationCenterOptions{
+			ResolveReference: func(r *web.Request, destination, id string) string {
+				if destination != "flint.operations" || !f.canExport {
+					return ""
+				}
+				op, err := f.panel.ReadOperation(r.Context(), id)
+				if err != nil || op.Status != flint.OperationReady {
+					return ""
+				}
+				return flint.PanelURL(r, "/operations") + "#" + op.ID
+			},
+		}))
+	}
+	f.panel = flint.NewWithModules(cfg, modules...)
 	app := appearanceAppOptions(t, f.panel, "notice_")
 	app.Env = app.Env.With(map[string]string{
 		"QUEUE_CONNECTION": "database", "MAIL_MAILER": "host", "MAIL_FROM_ADDRESS": "host@example.test",
@@ -124,6 +162,40 @@ func (f *noticeFixture) retry(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
+}
+
+func TestOperationNoticeInbox(t *testing.T) {
+	f := newNoticeApp(t, true)
+	if err := f.panel.SetNotificationPreference(f.actor(), "export.ready", flint.NotificationInbox); err != nil {
+		t.Fatal(err)
+	}
+	const feed = "/manage/notifications/items"
+	id := f.submit(t, "inbox-first", "1")
+	page := f.client.GetJSON(feed).AssertOK().JSON[inboxPageResult]()
+	if len(f.built) != 1 || f.built[0].Channel != flint.NotificationInbox || len(f.delivered) != 0 ||
+		len(page.Items) != 1 || page.Unread != 1 || page.Items[0].URL != "/manage/operations#"+id ||
+		page.Items[0].Title != "Export ready" || page.Items[0].ReadAt != "" {
+		t.Fatalf("built %+v, external deliveries %v, inbox %+v", f.built, f.delivered, page)
+	}
+
+	// Acknowledging a notification leaves the operation itself unread.
+	f.client.PostJSON(page.Items[0].ReadURL, nil).AssertOK().AssertJSONPath("unread", 0)
+	if op, err := f.panel.ReadOperation(f.actor(), id); err != nil || !op.Unread {
+		t.Fatalf("notification changed operation: %+v, %v", op, err)
+	}
+
+	// Acknowledging a second operation leaves its notification unread.
+	second := f.submit(t, "inbox-second", "3")
+	if err := f.panel.MarkOperationRead(f.actor(), second); err != nil {
+		t.Fatal(err)
+	}
+	f.client.GetJSON(feed+"?unread=1").AssertOK().AssertJSONPath("unread", 1).
+		AssertJSONPath("items.0.url", "/manage/operations#"+second)
+	f.canExport = false
+	revoked := f.client.GetJSON(feed).AssertOK().JSON[inboxPageResult]()
+	if len(revoked.Items) != 2 || revoked.Unread != 1 || revoked.Items[0].URL != "" || revoked.Items[1].URL != "" {
+		t.Fatalf("revocation should remove both links and keep the history: %+v", revoked)
+	}
 }
 
 func TestOperationNoticeUsesLatestChannelOnRetry(t *testing.T) {

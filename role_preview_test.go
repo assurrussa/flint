@@ -123,12 +123,13 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 					return nil
 				},
 			}
-			panel = flint.NewWithModules(cfg, flint.Access(), flint.RolePreview(), reports)
+			panel = flint.NewWithModules(cfg, flint.Access(), flint.RolePreview(), flint.NotificationCenter(), reports)
 			opts := appearanceAppOptions(t, panel, "preview_")
 			opts.Routes.Web = func(router *routing.Router, _ *config.Config) {
 				router.Get("/panel/{remaining...}", func(*web.Request) *web.Response { return web.Text("host catch-all") })
 			}
 			client := laraveltest.New(t, opts)
+			client.Command("migrate --force").AssertSuccessful()
 			if err := panel.StartAccess(client.Context()); err != nil {
 				t.Fatal(err)
 			}
@@ -147,10 +148,13 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			root := path + "/view/" + as + "/" + encode([]byte("/panel/reports"))
 			viewer.GetJSON(path+"?role="+as).AssertOK().AssertJSONPath("role.id", as)
 			viewer.Get(path + "?role=" + as + "&return_to=%2Fpanel%2Freports").AssertRedirect(root)
-			viewer.Get("/panel").AssertOK().AssertSee(`"saveUrl":"/panel/reports"`)
+			viewer.Get("/panel").AssertOK().AssertSee("notificationCenter").AssertSee(`"saveUrl":"/panel/reports"`)
 			viewer.GetJSON("/panel/missing-report").AssertStatus(http.StatusNotFound)
 			viewer.GetJSON(root + "/missing-report").AssertStatus(http.StatusNotFound)
-			viewer.Get(root + "/reports").AssertOK().AssertSee(`"saveUrl":""`).AssertSee("real report").AssertSee(`"viewer":"auditor"`).
+			viewer.GetJSON(root + "/notifications/items").AssertStatus(http.StatusNotFound)
+			viewer.PostJSON(root+"/notifications/read-all", nil).AssertStatus(http.StatusForbidden)
+			viewer.Get(root + "/reports").AssertOK().AssertDontSee("notificationCenter").
+				AssertSee(`"saveUrl":""`).AssertSee("real report").AssertSee(`"viewer":"auditor"`).
 				AssertSee("Role preview: Report reader").AssertSee(`"canExport":false`).AssertDontSee("never in preview")
 			client.WithHeader("X-Test-Subject", "owner").Get(root + "/reports").AssertOK()
 			viewer.Get(root + "/access").AssertStatus(http.StatusForbidden)
