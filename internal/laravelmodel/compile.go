@@ -30,8 +30,8 @@ import (
 // Options connects resource operations to application scopes and policies.
 type Options[T any] struct {
 	// Connection optionally selects one Laravel database for this resource.
-	// Ordinary create and update use a transaction on its writer. Leave this
-	// nil for the app connection and built-in transactional integrations.
+	// Individual writes use a transaction on its writer. Deletion requires
+	// SoftDelete or a Delete callback. Leave this nil for the app connection.
 	Connection *db.DB
 	// Scope defines which rows the active principal may see. Add predicates
 	// to the supplied query and return it. Flint groups these predicates
@@ -75,8 +75,17 @@ type Options[T any] struct {
 	Delete func(context.Context, *T) error
 	// AfterWrite runs in the same Laravel database transaction as the write.
 	AfterWrite func(context.Context, resource.Operation, T) error
+	// TitleAction can replace the default create button with an authorized
+	// local link or hint. A zero result retains the standard list header.
+	TitleAction func(context.Context, resource.ListContext) (resource.ListTitleAction, error)
 	// Filters adds to or excludes filters inherited from fields and the model.
 	Filters []crud.Option[T]
+	// DefaultFilters supplies server-side fallbacks for absent list filters.
+	// A request can override these values. Keep access restrictions in Scope.
+	DefaultFilters map[string]string
+	// ListScope adds a condition group after validating the effective list
+	// filters. The map is private to this call. Return nil for no extra condition.
+	ListScope func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)
 	// Relations declares native belongs_to fields, appended after the ordinary fields.
 	Relations []Relation[T]
 	// RelationManagers adds collection tabs to the saved record's viewer and editor.
@@ -121,6 +130,7 @@ type Compiled interface {
 	FocusedRecord(ctx context.Context, id string) (resource.Record, error)
 	DuplicateForm(ctx context.Context, id string, filters map[string]string) (resource.Record, error)
 	CreateForm(ctx context.Context, filters map[string]string) (resource.Record, error)
+	ListTitleAction(ctx context.Context, view resource.ListContext) (resource.ListTitleAction, error)
 	ValidateListQuery(query resource.Query) error
 	Count(ctx context.Context) (int, error)
 	Pagination() datagrid.Pagination
@@ -262,6 +272,10 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	if err := validateDefaultFilters(filters, options.DefaultFilters); err != nil {
+		return nil, err
+	}
+	options.DefaultFilters = maps.Clone(options.DefaultFilters)
 	deletedAt, err := compileTrash(def, options, columns, fields, filters, revision)
 	if err != nil {
 		return nil, err
@@ -297,7 +311,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		BulkRestore: def.BulkRestore, BulkTrash: def.BulkTrash, CompactActions: def.CompactActions,
 		Key: def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
-		Filters: make([]resource.Filter, 0, len(filters)),
+		Filters: make([]resource.Filter, 0, len(filters)), Navigation: def.Navigation,
 	}
 	for _, field := range fields {
 		metadata := field.field

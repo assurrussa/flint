@@ -1,0 +1,133 @@
+import { expect, test } from '@playwright/test';
+import { signIn } from './support.js';
+
+const products = '/admin/demo-products';
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+test('applying another condition keeps an explicit false toggle from a direct link', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/categories?filter.active=0');
+  const active = button(page, 'Remove filter Only active');
+  await expect(active).toHaveText('Only active · No');
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Office');
+  await button(page, 'Apply filters').click();
+  await expect(page).toHaveURL(url => url.searchParams.get('filter.name') === 'Office');
+  await expect(active).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('filter.active')).toBe('0');
+  const office = page.getByRole('row').filter({ hasText: 'Office' });
+  await expect(office).toHaveCount(0);
+  await active.click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('filter.active') && url.searchParams.get('filter.name') === 'Office');
+  await expect(office).toBeVisible();
+  await page.goBack();
+  await expect(active).toHaveText('Only active · No');
+  await expect(office).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Only active' }).check();
+  await button(page, 'Apply filters').click();
+  await expect(page).toHaveURL(url => url.searchParams.get('filter.active') === 'true');
+  await expect(office).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Only active' }).uncheck();
+  await button(page, 'Apply filters').click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('filter.active'));
+  await expect(active).toHaveCount(0);
+});
+
+test('a single removal keeps the applied search and other filters across history and keyboard navigation', async ({ page }, info) => {
+  if (info.project.name === 'vue') {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+  }
+  await signIn(page);
+  const params = { 'filter.search': 'p', 'filter.stores.name': 'Riverside', sort: '-name' };
+  await page.goto(products + '?' + new URLSearchParams({ ...params, 'filter.seller.name': 'Portside' }));
+  const seller = button(page, 'Remove filter Seller');
+  const stores = button(page, 'Remove filter Stores');
+  const filters = button(page, 'Filters');
+  const rows = page.locator('.flint-list .datagrid-table tbody tr');
+  const search = page.getByRole('searchbox', { name: 'Search' });
+  await expect(page.locator('.flint-list .datagrid-empty')).toContainText('No records match this search and these filters.');
+  await filters.click();
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await expect(seller).toHaveText('Seller · Portside');
+  await expect(stores).toHaveText('Stores · Riverside');
+  await page.mouse.move(1, 1);
+  const path = info.outputPath('active-filters.png');
+  await page.screenshot({ path, animations: 'disabled' });
+  await info.attach('active-filters', { path, contentType: 'image/png' });
+  await filters.click();
+  await page.getByRole('textbox', { name: 'Stores', exact: true }).fill('Unapplied');
+  await search.fill('Unsaved draft');
+  await filters.click();
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await expect(stores).toHaveText('Stores · Riverside');
+
+  await seller.focus();
+  await page.keyboard.down('Enter');
+  try {
+    await expect(stores).toBeFocused();
+    await page.keyboard.down('Enter');
+  } finally {
+    await page.keyboard.up('Enter');
+  }
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Signal Lamp');
+  await expect(search).toHaveValue('p');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(params);
+  await stores.press('Enter');
+  await expect(filters).toBeFocused();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.last()).toContainText('Cable Clip');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ 'filter.search': 'p', sort: '-name' });
+  await page.goBack();
+  await expect(rows).toHaveCount(1);
+  await expect(stores).toBeVisible();
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(params);
+});
+
+test('active filters wrap long text, change language and stay applied when removal is interrupted', async ({ page }) => {
+  await signIn(page);
+  const value = '<b>' + 'x'.repeat(96) + '</b>';
+  await page.goto(products + '?' + new URLSearchParams({ 'filter.stores.name': value }));
+  const remove = button(page, 'Remove filter Stores');
+  await expect(remove).toContainText(value);
+  await expect(remove.locator('b')).toHaveCount(0);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme: width === 1280 ? 'light' : 'dark' });
+    await expect(remove).toBeVisible();
+    expect(await remove.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
+      node.getBoundingClientRect().right <= window.innerWidth)).toBeTruthy();
+  }
+  await page.getByRole('textbox', { name: 'Stores', exact: true }).fill('Unapplied');
+  await page.getByRole('searchbox').fill('Pending');
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'Русский').click();
+  try {
+    await expect(button(page, 'Снять фильтр Магазины')).toContainText(value);
+    await expect(page.getByRole('textbox', { name: 'Магазины', exact: true })).toHaveValue('Unapplied');
+    await expect(page.getByRole('searchbox')).toHaveValue('Pending');
+  } finally {
+    await page.locator('.flint-locale summary').click();
+    await button(page, 'English').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  }
+
+  const release = Promise.withResolvers();
+  await page.route('**/admin/demo-products', async route => {
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await remove.press('Enter');
+    await expect(remove).toBeDisabled();
+    const search = page.getByRole('searchbox', { name: 'Search' });
+    await search.fill('Signal');
+    await search.press('Enter');
+    await expect(page).toHaveURL(/filter\.search=Signal/);
+    await expect(remove).toBeEnabled();
+  } finally {
+    release.resolve();
+  }
+  await expect(remove).toContainText(value);
+  expect(new URL(page.url()).searchParams.get('filter.stores.name')).toBe(value);
+});

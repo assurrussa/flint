@@ -15,7 +15,6 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/modelscope"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -169,6 +168,10 @@ func (s *store[T]) prepareBatchTrashTransition(
 }
 
 func (s *store[T]) transitionTrash(ctx context.Context, id, expected string, operation resource.Operation) error {
+	ctx, err := s.writeContext(ctx)
+	if err != nil {
+		return err
+	}
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		row, err := s.prepareTrashTransition(ctx, id, expected, operation)
 		if err != nil {
@@ -182,7 +185,11 @@ func (s *store[T]) transitionTrash(ctx context.Context, id, expected string, ope
 // In a batch, validate every row before any write or model event runs.
 func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected string, operation resource.Operation) (T, error) {
 	var empty T
-	builder := s.trashScope(s.scoped(ctx), operation == resource.Restore)
+	scope, err := s.writeScope(ctx, operation)
+	if err != nil {
+		return empty, err
+	}
+	builder := s.trashScope(scope, operation == resource.Restore)
 	if err := s.checkMutationConnection(ctx, builder); err != nil {
 		return empty, err
 	}
@@ -252,8 +259,4 @@ func (s *store[T]) checkMutationConnection(ctx context.Context, builder *model.B
 		return errors.New("resource mutation scope must use the context database connection")
 	}
 	return nil
-}
-
-func (s *store[T]) scopeConnection(ctx context.Context, builder *model.Builder[T]) (*db.DB, error) {
-	return modelscope.Connection(ctx, s.key.field.Column, builder)
 }

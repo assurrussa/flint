@@ -126,7 +126,7 @@ func (s *store[T]) visible(ctx context.Context, query *model.Builder[T]) (*model
 }
 
 func (s *store[T]) findWritten(ctx context.Context, id string, operation resource.Operation) (T, error) {
-	query, err := s.writeScope(ctx)
+	query, err := s.writeScope(ctx, operation)
 	if err != nil {
 		var empty T
 		return empty, err

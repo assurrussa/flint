@@ -2,6 +2,7 @@
 package crud
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"slices"
@@ -119,7 +120,8 @@ func installResource(
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{
 			ID: id, Title: definition.Title, Titles: definition.Titles,
-			Path: path, Parent: panelweb.HomeDestination, Order: order, Authorize: canList,
+			Path: path, Parent: cmp.Or(definition.Navigation.Parent, panelweb.HomeDestination),
+			Order: cmp.Or(definition.Navigation.Order, order), Hidden: definition.Navigation.Hidden, Authorize: canList,
 		},
 		panelweb.Navigation{ID: createID, Title: "New record", Titles: map[string]string{"ru": "Создание"}, Parent: id, Hidden: true},
 		panelweb.Navigation{

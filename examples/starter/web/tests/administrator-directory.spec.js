@@ -111,14 +111,16 @@ test('groups local administrators and roles without making the catalogue public'
   await expect(people.locator('.datagrid-scroll')).toHaveAttribute('data-density', 'spacious');
 
   await people.getByRole('button', {name: 'Filters', exact: true}).click();
-  await people.getByLabel('Email or name').fill('DIRECTORY-MEMBER');
+  const accountFilter = people.getByRole('textbox', {name: 'Email or name', exact: true});
+  await accountFilter.fill('DIRECTORY-MEMBER');
   await people.getByRole('button', {name: 'Apply filters', exact: true}).click();
   await expect(people.getByRole('row').filter({hasText: memberEmail})).toBeVisible();
   await expect(people.getByRole('row').filter({hasText: ownerEmail})).toHaveCount(0);
   // The directory's "search" key denotes a text filter, not a toolbar search.
   const invitation = page.locator('.flint-heading').getByText(/^(Invite administrator|Administrator invitations are disabled\.)/);
   const titleAction = await invitation.innerText();
-  await people.getByLabel('Email or name').fill('no-such-administrator');
+  await expect(people.getByRole('button', {name: 'Remove filter Email or name', exact: true})).toBeVisible();
+  await accountFilter.fill('no-such-administrator');
   await people.getByRole('button', {name: 'Apply filters', exact: true}).click();
   await expect(people.locator('.datagrid-empty[role="status"]')).toContainText('No records match these filters.');
   await expect(invitation).toHaveText(titleAction);

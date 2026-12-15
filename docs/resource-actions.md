@@ -177,3 +177,33 @@ the resource.
 
 From the repository root, run `make test-browser-actions` for the
 [React and Vue order scenarios](../examples/starter/web/tests/actions.spec.js).
+
+## Add an action to the list heading
+
+Use `ModelOptions.TitleAction` for a local link or an explanation next to
+the list title. Flint evaluates the callback after authorizing the list and
+validating its query. It does not run in role preview, during export or when
+a Go caller reads rows. The callback must check access to any custom
+destination. The destination must authorize each request independently.
+The callback receives the same effective filter values as `ListScope`.
+For resources with soft deletion, use `list.Trashed` to distinguish the
+trash view. Flint omits the reserved `deleted` key from both filter maps.
+
+```go
+options.TitleAction = func(ctx context.Context, list resource.ListContext) (resource.ListTitleAction, error) {
+    if list.CreateURL == "" || list.Filters["post"] == "" {
+        return resource.ListTitleAction{}, nil
+    }
+    return resource.ListTitleAction{
+        Label: "Attach file", Labels: map[string]string{"ru": "Прикрепить файл"},
+        URL: list.CreateURL,
+    }, nil
+}
+```
+
+The zero value preserves the standard header. A label without a URL replaces
+the button with a hint. Use `list.CreateURL` to retain the authorized create
+link with its current filters, order and pagination. For another panel page
+build a site-relative link with `flint.PanelURLFromContext`. The
+[Starter attachment resource](../examples/starter/bootstrap/message_attachments.go)
+also checks that its parent post is active.
