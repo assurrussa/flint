@@ -1,0 +1,168 @@
+# Save related records with a form
+
+Use `flint.BelongsTo` for one existing record and `flint.BelongsToMany`
+for a set of links. The user can change the selection before the parent
+exists. **Save** commits the entire form. **Cancel** leaves the links alone.
+
+| What the user edits | Declaration | When changes take effect |
+| --- | --- | --- |
+| A set of existing product IDs in a join table | `flint.BelongsToMany` | With the parent form |
+| A list of predefined string keys in one JSON column | [fields.MultiSelect](datagrid.md#select-and-multiselect-fields) | With the parent form |
+| Owned rows with their own quantities and order | [flint.Repeater](reactive-forms.md#save-children-with-the-parent) | With the parent form |
+| Individual links on an existing record | [flint.Related](relation-manager.md#attach-and-detach-existing-records) | Immediately from the tab |
+
+## Build a product collection
+
+Try the [Starter walkthrough](../examples/starter/README.md#build-a-product-collection)
+in React or Vue. See the [desktop search](starter-collection-react.png) and
+[mobile selection](starter-collection-vue.png). The [model](../examples/starter/models/demo_catalog.go)
+declares the native relationship and the [migration](../examples/starter/database/migrations/demo_catalog.go)
+makes each collection and product pair unique. Use real foreign keys and
+make sure the join table accepts inserts with just the two keys.
+
+The [registration](../examples/starter/bootstrap/collections.go) adds a
+seller selector and a product selector. The following excerpt omits translations.
+
+```go
+products := flint.BelongsToMany[models.DemoCollection](
+    "products", "Products", "products", orderProducts,
+    func(p models.DemoProduct) string { return p.Name },
+    fields.Editable(), fields.SearchChoicesBy("name"),
+).MinItems(1).MaxItems(5).
+    AllowAttach(canLinkCollectionProduct).
+    AllowDetach(canLinkCollectionProduct).
+    Build()
+
+options.Relations = append(options.Relations, products)
+options.Reactive = append(options.Reactive,
+    flint.DependentRelation("products", []string{"seller"}, collectionProducts))
+```
+
+The first argument names the form field. The third names a direct
+`[]Product` relationship tagged `belongs_to_many` on the model. The two
+names may differ. Declare the selector on the parent form. Dependencies
+must be scalar fields on that form, such as a seller or campus selector.
+Put the base access predicates in the selector's scope
+and leave the native relation unfiltered. The dependent callback adds
+another group of predicates using the current draft. Both callbacks must
+use the supplied builder and leave its connection unchanged.
+
+- Authorize the parent operation and access to the referenced catalog in
+  the host. The selector can work without a second CRUD registration.
+  Scope all results, including direct searches and initial selections.
+- Use `fields.SearchChoicesBy` on a mapped text column for large catalogs.
+  Search returns up to 50 candidates. Opening the form also resolves
+  selected records outside that page. A change of seller triggers a new
+  preview. The user can remove invalid selections before saving.
+- Declare both changes explicitly. Missing attach or detach policies
+  deny that change. Each callback receives the current context, the
+  candidate parent for additions or original parent for removals, and
+  the affected related record. A new parent may have no ID yet.
+- Bounds default to 0 through 100. Set `MaxItems` from 1 through 1000.
+  Use `MinItems` or `fields.Required()` for a nonempty selection.
+  Submit distinct string IDs, including decimal strings for numeric keys.
+  In Go, pass a `[]string` to `resource.UpdateCommand.Values`.
+  Omitting the field preserves the links and rechecks their eligibility.
+  An empty array explicitly clears an optional selection.
+- Save locks the parent on update, checks the original membership and
+  locks selected targets. Flint applies only the difference, then invokes
+  `AfterWrite` in the same transaction. A failed callback rolls back the
+  parent and links. Removing a link leaves the related record intact.
+  A partially visible set cannot be replaced. A writable relation tab
+  cannot manage the same relationship on that resource.
+
+A collection with a numeric revision advances once on a links-only change.
+A no-op preserves the revision. All writers for a versioned resource must
+advance the parent revision when changing its links.
+
+## Edit without a revision column
+
+The [training application](../examples/starter/web/testdata/consumer/training.go)
+keeps sessions, campuses, instructors and their join table on a second
+connection. It uses a snapshot because the existing session table has no
+revision column.
+
+```go
+definition.Concurrency = flint.Concurrency{Snapshot: true}
+options.Connection = businessDB
+```
+
+Choose one concurrency mode. The snapshot is an opaque token calculated
+with the Laravel application key over the resource, ID, editable stored
+fields and sorted IDs of the declared collections. Use the same stable
+application key on every replica. No snapshot column or panel migration
+is required. The [connection rules](resource-forms.md#use-a-separate-database-for-ordinary-forms)
+also apply to searches, previews, validation and writes. Set
+`ModelOptions.Connection` explicitly to use a different database.
+A scope alone cannot redirect a snapshot or many-to-many form, even
+when the application supplies its own writer.
+
+Keep the original `record.snapshot` while editing. Send it as `snapshot`
+on preview and update, including a retry after a validation error. For
+direct updates use `resource.UpdateCommand.Snapshot`. A missing or malformed
+token fails validation. A stale token produces a record conflict, including
+when another user changed only links. The stock clients preserve the draft
+and ask the user to reopen the record. Review the latest values before
+applying changes again.
+
+This mode compares current contents. It cannot detect a value that changed
+and then returned to its original state, or changes outside the declared
+fields and memberships. Use a numeric revision when every transition matters.
+Snapshot mode covers ordinary edits. It does not enable deletion, inline or
+bulk actions, or nested row editors.
+
+## Use the picker on a custom page
+
+Both SDKs export `ChoicePicker`, `ChoiceValue`, `ChoiceSource` and
+`FieldChoice`. The [React planner](../examples/starter/web/testdata/consumer/TrainingPlanner.tsx)
+and [Vue planner](../examples/starter/web/testdata/consumer/TrainingPlanner.vue)
+use the same picker without submitting a Resource form.
+
+```tsx
+import { ChoicePicker, type ChoiceValue } from '@assurrussa/flint-react'
+import { useState } from 'react'
+
+function Shortlist({ source }: { source: string }) {
+  const [ids, setIDs] = useState<ChoiceValue>([])
+  return <>
+    <label htmlFor="shortlist">Shortlist</label>
+    <ChoicePicker id="shortlist" label="Shortlist" multiple maxItems={2}
+      source={source} value={ids} onChange={setIDs} />
+  </>
+}
+```
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { ChoicePicker, type ChoiceValue } from '@assurrussa/flint-vue'
+
+defineProps<{ source: string }>()
+const ids = ref<ChoiceValue>([])
+</script>
+
+<template>
+  <label for="shortlist">Shortlist</label>
+  <ChoicePicker id="shortlist" label="Shortlist" multiple :max-items="2"
+    :source="source" v-model="ids" />
+</template>
+```
+
+Use a string ID or `null` for one selection and a string array for multiple
+selections. Provide a visible label associated with `id`. Pass `choices`
+for local options. For remote search, use a same-origin URL accepting `q`
+and returning `{"choices":[{"value":"7","label":"Jordan Bell"}]}`, or a
+callback `(term, signal) => Promise<FieldChoice[]>`. Recreate the source when
+the parent selection changes and pass the abort signal to the request.
+Keep the callback stable between renders of the same search context.
+Set `searchDisabled` to prevent new selections while allowing users to
+remove old links. Set `disabled` to block both operations.
+Preload the current labels in `choices` or supply a [resolver for missing IDs](../examples/starter/web/testdata/consumer/instructors.ts).
+The host owns authorization, validation and saving on custom pages.
+
+Rebuild custom clients with the SDK from the same Go module before enabling
+snapshot or many-to-many forms. Flint checks the `relationForms` capability
+at startup. Other resources continue to work with the previous client.
+
+Run `make test-browser-relations` for the Starter and `make test-consumer`
+for the packaged SDKs and the training application.

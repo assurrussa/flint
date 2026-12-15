@@ -490,7 +490,7 @@ func checkRemoteProducts(t *testing.T, b managedTestBrowser, o *oauthFixture, c 
 	if len(sellers) != 1 || sellers[0]["name"] != "Remote seller" {
 		t.Fatal("missing seller projection")
 	}
-	values := map[string]string{"name": "Настольная лампа", "price": "249000", "seller": sellers[0]["id"]}
+	values := map[string]string{"name": "Desk lamp", "price": "249000", "seller": sellers[0]["id"]}
 	create := c.submit(t, "inventory-lamp-001", "", values)
 	if update.Changes[0].Before != "149900" || c.product(t, "Sample")["price"] != "149900" || c.product(t, values["name"]) != nil {
 		t.Fatal("remote proposal changed the catalogue before review")

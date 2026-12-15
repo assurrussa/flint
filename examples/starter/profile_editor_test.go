@@ -35,9 +35,9 @@ func TestStarterProfileEditor(t *testing.T) {
 			page := owner.Get(path).AssertOK().AssertProp("profileForm.fields.1.value", "")
 			token := page.Request.Session().Token()
 			owner.Post(path, url.Values{
-				"_token": {token}, "name": {"Alex"}, "patronymic": {"  Иванович  "}, "job_title": {"Editor"},
+				"_token": {token}, "name": {"Alex"}, "patronymic": {"  Ivanovich  "}, "job_title": {"Editor"},
 			}).AssertRedirect(path)
-			owner.Get(path).AssertOK().AssertProp("profile.name", "Alex").AssertProp("profileForm.fields.1.value", "Иванович")
+			owner.Get(path).AssertOK().AssertProp("profile.name", "Alex").AssertProp("profileForm.fields.1.value", "Ivanovich")
 			owner.Post(path, url.Values{"_token": {token}, "patronymic": {""}}).AssertRedirect(path)
 			owner.Get(path).AssertOK().AssertProp("profileForm.fields.1.value", "").
 				AssertProp("profileForm.fields.2.value", "Editor").AssertProp("profile.name", "Alex")

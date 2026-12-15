@@ -131,6 +131,7 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	browser.send(http.MethodPatch, record+"/restore", `{"revision":"3"}`, h).wantStatus(t, http.StatusOK)
 	checkProductMetric(t, browser, "7")
 	browser.get(record+"/edit").wantStatus(t, http.StatusOK)
+	checkDemoCollections(t, setup, browser, h, seller)
 	checkSellerProducts(t, setup, browser, h, seller)
 	checkStoreRelations(t, setup, browser, h, product)
 	checkDemoOrders(t, setup, browser, h, seller)

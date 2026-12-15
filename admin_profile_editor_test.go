@@ -120,22 +120,22 @@ func verifyIndependentProfileEditor(t *testing.T, app *laraveltest.Client) {
 		sendAdminCookieRequest(t, client, http.MethodGet, profileEditorPath, nil, cookie).AssertOK().
 			AssertProp(profileFirstValue, name).AssertProp(profileExtraValue, extra)
 	}
-	save("", "  Иванович  ", http.StatusSeeOther)
-	check("", "Иванович")
-	save("Иван", "Петрович", http.StatusSeeOther)
-	check("Иван", "Петрович")
+	save("", "  Ivanovich  ", http.StatusSeeOther)
+	check("", "Ivanovich")
+	save("Alex", "Petrovich", http.StatusSeeOther)
+	check("Alex", "Petrovich")
 	save("Rejected", "rollback", http.StatusInternalServerError)
-	check("Иван", "Петрович")
+	check("Alex", "Petrovich")
 	save("Rejected", "extra key", http.StatusInternalServerError)
-	check("Иван", "Петрович")
+	check("Alex", "Petrovich")
 	save("", "not saved", http.StatusUnprocessableEntity)
-	check("Иван", "Петрович")
-	save("Иван", "", http.StatusSeeOther)
-	check("Иван", "")
-	save("Иван", "Иванович", http.StatusSeeOther)
+	check("Alex", "Petrovich")
+	save("Alex", "", http.StatusSeeOther)
+	check("Alex", "")
+	save("Alex", "Ivanovich", http.StatusSeeOther)
 	sendAdminCookieRequest(t, client, http.MethodPost, profileEditorPath,
 		url.Values{"_token": {token}, "name": {"Renamed"}}, cookie).AssertRedirect(profileEditorPath)
-	check("Renamed", "Иванович")
+	check("Renamed", "Ivanovich")
 	sendAdminCookieRequest(t, client, http.MethodPost, profileEditorPath,
 		url.Values{"_token": {token}, "id": {"2"}, profileExtraKey: {"forged"}}, cookie).AssertStatus(http.StatusBadRequest)
 	sendAdminCookieRequest(t, client, http.MethodPost, profileEditorPath,
@@ -144,7 +144,7 @@ func verifyIndependentProfileEditor(t *testing.T, app *laraveltest.Client) {
 		form := url.Values{"_token": {token}, "name": {"Rejected"}, profileExtraKey: {"unexpected"}}
 		sendAdminCookieRequest(t, request, http.MethodPost, profileEditorPath, form, cookie).AssertStatus(http.StatusBadRequest)
 	}
-	check("Renamed", "Иванович")
+	check("Renamed", "Ivanovich")
 }
 
 func nonNativeProfileClients(client *webtest.Client) []*webtest.Client {

@@ -54,6 +54,12 @@ func (s *store[T]) previewInputs(draft Draft[T], locked string) []string {
 			inputs = append(inputs, f.field.Key)
 		}
 	}
+	for _, m := range s.many {
+		f := m.metadata()
+		if (binding{field: f}).writable(op) {
+			inputs = append(inputs, f.Key)
+		}
+	}
 	return inputs
 }
 
@@ -64,6 +70,9 @@ func (s *store[T]) previewInput(values map[string]json.RawMessage, op resource.O
 	for key, raw := range values {
 		if allowed != nil && !slices.Contains(allowed, key) {
 			return nil, resource.ErrInvalidQuery
+		}
+		if s.manyByKey(key) != nil {
+			continue
 		}
 		i := slices.IndexFunc(s.fields, func(f binding) bool { return f.field.Key == key })
 		if i < 0 {
@@ -87,12 +96,16 @@ func (s *store[T]) previewInput(values map[string]json.RawMessage, op resource.O
 }
 
 func (s *store[T]) formContext(ctx context.Context) (context.Context, error) {
+	ctx, err := s.writeContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	ctx = db.Writer(ctx)
 	conn, err := s.scopeConnection(ctx, s.scoped(ctx))
 	if err != nil {
 		return nil, err
 	}
-	return conn.Context(ctx), nil
+	return db.Writer(conn.Context(ctx)), nil
 }
 
 func (s *store[T]) formDraft(ctx context.Context, id string) (Draft[T], error) {
@@ -132,7 +145,7 @@ func (s *store[T]) initialForm(
 ) (*resource.ReactiveForm, error) {
 	spec := s.formSpec()
 	spec.Dependencies = s.previewInputs(draft, locked)
-	input := resource.Mutation{Values: map[string]json.RawMessage{}}
+	input := resource.Mutation{Snapshot: record.Snapshot, Values: map[string]json.RawMessage{}}
 	if draft.Original == nil {
 		for _, key := range spec.Dependencies {
 			if val, exists := record.Values[key]; exists {
@@ -176,6 +189,9 @@ func (s *store[T]) preview(
 	op := resource.Create
 	if draft.Original != nil {
 		op = resource.Update
+		if err := s.checkSnapshot(ctx, *draft.Original, input.Snapshot, false); err != nil {
+			return empty, err
+		}
 		if input.Revision != "" {
 			current, versioned := s.version(*draft.Original)
 			if versioned && input.Revision != strconv.FormatInt(current, 10) {
@@ -254,6 +270,9 @@ func (s *store[T]) detailRows(ctx context.Context, row T) (map[string][]resource
 
 func (s *store[T]) projectWithRows(ctx context.Context, row T) (resource.Record, error) {
 	record, err := s.project(ctx, row)
+	if err == nil && record.CanUpdate {
+		err = s.editState(ctx, row, &record, false)
+	}
 	if err == nil && s.HasRepeaters() {
 		record.Repeaters, err = s.detailRows(ctx, row)
 	}

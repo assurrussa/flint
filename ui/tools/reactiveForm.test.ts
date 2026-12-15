@@ -384,3 +384,107 @@ test('simple repeater fields need no reactions, conditional edits stay local whi
   assert.equal(cells()[1].value, '3')
   assert.deepEqual(calls[2].repeaters.items, [{ values: { type: '1', room: '3' } }])
 })
+
+test('dependent multiple selections keep invalid labels and the initial snapshot until the draft is closed', async t => {
+  const props = setup([])
+  props.resource.fields = [field('campus'), { ...field('instructors'), kind: 'multiselect', relationMany: true }]
+  props.record = { id: '3', snapshot: 'opening', values: { campus: '1', instructors: ['7', '8'] } }
+  const retained = { value: '7', label: 'Casey' }
+  const incompatible = { value: '8', label: 'Jules' }
+  const next = { value: '9', label: 'Ray' }
+  props.reactive = {
+    url: '/sessions/3/preview', dependencies: ['campus', 'instructors'], fields: [{ key: 'instructors', searchable: true }],
+    initial: { choices: { instructors: [retained, incompatible] } },
+  }
+  const { calls, tick } = network(t, (url, body) => {
+    if (body.search) return Response.json({ choices: { instructors: [next] } })
+    if (url.endsWith('/preview')) return Response.json({
+      choices: { instructors: [retained, next] },
+      ...(body.values.instructors.includes('8') && { invalid: { instructors: 'Review the selection.' } }),
+    })
+    return Response.json({ record: { id: '3', snapshot: 'another', values: { instructors: ['7'] } } }, { status: 409 })
+  })
+  const editor = createEditor(props, () => {})
+  props.record = { ...props.record, snapshot: 'redirect' }
+  editor.set('campus', '2')
+  await tick()
+  const draft = editor.getState().draft!
+  assert.deepEqual(draft.choices!.instructors, [{ ...incompatible, disabled: true }, retained, next])
+  assert.deepEqual(editor.getState().values.instructors, ['7', '8'])
+  const source = editor.search!('instructors')
+  assert.equal(typeof source, 'function')
+  if (typeof source === 'function') assert.deepEqual(await source('Ray', new AbortController().signal), [next])
+  await editor.submit('save')
+  assert.equal(calls.length, 2)
+  editor.set('instructors', ['7', '9'])
+  await tick()
+  await editor.submit('save')
+  assert.deepEqual(calls[3].values, { campus: '2', instructors: ['7', '9'] })
+  assert.deepEqual(calls.map(call => call.snapshot), ['opening', 'opening', 'opening', 'opening'])
+  assert.equal(editor.getState().conflict?.record.snapshot, 'another')
+  assert.equal(editor.getState().conflict?.reopen, true)
+  assert.deepEqual(editor.getState().values.instructors, ['7', '9'])
+  await editor.submit('save', true)
+  assert.equal(calls.length, 4)
+})
+
+test('a cleared parent blocks new choices but allows removing a retained selection', async t => {
+  const props = setup([])
+  const members = { ...field('members'), kind: 'multiselect', relationMany: true, required: false }
+  props.resource.fields = [{ ...field('team'), nullable: true, required: false }, members]
+  props.record = { id: '3', snapshot: 'initial', values: { team: '1', members: ['8'] } }
+  props.reactive = {
+    url: '/projects/3/preview', dependencies: ['team', 'members'], fields: [{ key: 'members', searchable: true }],
+    initial: { choices: { members: [{ value: '8', label: 'Casey' }, { value: '9', label: 'Kai' }] } },
+  }
+  const { calls, tick } = network(t, url => url.endsWith('/preview')
+    ? Response.json({ disabled: ['members'] }) : Response.json({ location: '/projects' }))
+  const editor = createEditor(props, () => {})
+  const control = () => controlProps(props, editor.getState(), editor, members, 'en')
+  editor.set('team', null)
+  assert.equal(control().disabled, true)
+  await tick()
+  assert.equal(control().searchDisabled, true)
+  assert.equal(control().disabled, false)
+  assert.deepEqual(control().choices, [{ value: '8', label: 'Casey', disabled: true }])
+  assert.equal(controlProps({ ...props, submitUrl: undefined }, editor.getState(), editor, members, 'en').disabled, true)
+  editor.set('members', [])
+  await tick()
+  await editor.submit('save')
+  assert.deepEqual(calls.at(-1), { values: { team: null, members: [] }, snapshot: 'initial' })
+})
+
+test('a search-only snapshot rejection identifies the required recovery in the form', async t => {
+  const props = setup([])
+  const message = 'Reopen the record before saving.'
+  network(t, () => Response.json({ errors: { _form: message } }, { status: 422 }))
+  const editor = createEditor(props, () => {})
+  const source = editor.search!('product')
+  assert.equal(typeof source, 'function')
+  if (typeof source === 'function') await assert.rejects(source('Pen', new AbortController().signal))
+  assert.equal(editor.getState().draft?.problems._form, message)
+})
+
+test('a fast parent change keeps the off-page selection label without offering it as a new choice', async t => {
+  const props = setup([])
+  const members = { ...field('members'), kind: 'multiselect', relationMany: true }
+  props.resource.fields = [field('team'), members]
+  props.record = { id: '3', snapshot: 'initial', values: { team: '1', members: [] } }
+  props.reactive = {
+    url: '/projects/3/preview', dependencies: ['team', 'members'], fields: [{ key: 'members', searchable: true }],
+    initial: { choices: { members: [] } },
+  }
+  const { tick } = network(t, (_, data) => data.search
+    ? Response.json({ choices: { members: [{ value: '55', label: 'Rob' }, { value: '89', label: 'Robert' }] } })
+    : Response.json({ choices: { members: [] }, invalid: { members: 'Select an available option.' } }))
+  const editor = createEditor(props, () => {})
+  const source = editor.search!('members')
+  assert.equal(typeof source, 'function')
+  if (typeof source === 'function') await source('rob', new AbortController().signal)
+  editor.set('members', ['55'])
+  editor.set('team', '2')
+  await tick()
+  const control = controlProps(props, editor.getState(), editor, members, 'en')
+  assert.deepEqual(control.choices, [{ value: '55', label: 'Rob', disabled: true }])
+  assert.deepEqual(pickerOptions(initialChoicePicker(), control.choices!), [])
+})

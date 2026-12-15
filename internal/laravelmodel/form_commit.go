@@ -14,7 +14,11 @@ func (s *store[T]) prepareCreate(
 	if !s.HasReactiveForm() {
 		return nil, s.checkGroups(input, nil)
 	}
-	if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
+	q, err := s.writeScope(ctx, resource.Create)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.checkMutationConnection(ctx, q); err != nil {
 		return nil, err
 	}
 	if err := s.validateRelations(ctx, changes); err != nil {
@@ -35,7 +39,7 @@ func (s *store[T]) prepareUpdate(
 	input resource.Mutation,
 ) func(context.Context, T, map[string]any) (func(context.Context, T) error, error) {
 	return func(ctx context.Context, original T, changes map[string]any) (func(context.Context, T) error, error) {
-		if len(changes) == 0 && len(input.Repeaters) == 0 && len(input.Removed) == 0 {
+		if len(s.many) == 0 && len(changes) == 0 && len(input.Repeaters) == 0 && len(input.Removed) == 0 {
 			return nil, nil
 		}
 		if !s.HasReactiveForm() {

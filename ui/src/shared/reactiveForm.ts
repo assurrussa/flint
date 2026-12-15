@@ -1,8 +1,8 @@
-import type { ChoiceSource } from './choiceSearch.ts'
+import { remoteChoices, type ChoiceSource } from './choiceSearch.ts'
 import type {
-  EditorValue, Field, FormPreview, FormProps, ReactiveForm, ReactiveValues, RecordData, Repeater, RepeaterRow, Values,
+  EditorValue, Field, FieldChoice, FormPreview, FormProps, ReactiveForm, ReactiveValues, RecordData, Repeater, RepeaterRow, Values,
 } from './contracts.ts'
-import { applyRules, writableValues } from './formRules.ts'
+import { applyRules, fieldEntry, writableValues } from './formRules.ts'
 import { currentLocale } from './locale.ts'
 import { requestJSON } from './request.ts'
 
@@ -20,6 +20,7 @@ type SubmissionRow = {
 }
 
 export interface FormChanges {
+  snapshot?: string
   repeaters?: Record<string, SubmissionRow[]>
   removed?: Record<string, { id: string, revision?: string }[]>
   expected?: Values
@@ -87,11 +88,16 @@ interface Search {
 // comparison without offering it as a selectable option in the new list.
 function choicesFor(previous: ReactiveValues, incoming: ReactiveValues, values: Values) {
   const choices = { ...incoming.choices }
-  for (const key of Object.keys(incoming.invalid ?? {})) {
+  for (const key of new Set([...Object.keys(incoming.invalid ?? {}), ...(incoming.disabled ?? [])])) {
     const value = values[key]
-    if (typeof value !== 'string' || !value || choices[key]?.some(item => item.value === value)) continue
-    const label = previous.choices?.[key]?.find(item => item.value === value)?.label
-    if (label) choices[key] = [{ value, label, disabled: true }, ...(choices[key] ?? [])]
+    if (!Array.isArray(value) && !Object.hasOwn(incoming.invalid ?? {}, key)) continue
+    const ids = Array.isArray(value) ? value : [value]
+    for (const id of ids) {
+      const options = fieldEntry(choices, key) ?? []
+      if (typeof id !== 'string' || !id || options.some(item => item.value === id)) continue
+      const chosen = fieldEntry(previous.choices, key)?.find(item => item.value === id)
+      if (chosen) choices[key] = [{ ...chosen, disabled: true }, ...options]
+    }
   }
   return choices
 }
@@ -106,6 +112,8 @@ export function createReactiveForm(
   conflict?: (record: RecordData) => void,
 ) {
   const groups = definition.repeaters ?? []
+  // Validation redirects can update page props while the old draft is still open.
+  const { revision, snapshot } = props.record ?? {}
   const initial = definition.initial ?? {}
   let next = 0
   const initialRows: DraftRows = Object.fromEntries(groups.map(group => [
@@ -116,6 +124,7 @@ export function createReactiveForm(
     problems: problems(initial, initialRows), generation: 0,
   }
   const searchers = new Map<string, ChoiceSource>()
+  const searchResults = new Map<string, FieldChoice[]>()
   let current: AbortController | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -153,7 +162,7 @@ export function createReactiveForm(
     const values = Object.fromEntries((definition.dependencies ?? [])
       .filter(key => Object.hasOwn(inputs, key)).map(key => [key, inputs[key]]))
     const { response, data } = await requestJSON<PreviewResponse>(definition.url, 'POST', {
-      values, revision: props.record?.revision, ...payload(false), search,
+      values, revision, snapshot, ...payload(false), search,
     }, undefined, signal)
     if (signal.aborted || generation !== draft.generation) throw new Error('Preview canceled')
     if (response.status === 409 && data.record && conflict) {
@@ -212,6 +221,7 @@ export function createReactiveForm(
   function schedule(rows: DraftRows = draft.rows, immediate = false) {
     cancel()
     searchers.clear()
+    searchResults.clear()
     update({
       rows, dirty: groups.some(group => changed(group, rows[group.key])), pending: true, failed: false,
       problems: {}, generation: draft.generation + 1,
@@ -225,9 +235,14 @@ export function createReactiveForm(
       searchers.set(key, async (term, signal) => {
         const index = group ? draft.rows[group].findIndex(row => row.uid === uid) : undefined
         const data = await request(signal, { field, term, group, index })
+        if (data.errors?._form) update({ problems: { ...draft.problems, _form: data.errors._form } })
         if (data.errors || data.record) throw new Error('Cannot search the current draft')
         const values = group && index !== undefined ? data.rows?.[group]?.[index] : data
-        return values?.choices?.[field] ?? []
+        const choices = fieldEntry(values?.choices, field) ?? []
+        if (!group && props.resource.fields.some(item => item.key === field && item.relationMany)) {
+          searchResults.set(field, remoteChoices(choices))
+        }
+        return choices
       })
     }
     return searchers.get(key)!
@@ -262,7 +277,17 @@ export function createReactiveForm(
     },
     refresh: () => schedule(draft.rows, true),
     changed(key: string) {
-      if (definition.dependencies?.includes(key)) schedule()
+      if (!definition.dependencies?.includes(key)) return
+      // A second edit can cancel the first preview. Before switching the
+      // search context, retain only labels the user actually selected.
+      const ids = getValues()[key]
+      const results = searchResults.get(key)
+      if (Array.isArray(ids) && results?.length) {
+        const choices = fieldEntry(draft.choices, key) ?? []
+        const added = results.filter(item => ids.includes(item.value) && !choices.some(option => option.value === item.value))
+        if (added.length) draft = { ...draft, choices: { ...draft.choices, [key]: [...choices, ...added] } }
+      }
+      schedule()
     },
     set(group: Repeater, uid: string, key: string, value: EditorValue) {
       const items = draft.rows[group.key].map(row => row.uid !== uid ? row

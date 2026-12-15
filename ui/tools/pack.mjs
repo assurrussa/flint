@@ -39,7 +39,8 @@ try {
     await writeFile(join(stage, 'index.d.ts'), types +
       "export type { RecordDetailProps } from './shared/recordDetail.ts'\n" +
       "export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
-      `export { HtmlEditor, Shell, beginProgress, confirmAction, mountFlint, notify, refreshNavigationBadges } from '${entry}'\n` +
+      `export { ChoicePicker, HtmlEditor, Shell, beginProgress, confirmAction, mountFlint, notify, refreshNavigationBadges } from '${entry}'\n` +
+      `export type { ChoicePickerProps, ChoiceSource, ChoiceValue, FieldChoice } from '${entry}'\n` +
       `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
 
     const packageJSON = {

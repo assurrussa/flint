@@ -28,6 +28,7 @@ type Reaction[T any] interface {
 }
 
 type formStep[T any] struct {
+	bindMany         func(manyBinding[T], func(T) bool) error
 	key              string
 	deps             []string
 	field            binding
@@ -68,12 +69,19 @@ func DynamicChoices[T any](
 	}}
 }
 
-// DependentRelation narrows a BelongsTo field's existing authorization scope.
+// DependentRelation narrows a BelongsTo or BelongsToMany field's existing authorization scope.
 // The callback may only add WHERE predicates to the supplied builder.
 func DependentRelation[T, R any](
 	key string, deps []string, fn func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R],
 ) Reaction[T] {
-	return formStep[T]{key: key, deps: slices.Clone(deps), resolve: func(s *store[T], step *formStep[T]) error {
+	return formStep[T]{key: key, deps: slices.Clone(deps), bindMany: func(b manyBinding[T], ready func(T) bool) error {
+		m, ok := b.(*manyField[T, R])
+		if !ok || fn == nil {
+			return fmt.Errorf("invalid dependent collection %q", key)
+		}
+		m.narrow, m.ready = fn, ready
+		return nil
+	}, resolve: func(s *store[T], step *formStep[T]) error {
 		for i := range s.relations {
 			rel := &s.relations[i]
 			if rel.field.field.Key != key {

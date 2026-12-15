@@ -101,7 +101,7 @@ To add the sample catalogue locally run `go run . db:seed demo-catalog`.
 In the Dokploy **admin** console, run
 `flint-starter db:seed demo-catalog --force` after migration. The deployment
 does not seed this synthetic data automatically. Use `FLINT_DEMO_CATALOG=false`
-to disable all four catalogue resources and their tabs without dropping data.
+to disable the catalogue resources and their tabs without dropping data.
 
 The models define every association once. A list field such as
 `fields.Text("seller.name", "Seller")` displays the related mapped text column.
@@ -111,6 +111,24 @@ A to-many field such as `stores.name` displays the loaded names as a list.
 In **Demo products**, search for `Riverside` or `DEMO-LAMP` to find
 **Signal Lamp**, or open **Filters** and enter `Riverside` under **Stores**
 to match the exact related name.
+
+### Build a product collection
+
+With independent login and Access, open **Product collections → New record**.
+Enter a name, select **Northwind Works**, then search for **Desk Mat** and
+**Cable Clip** under **Products**. Save and reopen the collection. Remove
+one product, cancel the edit, and reopen it to see that both links remain.
+Save the same edit to remove just the link. The product remains available.
+
+The [registration](bootstrap/collections.go) limits a collection to one to five
+active products from the selected seller. A change of seller requires a valid
+selection for the new seller. The form saves the collection and its links in
+one transaction. Access requires the collection permission for the operation
+and list access to sellers and products.
+
+Before changing a product's seller or moving it to trash, remove it from
+every collection. If it is the last product, select a replacement in the
+same edit. This keeps each collection editable under its seller's catalog.
 
 ### Review product and order changes
 
@@ -564,7 +582,7 @@ key owner reviews the proposal in the panel within 15 minutes.
 Run `go -C examples/starter test .` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
 
 The catalogue suite upgrades an earlier store schema and exercises related
-products, store assignments and restoration. Give it separate disposable
+products, collection links, store assignments and restoration. Give it separate disposable
 databases in `FLINT_TEST_STARTER_CATALOG_POSTGRES_URL` and
 `FLINT_TEST_STARTER_CATALOG_MYSQL_URL`. Both are required by
 `make test-integration-db` and `make check-all`. Run `make test-browser-relations`
@@ -598,6 +616,14 @@ To test the independent starter's Access page on all three supported databases, 
 From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Set `FLINT_TEST_LEGACY_POLICIES=true` to exercise the original request-based panel and appearance callbacks in both clients. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
 
 With Python 3 installed, run `./web/test-clean-consumer.sh` to install a release-shaped Go artifact in an independent temporary module and build both SDKs. In React and Vue the consumer replaces the sidebar, supplies its own description field, and overrides the project appearance control. The check verifies the custom components in Chromium and exercises startup errors for incompatible builds.
+
+The [training example](web/testdata/consumer/training.go) in that consumer
+uses a second SQLite database without revision columns. A session can have
+up to two active instructors from its campus. Two browser tabs exercise a
+conflict when only the instructor links change. The custom
+[React](web/testdata/consumer/TrainingPlanner.tsx) and
+[Vue](web/testdata/consumer/TrainingPlanner.vue) pages also use the SDK's
+`ChoicePicker` independently to shortlist instructors from a host endpoint.
 
 To move the panel while keeping the example website and external routes separate,
 set `FLINT_BASE_PATH=/panel`. A root mount (`FLINT_BASE_PATH=/`) reserves `/`

@@ -47,6 +47,11 @@ func (s *store[T]) reservedActionFields() map[string]bool {
 		}
 	}
 	if s.reactive != nil {
+		for _, deps := range s.reactive.manyDeps {
+			for _, key := range deps {
+				blocked[key] = true
+			}
+		}
 		for _, step := range s.reactive.steps {
 			blocked[step.key] = true
 			for _, key := range step.deps {

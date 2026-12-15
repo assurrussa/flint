@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
-import { emptyRelationValue } from '../shared/choiceSearch.ts'
+import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, PendingUpload, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
@@ -16,13 +16,14 @@ import { RichTextField } from './RichTextField.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-export function EditorField({ prefix, field, previewAside, choices, allowEmptySelection, searchUrl, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
+export function EditorField({ prefix, field, previewAside, choices, allowEmptySelection, searchUrl, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
   prefix: string
   field: Field
   previewAside: boolean
   choices?: FieldChoice[]
   allowEmptySelection?: boolean
   searchUrl?: ChoiceSource
+  searchDisabled?: boolean
   images?: RichTextImageOption[]
   videoChoicesUrl?: string
   mediaUpload?: RichTextUpload
@@ -78,8 +79,10 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
         : field.kind === 'richtext'
           ? <RichTextField id={id} value={typeof value === 'string' ? value : null} disabled={disabled}
               required={field.required} errorId={errorID} images={images} videoChoicesUrl={videoChoicesUrl} mediaUpload={mediaUpload} preset={field.richTextPreset} change={onChange} />
-        : searchUrl ? <ChoicePicker id={id} url={searchUrl} choices={choices ?? []} value={value}
-              required={!!field.required} nullable={!!field.nullable} disabled={disabled} errorID={errorID} change={onChange} />
+        : searchUrl || field.relationMany ? <ChoicePicker id={id} label={label} source={searchUrl} choices={choices} value={choiceValue(value)}
+              searchDisabled={searchDisabled}
+              multiple={field.relationMany} minItems={field.minItems} maxItems={field.maxItems}
+              required={field.required} nullable={field.nullable} disabled={disabled} errorId={errorID} onChange={onChange} />
         : options
           ? <select {...attributes} multiple={multi}
               value={multi ? (Array.isArray(value) ? value : []) : (value === null ? emptyValue : String(value ?? ''))}

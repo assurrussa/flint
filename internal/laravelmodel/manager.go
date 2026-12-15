@@ -202,6 +202,13 @@ func (c Collection[T, R]) bind(parent *store[T], resources map[string]Compiled) 
 		return nil, fmt.Errorf("relation %q requires registered resource %q for %s", c.name, c.target, reflect.TypeFor[R]())
 	}
 	m := &manager[T, R]{spec: c, parent: parent, target: target}
+	if m.mutable() {
+		for _, r := range parent.options.Relations {
+			if r.many != nil && r.name == c.name {
+				return nil, fmt.Errorf("relation %q is already written by the parent form", c.name)
+			}
+		}
+	}
 	if target.options.Connection != nil && m.mutable() {
 		return nil, fmt.Errorf("relation %q cannot write to a resource with a selected connection", c.name)
 	}
@@ -261,7 +268,7 @@ func (m *manager[T, R]) validate() (err error) {
 		if err := m.bindForeign(options); err != nil {
 			return err
 		}
-	case "belongs_to_many":
+	case belongsToManyKind:
 		if c.create || c.edit {
 			return errors.New("belongs_to_many only supports attach and detach")
 		}

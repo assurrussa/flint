@@ -597,8 +597,8 @@ test('narrow widget contents and the editor fit desktop, tablet and mobile layou
   await openDashboard(page, { order: [], hidden: [], spans: {} });
   await visitWidgetVariant(page, props => {
     props.dashboardWidgets.push({
-      kind: 'activity', key: 'long', title: 'Последние изменения категорий интернет-магазина', span: 3,
-      emptyState: { text: 'Сверхдлинноеназваниебезпробеловдляпроверкипереносатекста'.repeat(2) },
+      kind: 'activity', key: 'long', title: 'Recent changes to the online store categories', span: 3,
+      emptyState: { text: 'AnExtremelyLongLabelWithoutSpacesToTestHowTheWidgetWrapsText'.repeat(2) },
     });
     for (const kind of ['list', 'monitor', 'chart']) {
       props.dashboardWidgets.push({

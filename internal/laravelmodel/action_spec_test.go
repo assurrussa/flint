@@ -296,6 +296,8 @@ func TestActionSpecDependentFields(t *testing.T) {
 	s.reactive = &reactivePlan[specRecord]{steps: []formStep[specRecord]{{key: "notes", deps: []string{"status"}}}}
 	deny("status")
 	deny("notes")
+	s.reactive = &reactivePlan[specRecord]{manyDeps: map[string][]string{"items": {"status"}}}
+	deny("status")
 	s.reactive = nil
 	s.groups = []boundGroup[specRecord]{&groupBinding[specRecord, specAccount]{
 		child: &store[specAccount]{reactive: &reactivePlan[specAccount]{parentDeps: []string{"status"}}},
