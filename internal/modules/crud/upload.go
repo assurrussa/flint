@@ -183,24 +183,25 @@ func (h resourceHandler) fileLinks(r *web.Request, record *resource.Record, list
 			continue
 		}
 		record.Values[field.Key] = h.recordURL(r, record.ID) + "/files/" + url.PathEscape(field.Key)
-		if field.Upload.Preview == resource.PreviewMedia {
-			if files == nil {
-				files = make(map[string]panelweb.ResourceFileInfo)
-			}
-			media := resource.RichTextMediaMIME(key)
-			kind, _, _ := strings.Cut(media, "/")
-			if media == "" {
-				media, _, _ = strings.Cut(mime.TypeByExtension(path.Ext(key)), ";")
-			}
-			info := panelweb.ResourceFileInfo{MIME: media, Preview: kind}
-			if list && field.Upload.ShowSizeOnIndex && field.Read && !field.HideOnIndex &&
-				resourcefiles.ValidObjectKey(field.Upload, key) {
-				if metadata, err := fileDisk(r, field.Upload).Stat(r.Context(), key); err == nil && metadata.Size >= 0 {
-					info.Size = &metadata.Size
-				}
-			}
-			files[field.Key] = info
+		if field.Upload.Preview != resource.PreviewMedia {
+			continue
 		}
+		if files == nil {
+			files = make(map[string]panelweb.ResourceFileInfo)
+		}
+		media := resource.RichTextMediaMIME(key)
+		kind, _, _ := strings.Cut(media, "/")
+		if media == "" {
+			media, _, _ = strings.Cut(mime.TypeByExtension(path.Ext(key)), ";")
+		}
+		info := panelweb.ResourceFileInfo{MIME: media, Preview: kind}
+		if list && field.Upload.ShowSizeOnIndex && field.Read && !field.HideOnIndex &&
+			resourcefiles.ValidObjectKey(field.Upload, key) {
+			if metadata, err := fileDisk(r, field.Upload).Stat(r.Context(), key); err == nil && metadata.Size >= 0 {
+				info.Size = &metadata.Size
+			}
+		}
+		files[field.Key] = info
 	}
 	return files
 }
