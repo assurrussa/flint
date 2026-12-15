@@ -16,28 +16,30 @@ import (
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
-func sectionFixtureDSN(t *testing.T) string {
+func browserFixtureDSN(t *testing.T) string {
 	t.Helper()
-	key := os.Getenv("FLINT_TEST_SECTION_FIXTURE")
+	key := os.Getenv("FLINT_TEST_SQL_FIXTURE")
 	switch key {
 	case "FLINT_TEST_SECTIONS_REACT_POSTGRES_URL", "FLINT_TEST_SECTIONS_VUE_POSTGRES_URL",
-		"FLINT_TEST_SECTIONS_REACT_MYSQL_URL", "FLINT_TEST_SECTIONS_VUE_MYSQL_URL":
+		"FLINT_TEST_SECTIONS_REACT_MYSQL_URL", "FLINT_TEST_SECTIONS_VUE_MYSQL_URL",
+		"FLINT_TEST_ACTION_FORMS_REACT_POSTGRES_URL", "FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL",
+		"FLINT_TEST_ACTION_FORMS_REACT_MYSQL_URL", "FLINT_TEST_ACTION_FORMS_VUE_MYSQL_URL":
 	default:
-		t.Fatal("invalid section browser fixture")
+		t.Fatal("invalid SQL browser fixture")
 	}
 	dsn := os.Getenv(key)
 	if dsn == "" || dsn != os.Getenv("DATABASE_URL") {
-		t.Fatal("missing section browser fixture")
+		t.Fatal("missing SQL browser fixture")
 	}
 	return dsn
 }
 
 // Reject nonempty targets before the browser harness runs any migrations or seeds.
-func TestCheckSectionBrowserDatabase(t *testing.T) {
-	if os.Getenv("FLINT_TEST_CHECK_SECTION_DB") != "1" {
-		t.Skip("only used by the disposable section browser harness")
+func TestCheckBrowserDatabase(t *testing.T) {
+	if os.Getenv("FLINT_TEST_CHECK_BROWSER_DB") != "1" {
+		t.Skip("only used by the disposable SQL browser harness")
 	}
-	dsn := sectionFixtureDSN(t)
+	dsn := browserFixtureDSN(t)
 	driver := postgres.Driver
 	query := "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('information_schema', 'pg_catalog')"
 	if strings.HasPrefix(dsn, "mysql:") {
@@ -51,7 +53,7 @@ func TestCheckSectionBrowserDatabase(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 	count, err := db.SelectOne[int](conn.Context(t.Context()), query)
 	if err != nil || count != 0 {
-		t.Fatalf("section browser tests require an empty database, found %d tables: %v", count, err)
+		t.Fatalf("browser tests require an empty database, found %d tables: %v", count, err)
 	}
 }
 
@@ -64,8 +66,8 @@ func TestSeedAdministratorDirectoryBrowserFixture(t *testing.T) {
 		t.Fatal("directory fixture requires a disposable browser directory")
 	}
 	dsn := "sqlite:" + filepath.Join(dir, "starter.sqlite")
-	if os.Getenv("FLINT_TEST_SECTION_FIXTURE") != "" {
-		dsn = sectionFixtureDSN(t)
+	if os.Getenv("FLINT_TEST_SQL_FIXTURE") != "" {
+		dsn = browserFixtureDSN(t)
 	}
 	app := laraveltest.New(t, bootstrap.Options(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",

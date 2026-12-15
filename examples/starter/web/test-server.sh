@@ -33,15 +33,27 @@ case "${FLINT_CLIENT_DIR:-}" in ''|/*) ;; *) export FLINT_CLIENT_DIR="$starter/$
 mkdir "$sandbox/web"
 ln -s "$starter/web/dist" "$sandbox/web/dist"
 cd "$sandbox"
-export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite"
-case "${FLINT_TEST_SECTION_FIXTURE:-}" in
+export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite" DB_WRITE_URL= DB_READ_HOSTS=
+# A clean consumer normally omits tests. A missing or skipped fixture would
+# otherwise return a successful go test exit status and permit migrations.
+run_browser_fixture() {
+    if ! (cd "$starter" && go test -count=1 -v -run "^$1\$" .) >"$sandbox/fixture.log" 2>&1 ||
+       ! grep -q "^--- PASS: $1 (" "$sandbox/fixture.log"; then
+        cat "$sandbox/fixture.log" >&2
+        echo "Browser fixture $1 did not pass" >&2
+        exit 1
+    fi
+}
+case "${FLINT_TEST_SQL_FIXTURE:-}" in
     '') ;;
     FLINT_TEST_SECTIONS_REACT_POSTGRES_URL|FLINT_TEST_SECTIONS_VUE_POSTGRES_URL|\
-    FLINT_TEST_SECTIONS_REACT_MYSQL_URL|FLINT_TEST_SECTIONS_VUE_MYSQL_URL)
-        DATABASE_URL="$(printenv "$FLINT_TEST_SECTION_FIXTURE")"
-        (cd "$starter" && FLINT_TEST_CHECK_SECTION_DB=1 go test -count=1 -run '^TestCheckSectionBrowserDatabase$' .)
+    FLINT_TEST_SECTIONS_REACT_MYSQL_URL|FLINT_TEST_SECTIONS_VUE_MYSQL_URL|\
+    FLINT_TEST_ACTION_FORMS_REACT_POSTGRES_URL|FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL|\
+    FLINT_TEST_ACTION_FORMS_REACT_MYSQL_URL|FLINT_TEST_ACTION_FORMS_VUE_MYSQL_URL)
+        DATABASE_URL="$(printenv "$FLINT_TEST_SQL_FIXTURE")"
+        FLINT_TEST_CHECK_BROWSER_DB=1 run_browser_fixture TestCheckBrowserDatabase
         ;;
-    *) echo 'Invalid section database fixture' >&2; exit 1 ;;
+    *) echo 'Invalid SQL browser fixture' >&2; exit 1 ;;
 esac
 "$app" migrate --force
 "$app" db:seed --force
@@ -50,7 +62,7 @@ if [ "${FLINT_MONITOR_DEMO:-false}" = true ]; then
     (cd "$starter" && FLINT_TEST_QUEUE_BROWSER_DIR="$sandbox" go test -count=1 -run '^TestSeedQueueJobBrowserFixture$' .)
 fi
 if [ "${FLINT_TEST_ADMIN_DIRECTORY:-0}" = 1 ]; then
-    (cd "$starter" && FLINT_TEST_DIRECTORY_FIXTURE="$sandbox" go test -count=1 -run '^TestSeedAdministratorDirectoryBrowserFixture$' .)
+    FLINT_TEST_DIRECTORY_FIXTURE="$sandbox" run_browser_fixture TestSeedAdministratorDirectoryBrowserFixture
 fi
 if [ "${FLINT_MCP_PROPOSALS:-false}" = true ] || [ "${FLINT_MCP_REMOTE_PROPOSALS:-false}" = true ]; then
     (cd "$starter" && FLINT_TEST_MCP_FIXTURE="$sandbox" FLINT_TEST_STARTER_BIN="$app" \

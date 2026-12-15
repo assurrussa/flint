@@ -42,7 +42,8 @@ try {
       "export type { PanelRequestOptions } from './shared/panelRequest.ts'\n" +
       "export type { SectionDescriptor, SectionResult, SectionState } from './shared/contracts.ts'\n" +
       "export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
-      `export { ChoicePicker, HtmlEditor, Shell, beginProgress, confirmAction, mountFlint, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter } from '${entry}'\n` +
+      "export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from './shared/actionButton.ts'\n" +
+      `export { ChoicePicker, HtmlEditor, RecordActionButton, Shell, beginProgress, confirmAction, mountFlint, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter } from '${entry}'\n` +
       `export type { ChoicePickerProps, ChoiceSource, ChoiceValue, FieldChoice } from '${entry}'\n` +
       `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
 

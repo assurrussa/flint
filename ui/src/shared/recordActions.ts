@@ -1,4 +1,5 @@
-import type { Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
+import type { EditorValue, Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
+import { confirmAction, hasConfirmationOverride } from './feedback.ts'
 import { applyRules, fieldEntry } from './formRules.ts'
 import { icons, type IconName } from './icons.ts'
 import { localized, localizedError, translate, type Language, type Parameters } from './locale.ts'
@@ -19,6 +20,7 @@ export interface ActionControl {
   confirm: boolean
   row?: ListRecord
   records: { id: string; revision: string }[]
+  skipped: { id?: string, reason?: string }[]
 }
 
 // A partial infinite-scroll response only appends rows. The first permitted
@@ -43,14 +45,22 @@ export function recordActionControls(catalog: RecordAction[], target: ListRecord
   for (const action of catalog) {
     if (!row && !action.bulkUrl) continue
     const records: ActionControl['records'] = []
+    const skipped: ActionControl['skipped'] = []
     let url = action.bulkUrl
     let disabled = ''
     for (const item of rows) {
       const grant = item.recordActions?.find(grant => grant.key === action.key)
-      if (!grant?.url || !item.revision) continue
+      if (!grant?.url || !item.revision) {
+        // Include the omission in the count without disclosing a hidden row.
+        skipped.push({})
+        continue
+      }
       if (row) url = grant.url
-      if (grant.disabled) disabled ||= localized(language, grant.disabled, grant.disabledLabels)
-      else records.push({ id: item.id, revision: item.revision })
+      if (grant.disabled) {
+        const reason = localized(language, grant.disabled, grant.disabledLabels)
+        disabled ||= reason
+        skipped.push({ id: item.id, reason })
+      } else records.push({ id: item.id, revision: item.revision })
     }
     if (!url || !records.length && !disabled) continue
     const name = localized(language, action.label, action.labels)
@@ -59,13 +69,24 @@ export function recordActionControls(catalog: RecordAction[], target: ListRecord
       : translate(language, '{action} {count} of {total}', { action: name, count, total: rows.length })
     const confirm = !row || !!action.confirm || !!action.danger
     controls.push({
-      action, label, row, records, url, confirm,
+      action, label, row, records, skipped, url, confirm,
       title: localized(language, action.confirm ?? (confirm ? translate(language, 'Run this action?') : name), action.confirmLabels),
       icon: action.icon && Object.hasOwn(icons, action.icon) ? action.icon as IconName : undefined,
       disabled: count ? undefined : disabled,
     })
   }
   return controls
+}
+
+// A host can explicitly decline or replace Flint's built-in confirmation.
+// Form actions already have their own form dialog.
+export function confirmWithHost(control: ActionControl, language: Language, trigger?: HTMLElement) {
+  if (!control.confirm || control.action.form || !hasConfirmationOverride()) return
+  return confirmAction({
+    title: control.title, confirmLabel: control.label, cancelLabel: translate(language, 'Cancel'),
+    message: control.records.map(({ id }) => '#' + id).join(', '),
+    danger: control.action.danger, trigger,
+  })
 }
 
 export interface ActionValidation {
@@ -79,11 +100,66 @@ export interface ActionDraft extends ActionValidation {
   values: Values
   trigger?: HTMLElement
   validation: number
+  previousCount?: number
   message?: string
 }
 
+export function newActionDraft(control: ActionControl, trigger?: HTMLElement): ActionDraft {
+  const form = control.action.form
+  const values = { ...form?.initialValues }
+  for (const field of form?.fields ?? []) {
+    if (field.kind === 'boolean' && !field.nullable && !Object.hasOwn(values, field.key)) values[field.key] = false
+  }
+  return { control, values, trigger, validation: 0 }
+}
+
+export function changeActionValue(draft: ActionDraft, key: string, value: EditorValue): ActionDraft {
+  const values = { ...draft.values, [key]: value }
+  const field = draft.control.action.form?.fields.find(field => field.key === key)
+  if (value === null && field && !field.nullable && (field.kind === 'integer' || field.kind === 'select')) delete values[key]
+  const errors = { ...draft.errors }
+  delete errors[key]
+  return { ...draft, values, errors, message: '' }
+}
+
+export function invalidActionDraft(draft: ActionDraft, data: ActionValidation, message: string): ActionDraft {
+  return {
+    ...draft, errors: data.errors, errorCodes: data.errorCodes, errorParams: data.errorParams,
+    validation: draft.validation + 1, message,
+  }
+}
+
+// Rebuild from the submitted IDs only, never from the live checkbox selection.
+// A revoked or removed grant counts as skipped without exposing its identity.
+export function reviewActionDraft(draft: ActionDraft, control?: ActionControl): ActionDraft | undefined {
+  if (!control || control.action.key !== draft.control.action.key || control.url !== draft.control.url) return
+  const before = new Set(draft.control.records.map(({ id }) => id))
+  if (control.records.some(({ id }) => !before.has(id))) return
+  const next = newActionDraft(control, draft.trigger)
+  const original = new Set(draft.control.action.form?.fields.map(field => field.key))
+  for (const { key } of control.action.form?.fields ?? []) {
+    if (!original.has(key)) continue
+    if (Object.hasOwn(draft.values, key)) next.values[key] = draft.values[key]
+    else delete next.values[key] // An explicitly cleared field must stay unset.
+  }
+  return { ...next, previousCount: before.size, validation: draft.validation + 1 }
+}
+
+export function actionSummary(draft: ActionDraft) {
+  const { records, skipped } = draft.control
+  const limit = 6
+  return {
+    visible: records.slice(0, limit),
+    remaining: records.slice(limit),
+    excluded: skipped.filter(item => item.id),
+    hidden: skipped.filter(item => !item.id).length,
+    total: records.length + skipped.length,
+  }
+}
+
 function fields({ control, values }: ActionDraft) {
-  const form = control.action.form!
+  const form = control.action.form
+  if (!form) return []
   return form.fields.map(field => applyRules(form.fields, field, values, 'create', fieldEntry(form.rules, field.key)))
 }
 
@@ -119,7 +195,7 @@ export function actionFields(draft: ActionDraft, language: Language) {
 }
 
 export function actionPayload(control: ActionControl, draft?: ActionDraft) {
-  const values = draft && Object.fromEntries(fields(draft)
+  const values = draft && control.action.form && Object.fromEntries(fields(draft)
     .filter(field => !field.inactive && Object.hasOwn(draft.values, field.key))
     .map(({ key }) => [key, draft.values[key]]))
   return {

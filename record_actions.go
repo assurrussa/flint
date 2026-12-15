@@ -3,9 +3,25 @@ package flint
 import (
 	"context"
 
+	"go.laravel.com/web"
+
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/resource"
 )
+
+// DescribeAction loads one registered action for the current page of a custom
+// table. Pass the IDs and revisions displayed by the host in their original
+// order. A nil descriptor with no error means the action should be hidden.
+func DescribeAction(
+	r *web.Request, resourceKey, actionKey string, rows []resource.RevisionedID,
+) (*resource.ActionDescriptor, error) {
+	ops, err := verifiedPageOperations(r)
+	if err != nil {
+		return nil, err
+	}
+	return admincrud.DescribeAction(r, ops.resources[resourceKey], actionKey, rows)
+}
 
 // ExecuteRecordAction applies an authorized action to a single saved record.
 func (p *Panel) ExecuteRecordAction(

@@ -237,7 +237,7 @@ function mockBrowser(t: TestContext, status: number, body: object) {
   return requests
 }
 
-function mockRouter(total: number, fail = false) {
+function mockRouter(total: number, fail = false, refreshed: Partial<ListProps> = {}) {
   const visits: unknown[] = []
   const resets: string[][] = []
   type VisitOptions = {
@@ -254,7 +254,7 @@ function mockRouter(total: number, fail = false) {
     reload(options: VisitOptions) {
       visits.push('reload')
       resets.push(options.reset ?? [])
-      if (!fail) accept(options, { props: { page: 3, pageSize: 20, total, gridPager: total === 40 ? { refresh: '/admin/categories?filter.name=Office+supplies&page=2' } : undefined } })
+      if (!fail) accept(options, { props: { ...refreshed, page: 3, pageSize: 20, total, gridPager: total === 40 ? { refresh: '/admin/categories?filter.name=Office+supplies&page=2' } : undefined } })
       options.onFinish()
     },
     get(url: string, _: object, options: VisitOptions & { replace: boolean }) {
@@ -369,6 +369,43 @@ test('bulk form sends only the previewed versions, drops hidden values and does 
   assert.deepEqual(visits, ['reload'])
   assert.equal(actions.getState().actionForm, undefined)
   assert.equal(actions.getState().error, true)
+})
+
+test('the stock list updates only the submitted IDs and preserves the draft across a conflict', async t => {
+  const requests = mockBrowser(t, 409, {})
+  const changed = { ...reviewable, revision: '5' }
+  const available = { ...reviewable, id: locked.id, revision: '7' }
+  const removed = { ...reviewable, id: '43' }
+  const { router, visits } = mockRouter(41, false, { ...reviewPage, rows: [available, changed] })
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls([review], [reviewable, locked, removed], 'en')
+  await actions.beginAction(reviewPage, control)
+  actions.changeActionField('note', 'Check again')
+  await actions.submitAction(reviewPage)
+  const draft = actions.getState().actionForm!
+  assert.equal(draft.previousCount, 2)
+  assert.equal(draft.values.note, 'Check again')
+  assert.deepEqual(draft.control.records, [{ id: changed.id, revision: '5' }])
+  assert.deepEqual(draft.control.skipped, [{}])
+  assert.deepEqual(visits, ['reload'])
+  assert.equal(requests.length, 1)
+  await actions.submitAction(reviewPage)
+  assert.deepEqual(requests[1], { confirmed: true, records: draft.control.records, values: draft.values })
+})
+
+test('bulk actions without fields show the same review and never send an empty form', async t => {
+  const requests = mockBrowser(t, 200, { location: props.resource.url })
+  const { router } = mockRouter(41)
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls([{ ...review, form: undefined }], [reviewable, locked], 'en')
+  await actions.beginAction(reviewPage, control)
+  assert.deepEqual(requests, [])
+  assert.deepEqual(actions.getState().actionForm?.control.skipped, [{ id: '42', reason: 'Already reviewed.' }])
+  await actions.submitAction(reviewPage)
+  assert.deepEqual(requests, [{ confirmed: true, records: [{ id: '41', revision: '3' }] }])
+  assert.equal(actions.getState().actionForm, undefined)
 })
 
 test('single action validation keeps user values, localizes field errors and resets on cancel', async t => {
@@ -659,4 +696,24 @@ test('row action placement keeps legacy defaults and never exposes missing row a
     { overflow: true, actions: ['view', 'edit'] },
   ])
   assert.deepEqual(rowActionGroups(options, row, false), [{ overflow: false, actions: ['delete'] }])
+})
+
+test('the stock single confirmation reopens with the new revision after a conflict', async t => {
+  const requests = mockBrowser(t, 409, {})
+  const plain = { ...review, form: undefined, danger: true }
+  const { router } = mockRouter(41, false, {
+    recordActions: [plain], rows: [{ ...reviewable, revision: '7' }],
+  })
+  const actions = createListActions(router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls([plain], reviewable, 'en')
+  await actions.beginAction(reviewPage, control)
+  assert.equal(requests.length, 0)
+  await actions.submitAction(reviewPage)
+  assert.deepEqual(requests, [{ revision: '3', confirmed: true }])
+  const draft = actions.getState().actionForm!
+  assert.equal(draft.previousCount, 1)
+  assert.deepEqual(draft.control.records, [{ id: row.id, revision: '7' }])
+  await actions.submitAction(reviewPage)
+  assert.deepEqual(requests[1], { revision: '7', confirmed: true })
 })
