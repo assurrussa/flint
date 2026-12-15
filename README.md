@@ -19,7 +19,7 @@ checkout. Create your first Flint account as shown in the [starter sign-in steps
 
 The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
-[form layouts](docs/resource-forms.md), [reactive forms and order items](docs/reactive-forms.md),
+[form layouts](docs/resource-forms.md), [related records and the SDK picker](docs/relation-forms.md), [reactive forms and order items](docs/reactive-forms.md),
 [record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md),
 [CSV and XLSX imports](docs/resource-import.md), [background operations](docs/background-operations.md),
 and [record search and dashboard widgets](docs/navigation-dashboard.md).
@@ -351,6 +351,10 @@ func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resour
 Pass strings for text fields, Booleans for Boolean fields, and signed Go integers for integer fields. An omitted key leaves the field unchanged. A `nil` value clears a nullable, nonrequired field. Zero values such as `false`, `0`, and `""` are explicit edits. Flint validates these values against the resource definition and returns the resulting record and `Changed`. Integer fields in the returned record use decimal strings, so send native Go integers when making a new patch.
 
 For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `ModelOptions.ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](docs/datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
+
+For [linked records](docs/relation-forms.md), pass the selection as a
+`[]string` of IDs. A snapshot-based edit needs the original `Snapshot`
+from the edit form in place of a numeric `Revision`.
 
 Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
 

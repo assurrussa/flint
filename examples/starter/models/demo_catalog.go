@@ -79,3 +79,16 @@ func (DemoStore) TableName() string { return "demo_stores" }
 func (DemoStore) Active(q *model.Builder[DemoStore]) *model.Builder[DemoStore] {
 	return q.WhereNull("demo_stores.deleted_at")
 }
+
+// DemoCollection groups products offered by a single seller.
+type DemoCollection struct {
+	ID       int64
+	Name     string
+	SellerID int64
+	Revision int64
+	Seller   *DemoSeller `model:"belongs_to,foreign_key=seller_id"`
+	//nolint:lll // Keep the association and its pivot keys on the model.
+	Products []DemoProduct `model:"belongs_to_many,table=demo_collection_products,parent_column=collection_id,related_column=product_id"`
+}
+
+func (DemoCollection) TableName() string { return "demo_collections" }

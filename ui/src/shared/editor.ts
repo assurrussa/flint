@@ -15,6 +15,7 @@ type Mutation = 'save' | 'delete'
 interface Conflict {
   operation: Mutation
   record: RecordData
+  reopen: boolean
 }
 
 export interface EditorState {
@@ -102,6 +103,9 @@ function validationMessage(language: Language, count: number) {
 }
 
 export function editorMessage(language: Language, state: EditorState) {
+  const formError = localizedError(language, state.errors._form, state.errorCodes._form, state.errorParams._form)
+    || state.draft?.problems._form
+  if (formError && (!state.code || state.code === 'check_fields')) return translate(language, formError)
   if (state.code === 'check_fields') {
     return validationMessage(language, Object.keys({ ...state.errors, ...state.draft?.problems }).length)
   }
@@ -224,7 +228,10 @@ export interface NestedEditor {
 export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>, nested?: NestedEditor) {
   const initial: Values = { ...(props.mode === 'create' ? props.initialValues : undefined), ...props.record?.values }
   const baseRevision = props.record?.revision
+  const baseSnapshot = props.record?.snapshot
   const fields = formFields(props)
+  // A fresh token cannot safely authorize replacement of a stale collection.
+  const reopen = baseSnapshot !== undefined || fields.some(field => field.relationMany) || !!props.reactive?.repeaters?.length
   if (props.mode === 'create') {
     for (const field of fields) {
       if (field.kind === 'boolean' && !field.nullable && !Object.hasOwn(initial, field.key)) initial[field.key] = false
@@ -237,7 +244,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const resolved = !draft.pending && !draft.failed && !Object.keys(draft.problems).length
       && !Object.keys(state.errors).length && state.code === 'check_fields'
     show({ draft, ...(resolved && { code: undefined, message: '' }) })
-  }, record => show({ conflict: { operation: 'save', record } }))
+  }, record => show({ conflict: { operation: 'save', record, reopen } }))
   if (form) state.draft = form.getState()
   let confirming = false
   let committed = false
@@ -464,7 +471,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   async function submit(operation: Mutation, compare = false, continueEditing = false) {
     if (state.busy || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
-    if (!deleting && compare && state.draft?.groups.length) return
+    if (compare && state.conflict?.reopen) return
     if (!deleting && (!editorHasChanges(props.mode, state) || !editorUploadsReady(state))) return
     if (!deleting && state.draft && Object.keys(state.draft.problems).length) {
       show({ code: 'check_fields', validation: state.validation + 1 })
@@ -487,7 +494,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     try {
       const native = !nested && !continueEditing && props.nativeForms && router
       const submitted = deleting ? {} : values
-      const draft = deleting ? undefined : form?.payload()
+      const draft = baseSnapshot === undefined ? (deleting ? undefined : form?.payload())
+        : { ...(!deleting && form?.payload()), snapshot: baseSnapshot }
       const files = deleting ? undefined : state.files
       const processFiles = deleting ? undefined : [...multipartProcessing]
       const uploads = deleting ? undefined : Object.fromEntries(
@@ -525,7 +533,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       }
       resultKnown = true
       if (status === 409 && data.record) {
-        show({ conflict: { operation, record: data.record }, message: data.message ?? '', code: data.code, params: data.params })
+        show({ conflict: { operation, record: data.record, reopen: deleting ? baseSnapshot !== undefined : reopen },
+          message: data.message ?? '', code: data.code, params: data.params })
         if (active) notifyServer(data.notification)
         return
       }

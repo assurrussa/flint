@@ -18,8 +18,9 @@ import (
 
 const choiceLimit = 50
 
-// Relation describes a single native belongs_to field for a resource.
+// Relation describes a native relationship selector for a resource.
 type Relation[T any] struct {
+	many  func() (manyBinding[T], error)
 	field resource.Field
 	name  string
 	bind  func(binding) (relationBinding[T], error)
@@ -332,6 +333,9 @@ func withRelationFields[T any](fields []resource.Field, relations []Relation[T],
 	result := make([]resource.Field, 0, len(fields)+len(relations))
 	result = append(result, fields...)
 	for _, relation := range relations {
+		if relation.many != nil {
+			continue
+		}
 		field := relation.field
 		if column, ok := columns[field.Column]; ok && column.scalarType().Kind() == reflect.String {
 			field.Kind = resource.Text

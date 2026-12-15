@@ -18,6 +18,7 @@ client, then install only the panel features you need.
 - [Personal workspace](workspace.md) covers saved views, display preferences and project appearance.
 - [Local MCP](mcp.md) covers personal keys, selected model fields and reviewed proposals over stdio.
 - [Remote MCP](remote-mcp.md) explains how to grant an OAuth client read access and review its proposed changes in Flint.
+- [Related records](relation-forms.md) covers many-to-many selectors, snapshots and the React and Vue picker.
 - [Resource forms](resource-forms.md) describes layouts, conditional controls and inline editing.
 - [Record actions](resource-actions.md) shows how to add a command, ask for input and update a selection atomically.
 - [Record history and audit log](resource-history.md) covers external writes, permissions, comparison and restoration.

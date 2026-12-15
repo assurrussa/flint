@@ -35,7 +35,7 @@ func TestWorkspacePreferencesDatabaseMatrix(t *testing.T) {
 			}
 			prefs := map[string]any{"key": "grid:categories", "revision": "0", "value": map[string]any{
 				"layout": map[string]string{"density": "compact"},
-				"views":  []map[string]string{{"ID": "user:one", "Name": "Рабочий вид"}},
+				"views":  []map[string]string{{"ID": "user:one", "Name": "Work view"}},
 			}}
 			owner.PostJSON(workspaceURL, prefs).AssertOK().AssertJSONPath("revision", "1").
 				AssertJSONPath("value.views.0.id", "user:one")
@@ -48,7 +48,7 @@ func TestWorkspacePreferencesDatabaseMatrix(t *testing.T) {
 			owner.PostJSON(workspaceURL, prefs).AssertOK().AssertJSONPath("revision", "2")
 			owner.Get(categoriesURL).AssertOK().AssertProp("workspace.entries.grid:categories.value.layout.density", "spacious")
 			other.Get(categoriesURL).AssertOK().AssertProp("workspace.entries.grid:categories.value.layout.density", "compact").
-				AssertProp("workspace.entries.grid:categories.value.views.0.name", "Рабочий вид")
+				AssertProp("workspace.entries.grid:categories.value.views.0.name", "Work view")
 		})
 	}
 }

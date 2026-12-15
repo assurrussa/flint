@@ -6,6 +6,7 @@
     "build": "vite build",
     "test": "vite build && playwright test",
     "test:browser": "playwright test",
+    "docs:screenshots": "npm run build && FLINT_TEST_DOCS=1 DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_AUTH_MAILER= FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync playwright test",
     "test:accounts": "FLINT_TEST_INDEPENDENT_AUTH=1 playwright test",
     "test:directory": "FLINT_TEST_ADMIN_DIRECTORY=1 playwright test",
     "test:relations": "FLINT_TEST_RELATIONS=1 playwright test",

@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import type { Router } from '@inertiajs/core'
 import type { FormProps } from '../src/shared/contracts.ts'
-import { createEditor, formBreadcrumbs, formFields } from '../src/shared/editor.ts'
+import { createEditor, editorMessage, formBreadcrumbs, formFields } from '../src/shared/editor.ts'
 
 const resource: FormProps['resource'] = {
   key: 'categories', title: 'Categories', url: '/admin/categories', fields: [], canCreate: true,
@@ -574,4 +574,79 @@ test('two active drafts share one navigation guard until the last editor closes'
   assert.equal(events.dispatchEvent(new Event('beforeunload', { cancelable: true })), false)
   releaseParent()
   assert.equal(guards, 0)
+})
+
+test('form-level snapshot errors explain how to recover before listing field errors', async t => {
+  const message = 'Reopen the record before saving.'
+  mockRequest(t, [{ status: 422, body: {
+    errors: { _form: message, name: 'Invalid name.' }, errorCodes: { _form: 'invalid_snapshot' },
+  } }])
+  const editor = createEditor({
+    resource, mode: 'edit', submitUrl: '/categories/7',
+    record: { id: '7', snapshot: 'invalid', values: { name: 'Original' } },
+  }, () => {})
+  editor.set('name', 'New')
+  await editor.submit('save')
+  assert.equal(editorMessage('en', editor.getState()), message)
+  assert.equal(editorMessage('ru', editor.getState()), 'Перед сохранением откройте запись заново.')
+  const preview = createEditor({
+    resource, mode: 'create', reactive: { url: '/preview', initial: { invalid: { _form: message } } },
+  }, () => {})
+  assert.equal(editorMessage('ru', preview.getState()), 'Перед сохранением откройте запись заново.')
+})
+
+test('a snapshot travels with ordinary edits and cannot be replaced after validation or a conflict', async t => {
+  const requests = mockRequest(t, [
+    { status: 422, body: { errors: { name: 'Enter a longer name.' } } },
+    { status: 409, body: { record: { id: '7', snapshot: 'changed', values: { name: 'Updated elsewhere' } } } },
+  ])
+  const record = { id: '7', snapshot: 'opening', values: { name: 'Original' } }
+  const editor = createEditor({ resource, mode: 'edit', submitUrl: '/categories/7', record }, () => {})
+  editor.set('name', 'X')
+  await editor.submit('save')
+  assert.equal(editor.getState().errors.name, 'Enter a longer name.')
+  record.snapshot = 'redirect'
+  editor.set('name', 'My draft')
+  await editor.submit('save')
+  assert.equal(editor.getState().conflict?.reopen, true)
+  assert.equal(editor.getState().values.name, 'My draft')
+  await editor.submit('save', true)
+  assert.deepEqual(requests, [
+    { values: { name: 'X' }, snapshot: 'opening' },
+    { values: { name: 'My draft' }, snapshot: 'opening' },
+  ])
+})
+
+test('a native collection edit distinguishes omitted links from clearing and cannot overwrite a conflict', async () => {
+  const fields = [{ key: 'products', label: 'Products', kind: 'multiselect', relationMany: true,
+    read: true, create: true, update: true, nullable: false, required: false, filter: false }]
+  const props: FormProps = {
+    resource: { ...resource, fields }, nativeForms: true, mode: 'edit', submitUrl: '/collections/1',
+    record: { id: '1', revision: '1', values: { name: 'Old', products: ['7'] } },
+  }
+  const requests: unknown[] = []
+  const visit: Router['visit'] = (_, options) => {
+    requests.push(options?.data)
+    const result = requests.length === 1 ? { code: 'check_fields', errors: { name: 'Enter a name.' } }
+      : { code: 'record_changed', record: { id: '1', revision: '2', values: { products: ['7', '8'] } } }
+    options?.onSuccess?.({
+      flash: { flintForm: { formId: options.headers?.['X-Flint-Form-Id'], ...result } },
+    } as never)
+    options?.onFinish?.({} as never)
+  }
+  const editor = createEditor(props, () => {}, { visit, on: () => () => {} })
+  editor.set('name', '')
+  await editor.submit('save')
+  assert.deepEqual(editor.getState().values.products, ['7'])
+  editor.set('name', 'Old')
+  editor.set('products', [])
+  await editor.submit('save')
+  assert.equal(editor.getState().conflict?.reopen, true)
+  assert.deepEqual(editor.getState().values.products, [])
+  await editor.submit('save', true)
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests.map(request => JSON.parse(JSON.stringify(request))), [
+    { values: { name: '' }, revision: '1' },
+    { values: { products: [] }, revision: '1' },
+  ])
 })

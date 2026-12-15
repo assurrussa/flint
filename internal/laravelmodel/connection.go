@@ -23,8 +23,8 @@ func validateResourceConnection[T any](def resource.Definition[T], options Optio
 		return errors.New("resource connection does not support built-in history or import")
 	case def.BulkTrash || def.BulkRestore || len(def.Actions)+len(def.BulkUpdates)+len(options.RecordActions) != 0:
 		return errors.New("resource connection does not support actions or batch writes")
-	case len(options.Relations)+len(options.RelationManagers)+len(options.Repeaters)+len(options.Reactive) != 0:
-		return errors.New("resource connection does not support relation or reactive writes")
+	case len(options.RelationManagers)+len(options.Repeaters) != 0:
+		return errors.New("resource connection does not support relation managers or repeaters")
 	case options.MediaScope != nil:
 		return errors.New("resource connection does not support file fields")
 	}
@@ -65,6 +65,15 @@ func writeAuthorityContext(ctx context.Context) context.Context {
 	return ctx
 }
 
+// Snapshots and membership queries read through the transaction context.
+// A custom writer must not route just the parent to a different database.
+func (s *store[T]) requiredConnection(ctx context.Context) *db.DB {
+	if s.options.Connection == nil && (s.descriptor.Snapshot || len(s.many) != 0) {
+		return db.From(ctx)
+	}
+	return s.options.Connection
+}
+
 // Check the declared pool even when another resource owns the operation.
 // For example, import and proposal lookups also have to share the caller's
 // connection. An old scope must not silently redirect those reads to it.
@@ -73,7 +82,7 @@ func (s *store[T]) scopeConnection(ctx context.Context, builder *model.Builder[T
 	if err != nil {
 		return nil, err
 	}
-	if conn := s.options.Connection; conn != nil && selected.Pool() != conn.Pool() {
+	if conn := s.requiredConnection(ctx); conn != nil && selected.Pool() != conn.Pool() {
 		return nil, errors.New("resource scope must use the configured database")
 	}
 	return selected, nil
@@ -82,7 +91,7 @@ func (s *store[T]) scopeConnection(ctx context.Context, builder *model.Builder[T
 // A scope may choose a tenant connection when no pool was declared.
 func (s *store[T]) readScope(ctx context.Context) (*model.Builder[T], error) {
 	query := s.scoped(ctx)
-	conn := s.options.Connection
+	conn := s.requiredConnection(ctx)
 	if conn == nil {
 		return query, nil
 	}
@@ -99,7 +108,7 @@ func (s *store[T]) readScope(ctx context.Context) (*model.Builder[T], error) {
 // locking or writing and rebind a matching handle to the active transaction.
 func (s *store[T]) writeScope(ctx context.Context, op resource.Operation) (*model.Builder[T], error) {
 	query := s.scoped(ctx)
-	if s.options.Connection == nil && s.customWriter(op) {
+	if s.requiredConnection(ctx) == nil && s.customWriter(op) {
 		return query, nil
 	}
 	conn, err := s.scopeConnection(ctx, query)

@@ -1,7 +1,7 @@
 import type { ChoiceSource } from './choiceSearch.ts'
 import type { EditorValue, Field, FieldChoice, FormProps, Repeater, RepeaterRow } from './contracts.ts'
 import type { createEditor, EditorState } from './editor.ts'
-import type { FormField } from './formRules.ts'
+import { fieldEntry, type FormField } from './formRules.ts'
 import { display } from './list.ts'
 import { localized, localizedError, translate, type Language } from './locale.ts'
 import { rowControl } from './reactiveForm.ts'
@@ -38,13 +38,17 @@ function errorFor(state: EditorState, path: string, language: Language) {
 export function controlProps(props: FormProps, state: EditorState, editor: FormEditor, field: FormField, language: Language) {
   const reactive = props.reactive?.fields?.find(item => item.key === field.key)
   const live = state.draft
-  let searchUrl: ChoiceSource | undefined = props.choiceSearchUrls?.[field.key]
+  const blocked = !!live?.disabled?.includes(field.key)
+  let searchUrl: ChoiceSource | undefined = fieldEntry(props.choiceSearchUrls, field.key)
   if (reactive) searchUrl = reactive.searchable ? editor.search?.(field.key) : undefined
   return {
-    choices: reactive ? live?.choices?.[field.key] ?? [] : props.choices?.[field.key],
+    choices: reactive ? fieldEntry(live?.choices, field.key) ?? [] : fieldEntry(props.choices, field.key),
     searchUrl,
     error: field.inactive ? undefined : errorFor(state, field.key, language),
-    disabled: !!field.inactive || state.busy || !props.submitUrl || !!live?.disabled?.includes(field.key) || !!(reactive && live?.pending)
+    // A missing parent disables additions. Existing links may still need
+    // explicit removal before a user can save the now-empty parent field.
+    searchDisabled: !!field.relationMany && (blocked || !!live?.failed),
+    disabled: !!field.inactive || state.busy || !props.submitUrl || (blocked && !field.relationMany) || !!(reactive && live?.pending)
       || ((props.mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key]),
   }
 }

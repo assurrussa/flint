@@ -25,21 +25,23 @@ var browserFiles embed.FS
 const clientContract = 9
 
 type clientManifest struct {
-	HTMLEditor bool     `json:"htmlEditor,omitempty"`
-	Client     Client   `json:"client"`
-	Contract   int      `json:"contract"`
-	Components []string `json:"components"`
-	Pages      []string `json:"pages"`
-	Slots      []string `json:"slots"`
+	RelationForms bool     `json:"relationForms,omitempty"`
+	HTMLEditor    bool     `json:"htmlEditor,omitempty"`
+	Client        Client   `json:"client"`
+	Contract      int      `json:"contract"`
+	Components    []string `json:"components"`
+	Pages         []string `json:"pages"`
+	Slots         []string `json:"slots"`
 }
 
 type clientBundle struct {
-	htmlEditor bool
-	files      fs.FS
-	version    string
-	components []string
-	pages      []string
-	slots      []string
+	relationForms bool
+	htmlEditor    bool
+	files         fs.FS
+	version       string
+	components    []string
+	pages         []string
+	slots         []string
 }
 
 func supportedClient(client Client) bool {
@@ -66,12 +68,13 @@ func loadBundle(client Client, files fs.FS) (clientBundle, error) {
 	}
 
 	return clientBundle{
-		htmlEditor: manifest.HTMLEditor,
-		files:      files,
-		version:    "flint:" + string(client) + ":" + fingerprint,
-		components: manifest.Components,
-		pages:      manifest.Pages,
-		slots:      manifest.Slots,
+		htmlEditor:    manifest.HTMLEditor,
+		relationForms: manifest.RelationForms,
+		files:         files,
+		version:       "flint:" + string(client) + ":" + fingerprint,
+		components:    manifest.Components,
+		pages:         manifest.Pages,
+		slots:         manifest.Slots,
 	}, nil
 }
 
@@ -182,6 +185,10 @@ func fingerprintAssets(files fs.FS) (string, error) {
 }
 
 func (b clientBundle) checkComponents(definition resource.Descriptor) error {
+	many := slices.ContainsFunc(definition.Fields, func(f resource.Field) bool { return f.RelationMany })
+	if !b.relationForms && (definition.Snapshot || many) {
+		return fmt.Errorf("flint: resource %s requires relation forms. Rebuild the client with the bundled SDK", definition.Key)
+	}
 	for _, field := range definition.Fields {
 		if field.Kind == resource.HTML && (field.Create || field.Update) && field.Component == "" && !b.htmlEditor {
 			return fmt.Errorf("flint: resource %s field %s requires the HTML editor. Rebuild the client with the bundled SDK",

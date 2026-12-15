@@ -147,7 +147,14 @@ func (s *store[T]) resolveDraft(
 		search = nil
 	}
 	var err error
-	draft.Current, preview, err = s.react(ctx, *draft, changes, input.Expected, search)
+	scalarSearch := search
+	if search != nil && s.manyByKey(search.Field) != nil {
+		scalarSearch = nil
+	}
+	draft.Current, preview, err = s.react(ctx, *draft, changes, input.Expected, scalarSearch)
+	if err == nil && len(s.many) != 0 {
+		writes, err = s.resolveMany(ctx, draft, input, search, &preview, writes)
+	}
 	preview.Rows = rows
 	return preview, writes, err
 }

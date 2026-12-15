@@ -1,0 +1,29 @@
+# Capture the Starter screenshots
+
+Use English for public screenshots, examples and ordinary test data. Keep
+translations and tests for switching languages, Unicode and localized validation
+in their original languages.
+
+After [setting up Flint](../README.md#build-and-check-flint), run this command
+from the repository root. If you changed the embedded clients, run
+`make ui-build` first.
+
+```sh
+npm --prefix examples/starter/web run docs:screenshots
+```
+
+The [Playwright scenario](../examples/starter/web/tests/screenshots.spec.js)
+starts the React and Vue clients with separate disposable SQLite databases.
+It signs in as a demo owner, checks the page language and captures these eight
+files in `docs/`. The regular test suite leaves them untouched.
+
+| Screen | React | Vue |
+| --- | --- | --- |
+| Selecting products by seller | [Desktop search](starter-collection-react.png) | [Mobile selection](starter-collection-vue.png) |
+| Profile after saving and reloading | [Desktop](starter-profile-editor-react.png) | [Mobile](starter-profile-editor-vue.png) |
+| Product with an uploaded photo | [Drawer](starter-product-drawer-react.png) and [editor](starter-product-edit-react.png) | [Creation dialog](starter-product-create-vue.png) |
+| Catalog after moving all products to trash | | [Mobile](starter-resource-empty-mobile-vue.png) |
+
+The scenario uploads the [lamp photo](../examples/starter/web/testdata/signal-lamp.png)
+through the product form. The seed data stays unchanged. Review the images
+after capture for clipped text, missing images and unexpected notifications.

@@ -90,3 +90,20 @@ func addDemoStoreLifecycle(ctx context.Context) error {
 		table.SoftDeletes()
 	})
 }
+
+func createDemoCollections(ctx context.Context) error {
+	return schema.Create(ctx, "demo_collections", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name").Unique()
+		table.ForeignID("seller_id").References("demo_sellers")
+		table.BigInteger("revision").Default(1)
+	})
+}
+
+func createDemoCollectionProducts(ctx context.Context) error {
+	return schema.Create(ctx, "demo_collection_products", func(table *schema.Blueprint) {
+		table.ForeignID("collection_id").References("demo_collections").CascadeOnDelete()
+		table.ForeignID("product_id").References("demo_products")
+		table.Unique("collection_id", "product_id")
+	})
+}

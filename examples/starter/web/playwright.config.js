@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
 const host = '127.0.0.1';
+const docs = process.env.FLINT_TEST_DOCS === '1';
 const preferences = process.env.FLINT_TEST_PREFERENCES === '1';
 const relations = process.env.FLINT_TEST_RELATIONS === '1';
 const orders = process.env.FLINT_TEST_ORDERS === '1';
@@ -16,8 +17,8 @@ const adminDirectory = mcp || remote || operations || actions || imports || orde
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
-const profileEditor = process.env.FLINT_TEST_PROFILE_EDITOR === '1';
-const independent = messages || monitoring || adminDirectory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
+const profileEditor = docs || process.env.FLINT_TEST_PROFILE_EDITOR === '1';
+const independent = docs || messages || monitoring || adminDirectory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
 if (independent && !process.env.FLINT_TEST_SETUP_TOKEN) {
   process.env.FLINT_TEST_SETUP_TOKEN = randomBytes(32).toString('hex');
 }
@@ -40,10 +41,11 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 
 export default defineConfig({
   testDir: './tests',
-  ...(profileEditor ? {testMatch: '**/profile-editor.spec.js'} :
+  ...(docs ? {testMatch: '**/screenshots.spec.js'} :
+    profileEditor ? {testMatch: '**/profile-editor.spec.js'} :
     preferences ? {testMatch: '**/notification-preferences.spec.js'} :
     messages ? {testMatch: ['**/richtext.spec.js', '**/richtext_media.spec.js']} : monitoring ? {testMatch: '**/monitoring.spec.js'} :
-    relations ? {testMatch: '**/relation-manager.spec.js'} :
+    relations ? {testMatch: ['**/relation-manager.spec.js', '**/collections.spec.js']} :
     actions ? {testMatch: ['**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js']} :
     imports ? {testMatch: '**/imports.spec.js'} :
     operations ? {testMatch: '**/operations.spec.js'} :
@@ -52,8 +54,8 @@ export default defineConfig({
     orders ? {testMatch: '**/orders.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
-      testIgnore: ['**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
-        '**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js',
+      testIgnore: ['**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
+        '**/collections.spec.js', '**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
   fullyParallel: false,
@@ -106,6 +108,7 @@ export default defineConfig({
       FLINT_DEMO_MESSAGES: messages ? 'true' : 'false',
       FLINT_DEMO_ADMIN_PROFILES: String(profiles && !independent),
       FLINT_DEMO_PROFILE_EDITOR: String(profileEditor),
+      ...(docs && { FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_PRODUCT_UPLOADS: 'true', FLINT_STARTER_VIDEO: 'true' }),
       ...(profileEditor && { FLINT_BASE_PATH: '/panel' }),
       ...(independent && {
         FLINT_ACCESS: 'true',
