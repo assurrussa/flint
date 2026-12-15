@@ -62,6 +62,12 @@ func (s ActionsSpec) Permission(key string) ActionsSpec {
 	return s
 }
 
+// Feature hides the group when the named go.laravel.com/feature flag is inactive.
+func (s ActionsSpec) Feature(name string) ActionsSpec {
+	s.feature(name)
+	return s
+}
+
 // Authorize restricts the group before its items are evaluated.
 func (s ActionsSpec) Authorize(check func(*web.Request) error) ActionsSpec {
 	s.authorize(check)

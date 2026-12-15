@@ -21,6 +21,7 @@ type RecordAction[T any] interface {
 type boundAction[T any] struct {
 	info           resource.RecordActionInfo
 	permission     string
+	feature        string
 	authorize      func(context.Context, T) error
 	available      func(context.Context, T) string
 	disabledLabels map[string]map[string]string
@@ -39,6 +40,7 @@ type ActionBuilder[T, I, H any] struct {
 	info           resource.RecordActionInfo
 	permission     string
 	permissionSet  bool
+	feature        string
 	authorize      func(context.Context, T) error
 	available      func(context.Context, T) string
 	disabledLabels map[string]map[string]string
@@ -152,6 +154,13 @@ func (a ActionBuilder[T, I, H]) Permission(key string) ActionBuilder[T, I, H] {
 	return a
 }
 
+// Feature gates this record action behind a registered go.laravel.com/feature flag.
+// When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound.
+func (a ActionBuilder[T, I, H]) Feature(name string) ActionBuilder[T, I, H] {
+	a.feature = name
+	return a
+}
+
 // Writes limits the handler's result to the specified public scalar fields.
 func (a ActionBuilder[T, I, H]) Writes(keys ...string) ActionBuilder[T, I, H] {
 	a.writes = slices.Clone(keys)
@@ -223,7 +232,7 @@ func (a ActionBuilder[T, I, H]) bindAction(s *store[T]) (boundAction[T], error) 
 		return bound, err
 	}
 	bound = boundAction[T]{
-		info: a.info, permission: a.permission, authorize: a.authorize, available: a.available,
+		info: a.info, permission: a.permission, feature: a.feature, authorize: a.authorize, available: a.available,
 		disabledLabels: a.disabledLabels, outputs: outputs, prepare: actionPreparer(input, a.handler),
 	}
 	if a.withForm {

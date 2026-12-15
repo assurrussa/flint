@@ -1,0 +1,170 @@
+package flint_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"path/filepath"
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/schema"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+type abilityUser struct {
+	ID      string
+	CanView bool
+	CanEdit bool
+	Hidden  bool
+}
+
+func (u abilityUser) AuthIdentifier() string  { return u.ID }
+func (abilityUser) AuthPassword() string      { return "" }
+func (abilityUser) AuthRememberToken() string { return "" }
+
+type abilityRecord struct {
+	ID       int64
+	Title    string
+	Secret   bool
+	Revision int64
+}
+
+func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
+	t.Parallel()
+
+	dsn := "sqlite:" + filepath.Join(t.TempDir(), "auth-adapter.sqlite")
+
+	viewReport := func(_ context.Context, u *abilityUser) error {
+		if u.Hidden {
+			return auth.DenyAsNotFound()
+		}
+		return auth.Allow(u.CanView)
+	}
+
+	policy := flint.ModelPolicy[abilityUser, abilityRecord]{
+		List: func() auth.Ability[abilityUser] {
+			return func(_ context.Context, u *abilityUser) error {
+				return auth.Allow(u.CanView)
+			}
+		},
+		Create: func() auth.Ability[abilityUser] {
+			return func(_ context.Context, u *abilityUser) error {
+				return auth.Allow(u.CanEdit)
+			}
+		},
+		Update: func(row abilityRecord) auth.Ability[abilityUser] {
+			return func(_ context.Context, u *abilityUser) error {
+				if row.Secret && !u.CanEdit {
+					return auth.DenyAsNotFound()
+				}
+				return auth.Allow(u.CanEdit)
+			}
+		},
+		// Delete intentionally nil -> must fail closed with 403!
+	}
+
+	mod := flint.Module{
+		ID: "example.abilities",
+		Routes: []flint.Route{
+			{
+				Method:    http.MethodGet,
+				Path:      "/report",
+				Authorize: flint.AuthorizeAbility[abilityUser](viewReport),
+				Handler:   func(*web.Request) *web.Response { return web.JSON(map[string]bool{"ok": true}) },
+			},
+			{
+				Method:    http.MethodGet,
+				Path:      "/nil-ability",
+				Authorize: flint.AuthorizeAbility[abilityUser, auth.Ability[abilityUser]](nil),
+				Handler:   func(*web.Request) *web.Response { return web.JSON(map[string]bool{"ok": true}) },
+			},
+		},
+	}
+
+	reg := flint.Model(flint.Resource[abilityRecord]{
+		Key:         "notes",
+		Title:       "Notes",
+		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Fields: []flint.Field{
+			fields.Text("title", "Title", fields.Editable(), fields.Required()),
+		},
+	}, flint.ModelOptions[abilityRecord]{
+		Scope:     func(_ context.Context, q *model.Builder[abilityRecord]) *model.Builder[abilityRecord] { return q },
+		Authorize: flint.AuthorizeModel[abilityUser, abilityRecord](policy),
+	})
+
+	cfg := panelConfig()
+	cfg.Authorize = func(context.Context, flint.Principal) error { return nil }
+	panel := flint.New(cfg, flint.CRUD(reg), mod)
+
+	client := laraveltest.New(t, laravel.Options{
+		Drivers:  []db.Driver{sqlite.Driver},
+		Packages: []laravel.Package{panel},
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": dsn}))
+
+	if err := schema.Create(client.Context(), "ability_records", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("title")
+		table.Boolean("secret")
+		table.BigInteger("revision")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	publicRow := abilityRecord{Title: "Public", Secret: false, Revision: 1}
+	secretRow := abilityRecord{Title: "Secret", Secret: true, Revision: 1}
+	if err := model.Create(client.Context(), &publicRow); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &secretRow); err != nil {
+		t.Fatal(err)
+	}
+
+	viewer := abilityUser{ID: "1", CanView: true, CanEdit: false}
+	editor := abilityUser{ID: "2", CanView: true, CanEdit: true}
+	denied := abilityUser{ID: "3", CanView: false, CanEdit: false}
+	hidden := abilityUser{ID: "4", CanView: false, Hidden: true}
+
+	// Route AuthorizeAbility checks: 200, 403, 404, nil -> fail-closed 403.
+	client.ActingAs(&viewer).GetJSON("/admin/report").AssertOK().AssertJSONPath("ok", true)
+	client.ActingAs(&denied).GetJSON("/admin/report").AssertStatus(http.StatusForbidden)
+	client.ActingAs(&hidden).GetJSON("/admin/report").AssertStatus(http.StatusNotFound)
+	client.ActingAs(&editor).GetJSON("/admin/nil-ability").AssertStatus(http.StatusForbidden)
+
+	// ModelPolicy checks via AuthorizeModel.
+	client.ActingAs(&denied).GetJSON("/admin/notes").AssertStatus(http.StatusForbidden)
+	client.ActingAs(&viewer).Get("/admin/notes").AssertOK().AssertInertia("Flint/Resources/Index")
+
+	// Viewer cannot create (403); editor can create (200/201/redirect).
+	createPayload := map[string]any{"values": map[string]json.RawMessage{"title": json.RawMessage(`"New"`)}}
+	client.ActingAs(&viewer).PostJSON("/admin/notes", createPayload).AssertStatus(http.StatusForbidden)
+	client.ActingAs(&editor).PostJSON("/admin/notes", createPayload).AssertOK()
+
+	// Update on secret row returns DenyAsNotFound() -> 404 for viewer; normal row -> 403.
+	patch := map[string]any{
+		"revision": "1",
+		"values":   map[string]json.RawMessage{"title": json.RawMessage(`"Changed"`)},
+	}
+	client.ActingAs(&viewer).PatchJSON("/admin/notes/1", patch).AssertStatus(http.StatusForbidden)
+	client.ActingAs(&viewer).PatchJSON("/admin/notes/2", patch).AssertStatus(http.StatusNotFound)
+	client.ActingAs(&editor).PatchJSON("/admin/notes/2", patch).AssertOK()
+
+	// Unconfigured Delete method on ModelPolicy fails closed with 403 even for editor.
+	client.ActingAs(&editor).DeleteJSON("/admin/notes/1", map[string]string{"revision": "1"}).AssertStatus(http.StatusForbidden)
+
+	// Direct unit check for nil row pointer on record-level op.
+	direct := flint.AuthorizeModel[abilityUser, abilityRecord](policy)
+	if err := direct(client.Context(), resource.Update, nil); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("nil row Update error = %v, want ErrForbidden", err)
+	}
+}

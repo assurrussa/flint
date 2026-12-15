@@ -537,7 +537,7 @@ func (s *store[T]) permission(ctx context.Context, operation resource.Operation,
 		return false, nil
 	}
 	err := s.authorize(ctx, operation, row)
-	if errors.Is(err, resource.ErrForbidden) {
+	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
 		return false, nil
 	}
 

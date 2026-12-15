@@ -78,12 +78,12 @@ func compatibleFieldType(field resource.Field, typ reflect.Type) error {
 	return fmt.Errorf("kind %q does not support Go type %s", field.Kind, typ)
 }
 
-func (b binding) effectiveJSONLimits() (int, int) {
-	maxBytes := b.field.MaxJSONBytes
+func (b binding) effectiveJSONLimits() (maxBytes, maxDepth int) {
+	maxBytes = b.field.MaxJSONBytes
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxJSONBytes
 	}
-	maxDepth := b.field.MaxJSONDepth
+	maxDepth = b.field.MaxJSONDepth
 	if maxDepth <= 0 {
 		maxDepth = defaultMaxJSONDepth
 	}
@@ -217,28 +217,30 @@ func (b binding) decodeDecimalRaw(trimmed []byte) (numeric.Decimal, fieldProblem
 }
 
 func (b binding) decodeFloatRaw(trimmed []byte) (float64, fieldProblem) {
-	var parsed float64
 	if trimmed[0] == '"' {
-		var text string
-		if err := json.Unmarshal(trimmed, &text); err != nil {
-			return 0, b.invalidValue()
-		}
-		text = strings.TrimSpace(text)
-		if text == "" {
-			if b.field.Required {
-				return 0, requiredFieldProblem()
-			}
-			return 0, b.invalidValue()
-		}
-		var err error
-		parsed, err = strconv.ParseFloat(text, 64)
-		if err != nil {
-			return 0, b.invalidValue()
-		}
-	} else if err := json.Unmarshal(trimmed, &parsed); err != nil {
+		return b.decodeFloatStringRaw(trimmed)
+	}
+	var parsed float64
+	if err := json.Unmarshal(trimmed, &parsed); err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
 		return 0, b.invalidValue()
 	}
-	if math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+	return parsed, fieldProblem{}
+}
+
+func (b binding) decodeFloatStringRaw(trimmed []byte) (float64, fieldProblem) {
+	var text string
+	if err := json.Unmarshal(trimmed, &text); err != nil {
+		return 0, b.invalidValue()
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		if b.field.Required {
+			return 0, requiredFieldProblem()
+		}
+		return 0, b.invalidValue()
+	}
+	parsed, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
 		return 0, b.invalidValue()
 	}
 	return parsed, fieldProblem{}
@@ -291,97 +293,19 @@ func checkJSONDepth(raw []byte, maxDepth int) error {
 }
 
 func (b binding) decodeExtraGoValue(input any, operation resource.Operation) (any, fieldProblem, bool) {
-	if !isNativeTypedKind(b.field.Kind) {
-		return nil, fieldProblem{}, false
-	}
 	switch b.field.Kind {
 	case resource.Date:
-		switch v := input.(type) {
-		case date.Date:
-			if b.field.Required && v.IsZero() {
-				return nil, requiredFieldProblem(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(v), operation), fieldProblem{}, true
-		case *date.Date:
-			if v == nil {
-				return nil, b.invalidValue(), true
-			}
-			if b.field.Required && v.IsZero() {
-				return nil, requiredFieldProblem(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(*v), operation), fieldProblem{}, true
-		case string:
-			parsed, err := date.Parse(strings.TrimSpace(v))
-			if err != nil {
-				return nil, b.invalidValue(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(parsed), operation), fieldProblem{}, true
-		default:
-			return nil, b.invalidValue(), true
-		}
+		val, problem := b.decodeDateGoValue(input, operation)
+		return val, problem, true
 	case resource.DateTime:
-		switch v := input.(type) {
-		case time.Time:
-			if b.field.Required && v.IsZero() {
-				return nil, requiredFieldProblem(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(v.UTC()), operation), fieldProblem{}, true
-		case *time.Time:
-			if v == nil {
-				return nil, b.invalidValue(), true
-			}
-			if b.field.Required && v.IsZero() {
-				return nil, requiredFieldProblem(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(v.UTC()), operation), fieldProblem{}, true
-		case string:
-			parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(v))
-			if err != nil {
-				return nil, b.invalidValue(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(parsed.UTC()), operation), fieldProblem{}, true
-		default:
-			return nil, b.invalidValue(), true
-		}
+		val, problem := b.decodeDateTimeGoValue(input, operation)
+		return val, problem, true
 	case resource.Decimal:
-		switch v := input.(type) {
-		case numeric.Decimal:
-			return b.wrapExtra(reflect.ValueOf(v), operation), fieldProblem{}, true
-		case *numeric.Decimal:
-			if v == nil {
-				return nil, b.invalidValue(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(*v), operation), fieldProblem{}, true
-		case string:
-			parsed, err := numeric.Parse(strings.TrimSpace(v))
-			if err != nil {
-				return nil, b.invalidValue(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(parsed), operation), fieldProblem{}, true
-		default:
-			return nil, b.invalidValue(), true
-		}
+		val, problem := b.decodeDecimalGoValue(input, operation)
+		return val, problem, true
 	case resource.Float:
-		switch v := input.(type) {
-		case float64:
-			if math.IsNaN(v) || math.IsInf(v, 0) {
-				return nil, b.invalidValue(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(v), operation), fieldProblem{}, true
-		case *float64:
-			if v == nil || math.IsNaN(*v) || math.IsInf(*v, 0) {
-				return nil, b.invalidValue(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(*v), operation), fieldProblem{}, true
-		case string:
-			parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-			if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
-				return nil, b.invalidValue(), true
-			}
-			return b.wrapExtra(reflect.ValueOf(parsed), operation), fieldProblem{}, true
-		default:
-			return nil, b.invalidValue(), true
-		}
+		val, problem := b.decodeFloatGoValue(input, operation)
+		return val, problem, true
 	case resource.JSON:
 		raw, err := json.Marshal(input)
 		if err != nil {
@@ -392,6 +316,103 @@ func (b binding) decodeExtraGoValue(input any, operation resource.Operation) (an
 	default:
 		return nil, fieldProblem{}, false
 	}
+}
+
+func (b binding) decodeDateGoValue(input any, operation resource.Operation) (any, fieldProblem) {
+	var value date.Date
+	switch v := input.(type) {
+	case date.Date:
+		value = v
+	case *date.Date:
+		if v == nil {
+			return nil, b.invalidValue()
+		}
+		value = *v
+	case string:
+		parsed, err := date.Parse(strings.TrimSpace(v))
+		if err != nil {
+			return nil, b.invalidValue()
+		}
+		value = parsed
+	default:
+		return nil, b.invalidValue()
+	}
+	if b.field.Required && value.IsZero() {
+		return nil, requiredFieldProblem()
+	}
+	return b.wrapExtra(reflect.ValueOf(value), operation), fieldProblem{}
+}
+
+func (b binding) decodeDateTimeGoValue(input any, operation resource.Operation) (any, fieldProblem) {
+	var value time.Time
+	switch v := input.(type) {
+	case time.Time:
+		value = v
+	case *time.Time:
+		if v == nil {
+			return nil, b.invalidValue()
+		}
+		value = *v
+	case string:
+		parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(v))
+		if err != nil {
+			return nil, b.invalidValue()
+		}
+		value = parsed
+	default:
+		return nil, b.invalidValue()
+	}
+	if b.field.Required && value.IsZero() {
+		return nil, requiredFieldProblem()
+	}
+	return b.wrapExtra(reflect.ValueOf(value.UTC()), operation), fieldProblem{}
+}
+
+func (b binding) decodeDecimalGoValue(input any, operation resource.Operation) (any, fieldProblem) {
+	var value numeric.Decimal
+	switch v := input.(type) {
+	case numeric.Decimal:
+		value = v
+	case *numeric.Decimal:
+		if v == nil {
+			return nil, b.invalidValue()
+		}
+		value = *v
+	case string:
+		parsed, err := numeric.Parse(strings.TrimSpace(v))
+		if err != nil {
+			return nil, b.invalidValue()
+		}
+		value = parsed
+	default:
+		return nil, b.invalidValue()
+	}
+	return b.wrapExtra(reflect.ValueOf(value), operation), fieldProblem{}
+}
+
+func (b binding) decodeFloatGoValue(input any, operation resource.Operation) (any, fieldProblem) {
+	var value float64
+	switch v := input.(type) {
+	case float64:
+		value = v
+	case *float64:
+		if v == nil {
+			return nil, b.invalidValue()
+		}
+		value = *v
+	case string:
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		if err != nil {
+			return nil, b.invalidValue()
+		}
+		value = parsed
+	default:
+		return nil, b.invalidValue()
+	}
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return nil, b.invalidValue()
+	}
+	return b.wrapExtra(reflect.ValueOf(value), operation), fieldProblem{}
 }
 
 func (b binding) publicExtraValue(value reflect.Value) (any, bool) {

@@ -147,8 +147,9 @@ func rangeFilter[T any](
 	return filter
 }
 
-func splitRange(raw string) (string, string, error) {
-	low, high, ok := strings.Cut(raw, rangeSeparator)
+func splitRange(raw string) (low, high string, err error) {
+	var ok bool
+	low, high, ok = strings.Cut(raw, rangeSeparator)
 	if !ok || strings.Contains(high, rangeSeparator) {
 		return "", "", resource.ErrInvalidQuery
 	}
