@@ -24,7 +24,6 @@ BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
 BROWSER_ORDERS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:orders
-BROWSER_SECTIONS = $(BROWSER_ENV) FLINT_TEST_SECTIONS=$(1) $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:actions
 # Start fresh directory fixtures to stay within the normal owner sign-in limits.
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
@@ -40,7 +39,7 @@ BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue test-dokploy-mcp \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
-	test-ui test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-actions test-browser-imports test-browser-operations test-browser-monitoring test-browser-messages \
+	test-ui test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-sections-matrix test-browser-actions test-browser-imports test-browser-operations test-browser-monitoring test-browser-messages \
 	test-browser-mcp test-datagrid test-starter-uploads test-starter-video test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
@@ -48,8 +47,8 @@ help:
 	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Set up checks: deps, lint-install, browser-install' \
-	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (disposable PostgreSQL and MySQL fixtures)' \
-	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (disposable PostgreSQL and MySQL fixtures)' \
+	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
+	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -177,32 +176,33 @@ test-browser-orders:
 	$(BROWSER_ORDERS)
 
 test-browser-sections:
-	$(BROWSER_ASSETS)
-	$(call BROWSER_SECTIONS,sqlite)
+	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections
 
-test-browser-sections-sql: check-section-sql-fixtures
-	$(BROWSER_ASSETS)
-	$(call BROWSER_SECTIONS,postgres)
-	$(call BROWSER_SECTIONS,mysql)
+test-browser-sections-sql:
+	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sql sections
 
-.PHONY: check-section-sql-fixtures check-action-form-sql-fixtures test-browser-action-forms test-browser-action-forms-sql
-check-section-sql-fixtures: FIXTURE_GROUP = SECTIONS
-check-action-form-sql-fixtures: FIXTURE_GROUP = ACTION_FORMS
-check-section-sql-fixtures check-action-form-sql-fixtures:
-	@set -eu; for engine in POSTGRES MYSQL; do for client in REACT VUE; do \
-	  var="FLINT_TEST_$(FIXTURE_GROUP)_$${client}_$${engine}_URL"; \
-	  if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; exit 1; fi; \
-	done; done
+test-browser-sections-matrix:
+	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all sections
+
+.PHONY: check-section-sql-fixtures check-action-form-sql-fixtures test-browser-action-forms test-browser-action-forms-sql test-browser-action-forms-matrix
+check-section-sql-fixtures:
+	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --preflight-only --engines sql sections
+
+check-action-form-sql-fixtures:
+	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --preflight-only --engines sql action-forms
 
 test-browser-actions:
 	$(BROWSER_ASSETS)
 	$(BROWSER_ACTIONS)
 
 test-browser-action-forms:
-	$(BROWSER_ENV) sh examples/starter/web/test-clean-consumer.sh action-forms
+	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite action-forms
 
-test-browser-action-forms-sql: check-action-form-sql-fixtures
-	$(BROWSER_ENV) sh examples/starter/web/test-clean-consumer.sh action-forms-sql
+test-browser-action-forms-sql:
+	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sql action-forms
+
+test-browser-action-forms-matrix:
+	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all action-forms
 
 test-browser-imports:
 	$(BROWSER_ASSETS)
@@ -311,10 +311,10 @@ check-common:
 	  $(BROWSER_DIRECTORY); \
 	  $(BROWSER_RELATIONS); \
 	  $(BROWSER_ORDERS); \
-	  $(call BROWSER_SECTIONS,sqlite); \
 	  if [ "$(FLINT_CHECK_SECTION_SQL)" = 1 ]; then \
-	    $(call BROWSER_SECTIONS,postgres); \
-	    $(call BROWSER_SECTIONS,mysql); \
+	    GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all sections; \
+	  else \
+	    GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections; \
 	  fi; \
 	  $(BROWSER_ACTIONS); \
 	  $(BROWSER_IMPORTS); \

@@ -500,21 +500,27 @@ write fixtures, and may clean up tables. Redis and the PostgreSQL replica
 scenarios remain opt-in via their test environment variables.
 
 Run `make test-browser-sections` for the React and Vue section editors on
-SQLite. `make test-browser-sections-sql` runs the same scenarios on PostgreSQL
-and MySQL. Give each client and engine its own empty test database using
-`FLINT_TEST_SECTIONS_REACT_POSTGRES_URL`, `FLINT_TEST_SECTIONS_VUE_POSTGRES_URL`,
-`FLINT_TEST_SECTIONS_REACT_MYSQL_URL` and `FLINT_TEST_SECTIONS_VUE_MYSQL_URL`.
-`make check-all` requires all four URLs in addition to the Go test fixtures
-and runs all six client and database combinations.
+SQLite, `make test-browser-sections-sql` for PostgreSQL and MySQL, or
+`make test-browser-sections-matrix` for all six `(SQLite, PostgreSQL, MySQL) × (React, Vue)`
+combinations in one build. Give each client and engine its own empty test
+database using `FLINT_TEST_SECTIONS_REACT_POSTGRES_URL`,
+`FLINT_TEST_SECTIONS_VUE_POSTGRES_URL`, `FLINT_TEST_SECTIONS_REACT_MYSQL_URL`
+and `FLINT_TEST_SECTIONS_VUE_MYSQL_URL`. `make check-all` validates all four
+URLs and verifies each database is empty upfront, then runs all six client and
+database combinations.
 
-Run `make test-browser-action-forms` for TicketDesk and OrderDesk on SQLite
-in the independent consumer. `make test-browser-action-forms-sql` and
+Run `make test-browser-action-forms` for TicketDesk and OrderDesk on SQLite in
+the independent consumer, `make test-browser-action-forms-sql` for PostgreSQL
+and MySQL, or `make test-browser-action-forms-matrix` for all six combinations
+from a single consumer build. `make test-browser-action-forms-sql` and
 `make check-all` require four more empty databases, one per client and engine.
-Set `FLINT_TEST_ACTION_FORMS_REACT_POSTGRES_URL`, `FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL`,
-`FLINT_TEST_ACTION_FORMS_REACT_MYSQL_URL` and `FLINT_TEST_ACTION_FORMS_VUE_MYSQL_URL`.
-The consumer checks each SQL database before migration, seeds staff accounts
-and runs the [action form scenarios](examples/starter/web/tests/action-forms.spec.js)
-with the packaged SDKs. `make check` uses SQLite for these scenarios.
+Set `FLINT_TEST_ACTION_FORMS_REACT_POSTGRES_URL`,
+`FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL`,
+`FLINT_TEST_ACTION_FORMS_REACT_MYSQL_URL` and
+`FLINT_TEST_ACTION_FORMS_VUE_MYSQL_URL`. Both suites run through the shared
+[SQL matrix runner](scripts/test-sql-matrix.sh) (`--engines`, `--clients`,
+`--preflight-only`, `--dry-run`) and print a full six-cell summary table.
+`make check` uses SQLite for these scenarios.
 
 Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
 GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.

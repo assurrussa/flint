@@ -3,10 +3,21 @@ set -eu
 
 # Install a release-shaped Flint module into an independent consumer. The
 # fixture version and its cache are private to this run.
+clients="react vue"
 case "${1:-}" in
     '') engines=sqlite; if [ "${FLINT_CHECK_ACTION_FORMS_SQL:-0}" = 1 ]; then engines="sqlite postgres mysql"; fi ;;
     action-forms) engines=sqlite ;;
     action-forms-sql) engines="postgres mysql" ;;
+    action-forms-matrix)
+        engines="${FLINT_CONSUMER_ENGINES:-sqlite postgres mysql}"
+        clients="${FLINT_CONSUMER_CLIENTS:-react vue}"
+        for e in $engines; do
+            case "$e" in sqlite|postgres|mysql) ;; *) echo "Unsupported engine: $e" >&2; exit 1 ;; esac
+        done
+        for c in $clients; do
+            case "$c" in react|vue) ;; *) echo "Unsupported client: $c" >&2; exit 1 ;; esac
+        done
+        ;;
     *) echo "Unknown consumer suite: $1" >&2; exit 1 ;;
 esac
 workspace="$(CDPATH='' cd -- "$(dirname "$0")/../../.." && pwd)"
@@ -177,7 +188,8 @@ if [ -z "${1:-}" ]; then
         npm --prefix web run test:browser -- --grep 'external module composition'
 fi
 
-for client in react vue; do
+matrix_failed=0
+for client in $clients; do
     go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
     output="flint-ui/$client"
     case "$client" in
@@ -194,8 +206,63 @@ for client in react vue; do
     npm --prefix "$output" run build
     for engine in $engines; do
         printf 'Testing packaged %s action forms on %s\n' "$client" "$engine"
-        FLINT_TEST_ACTION_FORMS="$engine" FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+        if [ -n "${FLINT_MATRIX_RESULTS_FILE:-}" ]; then
+            report="$temporary/action-forms-$client-$engine.json"
+            rm -f "$report"
+            rc=0
+            FLINT_TEST_ACTION_FORMS="$engine" FLINT_TEST_CLIENTS="$client" \
+                FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
+                npm --prefix web run test:browser -- --project="custom-$client" --reporter=list,json || rc=$?
+            if ! python3 - "$report" "$engine" "$client" "$rc" "$FLINT_MATRIX_RESULTS_FILE" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+report_path, engine, client, rc_raw, results_path = sys.argv[1:6]
+rc = int(rc_raw)
+passed = failed = skipped = 0
+parsed = False
+
+def walk(suite):
+    global passed, failed, skipped
+    for spec in suite.get("specs", []):
+        for test in spec.get("tests", []):
+            status = test.get("status", "")
+            if status in ("expected", "flaky"):
+                passed += 1
+            elif status == "skipped":
+                skipped += 1
+            else:
+                failed += 1
+    for child in suite.get("suites", []):
+        walk(child)
+
+p = Path(report_path)
+if p.is_file() and p.stat().st_size > 0:
+    try:
+        for root_suite in json.loads(p.read_text(encoding="utf-8")).get("suites", []):
+            walk(root_suite)
+        parsed = True
+    except Exception:
+        parsed = False
+
+ok = parsed and rc == 0 and failed == 0 and passed > 0 and skipped == 0
+status = "PASS" if ok else "FAIL"
+with Path(results_path).open("a", encoding="utf-8") as out:
+    out.write(f"{engine}\t{client}\t{status}\t{passed}\t{failed}\t{skipped}\n")
+sys.exit(0 if ok else 1)
+PY
+            then
+                matrix_failed=1
+                if [ "${FLINT_MATRIX_KEEP_GOING:-0}" != 1 ]; then
+                    exit 1
+                fi
+            fi
+        else
+            FLINT_TEST_ACTION_FORMS="$engine" FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+        fi
     done
     if [ "${FLINT_TEST_ACTION_SCREENSHOTS:-0}" = 1 ]; then
         cp "docs/starter-actions-$client.png" "$workspace/docs/"
@@ -300,6 +367,7 @@ PYTHON
     }
 done
 
+if [ "$matrix_failed" != 0 ]; then exit 1; fi
 if [ -n "${1:-}" ]; then exit 0; fi
 
 # Category CRUD and its custom description field are registered in host-login mode.
