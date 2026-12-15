@@ -181,13 +181,17 @@ type Navigation struct {
 
 // Definition binds a resource declaration to its application model.
 type Definition[T any] struct {
-	Key         string
-	Title       string
-	Titles      map[string]string
-	Navigation  Navigation
-	Fields      []Field
-	Concurrency Concurrency
-	Pagination  datagrid.Pagination
+	Key    string
+	Title  string
+	Titles map[string]string
+	// PrimaryKeyColumn optionally overrides the column used for record identity,
+	// lookup and routing. Leave empty to use the model's ID field (including an
+	// ID promoted from an embedded value struct).
+	PrimaryKeyColumn string
+	Navigation       Navigation
+	Fields           []Field
+	Concurrency      Concurrency
+	Pagination       datagrid.Pagination
 	// UploadDirectory is the default disk-relative prefix for this resource’s file fields.
 	// An explicit field or profile directory takes precedence.
 	UploadDirectory string

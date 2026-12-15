@@ -94,6 +94,27 @@ func BelongsToMany[T, R any](
 	return laravelmodel.BelongsToMany[T](key, title, name, scope, label, options...)
 }
 
+// HasOne declares a read-only display column backed by a Laravel has_one association.
+// Scope must add only WHERE predicates; label formats each loaded related record.
+func HasOne[T, R any](
+	key, title, name string,
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
+	label func(R) string,
+	options ...fields.Option,
+) Relation[T] {
+	return laravelmodel.HasOne[T](key, title, name, scope, label, options...)
+}
+
+// MorphTo declares a read-only display column backed by a Laravel polymorphic
+// morph_to interface field. Label formats each loaded target; nil renders as empty.
+func MorphTo[T any](
+	key, title, name string,
+	label func(any) string,
+	options ...fields.Option,
+) Relation[T] {
+	return laravelmodel.MorphTo[T](key, title, name, label, options...)
+}
+
 // Client selects the embedded browser client.
 type Client string
 

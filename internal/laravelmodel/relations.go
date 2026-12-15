@@ -18,12 +18,13 @@ import (
 
 const choiceLimit = 50
 
-// Relation describes a native relationship selector for a resource.
+// Relation describes a native relationship selector or read-only projection for a resource.
 type Relation[T any] struct {
-	many  func() (manyBinding[T], error)
-	field resource.Field
-	name  string
-	bind  func(binding) (relationBinding[T], error)
+	many    func() (manyBinding[T], error)
+	virtual func() (relationBinding[T], error)
+	field   resource.Field
+	name    string
+	bind    func(binding) (relationBinding[T], error)
 }
 
 type relationBinding[T any] struct {
@@ -154,7 +155,7 @@ func associationKey[T, R any](name string, f binding) (binding, error) {
 	if err != nil {
 		return binding{}, err
 	}
-	key, err := primaryKey(reflect.TypeFor[R](), columns)
+	key, err := primaryKey(reflect.TypeFor[R](), columns, "")
 	if err != nil {
 		return binding{}, err
 	}
@@ -333,7 +334,7 @@ func withRelationFields[T any](fields []resource.Field, relations []Relation[T],
 	result := make([]resource.Field, 0, len(fields)+len(relations))
 	result = append(result, fields...)
 	for _, relation := range relations {
-		if relation.many != nil {
+		if relation.many != nil || relation.virtual != nil {
 			continue
 		}
 		field := relation.field
@@ -467,6 +468,9 @@ func (s *store[T]) formChoices(
 
 func (s *store[T]) validateRelations(ctx context.Context, changes map[string]any) error {
 	for _, relation := range s.relations {
+		if relation.check == nil || relation.field.field.Column == "" {
+			continue
+		}
 		if raw, supplied := changes[relation.field.field.Column]; supplied {
 			if err := relation.check(ctx, raw); err != nil {
 				return err
