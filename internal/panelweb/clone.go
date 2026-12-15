@@ -30,6 +30,23 @@ func CloneModule(module Module) Module {
 	module.Migrations = slices.Clone(module.Migrations)
 	module.Resources = slices.Clone(module.Resources)
 	module.ResourcePatches = slices.Clone(module.ResourcePatches)
+	module.Widgets = cloneDashboardWidgets(module.Widgets)
+	module.SearchProviders = slices.Clone(module.SearchProviders)
+	module.Permissions = slices.Clone(module.Permissions)
 
 	return module
+}
+
+func cloneDashboardWidgets(widgets []DashboardWidget) []DashboardWidget {
+	cloned := slices.Clone(widgets)
+	for i := range cloned {
+		cloned[i].Titles = maps.Clone(cloned[i].Titles)
+		if empty := cloned[i].EmptyState; empty != nil {
+			cloned[i].EmptyState = &WidgetEmptyState{
+				Text:         empty.Text,
+				Translations: maps.Clone(empty.Translations),
+			}
+		}
+	}
+	return cloned
 }

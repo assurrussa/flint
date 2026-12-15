@@ -525,6 +525,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		return nil, err
 	}
 	ctx.registry = registry
+	ctx.operations.searchProviders = registry.searchProviders
 	for _, module := range registry.ordered {
 		if module.ServerRuntime != nil {
 			ctx.operations.serverRuntimes = append(ctx.operations.serverRuntimes, module.ServerRuntime)
