@@ -10,6 +10,7 @@ import { computedField, controlProps, editableRows, readonlyRows } from '../shar
 import { Repeater, Result } from './Repeater.tsx'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
+import { SlotOutlet } from './SlotOutlet.tsx'
 import { Icon } from './Icon.tsx'
 import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
@@ -124,21 +125,12 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
     focusInvalidEditorField(form.current)
   }, [state, active, sections])
 
-  const content = (
-    <div className="flint-edit" data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined}>
-      {!background && !nested && <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>
-        {localized(language, resource.title, resource.titles)}
-      </a>}
-      <header className="flint-heading">
-        <h1 id={prefix + "flint-editor-title"}>{heading || title}{heading && <small> #{props.record?.id}</small>}</h1>
-        {!!props.formLinks?.length && <div className="flint-actions">
-          {props.formLinks.map(link => <a key={link.url} className="flint-button flint-button-secondary" href={link.url}
-            target={link.newTab ? '_blank' : undefined} rel={link.newTab ? 'noopener' : undefined}
-            onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localized(language, link.title, link.titles)}</a>)}
-        </div>}
-        {(nested || background) && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'}
-          onClick={() => editor.dismiss()}><Icon name="close" /></button>}
-      </header>
+  const formBeforeSlots = !nested ? props.slots?.['resource.form.before'] : undefined
+  const formAfterSlots = !nested ? props.slots?.['resource.form.after'] : undefined
+  const formAsideSlots = !nested ? props.slots?.['resource.form.aside'] : undefined
+  const formSlotProps = { ...props, resource, record: props.record, mode }
+
+  const formElement = (
       <form ref={form} className="flint-panel flint-form" onSubmit={event => {
         event.preventDefault()
         event.stopPropagation()
@@ -223,6 +215,33 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
             type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
         </footer>
       </form>
+  )
+
+  const content = (
+    <div className="flint-edit" data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || !!formAsideSlots?.length || undefined}>
+      {!background && !nested && <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>
+        {localized(language, resource.title, resource.titles)}
+      </a>}
+      <header className="flint-heading">
+        <h1 id={prefix + "flint-editor-title"}>{heading || title}{heading && <small> #{props.record?.id}</small>}</h1>
+        {!!props.formLinks?.length && <div className="flint-actions">
+          {props.formLinks.map(link => <a key={link.url} className="flint-button flint-button-secondary" href={link.url}
+            target={link.newTab ? '_blank' : undefined} rel={link.newTab ? 'noopener' : undefined}
+            onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localized(language, link.title, link.titles)}</a>)}
+        </div>}
+        {(nested || background) && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'}
+          onClick={() => editor.dismiss()}><Icon name="close" /></button>}
+      </header>
+      <SlotOutlet entries={formBeforeSlots} props={formSlotProps} />
+      {formAsideSlots?.length ? (
+        <div className="flint-form-shell">
+          {formElement}
+          <aside className="flint-form-aside">
+            <SlotOutlet entries={formAsideSlots} props={formSlotProps} />
+          </aside>
+        </div>
+      ) : formElement}
+      <SlotOutlet entries={formAfterSlots} props={formSlotProps} />
     </div>
   )
   if (nested) return <>

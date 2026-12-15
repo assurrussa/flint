@@ -33,6 +33,8 @@ const pages = {
 }
 
 const slots = {
+  'flint.operations': 'OperationIndicator',
+  'flint.inbox': 'NotificationBellSlot',
   'flint.search': 'Search',
   'flint.locale': 'LocaleControl',
   'flint.theme': 'ThemeControl',

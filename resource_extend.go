@@ -137,7 +137,10 @@ func applyResourceExtension[T any](draft *resourceDraft[T], ext ResourceExtensio
 	draft.options.Reactive = append(draft.options.Reactive, ext.Reactive...)
 	draft.options.RecordActions = append(draft.options.RecordActions, ext.RecordActions...)
 
-	if err := applyPresentationExtension(&draft.definition.Presentation, ext.AddTabs, ext.AddSections, ext.AppendFields); err != nil {
+	err := applyPresentationExtension(
+		&draft.definition.Presentation, ext.AddTabs, ext.AddSections, ext.AppendFields,
+	)
+	if err != nil {
 		return fmt.Errorf("resource %q: %w", draft.definition.Key, err)
 	}
 

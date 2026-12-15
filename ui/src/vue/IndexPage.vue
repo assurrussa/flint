@@ -32,6 +32,7 @@ import { useLocale } from './locale.ts'
 import ImagePreview from './ImagePreview.vue'
 import RowActions from './RowActions.vue'
 import Shell from './Shell.vue'
+import ShellSlots from './ShellSlots.vue'
 import type { GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import Pager from '../datagrid/vue/Pager.vue'
@@ -267,14 +268,27 @@ function actionLabel(kind: RowAction) {
   <Shell v-bind="props" :title="title" :active="resource.url">
     <header class="flint-heading">
       <h1 tabindex="-1" data-flint-list-heading>{{ title }}</h1>
-      <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url">
-        <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
-      </a>
-      <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
-      <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
-        <Icon name="plus" />{{ t('New record') }}
-      </a>
+      <div v-if="props.slots?.['resource.header.actions']?.length" class="flint-heading-actions">
+        <ShellSlots :entries="props.slots?.['resource.header.actions']" :props="{ ...props, resource }" />
+        <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url">
+          <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
+        </a>
+        <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
+        <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
+          <Icon name="plus" />{{ t('New record') }}
+        </a>
+      </div>
+      <template v-else>
+        <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url">
+          <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
+        </a>
+        <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
+        <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
+          <Icon name="plus" />{{ t('New record') }}
+        </a>
+      </template>
     </header>
+    <ShellSlots :entries="props.slots?.['resource.index.before']" :props="{ ...props, resource }" />
     <section :key="gridScope(props)" class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
       <div class="flint-list-toolbar">
         <form v-if="searchField" class="flint-list-search" role="search" @keydown="preventRepeatedEnter"
@@ -470,6 +484,7 @@ function actionLabel(kind: RowAction) {
           :size-label="t('Rows per page')" :restart-label="t('First page')" :on-navigate="navigate" />
       </div>
     </section>
+    <ShellSlots :entries="props.slots?.['resource.index.after']" :props="{ ...props, resource }" />
     <dialog ref="dialog" :data-surface="resource.presentation?.view" :data-size="resource.presentation?.viewLayout?.size" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
             @pointerdown="backdrop = $event.button === 0 && isDialogBackdrop($event)" @click="dismissBackdrop" @close="closeDetail">
       <header>
@@ -533,6 +548,7 @@ function actionLabel(kind: RowAction) {
           </li>
         </ul>
       </section>
+      <ShellSlots v-if="viewed" :entries="props.slots?.['resource.detail']" :props="{ ...props, resource, record: viewed }" />
       <footer v-if="viewed && (viewed.editUrl || viewed.recordActions?.length)" class="flint-detail-actions">
         <ActionButtons :controls="recordActionControls(catalog, viewed, locale.language)" :blocked="blocked" @start="startAction" />
         <a v-if="viewed.editUrl" class="flint-button" :href="viewed.editUrl + formSuffix"

@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -103,6 +104,98 @@ func reviewModule() flint.Module {
 	}
 }
 
+type consumerBannerData struct {
+	Label string `json:"label"`
+}
+
+type approvalSummaryData struct {
+	Summary string `json:"summary"`
+	Pending int    `json:"pending"`
+}
+
+func reviewExtensionModule(custom bool) flint.Module {
+	canReview := func(r *web.Request) error {
+		principal, _ := flint.PrincipalFrom(r)
+		return policies.AppearancePrincipal(r.Context(), principal)
+	}
+	mod := flint.Module{
+		ID:          "catalog.review-ext",
+		Requires:    []string{"catalog.review"},
+		Permissions: []string{"catalog.review.notes"},
+		ResourcePatches: []flint.ResourcePatch{
+			flint.ExtendResource(reviewKey, func(ext *flint.ResourceExtension[models.Category]) {
+				ext.Fields = []flint.Field{
+					fields.Text("description", "Review notes", fields.HideOnIndex()),
+				}
+				ext.NarrowScope = func(_ context.Context, q *model.Builder[models.Category]) *model.Builder[models.Category] {
+					return q.WhereEq("locked", true)
+				}
+			}),
+		},
+		NavigationBadges: func(r *web.Request, destinationID string) (flint.NavigationBadge, bool) {
+			if destinationID == flint.ResourceDestination(reviewKey) && canReview(r) == nil {
+				return flint.NavigationBadge{Text: "REV", Tone: "primary"}, true
+			}
+			return flint.NavigationBadge{}, false
+		},
+		SearchProviders: []flint.SearchProvider{
+			func(r *web.Request, query string) ([]flint.SearchItem, error) {
+				if err := canReview(r); err != nil {
+					return nil, resource.ErrForbidden
+				}
+				if query == "" {
+					return nil, nil
+				}
+				return []flint.SearchItem{{
+					ID:    "review:checklist",
+					Title: "Approval checklist",
+					URL:   reviewPath,
+					Group: "Approvals",
+				}}, nil
+			},
+		},
+	}
+	if !custom {
+		return mod
+	}
+	mod.Widgets = []flint.DashboardWidget{
+		dashboard.Custom[approvalSummaryData]("approval-summary", "Approval summary", "consumer.widget").
+			Span(6).
+			Authorize(canReview).
+			Load(func(*web.Request) (approvalSummaryData, error) {
+				return approvalSummaryData{Summary: "Locked categories awaiting review", Pending: 1}, nil
+			}),
+	}
+	mod.Slots = []flint.Slot{
+		{ID: "consumer.dash.before", Position: flint.SlotDashboardBefore, Order: 10, Authorize: canReview},
+		{ID: "consumer.review.before", Position: flint.SlotResourceIndexBefore, Target: reviewKey, Order: 10, Authorize: canReview},
+		{ID: "consumer.review.actions", Position: flint.SlotResourceHeaderActions, Target: reviewKey, Order: 10, Authorize: canReview},
+		{ID: "consumer.review.detail", Position: flint.SlotResourceDetail, Target: reviewKey, Order: 10, Authorize: canReview},
+		{ID: "consumer.review.aside", Position: flint.SlotResourceFormAside, Target: reviewKey, Order: 10, Authorize: canReview},
+	}
+	mod.Share = func(r *web.Request, state *flint.PanelState) error {
+		shares := []struct {
+			id    string
+			label string
+		}{
+			{"consumer.dash.before", "Approval dashboard banner"},
+			{"consumer.review.before", "Review index banner"},
+			{"consumer.review.actions", "Review header action"},
+			{"consumer.review.detail", "Review detail panel"},
+			{"consumer.review.aside", "Review form aside"},
+		}
+		for _, item := range shares {
+			if err := flint.ShareSlot(item.id, func(*web.Request) (consumerBannerData, error) {
+				return consumerBannerData{Label: item.label}, nil
+			})(r, state); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return mod
+}
+
 // Keep this fixture a generated-consumer entry point, not a second starter.
 func runComposition(env *config.Env) error {
 	training, err := trainingDatabase(context.Background())
@@ -111,7 +204,7 @@ func runComposition(env *config.Env) error {
 	}
 	defer training.Close()
 	custom := env.String("FLINT_CLIENT_DIR", "") != ""
-	modules := []flint.Module{trainingModule(training, custom)}
+	modules := []flint.Module{trainingModule(training, custom), reviewExtensionModule(custom)}
 	if custom {
 		modules = append(modules, sessionTitlePage())
 	}

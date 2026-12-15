@@ -56,6 +56,12 @@ func (s ActionsSpec) ForResource(key string) ActionsSpec {
 	return s
 }
 
+// Permission restricts the group using a registered RBAC grant on the request RCU decision.
+func (s ActionsSpec) Permission(key string) ActionsSpec {
+	s.permission(key)
+	return s
+}
+
 // Authorize restricts the group before its items are evaluated.
 func (s ActionsSpec) Authorize(check func(*web.Request) error) ActionsSpec {
 	s.authorize(check)

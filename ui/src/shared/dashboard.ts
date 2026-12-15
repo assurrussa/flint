@@ -6,12 +6,19 @@ export interface Widget {
   key: string
   title: string
   titles?: Localized
-  kind: 'metric' | 'chart' | 'distribution' | 'list' | 'activity' | 'actions' | 'monitor'
+  kind: 'metric' | 'chart' | 'distribution' | 'list' | 'activity' | 'actions' | 'monitor' | 'custom'
+  component?: string
   span: number
   value?: string
   items?: Array<{ label: string, labels?: Localized, url?: string, value: number, detail?: string }>
+  data?: unknown
   emptyState?: { text: string, translations?: Localized }
   failed?: boolean
+}
+
+export interface CustomWidgetProps<T = unknown> extends ShellProps {
+  widget: Widget
+  data?: T
 }
 
 export interface Layout {

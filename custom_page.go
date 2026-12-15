@@ -43,6 +43,22 @@ type PageOptions struct {
 	API []Route
 }
 
+// Load adapts a typed loader func(*web.Request) (T, error) to [PageOptions].Load.
+func Load[T any](fn func(*web.Request) (T, error)) func(*web.Request) (any, error) {
+	if fn == nil {
+		return nil
+	}
+	return func(r *web.Request) (any, error) {
+		return fn(r)
+	}
+}
+
+// PageWith registers one Inertia screen with a strongly typed loader func(*web.Request) (T, error).
+func PageWith[T any](options PageOptions, load func(*web.Request) (T, error)) Module {
+	options.Load = Load(load)
+	return Page(options)
+}
+
 // Page registers one Inertia screen, with no CRUD or model dependencies.
 // Use Module with Route.WithNavigation directly for custom response handling.
 func Page(options PageOptions) Module {

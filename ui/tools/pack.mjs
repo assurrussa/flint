@@ -39,6 +39,7 @@ try {
     await writeFile(join(stage, 'index.d.ts'), types +
       "export type { RecordDetailProps } from './shared/recordDetail.ts'\n" +
       "export type { PageProps } from './shared/page.ts'\n" +
+      "export type { CustomWidgetProps, Widget } from './shared/dashboard.ts'\n" +
       "export type { PanelRequestOptions } from './shared/panelRequest.ts'\n" +
       "export type { SectionDescriptor, SectionResult, SectionState } from './shared/contracts.ts'\n" +
       "export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +

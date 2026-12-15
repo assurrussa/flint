@@ -235,8 +235,8 @@ export interface ShellProps {
   activeUrl?: string
   flintVersion?: string
   flintDevelopment?: { revision: string; branch?: string; modified?: boolean }
-  slots?: Record<string, { id: string }[]>
-  slotProps?: Record<string, Record<string, unknown>>
+  slots?: Record<string, { id: string, target?: string }[]>
+  slotProps?: Record<string, unknown>
   settingsItems?: SettingItem[]
   settingsFormActions?: string[]
   settingsSection?: SettingsSection
@@ -246,14 +246,18 @@ export interface InfoProps extends ShellProps {
   info: { title: string, body: string, back?: NavigationLink }
 }
 
-export interface SlotProps extends ShellProps {
-  data?: Record<string, unknown>
+export interface SlotProps<T = Record<string, unknown>> extends ShellProps {
+  data?: T
   active?: string
   sidebarCollapsed?: boolean
   onNavigate?: (event: MouseEvent) => void
+  operationsSummary?: import('./operations.ts').OperationCenter
+  resource?: Resource
+  record?: RecordData | ListRecord
+  mode?: 'create' | 'edit'
 }
 
-export interface SettingComponentProps extends SlotProps {
+export interface SettingComponentProps<T = Record<string, unknown>> extends SlotProps<T> {
   setting: SettingItem
 }
 

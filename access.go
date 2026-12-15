@@ -723,6 +723,26 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	if cfg.RefreshInterval < 0 || cfg.MaxAge < 0 || (cfg.Bus != nil && cfg.RedisConnection != "") {
 		return errors.New("flint: invalid access refresh or bus configuration")
 	}
+	keys := collectAccessPermissions(ops, registry, cfg)
+	for key := range keys {
+		if !rbac.ValidPermission(key) {
+			return fmt.Errorf("flint: invalid permission %q", key)
+		}
+	}
+	for key, policy := range cfg.Delegated {
+		if key == AccessManage || !keys[key] || policy == nil {
+			return fmt.Errorf("flint: cannot delegate permission %q", key)
+		}
+	}
+	if err := cfg.validatePolicies(keys); err != nil {
+		return err
+	}
+	ops.permissions = keys
+	ops.ownerPermissions = cfg.superuserPermissions(keys)
+	return nil
+}
+
+func collectAccessPermissions(ops *panelOperations, registry *registry, cfg *AccessConfig) map[string]bool {
 	keys := map[string]bool{AccessManage: true}
 	if ops.mcp != nil && ops.mcp.remote != nil {
 		keys[MCPUse], keys[MCPRemote] = true, true
@@ -759,22 +779,7 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	for _, key := range cfg.Permissions {
 		keys[key] = true
 	}
-	for key := range keys {
-		if !rbac.ValidPermission(key) {
-			return fmt.Errorf("flint: invalid permission %q", key)
-		}
-	}
-	for key, policy := range cfg.Delegated {
-		if key == AccessManage || !keys[key] || policy == nil {
-			return fmt.Errorf("flint: cannot delegate permission %q", key)
-		}
-	}
-	if err := cfg.validatePolicies(keys); err != nil {
-		return err
-	}
-	ops.permissions = keys
-	ops.ownerPermissions = cfg.superuserPermissions(keys)
-	return nil
+	return keys
 }
 
 func registerResourcePermissions(keys map[string]bool, key string, compiled laravelmodel.Compiled) {

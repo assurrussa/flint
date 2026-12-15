@@ -53,6 +53,7 @@ func NotificationCenter(options ...NotificationCenterOptions) Module {
 	pkg := inboxPackage{seconds: seconds, scope: cfg.Scope, resolve: cfg.ResolveReference}
 	module := Module{
 		ID: inboxModule, Package: pkg, Migrations: []db.Migration{inboxMigration()},
+		Slots: []Slot{{ID: inboxModule, Position: SlotHeader, Order: 50}},
 		Validate: func() error {
 			if len(options) > 1 || seconds < 0 || seconds > 86400 {
 				return errors.New("flint: expected one inbox configuration with an interval of 0 to 86400 seconds")
