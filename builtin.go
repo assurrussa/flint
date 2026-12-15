@@ -43,10 +43,16 @@ func Locale() Module { return locale.New() }
 // ProfileIdentity contains the public information displayed by Flint.
 type ProfileIdentity = profile.Identity
 
-// ProfileOptions configures the account menu and read-only profile page.
+// ProfileField declares a text input on the current user's profile.
+type ProfileField = profile.Field
+
+// ProfileEditor connects editable fields to the host's data for a verified principal.
+type ProfileEditor = profile.Editor
+
+// ProfileOptions configures the account menu and optional profile editor.
 type ProfileOptions = profile.Options
 
-// Profile adds the account menu and a read-only profile page.
+// Profile adds the account menu and a profile page. Without an editor it is read-only.
 func Profile(options ProfileOptions) Module { return profile.New(options) }
 
 // ProjectAppearance installs shared palette settings and uses the supplied edit policy.

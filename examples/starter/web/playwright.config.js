@@ -16,6 +16,7 @@ const adminDirectory = mcp || remote || operations || actions || imports || orde
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
+const profileEditor = process.env.FLINT_TEST_PROFILE_EDITOR === '1';
 const independent = messages || monitoring || adminDirectory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
 if (independent && !process.env.FLINT_TEST_SETUP_TOKEN) {
   process.env.FLINT_TEST_SETUP_TOKEN = randomBytes(32).toString('hex');
@@ -39,7 +40,8 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 
 export default defineConfig({
   testDir: './tests',
-  ...(preferences ? {testMatch: '**/notification-preferences.spec.js'} :
+  ...(profileEditor ? {testMatch: '**/profile-editor.spec.js'} :
+    preferences ? {testMatch: '**/notification-preferences.spec.js'} :
     messages ? {testMatch: ['**/richtext.spec.js', '**/richtext_media.spec.js']} : monitoring ? {testMatch: '**/monitoring.spec.js'} :
     relations ? {testMatch: '**/relation-manager.spec.js'} :
     actions ? {testMatch: ['**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js']} :
@@ -50,7 +52,7 @@ export default defineConfig({
     orders ? {testMatch: '**/orders.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
-      testIgnore: ['**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
+      testIgnore: ['**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
         '**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
@@ -103,11 +105,13 @@ export default defineConfig({
       FLINT_INDEPENDENT_AUTH: String(independent),
       FLINT_DEMO_MESSAGES: messages ? 'true' : 'false',
       FLINT_DEMO_ADMIN_PROFILES: String(profiles && !independent),
+      FLINT_DEMO_PROFILE_EDITOR: String(profileEditor),
+      ...(profileEditor && { FLINT_BASE_PATH: '/panel' }),
       ...(independent && {
         FLINT_ACCESS: 'true',
         FIRST_ADMIN_SETUP_TOKEN: process.env.FLINT_TEST_SETUP_TOKEN,
       }),
-      ...(adminDirectory && {
+      ...((adminDirectory || (profileEditor && independent)) && {
         FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
       }),
       FLINT_CLIENT_DIR: directory ?? '',

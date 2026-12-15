@@ -75,6 +75,63 @@ Independent administrators can edit their display name in Profile. Account
 settings contain the verified email change and AuthHub link. Security settings
 contain the password and authenticator controls available to the current session.
 
+### Add fields to the current user's profile
+
+Declare a `flint.ProfileEditor` to edit host-owned, single-line text fields
+on the stock React and Vue page at `<panel base>/settings/profile`. The
+application owns its table, migration, validation and write logic. Flint
+uses the verified session principal and accepts no account ID from the form.
+
+```go
+editor := &flint.ProfileEditor{
+    Fields: []flint.ProfileField{
+        {Key: "patronymic", Label: "Patronymic", Labels: map[string]string{"ru": "Отчество"}},
+        {Key: "job_title", Label: "Job title", Required: true},
+    },
+    Load: loadDetails, Validate: validateDetails, Save: saveDetails,
+}
+cfg := flint.Config{IndependentAuth: true, AdminProfile: editor}
+panel := flint.NewWithModules(cfg, flint.Settings())
+```
+
+For independent accounts Flint prepends the display name. It keeps an
+unset name empty even when the menu displays the email as a fallback.
+Once set, the name cannot be cleared. The additional fields and the name
+commit together when `Save` uses the supplied transaction context on the
+panel database. A separate connection cannot join that transaction.
+
+For host login, set `Editor: editor` on your existing
+`flint.ProfileOptions` in `flint.Profile(...)`. The host owns the transaction.
+Declare a field with key `name` if users can change their display name and
+return the saved name from `Identity`. Without an editor the host profile
+remains read-only. Do not combine `Editor` with `UpdateName` or
+`Config.AdminProfile` with a replacement profile module.
+
+Custom clients should submit a native HTML form to `profileForm.url` with
+`method="post"`, the session CSRF token and URL-encoded fields. The editor
+needs the full HTML page to display validation errors. It returns HTTP 400
+before calling `Validate` or `Save` for requests that prefer JSON, exclude
+HTML or send `X-Requested-With: XMLHttpRequest`, `X-Inertia` or `X-Flint-Form`.
+
+- Key storage by both `Principal.Namespace` and `Principal.Subject`. Panel
+  admission still applies to every visit and submission.
+- `Load` returns a map of field keys to values. The server only projects
+  declared fields into the profile form, including when redisplaying an
+  invalid draft. Keep sensitive credentials out of this form.
+- `Validate` may normalize submitted values in place without changing
+  their keys. Return safe field messages in the first result, using
+  `flint.ActionLocale(ctx)` for the current language. Return infrastructure
+  failures as errors. Validation failures redisplay the draft with HTTP 422.
+- `Save` receives the submitted keys only. Preserve omitted values, clear
+  optional values submitted as empty strings and return whether anything
+  changed. A successful change triggers a notification after commit.
+
+See the [Starter callbacks](../examples/starter/bootstrap/profile_editor.go)
+for both login modes. Rebuild custom clients with the matching SDK before
+enabling the editor. Use keyed Go literals for `Config` and `ProfileOptions`.
+
+### Branding and saved sign-in
+
 The project appearance module supplies the public brand for login and the panel.
 A holder of `AppearanceUpdate` can edit its name, colors and light and dark
 logos. Logos accept PNG and WebP up to 1 MiB and 1024 × 1024 pixels and are

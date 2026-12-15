@@ -863,7 +863,7 @@ button, input, textarea, select { font: inherit; }
 .flint-profile-identity { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .flint-profile-identity h2 { margin: 0; font-size: clamp(1.45rem, 4vw, 2rem); letter-spacing: -.04em; }
 .flint-profile-identity p { margin: .25rem 0 0; color: var(--flint-muted); }
-.flint-profile .flint-profile-avatar { height: 4.25rem; width: 4.25rem; font-size: 1.45rem; }
+.flint-profile .flint-profile-avatar { flex: none; height: 4.25rem; width: 4.25rem; font-size: 1.45rem; }
 .flint-profile-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; margin-top: 1rem; }
 .flint-profile-cards .flint-section { min-width: 0; }
 .flint-profile-cards h2, .flint-brand-editor h3 { font-size: 1.13rem; margin: 0 0 1rem; }
