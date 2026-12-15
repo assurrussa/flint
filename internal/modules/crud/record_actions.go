@@ -125,7 +125,7 @@ func (h resourceHandler) runBulkAction(r *web.Request) *web.Response {
 	if !ok {
 		return h.resourceError(r, resource.ErrNotFound)
 	}
-	if _, ok := actions.RecordActionInfo(r.PathValue("action")); !ok {
+	if !actions.RecordActionActive(r.Context(), r.PathValue("action")) {
 		return h.resourceError(r, resource.ErrNotFound)
 	}
 	command, invalid := panelweb.ReadJSON[struct {

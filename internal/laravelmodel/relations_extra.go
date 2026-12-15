@@ -14,6 +14,8 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
+const hasOneKind = "has_one"
+
 // HasOne declares a read-only display column backed by a Laravel has_one association.
 // Scope must only add WHERE predicates to the supplied builder; label formats each loaded record.
 func HasOne[T, R any](
@@ -63,10 +65,7 @@ func validateReadOnlyRelationField(name string, field *resource.Field) error {
 	}
 	field.Labels = maps.Clone(field.Labels)
 	field.Badges = resource.CloneBadges(field.Badges)
-	if err := validateBadges(*field); err != nil {
-		return err
-	}
-	return nil
+	return validateBadges(*field)
 }
 
 func bindHasOne[T, R any](
@@ -93,7 +92,7 @@ func bindHasOne[T, R any](
 		return relationBinding[T]{}, fmt.Errorf("relation %q requires a direct *%s has_one field", name, reflect.TypeFor[R]())
 	}
 	tag, opts, _ := strings.Cut(assoc.Tag.Get("model"), ",")
-	if tag != "has_one" {
+	if tag != hasOneKind {
 		return relationBinding[T]{}, fmt.Errorf("relation %q must be has_one", name)
 	}
 	for option := range strings.SplitSeq(opts, ",") {

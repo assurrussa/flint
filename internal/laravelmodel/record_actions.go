@@ -11,6 +11,7 @@ import (
 
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -95,6 +96,11 @@ func (s *store[T]) RecordActionInfo(key string) (resource.RecordActionInfo, bool
 	return action.publicInfo(), true
 }
 
+func (s *store[T]) RecordActionActive(ctx context.Context, key string) bool {
+	action := s.recordAction(key)
+	return action != nil && featuregate.Active(ctx, action.feature)
+}
+
 // Listing filters authorization failures before evaluating state. An explanation
 // for an unavailable operation must not reveal an action the viewer cannot use.
 func (s *store[T]) availableRecordActions(ctx context.Context, row T, canEdit bool) ([]resource.RecordActionState, error) {
@@ -115,6 +121,9 @@ func (s *store[T]) availableRecordActions(ctx context.Context, row T, canEdit bo
 	var states []resource.RecordActionState
 	for i := range s.recordActions {
 		action := &s.recordActions[i]
+		if !featuregate.Active(ctx, action.feature) {
+			continue
+		}
 		if err := s.actionPolicy(ctx, action, &row); err != nil {
 			if errors.Is(err, resource.ErrForbidden) {
 				continue

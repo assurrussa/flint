@@ -16,11 +16,14 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/feature"
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
+	"go.laravel.com/vite"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
@@ -125,6 +128,23 @@ const (
 	Vue Client = "vue"
 )
 
+// FeatureScope resolves the active scope for non-global go.laravel.com/feature
+// flags. Construct one with [FeatureScopeFor]. Global flags work automatically
+// without configuring FeatureScope.
+type FeatureScope = featuregate.ScopeResolver
+
+// FeatureScopeFor binds a typed scope resolver (such as auth.User[User]) to
+// evaluate non-global Laravel feature flags across routes, navigation,
+// dashboard widgets and record actions.
+func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope {
+	if resolve == nil {
+		return nil
+	}
+	return func(ctx context.Context, flag feature.Definition) (any, error) {
+		return feature.For(resolve(ctx)).ValueOf(ctx, flag)
+	}
+}
+
 // Config describes the core panel settings installed by the host application.
 // Optional subsystems such as IndependentAuth, Access, NotificationPreferences
 // and CRUD are configured through their respective modules passed to [New].
@@ -153,6 +173,16 @@ type Config struct {
 	// Journal connects opted-in resources and modules to the application's audit journal.
 	// Register its migrations once with Laravel, even when several panels share it.
 	Journal *audit.Journal
+	// FeatureScope evaluates non-global go.laravel.com/feature flags. Build it
+	// with [FeatureScopeFor]. Global flags are evaluated automatically.
+	FeatureScope FeatureScope
+	// Vite optionally enables Vite HMR in APP_ENV=local when the dev server hot
+	// file is active. Outside APP_ENV=local, Vite is strictly ignored (fail-closed)
+	// and Flint serves its embedded assets.
+	Vite *vite.Vite
+	// ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR.
+	// Defaults to []string{"app.ts"} when empty.
+	ViteEntries []string
 }
 
 type panelConfig struct {
@@ -229,6 +259,7 @@ func New(cfg Config, modules ...Module) *Panel {
 
 func newPanel(cfg Config, modules []Module) *Panel {
 	cfg.UploadProfiles = maps.Clone(cfg.UploadProfiles)
+	cfg.ViteEntries = slices.Clone(cfg.ViteEntries)
 	for name, upload := range cfg.UploadProfiles {
 		upload.MediaTypes = slices.Clone(upload.MediaTypes)
 		cfg.UploadProfiles[name] = upload

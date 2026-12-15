@@ -87,6 +87,11 @@ func (d *declaration) permission(key string) {
 	d.widget.Permission = key
 }
 
+func (d *declaration) feature(name string) {
+	d.invalid = d.invalid || d.widget.Feature != "" || name == ""
+	d.widget.Feature = name
+}
+
 func (d *declaration) forResource(key string) {
 	d.invalid = d.invalid || d.resource != "" || !identifier.Resource.MatchString(key)
 	d.resource = key
@@ -132,6 +137,12 @@ func (s MetricSpec) ForResource(key string) MetricSpec {
 // Permission restricts the metric using a registered RBAC grant on the request RCU decision.
 func (s MetricSpec) Permission(key string) MetricSpec {
 	s.permission(key)
+	return s
+}
+
+// Feature hides the metric when the named go.laravel.com/feature flag is inactive.
+func (s MetricSpec) Feature(name string) MetricSpec {
+	s.feature(name)
 	return s
 }
 
@@ -202,6 +213,12 @@ func (s RowsSpec) Permission(key string) RowsSpec {
 	return s
 }
 
+// Feature hides the widget when the named go.laravel.com/feature flag is inactive.
+func (s RowsSpec) Feature(name string) RowsSpec {
+	s.feature(name)
+	return s
+}
+
 // Authorize restricts the widget before its loader runs.
 func (s RowsSpec) Authorize(check func(*web.Request) error) RowsSpec {
 	s.authorize(check)
@@ -246,6 +263,12 @@ func (s CustomSpec[T]) ForResource(key string) CustomSpec[T] {
 // Permission restricts the custom widget using a registered RBAC grant on the request RCU decision.
 func (s CustomSpec[T]) Permission(key string) CustomSpec[T] {
 	s.permission(key)
+	return s
+}
+
+// Feature hides the custom widget when the named go.laravel.com/feature flag is inactive.
+func (s CustomSpec[T]) Feature(name string) CustomSpec[T] {
+	s.feature(name)
 	return s
 }
 

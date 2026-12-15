@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/recordupdate"
 	"github.com/assurrussa/flint/resource"
 )
@@ -35,6 +36,9 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 			return empty, resource.ErrNotFound
 		}
 		return s.executeLegacy(ctx, request)
+	}
+	if !featuregate.Active(ctx, a.feature) {
+		return empty, resource.ErrNotFound
 	}
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return empty, err
@@ -85,6 +89,7 @@ func (s *store[T]) actionTargets(request ActionRequest) ([]resource.RevisionedID
 
 func (s *store[T]) actionOperations(ctx context.Context, a *boundAction[T], bulk bool) recordupdate.Store[T] {
 	plan := s.actionPlan(ctx, a.info.Key, bulk)
+	plan.recordAction = a.info.Key
 	if a.permission != "" && s.options.AccessScopes != nil {
 		plan.checkScope = func(ctx context.Context, written *T) error { return s.actionGrant(ctx, a, written) }
 	}
