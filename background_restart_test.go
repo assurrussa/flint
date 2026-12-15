@@ -59,8 +59,8 @@ func restartExportFixture(t *testing.T, root, key, disk string, interrupt bool) 
 	})
 	opts.AccessScopes, opts.AccessScopeQuery = nil, nil
 	opts.Export.Scope(nil).AllowQueue()
-	panel := flint.NewWithModules(flint.Config{
-		Journal: journal, AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+	panel := flint.New(flint.Config{
+		Journal: journal, Authorize: func(context.Context, flint.Principal) error { return nil },
 	}, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)), flint.BackgroundOperations(flint.OperationsConfig{
 		Connection: "database", Disk: disk,
 	}))

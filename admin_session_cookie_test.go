@@ -48,7 +48,7 @@ func TestLocalAdminCookieAdoptsLegacySessionFromSameDatabase(t *testing.T) {
 	legacyCSRF := legacy.Get("/admin").AssertOK().Request.Session().Token()
 
 	options.Env = options.Env.With(map[string]string{localCookieOption: "react"})
-	options.Packages = []laravel.Package{flint.NewWithModules(flint.Config{IndependentAuth: true})}
+	options.Packages = []laravel.Package{flint.New(flint.Config{}, flint.IndependentAuth())}
 	scoped := laraveltest.New(t, options).Client.WithoutRedirects().
 		WithHeader("Cookie", legacySession.Name+"="+legacySession.Value)
 	scoped.Post("/admin/logout", url.Values{"_token": {legacyCSRF}}).
@@ -68,7 +68,7 @@ func TestLocalAdminCookieRejectsMisconfiguration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := laravel.Migrations(laravel.Options{
 				Env:      config.NewEnv(local).With(map[string]string{tc.key: tc.value}),
-				Packages: []laravel.Package{flint.NewWithModules(flint.Config{IndependentAuth: true})},
+				Packages: []laravel.Package{flint.New(flint.Config{}, flint.IndependentAuth())},
 			})
 			if err == nil {
 				t.Fatal("expected registration to reject the local cookie configuration")
@@ -84,7 +84,7 @@ func newScopedAdminApp(t *testing.T, name, origin string) *webtest.Client {
 
 func scopedAdminOptions(t *testing.T, name, origin string) laravel.Options {
 	t.Helper()
-	options := appearanceAppOptions(t, flint.NewWithModules(flint.Config{IndependentAuth: true}), "local_cookie_")
+	options := appearanceAppOptions(t, flint.New(flint.Config{}, flint.IndependentAuth()), "local_cookie_")
 	options.Env = options.Env.With(map[string]string{
 		"APP_ENV": "local", "APP_URL": origin, localCookieOption: name, "BCRYPT_ROUNDS": "4",
 	})

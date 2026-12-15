@@ -2,8 +2,7 @@ package flint
 
 import (
 	"context"
-
-	"go.laravel.com/web"
+	"errors"
 
 	"github.com/assurrussa/flint/internal/modules/breadcrumbs"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
@@ -16,6 +15,7 @@ import (
 	"github.com/assurrussa/flint/internal/modules/settings"
 	"github.com/assurrussa/flint/internal/modules/sidebar"
 	"github.com/assurrussa/flint/internal/modules/version"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 // Dashboard supplies the standard landing page and its resource links.
@@ -55,15 +55,21 @@ type ProfileOptions = profile.Options
 // Profile adds the account menu and a profile page. Without an editor it is read-only.
 func Profile(options ProfileOptions) Module { return profile.New(options) }
 
-// ProjectAppearance installs shared palette settings and uses the supplied edit policy.
-func ProjectAppearance(authorize func(*web.Request) error) Module {
-	return projectappearance.New(authorize, nil)
-}
-
-// ProjectAppearanceWithPolicy installs shared palette settings with an edit
-// policy that can run in the browser panel or in a direct Go operation.
-func ProjectAppearanceWithPolicy(authorize func(context.Context, Principal) error) Module {
-	return projectappearance.New(nil, authorize)
+// ProjectAppearance installs shared palette settings with a transport-independent
+// edit policy shared by browser requests and direct Go operations.
+func ProjectAppearance(authorize func(context.Context, Principal) error) Module {
+	module := projectappearance.New(authorize)
+	panelweb.SetCompileHooks(&module, func(raw any) error {
+		ctx, ok := raw.(*compileContext)
+		if !ok {
+			return errors.New("flint: invalid project appearance compile context")
+		}
+		if service, has := panelweb.ProjectAppearanceService(ctx.module); has {
+			ctx.operations.appearance = &service
+		}
+		return nil
+	}, nil)
+	return module
 }
 
 // PersonalTheme installs the independently persisted personal color mode.

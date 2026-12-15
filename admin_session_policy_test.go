@@ -27,7 +27,8 @@ const policyPrefix = "pol_"
 
 func policyBrowser(t *testing.T, cfg flint.AdminSecurityConfig, modules ...flint.Module) *laraveltest.Client {
 	t.Helper()
-	panel := flint.NewWithModules(flint.Config{IndependentAuth: true, AdminSecurity: cfg}, modules...)
+	all := append([]flint.Module{flint.IndependentAuth(flint.IndependentAuthConfig{Security: cfg})}, modules...)
+	panel := flint.New(flint.Config{}, all...)
 	return startPolicyBrowser(t, appearanceAppOptions(t, panel, policyPrefix), false)
 }
 
@@ -73,9 +74,9 @@ func TestLocalSessionDeadlines(t *testing.T) {
 		{"mysql", "FLINT_TEST_ADMIN_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
-			panel := flint.NewWithModules(flint.Config{
-				IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{RememberDuration: rememberLife},
-			})
+			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+				Security: flint.AdminSecurityConfig{RememberDuration: rememberLife},
+			}))
 			options := appearanceAppOptions(t, panel, policyPrefix)
 			options.Drivers = []db.Driver{backend.driver}
 			if backend.variable != "" {
@@ -135,21 +136,22 @@ func verifyLocalSessionDeadlines(t *testing.T, app *laraveltest.Client, remember
 
 func TestPanelDocumentNavigationRefreshesLocalSession(t *testing.T) {
 	viewer := flint.Principal{Namespace: panel.AdminNamespace, Subject: "1"}
-	p := flint.NewWithModules(flint.Config{
-		IndependentAuth: true,
-		Access: &flint.AccessConfig{Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	p := flint.New(flint.Config{},
+		flint.IndependentAuth(),
+		flint.Access(flint.AccessConfig{Headless: true, Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
 			Generation: 1, Members: []flint.Principal{viewer}, Superusers: []flint.Principal{viewer},
 			Roles: []flint.AccessRole{{ID: "reader", Name: "Reader"}},
-		}}},
-		Notifications: &flint.NotificationPreferencesConfig{
+		}}}),
+		flint.NotificationPreferences(flint.NotificationPreferencesConfig{
 			Kinds: []flint.NotificationKind{{
 				ID: "report", Title: "Report", Channels: []string{flint.NotificationMail}, Default: flint.NotificationMail,
 			}},
 			VerifiedContacts: func(context.Context, flint.Principal) (map[string]flint.NotificationContact, error) {
 				return map[string]flint.NotificationContact{}, nil
 			},
-		},
-	}, flint.RolePreview(), flint.Settings(), flint.Locale())
+		}),
+		flint.RolePreview(), flint.Settings(), flint.Locale(),
+	)
 	app := startPolicyBrowser(t, appearanceAppOptions(t, p, policyPrefix), false)
 	if err := p.StartAccess(app.Context()); err != nil {
 		t.Fatal(err)

@@ -75,7 +75,7 @@ func TestIndependentProfileEditor(t *testing.T) {
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			editor := profileEditorFixture()
-			panel := flint.NewWithModules(flint.Config{IndependentAuth: true, AdminProfile: editor})
+			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{Profile: editor}))
 			// The panel owns the form definition after construction.
 			editor.Fields[0].Labels["ru"] = "changed"
 			editor.Fields[0].Key = "id"
@@ -192,14 +192,14 @@ func TestHostProfileEditor(t *testing.T) {
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 			return user, user.Subject != "", nil
 		},
-		AuthorizePrincipal: func(context.Context, flint.Principal) error {
+		Authorize: func(context.Context, flint.Principal) error {
 			if !allowed {
 				return resource.ErrForbidden
 			}
 			return nil
 		},
 	}
-	panel := flint.NewWithModules(cfg, flint.Profile(flint.ProfileOptions{Identity: profileTestIdentity, Editor: editor}))
+	panel := flint.New(cfg, flint.Profile(flint.ProfileOptions{Identity: profileTestIdentity, Editor: editor}))
 	opts := appearanceAppOptions(t, panel, policyPrefix)
 	opts.Env = opts.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
 	client := laraveltest.New(t, opts).WithoutRedirects()
@@ -255,18 +255,17 @@ func TestProfileEditorGuardrails(t *testing.T) {
 		return flint.Profile(flint.ProfileOptions{Identity: profileTestIdentity, Editor: editor})
 	}
 	cfg := panelConfig()
-	p := flint.NewWithModules(cfg, module())
-	client := laraveltest.New(t, appearanceAppOptions(t, p, policyPrefix))
-	client.Get(profileEditorPath).AssertStatus(http.StatusForbidden)
-	client.Post(profileEditorPath, url.Values{profileExtraKey: {"test"}}).AssertStatus(http.StatusForbidden)
-	cfg.AdminProfile = editor
-	assertStartupError(t, flint.NewWithModules(cfg), "AdminProfile requires")
-	cfg.IndependentAuth = true
-	assertStartupError(t, flint.NewWithModules(cfg, module()), "AdminProfile requires")
+	cfg.ResolvePrincipal = nil
+	p := flint.New(cfg, module())
+	client := laraveltest.New(t, appearanceAppOptions(t, p, policyPrefix)).WithoutRedirects()
+	client.Get(profileEditorPath).AssertRedirect("/login")
+	client.Post(profileEditorPath, url.Values{profileExtraKey: {"test"}}).AssertRedirect("/login")
+	assertStartupError(t, flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{Profile: editor}), module()),
+		"IndependentAuth.Profile requires")
 	cfg = panelConfig()
 	editor.Fields[0].Key = "id"
-	assertStartupError(t, flint.NewWithModules(cfg, module()), "invalid or reserved profile field")
+	assertStartupError(t, flint.New(cfg, module()), "invalid or reserved profile field")
 	editor.Fields[0].Key = profileExtraKey
 	editor.Fields = append(editor.Fields, editor.Fields[0])
-	assertStartupError(t, flint.NewWithModules(cfg, module()), "duplicate profile field")
+	assertStartupError(t, flint.New(cfg, module()), "duplicate profile field")
 }

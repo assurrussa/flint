@@ -79,10 +79,13 @@ func startInvitationTestAccess(t *testing.T, ctx context.Context, panel *flint.P
 func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	t.Helper()
 	mailbox := make(accountRecoveryMailbox, 8)
-	panel := flint.NewWithModules(flint.Config{
-		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}, AdminInvitations: true,
-		AdminSecurity: flint.AdminSecurityConfig{Mail: mailbox},
-	}, flint.Settings(), flint.PersonalTheme(), flint.AccessWithAdministrators(), flint.Breadcrumbs())
+	panel := flint.New(flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(flint.IndependentAuthConfig{
+			Invitations: true,
+			Security:    flint.AdminSecurityConfig{Mail: mailbox},
+		}),
+		flint.Settings(), flint.PersonalTheme(), flint.Access(flint.AccessConfig{Administrators: true}), flint.Breadcrumbs(),
+	)
 	options := appearanceAppOptions(t, panel, "http_invite_")
 	env := map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4", "QUEUE_CONNECTION": "database", "WORKFLOW_STORE": "database",
@@ -510,10 +513,13 @@ func checkInvitationEnqueueGap(t *testing.T, app *laraveltest.Client, options la
 	if err != nil {
 		t.Fatal(err)
 	}
-	broken := flint.NewWithModules(flint.Config{
-		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}, AdminInvitations: true,
-		AdminSecurity: flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
-	}, flint.Settings(), flint.PersonalTheme(), flint.AccessWithAdministrators())
+	broken := flint.New(flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(flint.IndependentAuthConfig{
+			Invitations: true,
+			Security:    flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+		}),
+		flint.Settings(), flint.PersonalTheme(), flint.Access(flint.AccessConfig{Administrators: true}),
+	)
 	options.Packages = []laravel.Package{broken}
 	badEnv := make(map[string]string, len(env)+1)
 	for key, value := range env {
@@ -576,10 +582,12 @@ func checkDisabledInvitationMail(
 	}
 
 	mailbox := make(accountRecoveryMailbox, 3)
-	disabled := flint.NewWithModules(flint.Config{
-		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{},
-		AdminSecurity: flint.AdminSecurityConfig{Mail: mailbox},
-	}, flint.Settings(), flint.PersonalTheme(), flint.AccessWithAdministrators())
+	disabled := flint.New(flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(flint.IndependentAuthConfig{
+			Security: flint.AdminSecurityConfig{Mail: mailbox},
+		}),
+		flint.Settings(), flint.PersonalTheme(), flint.Access(flint.AccessConfig{Administrators: true}),
+	)
 	options.Packages = []laravel.Package{disabled}
 	app := laraveltest.New(t, options, laraveltest.Env(env))
 	ctx := panelstore.WithPrefix(app.Context(), "http_invite_")
@@ -686,10 +694,12 @@ func checkInvitationExpiryAndRecovery(t *testing.T, app *laraveltest.Client, mai
 
 func checkInvitedAccountMFA(t *testing.T, options laravel.Options, env map[string]string) {
 	t.Helper()
-	panel := flint.NewWithModules(flint.Config{
-		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{},
-		AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired},
-	})
+	panel := flint.New(flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(flint.IndependentAuthConfig{
+			Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+		}),
+		flint.Access(flint.AccessConfig{Headless: true}),
+	)
 	options.Packages = []laravel.Package{panel}
 	app := laraveltest.New(t, options, laraveltest.Env(env))
 	if err := panel.StartAccess(app.Context()); err != nil {

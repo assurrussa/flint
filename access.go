@@ -87,8 +87,15 @@ var (
 // An empty result denies the permission. A zero ScopeRef grants the whole panel.
 type AccessPolicy func(ctx context.Context, principal Principal) ([]ScopeRef, error)
 
-// AccessConfig opts a panel into RBAC.
+// AccessConfig configures Flint RBAC, optional headless mode and the local
+// administrator directory. Pass it to [Access].
 type AccessConfig struct {
+	// Headless installs RBAC storage, runtime and permission checks without the
+	// Access management UI pages. Cannot be combined with Administrators.
+	Headless bool
+	// Administrators adds the local administrator directory to the Access UI.
+	// Requires IndependentAuth and the built-in Access database store.
+	Administrators bool
 	// VerifyBootstrapTarget verifies that an operator-supplied identity names a
 	// current account the host already admits to the panel, independently of this grant.
 	// A custom admission policy must be reflected in this check. Return an
@@ -126,17 +133,17 @@ type accessRuntime struct {
 }
 
 func (p *Panel) newAccessSource(ctx context.Context, ops *panelOperations) AccessSource {
-	if p.config.Access.Source != nil {
-		return p.config.Access.Source
+	if p.config.access.Source != nil {
+		return p.config.access.Source
 	}
-	if p.config.IndependentAuth {
+	if p.config.independentAuth {
 		return rbacsql.NewWithIndependentOwners(ops.prefix, db.From(ctx))
 	}
 	return rbacsql.New(ops.prefix, db.From(ctx))
 }
 
 func (p *Panel) accessBus(ctx context.Context, prefix string) (AccessBus, error) {
-	cfg := p.config.Access
+	cfg := p.config.access
 	if cfg.RedisConnection == "" {
 		return cfg.Bus, nil
 	}
@@ -152,7 +159,7 @@ func (p *Panel) accessBus(ctx context.Context, prefix string) (AccessBus, error)
 }
 
 func (p *Panel) startAccess(ctx context.Context, ops *panelOperations) (*accessRuntime, error) {
-	cfg := p.config.Access
+	cfg := p.config.access
 	bus, err := p.accessBus(ctx, ops.prefix)
 	if err != nil {
 		return nil, err
@@ -174,7 +181,7 @@ func (p *Panel) StartAccess(ctx context.Context) error {
 	if ops == nil || ops.app != config.From(ctx) {
 		return ErrPanelNotRegistered
 	}
-	if p.config.Access == nil {
+	if p.config.access == nil {
 		return ErrOperationUnavailable
 	}
 	if db.InTransaction(ctx) {
@@ -222,7 +229,7 @@ func (p *Panel) AccessReady() bool {
 	if ops == nil {
 		return false
 	}
-	if p.config.Access == nil {
+	if p.config.access == nil {
 		return true
 	}
 	_, err := p.accessIndex()
@@ -237,7 +244,7 @@ func (p *Panel) WaitAccessReady(ctx context.Context) error {
 	if ops == nil {
 		return ErrPanelNotRegistered
 	}
-	if p.config.Access == nil {
+	if p.config.access == nil {
 		return nil
 	}
 	if runtime := ops.access.Load(); runtime != nil {
@@ -314,7 +321,7 @@ func (p *Panel) accessIndex() (*rbac.Index, error) {
 }
 
 func (p *Panel) bindAccess(ctx context.Context, principal Principal) (context.Context, error) {
-	if p.config.Access == nil {
+	if p.config.access == nil {
 		return ctx, nil
 	}
 	decision, err := p.accessFor(ctx, principal, nil)
@@ -325,7 +332,7 @@ func (p *Panel) bindAccess(ctx context.Context, principal Principal) (context.Co
 }
 
 func (p *Panel) accessFor(ctx context.Context, principal Principal, socket *SocketAccess) (accessDecision, error) {
-	cfg := p.config.Access
+	cfg := p.config.access
 	decision := accessDecision{
 		panel: p, principal: principal, view: p.snapshotView(principal), socket: socket,
 		policies: cfg.Policies, delegated: cfg.Delegated,
@@ -512,17 +519,17 @@ func (p *Panel) AccessPermissions() []string {
 
 func (p *Panel) accessAssignablePermissions() []string {
 	return slices.DeleteFunc(p.AccessPermissions(), func(key string) bool {
-		return p.config.Access.Delegated[key] != nil
+		return p.config.access.Delegated[key] != nil
 	})
 }
 
 // AccessWritable reports whether the configured authoritative source accepts changes.
 func (p *Panel) AccessWritable() bool {
-	if p.config.Access == nil {
+	if p.config.access == nil {
 		return false
 	}
-	_, writable := p.config.Access.Source.(AccessManager)
-	return p.config.Access.Source == nil || writable
+	_, writable := p.config.access.Source.(AccessManager)
+	return p.config.access.Source == nil || writable
 }
 
 type verifiedWebAccess struct{}
@@ -537,7 +544,7 @@ func (p *Panel) managementContext(ctx context.Context) (context.Context, Princip
 	if ops == nil {
 		return nil, Principal{}, nil, ErrPanelNotRegistered
 	}
-	if p.config.Access == nil {
+	if p.config.access == nil {
 		return nil, Principal{}, nil, ErrOperationUnavailable
 	}
 	principal, err := verifiedPrincipal(ctx)
@@ -674,13 +681,13 @@ func validateWithoutAccess(ops *panelOperations, registry *registry) error {
 }
 
 func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
-	cfg := p.config.Access
-	if !p.config.IndependentAuth && (registry.pages[accessAdministratorsPage] == accessModuleID ||
+	cfg := p.config.access
+	if !p.config.independentAuth && (registry.pages[accessAdministratorsPage] == accessModuleID ||
 		registry.pages[accessAdministratorGridPage] == accessModuleID) {
 		return errors.New("flint: the administrators directory requires independent authentication")
 	}
 	if cfg == nil && ops.auditLog {
-		return errors.New("flint: AuditLog requires AccessConfig")
+		return errors.New("flint: AuditLog requires Access")
 	}
 	if cfg == nil {
 		return validateWithoutAccess(ops, registry)

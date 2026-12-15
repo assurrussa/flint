@@ -46,13 +46,13 @@ func inboxApp(t *testing.T, dsn string, modules ...flint.Module) inboxFixture {
 		}
 		return flint.Principal{Namespace: ns, Subject: user}, user != "", nil
 	}
-	cfg.AuthorizePrincipal = func(_ context.Context, p flint.Principal) error {
+	cfg.Authorize = func(_ context.Context, p flint.Principal) error {
 		if p.Subject == "disabled" {
 			return resource.ErrForbidden
 		}
 		return nil
 	}
-	p := flint.NewWithModules(cfg, modules...)
+	p := flint.New(cfg, modules...)
 	app := appearanceAppOptions(t, p, "team_")
 	app.Env = app.Env.With(map[string]string{"DATABASE_URL": dsn, "QUEUE_CONNECTION": "database"})
 	app.Drivers = []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver}

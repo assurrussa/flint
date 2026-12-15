@@ -148,10 +148,8 @@ create permission and opens the ordinary form. Unavailable shortcuts disappear
 individually. A group with no remaining actions disappears as well.
 
 `Count()` calls `flint.From(r).CountRecords(r, key)`. This read requires a
-verified principal. Use `Config.AuthorizePrincipal` for shared admission or
-let built-in Access handle admission by omitting both authorization callbacks.
-The HTTP-only `Config.Authorize` callback disables direct counts even with
-Access enabled, so the metric is hidden. The query applies the resource's
+verified principal. Use `Config.Authorize` for shared admission or
+let built-in Access handle admission. The query applies the resource's
 list permission, host scope and access grants, excluding records in the trash.
 It counts the default unfiltered list without loading rows or relationships.
 The result is exact with counted, simple and cursor pagination. Define
@@ -221,7 +219,7 @@ and hide widgets. To also let them resize cards, use this registration in
 its place alongside your dashboard and widgets.
 
 ```go
-flint.WorkspaceWithOptions(flint.WorkspaceOptions{
+flint.Workspace(flint.WorkspaceOptions{
     DashboardWidths: true,
 })
 ```

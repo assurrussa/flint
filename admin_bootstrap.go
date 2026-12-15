@@ -24,14 +24,14 @@ import (
 
 const adminSetupPath = "/auth/register"
 
-func validateAdminSetup(cfg Config) error {
-	if cfg.FirstAdminSetupToken == "" {
+func validateAdminSetup(cfg panelConfig) error {
+	if cfg.firstAdminSetupToken == "" {
 		return nil
 	}
-	if !cfg.IndependentAuth {
+	if !cfg.independentAuth {
 		return errors.New("flint: first administrator setup requires IndependentAuth")
 	}
-	token, err := hex.DecodeString(cfg.FirstAdminSetupToken)
+	token, err := hex.DecodeString(cfg.firstAdminSetupToken)
 	if err != nil || len(token) != sha256.Size {
 		return errors.New("flint: FIRST_ADMIN_SETUP_TOKEN must contain 32 random bytes encoded as hex")
 	}
@@ -39,13 +39,13 @@ func validateAdminSetup(cfg Config) error {
 }
 
 func (p *Panel) setupUsesBuiltInAccess() bool {
-	return p.config.Access != nil && p.config.Access.Source == nil
+	return p.config.access != nil && p.config.access.Source == nil
 }
 
 // ReportAdminSetup checks the startup status after migrations. A retained
 // token is safe to ignore once the persistent setup fence has closed.
 func (p *Panel) ReportAdminSetup(ctx context.Context) error {
-	if p.config.FirstAdminSetupToken == "" {
+	if p.config.firstAdminSetupToken == "" {
 		return nil
 	}
 	ops := p.operations.Load()
@@ -64,7 +64,7 @@ func (p *Panel) ReportAdminSetup(ctx context.Context) error {
 }
 
 func (h *panelHandler) registerAdminSetup(group *routing.Router) {
-	if h.config.FirstAdminSetupToken == "" {
+	if h.config.firstAdminSetupToken == "" {
 		return
 	}
 	group.Get(adminSetupPath, h.showAdminSetup).Name("flint.admin.setup")
@@ -73,7 +73,7 @@ func (h *panelHandler) registerAdminSetup(group *routing.Router) {
 }
 
 func (h *panelHandler) adminSetupAvailable(r *web.Request) bool {
-	if h.config.FirstAdminSetupToken == "" {
+	if h.config.firstAdminSetupToken == "" {
 		return false
 	}
 	available, err := rbacsql.AdminSetupAvailable(r.Context())
@@ -109,7 +109,7 @@ func (h *panelHandler) submitAdminSetup(r *web.Request) *web.Response {
 	if err := r.BindInto(&form); err != nil || len(form.Token) != sha256.Size*2 {
 		return h.adminSetupPage(r, "Check the setup token and form fields.", http.StatusUnprocessableEntity)
 	}
-	expected := sha256.Sum256([]byte(strings.ToLower(h.config.FirstAdminSetupToken)))
+	expected := sha256.Sum256([]byte(strings.ToLower(h.config.firstAdminSetupToken)))
 	provided := sha256.Sum256([]byte(strings.ToLower(form.Token)))
 	if subtle.ConstantTimeCompare(expected[:], provided[:]) != 1 {
 		return h.adminSetupPage(r, "Check the setup token and form fields.", http.StatusUnprocessableEntity)

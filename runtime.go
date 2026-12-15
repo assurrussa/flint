@@ -54,7 +54,7 @@ func (p *Panel) run(
 	var app *laravel.App
 	services := new(serverRun)
 	moduleRuntime := slices.ContainsFunc(p.modules, func(m Module) bool { return m.ServerRuntime != nil })
-	if p.config.Access != nil || p.config.IndependentAuth || moduleRuntime {
+	if p.config.access != nil || p.config.independentAuth || moduleRuntime {
 		services.stopped = make(chan struct{})
 		services.finished = make(chan error, 1)
 		options.Ticks = append(slices.Clone(options.Ticks), laravel.Tick{
@@ -155,7 +155,7 @@ func (p *Panel) RunServerRuntime(ctx context.Context, serve func(context.Context
 	ctx = context.WithValue(ctx, serverPanelKey{}, p)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if p.config.IndependentAuth {
+	if p.config.independentAuth {
 		if err := p.ReportAdminSetup(ctx); err != nil {
 			return err
 		}
@@ -166,18 +166,18 @@ func (p *Panel) RunServerRuntime(ctx context.Context, serve func(context.Context
 			return err
 		}
 	}
-	if p.config.Access != nil {
+	if p.config.access != nil {
 		if err := p.StartAccess(ctx); err != nil {
 			return err
 		}
 		defer p.StopAccess()
 	}
-	if !p.config.IndependentAuth {
+	if !p.config.independentAuth {
 		return serve(ctx)
 	}
 
 	maintain := p.RunAuthMailCleanup
-	if p.config.AdminSecurity.Mail != nil {
+	if p.config.adminSecurity.Mail != nil {
 		maintain = p.RunAuthMail
 	}
 	stopped := make(chan error, 1)

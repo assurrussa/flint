@@ -40,7 +40,7 @@ func TestRelationFormsClientCompatibility(t *testing.T) {
 				func(t topic) string { return t.Name }, fields.Editable()).Build()}
 		}
 		panel := func(cfg flint.Config) *flint.Panel {
-			return flint.NewWithModules(cfg, flint.CRUD(flint.Model(d, opts)))
+			return flint.New(cfg, flint.CRUD(flint.Model(d, opts)))
 		}
 		cfg := panelConfig()
 		assertStartupError(t, panel(cfg), "requires relation forms")

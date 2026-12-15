@@ -20,19 +20,22 @@ import (
 
 // starterInvitations enables the example automatically once its native
 // prerequisites are configured. Explicit true still validates at startup.
-func starterInvitations(env *config.Env, panel flint.Config) bool {
+func starterInvitations(env *config.Env, independent, hasAccess bool, cfg flint.IndependentAuthConfig) bool {
 	const key = "FLINT_ADMIN_INVITATIONS"
 	if env.String(key, "auto") != "auto" {
 		return env.Bool(key, false)
 	}
-	return panel.IndependentAuth && panel.Access != nil && panel.AdminSecurity.Mail != nil &&
+	return independent && hasAccess && cfg.Security.Mail != nil &&
 		env.String("WORKFLOW_STORE", "") == databaseDriver
 }
 
-func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
-	panel.FirstAdminSetupToken = env.String("FIRST_ADMIN_SETUP_TOKEN", "")
+func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *flint.AccessConfig, error) {
+	cfg := flint.IndependentAuthConfig{
+		FirstAdminSetupToken: env.String("FIRST_ADMIN_SETUP_TOKEN", ""),
+	}
+	var access *flint.AccessConfig
 	if env.Bool("FLINT_ACCESS", true) {
-		panel.Access = &flint.AccessConfig{}
+		access = &flint.AccessConfig{}
 	}
 
 	var sender flint.AuthMailSender
@@ -43,7 +46,7 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 		var err error
 		sender, err = newMailpitSender(env.String("FLINT_AUTH_MAILPIT_ADDR", "127.0.0.1:8025"))
 		if err != nil {
-			return err
+			return cfg, access, err
 		}
 	case "notifyhub":
 		var err error
@@ -51,32 +54,32 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 			env.String("NOTIFYHUB_URL", ""), env.String("NOTIFYHUB_PROJECT_KEY", ""), env.String("AUTH_MAIL_FROM", ""),
 		)
 		if err != nil {
-			return err
+			return cfg, access, err
 		}
 	case "resend", "ses":
 		if env.String("MAIL_FROM_ADDRESS", "") == "" {
-			return errors.New("MAIL_FROM_ADDRESS is required for Flint's Laravel mail transport")
+			return cfg, access, errors.New("MAIL_FROM_ADDRESS is required for Flint's Laravel mail transport")
 		}
 		if mailer == "resend" && env.String("RESEND_API_KEY", "") == "" {
-			return errors.New("RESEND_API_KEY is required for Flint's Resend transport")
+			return cfg, access, errors.New("RESEND_API_KEY is required for Flint's Resend transport")
 		}
 		sender = authmail.Laravel(mailer)
 	default:
-		return errors.New("FLINT_AUTH_MAILER must be mailpit, notifyhub, resend, ses or empty")
+		return cfg, access, errors.New("FLINT_AUTH_MAILER must be mailpit, notifyhub, resend, ses or empty")
 	}
 	var remember time.Duration
 	if raw := env.String("FLINT_REMEMBER_DURATION", ""); raw != "" {
 		var err error
 		remember, err = time.ParseDuration(raw)
 		if err != nil || remember <= 0 {
-			return errors.New("FLINT_REMEMBER_DURATION must be a positive Go duration")
+			return cfg, access, errors.New("FLINT_REMEMBER_DURATION must be a positive Go duration")
 		}
 	}
 	resetMinutes, err := passwordResetMinutes(env.String("FLINT_PASSWORD_RESET_MINUTES", ""))
 	if err != nil {
-		return err
+		return cfg, access, err
 	}
-	panel.AdminSecurity = flint.AdminSecurityConfig{
+	cfg.Security = flint.AdminSecurityConfig{
 		RememberDuration:     remember,
 		PasswordResetMinutes: resetMinutes,
 		EmailDigits:          env.Int("FLINT_AUTH_CODE_DIGITS", 6),
@@ -87,7 +90,7 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 		RecoveryToken:        env.String("FLINT_RECOVERY_TOKEN", ""),
 	}
 	if issuer := env.String("FLINT_SSO_ISSUER", ""); issuer != "" {
-		panel.AdminSSO = authhub.New(authhub.Config{
+		cfg.SSO = authhub.New(authhub.Config{
 			Issuer:       issuer,
 			ClientID:     env.String("FLINT_SSO_CLIENT_ID", ""),
 			ClientSecret: env.String("FLINT_SSO_CLIENT_SECRET", ""),
@@ -97,7 +100,7 @@ func configureIndependentAuth(env *config.Env, panel *flint.Config) error {
 		})
 	}
 
-	return nil
+	return cfg, access, nil
 }
 
 func passwordResetMinutes(raw string) (int, error) {

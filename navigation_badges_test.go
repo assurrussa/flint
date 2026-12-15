@@ -29,7 +29,7 @@ func TestNavigationBadges(t *testing.T) {
 		return flint.NavigationBadge{}
 	})
 	denied, reports := protectedNavigation()
-	panel := flint.NewWithModules(panelConfig(), flint.Sidebar(), denied, reports, decorations)
+	panel := flint.New(panelConfig(), flint.Sidebar(), denied, reports, decorations)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	page := client.Get("/admin/report/details").AssertOK().AssertInertia("Host/Report")
 	if !slices.Equal(seen, []string{flint.HomeDestination, reportID}) {

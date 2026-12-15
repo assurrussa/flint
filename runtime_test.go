@@ -17,7 +17,7 @@ import (
 )
 
 func TestServerRuntimeIsExplicitAndStopsAccess(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{}})
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true}))
 	options := laravel.Options{Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver}}
 	client := laraveltest.New(t, options, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "runtime.sqlite"),
@@ -44,7 +44,7 @@ func TestServerRuntimeIsExplicitAndStopsAccess(t *testing.T) {
 }
 
 func TestServerRuntimeWithoutFeaturesUsesHost(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: func(context.Context, flint.Principal) error {
+	panel := flint.New(flint.Config{Authorize: func(context.Context, flint.Principal) error {
 		return resource.ErrForbidden
 	}})
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})

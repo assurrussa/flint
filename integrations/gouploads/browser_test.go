@@ -167,7 +167,7 @@ func startBrowserAppOnDB(
 	t *testing.T, dir string, variant flint.Client, bridge *Bridge, transport http.Handler, files browserDisk, conn *db.DB,
 ) *laravel.App {
 	t.Helper()
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		Client: variant,
 		UploadProfiles: map[string]resource.Upload{
 			"resumable-image": {
@@ -178,7 +178,7 @@ func startBrowserAppOnDB(
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "fixture", Subject: "42"}, true, nil
 		},
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}, flint.Dashboard(), flint.Sidebar(), flint.CRUD(flint.Model(flint.Resource[browserProduct]{
 		Key: "products", Title: "Products", UploadDirectory: files.directory,
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},

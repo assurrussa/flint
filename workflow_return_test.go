@@ -15,7 +15,7 @@ import (
 
 func TestReturnToWorkflowViewsAfterLocalLogin(t *testing.T) {
 	const otherPage = "Flint/Resources/Index"
-	panel := flint.NewWithModules(flint.Config{IndependentAuth: true, Access: &flint.AccessConfig{}},
+	panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
 		flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
 			Scenarios:             map[string]flint.WorkflowMonitorScenario{monitorScenario: {Title: "Test invitation"}},
 			DefaultJournalSummary: true,

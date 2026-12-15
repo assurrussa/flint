@@ -17,9 +17,11 @@ worker requirements unchanged. The monitor itself creates no tables.
 For another application, declare the queues explicitly:
 
 ```go
-flint.QueueMonitor(
-    flint.QueueMonitorTarget{Title: "Email", Connection: "database", Queue: "emails"},
-)
+flint.QueueMonitor(flint.QueueMonitorOptions{
+    Targets: []flint.QueueMonitorTarget{
+        {Title: "Email", Connection: "database", Queue: "emails"},
+    },
+})
 ```
 
 Omit the name of the connection or queue to use its Laravel default. Each
@@ -77,7 +79,7 @@ On the jobs page, **Eligible from** is the earliest time a listening worker can 
 
 ## Add an existing Outbox
 
-Call `flint.QueueMonitorWithSnapshots(sources, nativeTargets...)` to add a read-only
+Pass `Snapshots` in `flint.QueueMonitorOptions` to `flint.QueueMonitor` to add a read-only
 comparison on the same **Queues** page. This does not register Outbox, start a
 worker, inspect jobs, or change the native queues or their actions. It uses the
 existing `queues:view` permission. Pass only sources that all queue viewers are
@@ -99,30 +101,33 @@ import (
 )
 
 func queueModule(stats outbox.Stats) flint.Module {
-    return flint.QueueMonitorWithSnapshots([]flint.QueueSnapshotSource{{
-        Backend: "Outbox",
-        Title: "Email delivery",
-        Read: func(ctx context.Context) (flint.QueueSnapshot, error) {
-            s, err := stats.QueueStats(ctx)
-            if err != nil {
-                return flint.QueueSnapshot{}, err
-            }
-            var oldest time.Time
-            for _, group := range s.ByCapability {
-                if group.Available > 0 && group.OldestAvailableAt.IsZero() {
-                    oldest = time.Time{} // at least one ready group has unknown age
-                    break
+    return flint.QueueMonitor(flint.QueueMonitorOptions{
+        Targets: []flint.QueueMonitorTarget{{Title: "Default queue"}},
+        Snapshots: []flint.QueueSnapshotSource{{
+            Backend: "Outbox",
+            Title: "Email delivery",
+            Read: func(ctx context.Context) (flint.QueueSnapshot, error) {
+                s, err := stats.QueueStats(ctx)
+                if err != nil {
+                    return flint.QueueSnapshot{}, err
                 }
-                if !group.OldestAvailableAt.IsZero() &&
-                    (oldest.IsZero() || group.OldestAvailableAt.Before(oldest)) {
-                    oldest = group.OldestAvailableAt
+                var oldest time.Time
+                for _, group := range s.ByCapability {
+                    if group.Available > 0 && group.OldestAvailableAt.IsZero() {
+                        oldest = time.Time{} // at least one ready group has unknown age
+                        break
+                    }
+                    if !group.OldestAvailableAt.IsZero() &&
+                        (oldest.IsZero() || group.OldestAvailableAt.Before(oldest)) {
+                        oldest = group.OldestAvailableAt
+                    }
                 }
-            }
-            return flint.QueueSnapshot{
-                Ready: &s.Available, Active: &s.Processing, OldestEligibleAt: oldest,
-            }, nil
-        },
-    }}, flint.QueueMonitorTarget{Title: "Default queue"})
+                return flint.QueueSnapshot{
+                    Ready: &s.Available, Active: &s.Processing, OldestEligibleAt: oldest,
+                }, nil
+            },
+        }},
+    })
 }
 ```
 

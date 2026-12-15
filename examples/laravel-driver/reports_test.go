@@ -25,12 +25,21 @@ func environment(store string) *config.Env {
 }
 
 func panelConfig() flint.Config {
-	return flint.Config{BasePath: "/office", Authorize: func(r *web.Request) error {
-		if staff, _ := r.Session().Value[bool]("staff"); !staff {
-			return resource.ErrForbidden
-		}
-		return nil
-	}}
+	return flint.Config{
+		BasePath: "/office",
+		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
+			if staff, _ := r.Session().Value[bool]("staff"); !staff {
+				return flint.Principal{Namespace: "reports", Subject: "guest"}, true, nil
+			}
+			return flint.Principal{Namespace: "reports", Subject: "staff"}, true, nil
+		},
+		Authorize: func(_ context.Context, principal flint.Principal) error {
+			if principal.Subject != "staff" {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+	}
 }
 
 func TestReportUsesLaravelStore(t *testing.T) {
@@ -46,7 +55,7 @@ func TestReportUsesLaravelStore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			body := "Three orders"
 			module := reports.Module(func(context.Context) (string, error) { return body, nil })
-			panel := flint.NewWithModules(panelConfig(), flint.Sidebar(), module)
+			panel := flint.New(panelConfig(), flint.Sidebar(), module)
 			options := laravel.Options{Env: environment(tc.store)}
 			if tc.install {
 				options.Packages = append(options.Packages, reports.Cache{})
@@ -84,7 +93,7 @@ func TestIndependentModulesShareTheInfoPage(t *testing.T) {
 			},
 		}).WithNavigation(flint.Navigation{ID: "host.about", Title: "About"})},
 	}
-	panel := flint.NewWithModules(panelConfig(), flint.Sidebar(), about, summary)
+	panel := flint.New(panelConfig(), flint.Sidebar(), about, summary)
 	client := laraveltest.New(t, laravel.Options{Env: environment("reports"), Packages: []laravel.Package{panel}})
 	client.WithSession(map[string]any{"staff": true})
 	client.Get("/office/reports").AssertOK().AssertProp("info.body", "Three orders")
@@ -92,7 +101,7 @@ func TestIndependentModulesShareTheInfoPage(t *testing.T) {
 }
 
 func TestReportModuleRemoved(t *testing.T) {
-	panel := flint.NewWithModules(panelConfig(), flint.Sidebar())
+	panel := flint.New(panelConfig(), flint.Sidebar())
 	client := laraveltest.New(t, laravel.Options{
 		Env: environment("reports"), Packages: []laravel.Package{reports.Cache{}, panel},
 	})

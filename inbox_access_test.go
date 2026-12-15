@@ -29,8 +29,8 @@ func (s *inboxAccessScope) Current(ctx context.Context, actor flint.Principal) (
 func TestInboxAccessInTransaction(t *testing.T) {
 	scope := &inboxAccessScope{}
 	scope.current = "north"
-	panel := flint.NewWithModules(flint.Config{IndependentAuth: true, Access: &flint.AccessConfig{}},
-		flint.Access(), flint.NotificationCenter(flint.NotificationCenterOptions{Scope: scope}))
+	panel := flint.New(flint.Config{},
+		flint.IndependentAuth(), flint.Access(), flint.NotificationCenter(flint.NotificationCenterOptions{Scope: scope}))
 	scope.panel = panel
 	app := appearanceAppOptions(t, panel, bootstrapGuardPrefix)
 	app.Env = app.Env.With(map[string]string{"DATABASE_URL": "sqlite::memory:", "QUEUE_CONNECTION": "database"})
@@ -76,12 +76,13 @@ func TestInboxAccessInTransaction(t *testing.T) {
 func TestInboxAccessRejectsForeignTransaction(t *testing.T) {
 	// Both databases have a valid installation and the same verified identity.
 	// Only the pool used to start this panel's access runtime owns its catalogue.
-	cfg := flint.Config{Access: &flint.AccessConfig{
+	accessCfg := flint.AccessConfig{
+		Headless:              true,
 		VerifyBootstrapTarget: bootstrapStaff("manager"),
 		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
-	}}
+	}
 	install := func() (*flint.Panel, context.Context) {
-		panel := flint.NewWithModules(cfg, flint.NotificationCenter())
+		panel := flint.New(flint.Config{}, flint.Access(accessCfg), flint.NotificationCenter())
 		client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 		client.Command("migrate --force").AssertSuccessful()
 		client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()

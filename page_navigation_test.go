@@ -32,7 +32,7 @@ func TestPageNavigationFromOneRoute(t *testing.T) {
 		(flint.Route{Method: http.MethodGet, Path: "/help", Page: "Host/Private"}).
 			WithNavigation(flint.Navigation{ID: "host.help", Title: "Help"}),
 	}}
-	panel := flint.NewWithModules(cfg, flint.Breadcrumbs(), reports)
+	panel := flint.New(cfg, flint.Breadcrumbs(), reports)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 
 	client.Get("/panel/help").AssertOK().AssertInertia("Host/Private").
@@ -87,7 +87,7 @@ func TestPageNavigationRejectsAmbiguity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mod := flint.Module{ID: id, Routes: []flint.Route{tc.route.WithNavigation(tc.item)}}
-			assertStartupError(t, flint.NewWithModules(panelConfig(), mod), tc.want)
+			assertStartupError(t, flint.New(panelConfig(), mod), tc.want)
 		})
 	}
 }
@@ -105,7 +105,7 @@ func TestDynamicSettingsLandingIsNotItsOwnBackLink(t *testing.T) {
 	}, Settings: []flint.Setting{
 		{ID: "host.preferences.link", Group: flint.SettingSecurity, Title: "Preferences", URL: target},
 	}}
-	panel := flint.NewWithModules(cfg, flint.Settings(), flint.Breadcrumbs(), mod)
+	panel := flint.New(cfg, flint.Settings(), flint.Breadcrumbs(), mod)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}}).Client.WithoutRedirects()
 	client.Get("/panel/settings").AssertRedirect(target)
 	client.Get(target+"?tab=theme").AssertOK().AssertInertia("Host/Preferences").AssertProp("back.url", "/panel")
@@ -133,7 +133,7 @@ func TestInlineNavigationPreservesAuthorizedDynamicParent(t *testing.T) {
 				ID: "host.reports.reference", Title: "Reference", Parent: "host.reports.detail", Hidden: true,
 			}),
 	}}
-	panel := flint.NewWithModules(cfg, flint.Breadcrumbs(), mod)
+	panel := flint.New(cfg, flint.Breadcrumbs(), mod)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.Get("/panel/reports/47/edit").AssertOK().AssertInertia("Host/Reports").
 		AssertProp("breadcrumbs.2.title", "Report details").AssertPropMissing("breadcrumbs.2.url").

@@ -108,9 +108,10 @@ func proposalPanelFor(remote *flint.MCPRemoteConfig) *mcpProposalFixture {
 	if remote != nil {
 		mod = flint.MCPRemoteModule(flint.MCPConfig{Scope: f.scope}, *remote, testMCPPackage{}, spec)
 	}
-	f.p = flint.NewWithModules(flint.Config{
-		BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}, Journal: f.journal,
-	}, flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod)
+	f.p = flint.New(flint.Config{
+		BasePath: "/panel", Journal: f.journal,
+	}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
+		flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod)
 	return f
 }
 

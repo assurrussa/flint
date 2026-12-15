@@ -1,13 +1,13 @@
 package bootstrap //nolint:testpackage // Uses the starter's private message and attachment registrations.
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
-	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
 )
@@ -30,7 +30,7 @@ func TestRichTextAttachmentAcrossModules(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			panel := flint.NewWithModules(flint.Config{Authorize: func(*web.Request) error { return nil }}, tc.modules...)
+			panel := flint.New(flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}, tc.modules...)
 			app, err := laravel.New(laravel.Options{
 				Env: config.NewEnv(map[string]string{
 					"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),

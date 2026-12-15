@@ -49,9 +49,9 @@ func main() {
 }
 
 func options(root, port, key string, client flint.Client, paging datagrid.Pagination) laravel.Options {
-	panel := flint.NewWithModules(
+	panel := flint.New(
 		flint.Config{
-			IndependentAuth: true, Client: client,
+			Client: client,
 			UploadProfiles: map[string]resource.Upload{
 				"image": {
 					Preview: resource.Image, MaxBytes: 2 << 20,
@@ -59,7 +59,7 @@ func options(root, port, key string, client flint.Client, paging datagrid.Pagina
 				},
 			},
 		},
-		flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products(paging)),
+		flint.IndependentAuth(), flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products(paging)),
 	)
 	return laravel.Options{
 		Env: config.NewEnv(map[string]string{

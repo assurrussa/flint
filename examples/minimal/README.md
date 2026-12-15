@@ -35,7 +35,7 @@ includes the return link to the nearest accessible parent. Multiple modules
 can use this Inertia component in both clients. See `aboutModule` in
 [main.go](main.go) for the complete registration.
 
-For a real application, use your existing Laravel sign-in, session middleware, and a policy that admits only the intended users. Add `flint.NewWithModules` to `laravel.Options.Packages`. Omit `ResolvePrincipal` to use the authenticated Laravel user's ID. Add only the modules you need. If a module registers database migrations, run the application's native Laravel `migrate` command as part of deployment. See [Flint's full starter](../starter) for a database, resources, independent admin login and Dokploy.
+For a real application, use your existing Laravel sign-in, session middleware, and a policy that admits only the intended users. Add `flint.New` to `laravel.Options.Packages`. Omit `ResolvePrincipal` to use the authenticated Laravel user's ID. Add only the modules you need. If a module registers database migrations, run the application's native Laravel `migrate` command as part of deployment. See [Flint's full starter](../starter) for a database, resources, independent admin login and Dokploy.
 
 Set `FLINT_MINIMAL_BASE_PATH=/panel` before running `make minimal-react` or
 `make minimal-vue` to try a custom mount. If set to `/`, the preview website

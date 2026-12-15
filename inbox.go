@@ -16,6 +16,7 @@ import (
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -50,7 +51,7 @@ func NotificationCenter(options ...NotificationCenterOptions) Module {
 		seconds = *cfg.IntervalSeconds
 	}
 	pkg := inboxPackage{seconds: seconds, scope: cfg.Scope, resolve: cfg.ResolveReference}
-	return Module{
+	module := Module{
 		ID: inboxModule, Package: pkg, Migrations: []db.Migration{inboxMigration()},
 		Validate: func() error {
 			if len(options) > 1 || seconds < 0 || seconds > 86400 {
@@ -60,6 +61,15 @@ func NotificationCenter(options ...NotificationCenterOptions) Module {
 		},
 		Routes: inboxRoutes(), Share: shareInbox,
 	}
+	panelweb.SetCompileHooks(&module, nil, func(raw any) error {
+		ctx, ok := raw.(*compileContext)
+		if !ok {
+			return errors.New("flint: invalid inbox compile context")
+		}
+		ctx.operations.inbox = &inboxService{inboxPackage: pkg, registry: ctx.registry}
+		return nil
+	})
+	return module
 }
 
 type inboxPackage struct {
@@ -168,7 +178,7 @@ func (p *Panel) Notify(ctx context.Context, msg InboxMessage) error {
 // QueueNotification enqueues a native Laravel notification. Workers must have a
 // transport-independent admission policy and the same NotificationCenter module.
 func (p *Panel) QueueNotification(ctx context.Context, msg InboxMessage) error {
-	if p.config.AuthorizePrincipal == nil && (p.config.Authorize != nil || p.config.Access == nil) {
+	if p.config.Authorize == nil && p.config.access == nil {
 		return resource.ErrForbidden
 	}
 	contact, err := p.InboxContact(ctx)
@@ -205,7 +215,7 @@ func (p *Panel) inboxContext(ctx context.Context) (context.Context, *inboxServic
 	if err = p.directHostPolicy(ctx, principal); err != nil {
 		return nil, nil, err
 	}
-	if p.config.IndependentAuth {
+	if p.config.independentAuth {
 		if principal.Namespace != panel.AdminNamespace {
 			return nil, nil, resource.ErrForbidden
 		}
@@ -213,7 +223,7 @@ func (p *Panel) inboxContext(ctx context.Context) (context.Context, *inboxServic
 			return nil, nil, err
 		}
 	}
-	if p.config.Access != nil {
+	if p.config.access != nil {
 		decision, err := p.operationDecision(ctx, principal)
 		if err != nil {
 			return nil, nil, err

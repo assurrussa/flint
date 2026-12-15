@@ -31,7 +31,7 @@ func TestMinimalPanelAndRootProvider(t *testing.T) {
 			if root != "Flint/Root" {
 				modules = []flint.Module{{ID: "host.dashboard", RootPage: root, Pages: []string{root}}}
 			}
-			client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.NewWithModules(cfg, modules...)}})
+			client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(cfg, modules...)}})
 			client.Get("/admin").AssertOK().AssertHeader("Cache-Control", "private, no-store").
 				AssertInertia(root).AssertProp("appearance.mode", "system").AssertProp("appearance.project.palette", "flint")
 			client.Get("/admin/settings/appearance").AssertStatus(http.StatusNotFound).AssertInertia("Flint/Error")
@@ -55,7 +55,7 @@ func TestModuleNavigationAndSlots(t *testing.T) {
 		Slots: []flint.Slot{{ID: "host.last", Position: flint.SlotHeader, Order: 10}},
 	}
 	modules := []flint.Module{last, report, first, menu, flint.Breadcrumbs(), flint.Search()}
-	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.NewWithModules(cfg, modules...)}})
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(cfg, modules...)}})
 	client.Get("/admin/private").AssertStatus(http.StatusForbidden).AssertInertia("Flint/Error").AssertProp("activeUrl", "")
 	client.Get("/admin/report/details").AssertOK().AssertInertia("Host/Report").AssertProp("activeUrl", "/admin/report").
 		AssertProp("breadcrumbs.1.url", "/admin/report").AssertProp("breadcrumbs.2.title", "Details")
@@ -145,48 +145,58 @@ func TestModuleValidation(t *testing.T) {
 	}
 	for _, scenario := range cases {
 		t.Run(scenario.name, func(t *testing.T) {
-			panel := flint.NewWithModules(panelConfig(), scenario.modules...)
+			panel := flint.New(panelConfig(), scenario.modules...)
 			assertStartupError(t, panel, scenario.want)
 		})
 	}
 }
 
-type legacyCategory struct {
+type v1Category struct {
 	ID   int64
 	Name string
 }
 
-func TestLegacyPanelPreset(t *testing.T) {
+func TestCleanV1PanelComposition(t *testing.T) {
 	cfg := panelConfig()
-	cfg.AuthorizeAppearance = func(*web.Request) error { return nil }
-	cfg.Resources = []flint.Registration{flint.Model(flint.Resource[legacyCategory]{
-		Key: "legacy-categories", Title: "Legacy Categories",
-		Fields: []flint.Field{{Key: "name", Label: "Name", Kind: resource.Text, Read: true, Filter: true}},
-	}, flint.ModelOptions[legacyCategory]{
-		Scope: func(_ context.Context, builder *model.Builder[legacyCategory]) *model.Builder[legacyCategory] {
-			return builder
-		},
-		Authorize: func(context.Context, resource.Operation, *legacyCategory) error { return nil },
-	})}
+	panel := flint.New(cfg,
+		flint.Dashboard(),
+		flint.CRUD(flint.Model(flint.Resource[v1Category]{
+			Key: "v1-categories", Title: "Categories",
+			Fields: []flint.Field{{Key: "name", Label: "Name", Kind: resource.Text, Read: true, Filter: true}},
+		}, flint.ModelOptions[v1Category]{
+			Scope: func(_ context.Context, builder *model.Builder[v1Category]) *model.Builder[v1Category] {
+				return builder
+			},
+			Authorize: func(context.Context, resource.Operation, *v1Category) error { return nil },
+		})),
+		flint.ProjectAppearance(func(context.Context, flint.Principal) error { return nil }),
+		flint.PersonalTheme(),
+		flint.Sidebar(),
+	)
 	client := laraveltest.New(t, laravel.Options{
-		Packages: []laravel.Package{flint.New(cfg)}, Drivers: []db.Driver{sqlite.Driver},
-	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "legacy.sqlite")}))
+		Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver},
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "v1.sqlite")}))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Get("/admin").AssertOK().AssertInertia("Flint/Dashboard").
-		AssertProp("resources.0.url", "/admin/legacy-categories").AssertProp("themeUrl", "/admin/settings/appearance/mode")
+		AssertProp("resources.0.url", "/admin/v1-categories").AssertProp("themeUrl", "/admin/settings/appearance/mode")
 	client.Get("/admin/settings/appearance").AssertOK().AssertInertia("Flint/Settings/Appearance").
 		AssertProp("appearance.canEditProject", true)
-	client.PostJSON("/admin/settings/appearance/mode", map[string]string{"mode": "dark"}).AssertStatus(http.StatusUnauthorized)
+	client.PostJSON("/admin/settings/appearance/mode", map[string]string{"mode": "dark"}).AssertOK()
+}
+
+func TestDuplicateBuiltInFeatureModulesRejected(t *testing.T) {
+	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), flint.IndependentAuth()), "duplicate IndependentAuth")
+	assertStartupError(t, flint.New(flint.Config{}, flint.Access(), flint.Access()), "duplicate Access")
+	assertStartupError(t, flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Administrators: true})),
+		"Headless and Administrators")
+	assertStartupError(t, flint.New(panelConfig(), flint.Workspace(flint.WorkspaceOptions{}, flint.WorkspaceOptions{})),
+		"at most one WorkspaceOptions")
 }
 
 func TestModuleCompatibilityConfiguration(t *testing.T) {
 	cfg := panelConfig()
-	cfg.Resources = []flint.Registration{{}}
-	assertStartupError(t, flint.NewWithModules(cfg), "Module.Resources or flint.CRUD(...)")
-	cfg.Resources = nil
-	assertStartupError(t, flint.New(cfg), "at least one resource is required")
 	cfg.ClientFS = testClient(3)
-	assertStartupError(t, flint.NewWithModules(cfg), `expected react client contract 9, got "react" contract 3`)
+	assertStartupError(t, flint.New(cfg), `expected react client contract 9, got "react" contract 3`)
 }
 
 func testRoute(*web.Request) *web.Response { return web.HTML("") }
@@ -205,7 +215,13 @@ func assertStartupError(t *testing.T, panel *flint.Panel, want string) {
 }
 
 func panelConfig() flint.Config {
-	return flint.Config{ClientFS: testClient(9), Authorize: func(*web.Request) error { return nil }}
+	return flint.Config{
+		ClientFS: testClient(9),
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "test", Subject: "operator"}, true, nil
+		},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}
 }
 
 func testClient(contract int) fs.FS {

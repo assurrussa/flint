@@ -232,12 +232,17 @@ func newQueueControlApp(t *testing.T, driver db.Driver, dsn string) (*laraveltes
 	cfg := flint.WorkflowMonitorConfig{Scenarios: map[string]flint.WorkflowMonitorScenario{
 		"test.visible": {Title: "Visible workflow"},
 	}}
-	panel := flint.NewWithModules(
-		flint.Config{BasePath: "/panel", IndependentAuth: true, Access: &flint.AccessConfig{}},
-		flint.Settings(), flint.AccessWithAdministrators(), flint.WorkflowMonitor(cfg), flint.QueueMonitor(
-			flint.QueueMonitorTarget{Title: "Current queue", DatabaseJobs: true, Workflows: &cfg},
-			flint.QueueMonitorTarget{Title: "Sync", Connection: "sync", DatabaseJobs: true},
-		))
+	panel := flint.New(
+		flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(),
+		flint.Settings(), flint.Access(flint.AccessConfig{Administrators: true}), flint.WorkflowMonitor(cfg),
+		flint.QueueMonitor(flint.QueueMonitorOptions{
+			Targets: []flint.QueueMonitorTarget{
+				{Title: "Current queue", DatabaseJobs: true, Workflows: &cfg},
+				{Title: "Sync", Connection: "sync", DatabaseJobs: true},
+			},
+		}),
+	)
 	opts := appearanceAppOptions(t, panel, "jobctrl_")
 	env := map[string]string{
 		"APP_URL": recoveryOrigin, "DB_MAX_CONNECTIONS": "1", "BCRYPT_ROUNDS": "4", "QUEUE_CONNECTION": "database",

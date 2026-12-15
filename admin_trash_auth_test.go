@@ -21,10 +21,13 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	const prefix = "test_realtime_sso_"
 	const ownerEmail = "owner@example.test"
 	stub := &testSSOProvider{mfa: true}
-	p := flint.NewWithModules(flint.Config{
-		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired},
-		AdminSSO: stub, Access: &flint.AccessConfig{},
-	})
+	p := flint.New(flint.Config{},
+		flint.IndependentAuth(flint.IndependentAuthConfig{
+			Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+			SSO:      stub,
+		}),
+		flint.Access(flint.AccessConfig{Headless: true}),
+	)
 	app := newRealtimeSSOBrowser(t, p, ownerEmail)
 	app.Command("flint:admin:create "+recoveryEmail,
 		laraveltest.Answer("Administrator password", recoveryPassword),

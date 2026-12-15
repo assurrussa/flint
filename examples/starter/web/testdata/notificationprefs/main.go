@@ -46,19 +46,23 @@ func main() {
 		TelegramTest: notifyhub.TelegramProbe{},
 	}
 	cfg := flint.Config{
-		Client: flint.Client(env.String("FLINT_CLIENT", "")), Notifications: &settings, AuthorizePrincipal: policies.PanelPrincipal,
+		Client: flint.Client(env.String("FLINT_CLIENT", "")), Authorize: policies.PanelPrincipal,
 	}
-	if env.Bool("FLINT_INDEPENDENT_AUTH", false) {
-		cfg.IndependentAuth = true
-		cfg.FirstAdminSetupToken = env.String("FIRST_ADMIN_SETUP_TOKEN", "")
-		cfg.AuthorizePrincipal = nil
-	}
-	opts.Packages = []laravel.Package{flint.NewWithModules(cfg,
+	modules := []flint.Module{
 		flint.Dashboard(), flint.PersonalTheme(), flint.Settings(), flint.Sidebar(), flint.Breadcrumbs(),
-		flint.ProjectAppearanceWithPolicy(policies.AppearancePrincipal),
+		flint.NotificationPreferences(settings),
+		flint.ProjectAppearance(policies.AppearancePrincipal),
 		flint.Profile(flint.ProfileOptions{Identity: func(*web.Request) (flint.ProfileIdentity, error) {
 			return flint.ProfileIdentity{Name: "Synthetic fixture"}, nil
-		}}))}
+		}}),
+	}
+	if env.Bool("FLINT_INDEPENDENT_AUTH", false) {
+		cfg.Authorize = nil
+		modules = append(modules, flint.IndependentAuth(flint.IndependentAuthConfig{
+			FirstAdminSetupToken: env.String("FIRST_ADMIN_SETUP_TOKEN", ""),
+		}))
+	}
+	opts.Packages = []laravel.Package{flint.New(cfg, modules...)}
 	opts.Packages = append(opts.Packages, notifyhub.Package{Transport: sink{}})
 	laravel.Run(opts)
 }

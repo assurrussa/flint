@@ -25,14 +25,14 @@ func TestProjectAppearanceOperations(t *testing.T) {
 			const namespace = "starter-test"
 			cfg := flint.Config{
 				ResolvePrincipal: headerPrincipal(namespace),
-				AuthorizePrincipal: func(_ context.Context, principal flint.Principal) error {
+				Authorize: func(_ context.Context, principal flint.Principal) error {
 					if principal.Namespace == namespace && (principal.Subject == appearanceOwner || principal.Subject == "editor") {
 						return nil
 					}
 					return resource.ErrForbidden
 				},
 			}
-			panel := flint.NewWithModules(cfg, flint.ProjectAppearanceWithPolicy(appearanceOwnerPolicy))
+			panel := flint.New(cfg, flint.ProjectAppearance(appearanceOwnerPolicy))
 			options := databaseOptions(t, dialect)
 			if dialect == "sqlite" {
 				options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": "shared_"})
@@ -78,7 +78,7 @@ func TestProjectAppearanceOperations(t *testing.T) {
 func TestProjectAppearanceConflictsWithMySQLTransactionSnapshot(t *testing.T) {
 	options := databaseOptions(t, "mysql")
 	allow := func(context.Context, flint.Principal) error { return nil }
-	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: allow}, flint.ProjectAppearanceWithPolicy(allow))
+	panel := flint.New(flint.Config{Authorize: allow}, flint.ProjectAppearance(allow))
 	replaceStarterPanel(t, &options, panel)
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()

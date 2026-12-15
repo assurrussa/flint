@@ -110,7 +110,7 @@ func checkConnectedDeleteRestore(t *testing.T, businessApp *laraveltest.Client) 
 	hardOptions := f.options()
 	hardOptions.Delete = model.Delete[connectedTrashRow]
 	hard := flint.Model(connectedDeleteDefinition("permanent", false), hardOptions)
-	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: connectionStaff}, flint.CRUD(soft, hard))
+	panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(soft, hard))
 	options := appearanceAppOptions(t, panel, "fixture_")
 	options.Env = options.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
 	app := laraveltest.New(t, options)
@@ -197,7 +197,7 @@ func TestResourceConnectionRejectsBatchDelete(t *testing.T) {
 	for _, trash := range []bool{false, true} {
 		def := connectedDeleteDefinition("trash", true)
 		def.BulkTrash, def.BulkRestore = trash, !trash
-		panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: connectionStaff}, flint.CRUD(flint.Model(def, f.options())))
+		panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(flint.Model(def, f.options())))
 		assertStartupError(t, panel, "resource connection does not support actions or batch writes")
 	}
 }

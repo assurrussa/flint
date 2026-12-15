@@ -183,8 +183,7 @@ change to delivery can require an address that was deliberately never stored.
 
 ## Audit access and maintenance
 
-Include `flint.AuditLog()` in `NewWithModules` alongside the host's
-`AccessConfig`. Assign `audit.view` globally or for the permitted scope.
+Include `flint.AuditLog()` in `flint.New` alongside `flint.Access(...)`. Assign `audit.view` globally or for the permitted scope.
 Both the page under the configured panel base and `Panel.ListAuditEvents`
 apply those grants, the journal policy and the subject's current history
 access before pagination. Removed and inaccessible subjects are hidden.

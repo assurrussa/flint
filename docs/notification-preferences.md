@@ -8,10 +8,10 @@ independently.
 
 ## Install and choose defaults
 
-Use `NewWithModules` with `Settings()`; include `Profile()` for the host account menu (independent sign-in adds its own profile). A nil `Config.Notifications` means no settings link, table, routes, or test button. Run the host's normal `go run . migrate` after opting in. SQLite, PostgreSQL and MySQL use the same migration; the installation's table prefix applies.
+Pass `flint.NotificationPreferences(prefs)` alongside `flint.Settings()` to `flint.New`; include `flint.Profile(...)` for the host account menu (independent sign-in adds its own profile). Without `flint.NotificationPreferences(...)`, Flint adds no settings link, table, routes, or test button. Run the host's normal `go run . migrate` after opting in. SQLite, PostgreSQL and MySQL use the same migration; the installation's table prefix applies.
 
 ```go
-prefs := &flint.NotificationPreferencesConfig{
+prefs := flint.NotificationPreferencesConfig{
     Kinds: []flint.NotificationKind{
         {ID: "report.ready", Title: "Report ready", Titles: map[string]string{"ru": "Отчёт готов"},
             Channels: []string{"mail", "telegram"}, Default: "telegram"},
@@ -20,9 +20,9 @@ prefs := &flint.NotificationPreferencesConfig{
     },
     VerifiedContacts: contactsFor, // project function, see below
 }
-panel := flint.NewWithModules(flint.Config{
-    AuthorizePrincipal: policies.PanelPrincipal, Notifications: prefs,
-}, flint.Settings(), flint.Profile(profileOptions))
+panel := flint.New(flint.Config{
+    Authorize: policies.PanelPrincipal,
+}, flint.NotificationPreferences(prefs), flint.Settings(), flint.Profile(profileOptions))
 ```
 
 `contactsFor(ctx, principal)` returns `(map[string]flint.NotificationContact, error)`. Load **only** currently verified destinations for that exact account; omit a channel if the provider is not registered or there is no verified contact. Return an error if the lookup fails. The form never takes or displays an address or chat ID. Illustrative entries:
@@ -43,7 +43,7 @@ A host-owned form can call `panel.SetNotificationPreference(ctx, id, choice)` wi
 
 ## Send an ordinary event
 
-1. Trusted application code selects the **recipient**, not necessarily the actor who triggered the event. Bind the verified recipient principal on the panel application's normal Laravel/database context. Never bind a recipient from a browser-supplied field unchecked. The direct resolver uses the panel's ordinary Go admission contract: configure `AuthorizePrincipal` or RBAC. A request-only `Authorize` policy cannot authorize non-HTTP resolution.
+1. Trusted application code selects the **recipient**, not necessarily the actor who triggered the event. Bind the verified recipient principal on the panel application's normal Laravel/database context. Never bind a recipient from a browser-supplied field unchecked. The direct resolver uses the panel's ordinary Go admission contract: configure `Config.Authorize` or `flint.Access(...)`.
 2. Resolve the event, construct **one** native payload appropriate to the resulting logical channel, then call the usual `notification.Send` or `notification.Queue`. There is no automatic fallback to a different person or channel and no global interception or rerouting.
 3. Resolve anew before each new send/enqueue. A previously queued Laravel job already contains its route; changing a preference or revoking a contact does **not** rewrite that job.
 
@@ -64,7 +64,7 @@ return notification.Queue(ctx, ReportReady{Channel: target.Channel}, target.Rout
 ## Send a background operation notice
 
 **My operations** works with no mailer or Telegram provider. To send a separate
-notice, register the events you want in `Config.Notifications` and provide
+notice, register the events you want in `flint.NotificationPreferences(...)` and provide
 `OperationsConfig.Notify` when installing `BackgroundOperations`. The available
 events are `export.ready`, `export.failed`, `import.preview.ready`,
 `import.preview.failed`, `import.apply.ready` and `import.apply.failed`.
