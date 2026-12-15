@@ -123,6 +123,7 @@ type binding struct {
 	typ        reflect.Type
 	relation   bool
 	ruleDriver bool
+	custom     bool
 	choices    map[string]string
 }
 
@@ -205,11 +206,11 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	key, err := primaryKey(typ, columns)
+	key, err := primaryKey(typ, columns, def.PrimaryKeyColumn)
 	if err != nil {
 		return nil, err
 	}
-	revision, err := revisionField(def.Concurrency, columns, key)
+	revision, err := revisionField(typ, def.Concurrency, columns, key)
 	if err != nil {
 		return nil, err
 	}
@@ -337,13 +338,42 @@ func mappedColumns(typ reflect.Type) (columns map[string]binding, err error) {
 	return columns, nil
 }
 
-func primaryKey(typ reflect.Type, columns map[string]binding) (binding, error) {
-	id, exists := typ.FieldByName("ID")
-	if !exists || len(id.Index) != 1 {
-		return binding{}, fmt.Errorf("model %s requires a directly declared ID field", typ)
+func hasPointerStep(typ reflect.Type, index []int) bool {
+	curr := typ
+	for _, step := range index[:len(index)-1] {
+		f := curr.Field(step)
+		if f.Type.Kind() == reflect.Pointer {
+			return true
+		}
+		curr = f.Type
+	}
+	return false
+}
+
+func primaryKey(typ reflect.Type, columns map[string]binding, pkColumn string) (binding, error) {
+	id, hasID := typ.FieldByName("ID")
+	if pkColumn != "" {
+		column, exists := columns[pkColumn]
+		if !exists {
+			return binding{}, fmt.Errorf("primary key column %q is not mapped on %s", pkColumn, typ)
+		}
+		if hasPointerStep(typ, column.index) {
+			return binding{}, fmt.Errorf("primary key column %q on %s cannot traverse an embedded pointer", pkColumn, typ)
+		}
+		if column.typ.Kind() != reflect.String && !signedInteger(column.typ.Kind()) {
+			return binding{}, fmt.Errorf("primary key column %q on %s must be a signed integer or string", pkColumn, typ)
+		}
+		column.custom = !hasID || !slices.Equal(column.index, id.Index)
+		return column, nil
+	}
+	if !hasID {
+		return binding{}, fmt.Errorf("model %s requires an ID field", typ)
+	}
+	if hasPointerStep(typ, id.Index) {
+		return binding{}, fmt.Errorf("model %s ID field cannot traverse an embedded pointer", typ)
 	}
 	for _, column := range columns {
-		if len(column.index) == 1 && column.index[0] == id.Index[0] &&
+		if slices.Equal(column.index, id.Index) &&
 			(column.typ.Kind() == reflect.String || signedInteger(column.typ.Kind())) {
 			return column, nil
 		}
@@ -352,14 +382,14 @@ func primaryKey(typ reflect.Type, columns map[string]binding) (binding, error) {
 	return binding{}, fmt.Errorf("model %s requires an ID mapped as a signed integer or string", typ)
 }
 
-func revisionField(mode resource.Concurrency, columns map[string]binding, key binding) (binding, error) {
+func revisionField(typ reflect.Type, mode resource.Concurrency, columns map[string]binding, key binding) (binding, error) {
 	if mode.RevisionColumn == "" {
 		return binding{}, nil
 	}
 	revision, exists := columns[mode.RevisionColumn]
-	if mode.LastWriteWins || !exists || revision.typ.Kind() != reflect.Int64 || len(revision.index) != 1 ||
+	if mode.LastWriteWins || !exists || revision.typ.Kind() != reflect.Int64 || hasPointerStep(typ, revision.index) ||
 		mode.RevisionColumn == key.field.Column {
-		return binding{}, fmt.Errorf("revision %q requires its own directly declared int64 column", mode.RevisionColumn)
+		return binding{}, fmt.Errorf("revision %q requires its own int64 column without embedded pointers", mode.RevisionColumn)
 	}
 
 	return revision, nil

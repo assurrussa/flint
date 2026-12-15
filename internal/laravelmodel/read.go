@@ -386,6 +386,20 @@ func (s *store[T]) findRowIn(ctx context.Context, id string, lock, requireVisibl
 	return s.findOn(ctx, s.trashScope(builder, trashed), id, lock, requireVisible)
 }
 
+func (s *store[T]) parseCustomKey(id string) (any, bool) {
+	if s.key.typ.Kind() == reflect.String {
+		if !textID.MatchString(id) {
+			return nil, false
+		}
+		return reflect.ValueOf(id).Convert(s.key.typ).Interface(), true
+	}
+	parsed, err := strconv.ParseInt(id, 10, s.key.typ.Bits())
+	if err != nil {
+		return nil, false
+	}
+	return reflect.ValueOf(parsed).Convert(s.key.typ).Interface(), true
+}
+
 func (s *store[T]) findOn(ctx context.Context, builder *model.Builder[T], id string, lock, requireVisible bool) (T, error) {
 	var empty T
 	if s.key.typ.Kind() == reflect.String && !textID.MatchString(id) {
@@ -401,7 +415,17 @@ func (s *store[T]) findOn(ctx context.Context, builder *model.Builder[T], id str
 	if lock {
 		builder = builder.LockForUpdate()
 	}
-	row, err := builder.Find(ctx, id)
+	var row T
+	var err error
+	if s.key.custom {
+		keyVal, ok := s.parseCustomKey(id)
+		if !ok {
+			return empty, resource.ErrNotFound
+		}
+		row, err = builder.WhereEq(s.key.field.Column, keyVal).First(ctx)
+	} else {
+		row, err = builder.Find(ctx, id)
+	}
 	if db.IsNotFound(err) {
 		return empty, resource.ErrNotFound
 	}
