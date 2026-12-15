@@ -88,7 +88,7 @@ func (p *Panel) ReadIndependentRealtimeSession(
 }
 
 func (p *Panel) independentRealtimeContext(ctx context.Context) (context.Context, error) {
-	if !p.config.IndependentAuth {
+	if !p.config.independentAuth {
 		return nil, resource.ErrForbidden
 	}
 	ops := p.operations.Load()
@@ -169,7 +169,7 @@ func (p *Panel) renewRealtimeSSO(r *web.Request, id string) (IndependentRealtime
 		if !ok {
 			return SSOProof{}, resource.ErrForbidden
 		}
-		proof, allowed, err := verifySSOProof(r, p.config.AdminSSO, p.config.AdminSecurity.MFA, account.ID, binding)
+		proof, allowed, err := verifySSOProof(r, p.config.adminSSO, p.config.adminSecurity.MFA, account.ID, binding)
 		if err != nil {
 			return SSOProof{}, err
 		}
@@ -193,10 +193,10 @@ func (p *Panel) checkRealtimeMFA(ctx context.Context, account adminauth.Account,
 	if verified {
 		return nil
 	}
-	needed := p.config.AdminSecurity.MFA == MFARequired
+	needed := p.config.adminSecurity.MFA == MFARequired
 	if !sso {
 		var err error
-		needed, err = adminauth.RequiresSessionMFA(ctx, p.config.AdminSecurity, account.ID)
+		needed, err = adminauth.RequiresSessionMFA(ctx, p.config.adminSecurity, account.ID)
 		if err != nil {
 			return errors.Join(ErrAccessUnavailable, err)
 		}
@@ -211,10 +211,10 @@ func (p *Panel) realtimeSSODeadline(
 	ctx context.Context, current *session.Session, account adminauth.Account, deadline time.Time,
 ) (time.Time, error) {
 	proof, ok := current.Value[SSOProof](ssoSessionKey)
-	if !ok || p.config.AdminSSO == nil || proof.Deadline.IsZero() || !date.Now(ctx).Before(proof.Deadline) {
+	if !ok || p.config.adminSSO == nil || proof.Deadline.IsZero() || !date.Now(ctx).Before(proof.Deadline) {
 		return time.Time{}, resource.ErrForbidden
 	}
-	if err := p.config.AdminSSO.Check(ctx, proof); err != nil {
+	if err := p.config.adminSSO.Check(ctx, proof); err != nil {
 		if errors.Is(err, ErrSSOUnavailable) {
 			return time.Time{}, errors.Join(ErrAccessUnavailable, err)
 		}

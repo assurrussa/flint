@@ -44,10 +44,9 @@ func TestAccessReadinessRecoversAfterColdLoadFailure(t *testing.T) {
 			Assignments: []flint.AccessAssignment{{Principal: manager, RoleID: "manager"}},
 		},
 	}
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil },
-		Access:           &flint.AccessConfig{Source: source, RefreshInterval: 20 * time.Millisecond},
-	}, flint.Access())
+	}, flint.Access(flint.AccessConfig{Source: source, RefreshInterval: 20 * time.Millisecond}))
 	options := appearanceAppOptions(t, panel, "readiness_")
 	options.Routes.Bare = func(r *routing.Router, _ *config.Config) {
 		r.Get("/livez", func(*web.Request) *web.Response { return web.NoContent() })
@@ -94,10 +93,7 @@ func TestAccessReadinessRecoversAfterColdLoadFailure(t *testing.T) {
 
 func TestIndependentSignInWaitsForAccessInitialization(t *testing.T) {
 	source := readOnlyAccessSource{}
-	panel := flint.NewWithModules(flint.Config{
-		IndependentAuth: true,
-		Access:          &flint.AccessConfig{Source: source},
-	})
+	panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true, Source: source}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "readiness_"))
 	client.Get("/admin/login").AssertStatus(http.StatusServiceUnavailable)
 	client.PostJSON("/admin/login", map[string]string{}).AssertStatus(http.StatusServiceUnavailable)
@@ -119,10 +115,9 @@ func TestAccessManagementCanRecoverAnExpiredSnapshot(t *testing.T) {
 		Roles:       []flint.AccessRole{{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage}}},
 		Assignments: []flint.AccessAssignment{{Principal: manager, RoleID: "manager"}},
 	}}
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil },
-		Access:           &flint.AccessConfig{Source: source, MaxAge: 100 * time.Millisecond, RefreshInterval: time.Hour},
-	}, flint.Access())
+	}, flint.Access(flint.AccessConfig{Source: source, MaxAge: 100 * time.Millisecond, RefreshInterval: time.Hour}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "readiness_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)

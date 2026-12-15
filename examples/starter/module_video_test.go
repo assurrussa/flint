@@ -68,14 +68,14 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 	transport := video.options()
 	profile := transport.Profile
 	profile.MaxBytes, profile.Directory = 2<<20, "partner-media"
-	video.panel = flint.NewWithModules(flint.Config{
+	video.panel = flint.New(flint.Config{
 		BasePath: "/panel",
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			subject := r.Header.Get("X-Test-Actor")
 			return flint.Principal{Namespace: "fixture-host", Subject: subject}, subject != "", nil
 		},
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
-		UploadProfiles:     map[string]resource.Upload{"partner": profile},
+		Authorize:      func(context.Context, flint.Principal) error { return nil },
+		UploadProfiles: map[string]resource.Upload{"partner": profile},
 	}, module, transport.Transport, flint.CRUD())
 	options := laravel.Options{Packages: []laravel.Package{video.panel}, Drivers: []db.Driver{sqlite.Driver}}
 	client := laraveltest.New(t, options, laraveltest.Env(map[string]string{

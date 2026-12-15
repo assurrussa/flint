@@ -40,7 +40,7 @@ modules := append(flint.StandardModules(), catalogModule,
         Retention:  24 * time.Hour,
     }),
 )
-panel := flint.NewWithModules(config, modules...)
+panel := flint.New(config, modules...)
 options.Packages = append(options.Packages, panel)
 ```
 
@@ -71,9 +71,8 @@ a revision field and a journal on the same primary database.
 ## Identity and data scope
 
 Use independent Flint accounts with Access or a verified host principal
-with a transport-independent admission policy. A request-only authorization
-callback cannot authorize a worker. For host identities validate the active
-account in `AuthorizePrincipal`. A queued command never extends a session.
+with a transport-independent admission policy. For host identities validate the active
+account in `Config.Authorize`. A queued command never extends a session.
 Role preview cannot launch jobs or open private results.
 
 When the application selects an organization outside the identity, implement

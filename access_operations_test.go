@@ -89,10 +89,11 @@ func TestAccessScopesAcrossTransports(t *testing.T) {
 			{Principal: anna, RoleID: "editor", Scope: flint.ScopeRef{Kind: "billing.project", ID: "B"}},
 		},
 	}}
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return anna, true, nil },
-		Access:           &flint.AccessConfig{Source: source, RefreshInterval: time.Hour},
-	}, flint.CRUD(scopedAccessRegistration()))
+	}, flint.Access(flint.AccessConfig{
+		Headless: true, Source: source, RefreshInterval: time.Hour,
+	}), flint.CRUD(scopedAccessRegistration()))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	ctx := flint.WithPrincipal(client.Context(), anna)
 	setup := []string{
@@ -164,10 +165,10 @@ func TestDelegatedPermissionUsesHostScopes(t *testing.T) {
 		}
 		return []flint.ScopeRef{target}, nil
 	}
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
-		Source: source, Permissions: []string{delegated},
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+		Headless: true, Source: source, Permissions: []string{delegated},
 		Delegated: map[string]flint.AccessPolicy{delegated: policy},
-	}})
+	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	ctx := flint.WithPrincipal(client.Context(), actor)
 	if err := panel.StartAccess(client.Context()); err != nil {

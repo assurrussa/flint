@@ -23,12 +23,12 @@ const (
 	jobTitleField       = "job_title"
 )
 
-func configureProfileEditor(env *config.Env, panel *flint.Config) []db.Migration {
+func configureProfileEditor(env *config.Env, independent bool, independentCfg *flint.IndependentAuthConfig) []db.Migration {
 	if !env.Bool(profileEditorOption, false) {
 		return nil
 	}
-	if panel.IndependentAuth {
-		panel.AdminProfile = demoProfileEditor(true)
+	if independent {
+		independentCfg.Profile = demoProfileEditor(true)
 	}
 	return []db.Migration{migrations.ProfileDetails()}
 }

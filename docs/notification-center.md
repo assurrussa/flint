@@ -12,7 +12,7 @@ in the host application. Keep the same application and table prefix in
 HTTP and worker processes.
 
 ```go
-panel := flint.NewWithModules(config,
+panel := flint.New(config,
     flint.Sidebar(), flint.Breadcrumbs(),
     flint.NotificationCenter(flint.NotificationCenterOptions{
         ResolveReference: reviewLink,
@@ -37,7 +37,7 @@ with the host's Laravel application context, verify the account on the
 server, and bind it with `flint.WithPrincipal(app.Context(ctx), principal)`.
 Never trust a submitted recipient or tenant ID. Direct delivery outside
 HTTP requires a transport-independent admission policy, such as
-`Config.AuthorizePrincipal` or independent accounts with Flint Access.
+`Config.Authorize` or independent accounts with Flint Access.
 
 ```go
 msg := flint.InboxMessage{

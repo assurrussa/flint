@@ -119,7 +119,7 @@ func newResourceConnectionFixture(t *testing.T, frontend flint.Client) *resource
 		Scope:     func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize: authorizeConnectionRecord,
 	})
-	f.panel = flint.NewWithModules(flint.Config{Client: frontend, AuthorizePrincipal: connectionStaff},
+	f.panel = flint.New(flint.Config{Client: frontend, Authorize: connectionStaff},
 		flint.Sidebar(), flint.CRUD(connected, ordinary))
 	options := appearanceAppOptions(t, f.panel, "fixture_")
 	options.Env = options.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
@@ -272,7 +272,7 @@ func TestResourceConnectionRejectsHistory(t *testing.T) {
 		Authorize:  authorizeConnectionRecord,
 		History:    flint.History[connectionRecord]().Fields("name"),
 	})
-	assertStartupError(t, flint.NewWithModules(flint.Config{AuthorizePrincipal: connectionStaff}, flint.CRUD(registration)),
+	assertStartupError(t, flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(registration)),
 		"resource connection does not support built-in history or import")
 }
 
@@ -296,7 +296,7 @@ func TestResourceConnectionLegacyReadScope(t *testing.T) {
 	opts.Update = func(context.Context, *connectionRecord, db.Values) error { return stop }
 	opts.Delete = func(context.Context, *connectionRecord) error { return stop }
 	custom := flint.Model(connectionDefinition("custom-records"), opts)
-	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: connectionStaff}, flint.CRUD(reg, custom))
+	panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(reg, custom))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 	ctx := flint.WithPrincipal(app.Context(), flint.Principal{Namespace: "laravel", Subject: "42"})
 	execConnectionFixture(t, ctx, connectionRecordsDDL, "INSERT INTO connection_records VALUES (1, 'panel sentinel', 1)",

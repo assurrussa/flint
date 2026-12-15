@@ -36,8 +36,8 @@ already use. Keep your existing `laravel.Options` and supply a staff admission
 policy from your application as `authorizeStaff` below:
 
 ```go
-panel := flint.NewWithModules(
-    flint.Config{AuthorizePrincipal: authorizeStaff},
+panel := flint.New(
+    flint.Config{Authorize: authorizeStaff},
     flint.Dashboard(),
 )
 options.Packages = append(options.Packages, panel)
@@ -82,7 +82,7 @@ products := flint.Model(flint.Resource[models.Product]{
 }, flint.ModelOptions[models.Product]{
     Scope: productScope, Authorize: authorizeProduct,
 })
-panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: authorizeStaff},
+panel := flint.New(flint.Config{Authorize: authorizeStaff},
     flint.Sidebar(), flint.CRUD(products))
 options.Packages = append(options.Packages, panel)
 ```

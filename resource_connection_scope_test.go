@@ -73,11 +73,11 @@ func newConnectionScopeFixture(t *testing.T, frontend flint.Client) (*laraveltes
 	}
 	t.Cleanup(func() { _ = business.Close() })
 	actor := flint.Principal{Namespace: "staff", Subject: "operator"}
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		Client:           frontend,
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-		Access:           &flint.AccessConfig{Source: connectionScopeSource(actor)},
-	}, flint.CRUD(connectionScopeRegistration(business)))
+	}, flint.Access(flint.AccessConfig{Headless: true, Source: connectionScopeSource(actor)}),
+		flint.CRUD(connectionScopeRegistration(business)))
 	options := appearanceAppOptions(t, panel, "fixture_")
 	options.Env = options.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
 	client := laraveltest.New(t, options)

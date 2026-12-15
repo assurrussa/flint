@@ -29,13 +29,14 @@ func TestRealtimeAccessErrorClassification(t *testing.T) {
 		}
 		return flint.AccessDecision{}, resource.ErrForbidden
 	}
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+		Headless: true,
 		Source: readOnlyAccessSource{snapshot: flint.AccessSnapshot{
 			Generation: 1, Members: []flint.Principal{actor},
 		}},
 		Permissions: []string{permission},
 		Policies:    &flint.AccessPolicies{Default: policy},
-	}})
+	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "realtime_"))
 	ctx := client.Context()
 	if err := panel.StartAccess(ctx); err != nil {
@@ -147,7 +148,8 @@ func TestRealtimeBusinessPolicyErrorClassification(t *testing.T) {
 					}
 				}
 			}
-			panel := flint.NewWithModules(flint.Config{Access: access})
+			access.Headless = true
+			panel := flint.New(flint.Config{}, flint.Access(*access))
 			cfg := realtimeConfig(t, panel)
 			cfg.Identity = func(*web.Request) (realtime.Identity, error) {
 				return realtime.Identity{Principal: actor, SessionRef: "active"}, nil

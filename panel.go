@@ -24,7 +24,7 @@ import (
 
 type panelHandler struct {
 	panel      *Panel
-	config     Config
+	config     panelConfig
 	version    string
 	registry   *registry
 	operations *panelOperations
@@ -34,7 +34,7 @@ type panelHandler struct {
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	group := router.Prefix(h.config.BasePath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
 	panel := group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization))
-	if h.config.IndependentAuth {
+	if h.config.independentAuth {
 		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(h.presentAdminAuth))
 		sessions := web.MiddlewareFunc(adminauth.Sessions)
 		csrf := web.MiddlewareFunc(adminauth.CSRF)
@@ -75,7 +75,7 @@ func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next
 	if h.operations.serverUnavailable.Load() {
 		return web.Abort(http.StatusServiceUnavailable).WithHeader("Cache-Control", "private, no-store").WithHeader("Retry-After", "1")
 	}
-	if h.config.Access == nil || h.panel.accessRuntime().initialized() || h.panel.allowsAutonomousColdStart() {
+	if h.config.access == nil || h.panel.accessRuntime().initialized() || h.panel.allowsAutonomousColdStart() {
 		return next(r)
 	}
 	res := h.serverFailure(r, web.Abort(http.StatusServiceUnavailable), false)
@@ -117,16 +117,13 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 }
 
 func (h *panelHandler) panelAdmission(r *web.Request) error {
-	if policy := h.config.AuthorizePrincipal; policy != nil {
+	if policy := h.config.Authorize; policy != nil {
 		ctx := r.Context()
 		principal, err := verifiedPrincipal(ctx)
 		if err != nil {
 			return err
 		}
 		return policy(ctx, principal)
-	}
-	if h.config.Authorize != nil {
-		return h.config.Authorize(r)
 	}
 
 	return nil
@@ -136,7 +133,7 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 	r := state.request
 	err := h.panelAdmission(r)
 	route := h.registry.routesByName[r.Route().Name]
-	if err == nil && h.config.Access != nil {
+	if err == nil && h.config.access != nil {
 		r, err = h.bindWebAccess(r, route)
 	}
 	if prepare := panelweb.RoutePreparation(route.Route); err == nil && prepare != nil {
@@ -209,7 +206,7 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 		return r.WithContext(bound), err
 	}
 
-	cfg := h.config.Access
+	cfg := h.config.access
 	customAdmission := h.panel.hasCustomAdmission()
 	var admission admissionEvidence
 	if customAdmission {
@@ -282,7 +279,7 @@ func routeAccess(r *web.Request, route registeredRoute) error {
 }
 
 func (h *panelHandler) signIn(r *web.Request) *web.Response {
-	if h.config.IndependentAuth {
+	if h.config.independentAuth {
 		if response := enhancedSignInRequired(r); response != nil {
 			return response
 		}
@@ -292,7 +289,7 @@ func (h *panelHandler) signIn(r *web.Request) *web.Response {
 	}
 
 	loginURL := h.config.LoginURL
-	if h.config.IndependentAuth && adminauth.ForegroundNavigation(r) && h.registry.routesByName[r.Route().Name].Page != "" {
+	if h.config.independentAuth && adminauth.ForegroundNavigation(r) && h.registry.routesByName[r.Route().Name].Page != "" {
 		loginURL = h.loginReturningTo(r.URL.RequestURI())
 	}
 	return inertia.Location(loginURL)
@@ -373,7 +370,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	}
 	r = panelweb.WithNavigationBack(r, panelweb.StateData(state).Back)
 	r = panelweb.WithNoticeLocale(r, state.Locale)
-	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.IndependentAuth &&
+	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.independentAuth &&
 		r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
 		panelweb.FlashNotice(r, panelweb.Notice(r, "warning", guestAuthNotice))
 		r.Session().Forget(guestAuthNoticeKey)

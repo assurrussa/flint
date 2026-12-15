@@ -27,20 +27,14 @@ func WithPrincipal(ctx context.Context, principal Principal) context.Context {
 }
 
 func (h *panelHandler) resolvePrincipal(r *web.Request) (resolved Principal, admitted bool, resolveErr error) {
-	if h.config.IndependentAuth {
-		return independentPrincipal(r, h.config.AdminSecurity, h.config.AdminSSO)
+	if h.config.independentAuth {
+		return independentPrincipal(r, h.config.adminSecurity, h.config.adminSSO)
 	}
 	if h.config.ResolvePrincipal == nil {
 		if id := auth.ID(r); id != "" {
 			return Principal{Namespace: panel.LaravelNamespace, Subject: id}, true, nil
 		}
-
-		if h.config.Access != nil {
-			return Principal{}, false, nil
-		}
-
-		// A host can authorize a stateless panel without a Laravel account.
-		return Principal{}, true, nil
+		return Principal{}, false, nil
 	}
 
 	defer func() {

@@ -27,9 +27,9 @@ func importPanel(t *testing.T, allow *bool) historyFixture {
 	t.Helper()
 	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
 	cfg := flint.Config{
-		BasePath:           "/manage",
-		ResolvePrincipal:   func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+		BasePath:         "/manage",
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
+		Authorize:        func(context.Context, flint.Principal) error { return nil },
 	}
 	def := flint.Resource[historyProduct]{
 		Key: "catalog", Title: "Catalog", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
@@ -62,7 +62,7 @@ func importPanel(t *testing.T, allow *bool) historyFixture {
 				return nil
 			}),
 	}
-	p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, options)))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, options)))
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "fixture_"))
 	seedReports(t, client.Context())
 	return historyFixture{panel: p, client: client}

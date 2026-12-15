@@ -36,7 +36,7 @@ func newQueuedImport(t *testing.T) *queuedImportFixture {
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "staff", Subject: "staff"}, true, nil
 		},
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}
 	def := flint.Resource[historyProduct]{
 		Key: applyKey, Title: "Catalog", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
@@ -57,7 +57,7 @@ func newQueuedImport(t *testing.T) *queuedImportFixture {
 		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Authorize(func(context.Context) error { return nil }),
 	}
-	f.panel = flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+	f.panel = flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
 	app := appearanceAppOptions(t, f.panel, "fixture_")
 	app.Env = app.Env.With(map[string]string{"QUEUE_CONNECTION": "database"})

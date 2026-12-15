@@ -99,13 +99,12 @@ func TestStaffPoliciesReadOncePerRequest(t *testing.T) {
 		}
 		return staffRecord{}, nil
 	})
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-		Access: &flint.AccessConfig{
-			Source:      &accessFixtureSource{snapshot: flint.AccessSnapshot{Generation: 1}},
-			Permissions: []string{"reports.view"}, Policies: policies,
-		},
-	}, flint.Access(), flint.Module{ID: "reports", Routes: []flint.Route{{
+	}, flint.Access(flint.AccessConfig{
+		Source:      &accessFixtureSource{snapshot: flint.AccessSnapshot{Generation: 1}},
+		Permissions: []string{"reports.view"}, Policies: policies,
+	}), flint.Module{ID: "reports", Routes: []flint.Route{{
 		Method: http.MethodGet, Path: "/reports", Permission: "reports.view",
 		Handler: func(*web.Request) *web.Response { return web.NoContent() },
 	}}})

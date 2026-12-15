@@ -37,7 +37,7 @@ func TestStandardModulesAndRunCommand(t *testing.T) {
 		t.Error("command started the module's server runtime")
 		return nil
 	}})
-	panel := NewWithModules(Config{AuthorizePrincipal: denyRunTestPrincipal}, modules...)
+	panel := New(Config{Authorize: denyRunTestPrincipal}, modules...)
 	options := runTestOptions(t)
 	options.Packages = []laravel.Package{panel} // Existing registrations may select their own order.
 	for _, args := range [][]string{{"migrate", "--force"}, {"serve", "--help"}} {
@@ -77,7 +77,7 @@ func TestRunActivatesModulesOnlyOnHTTPAndJoins(t *testing.T) {
 		}
 		return serve(ctx)
 	}}
-	panel = NewWithModules(Config{BasePath: "/", AuthorizePrincipal: denyRunTestPrincipal}, module)
+	panel = New(Config{BasePath: "/", Authorize: denyRunTestPrincipal}, module)
 	options := runTestOptions(t)
 	options.Routes.Web = func(r *routing.Router, _ *config.Config) {
 		r.Get("/site", func(*web.Request) *web.Response { return web.NoContent() })
@@ -145,7 +145,7 @@ func TestRunActivatesModulesOnlyOnHTTPAndJoins(t *testing.T) {
 
 func TestRunStopsHTTPOnServiceStartupFailure(t *testing.T) {
 	want := errors.New("storage initialization failed")
-	panel := NewWithModules(Config{AuthorizePrincipal: denyRunTestPrincipal}, Module{
+	panel := New(Config{Authorize: denyRunTestPrincipal}, Module{
 		ID: "test.unavailable", ServerRuntime: func(context.Context, func(context.Context) error) error { return want },
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -177,7 +177,7 @@ func (register runTestPackage) Register(r *laravel.Registrar) error { return reg
 
 func TestModulePackagesWaitForPanelValidation(t *testing.T) {
 	want := errors.New("invalid module")
-	panel := NewWithModules(Config{AuthorizePrincipal: denyRunTestPrincipal},
+	panel := New(Config{Authorize: denyRunTestPrincipal},
 		Module{ID: "extension", Package: runTestPackage(func(*laravel.Registrar) error {
 			t.Fatal("package registered before every module passed validation")
 			return nil
@@ -198,7 +198,7 @@ func TestModulePackagesWaitForPanelValidation(t *testing.T) {
 func TestRunRejectsTypedNilModulePackage(t *testing.T) {
 	options := runTestOptions(t)
 	for _, pkg := range []laravel.Package{(*Panel)(nil), runTestPackage(nil)} {
-		p := NewWithModules(Config{AuthorizePrincipal: denyRunTestPrincipal}, Module{ID: "invalid", Package: pkg})
+		p := New(Config{Authorize: denyRunTestPrincipal}, Module{ID: "invalid", Package: pkg})
 		err := p.run(t.Context(), options, func(*laravel.App, context.Context) error {
 			t.Fatal("ran with nil module package")
 			return nil

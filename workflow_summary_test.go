@@ -65,13 +65,13 @@ func workflowSummaryHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 		DefaultJournalSummary: true,
 	})
 	cfg := flint.Config{
-		BasePath: "/panel", Client: variant, Access: workflowMonitorAccess(),
+		BasePath: "/panel", Client: variant,
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			subject := r.Header.Get("X-Test-Subject")
 			return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
 		},
 	}
-	panel := flint.NewWithModules(cfg, flint.Sidebar(), flint.Breadcrumbs(), monitor)
+	panel := flint.New(cfg, workflowMonitorAccess(), flint.Sidebar(), flint.Breadcrumbs(), monitor)
 	options := appearanceAppOptions(t, panel, "summary_"+string(variant)+"_")
 	if driver != nil {
 		options.Drivers = append(options.Drivers, driver)
@@ -127,12 +127,12 @@ func TestWorkflowMonitorSummaryUsesApplicationDefault(t *testing.T) {
 		},
 		DefaultJournalSummary: true,
 	})
-	panel := flint.NewWithModules(flint.Config{
-		BasePath: "/panel", Client: flint.React, Access: workflowMonitorAccess(),
+	panel := flint.New(flint.Config{
+		BasePath: "/panel", Client: flint.React,
 		ResolvePrincipal: func(_ *web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "staff", Subject: "reader"}, true, nil
 		},
-	}, flint.Sidebar(), monitor)
+	}, workflowMonitorAccess(), flint.Sidebar(), monitor)
 	opts := appearanceAppOptions(t, panel, "summary_default_")
 	reporting := "sqlite:" + filepath.Join(t.TempDir(), "reporting.sqlite")
 	opts.Configure = func(settings *config.Config, _ *config.Env) {

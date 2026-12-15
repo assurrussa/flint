@@ -16,15 +16,14 @@ import (
 func TestIndependentAccountSecurityHonorsCurrentHostAdmission(t *testing.T) {
 	var allowed atomic.Bool
 	allowed.Store(true)
-	panel := flint.NewWithModules(flint.Config{
-		IndependentAuth: true,
-		AuthorizePrincipal: func(_ context.Context, p flint.Principal) error {
+	panel := flint.New(flint.Config{
+		Authorize: func(_ context.Context, p flint.Principal) error {
 			if allowed.Load() && p.Namespace == "flint-admin" {
 				return nil
 			}
 			return resource.ErrForbidden
 		},
-	})
+	}, flint.IndependentAuth())
 	setup := laraveltest.New(t, appearanceAppOptions(t, panel, "security_policy_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))

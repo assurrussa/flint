@@ -75,7 +75,7 @@ func (p *Panel) operationActor(ctx context.Context) (context.Context, operationO
 	if err = p.directHostPolicy(ctx, owner.principal); err != nil {
 		return nil, owner, err
 	}
-	if p.config.IndependentAuth {
+	if p.config.independentAuth {
 		if owner.principal.Namespace != panel.AdminNamespace {
 			return nil, owner, resource.ErrForbidden
 		}
@@ -84,7 +84,7 @@ func (p *Panel) operationActor(ctx context.Context) (context.Context, operationO
 		}
 	}
 	ctx = p.withJournal(ctx, owner.principal, false)
-	if p.config.Access == nil {
+	if p.config.access == nil {
 		return ctx, owner, nil
 	}
 	decision, err := p.operationDecision(ctx, owner.principal)
@@ -97,7 +97,7 @@ func (p *Panel) operationActor(ctx context.Context) (context.Context, operationO
 
 func (p *Panel) operationSnapshot(ctx context.Context, ops *panelOperations) (rbac.Snapshot, error) {
 	source := p.newAccessSource(ctx, ops)
-	if !db.InTransaction(ctx) || p.config.Access.Source != nil {
+	if !db.InTransaction(ctx) || p.config.access.Source != nil {
 		return source.Load(ctx)
 	}
 	if runtime := ops.access.Load(); runtime != nil {
@@ -126,7 +126,7 @@ func (p *Panel) operationDecision(ctx context.Context, actor Principal) (accessD
 		principal: actor, registered: ops.permissions, ownerPermissions: ops.ownerPermissions,
 		index: index, available: true, observation: AccessObservation{Generation: snapshot.Generation, ObservedAt: now},
 	}
-	if age := p.config.Access.MaxAge; age > 0 {
+	if age := p.config.access.MaxAge; age > 0 {
 		view.observation.ValidUntil = now.Add(age)
 	}
 	admission, err := p.authorizeAdmission(ctx, view, nil)
@@ -134,7 +134,7 @@ func (p *Panel) operationDecision(ctx context.Context, actor Principal) (accessD
 		return accessDecision{}, err
 	}
 	return accessDecision{
-		panel: p, principal: actor, view: view, policies: p.config.Access.Policies, delegated: p.config.Access.Delegated,
+		panel: p, principal: actor, view: view, policies: p.config.access.Policies, delegated: p.config.access.Delegated,
 		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
 	}, nil
 }

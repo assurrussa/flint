@@ -15,7 +15,7 @@ import (
 const bootstrapGuardPrefix = "guard_"
 
 func TestAccessBootstrapRejectsUnverifiedHostTarget(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{}})
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Command("flint:admin:access:bootstrap staff unknown").AssertFailed().
@@ -45,7 +45,9 @@ func bootstrapStaffAdmission(subject string) func(
 }
 
 func TestAccessBootstrapDoesNotOpenPanelForHostNonMember(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{VerifyBootstrapTarget: bootstrapStaff("manager")}})
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+		Headless: true, VerifyBootstrapTarget: bootstrapStaff("manager"),
+	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Command("flint:admin:access:bootstrap staff manager").AssertFailed()
@@ -53,10 +55,11 @@ func TestAccessBootstrapDoesNotOpenPanelForHostNonMember(t *testing.T) {
 }
 
 func TestAccessBootstrapGrantsOnlyHostVerifiedAdministrator(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+		Headless:              true,
 		VerifyBootstrapTarget: bootstrapStaff("manager"),
 		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
-	}})
+	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	for _, target := range []string{"staff user", "staff missing", "other manager", "flint-admin 1"} {
@@ -77,7 +80,7 @@ func assertBootstrapGeneration(t *testing.T, client *laraveltest.Client, want in
 }
 
 func TestAccessBootstrapRequiresCurrentIndependentMembership(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{IndependentAuth: true, Access: &flint.AccessConfig{}})
+	panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	owner := bootstrapAdmin(t, client, "owner@example.test")

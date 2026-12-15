@@ -56,9 +56,9 @@ func listEntryRegistration(
 func TestResourceListScope(t *testing.T) {
 	actor := flint.Principal{Namespace: "staff", Subject: "42"}
 	cfg := flint.Config{
-		BasePath:           "/office",
-		ResolvePrincipal:   func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+		BasePath:         "/office",
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
+		Authorize:        func(context.Context, flint.Principal) error { return nil },
 	}
 	defaults := map[string]string{"city": "1"}
 	calls := 0
@@ -80,7 +80,7 @@ func TestResourceListScope(t *testing.T) {
 	}
 	reg := listEntryRegistration(defaults, scope)
 	defaults["city"] = "3"
-	panel := flint.NewWithModules(cfg, flint.CRUD(reg))
+	panel := flint.New(cfg, flint.CRUD(reg))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 	execConnectionFixture(t, app.Context(),
 		"CREATE TABLE list_entries (id INTEGER PRIMARY KEY, team TEXT, city INTEGER, name TEXT, active BOOLEAN)",
@@ -167,7 +167,7 @@ func TestResourceListScopeRejectsInvalidDefaults(t *testing.T) {
 	for _, defaults := range []map[string]string{
 		{"unknown": "1"}, {"city": ""}, {"city": "north"}, {"name": strings.Repeat("x", 1025)}, {resource.Search: " "},
 	} {
-		panel := flint.NewWithModules(panelConfig(), flint.CRUD(listEntryRegistration(defaults, nil)))
+		panel := flint.New(panelConfig(), flint.CRUD(listEntryRegistration(defaults, nil)))
 		assertStartupError(t, panel, "invalid default filter")
 	}
 }

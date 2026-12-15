@@ -32,9 +32,9 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	const targetEmail = "directory-ordinary@example.test"
 	const path = "/panel/access/administrators"
 	const loginReturn = inviteLogin + "?return_to=%2Fpanel%2Faccess%2Fadministrators"
-	panel := flint.NewWithModules(flint.Config{
-		BasePath: "/panel", Client: frontend, IndependentAuth: true, Access: &flint.AccessConfig{},
-	}, flint.AccessWithAdministrators())
+	panel := flint.New(flint.Config{
+		BasePath: "/panel", Client: frontend,
+	}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Administrators: true}))
 	const prefix = "directory_trash_"
 	options := appearanceAppOptions(t, panel, prefix)
 	var events []any

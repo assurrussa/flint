@@ -14,7 +14,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
-	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
@@ -162,16 +161,16 @@ func TestQueuedExportWithoutModule(t *testing.T) {
 }
 
 func TestBackgroundOperationsRejectUnsafeConfiguration(t *testing.T) {
-	cfg := flint.Config{AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil }}
+	cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
 	for _, driver := range []string{"sync", "discard"} {
 		t.Run(driver, func(t *testing.T) {
 			module := flint.BackgroundOperations(flint.OperationsConfig{Connection: driver})
-			assertStartupError(t, flint.NewWithModules(cfg, flint.Dashboard(), module), "require a durable queue")
+			assertStartupError(t, flint.New(cfg, flint.Dashboard(), module), "require a durable queue")
 		})
 	}
 	t.Run("public disk", func(t *testing.T) {
 		module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Disk: "public"})
-		assertStartupError(t, flint.NewWithModules(cfg, flint.Dashboard(), module), "require private storage")
+		assertStartupError(t, flint.New(cfg, flint.Dashboard(), module), "require private storage")
 	})
 }
 
@@ -182,9 +181,9 @@ func TestBackgroundRejectsPublicBucket(t *testing.T) {
 		"s3":    config.S3Disk{URL: publicURL, Bucket: "files", Region: "us-west-2"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cfg := flint.Config{AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil }}
+			cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
 			module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Disk: "files"})
-			opts := appearanceAppOptions(t, flint.NewWithModules(cfg, flint.Dashboard(), module), "files_")
+			opts := appearanceAppOptions(t, flint.New(cfg, flint.Dashboard(), module), "files_")
 			opts.Configure = func(c *config.Config, _ *config.Env) { c.Filesystems.Disks["files"] = disk }
 			app, err := laravel.New(opts)
 			if app != nil {
@@ -199,13 +198,14 @@ func TestBackgroundRejectsPublicBucket(t *testing.T) {
 
 func TestBackgroundStartupContracts(t *testing.T) {
 	module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"})
-	cfg := flint.Config{AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil }}
+	cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
 	def, opts := reportDefinition(10000, nil, nil)
 	def.Key = "operations"
 	catalog := flint.CRUD(flint.Model(def, opts))
-	assertStartupError(t, flint.NewWithModules(cfg, catalog, module), "reserve /operations")
+	assertStartupError(t, flint.New(cfg, catalog, module), "reserve /operations")
 	cfg.ClientFS = testClient(9)
-	assertStartupError(t, flint.NewWithModules(cfg, flint.Dashboard(), module), "Flint/Operations")
-	httpOnly := flint.Config{Authorize: func(*web.Request) error { return nil }}
-	assertStartupError(t, flint.NewWithModules(httpOnly, flint.Dashboard(), module), "require AuthorizePrincipal or Access")
+	assertStartupError(t, flint.New(cfg, flint.Dashboard(), module), "Flint/Operations")
+	assertStartupError(t, flint.New(flint.Config{}, flint.Dashboard(), module), "panel authorization is required")
+	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), flint.Dashboard(), module),
+		"require Config.Authorize or Access")
 }

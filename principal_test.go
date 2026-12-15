@@ -1,6 +1,7 @@
 package flint_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -25,8 +26,10 @@ func TestPanelPrincipalReachesPoliciesAndProfile(t *testing.T) {
 		resolves++
 		return expected, true, nil
 	}
-	cfg.Authorize = func(r *web.Request) error {
-		assertRequestPrincipal(t, r, expected)
+	cfg.Authorize = func(ctx context.Context, principal flint.Principal) error {
+		if got, present := flint.PrincipalFrom(ctx); !present || got != expected || principal != expected {
+			t.Errorf("Authorize received %+v (ctx %+v, %v), want %+v", principal, got, present, expected)
+		}
 		return nil
 	}
 	profile := flint.Profile(flint.ProfileOptions{
@@ -46,7 +49,7 @@ func TestPanelPrincipalReachesPoliciesAndProfile(t *testing.T) {
 	module := flint.Module{ID: "host.identity", Routes: []flint.Route{
 		{Method: http.MethodGet, Path: "/identity", Authorize: checkRoute, Handler: handle},
 	}}
-	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.NewWithModules(cfg, profile, module)}})
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(cfg, profile, module)}})
 	client.Get("/admin").AssertOK().AssertInertia("Flint/Root").AssertProp("profile.name", expected.Subject)
 	client.GetJSON("/admin/identity").AssertOK().AssertJSONPath("ok", true)
 	if resolves != 2 {
@@ -70,11 +73,14 @@ func TestPanelPrincipalGuestVersusForbidden(t *testing.T) {
 		}
 		return flint.Principal{Namespace: "staff", Subject: "42"}, true, nil
 	}
-	cfg.Authorize = func(r *web.Request) error {
-		assertRequestPrincipal(t, r, flint.Principal{Namespace: "staff", Subject: "42"})
+	cfg.Authorize = func(ctx context.Context, principal flint.Principal) error {
+		want := flint.Principal{Namespace: "staff", Subject: "42"}
+		if got, present := flint.PrincipalFrom(ctx); !present || got != want || principal != want {
+			t.Errorf("Authorize received %+v (ctx %+v, %v), want %+v", principal, got, present, want)
+		}
 		return resource.ErrForbidden
 	}
-	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.NewWithModules(cfg)}})
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(cfg)}})
 	client.WithoutRedirects().Get("/admin").AssertStatus(http.StatusFound).AssertRedirect(cfg.LoginURL)
 	client.WithHeader("X-Inertia", "true").WithHeader("Accept", "application/json").Get("/admin").
 		AssertStatus(http.StatusConflict).AssertHeader("X-Inertia-Location", cfg.LoginURL)
@@ -82,13 +88,15 @@ func TestPanelPrincipalGuestVersusForbidden(t *testing.T) {
 	client.WithHeader("X-Test-Signed-In", "yes").GetJSON("/admin").AssertStatus(http.StatusForbidden)
 }
 
-func TestPanelPreferencesWithoutLegacyPrincipal(t *testing.T) {
-	panel := flint.NewWithModules(panelConfig(), flint.Locale(), flint.PersonalTheme())
+func TestPanelUnauthenticatedRedirectsWithoutPrincipal(t *testing.T) {
+	cfg := flint.Config{
+		ClientFS:  testClient(9),
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}
+	panel := flint.New(cfg, flint.Locale(), flint.PersonalTheme())
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 
-	// The host permits panel browsing even though it has no Laravel user or database.
-	client.Get("/admin").AssertOK().AssertProp("locale", "en").AssertProp("localeRevision", "0").
-		AssertProp("appearance.mode", "system").AssertProp("appearance.modeRevision", "0")
+	client.WithoutRedirects().Get("/admin").AssertStatus(http.StatusFound).AssertRedirect("/login")
 	client.PostJSON("/admin/locale", map[string]string{"locale": "ru"}).AssertStatus(http.StatusUnauthorized)
 	client.PostJSON("/admin/settings/appearance/mode", map[string]string{"mode": "dark"}).AssertStatus(http.StatusUnauthorized)
 }
@@ -115,7 +123,7 @@ func TestPanelPrincipalFailure(t *testing.T) {
 				}
 				return test.principal, true, test.err
 			}
-			cfg.Authorize = func(*web.Request) error {
+			cfg.Authorize = func(context.Context, flint.Principal) error {
 				t.Error("authorization ran after the identity adapter failed")
 				return nil
 			}
@@ -129,7 +137,7 @@ func TestPanelPrincipalFailure(t *testing.T) {
 						return web.Redirect("/login").WithHeader("X-Host-Error", err.Error())
 					},
 				},
-				Packages: []laravel.Package{flint.NewWithModules(cfg)},
+				Packages: []laravel.Package{flint.New(cfg)},
 				Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {
 					router.Get("/login", func(*web.Request) *web.Response { return web.HTML("Host login") }).Name("login")
 				}},

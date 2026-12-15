@@ -153,8 +153,8 @@ permission and routes unregistered.
 ## Preview and apply from Go
 
 Use `flint.WithPrincipal` with the registered application's context and
-an already verified principal. Hosts with an HTTP-only admission policy
-need `Config.AuthorizePrincipal` for direct Go calls.
+an already verified principal. Configure `Config.Authorize` or `flint.Access(...)`
+for panel admission.
 Import `github.com/assurrussa/laravel-go-excel` as `excel`. The caller owns
 the `io.ReaderAt` and supplies its actual byte length. Keep the source
 unchanged across both calls.

@@ -145,7 +145,7 @@ func (h *panelHandler) ssoAttemptForState(r *web.Request) loginAttempt {
 func (h *panelHandler) finishLogin(r *web.Request, account adminauth.Account, mfa, remember bool, attempt loginAttempt) string {
 	setIndependentSession(r, account, mfa)
 	if remember {
-		adminauth.RememberLocal(r, h.config.AdminSecurity.RememberDuration)
+		adminauth.RememberLocal(r, h.config.adminSecurity.RememberDuration)
 	}
 	if attempt.Expires > date.Now(r).Unix() {
 		if target := h.returnTarget(attempt.Target); target != "" {
@@ -271,7 +271,7 @@ func (h *panelHandler) safeReturnParam(route, key, value string) bool {
 }
 
 func (h *panelHandler) firstReturn(r *web.Request) bool {
-	if !h.config.IndependentAuth || !r.HasSession() || !adminauth.ForegroundNavigation(r) {
+	if !h.config.independentAuth || !r.HasSession() || !adminauth.ForegroundNavigation(r) {
 		return false
 	}
 	attempt, ok := r.Session().Value[loginAttempt](firstReturnKey)

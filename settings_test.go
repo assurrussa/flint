@@ -138,7 +138,7 @@ func checkDashboardHostAppearance(t *testing.T, navPath string) {
 		navRoute.Path = navPath
 		hostAppearance.Routes = append(hostAppearance.Routes, navRoute)
 	}
-	panel := flint.NewWithModules(cfg, flint.Dashboard(), flint.Settings(), hostAppearance)
+	panel := flint.New(cfg, flint.Dashboard(), flint.Settings(), hostAppearance)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	client.Get("/staff").AssertOK().AssertInertia("Flint/Dashboard").AssertPropMissing("appearanceSettingsUrl")
 	client.Get("/staff" + path).AssertStatus(http.StatusForbidden)
@@ -243,7 +243,7 @@ func TestSettingsValidation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			module := flint.Module{ID: "host.controls", Settings: tc.items}
-			assertStartupError(t, flint.NewWithModules(panelConfig(), flint.Settings(), module), tc.want)
+			assertStartupError(t, flint.New(panelConfig(), flint.Settings(), module), tc.want)
 			newSettingsClient(t, module).Get("/admin").AssertOK().AssertPropMissing("settingsItems")
 		})
 	}
@@ -255,7 +255,7 @@ func TestSettingsValidation(t *testing.T) {
 			module := flint.Module{ID: "host.security", Settings: []flint.Setting{{
 				ID: "host.security", Title: "Security", Group: flint.SettingSecurity, URL: target,
 			}}}
-			assertStartupError(t, flint.NewWithModules(panelConfig(), flint.Settings(), module), "requires a local host URL")
+			assertStartupError(t, flint.New(panelConfig(), flint.Settings(), module), "requires a local host URL")
 		})
 	}
 }
@@ -269,7 +269,7 @@ func TestSettingIDCannotReuseShellSlotID(t *testing.T) {
 			Authorize: func(*web.Request) error { return resource.ErrForbidden },
 		}},
 	}
-	assertStartupError(t, flint.NewWithModules(panelConfig(), flint.Settings(), module), "collides with a shell slot ID")
+	assertStartupError(t, flint.New(panelConfig(), flint.Settings(), module), "collides with a shell slot ID")
 	newSettingsClient(t, module).Get("/admin").AssertOK().AssertProp("slots.header.0.id", "host.first")
 }
 
@@ -282,7 +282,7 @@ func newSettingsClient(t *testing.T, modules ...flint.Module) *laraveltest.Clien
 	}))
 
 	return laraveltest.New(t, laravel.Options{
-		Packages: []laravel.Package{flint.NewWithModules(panelConfig(), modules...)}, Drivers: []db.Driver{sqlite.Driver},
+		Packages: []laravel.Package{flint.New(panelConfig(), modules...)}, Drivers: []db.Driver{sqlite.Driver},
 	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "settings.sqlite")}))
 }
 
@@ -290,17 +290,17 @@ func TestRolePreviewUsesDeclaredReadOnlySettings(t *testing.T) {
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
 	cfg := panelConfig()
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil }
-	cfg.Access = &flint.AccessConfig{Source: readOnlyAccessSource{flint.AccessSnapshot{
+	access := flint.Access(flint.AccessConfig{Headless: true, Source: readOnlyAccessSource{flint.AccessSnapshot{
 		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
 		Roles: []flint.AccessRole{{ID: "reader", Name: "Reader"}},
-	}}}
+	}}})
 	// The host installs only a custom appearance control, not Flint's
 	// project appearance module. Flint still owns the generated section route.
 	controls := flint.Module{ID: "host.controls", Settings: []flint.Setting{
 		{ID: "host.theme", Title: "Custom Appearance", Group: flint.SettingAppearance, Component: "host.first", ShowReadOnly: true},
 		{ID: "host.security", Title: "Host security", Group: flint.SettingSecurity, URL: "/auth/security", ShowReadOnly: true},
 	}}
-	panel := flint.NewWithModules(cfg, flint.Dashboard(), flint.Settings(), controls, flint.RolePreview())
+	panel := flint.New(cfg, access, flint.Dashboard(), flint.Settings(), controls, flint.RolePreview())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)

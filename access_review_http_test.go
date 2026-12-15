@@ -25,14 +25,13 @@ func TestAccessMutationRequiresAnExplicitGeneration(t *testing.T) {
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil }
-	cfg.Access = &flint.AccessConfig{
+	panel := flint.New(cfg, flint.Access(flint.AccessConfig{
 		Source:      source,
 		Permissions: []string{"reports.review"},
 		Delegated: map[string]flint.AccessPolicy{
 			"reports.review": func(context.Context, flint.Principal) ([]flint.ScopeRef, error) { return nil, nil },
 		},
-	}
-	panel := flint.NewWithModules(cfg, flint.Access())
+	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)

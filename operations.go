@@ -77,7 +77,7 @@ func (p *Panel) operationContextFor(
 	if err != nil {
 		return nil, nil, AccessObservation{}, err
 	}
-	if p.config.AuthorizePrincipal == nil && (p.config.Authorize != nil || p.config.Access == nil) {
+	if p.config.Authorize == nil && p.config.access == nil {
 		return nil, nil, AccessObservation{}, resource.ErrForbidden
 	}
 	if operations.app != config.From(ctx) {
@@ -96,7 +96,7 @@ func (p *Panel) operationContextFor(
 		return nil, nil, AccessObservation{}, err
 	}
 	ctx = p.withJournal(ctx, principal, false)
-	if p.config.Access == nil {
+	if p.config.access == nil {
 		return ctx, operations, AccessObservation{}, nil
 	}
 	decision, err := p.accessFor(ctx, principal, socket)
@@ -119,10 +119,10 @@ func (p *Panel) readOperationContext(ctx context.Context) (context.Context, *pan
 }
 
 func (p *Panel) directHostPolicy(ctx context.Context, principal Principal) error {
-	if p.config.AuthorizePrincipal != nil {
-		return p.config.AuthorizePrincipal(ctx, principal)
+	if p.config.Authorize != nil {
+		return p.config.Authorize(ctx, principal)
 	}
-	if p.config.Authorize != nil || p.config.Access == nil {
+	if p.config.access == nil {
 		return resource.ErrForbidden
 	}
 	return nil
@@ -255,8 +255,8 @@ func (p *Panel) CompleteRichTextUpload(ctx context.Context, target resource.Uplo
 
 func (p *Panel) verifyUploadActor(ctx context.Context) error {
 	principal, _ := PrincipalFrom(ctx)
-	if !p.config.IndependentAuth || principal.Namespace != panel.AdminNamespace {
-		if p.config.AuthorizePrincipal == nil {
+	if !p.config.independentAuth || principal.Namespace != panel.AdminNamespace {
+		if p.config.Authorize == nil {
 			return resource.ErrForbidden
 		}
 		return nil

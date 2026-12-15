@@ -19,8 +19,8 @@ import (
 )
 
 func TestConsumerProjectAppearance(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: allowPanel},
-		flint.ProjectAppearanceWithPolicy(func(_ context.Context, principal flint.Principal) error {
+	panel := flint.New(flint.Config{Authorize: allowPanel},
+		flint.ProjectAppearance(func(_ context.Context, principal flint.Principal) error {
 			if principal.Subject != "owner" {
 				return resource.ErrForbidden
 			}

@@ -35,7 +35,7 @@ func TestCustomPageWithoutCRUD(t *testing.T) {
 			}
 		},
 	})
-	panel := flint.NewWithModules(cfg, flint.Sidebar(), flint.Breadcrumbs(), localize, index, detail)
+	panel := flint.New(cfg, flint.Sidebar(), flint.Breadcrumbs(), localize, index, detail)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.Get("/office/reports").AssertOK().AssertInertia("Host/Report").
 		AssertProp("page.title", "Отчёты").AssertProp("page.back.url", "/office").AssertProp("data", nil).
@@ -81,7 +81,7 @@ func TestCustomPageAPIAccess(t *testing.T) {
 	}
 	cfg := panelConfig()
 	cfg.BasePath = "/panel"
-	panel := flint.NewWithModules(cfg, flint.Page(options))
+	panel := flint.New(cfg, flint.Page(options))
 	options.API[0].Handler = nil
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	const approve = "/panel/reviews/47/approve"
@@ -116,7 +116,7 @@ func TestCustomPageAPISkipsDocumentHooks(t *testing.T) {
 			return web.JSON([]string{flint.PanelURL(r, path)})
 		}}},
 	})
-	panel := flint.NewWithModules(panelConfig(), header, page)
+	panel := flint.New(panelConfig(), header, page)
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.GetJSON("/admin"+path).AssertOK().AssertJSONPath("0", "/admin"+path)
 	if shares != 0 {
@@ -134,7 +134,7 @@ func TestCustomPagePermissions(t *testing.T) {
 	cfg.ResolvePrincipal = func(r *web.Request) (flint.Principal, bool, error) {
 		return flint.Principal{Namespace: "staff", Subject: r.Header.Get("X-Viewer")}, true, nil
 	}
-	cfg.Access = &flint.AccessConfig{Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	access := flint.Access(flint.AccessConfig{Headless: true, Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
 		Generation: 1, Members: []flint.Principal{reader, writer, editor},
 		Roles: []flint.AccessRole{
 			{ID: "reader", Name: "Reader", Permissions: []string{read}},
@@ -146,12 +146,12 @@ func TestCustomPagePermissions(t *testing.T) {
 			{Principal: editor, RoleID: "reader"},
 			{Principal: editor, RoleID: "writer"},
 		},
-	}}}
+	}}})
 	mod := flint.Page(flint.PageOptions{
 		ID: "reviews", Title: "Reviews", Path: "/reviews", Component: "Host/Report", Permission: read,
 		API: []flint.Route{{Method: http.MethodPost, Path: "/approve", Permission: write, Handler: testRoute}},
 	})
-	panel := flint.NewWithModules(cfg, mod)
+	panel := flint.New(cfg, access, mod)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)
@@ -168,11 +168,11 @@ func TestCustomPageValidation(t *testing.T) {
 	options := flint.PageOptions{ID: "host.report", Path: "/report", Title: "Report"}
 	for _, component := range []string{"", "Flint/Guest"} {
 		options.Component = component
-		assertStartupError(t, flint.NewWithModules(panelConfig(), flint.Page(options)), "invalid or reserved custom component")
+		assertStartupError(t, flint.New(panelConfig(), flint.Page(options)), "invalid or reserved custom component")
 	}
 	options.Component = "Host/Missing"
-	assertStartupError(t, flint.NewWithModules(panelConfig(), flint.Page(options)), "requires page")
+	assertStartupError(t, flint.New(panelConfig(), flint.Page(options)), "requires page")
 	options.Component = "Host/Report"
 	options.API = []flint.Route{{Method: http.MethodGet, Path: "/also", Page: "Host/Report", Handler: testRoute}}
-	assertStartupError(t, flint.NewWithModules(panelConfig(), flint.Page(options)), "page API route")
+	assertStartupError(t, flint.New(panelConfig(), flint.Page(options)), "page API route")
 }

@@ -373,17 +373,21 @@ func testAccessSignIn(t *testing.T, independent, admitted bool) {
 		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_ENV": "testing", "APP_URL": "http://127.0.0.1",
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"), "SESSION_DRIVER": "cookie",
 	}))
-	cfg := flint.Config{IndependentAuth: independent, Access: &flint.AccessConfig{}}
-	if !independent {
-		cfg.Access.VerifyBootstrapTarget = policies.PanelPrincipal
-		cfg.Access.Policies = &flint.AccessPolicies{
+	accessCfg := flint.AccessConfig{Headless: true}
+	var modules []flint.Module
+	if independent {
+		modules = append(modules, flint.IndependentAuth())
+	} else {
+		accessCfg.VerifyBootstrapTarget = policies.PanelPrincipal
+		accessCfg.Policies = &flint.AccessPolicies{
 			Admission: func(ctx context.Context, req flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
 				err := policies.PanelPrincipal(ctx, req.Principal)
 				return flint.AdmissionDecision{Allowed: err == nil}, err
 			},
 		}
 	}
-	panel := flint.NewWithModules(cfg)
+	modules = append(modules, flint.Access(accessCfg))
+	panel := flint.New(flint.Config{}, modules...)
 	options.Packages = []laravel.Package{panel}
 	setup := laraveltest.New(t, options)
 	setup.Command("migrate --force").AssertSuccessful()

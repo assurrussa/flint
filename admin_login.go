@@ -38,14 +38,14 @@ func privateAdminResponse(r *web.Request, next web.Next) *web.Response {
 }
 
 func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int) *web.Response {
-	s := h.config.AdminSecurity
+	s := h.config.adminSecurity
 	attempt := h.formAttempt(r)
 	props := map[string]any{
 		attemptQuery: attempt.ID,
 		"message":    message, "loginURL": h.config.LoginURL, "setupAvailable": h.adminSetupAvailable(r),
 		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r),
 	}
-	if provider := h.config.AdminSSO; provider != nil {
+	if provider := h.config.adminSSO; provider != nil {
 		w := newSSOResponse()
 		request := r.Clone(r.Context())
 		request.Method, request.Body, request.GetBody, request.ContentLength = http.MethodGet, http.NoBody, nil, 0
@@ -91,7 +91,7 @@ func (h *panelHandler) signInAdmin(r *web.Request) *web.Response {
 
 	attempt := h.loadAttempt(r, credentials.Attempt)
 	remember := credentials.Remember == "1"
-	settings := h.config.AdminSecurity
+	settings := h.config.adminSecurity
 	if settings.MFAOn() {
 		response := h.passwordFactor(r, account, remember, attempt)
 		if response != nil {
@@ -104,7 +104,7 @@ func (h *panelHandler) signInAdmin(r *web.Request) *web.Response {
 func (h *panelHandler) passwordFactor(
 	r *web.Request, account adminauth.Account, remember bool, attempt loginAttempt,
 ) *web.Response {
-	settings := h.config.AdminSecurity
+	settings := h.config.adminSecurity
 	factor, err := adminauth.ReadFactor(r.Context(), account.ID)
 	if err != nil {
 		return authFailure(r, err)

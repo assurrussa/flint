@@ -62,10 +62,12 @@ func MCPModule(cfg MCPConfig, command laravel.Package, specs ...MCPResource) Mod
 		owned[i].List, owned[i].Detail = slices.Clone(spec.List), slices.Clone(spec.Detail)
 		owned[i].Filters, owned[i].Sorts = slices.Clone(spec.Filters), slices.Clone(spec.Sorts)
 	}
-	return Module{
+	module := Module{
 		ID: "flint.mcp", Requires: []string{panelweb.SettingsID},
 		Package: mcpPackage{Package: command, cfg: cfg, specs: owned}, Migrations: migrations,
 	}
+	panelweb.SetCompileHooks(&module, compileMCPBefore, nil)
+	return module
 }
 
 type mcpService struct {
@@ -82,49 +84,57 @@ type mcpService struct {
 	models                          map[string]laravelmodel.Compiled
 }
 
-func (p *Panel) installMCP(modules []Module, ops *panelOperations) error {
-	for i, mod := range modules {
-		pkg, ok := mod.Package.(mcpPackage)
-		if !ok {
-			continue
-		}
-		if !p.config.IndependentAuth || !p.setupUsesBuiltInAccess() || p.config.Authorize != nil {
-			return errors.New("flint: MCP requires independent authentication, built-in Access and CLI-compatible admission")
-		}
-		if pkg.Package == nil || len(pkg.specs) == 0 {
-			return errors.New("flint: MCP requires a command package and at least one declared resource")
-		}
-		s := &mcpService{
-			panel: p, scope: pkg.cfg.Scope, specs: pkg.specs, remote: pkg.remote,
-			plans: make(map[string]laravelmodel.ReadPlan), models: ops.resources,
-		}
-		for _, spec := range pkg.specs {
-			model := ops.resources[spec.Key]
-			if model == nil || s.plans[spec.Key] != nil {
-				return fmt.Errorf("flint: unknown or duplicate MCP resource %q", spec.Key)
-			}
-			plan, err := laravelmodel.CompileRead(model, spec)
-			if err != nil {
-				return fmt.Errorf("flint: MCP resource %q: %w", spec.Key, err)
-			}
-			s.plans[spec.Key] = plan
-		}
-		if err := s.configureProposals(); err != nil {
-			return err
-		}
-		mod = panelweb.CloneModule(mod)
-		if s.stdio() {
-			mod = s.settings(mod)
-		}
-		if s.remote != nil {
-			s.remoteSettings(&mod)
-		}
-		if len(s.proposals) != 0 {
-			s.proposalRoutes(&mod, mcpSettingsIdentity)
-		}
-		ops.mcp = s
-		modules[i] = mod
+func compileMCPBefore(raw any) error {
+	ctx, ok := raw.(*compileContext)
+	if !ok {
+		return errors.New("flint: invalid MCP compile context")
 	}
+	return ctx.panel.installMCPModule(ctx)
+}
+
+func (p *Panel) installMCPModule(ctx *compileContext) error {
+	mod := ctx.module
+	pkg, ok := mod.Package.(mcpPackage)
+	if !ok {
+		return nil
+	}
+	if !p.config.independentAuth || !p.setupUsesBuiltInAccess() {
+		return errors.New("flint: MCP requires independent authentication and built-in Access")
+	}
+	if pkg.Package == nil || len(pkg.specs) == 0 {
+		return errors.New("flint: MCP requires a command package and at least one declared resource")
+	}
+	ops := ctx.operations
+	s := &mcpService{
+		panel: p, scope: pkg.cfg.Scope, specs: pkg.specs, remote: pkg.remote,
+		plans: make(map[string]laravelmodel.ReadPlan), models: ops.resources,
+	}
+	for _, spec := range pkg.specs {
+		model := ops.resources[spec.Key]
+		if model == nil || s.plans[spec.Key] != nil {
+			return fmt.Errorf("flint: unknown or duplicate MCP resource %q", spec.Key)
+		}
+		plan, err := laravelmodel.CompileRead(model, spec)
+		if err != nil {
+			return fmt.Errorf("flint: MCP resource %q: %w", spec.Key, err)
+		}
+		s.plans[spec.Key] = plan
+	}
+	if err := s.configureProposals(); err != nil {
+		return err
+	}
+	mod = panelweb.CloneModule(mod)
+	if s.stdio() {
+		mod = s.settings(mod)
+	}
+	if s.remote != nil {
+		s.remoteSettings(&mod)
+	}
+	if len(s.proposals) != 0 {
+		s.proposalRoutes(&mod, mcpSettingsIdentity)
+	}
+	ops.mcp = s
+	ctx.modules[ctx.index] = mod
 	return nil
 }
 

@@ -55,17 +55,17 @@ func TestIndependentAuthRejectsConflictingConfiguration(t *testing.T) {
 	}
 	for _, scenario := range cases {
 		t.Run(scenario.name, func(t *testing.T) {
-			cfg := flint.Config{IndependentAuth: true}
+			var cfg flint.Config
 			if scenario.modify != nil {
 				scenario.modify(&cfg)
 			}
-			var modules []flint.Module
+			modules := []flint.Module{flint.IndependentAuth()}
 			if scenario.module.ID != "" {
 				modules = append(modules, scenario.module)
 			}
 			_, err := laravel.Migrations(laravel.Options{
 				Env:      config.NewEnv(scenario.env),
-				Packages: []laravel.Package{flint.NewWithModules(cfg, modules...)},
+				Packages: []laravel.Package{flint.New(cfg, modules...)},
 			})
 			if err == nil || !strings.Contains(err.Error(), scenario.want) {
 				t.Fatalf("registration returned %v, want %q", err, scenario.want)

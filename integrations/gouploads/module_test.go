@@ -215,8 +215,8 @@ func newUploadHost(
 		profile.Processing = processors[0]
 	}
 	profile.Disk, profile.Directory, profile.MaxBytes = "lessons", "course-videos", 4096
-	panel := flint.NewWithModules(flint.Config{
-		BasePath: "/staff", AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+	panel := flint.New(flint.Config{
+		BasePath: "/staff", Authorize: func(context.Context, flint.Principal) error { return nil },
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			ns := r.Header.Get("X-Test-Namespace")
 			actor := r.Header.Get("X-Test-Actor")

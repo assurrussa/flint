@@ -217,9 +217,8 @@ identity, filtering, and projection on the server. Do not query again while
 formatting each row of a database cursor.
 
 The request must carry a verified Flint identity and the registered
-application's context. Configure `AuthorizePrincipal` or Access-based
-admission; the legacy request-only `Authorize` cannot admit direct
-operations by itself. Role preview cannot export. No cursor is opened for a
+application's context. Configure `Config.Authorize` or Access-based
+admission. Role preview cannot export. No cursor is opened for a
 denied request. Defaults are 100,000 data rows and 32 MiB encoded; set both
 `MaxRows` and `MaxBytes` together for a host-specific limit. Flint completes
 generation in a private temporary file before returning it, so a cursor error,

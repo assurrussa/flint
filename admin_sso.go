@@ -90,14 +90,14 @@ type ssoForm struct {
 }
 
 func (p *Panel) ReadyAdminSSO(ctx context.Context) error {
-	if p.config.AdminSSO == nil {
+	if p.config.adminSSO == nil {
 		return nil
 	}
-	return p.config.AdminSSO.Ready(ctx)
+	return p.config.adminSSO.Ready(ctx)
 }
 
 func (h *panelHandler) registerAdminSSO(group *routing.Router) {
-	if h.config.AdminSSO == nil {
+	if h.config.adminSSO == nil {
 		return
 	}
 	h.securityRoute(group, "sso", h.ssoPage, h.ssoBegin)
@@ -162,14 +162,14 @@ func (h *panelHandler) ssoPage(r *web.Request) *web.Response {
 		return authRedirect(h.authPath("account"))
 	}
 	w := newSSOResponse()
-	csrf := h.config.AdminSSO.Prepare(w, r.Request)
+	csrf := h.config.adminSSO.Prepare(w, r.Request)
 	if csrf == "" {
 		return w.response(nil)
 	}
 	attempt := h.loadAttempt(r, query.Get(attemptQuery))
 	return w.preparedPage(authPage(r, "Sign in with AuthHub", map[string]any{
 		"SSO": true, "SSOAttempt": attempt.ID, viewAction: h.authPath("sso"), "SSOCSRF": csrf, "SSOFresh": query.Get("fresh") == "1",
-		"SSOSettings": h.config.AdminSSO.FactorSettingsURL(), "SSOLinkIntent": intent.ID, viewLogin: true,
+		"SSOSettings": h.config.adminSSO.FactorSettingsURL(), "SSOLinkIntent": intent.ID, viewLogin: true,
 	}, http.StatusOK))
 }
 
@@ -200,7 +200,7 @@ func (h *panelHandler) ssoBegin(r *web.Request) *web.Response {
 	httpRequest.Body = http.NoBody
 	httpRequest.Form, httpRequest.PostForm = values, values
 	w := newSSOResponse()
-	h.config.AdminSSO.Begin(w, httpRequest, f.Fresh == "1")
+	h.config.adminSSO.Begin(w, httpRequest, f.Fresh == "1")
 	if w.status >= http.StatusMultipleChoices && w.status < http.StatusBadRequest {
 		rememberSSORedirect(r, attempt.ID, intent, w.header.Get("Location"))
 	}
@@ -239,7 +239,7 @@ func closeRequestBody(r *http.Request) error {
 func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 	ctx := adminauth.WithOperation(r.Context())
 	r = r.WithContext(ctx)
-	provider := h.config.AdminSSO
+	provider := h.config.adminSSO
 	w := newSSOResponse()
 	proof, err := provider.Callback(w, r.Request)
 	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
@@ -261,7 +261,7 @@ func (h *panelHandler) ssoCallback(r *web.Request) *web.Response {
 		return w.response(nil)
 	}
 	linking := intent.ID != "" && proof.ReturnPath == ssoIntentReturn(intent.ID)
-	if h.config.AdminSecurity.MFA == MFARequired && !proof.MFA {
+	if h.config.adminSecurity.MFA == MFARequired && !proof.MFA {
 		h.discardCallback(ctx, r, 0, proof)
 		h.auditSSO(ctx, r, 0, "mfa_required")
 		var linkIntent string
@@ -338,13 +338,13 @@ func (h *panelHandler) denySSOCallback(r *web.Request, w *ssoResponse, proof SSO
 }
 
 func (h *panelHandler) discardCallback(ctx context.Context, r *web.Request, id int64, proof SSOProof) {
-	if err := h.config.AdminSSO.Discard(ctx, proof); err != nil {
+	if err := h.config.adminSSO.Discard(ctx, proof); err != nil {
 		h.auditSSO(ctx, r, id, "cleanup_failed")
 	}
 }
 
 func (h *panelHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof SSOProof) (int64, error) {
-	s, provider := h.config.AdminSecurity, h.config.AdminSSO
+	s, provider := h.config.adminSecurity, h.config.adminSSO
 	_, account, ok, err := h.securityAccount(r)
 	if adminAdmissionStatus(err) == http.StatusForbidden {
 		return 0, adminauth.ErrInvalid
@@ -413,7 +413,7 @@ func (h *panelHandler) ssoGuestFailure(r *web.Request, w *ssoResponse, notice ss
 func (h *panelHandler) renderSSOGuestNotice(r *web.Request, notice ssoGuestNotice) *web.Response {
 	if notice.Status == http.StatusUnauthorized {
 		return authPage(r, "AuthHub MFA required", map[string]any{
-			"SSODenied": true, "SSOSettings": h.config.AdminSSO.FactorSettingsURL(),
+			"SSODenied": true, "SSOSettings": h.config.adminSSO.FactorSettingsURL(),
 			"SSORetryURL": h.ssoFormURL(notice.Attempt, notice.Link, true), viewLogin: true,
 		}, notice.Status)
 	}
@@ -469,7 +469,7 @@ func verifySSOProof(r *web.Request, provider AdminSSO, policy MFAPolicy, id int6
 }
 
 func (h *panelHandler) startSSOLink(r *web.Request, account adminauth.Account, f securityForm) *web.Response {
-	if err := adminauth.AuthorizeLink(r.Context(), h.config.AdminSecurity, account, f.Current, f.Code); err != nil {
+	if err := adminauth.AuthorizeLink(r.Context(), h.config.adminSecurity, account, f.Current, f.Code); err != nil {
 		return h.accountFailure(r, account, err)
 	}
 	intent := ssoIntent{ID: rand.Text(), Account: account, Expires: date.Now(r).Add(5 * time.Minute).Unix()}

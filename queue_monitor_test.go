@@ -35,15 +35,17 @@ func TestQueueMonitorHTTP(t *testing.T) {
 
 func TestQueueMonitorRequiresBothPagesForDatabaseJobs(t *testing.T) {
 	cfg := panelConfig()
-	monitor := flint.QueueMonitor(flint.QueueMonitorTarget{Title: "Jobs", DatabaseJobs: true})
-	assertStartupError(t, flint.NewWithModules(cfg, monitor), `requires page "Flint/Monitor/QueueJobs"`)
+	monitor := flint.QueueMonitor(flint.QueueMonitorOptions{
+		Targets: []flint.QueueMonitorTarget{{Title: "Jobs", DatabaseJobs: true}},
+	})
+	assertStartupError(t, flint.New(cfg, monitor), `requires page "Flint/Monitor/QueueJobs"`)
 	files, ok := cfg.ClientFS.(fstest.MapFS)
 	if !ok {
 		t.Fatal("test fixture must supply an in-memory client manifest")
 	}
 	m := files["flint-manifest.json"]
 	m.Data = bytes.Replace(m.Data, []byte(`"Host/Report"`), []byte(`"Host/Report","Flint/Monitor/QueueJobs"`), 1)
-	assertStartupError(t, flint.NewWithModules(cfg, monitor), `requires page "Flint/Monitor/Queues"`)
+	assertStartupError(t, flint.New(cfg, monitor), `requires page "Flint/Monitor/Queues"`)
 }
 
 func TestQueueJobsUseLaravelDefaultRegardlessOfRequestDatabase(t *testing.T) {
@@ -124,13 +126,13 @@ func queueMonitorApp(
 ) *laraveltest.Client {
 	t.Helper()
 	member, reader := flint.Principal{Namespace: "staff", Subject: "member"}, flint.Principal{Namespace: "staff", Subject: "reader"}
-	access := &flint.AccessConfig{Source: readOnlyAccessSource{flint.AccessSnapshot{
+	access := flint.Access(flint.AccessConfig{Headless: true, Source: readOnlyAccessSource{flint.AccessSnapshot{
 		Generation: 1, Members: []flint.Principal{member, reader},
 		Roles:       []flint.AccessRole{{ID: "viewer", Name: "Viewer", Permissions: []string{flint.QueuesView}}},
 		Assignments: []flint.AccessAssignment{{Principal: reader, RoleID: "viewer"}},
-	}}}
+	}}})
 	cfg := flint.Config{
-		BasePath: "/panel", Client: client, Access: access,
+		BasePath: "/panel", Client: client,
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			subject := r.Header.Get("X-Test-Subject")
 			return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
@@ -168,11 +170,12 @@ func queueMonitorApp(
 		{Title: "Inline jobs", Connection: "sync"},
 		{Title: "Unconfigured driver", Connection: "private-test-backend"},
 	}
-	monitor := flint.QueueMonitor(targets...)
+	monitorOpts := flint.QueueMonitorOptions{Targets: targets}
 	if snapshots {
-		monitor = flint.QueueMonitorWithSnapshots(sources, targets...)
+		monitorOpts.Snapshots = sources
 	}
-	panel := flint.NewWithModules(cfg, flint.Sidebar(), locale, monitor)
+	monitor := flint.QueueMonitor(monitorOpts)
+	panel := flint.New(cfg, access, flint.Sidebar(), locale, monitor)
 	opts := appearanceAppOptions(t, panel, "queue_"+string(client)+"_")
 	if dsn == "" {
 		reporting := "sqlite:" + filepath.Join(t.TempDir(), "reporting.sqlite")

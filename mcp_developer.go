@@ -15,6 +15,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -66,7 +67,29 @@ func (pkg developerPackage) Register(app *laravel.Registrar) error {
 // Applications normally use integrations/mcp.Developer.
 func MCPDeveloperModule(cfg MCPDeveloperConfig, command laravel.Package) Module {
 	cfg.Resources = slices.Clone(cfg.Resources)
-	return Module{ID: "flint.mcp-dev", Package: developerPackage{Package: command, cfg: cfg}}
+	module := Module{ID: "flint.mcp-dev", Package: developerPackage{Package: command, cfg: cfg}}
+	panelweb.SetCompileHooks(&module, nil, compileDeveloperAfter)
+	return module
+}
+
+func compileDeveloperAfter(raw any) error {
+	ctx, ok := raw.(*compileContext)
+	if !ok {
+		return errors.New("flint: invalid developer MCP compile context")
+	}
+	pkg, ok := ctx.module.Package.(developerPackage)
+	if !ok {
+		return nil
+	}
+	if ctx.operations.developer != nil || ctx.module.ID != "flint.mcp-dev" {
+		return errors.New("flint: invalid or duplicate developer MCP module")
+	}
+	service, err := compileDeveloper(pkg, ctx.operations, ctx.panel.config.Client, ctx.bundle)
+	if err != nil {
+		return err
+	}
+	ctx.operations.developer = service
+	return nil
 }
 
 type developerService struct {
@@ -74,24 +97,6 @@ type developerService struct {
 	plans   map[string]laravelmodel.DeveloperPlan
 	catalog []DeveloperCatalogEntry
 	client  *developerBundle
-}
-
-func (p *Panel) installDeveloper(modules []Module, ops *panelOperations, bundle clientBundle) error {
-	for _, mod := range modules {
-		pkg, ok := mod.Package.(developerPackage)
-		if !ok {
-			continue
-		}
-		if ops.developer != nil || mod.ID != "flint.mcp-dev" {
-			return errors.New("flint: invalid or duplicate developer MCP module")
-		}
-		service, err := compileDeveloper(pkg, ops, p.config.Client, bundle)
-		if err != nil {
-			return err
-		}
-		ops.developer = service
-	}
-	return nil
 }
 
 func compileDeveloper(pkg developerPackage, ops *panelOperations, client Client, bundle clientBundle) (*developerService, error) {

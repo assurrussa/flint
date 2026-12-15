@@ -17,8 +17,8 @@ const (
 	historyRestore = "catalog.history.restore"
 )
 
-func catalogueJournal(panel *flint.Config) *audit.Journal {
-	panel.Access.Permissions = append(panel.Access.Permissions, historyView, historyRestore)
+func catalogueJournal(access *flint.AccessConfig) *audit.Journal {
+	access.Permissions = append(access.Permissions, historyView, historyRestore)
 	return audit.New(audit.Config{Authorize: func(ctx context.Context, entry audit.Entry) error {
 		// This starter has a single global catalogue. A host with tenants must
 		// authorize the event's original scope as well as today's resource.
@@ -44,11 +44,11 @@ func restoreHistory[T any](ctx context.Context, _ T) error {
 }
 
 func catalogueHistory(
-	env *config.Env, panel *flint.Config, modules []flint.Module, enabled bool,
+	env *config.Env, panel *flint.Config, access *flint.AccessConfig, enabled bool,
 ) ([]flint.Module, []db.Migration) {
 	if !enabled || !env.Bool("FLINT_DEMO_AUDIT", true) {
-		return modules, nil
+		return nil, nil
 	}
-	panel.Journal = catalogueJournal(panel)
-	return append(modules, flint.AuditLog()), panel.Journal.Migrations()
+	panel.Journal = catalogueJournal(access)
+	return []flint.Module{flint.AuditLog()}, panel.Journal.Migrations()
 }
