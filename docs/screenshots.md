@@ -38,3 +38,15 @@ temporary SQLite databases.
 ```sh
 FLINT_TEST_SECTION_SCREENSHOTS=1 make test-browser-sections
 ```
+
+## Record actions on custom pages
+
+Capture the [React ticket selection](starter-actions-react.png) and the
+[Vue mobile cancellation form](starter-actions-vue.png) from the independent
+consumer on SQLite. The [scenario](../examples/starter/web/tests/action-forms.spec.js)
+also covers the Russian cancellation flow. Regular checks leave these images
+unchanged.
+
+```sh
+FLINT_TEST_ACTION_SCREENSHOTS=1 make test-browser-action-forms
+```

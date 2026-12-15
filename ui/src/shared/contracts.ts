@@ -300,6 +300,7 @@ export interface RecordAction {
   danger?: boolean
   confirm?: string
   confirmLabels?: Localized
+  bulk?: boolean
   bulkUrl?: string
   form?: {
     fields: Field[]

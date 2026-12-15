@@ -141,7 +141,7 @@ func (s *store[T]) findWritten(ctx context.Context, id string, operation resourc
 
 func (s *store[T]) checkVisibility(ctx context.Context, row *T) error {
 	err := s.checkAccess(ctx, resource.List, row)
-	if errors.Is(err, resource.ErrForbidden) {
+	if errors.Is(err, resource.ErrForbidden) && !errors.Is(err, rbac.ErrUnavailable) {
 		return resource.ErrNotFound
 	}
 	return err

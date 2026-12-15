@@ -3,6 +3,12 @@ set -eu
 
 # Install a release-shaped Flint module into an independent consumer. The
 # fixture version and its cache are private to this run.
+case "${1:-}" in
+    '') engines=sqlite; if [ "${FLINT_CHECK_ACTION_FORMS_SQL:-0}" = 1 ]; then engines="sqlite postgres mysql"; fi ;;
+    action-forms) engines=sqlite ;;
+    action-forms-sql) engines="postgres mysql" ;;
+    *) echo "Unknown consumer suite: $1" >&2; exit 1 ;;
+esac
 workspace="$(CDPATH='' cd -- "$(dirname "$0")/../../.." && pwd)"
 temporary="$(mktemp -d "${TMPDIR:-/tmp}/flint-consumer.XXXXXXXX")"
 trap 'rm -rf "$temporary"' EXIT
@@ -60,6 +66,8 @@ shutil.copytree(
 # embeds the public module exactly as a host app would.
 for path in consumer.glob("*.go"):
     path.unlink()
+# This one test fixture owns both the empty-database check and staff setup.
+shutil.copyfile(example / "administrator_directory_fixture_test.go", consumer / "administrator_directory_fixture_test.go")
 (consumer / "main.go").write_text("""package main
 
 import (
@@ -71,6 +79,13 @@ import (
 
 func main() {
     env := config.ReadEnv(".")
+    if env.Bool("FLINT_TEST_ACTION_DESKS", false) {
+        if err := runActionForms(env); err != nil {
+            fmt.Fprintln(os.Stderr, err)
+            os.Exit(1)
+        }
+        return
+    }
     if env.Bool("FLINT_TEST_CUSTOM_PAGES", false) {
         if err := runCustomPages(env); err != nil {
             fmt.Fprintln(os.Stderr, err)
@@ -155,8 +170,10 @@ go test -run '^TestConsumer' .
 go build -buildvcs=false -o "$temporary/starter" .
 npm --prefix web ci --no-audit --no-fund
 npm --prefix web run build
-FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_STARTER_BIN="$temporary/starter" \
-    npm --prefix web run test:browser -- --grep 'external module composition'
+if [ -z "${1:-}" ]; then
+    FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_STARTER_BIN="$temporary/starter" \
+        npm --prefix web run test:browser -- --grep 'external module composition'
+fi
 
 for client in react vue; do
     go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
@@ -168,10 +185,20 @@ for client in react vue; do
     # Use the generated client exactly as shipped. These pages need neither a
     # Vite registration per page nor any DataGrid import in the application.
     mkdir -p "$output/pages/Reviews"
+    cp "web/testdata/consumer/ActionDesk.$extension" "$output/"
     cp web/testdata/consumer/pages/*."$extension" web/testdata/consumer/pages/*.css web/testdata/consumer/pages/*.ts "$output/pages/"
     cp web/testdata/consumer/pages/Reviews/*."$extension" "$output/pages/Reviews/"
     npm --prefix "$output" ci --no-audit --no-fund
     npm --prefix "$output" run build
+    for engine in $engines; do
+        printf 'Testing packaged %s action forms on %s\n' "$client" "$engine"
+        FLINT_TEST_ACTION_FORMS="$engine" FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+    done
+    if [ "${FLINT_TEST_ACTION_SCREENSHOTS:-0}" = 1 ]; then
+        cp "docs/starter-actions-$client.png" "$workspace/docs/"
+    fi
+    if [ -n "${1:-}" ]; then continue; fi
     FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
 
@@ -270,6 +297,8 @@ PYTHON
         exit 1
     }
 done
+
+if [ -n "${1:-}" ]; then exit 0; fi
 
 # Category CRUD and its custom description field are registered in host-login mode.
 if FLINT_INDEPENDENT_AUTH=false FLINT_CLIENT=react FLINT_CUSTOM_FIELD=true \

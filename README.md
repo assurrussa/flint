@@ -92,6 +92,8 @@ order and its items in one transaction.
 Use [record actions](docs/resource-actions.md) to confirm, process or cancel
 saved orders from the row menu, detail view or page selection. Define the
 form, policies and allowed changes once in Go for both embedded clients.
+[Use the same action on a custom page](docs/resource-actions.md#use-an-action-on-a-custom-page)
+with `flint.DescribeAction` and `RecordActionButton` in the React and Vue SDKs.
 
 [Record history](docs/resource-history.md) lets staff compare changes made by
 the application and the panel, then restore selected fields when authorized.
@@ -504,6 +506,15 @@ and MySQL. Give each client and engine its own empty test database using
 `FLINT_TEST_SECTIONS_REACT_MYSQL_URL` and `FLINT_TEST_SECTIONS_VUE_MYSQL_URL`.
 `make check-all` requires all four URLs in addition to the Go test fixtures
 and runs all six client and database combinations.
+
+Run `make test-browser-action-forms` for TicketDesk and OrderDesk on SQLite
+in the independent consumer. `make test-browser-action-forms-sql` and
+`make check-all` require four more empty databases, one per client and engine.
+Set `FLINT_TEST_ACTION_FORMS_REACT_POSTGRES_URL`, `FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL`,
+`FLINT_TEST_ACTION_FORMS_REACT_MYSQL_URL` and `FLINT_TEST_ACTION_FORMS_VUE_MYSQL_URL`.
+The consumer checks each SQL database before migration, seeds staff accounts
+and runs the [action form scenarios](examples/starter/web/tests/action-forms.spec.js)
+with the packaged SDKs. `make check` uses SQLite for these scenarios.
 
 Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
 GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.

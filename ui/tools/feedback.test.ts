@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
+import { createActionButton } from '../src/shared/actionButton.ts'
+import type { ListProps } from '../src/shared/contracts.ts'
+import { createListActions } from '../src/shared/list.ts'
+import { recordActionControls } from '../src/shared/recordActions.ts'
 import { beginProgress, confirmAction, installFeedback, notify, type Notification } from '../src/shared/feedback.ts'
 
 const request = { title: 'Delete the record?', confirmLabel: 'Delete', danger: true }
@@ -106,4 +110,38 @@ test('one delayed progress bar tracks overlapping Inertia and JSON requests', t 
   endJSON()
   assert.equal(progress.hidden, true)
   dispose()
+})
+
+test('a disabled or rejecting confirmation provider vetoes single and bulk actions without fields in both clients', async t => {
+  const { router, document } = browser(t)
+  const trigger = document.activeElement as HTMLElement
+  const writes = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected POST'))
+  const descriptor = {
+    action: { key: 'approve', label: 'Approve', danger: true },
+    collectionUrl: '/admin/categories', bulkUrl: '/admin/categories/bulk-actions/approve',
+    rows: [{ id: '1', revision: '2', url: '/admin/categories/1/actions/approve' }],
+  }
+  const row = { id: '1', revision: '2', values: {}, recordActions: [{ key: 'approve', url: descriptor.rows[0].url }] }
+  const list = createListActions({} as Parameters<typeof createListActions>[0])
+  const button = createActionButton()
+  t.after(list.subscribe(() => {}))
+  t.after(button.subscribe(() => {}))
+  const calls: string[] = []
+  const refuse = (request: { confirmLabel: string }) => { calls.push(request.confirmLabel); return false }
+  for (const confirm of [false, refuse] as const) {
+    const dispose = installFeedback(router, text => text, { confirm, notify: false })
+    for (const bulk of [false, true]) {
+      const [control] = recordActionControls([{ ...descriptor.action, bulkUrl: descriptor.bulkUrl }], bulk ? [row] : row, 'en')
+      await list.beginAction({} as ListProps, control, trigger)
+      assert.equal(list.getState().actionForm, undefined)
+      const props = { action: descriptor, onRefresh: async () => assert.fail(),
+        ...(bulk ? { selectedIds: ['1'] } : { recordId: '1' }) }
+      await button.begin(props, trigger)
+      assert.equal(button.getState().draft, undefined)
+      await button.submit(props)
+    }
+    dispose()
+  }
+  assert.deepEqual(calls, ['Approve', 'Approve', 'Approve 1', 'Approve 1'])
+  assert.equal(writes.mock.callCount(), 0)
 })

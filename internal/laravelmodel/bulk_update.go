@@ -115,7 +115,7 @@ func (s *store[T]) validBatch(records []resource.RevisionedID) ([]resource.Revis
 	ordered := slices.Clone(records)
 	slices.SortFunc(ordered, func(a, b resource.RevisionedID) int { return strings.Compare(a.ID, b.ID) })
 	for i, item := range ordered {
-		if !s.validBatchID(item.ID) || !canonicalInt(item.Revision, 64) ||
+		if !s.validBatchID(item.ID) || strings.HasPrefix(item.Revision, "-") || !canonicalInt(item.Revision, 64) ||
 			(i > 0 && ordered[i-1].ID == item.ID) {
 			return nil, resource.ErrInvalidQuery
 		}

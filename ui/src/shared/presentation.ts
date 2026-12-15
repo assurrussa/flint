@@ -277,6 +277,23 @@ export function openFormDialog(dialog: HTMLDialogElement, dismiss: () => void, t
   }
 }
 
+// An updated list can remove the button that opened an action dialog.
+export function openActionDialog(dialog: HTMLDialogElement, dismiss: () => void, trigger?: HTMLElement,
+  fallback?: () => HTMLElement | null) {
+  const close = openFormDialog(dialog, dismiss, trigger)
+  const href = window.location.href
+  return () => {
+    close()
+    requestAnimationFrame(() => {
+      if (window.location.href !== href || document.activeElement !== document.body) return
+      const target = trigger?.isConnected && !trigger.matches(':disabled') ? trigger : fallback?.()
+        ?? document.querySelector<HTMLElement>('.flint-record-detail[open] > header button:not(:disabled)')
+        ?? document.querySelector<HTMLElement>('[data-flint-list-heading]')
+      target?.focus({ preventScroll: true })
+    })
+  }
+}
+
 export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, dismiss: () => void, router: Pick<Router, 'on'>) {
   const off = router.on('beforeUpdate', event => {
     const page = event.detail.page
