@@ -11,6 +11,8 @@ import (
 
 	"go.laravel.com/mail"
 	"go.laravel.com/notification"
+
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 const (
@@ -164,12 +166,25 @@ func (kind NotificationKind) effective(choice string) string {
 	return choice
 }
 
+// NotificationPreferences installs per-account delivery preferences for host-defined
+// events. Install Settings alongside it unless Headless is set.
+func NotificationPreferences(cfg NotificationPreferencesConfig) Module {
+	cloned := cfg.clone()
+	module := Module{ID: "flint.notifications"}
+	panelweb.SetModuleFeature(&module, notificationsFeature{cfg: cloned})
+	return module
+}
+
+type notificationsFeature struct {
+	cfg *NotificationPreferencesConfig
+}
+
 // ResolveNotification looks up the current principal's policy before the host
 // constructs its usual notification.Messages and calls notification.Send/Queue.
 // Use the panel application's context and a verified recipient principal, with
 // the same transport-independent admission policy required by other Go operations.
 func (p *Panel) ResolveNotification(ctx context.Context, id string) (NotificationDelivery, error) {
-	if p.config.Notifications == nil {
+	if p.config.notifications == nil {
 		return NotificationDelivery{}, ErrOperationUnavailable
 	}
 	ctx, _, err := p.operationContext(ctx)
@@ -177,7 +192,7 @@ func (p *Panel) ResolveNotification(ctx context.Context, id string) (Notificatio
 		return NotificationDelivery{}, err
 	}
 	principal, _ := PrincipalFrom(ctx)
-	kind, err := p.config.Notifications.kind(id)
+	kind, err := p.config.notifications.kind(id)
 	if err != nil {
 		return NotificationDelivery{}, err
 	}
@@ -192,7 +207,7 @@ func (p *Panel) ResolveNotification(ctx context.Context, id string) (Notificatio
 	if !slices.Contains(kind.Channels, channel) {
 		return NotificationDelivery{}, ErrNotificationNoRoute
 	}
-	contacts, err := p.config.Notifications.VerifiedContacts(ctx, principal)
+	contacts, err := p.config.notifications.VerifiedContacts(ctx, principal)
 	if err != nil {
 		return NotificationDelivery{}, err
 	}
@@ -209,7 +224,7 @@ func (p *Panel) ResolveNotification(ctx context.Context, id string) (Notificatio
 // It does not send a message. Use NotificationDefault or NotificationOff to
 // restore the project default or turn off an optional event.
 func (p *Panel) SetNotificationPreference(ctx context.Context, id, choice string) error {
-	if p.config.Notifications == nil {
+	if p.config.notifications == nil {
 		return ErrOperationUnavailable
 	}
 	ctx, _, err := p.operationContext(ctx)
@@ -217,7 +232,7 @@ func (p *Panel) SetNotificationPreference(ctx context.Context, id, choice string
 		return err
 	}
 	principal, _ := PrincipalFrom(ctx)
-	return p.config.Notifications.set(ctx, principal, id, choice)
+	return p.config.notifications.set(ctx, principal, id, choice)
 }
 
 func (c *NotificationPreferencesConfig) set(ctx context.Context, principal Principal, id, choice string) error {

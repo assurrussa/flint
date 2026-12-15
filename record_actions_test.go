@@ -34,7 +34,7 @@ func TestRecordActionConfiguration(t *testing.T) {
 	check := func(want string, actions ...flint.RecordAction[post]) {
 		t.Helper()
 		opts.RecordActions = actions
-		panel := flint.NewWithModules(panelConfig(), flint.CRUD(flint.Model(def, opts)))
+		panel := flint.New(panelConfig(), flint.CRUD(flint.Model(def, opts)))
 		assertStartupError(t, panel, want)
 	}
 	check("duplicate record action", publish, publish)

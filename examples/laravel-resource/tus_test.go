@@ -36,16 +36,16 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 	provider := &testResumable{allowNew: true}
 	var pages int
 	config := options(t.TempDir(), "8010", crypt.GenerateKey(crypt.AES256CBC), ui, datagrid.Pagination{})
-	config.Packages = []laravel.Package{flint.NewWithModules(
+	config.Packages = []laravel.Package{flint.New(
 		flint.Config{
-			IndependentAuth: true, Client: ui,
+			Client: ui,
 			UploadProfiles: map[string]resource.Upload{
 				"resumable-image": {
 					Mode: resource.TUS, Resumable: provider, Preview: resource.Image,
 					MaxBytes: 1024, MediaTypes: []string{"image/png"},
 				},
 			},
-		}, flint.Dashboard(), flint.Sidebar(),
+		}, flint.IndependentAuth(), flint.Dashboard(), flint.Sidebar(),
 		flint.Module{ID: "test.shell", Share: func(r *web.Request, _ *flint.PanelState) error {
 			if strings.Contains(r.URL.Path, "/files/photo") && r.Method == http.MethodGet {
 				return errors.New("file downloads cannot depend on a shell service")

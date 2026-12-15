@@ -19,7 +19,7 @@ policy. Add the module alongside the other modules and register the cache
 package once in Laravel's package list.
 
 ```go
-panel := flint.NewWithModules(panelConfig,
+panel := flint.New(panelConfig,
     flint.Sidebar(), flint.Breadcrumbs(), reports.Module(loadSummary),
 )
 options.Packages = append(options.Packages, reports.Cache{}, panel)

@@ -82,6 +82,6 @@ func TestSectionHookRollsBackHistory(t *testing.T) {
 }
 
 func TestSectionClientCompatibility(t *testing.T) {
-	p := flint.NewWithModules(panelConfig(), flint.CRUD(historyResource()))
+	p := flint.New(panelConfig(), flint.CRUD(historyResource()))
 	assertStartupError(t, p, "requires independent sections")
 }

@@ -93,13 +93,13 @@ func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "staff", Subject: "staff"}, true, nil
 		},
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
-		Notifications: &flint.NotificationPreferencesConfig{
-			Headless: true, VerifiedContacts: f.contacts,
-			Kinds: []flint.NotificationKind{
-				{ID: "export.ready", Title: "Ready", Channels: []string{"mail", "telegram"}, Default: "mail"},
-				{ID: "export.failed", Title: "Failed", Channels: []string{"mail"}, Default: "mail"},
-			},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}
+	prefsCfg := flint.NotificationPreferencesConfig{
+		Headless: true, VerifiedContacts: f.contacts,
+		Kinds: []flint.NotificationKind{
+			{ID: "export.ready", Title: "Ready", Channels: []string{"mail", "telegram"}, Default: "mail"},
+			{ID: "export.failed", Title: "Failed", Channels: []string{"mail"}, Default: "mail"},
 		},
 	}
 	modules := []flint.Module{
@@ -107,7 +107,7 @@ func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Notify: f.build}),
 	}
 	if inbox {
-		ready := &cfg.Notifications.Kinds[0]
+		ready := &prefsCfg.Kinds[0]
 		ready.Channels = append(ready.Channels, flint.NotificationInbox)
 		modules = append(modules, flint.NotificationCenter(flint.NotificationCenterOptions{
 			ResolveReference: func(r *web.Request, destination, id string) string {
@@ -122,7 +122,8 @@ func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
 			},
 		}))
 	}
-	f.panel = flint.NewWithModules(cfg, modules...)
+	modules = append(modules, flint.NotificationPreferences(prefsCfg))
+	f.panel = flint.New(cfg, modules...)
 	app := appearanceAppOptions(t, f.panel, "notice_")
 	app.Env = app.Env.With(map[string]string{
 		"QUEUE_CONNECTION": "database", "MAIL_MAILER": "host", "MAIL_FROM_ADDRESS": "host@example.test",

@@ -25,10 +25,10 @@ func TestConsumerAccessContract(t *testing.T) {
 		Roles:       []flint.AccessRole{{ID: "approver", Name: "Approver", Permissions: []string{permission}}},
 		Assignments: []flint.AccessAssignment{{Principal: owner, RoleID: "approver", Scope: target}},
 	}}
-	panel := flint.NewWithModules(flint.Config{
-		AuthorizePrincipal: allowPanel,
-		Access:             &flint.AccessConfig{Source: source, Permissions: []string{permission}},
-	}, flint.Access())
+	panel := flint.New(
+		flint.Config{Authorize: allowPanel},
+		flint.Access(flint.AccessConfig{Source: source, Permissions: []string{permission}}),
+	)
 	client := openConsumer(t, panel, nil)
 	if err := panel.StartAccess(client.Context()); err != nil {
 		t.Fatal(err)

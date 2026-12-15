@@ -43,15 +43,16 @@ func TestStandaloneExportCustomRoute(t *testing.T) {
 		},
 	})
 	journal := audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})
-	panel := flint.NewWithModules(flint.Config{
-		Access: &flint.AccessConfig{Source: access}, Journal: journal,
+	panel := flint.New(flint.Config{
+		Journal: journal,
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			if r.Header.Get("X-User") == "reader" {
 				return reader, true, nil
 			}
 			return actor, true, nil
 		},
-	}, flint.RolePreview(), standaloneExportRoute(t, tmp, actor, &rowsOpened))
+	}, flint.Access(flint.AccessConfig{Headless: true, Source: access}),
+		flint.RolePreview(), standaloneExportRoute(t, tmp, actor, &rowsOpened))
 	options := appearanceAppOptions(t, panel, "fixture_")
 	options.Migrations = journal.Migrations()
 	client := laraveltest.New(t, options)

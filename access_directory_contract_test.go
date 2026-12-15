@@ -10,7 +10,7 @@ import (
 )
 
 func TestAdministratorDirectoryNegotiatesAdditivePageContract(t *testing.T) {
-	directory := AccessWithAdministrators()
+	directory := Access(AccessConfig{Administrators: true})
 	for _, test := range []struct {
 		name      string
 		bundle    clientBundle

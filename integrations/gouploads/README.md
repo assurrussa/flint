@@ -16,7 +16,7 @@ lessons := flint.Model(flint.Resource[Lesson]{
     },
 }, lessonPolicy)
 
-panel := flint.NewWithModules(panelConfig, flint.CRUD(), uploads.Module(),
+panel := flint.New(panelConfig, flint.CRUD(), uploads.Module(),
     flint.Module{ID: "courses", Resources: []flint.Registration{lessons}},
 )
 return panel.Run(options)

@@ -34,7 +34,7 @@ type Product struct {
 // ExampleModel adds a product catalogue to an application's existing Laravel options.
 func ExampleModel() {
 	var options laravel.Options
-	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: authorizeStaff},
+	panel := flint.New(flint.Config{Authorize: authorizeStaff},
 		flint.Sidebar(), flint.CRUD(products()))
 	options.Packages = append(options.Packages, panel)
 	fmt.Println(panel.URL("/products"))
@@ -93,7 +93,7 @@ func TestModelWithHostAuth(t *testing.T) {
 	const chair = path + "/2"
 	for _, frontend := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(frontend), func(t *testing.T) {
-			panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: authorizeStaff, Client: frontend},
+			panel := flint.New(flint.Config{Authorize: authorizeStaff, Client: frontend},
 				flint.Sidebar(), flint.CRUD(products()))
 			client := laraveltest.New(t, laravel.Options{
 				Drivers:  []db.Driver{sqlite.Driver},

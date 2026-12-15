@@ -53,7 +53,7 @@ func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidatio
 // ValidateAccessRevocationDelay checks the maximum window between successful
 // RCU observations, plus the reserve required by a transport to renew a lease.
 func (p *Panel) ValidateAccessRevocationDelay(delay, reserve time.Duration) error {
-	cfg := p.config.Access
+	cfg := p.config.access
 	if cfg == nil || delay <= 0 || reserve < 0 {
 		return ErrAccessInvalid
 	}

@@ -16,12 +16,12 @@ import (
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
-func independentProfileModule(cfg Config) Module {
+func independentProfileModule(cfg panelConfig) Module {
 	options := ProfileOptions{
 		Identity: independentProfile, LogoutURL: panelweb.URL(cfg.BasePath, panelweb.AdminLogoutPath),
-		Editor: cfg.AdminProfile,
+		Editor: cfg.adminProfile,
 	}
-	if cfg.AdminProfile == nil {
+	if cfg.adminProfile == nil {
 		options.UpdateName = updateIndependentProfile
 		return Profile(options)
 	}

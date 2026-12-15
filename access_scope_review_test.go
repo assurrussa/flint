@@ -99,10 +99,11 @@ func reviewScopedSnapshot(actor flint.Principal) flint.AccessSnapshot {
 func TestAccessScopeReviewActions(t *testing.T) {
 	actor := flint.Principal{Namespace: "staff", Subject: "anna"}
 	writes := 0
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-		Access:           &flint.AccessConfig{Source: &accessFixtureSource{snapshot: reviewScopedSnapshot(actor)}},
-	}, flint.CRUD(
+	}, flint.Access(flint.AccessConfig{
+		Headless: true, Source: &accessFixtureSource{snapshot: reviewScopedSnapshot(actor)},
+	}), flint.CRUD(
 		flint.Model(reviewResourceDefinition("scoped"), reviewScopedOptions(t, &writes)),
 		flint.Model(reviewResourceDefinition("global"), reviewResourceOptions()),
 	))

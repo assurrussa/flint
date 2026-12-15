@@ -71,12 +71,13 @@ func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string, hea
 	cfg := flint.Config{ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 		id := r.Header.Get("X-Fixture-Account")
 		return flint.Principal{Namespace: "host", Subject: id}, id != "", nil
-	}, AuthorizePrincipal: func(_ context.Context, p flint.Principal) error {
+	}, Authorize: func(_ context.Context, p flint.Principal) error {
 		if p.Namespace != "host" || p.Subject != "one" && p.Subject != "two" {
 			return resource.ErrForbidden
 		}
 		return nil
-	}, Notifications: &flint.NotificationPreferencesConfig{
+	}}
+	prefs := flint.NotificationPreferencesConfig{
 		Kinds: []flint.NotificationKind{
 			{ID: "report", Title: "Report", Channels: []string{"mail", "telegram"}, Default: "mail"},
 			{ID: "receipt", Title: "Receipt", Channels: []string{"mail"}, Default: "mail", Required: true},
@@ -91,15 +92,15 @@ func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string, hea
 			}
 			return out, nil
 		},
-	}}
+	}
 	if probe {
-		cfg.Notifications.TelegramTest = notifyhub.TelegramProbe{}
+		prefs.TelegramTest = notifyhub.TelegramProbe{}
 	}
 	if len(headless) == 1 && headless[0] {
-		cfg.Notifications.Headless = true
-		f.panel = flint.NewWithModules(cfg)
+		prefs.Headless = true
+		f.panel = flint.New(cfg, flint.NotificationPreferences(prefs))
 	} else {
-		f.panel = flint.NewWithModules(cfg, flint.Settings(), flint.Breadcrumbs())
+		f.panel = flint.New(cfg, flint.NotificationPreferences(prefs), flint.Settings(), flint.Breadcrumbs())
 	}
 	prefix := "np_" + strings.ToLower(rand.Text()[:8]) + "_"
 	f.table = prefix + "notify_prefs"
@@ -275,17 +276,17 @@ func TestNotificationPreferenceStorage(t *testing.T) {
 
 func TestNotificationPreferencesRequiresItsInertiaPage(t *testing.T) {
 	cfg := panelConfig()
-	cfg.Notifications = &flint.NotificationPreferencesConfig{
+	prefs := flint.NotificationPreferences(flint.NotificationPreferencesConfig{
 		Kinds: []flint.NotificationKind{{ID: "report", Title: "Report", Channels: []string{"mail"}, Default: "mail"}},
 		VerifiedContacts: func(_ context.Context, _ flint.Principal) (map[string]flint.NotificationContact, error) {
 			return map[string]flint.NotificationContact{}, nil
 		},
-	}
-	assertStartupError(t, flint.NewWithModules(cfg, flint.Settings()), `requires page "Flint/Settings/Notifications"`)
+	})
+	assertStartupError(t, flint.New(cfg, prefs, flint.Settings()), `requires page "Flint/Settings/Notifications"`)
 }
 
 func TestNotificationPreferencesDisabled(t *testing.T) {
-	p := flint.NewWithModules(panelConfig(), flint.Settings())
+	p := flint.New(panelConfig(), flint.Settings())
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "plain_"))
 	client.Command("migrate --force").AssertSuccessful()
 	if has, err := schema.HasTable(client.Context(), "plain_notify_prefs"); err != nil || has {

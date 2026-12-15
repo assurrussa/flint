@@ -50,8 +50,8 @@ type invitationPanel struct {
 }
 
 func (p *Panel) newInvitationPanel(cfg *config.Config, prefix string) (*invitationPanel, error) {
-	if !p.config.IndependentAuth || p.config.Access == nil || p.config.Access.Source != nil ||
-		p.config.AdminSecurity.Mail == nil {
+	if !p.config.independentAuth || p.config.access == nil || p.config.access.Source != nil ||
+		p.config.adminSecurity.Mail == nil {
 		return nil, errors.New("flint: administrator invitations require independent auth, built-in access and an auth mail sender")
 	}
 	if cfg.Workflow.Store != "database" {

@@ -1,10 +1,10 @@
 # Panel access
 
-Enable role-based access control with `Config.Access`. It works with the host's Laravel session, a custom identity resolver, or the independent Flint login. Each panel selects its existing login mode. Users gain membership through an explicit grant to their `Principal`. For example, `laravel/42` and `flint-admin/42` identify different participants.
+Enable role-based access control with `flint.Access(...)`. It works with the host's Laravel session, a custom identity resolver, or the independent Flint login. Each panel selects its existing login mode. Users gain membership through an explicit grant to their `Principal`. For example, `laravel/42` and `flint-admin/42` identify different participants.
 
 ## Enable and run
 
-Install `flint.Access()` in `NewWithModules` to add the Access page to React and Vue. The management API is available through the registered panel with or without the page.
+Install `flint.Access(accessCfg)` in `flint.New` to add the Access page to React and Vue (or set `AccessConfig.Headless: true` for the API without the page). The management API is available through the registered panel with or without the page.
 
 For built-in storage, enable `Access` on the host's panel, run its migrations, then run the host command `flint:admin:access:bootstrap NAMESPACE SUBJECT` with the exact ID of a verified administrator. Bootstrap grants global `access.manage`
 and is safe to repeat. The command does not designate a host user as an administrator. A built-in
@@ -72,7 +72,7 @@ A WebSocket or event adapter verifies identity and session validity independentl
 
 ### Replace panel admission or business policy
 
-Set `AccessConfig.Policies.Admission` to make the host policy decide whether a verified account enters the panel. A host with legacy `Authorize` or `AuthorizePrincipal` may migrate it to `Admission`. With no replacement, Flint checks panel membership and runs any configured legacy admission policy.
+Set `AccessConfig.Policies.Admission` to make the host policy decide whether a verified account enters the panel. A host with `Config.Authorize` may migrate it to `Admission`. With no replacement, Flint checks panel membership and runs any configured admission policy.
 
 For a business permission, `Policies.ByPermission` takes precedence over `Policies.Default`. A key explicitly assigned to legacy `Delegated` retains its existing membership and grant behavior. Other keys without a host decision use the local snapshot. Given an applicable replacement, Flint uses its decision directly. A denial never falls through to the snapshot or another policy. The application's existing route and model authorization callbacks and model query scopes still apply where configured. Management retains its authoritative check for global `access.manage`.
 
@@ -104,7 +104,7 @@ Run the [staff directory example](../access_external_example_test.go) with
 
 ### Use Laravel Go policies
 
-Laravel Go exposes typed authorization policies through `auth.Ability`. To reuse a host policy for a write, resolve the host actor from the verified `Principal` and call the policy in `AuthorizePrincipal` or `ModelOptions.Authorize`, depending on what it protects. The call `auth.Allows(ctx, actor, ability)` runs the policy with an explicit actor, so the adapter can also use it outside HTTP. Return `resource.ErrForbidden` for a denied model operation and propagate infrastructure errors. The host controls any mapping from independent Flint accounts to its own actors. [Laravel Go authorization](https://laravel.com/go/docs/authorization)
+Laravel Go exposes typed authorization policies through `auth.Ability`. To reuse a host policy for a write, resolve the host actor from the verified `Principal` and call the policy in `Config.Authorize` or `ModelOptions.Authorize`, depending on what it protects. The call `auth.Allows(ctx, actor, ability)` runs the policy with an explicit actor, so the adapter can also use it outside HTTP. Return `resource.ErrForbidden` for a denied model operation and propagate infrastructure errors. The host controls any mapping from independent Flint accounts to its own actors. [Laravel Go authorization](https://laravel.com/go/docs/authorization)
 
 A host that already uses an ACL can return permitted scopes for selected keys through `AccessConfig.Delegated`. A normal denial returns an empty scope set. To own the whole membership and role catalogue, provide an `AccessSource` that maps the host's data into Flint snapshots. Each installation defines its identity and permission mappings explicitly.
 
@@ -145,7 +145,7 @@ If a module is disabled or a permission is no longer registered, its previously 
 
 **Access** separates three actions: define permissions under **Roles**, admit existing accounts under **Members**, and assign a role to an admitted member under **Assignments**. Members lists admitted identities and their assigned roles with scope; it is not a list of every registered local account. The tabs can be linked with `#tab-roles`, `#tab-members` and `#tab-assignments` on the Access URL. The **Owner** badge reflects an existing system-superuser designation, not an ordinary role assignment. Removing membership revokes panel access and its assignments without deleting the account; deleting a role removes all assignments of that role. Revoking an assignment affects only that member, role and scope.
 
-For independent Flint authentication, install `flint.AccessWithAdministrators()` instead of `flint.Access()` to add the **Administrators** directory and group it with **Roles**. It requires global `access.manage`, also checks the authoritative catalogue on direct requests, and lists the local Flint accounts, including accounts without membership. It does not query Laravel users or an external SSO directory. The original Access route and API are unchanged.
+For independent Flint authentication, pass `flint.Access(flint.AccessConfig{Administrators: true})` to add the **Administrators** directory and group it with **Roles**. It requires global `access.manage`, also checks the authoritative catalogue on direct requests, and lists the local Flint accounts, including accounts without membership. It does not query Laravel users or an external SSO directory. The original Access route and API are unchanged.
 
 With the built-in access store and a current SDK, a local owner can **Move to trash** an ordinary account and **Restore** it from the **Deleted** filter. No current owner can be moved to trash, even if there are several owners. Remove the target’s ownership explicitly first. The action leaves the email reserved and ordinary roles untouched; trash is not removal from the **Members** catalogue. The server fences password, linked SSO, browser sessions and realtime access while trashed. Restoring an account requires a fresh sign-in; previous sessions do not revive. There is no physical delete action. Non-owner managers, external access sources and older SDKs retain a read-only live directory.
 

@@ -30,8 +30,8 @@ func TestIndependentPreferenceModules(t *testing.T) {
 		"DATABASE_URL":   "sqlite:" + filepath.Join(t.TempDir(), "preferences.sqlite"),
 		"SESSION_DRIVER": "memory",
 	}))
-	cfg := flint.Config{Authorize: policies.Panel}
-	replaceStarterPanel(t, &options, flint.NewWithModules(cfg, flint.PersonalTheme()))
+	cfg := flint.Config{Authorize: policies.PanelPrincipal}
+	replaceStarterPanel(t, &options, flint.New(cfg, flint.PersonalTheme()))
 	theme := laraveltest.New(t, options)
 	theme.Command("migrate --force").AssertSuccessful()
 	assertTable(t, theme, modeTable, true)
@@ -42,7 +42,7 @@ func TestIndependentPreferenceModules(t *testing.T) {
 	theme.ActingAs(account).PostJSON(modeURL, map[string]string{"mode": "dark"}).AssertOK()
 	theme.ActingAs(account).PostJSON(localeURL, map[string]string{"locale": "ru"}).AssertStatus(http.StatusNotFound)
 
-	replaceStarterPanel(t, &options, flint.NewWithModules(cfg, flint.Locale()))
+	replaceStarterPanel(t, &options, flint.New(cfg, flint.Locale()))
 	language := laraveltest.New(t, options)
 	language.Command("migrate --force").AssertSuccessful()
 	assertTable(t, language, localeTable, true)
@@ -50,7 +50,7 @@ func TestIndependentPreferenceModules(t *testing.T) {
 	language.ActingAs(account).Get("/admin").AssertOK().AssertProp("locale", "ru").AssertSee("lang=\"ru\"")
 	language.ActingAs(account).PostJSON(modeURL, map[string]string{"mode": "light"}).AssertStatus(http.StatusNotFound)
 
-	replaceStarterPanel(t, &options, flint.NewWithModules(cfg, flint.PersonalTheme(), flint.Locale()))
+	replaceStarterPanel(t, &options, flint.New(cfg, flint.PersonalTheme(), flint.Locale()))
 	upgraded := laraveltest.New(t, options)
 	upgraded.Command("migrate --force").AssertSuccessful()
 	upgraded.ActingAs(account).Get("/admin").AssertOK().

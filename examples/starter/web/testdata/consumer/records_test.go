@@ -15,7 +15,7 @@ import (
 )
 
 func TestConsumerUpdateRecord(t *testing.T) {
-	panel := flint.NewWithModules(flint.Config{AuthorizePrincipal: allowPanel}, flint.CRUD(consumerCategories()))
+	panel := flint.New(flint.Config{Authorize: allowPanel}, flint.CRUD(consumerCategories()))
 	ctx := openConsumer(t, panel, migrations.All).Context()
 	owner := asAccount(ctx, "owner")
 	viewer := asAccount(ctx, "editor")

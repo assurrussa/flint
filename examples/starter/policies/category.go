@@ -16,19 +16,6 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// Panel requires a signed-in host user with panel access.
-func Panel(r *web.Request) error {
-	user := auth.User[models.User](r)
-	if user == nil {
-		return auth.ErrUnauthenticated
-	}
-	if !user.Admin {
-		return resource.ErrForbidden
-	}
-
-	return nil
-}
-
 // ProjectAppearance reserves shared branding for the example's project owner.
 func ProjectAppearance(r *web.Request) error {
 	user := auth.User[models.User](r)

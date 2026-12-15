@@ -1,7 +1,7 @@
 # Independent administrator authentication
 
-Set `flint.Config.IndependentAuth` to give Flint its own accounts and
-server-side sessions. Add `AdminSecurity` for MFA, recovery and outgoing
+Install `flint.IndependentAuth(...)` to give Flint its own accounts and
+server-side sessions. Configure `IndependentAuthConfig.Security` for MFA, recovery and outgoing
 mail. Applications that use their own login continue to supply their
 existing identity and access policies. See the [React starter](../examples/starter/README.md)
 for the Dokploy configuration and exact environment variables.
@@ -10,7 +10,7 @@ for the Dokploy configuration and exact environment variables.
 
 Apply the panel migrations before serving requests. On an unused database,
 `FIRST_ADMIN_SETUP_TOKEN` in the starter enables the setup form at
-`/admin/auth/register`. The host supplies the token to `flint.Config.FirstAdminSetupToken`.
+`/admin/auth/register`. The host supplies the token to `flint.IndependentAuthConfig.FirstAdminSetupToken`.
 Use a random 32-byte hex token and remove it after setup. The same one-time
 operation also runs on the first `flint:admin:create EMAIL`. Account creation,
 system superuser status and the setup fence commit together.
@@ -90,8 +90,10 @@ editor := &flint.ProfileEditor{
     },
     Load: loadDetails, Validate: validateDetails, Save: saveDetails,
 }
-cfg := flint.Config{IndependentAuth: true, AdminProfile: editor}
-panel := flint.NewWithModules(cfg, flint.Settings())
+panel := flint.New(flint.Config{},
+    flint.IndependentAuth(flint.IndependentAuthConfig{Profile: editor}),
+    flint.Settings(),
+)
 ```
 
 For independent accounts Flint prepends the display name. It keeps an
@@ -105,7 +107,7 @@ For host login, set `Editor: editor` on your existing
 Declare a field with key `name` if users can change their display name and
 return the saved name from `Identity`. Without an editor the host profile
 remains read-only. Do not combine `Editor` with `UpdateName` or
-`Config.AdminProfile` with a replacement profile module.
+`IndependentAuthConfig.Profile` with a replacement profile module.
 
 Custom clients should submit a native HTML form to `profileForm.url` with
 `method="post"`, the session CSRF token and URL-encoded fields. The editor
@@ -239,7 +241,7 @@ application-owned `vendor/` overrides; exercise those with a test render for
 each language when installing them. The outbox stores the final rendered
 content encrypted.
 
-AuthHub is an explicit provider set through `flint.Config.AdminSSO`.
+AuthHub is an explicit provider set through `flint.IndependentAuthConfig.SSO`.
 Apply its migrations, then call `panel.ReadyAdminSSO(app.Context(ctx))`
 before advertising readiness. PostgreSQL, MySQL and file-backed SQLite are
 supported. Allow at least two database connections when setting a pool

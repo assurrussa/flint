@@ -112,9 +112,9 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 ) *replica {
 	t.Helper()
 	store := &replica{}
-	store.panel = flint.NewWithModules(flint.Config{Access: &flint.AccessConfig{
-		Source: source, Permissions: []string{"orders", "personal"}, RefreshInterval: time.Second,
-	}})
+	store.panel = flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+		Headless: true, Source: source, Permissions: []string{"orders", "personal"}, RefreshInterval: time.Second,
+	}))
 	wsURL, err := url.Parse(socket)
 	if err != nil || (wsURL.Scheme != "http" && wsURL.Scheme != "https") ||
 		wsURL.Hostname() == "" || wsURL.Port() == "" {

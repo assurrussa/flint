@@ -44,13 +44,13 @@ func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
 	j := audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})
 	cfg := flint.Config{
 		BasePath: "/manage", Journal: j,
-		AuthorizePrincipal: func(context.Context, flint.Principal) error { return nil },
+		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}
 	if policy.replica != "" {
 		cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "staff", Subject: "staff"}, true, nil
 		}
-		cfg.AuthorizePrincipal = func(ctx context.Context, _ flint.Principal) error {
+		cfg.Authorize = func(ctx context.Context, _ flint.Principal) error {
 			ok, err := db.Table("current_staff").WhereEq("id", 1).Exists(ctx)
 			if err != nil {
 				return err
@@ -91,7 +91,7 @@ func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
 		opts.Export = flint.Export[historyProduct]().Fields("name", "price").Formats(excel.CSV).
 			Authorize(func(context.Context) error { return nil })
 	}
-	p := flint.NewWithModules(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
 	app := appearanceAppOptions(t, p, "fixture_")
 	if policy.replica != "" {
 		app.Env = app.Env.With(map[string]string{"DB_READ_HOSTS": policy.replica, "DB_STICKY": "false"})

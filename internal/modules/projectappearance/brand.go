@@ -15,7 +15,7 @@ import (
 const brandPath = "/settings/brand"
 
 func (h appearanceHandler) saveBrand(r *web.Request) *web.Response {
-	if _, err := h.webService(r).PrepareSave(r.Context()); err != nil {
+	if _, err := h.service.PrepareSave(r.Context()); err != nil {
 		return appearanceRejection(r, err)
 	}
 	if r.ContentLength > 2*appearance.BrandUploadLimit+65536 {

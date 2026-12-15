@@ -109,7 +109,7 @@ func legacyFlintCookie(value, path, domain string) *http.Cookie {
 
 func newAdminCookieClient(t *testing.T) *webtest.Client {
 	t.Helper()
-	panel := flint.NewWithModules(flint.Config{IndependentAuth: true})
+	panel := flint.New(flint.Config{}, flint.IndependentAuth())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "cookie_recovery_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "SESSION_DOMAIN": "." + recoveryDomain, "BCRYPT_ROUNDS": "4",
 	}))

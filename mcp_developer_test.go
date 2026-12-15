@@ -62,9 +62,9 @@ func TestDeveloperMCPRegistration(t *testing.T) {
 		{flint.MCPDeveloperConfig{Authorize: verify, ClientContract: true}, "APP_ENV=local"},
 	} {
 		m := flint.MCPDeveloperModule(tc.cfg, testMCPPackage{})
-		assertStartupError(t, flint.NewWithModules(panelConfig(), crud, m), tc.want)
+		assertStartupError(t, flint.New(panelConfig(), crud, m), tc.want)
 	}
-	noDeveloper := flint.NewWithModules(panelConfig(), crud)
+	noDeveloper := flint.New(panelConfig(), crud)
 	if _, err := noDeveloper.OpenDeveloperMCP(developerApp(t, noDeveloper), "key"); !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatalf("disabled: %v", err)
 	}
@@ -94,7 +94,7 @@ func checkDeveloperCustomBundle(t *testing.T, client flint.Client) {
 	keys := []string{"tags", "books"}
 	module := developerModule(&access, keys...)
 	keys[1] = "hidden"
-	panel := flint.NewWithModules(cfg, module, flint.CRUD(
+	panel := flint.New(cfg, module, flint.CRUD(
 		developerModel("books", "book.field"), developerModel("tags", "tag.field"), developerModel("hidden", "private.control")))
 	ctx := developerApp(t, panel)
 	s, err := panel.OpenDeveloperMCP(ctx, "key")
@@ -151,7 +151,7 @@ func TestDeveloperMCPIsolatedPanels(t *testing.T) {
 	makePanel := func(key string, client flint.Client) *flint.Panel {
 		cfg := panelConfig()
 		cfg.Client, cfg.ClientFS = client, nil
-		return flint.NewWithModules(cfg, flint.CRUD(developerModel(key, "")), developerModule(&access, key))
+		return flint.New(cfg, flint.CRUD(developerModel(key, "")), developerModule(&access, key))
 	}
 	first, second := makePanel("one", flint.React), makePanel("two", flint.Vue)
 	a, b := developerApp(t, first), developerApp(t, second)
@@ -203,7 +203,7 @@ func TestDeveloperMCPRechecksGrant(t *testing.T) {
 			return access, failure
 		},
 	}, testMCPPackage{})
-	panel := flint.NewWithModules(panelConfig(), module, flint.CRUD(developerModel("books", "")))
+	panel := flint.New(panelConfig(), module, flint.CRUD(developerModel("books", "")))
 	ctx := developerApp(t, panel)
 	for _, token := range []string{"", "flint_mcp_personal", "key"} {
 		if _, err := panel.OpenDeveloperMCP(ctx, token); err == nil {
@@ -265,7 +265,7 @@ func TestDeveloperMCPRevocationDuringConcurrentCall(t *testing.T) {
 			return flint.DeveloperAccess{Subject: "dev", Resources: []string{"books"}}, nil
 		},
 	}
-	panel := flint.NewWithModules(panelConfig(), flint.MCPDeveloperModule(cfg, testMCPPackage{}),
+	panel := flint.New(panelConfig(), flint.MCPDeveloperModule(cfg, testMCPPackage{}),
 		flint.CRUD(developerModel("books", "")))
 	ctx := developerApp(t, panel)
 	s, err := panel.OpenDeveloperMCP(ctx, "key")

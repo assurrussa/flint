@@ -26,11 +26,12 @@ const (
 
 func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 	const permission = "chat.read"
-	p := flint.NewWithModules(flint.Config{
-		IndependentAuth: true,
-		AdminSecurity:   flint.AdminSecurityConfig{MFA: flint.MFARequired},
-		Access:          &flint.AccessConfig{Permissions: []string{permission}},
-	})
+	p := flint.New(flint.Config{},
+		flint.IndependentAuth(flint.IndependentAuthConfig{
+			Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+		}),
+		flint.Access(flint.AccessConfig{Headless: true, Permissions: []string{permission}}),
+	)
 	cfg := realtimeConfig(t, p)
 	var captured realtime.Binding
 	cfg.RegisterBinding = func(_ context.Context, binding realtime.Binding) error {
@@ -84,9 +85,10 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 
 func TestIndependentRealtimeRenewsOnlyTheSameSSOLogin(t *testing.T) {
 	stub := &testSSOProvider{mfa: true}
-	p := flint.NewWithModules(flint.Config{
-		IndependentAuth: true, AdminSecurity: flint.AdminSecurityConfig{MFA: flint.MFARequired}, AdminSSO: stub,
-	})
+	p := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+		Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+		SSO:      stub,
+	}))
 	app := newRealtimeSSOBrowser(t, p, recoveryEmail)
 	client := app.Client.WithoutRedirects()
 	local, codes := enrollSSOBrowserTOTP(t, client)

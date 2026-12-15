@@ -224,7 +224,7 @@ modules = append(modules, flintmcp.New(flintmcp.Config{},
         ProposeCreate("name", "price", "seller").
         ProposeUpdate("price").PageSize(25),
 ))
-panel := flint.NewWithModules(config, modules...)
+panel := flint.New(config, modules...)
 return panel.Run(options)
 ```
 
@@ -256,9 +256,9 @@ row policy and the relation's allowed choices. Changing the creation
 contract can require a fresh key. Changing a relation on update is
 unsupported.
 
-Enable `Config.IndependentAuth` and built-in `Config.Access` with no external
-source. Use `AuthorizePrincipal` for additional admission rules that must
-also run in the CLI. HTTP-only `Config.Authorize` is incompatible. A custom
+Install `flint.IndependentAuth(...)` and built-in `flint.Access(...)` with no external
+source. Use `Config.Authorize` for additional admission rules that must
+also run in the CLI. A custom
 bundle must include `Flint/Settings/MCPKeys` and, when proposals are
 enabled, `Flint/MCP/Proposals`. Run the application's
 migrations after enabling the module. Route application logs to stderr

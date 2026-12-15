@@ -36,8 +36,8 @@ func TestResourceNavigation(t *testing.T) {
 					navigationResource("photos", resource.Navigation{Parent: flint.ResourceDestination("products"), Hidden: true}, nil),
 				},
 			}
-			cfg := flint.Config{Client: frontend, BasePath: "/panel", AuthorizePrincipal: authorizeStaff}
-			panel := flint.NewWithModules(cfg, flint.Sidebar(), flint.Breadcrumbs(), flint.Search(), flint.CRUD(), catalog)
+			cfg := flint.Config{Client: frontend, BasePath: "/panel", Authorize: authorizeStaff}
+			panel := flint.New(cfg, flint.Sidebar(), flint.Breadcrumbs(), flint.Search(), flint.CRUD(), catalog)
 			client := laraveltest.New(t, appearanceAppOptions(t, panel, "nav_"))
 			execConnectionFixture(t, client.Context(), connectionRecordsDDL, "INSERT INTO connection_records VALUES (1, 'Desk', 1)")
 			user := exampleUser("42")
@@ -76,7 +76,7 @@ func TestResourceNavigationPolicies(t *testing.T) {
 		navigationResource("zebra", resource.Navigation{}, nil),
 		navigationResource("alpha", resource.Navigation{}, nil),
 	)
-	panel := flint.NewWithModules(panelConfig(), section, crud, flint.Breadcrumbs())
+	panel := flint.New(panelConfig(), section, crud, flint.Breadcrumbs())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "nav_"))
 	execConnectionFixture(t, client.Context(), connectionRecordsDDL)
 	client.Get("/admin/private").AssertStatus(http.StatusForbidden)
@@ -90,6 +90,6 @@ func TestResourceNavigationPolicies(t *testing.T) {
 func TestResourceNavigationRejectsInvalidParents(t *testing.T) {
 	for _, parent := range []string{"host.missing", flint.ResourceDestination("products")} {
 		crud := flint.CRUD(navigationResource("products", resource.Navigation{Parent: parent}, nil))
-		assertStartupError(t, flint.NewWithModules(panelConfig(), crud), "unknown or circular parent")
+		assertStartupError(t, flint.New(panelConfig(), crud), "unknown or circular parent")
 	}
 }

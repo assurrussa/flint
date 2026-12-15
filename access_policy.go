@@ -260,7 +260,7 @@ type admissionEvidence struct {
 
 func (p *Panel) authorizeAdmission(ctx context.Context, view SnapshotView, socket *SocketAccess) (admissionEvidence, error) {
 	evidence := admissionEvidence{observation: view.observation}
-	policies := p.config.Access.Policies
+	policies := p.config.access.Policies
 	if policies != nil && policies.Admission != nil {
 		var used atomic.Bool
 		view.used = &used
@@ -286,19 +286,19 @@ func (p *Panel) authorizeAdmission(ctx context.Context, view SnapshotView, socke
 		return evidence, resource.ErrForbidden
 	}
 	evidence.usedSnapshot = true
-	if socket != nil && p.config.AuthorizePrincipal != nil {
+	if socket != nil && p.config.Authorize != nil {
 		evidence.observation.ObservedAt = time.Time{}
 	}
 	return evidence, nil
 }
 
 func (p *Panel) hasCustomAdmission() bool {
-	cfg := p.config.Access
+	cfg := p.config.access
 	return cfg != nil && cfg.Policies != nil && cfg.Policies.Admission != nil
 }
 
 func (p *Panel) allowsAutonomousColdStart() bool {
-	return p.hasCustomAdmission() && p.config.Access.Policies.AllowColdStart
+	return p.hasCustomAdmission() && p.config.access.Policies.AllowColdStart
 }
 
 func cloneSocketAccess(socket *SocketAccess) *SocketAccess {

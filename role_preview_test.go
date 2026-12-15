@@ -37,7 +37,7 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 				return who(subject), subject != "", nil
 			}
 			var denyPreview atomic.Bool
-			cfg.Access = &flint.AccessConfig{
+			accessCfg := flint.AccessConfig{
 				RefreshInterval: time.Hour,
 				Permissions:     []string{"reports.view", "reports.delegated", "reports.export"},
 				Policies: &flint.AccessPolicies{
@@ -123,7 +123,7 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 					return nil
 				},
 			}
-			panel = flint.NewWithModules(cfg, flint.Access(), flint.RolePreview(), flint.NotificationCenter(), reports)
+			panel = flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(), flint.NotificationCenter(), reports)
 			opts := appearanceAppOptions(t, panel, "preview_")
 			opts.Routes.Web = func(router *routing.Router, _ *config.Config) {
 				router.Get("/panel/{remaining...}", func(*web.Request) *web.Response { return web.Text("host catch-all") })
@@ -135,7 +135,7 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			}
 			t.Cleanup(panel.StopAccess)
 			waitForAccess(t, panel)
-			source, ok := cfg.Access.Source.(*accessFixtureSource)
+			source, ok := accessCfg.Source.(*accessFixtureSource)
 			if !ok {
 				t.Fatal("missing counted access fixture")
 			}
@@ -250,10 +250,10 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 		}
 		return resolve(ctx, row)
 	}
-	panel := flint.NewWithModules(flint.Config{
+	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-		Access:           &flint.AccessConfig{Source: source, RefreshInterval: time.Hour},
-	}, flint.RolePreview(), detail, flint.CRUD(flint.Model(reviewResourceDefinition("scoped"), scoped)))
+	}, flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}),
+		flint.RolePreview(), detail, flint.CRUD(flint.Model(reviewResourceDefinition("scoped"), scoped)))
 	options := appearanceAppOptions(t, panel, "preview_")
 	if dsn != "" {
 		options.Env = options.Env.With(map[string]string{"DATABASE_URL": dsn})
@@ -347,16 +347,18 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 			source.current.Store(&original)
 			cfg := panelConfig()
 			cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil }
-			cfg.Access = &flint.AccessConfig{Source: source, RefreshInterval: time.Hour}
 			var checks, reads int
 			widget := dashboard.Metric("private", "Private").Span(3).
 				Authorize(func(*web.Request) error { checks++; return nil }).
 				Value(func(*web.Request) (string, error) { reads++; return "live", nil })
-			modules := []flint.Module{flint.Dashboard(), flint.DashboardWidgets(widget)}
+			modules := []flint.Module{
+				flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}),
+				flint.Dashboard(), flint.DashboardWidgets(widget),
+			}
 			if enabled {
 				modules = append(modules, flint.RolePreview())
 			}
-			panel := flint.NewWithModules(cfg, modules...)
+			panel := flint.New(cfg, modules...)
 			client := laraveltest.New(t, appearanceAppOptions(t, panel, "preview_"))
 			ctx := client.Context()
 			if err := panel.StartAccess(ctx); err != nil {

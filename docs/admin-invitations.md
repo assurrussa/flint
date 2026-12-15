@@ -89,7 +89,7 @@ web server, `queue:work` and `schedule:work`. The starter registers the native
 queue and workflow migrations when invitations are enabled. Run `migrate --force`
 once before starting the worker or scheduler. The web runtime continues to run
 Flint's existing encrypted authentication mail outbox. Installed custom Laravel
-applications pass `flint.Config.AdminInvitations: true`, install
+applications pass `flint.IndependentAuth(flint.IndependentAuthConfig{Invitations: true, ...})`, install
 `flint.Settings()`, and register the native migrations once themselves.
 Templates are native mail views; the existing auth mail sender determines the
 transport, and NotifyHub is not required.

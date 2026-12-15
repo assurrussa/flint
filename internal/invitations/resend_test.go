@@ -112,10 +112,10 @@ func TestAcceptCancelsPendingResendAndPreventsAnother(t *testing.T) {
 func resendTestService(t *testing.T) (ctx context.Context, service *invitations.Service, firstOwner, nextOwner int64) {
 	t.Helper()
 	mail := adminauth.Settings{Mail: resendMailbox{}}
-	panel := flint.NewWithModules(flint.Config{
-		IndependentAuth: true, Access: &flint.AccessConfig{}, AdminInvitations: true,
-		TablePrefix: resendTestPrefix, AdminSecurity: mail,
-	}, flint.Settings(), flint.AccessWithAdministrators())
+	panel := flint.New(flint.Config{TablePrefix: resendTestPrefix},
+		flint.IndependentAuth(flint.IndependentAuthConfig{Invitations: true, Security: mail}),
+		flint.Settings(), flint.Access(flint.AccessConfig{Administrators: true}),
+	)
 	app := laraveltest.New(t, laravel.Options{
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV": "testing", "APP_URL": "https://example.test", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),

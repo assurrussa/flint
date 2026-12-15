@@ -125,7 +125,7 @@ func (s MetricSpec) Count() flint.DashboardWidget {
 	}
 	return s.Value(func(r *web.Request) (string, error) {
 		total, err := flint.From(r).CountRecords(r, key)
-		// HTTP-only admission may have no principal for direct operations.
+		// Hide the count widget when direct counting is unauthenticated.
 		if errors.Is(err, flint.ErrUnauthenticated) {
 			return "", resource.ErrForbidden
 		}

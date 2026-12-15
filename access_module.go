@@ -2,6 +2,7 @@ package flint
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -39,14 +40,14 @@ func (ops accessOperations) AdministratorInvitationLink(r *web.Request) (url str
 	if !ops.AdministratorTrashEnabled() || invitationOwner(r) != nil {
 		return "", false
 	}
-	if !ops.config.AdminInvitations {
+	if !ops.config.adminInvitations {
 		return "", true
 	}
 	return panelweb.URL(panelweb.BasePath(r.Context()), adminInvitationSettings), true
 }
 
 func (ops accessOperations) AdministratorTrashEnabled() bool {
-	return ops.config.IndependentAuth && ops.config.Access != nil && ops.config.Access.Source == nil
+	return ops.config.independentAuth && ops.config.access != nil && ops.config.access.Source == nil
 }
 
 func (ops accessOperations) ChangeAdministratorTrash(ctx context.Context, id, revision int64, restore bool) error {
@@ -84,12 +85,56 @@ func withAccessPanel(r *web.Request, p *Panel) *web.Request {
 	return accessmodule.WithOperations(r, accessOperations{p})
 }
 
-// Access installs the access management page for a panel with RBAC enabled.
-func Access() Module { return accessmodule.New() }
+type accessFeature struct {
+	cfg AccessConfig
+	err error
+}
 
-// AccessWithAdministrators installs Access plus a directory of local
-// accounts. It requires independent Flint authentication and AccessConfig.
-func AccessWithAdministrators() Module { return accessmodule.WithAdministrators() }
+// Access installs RBAC runtime, authorization checks and, unless Headless is set,
+// the access management UI. Set Administrators to include the local administrator
+// directory (requires IndependentAuth and the built-in Access store).
+func Access(cfg ...AccessConfig) Module {
+	var settings AccessConfig
+	var err error
+	switch {
+	case len(cfg) > 1:
+		err = errors.New("flint: expected at most one AccessConfig")
+	case len(cfg) == 1:
+		settings = cfg[0]
+		if settings.Headless && settings.Administrators {
+			err = errors.New("flint: Access cannot enable both Headless and Administrators")
+		}
+	}
+	var module Module
+	switch {
+	case settings.Headless:
+		module = Module{ID: accessModuleID}
+	case settings.Administrators:
+		module = accessmodule.WithAdministrators()
+	default:
+		module = accessmodule.New()
+	}
+	panelweb.SetModuleFeature(&module, accessFeature{cfg: settings, err: err})
+	panelweb.SetCompileHooks(&module, compileAccessBefore, compileAccessAfter)
+	return module
+}
+
+func compileAccessBefore(raw any) error {
+	ctx, ok := raw.(*compileContext)
+	if !ok {
+		return errors.New("flint: invalid access compile context")
+	}
+	ctx.modules[ctx.index] = withAdministratorGrid(ctx.module, ctx.bundle)
+	return nil
+}
+
+func compileAccessAfter(raw any) error {
+	ctx, ok := raw.(*compileContext)
+	if !ok {
+		return errors.New("flint: invalid access compile context")
+	}
+	return ctx.panel.compileAccess(ctx.operations, ctx.registry)
+}
 
 // withAdministratorGrid selects an additive SDK page at registration, not at
 // request time. Clone slices so the same declaration is reusable across clients.
