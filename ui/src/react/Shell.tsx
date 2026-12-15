@@ -5,8 +5,8 @@ import registry from 'virtual:flint-slots'
 
 import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
-import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps, SlotProps } from '../shared/contracts.ts'
-import { currentLocale, localizedError } from '../shared/locale.ts'
+import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ProfilePageProps, ShellProps, SlotProps } from '../shared/contracts.ts'
+import { currentLocale, localized, localizedError } from '../shared/locale.ts'
 import { closeNavigation, initials, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
 import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
 import '../shared/operations.css'
@@ -206,8 +206,8 @@ export function RootPage(props: ShellProps) {
   )
 }
 
-export function ProfilePage(props: ShellProps) {
-  const { t } = useLocale()
+export function ProfilePage({ profileForm, ...props }: ProfilePageProps) {
+  const { t, language } = useLocale()
   const profile = props.profile
   return (
     <Shell {...props} title={t('Profile')} active={profile?.profileUrl}>
@@ -230,7 +230,23 @@ export function ProfilePage(props: ShellProps) {
             <section className="flint-panel flint-section">
               <h2>{t('Contact information')}</h2>
               <dl><dt>{t('Email')}</dt><dd>{profile.email}</dd></dl>
-              {profile.editUrl && <details className="flint-profile-edit">
+              {profileForm ? (
+                <form className="flint-account-form flint-profile-edit" action={profileForm.url} method="post">
+                  <input name="_token" type="hidden" value={csrfToken()} />
+                  {profileForm.fields.map(field => {
+                    const errorID = 'profile-error-' + field.key
+                    return <div key={field.key}>
+                      <label>{localized(language, field.label, field.labels)}
+                        <input name={field.key} required={field.required} defaultValue={field.value}
+                               autoComplete={field.key === 'name' ? 'name' : undefined}
+                               aria-invalid={!!field.error} aria-describedby={field.error ? errorID : undefined} />
+                      </label>
+                      {field.error && <p className="flint-field-error" id={errorID} role="alert">{field.error}</p>}
+                    </div>
+                  })}
+                  <button type="submit" className="flint-button">{t('Save profile')}</button>
+                </form>
+              ) : profile.editUrl && <details className="flint-profile-edit">
                 <summary>{t('Edit profile')}</summary>
                 <form className="flint-account-form" action={profile.editUrl} method="post">
                   <input name="_token" type="hidden" value={csrfToken()} />

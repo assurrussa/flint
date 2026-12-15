@@ -1,4 +1,4 @@
-// Package profile contributes the account menu and read-only profile.
+// Package profile contributes the account menu and the current user's profile.
 package profile
 
 import (
@@ -7,8 +7,11 @@ import (
 
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
+
+const page = "Flint/Settings/Profile"
 
 // Identity contains only the public information displayed by Flint.
 type Identity struct {
@@ -19,16 +22,18 @@ type Identity struct {
 	Roles     []Role `json:"roles,omitempty"`
 }
 
-// Options connects the read-only profile to the host identity and session.
+// Role describes one visible assignment.
 type Role struct {
 	Name  string `json:"name"`
 	Scope string `json:"scope,omitempty"`
 }
 
+// Options connects the profile to the host identity and session.
 type Options struct {
 	UpdateName func(*web.Request) *web.Response
 	Identity   func(*web.Request) (Identity, error)
 	LogoutURL  string
+	Editor     *Editor
 }
 
 type view struct {
@@ -41,15 +46,31 @@ type view struct {
 	EditURL     string `json:"editUrl,omitempty"`
 }
 
-// New adds the account menu and a read-only profile page.
+// New uses the host's identity and optional editor.
 func New(options Options) panelweb.Module {
-	const page = "Flint/Settings/Profile"
+	return newProfile(options, nil)
+}
 
+type accountLoader func(*web.Request) (adminauth.Account, error)
+
+// NewIndependent keeps the built-in name field alongside application fields.
+func NewIndependent(options Options, load accountLoader) panelweb.Module {
+	return newProfile(options, load)
+}
+
+func newProfile(options Options, load accountLoader) panelweb.Module {
 	routes := []panelweb.Route{{
 		Method: http.MethodGet, Path: panelweb.ProfilePath, Page: page, Destination: panelweb.ProfileID,
 	}}
-	if options.UpdateName != nil {
-		routes = append(routes, panelweb.Route{Method: http.MethodPost, Path: panelweb.ProfilePath, Handler: options.UpdateName})
+	var save web.Handler = options.UpdateName
+	var editorErr error
+	if options.Editor != nil {
+		editor := newEditor(*options.Editor, load)
+		editorErr = editor.check(options.UpdateName != nil)
+		routes[0].Handler, save = editor.show, editor.save
+	}
+	if save != nil {
+		routes = append(routes, panelweb.Route{Method: http.MethodPost, Path: panelweb.ProfilePath, Handler: save})
 	}
 	return panelweb.Module{
 		ID: panelweb.ProfileID,
@@ -61,7 +82,7 @@ func New(options Options) panelweb.Module {
 				return errors.New("the logout URL must be a local absolute path")
 			}
 
-			return nil
+			return editorErr
 		},
 		Slots:  []panelweb.Slot{{ID: panelweb.ProfileID, Position: panelweb.SlotHeader, Order: 40}},
 		Pages:  []string{page},
@@ -80,7 +101,7 @@ func New(options Options) panelweb.Module {
 			if panelweb.HasServerSession(r) {
 				logoutURL = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AdminLogoutPath)
 				securityURL = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AdminAccountPath)
-				if options.UpdateName != nil {
+				if options.UpdateName != nil || load != nil {
 					accountURL = securityURL + "?section=account"
 					securityURL += "?section=security"
 					editURL = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath)
