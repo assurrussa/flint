@@ -89,12 +89,11 @@ func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db
 	if err := s.checkAccess(ctx, resource.Create, &row); err != nil {
 		return err
 	}
-	if s.options.Connection != nil {
-		if _, err := s.writeScope(ctx); err != nil {
+	if s.options.Connection != nil || s.options.Create == nil {
+		if _, err := s.writeScope(ctx, resource.Create); err != nil {
 			return err
 		}
-	}
-	if s.historyEnabled(ctx) || len(s.relations) != 0 && !s.HasReactiveForm() {
+	} else if s.historyEnabled(ctx) || len(s.relations) != 0 && !s.HasReactiveForm() {
 		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
 			return err
 		}
@@ -210,7 +209,7 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 	ops := recordupdate.Store[T]{
 		Prepare: s.prepareUpdate(input),
 		Lock: func(ctx context.Context, id string) (T, error) {
-			query, err := s.writeScope(ctx)
+			query, err := s.writeScope(ctx, resource.Update)
 			if err != nil {
 				var empty T
 				return empty, err
@@ -307,6 +306,10 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 	if s.descriptor.SoftDelete {
 		return s.transitionTrash(ctx, id, revision, resource.Delete)
 	}
+	ctx, err := s.writeContext(ctx)
+	if err != nil {
+		return err
+	}
 	remove := s.options.Delete
 	if remove == nil {
 		remove = model.Delete[T]
@@ -391,13 +394,18 @@ func (s *store[T]) notify(ctx context.Context, operation resource.Operation, row
 }
 
 func (s *store[T]) prepareDelete(ctx context.Context, id, revision string) (T, error) {
+	builder, err := s.writeScope(ctx, resource.Delete)
+	if err != nil {
+		var empty T
+		return empty, err
+	}
 	if s.historyEnabled(ctx) {
-		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
+		if err := s.checkMutationConnection(ctx, builder); err != nil {
 			var empty T
 			return empty, err
 		}
 	}
-	row, err := s.find(ctx, id, true)
+	row, err := s.findOn(ctx, builder, id, true, true)
 	if err != nil {
 		return row, err
 	}

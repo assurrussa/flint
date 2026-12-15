@@ -1,0 +1,24 @@
+package laravelmodel
+
+import (
+	"context"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+func (s *store[T]) ListTitleAction(ctx context.Context, list resource.ListContext) (resource.ListTitleAction, error) {
+	if s.options.TitleAction == nil {
+		return resource.ListTitleAction{}, nil
+	}
+	filters, trashed, err := s.trashFilter(list.Filters)
+	if err != nil {
+		return resource.ListTitleAction{}, err
+	}
+	values, err := s.effectiveFilters(filters)
+	if err != nil {
+		return resource.ListTitleAction{}, err
+	}
+	list.Filters = values
+	list.Trashed = trashed
+	return s.options.TitleAction(ctx, list)
+}

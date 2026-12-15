@@ -389,7 +389,7 @@ func (s *store[T]) exportQuery(ctx context.Context, filters map[string]string, s
 	if err != nil {
 		return nil, err
 	}
-	query, err := s.filter(ctx, filtered, trashed)
+	query, err := s.listQuery(ctx, filtered, trashed)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +403,7 @@ func (s *store[T]) exportQuery(ctx context.Context, filters map[string]string, s
 	if err != nil {
 		return nil, err
 	}
-	// s.filter already restricts rows to the list policy. Intersect that SQL
+	// listQuery already restricts rows to the list policy. Intersect that SQL
 	// predicate with the one partition approved for the export.
 	predicate, err := s.accessScopePredicate(ctx, []rbac.ScopeRef{ref})
 	if err != nil {

@@ -280,7 +280,7 @@ func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPag
 	}
 	q.PageSize = p.pageSize
 	result, err := p.store.readPage(ctx, q, func() (*model.Builder[T], error) {
-		return p.store.filter(ctx, q.Filters, false)
+		return p.store.listQuery(ctx, q.Filters, false)
 	})
 	if err != nil {
 		return ReadPage{}, err

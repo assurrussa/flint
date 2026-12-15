@@ -254,6 +254,12 @@ async function checkEmptyProducts(owner, reader) {
   const create = page => page.getByRole('link', { name: 'New record', exact: true });
   await owner.goto(trash);
   await expect(empty(owner)).toContainText('Trash is empty.');
+  await owner.goto(trash + '&filter.stores.name=Riverside');
+  await button(owner, 'Remove filter Stores').click();
+  await expect(owner).toHaveURL(/\/panel\/demo-products\?filter\.deleted=true$/);
+  await button(owner, 'Remove filter Deleted only').click();
+  await expect(owner).toHaveURL(/\/panel\/demo-products$/);
+  await owner.goto(trash);
   const search = owner.getByRole('searchbox', { name: 'Search' });
   await search.fill('Signal Lamp');
   await search.press('Enter');

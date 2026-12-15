@@ -69,11 +69,12 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		},
 	}
 	return flint.Model(definition, flint.ModelOptions[models.DemoMessageAttachment]{
-		Scope:      demoAttachmentScope,
-		MediaScope: activeDemoAttachments,
-		Create:     createDemoMessageAttachment,
-		Delete:     detachDemoMessageAttachment,
-		Authorize:  a.authorizeMessageAttachment,
+		TitleAction: a.attachmentTitleAction,
+		Scope:       demoAttachmentScope,
+		MediaScope:  activeDemoAttachments,
+		Create:      createDemoMessageAttachment,
+		Delete:      detachDemoMessageAttachment,
+		Authorize:   a.authorizeMessageAttachment,
 		Filters: []crud.Option[models.DemoMessageAttachment]{crud.WithFilters(
 			crud.Scope(attachmentPostKey, "Post ID", filterAttachmentPost).WithLabels(map[string]string{"ru": "ID публикации"}),
 		)},
@@ -238,8 +239,6 @@ func (a demoAttachmentAccess) shareAttachmentLinks(r *web.Request, state *flint.
 				URL: flint.PanelURL(r, "/"+demoAttachmentKey) + "?" + url.Values{"filter." + attachmentPostKey: {id}}.Encode(),
 			}}
 		}
-	case flint.PanelURL(r, "/"+demoAttachmentKey):
-		return a.shareAttachmentCreateLink(r, state)
 	case flint.PanelURL(r, "/"+demoAttachmentKey+"/"+id+"/edit"):
 		if id != "" {
 			return a.shareAttachmentEditLinks(r, state)
@@ -253,36 +252,20 @@ func (a demoAttachmentAccess) canViewMessageAttachment(r *web.Request) bool {
 		a.authorizeMessageAttachment(r.Context(), resource.List, nil) == nil
 }
 
-func (a demoAttachmentAccess) canCreateMessageAttachment(r *web.Request) bool {
-	return flint.PanelMutationURL(r, "/"+demoAttachmentKey+"/create") != "" &&
-		a.checkDemoResource(r.Context(), demoAttachmentKey, resource.Create) == nil &&
-		a.authorizeMessageAttachment(r.Context(), resource.Create, nil) == nil
-}
-
-func (a demoAttachmentAccess) shareAttachmentCreateLink(r *web.Request, state *flint.PanelState) error {
-	if id := positiveAttachmentPost(r.URL.Query().Get("filter." + attachmentPostKey)); id != "" && a.canCreateMessageAttachment(r) {
-		active, err := activeDemoAttachmentPost(r.Context(), id)
-		if !active || err != nil {
-			return err
-		}
-		query := url.Values{"filter." + attachmentPostKey: {id}}
-		params := r.URL.Query()
-		for _, key := range []string{"page", "perPage", "sort"} {
-			if value := params.Get(key); value != "" {
-				query.Set(key, value)
-			}
-		}
-		state.Props["titleAction"] = struct {
-			URL    string            `json:"url"`
-			Label  string            `json:"label"`
-			Labels map[string]string `json:"labels"`
-		}{
-			flint.PanelURL(r, "/"+demoAttachmentKey+"/create") + "?" + query.Encode(),
-			"Attach a file",
-			map[string]string{"ru": "Прикрепить файл"},
-		}
+func (a demoAttachmentAccess) attachmentTitleAction(
+	ctx context.Context, list resource.ListContext,
+) (resource.ListTitleAction, error) {
+	id := positiveAttachmentPost(list.Filters[attachmentPostKey])
+	if id == "" || list.CreateURL == "" {
+		return resource.ListTitleAction{}, nil
 	}
-	return nil
+	active, err := activeDemoAttachmentPost(ctx, id)
+	if !active || err != nil {
+		return resource.ListTitleAction{}, err
+	}
+	return resource.ListTitleAction{
+		URL: list.CreateURL, Label: "Attach a file", Labels: map[string]string{"ru": "Прикрепить файл"},
+	}, nil
 }
 
 func positiveAttachmentPost(raw string) string {

@@ -17,6 +17,7 @@ type filterBinding[T any] struct {
 	fieldKey   string // Public field targeted by an exact or toggle filter.
 	prepare    func(string, map[string]managerProjection[T]) (crud.Predicate[T], error)
 	legacy     bool
+	trimSearch bool
 }
 
 type filterModel[T any] interface {

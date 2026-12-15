@@ -529,6 +529,9 @@ const russian: Record<string, string> = {
   'Access denied.': 'Доступ запрещён.',
   'Actions': 'Действия',
   'Active filters: {count}': 'Применено фильтров: {count}',
+  'Active filters': 'Применённые фильтры',
+  'Remove filter {name}': 'Снять фильтр {name}',
+  'Empty string': 'Пустая строка',
   'Accent color': 'Цвет акцента',
   'Lower intensity softens the background without changing your chosen colors.':
     'Чем ниже интенсивность, тем мягче фон. Выбранные цвета сохраняются.',
