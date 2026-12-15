@@ -16,6 +16,7 @@ import RecordValue from './RecordValue.vue'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
+import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
@@ -78,8 +79,11 @@ const filtersOpen = ref(filterCount.value > 0)
 const searchDraft = ref(searchValue.value)
 watch(searchValue, value => { searchDraft.value = value })
 const filterDraft = ref<Record<string, string>>({})
+const rangeDraft = ref<Record<string, { from: string, to: string }>>({})
 watch(() => JSON.stringify(props.filters), () => {
   filterDraft.value = Object.fromEntries(filterFields.value.map(({ key }) => [key, props.filters?.[key] ?? '']))
+  rangeDraft.value = Object.fromEntries(filterFields.value.filter(({ kind }) => isRangeFilterKind(kind))
+    .map(({ key }) => [key, parseRange(props.filters?.[key])]))
 }, { immediate: true })
 const importTrigger = ref<HTMLButtonElement>()
 function closeImport(refresh: boolean) {
@@ -354,6 +358,22 @@ function actionLabel(kind: RowAction) {
                      value="true" :checked="toggleChecked(filters?.[field.key])">
               {{ localized(locale.language, field.label, field.labels) }}
             </label>
+            <div v-else-if="isRangeFilterKind(field.kind)" class="flint-field">
+              <label :for="'filter-' + field.key + '-from'">{{ localized(locale.language, field.label, field.labels) }}</label>
+              <div class="flint-range-filter">
+                <input :id="'filter-' + field.key + '-from'" :name="'filter.' + field.key + '.from'"
+                       :type="field.kind === 'date_range' ? 'date' : 'text'"
+                       :inputmode="field.kind === 'int_range' ? 'numeric' : field.kind === 'decimal_range' || field.kind === 'number_range' ? 'decimal' : undefined"
+                       :placeholder="t('From')" :aria-label="localized(locale.language, field.label, field.labels) + ' — ' + t('From')"
+                       v-model="rangeDraft[field.key].from">
+                <span aria-hidden="true">–</span>
+                <input :id="'filter-' + field.key + '-to'" :name="'filter.' + field.key + '.to'"
+                       :type="field.kind === 'date_range' ? 'date' : 'text'"
+                       :inputmode="field.kind === 'int_range' ? 'numeric' : field.kind === 'decimal_range' || field.kind === 'number_range' ? 'decimal' : undefined"
+                       :placeholder="t('To')" :aria-label="localized(locale.language, field.label, field.labels) + ' — ' + t('To')"
+                       v-model="rangeDraft[field.key].to">
+              </div>
+            </div>
             <div v-else class="flint-field">
               <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
               <select v-if="field.choices" :id="'filter-' + field.key" :name="'filter.' + field.key"
@@ -361,8 +381,9 @@ function actionLabel(kind: RowAction) {
                 <option value="">{{ t('Any') }}</option>
                 <option v-for="choice in field.choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
               </select>
-              <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key" v-model="filterDraft[field.key]"
-                     :inputmode="field.kind === 'integer' ? 'numeric' : undefined">
+              <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key"
+                     :type="field.kind === 'date' ? 'date' : 'text'" v-model="filterDraft[field.key]"
+                     :inputmode="field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined">
             </div>
           </template>
         </div>
@@ -412,7 +433,7 @@ function actionLabel(kind: RowAction) {
             :disabled="exportState.ids ? exportBusy : blocked" :checked="checks.checked.has(row.id)" @change="changeCheck($event, row.id)">
         </template>
         <template #cell="{ row, column }">
-          <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />
+          <GridImage v-if="column.image" :value="typeof row.values[column.key] === 'string' ? row.values[column.key] as string : null" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />
           <div v-else-if="row.fileInfo?.[column.key] && recordMediaSource(row.values[column.key])" class="flint-list-file-preview">
             <GridImage v-if="row.fileInfo[column.key]?.preview === 'image'" :value="recordFilePreviewURL(recordMediaSource(row.values[column.key]))"
               display="image" :alt="column.label" :preview="previewImage(column.label, recordFilePreviewURL(recordMediaSource(row.values[column.key]), 'primary'))" />
@@ -433,7 +454,7 @@ function actionLabel(kind: RowAction) {
           <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
              :href="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
              :referrerpolicy="fieldsByKey.get(column.key)?.externalLink ? 'no-referrer' : undefined">
-            {{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency) }}
+            {{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency, undefined, fieldsByKey.get(column.key)?.kind) }}
           </a>
           <InlineEdit v-else :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
             <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
@@ -504,7 +525,7 @@ function actionLabel(kind: RowAction) {
                :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">
             <dt>{{ item.label }}</dt>
             <dd>
-              <GridImage v-if="item.field.display" :value="item.value" :display="item.field.display"
+              <GridImage v-if="item.field.display" :value="typeof item.value === 'string' ? item.value : null" :display="item.field.display"
                 :alt="item.label" detail :preview="previewImage(item.label)" />
               <div v-else-if="item.source" class="flint-record-media">
                 <video v-if="item.preview === 'video'" :src="item.previewSource" controls playsinline

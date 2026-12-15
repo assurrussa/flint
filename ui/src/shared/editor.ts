@@ -73,7 +73,15 @@ export function changedValues(initial: Values, edited: Values) {
 
 function sameValue(before: EditorValue | undefined, after: EditorValue) {
   if (Array.isArray(before) && Array.isArray(after)) {
-    return before.length === after.length && before.every((key, index) => key === after[index])
+    if (before.length !== after.length) return false
+    if (before.every(item => typeof item !== 'object' || item === null) &&
+      after.every(item => typeof item !== 'object' || item === null)) {
+      return before.every((key, index) => Object.is(key, after[index]))
+    }
+    return JSON.stringify(before) === JSON.stringify(after)
+  }
+  if (before && after && typeof before === 'object' && typeof after === 'object') {
+    return JSON.stringify(before) === JSON.stringify(after)
   }
   return Object.is(before, after)
 }

@@ -13,6 +13,7 @@ import { ImportDialog } from './ImportDialog.tsx'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, type ListFilter, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
+import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
@@ -38,21 +39,41 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
   const { language, t } = useLocale()
   const id = 'filter-' + filter.key
   const name = 'filter.' + filter.key
+  const label = localized(language, filter.label, filter.labels)
   if (filter.kind === 'toggle') {
     return <label className="flint-filter-toggle">
       <input id={id} name={name} type="checkbox" value="true" defaultChecked={toggleChecked(value)} />
-      {localized(language, filter.label, filter.labels)}
+      {label}
     </label>
+  }
+  if (isRangeFilterKind(filter.kind)) {
+    const { from, to } = parseRange(value)
+    const inputType = filter.kind === 'date_range' ? 'date' : 'text'
+    const inputMode = filter.kind === 'int_range' ? 'numeric'
+      : filter.kind === 'decimal_range' || filter.kind === 'number_range' ? 'decimal' : undefined
+    return (
+      <div className="flint-field">
+        <label htmlFor={id + '-from'}>{label}</label>
+        <div className="flint-range-filter">
+          <input id={id + '-from'} name={name + '.from'} type={inputType} inputMode={inputMode}
+            placeholder={t('From')} aria-label={`${label} — ${t('From')}`} defaultValue={from} />
+          <span aria-hidden="true">–</span>
+          <input id={id + '-to'} name={name + '.to'} type={inputType} inputMode={inputMode}
+            placeholder={t('To')} aria-label={`${label} — ${t('To')}`} defaultValue={to} />
+        </div>
+      </div>
+    )
   }
   return (
     <div className="flint-field">
-      <label htmlFor={id}>{localized(language, filter.label, filter.labels)}</label>
+      <label htmlFor={id}>{label}</label>
       {filter.choices ? (
           <select id={id} name={name} defaultValue={value}>
             <option value="">{t('Any')}</option>
             {filter.choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select>
-        ) : <input id={id} name={name} defaultValue={value} inputMode={filter.kind === 'integer' ? 'numeric' : undefined} />}
+        ) : <input id={id} name={name} type={filter.kind === 'date' ? 'date' : 'text'} defaultValue={value}
+          inputMode={filter.kind === 'integer' ? 'numeric' : filter.kind === 'decimal' || filter.kind === 'float' ? 'decimal' : undefined} />}
     </div>
   )
 }
@@ -221,7 +242,7 @@ export function IndexPage(props: ListProps) {
           rows={rows} busy={busy || navigating} emptyLabel={empty.label} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
             const value = row.values[column.key]
-            if (column.image) return <GridImage value={value} display={column.image} alt={column.label} preview={previewImage(column.label)} />
+            if (column.image) return <GridImage value={typeof value === 'string' ? value : null} display={column.image} alt={column.label} preview={previewImage(column.label)} />
             const file = row.fileInfo?.[column.key]
             const source = file ? recordMediaSource(value) : ''
             const primary = recordFilePreviewURL(source, 'primary')
@@ -241,12 +262,12 @@ export function IndexPage(props: ListProps) {
             const badge = fieldBadge(field, value, language)
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
             const link = recordFieldHref(row.fieldLinks?.[column.key], field.externalLink)
-            if (link) return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency)}</a>
+            if (link) return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency, undefined, field.kind)}</a>
             return <InlineEdit row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
                 : typeof value === 'boolean'
                 ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
-                : display(value, language, field.currency)}
+                : display(value, language, field.currency, undefined, field.kind)}
             </InlineEdit>
           }}
           renderLeadingHeader={() => <input className="flint-list-select" type="checkbox"
@@ -465,7 +486,7 @@ export function IndexPage(props: ListProps) {
                 const link = recordFieldHref(viewed.fieldLinks?.[field.key], field.externalLink)
                 return <div key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
                   <dt>{label}</dt>
-                  <dd>{field.display ? <GridImage value={value} display={field.display}
+                  <dd>{field.display ? <GridImage value={typeof value === 'string' ? value : null} display={field.display}
                     alt={label} detail preview={previewImage(label)} />
                     : source ? <div className="flint-record-media">
                       {preview === 'video' && <video src={previewSource} controls playsInline preload="metadata" aria-label={label} />}
@@ -475,8 +496,8 @@ export function IndexPage(props: ListProps) {
                         : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
                       {media?.preview && <a href={recordFilePreviewURL(source, 'primary')} target="_blank" rel="noopener">{t('Open file')}</a>}
                       <a href={source} download>{t('Download')}</a>
-                    </div> : link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency)}</a> : badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
-                      : display(value, language, field.currency)}
+                    </div> : link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency, undefined, field.kind)}</a> : badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
+                      : display(value, language, field.currency, undefined, field.kind)}
                     {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
                     {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
                   </dd>

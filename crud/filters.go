@@ -3,17 +3,21 @@ package crud
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"strconv"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 
 	"github.com/assurrussa/flint/resource"
 )
 
 // Value is a supported filter value. Integers are passed as signed decimal values.
 type Value interface {
-	string | bool | int64
+	string | bool | int64 | float64 | date.Date | time.Time | numeric.Decimal
 }
 
 // Predicate adds conditions to a query supplied by Flint.
@@ -81,6 +85,14 @@ func filterKind[V Value](value V) string {
 		return resource.Boolean
 	case int64:
 		return resource.Integer
+	case float64:
+		return resource.Float
+	case date.Date:
+		return resource.Date
+	case time.Time:
+		return resource.DateTime
+	case numeric.Decimal:
+		return resource.Decimal
 	default:
 		return resource.Text
 	}
@@ -92,6 +104,30 @@ func parseValue(kind, raw string) (any, error) {
 		return strconv.ParseBool(raw)
 	case resource.Integer:
 		return strconv.ParseInt(raw, 10, 64)
+	case resource.Float:
+		value, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+			return nil, resource.ErrInvalidQuery
+		}
+		return value, nil
+	case resource.Date:
+		parsed, err := date.Parse(raw)
+		if err != nil {
+			return nil, resource.ErrInvalidQuery
+		}
+		return parsed, nil
+	case resource.DateTime:
+		parsed, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			return nil, resource.ErrInvalidQuery
+		}
+		return parsed.UTC(), nil
+	case resource.Decimal:
+		parsed, err := numeric.Parse(raw)
+		if err != nil {
+			return nil, resource.ErrInvalidQuery
+		}
+		return parsed, nil
 	default:
 		return raw, nil
 	}

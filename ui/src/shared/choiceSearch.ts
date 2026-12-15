@@ -33,7 +33,10 @@ export interface ChoicePickerProps {
 }
 
 export function choiceValue(value?: EditorValue): ChoiceValue {
-  return value == null || typeof value === 'boolean' ? null : Array.isArray(value) ? value : String(value)
+  if (value == null || typeof value === 'boolean') return null
+  if (Array.isArray(value)) return (value as unknown[]).filter((item): item is string => typeof item === 'string')
+  if (typeof value === 'object') return null
+  return String(value)
 }
 
 function selectedIDs(value?: ChoiceValue) {

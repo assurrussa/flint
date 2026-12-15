@@ -43,6 +43,16 @@ const (
 	Boolean = "boolean"
 	// Integer is a signed integer field, represented as decimal text in clients.
 	Integer = "integer"
+	// Date is a calendar date without a time of day (go.laravel.com/date.Date).
+	Date = "date"
+	// DateTime is a timestamp stored in time.Time and transmitted as UTC RFC3339.
+	DateTime = "datetime"
+	// Decimal is an exact arbitrary-precision decimal (go.laravel.com/numeric.Decimal).
+	Decimal = "decimal"
+	// Float is an opt-in IEEE 754 float64 field rejecting NaN and Inf.
+	Float = "float"
+	// JSON is a structured document backed by go.laravel.com/db.JSON[T].
+	JSON = "json"
 	// Select stores one configured string key.
 	Select = "select"
 	// MultiSelect stores configured string keys in a Laravel JSON column.
@@ -51,6 +61,14 @@ const (
 	Search = "search"
 	// Toggle is a boolean filter rendered as an optional checkbox.
 	Toggle = "toggle"
+	// IntRange filters an integer column by an inclusive "min..max" range.
+	IntRange = "int_range"
+	// DateRange filters a date or timestamp column by an inclusive "from..to" range.
+	DateRange = "date_range"
+	// DecimalRange filters a decimal column by an inclusive "min..max" range.
+	DecimalRange = "decimal_range"
+	// NumberRange filters a floating-point column by an inclusive "min..max" range.
+	NumberRange = "number_range"
 	// Avatar displays a text URL as a circular image.
 	Avatar = "avatar"
 	// Image displays a text URL as a thumbnail.
@@ -126,6 +144,10 @@ type Field struct {
 	// ToggleFilter optionally projects this readable boolean field as a named checkbox.
 	// Only the compiled filter descriptor is sent to clients.
 	ToggleFilter Filter `json:"-"`
+	// MaxJSONBytes limits the encoded byte size of a JSON field (default 64 KiB).
+	MaxJSONBytes int `json:"-"`
+	// MaxJSONDepth limits the container nesting depth of a JSON field (default 16).
+	MaxJSONDepth int `json:"-"`
 }
 
 // Concurrency selects a revision, a state snapshot or explicit last-write-wins updates.
@@ -245,10 +267,11 @@ type RevisionedID struct {
 
 // Filter describes an allowlisted list control.
 type Filter struct {
-	Key    string            `json:"key"`
-	Label  string            `json:"label"`
-	Kind   string            `json:"kind"`
-	Labels map[string]string `json:"labels,omitempty"`
+	Key     string            `json:"key"`
+	Label   string            `json:"label"`
+	Kind    string            `json:"kind"`
+	Labels  map[string]string `json:"labels,omitempty"`
+	Choices []Choice          `json:"choices,omitempty"`
 }
 
 // Sort selects a readable, explicitly sortable field by public key.

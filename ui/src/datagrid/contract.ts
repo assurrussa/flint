@@ -1,5 +1,5 @@
 // Transport-neutral vocabulary for the React and Vue renderers.
-export type GridValue = string | number | boolean | null
+export type GridValue = string | number | boolean | null | { readonly [key: string]: GridValue } | readonly GridValue[]
 
 export type GridImageDisplay = 'avatar' | 'image'
 
