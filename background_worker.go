@@ -143,8 +143,12 @@ func (run *operationRun) observe(ctx context.Context) func() {
 func (run *operationRun) count(n int) { run.progress.Store(int64(n)) }
 
 func (run *operationRun) export(ctx context.Context, p *Panel) error {
+	exp, ok := run.model.(laravelmodel.Exportable)
+	if !ok {
+		return ErrOperationUnavailable
+	}
 	in := &run.in
-	file, fingerprint, err := exporting.Generate(ctx, run.model, in.Export, in.Scope, run.count)
+	file, fingerprint, err := exporting.Generate(ctx, exp, in.Export, in.Scope, run.count)
 	if err != nil {
 		return err
 	}
@@ -162,6 +166,10 @@ func (run *operationRun) export(ctx context.Context, p *Panel) error {
 }
 
 func (run *operationRun) processImport(ctx context.Context, p *Panel) error {
+	imp, ok := run.model.(laravelmodel.Importable)
+	if !ok {
+		return ErrOperationUnavailable
+	}
 	ctx = importing.WithProgress(importing.WithScope(ctx, run.in.Partition), run.count)
 	req, err := p.readSource(ctx, run.row, &run.in)
 	if err != nil {
@@ -174,14 +182,14 @@ func (run *operationRun) processImport(ctx context.Context, p *Panel) error {
 			run.count(report.Total)
 			return run.complete(tx, p, nil)
 		})
-		apply, err := run.model.PrepareImportApply(ctx)
+		apply, err := imp.PrepareImportApply(ctx)
 		if err != nil {
 			return err
 		}
 		_, err = apply(ImportApplyRequest{Request: req, Confirmation: run.in.Confirmation})
 		return err
 	}
-	preview, err := run.model.PrepareImport(ctx)
+	preview, err := imp.PrepareImport(ctx)
 	if err != nil {
 		return err
 	}
@@ -284,9 +292,8 @@ func (run *operationRun) complete(ctx context.Context, p *Panel, cause error) er
 		}
 	}
 	if row.Kind == exportKind {
-		model := p.operations.Load().resources[row.Resource]
-		if model != nil && run.in.Actor.Valid() {
-			if err := exporting.LogOutcome(ctx, model, run.in.Scope, run.in.Export, row.RowsCount, row.Skipped, cause); err != nil {
+		if exp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Exportable); ok && run.in.Actor.Valid() {
+			if err := exporting.LogOutcome(ctx, exp, run.in.Scope, run.in.Export, row.RowsCount, row.Skipped, cause); err != nil {
 				return err
 			}
 		}

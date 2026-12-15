@@ -218,7 +218,11 @@ func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.Up
 		if !field.Update || field.Upload == nil || field.Upload.Mode != resource.TUS {
 			continue
 		}
-		if err := store.AuthorizeUploadRow(db.From(ctx).Writer().Context(ctx), target.RecordID); err != nil {
+		mediaCap, ok := store.(laravelmodel.MediaResource)
+		if !ok {
+			return resource.Upload{}, resource.ErrNotFound
+		}
+		if err := mediaCap.AuthorizeUploadRow(db.From(ctx).Writer().Context(ctx), target.RecordID); err != nil {
 			return resource.Upload{}, err
 		}
 		settings := *field.Upload
@@ -412,7 +416,11 @@ func (p *Panel) RunRecordAction(ctx context.Context, key, id, action, revision s
 	if err != nil {
 		return err
 	}
-	_, err = model.RunAction(ctx, id, action, revision)
+	actions, ok := model.(laravelmodel.ActionExecutable)
+	if !ok {
+		return ErrOperationUnavailable
+	}
+	_, err = actions.RunAction(ctx, id, action, revision)
 	return err
 }
 

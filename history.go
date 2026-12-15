@@ -51,7 +51,8 @@ func (p *Panel) historyView(ctx context.Context, key, id string, write bool) (co
 	if err != nil {
 		return nil, history.View{}, err
 	}
-	if p.config.Journal == nil || !model.HasHistory() {
+	aud, ok := model.(laravelmodel.Auditable)
+	if p.config.Journal == nil || !ok || !aud.HasHistory() {
 		return nil, history.View{}, ErrOperationUnavailable
 	}
 	view, err := history.Open(ctx, model, id, panelweb.ContextLocale(ctx))

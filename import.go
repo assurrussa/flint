@@ -50,10 +50,11 @@ func (p *Panel) PreviewImport(ctx context.Context, key string, request ImportReq
 	if err != nil {
 		return ImportPreview{}, err
 	}
-	if len(model.ImportFormats()) == 0 {
+	imp, ok := model.(laravelmodel.Importable)
+	if !ok || len(imp.ImportFormats()) == 0 {
 		return ImportPreview{}, ErrOperationUnavailable
 	}
-	preview, err := model.PrepareImport(ctx)
+	preview, err := imp.PrepareImport(ctx)
 	if err != nil {
 		return ImportPreview{}, err
 	}
@@ -68,10 +69,11 @@ func (p *Panel) ApplyImport(ctx context.Context, key string, request ImportApply
 	if err != nil {
 		return ImportReport{}, err
 	}
-	if !model.CanApplyImport() {
+	imp, ok := model.(laravelmodel.Importable)
+	if !ok || !imp.CanApplyImport() {
 		return ImportReport{}, ErrOperationUnavailable
 	}
-	apply, err := model.PrepareImportApply(ctx)
+	apply, err := imp.PrepareImportApply(ctx)
 	if err != nil {
 		return ImportReport{}, err
 	}

@@ -41,7 +41,7 @@ func (p *deskPolicy) authorize(_ context.Context, row deskTicket) error {
 	return nil
 }
 
-func (p *deskPolicy) compile(t *testing.T) laravelmodel.Compiled {
+func (p *deskPolicy) compile(t *testing.T) laravelmodel.ActionExecutable {
 	t.Helper()
 	move := laravelmodel.Action[deskTicket]("move", "Move").
 		Authorize(p.authorize).Writes("status").AllowBulk().
@@ -79,7 +79,7 @@ func (p *deskPolicy) compile(t *testing.T) laravelmodel.Compiled {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return compiled
+	return asCap[laravelmodel.ActionExecutable](t, compiled)
 }
 
 func TestActionDescriptorDatabases(t *testing.T) {
@@ -110,7 +110,7 @@ func TestActionDescriptorDatabases(t *testing.T) {
 }
 
 func assertDeskTargets(
-	t *testing.T, ctx context.Context, c laravelmodel.Compiled, queries *atomic.Int32, refs []resource.RevisionedID,
+	t *testing.T, ctx context.Context, c laravelmodel.ActionExecutable, queries *atomic.Int32, refs []resource.RevisionedID,
 ) {
 	t.Helper()
 	page := append([]resource.RevisionedID{}, refs...)
@@ -192,7 +192,7 @@ func TestActionDescriptorPermission(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	compiled := invoiceActions(t, nil)
+	compiled := asCap[laravelmodel.ActionExecutable](t, invoiceActions(t, nil))
 	refs := []resource.RevisionedID{{ID: "1", Revision: "1"}, {ID: "2", Revision: "1"}}
 	d, err := compiled.DescribeAction(ctx, "settle", refs)
 	if err != nil || d == nil || len(d.Rows) != 1 || d.Rows[0].ID != "1" {
@@ -203,7 +203,9 @@ func TestActionDescriptorPermission(t *testing.T) {
 	}
 }
 
-func assertDeskRollback(t *testing.T, ctx context.Context, c laravelmodel.Compiled, p *deskPolicy, refs []resource.RevisionedID) {
+func assertDeskRollback(
+	t *testing.T, ctx context.Context, c laravelmodel.ActionExecutable, p *deskPolicy, refs []resource.RevisionedID,
+) {
 	t.Helper()
 	request := laravelmodel.ActionRequest{Key: "move", Bulk: true, Confirmed: true, Records: refs}
 	run := func(want error) {

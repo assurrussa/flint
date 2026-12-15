@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/importing"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 )
 
 // The next handoff deadline is committed first. A crash at either side of
@@ -91,7 +92,7 @@ func (p *Panel) maintainOperations(ctx context.Context) error {
 func (p *Panel) pruneImportReceipts(ctx context.Context) error {
 	// CRUD installs the shared receipt table only for a writable import.
 	for _, model := range p.operations.Load().resources {
-		if model.CanApplyImport() {
+		if imp, ok := model.(laravelmodel.Importable); ok && imp.CanApplyImport() {
 			return importing.PruneReceipts(ctx)
 		}
 	}

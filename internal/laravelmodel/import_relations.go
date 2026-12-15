@@ -15,7 +15,11 @@ import (
 // BindImports validates cross-resource references after all modules have registered.
 func BindImports(resources map[string]Compiled) error {
 	for key, source := range resources {
-		if err := source.bindImportTargets(resources); err != nil {
+		binder, ok := source.(importBinder)
+		if !ok {
+			continue
+		}
+		if err := binder.bindImportTargets(resources); err != nil {
 			return fmt.Errorf("resource %q: %w", key, err)
 		}
 	}
@@ -33,7 +37,11 @@ func (s *store[T]) bindImportTargets(resources map[string]Compiled) error {
 		if c == nil || !c.relation || i < 0 || c.resolve != nil || target == nil {
 			return fmt.Errorf("invalid import relation %q", spec.key)
 		}
-		resolve, column, err := target.importLookup(spec.column, s.relations[i].source)
+		targetBinder, ok := target.(importBinder)
+		if !ok {
+			return fmt.Errorf("invalid import relation %q", spec.key)
+		}
+		resolve, column, err := targetBinder.importLookup(spec.column, s.relations[i].source)
 		if err != nil {
 			return fmt.Errorf("import relation %q: %w", spec.key, err)
 		}

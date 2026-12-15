@@ -74,7 +74,8 @@ func TestHistoryOrdersRepeaterAndActionBatches(t *testing.T) {
 	req := laravelmodel.ActionRequest{Key: "rename", Confirmed: true, Bulk: true, Records: []resource.RevisionedID{
 		{ID: "1", Revision: "2"}, {ID: "2", Revision: "1"},
 	}}
-	if _, err = compiled.ExecuteAction(ctx, req); err != nil {
+	actions := asCap[laravelmodel.ActionExecutable](t, compiled)
+	if _, err = actions.ExecuteAction(ctx, req); err != nil {
 		t.Fatal(err)
 	}
 	events := historyEvents(t, ctx, j, 3)
@@ -89,13 +90,13 @@ func TestHistoryOrdersRepeaterAndActionBatches(t *testing.T) {
 	}
 	req.Records[0].Revision = "3"
 	req.Records[1].Revision = "2"
-	out, err := compiled.ExecuteAction(ctx, req)
+	out, err := actions.ExecuteAction(ctx, req)
 	if err != nil || out.Changed != 0 {
 		t.Fatalf("no-op: %+v, %v", out, err)
 	}
 	historyEvents(t, ctx, j, 3)
 	p.deny = resource.List
-	access, err := compiled.HistoryAccess(ctx, "1")
+	access, err := asCap[laravelmodel.Auditable](t, compiled).HistoryAccess(ctx, "1")
 	if err != nil || len(access.Groups) > 0 {
 		t.Fatalf("revoked child read: %+v, %v", access, err)
 	}
@@ -212,7 +213,7 @@ func TestHistoryRestoreChecksUnderLock(t *testing.T) {
 	if err = update(ctx, "2", "B"); err != nil {
 		t.Fatal(err)
 	}
-	access, err := c.HistoryAccess(ctx, "1")
+	access, err := asCap[laravelmodel.Auditable](t, c).HistoryAccess(ctx, "1")
 	if err != nil || !reflect.DeepEqual(access.Restorable, []string{"name"}) || access.Current["name"] != "B" {
 		t.Fatalf("history permission: %+v, %v", access, err)
 	}
@@ -319,7 +320,7 @@ func TestHistoryRepeaterExcludesHiddenAndFormattedValues(t *testing.T) {
 	if !reflect.DeepEqual(event.Before["lines"], want) || !reflect.DeepEqual(event.After["lines"], want) {
 		t.Errorf("persisted hidden or unformatted fields: %+v", event)
 	}
-	access, err := c.HistoryAccess(ctx, "1")
+	access, err := asCap[laravelmodel.Auditable](t, c).HistoryAccess(ctx, "1")
 	if err != nil || len(access.GroupFields["lines"]) > 0 {
 		t.Fatalf("permitted a raw value from an older snapshot: %+v, %v", access.GroupFields, err)
 	}
@@ -346,7 +347,7 @@ func TestHistoryRelationsWriteEventsWithoutVersions(t *testing.T) {
 	if err = laravelmodel.BindManagers(resources); err != nil {
 		t.Fatal(err)
 	}
-	m := parent.Managers()[0]
+	m := asCap[laravelmodel.ManagerHost](t, parent).Managers()[0]
 	if err = m.Attach(ctx, "1", []string{"A", "B"}); err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +414,7 @@ func checkHistoryTransitions(t *testing.T, dsn string, driver db.Driver) {
 	if err = c.Delete(ctx, record.ID, "2"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.HistoryAccess(ctx, record.ID); !errors.Is(err, resource.ErrNotFound) {
+	if _, err = asCap[laravelmodel.Auditable](t, c).HistoryAccess(ctx, record.ID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("trash visible: %v", err)
 	}
 	if err = c.Restore(ctx, record.ID, "3"); err != nil {
@@ -441,7 +442,8 @@ func TestHistoryLogViewIsExplicitAndSeparateFromReadingHistory(t *testing.T) {
 	if _, err := c.UpdateRecord(ctx, "1", resource.UpdateCommand{Revision: "1", Values: map[string]any{"name": "new"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.LogView(ctx, "1"); !errors.Is(err, resource.ErrNotFound) {
+	aud := asCap[laravelmodel.Auditable](t, c)
+	if err := aud.LogView(ctx, "1"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("disabled journal: %v", err)
 	}
 	ctx, j := journalFixture(t, ctx)
@@ -450,10 +452,10 @@ func TestHistoryLogViewIsExplicitAndSeparateFromReadingHistory(t *testing.T) {
 		t.Fatalf("view event gave permission to read history: %v, %v", record, err)
 	}
 	historyEvents(t, ctx, j, 0)
-	if err := c.LogView(ctx, "3"); !errors.Is(err, resource.ErrNotFound) {
+	if err := aud.LogView(ctx, "3"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("missing row: %v", err)
 	}
-	if err := c.LogView(ctx, "1"); err != nil {
+	if err := aud.LogView(ctx, "1"); err != nil {
 		t.Fatal(err)
 	}
 	event := historyEvents(t, ctx, j, 1)[0]
@@ -477,7 +479,7 @@ func TestHistoryRepeaterRechecksMembership(t *testing.T) {
 	if _, err = c.Update(ctx, "1", edit); err != nil {
 		t.Fatal(err)
 	}
-	access, err := c.HistoryAccess(ctx, "1")
+	access, err := asCap[laravelmodel.Auditable](t, c).HistoryAccess(ctx, "1")
 	if err != nil || !access.CanReadRow(ctx, "lines", "1") || access.CanReadRow(ctx, "lines", "2") {
 		t.Fatalf("showed an unverified old row: %+v, %v", access, err)
 	}
@@ -491,12 +493,13 @@ func TestHistoryRepeaterRechecksMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	access, err = c.HistoryAccess(ctx, "1")
+	aud := asCap[laravelmodel.Auditable](t, c)
+	access, err = aud.HistoryAccess(ctx, "1")
 	if err != nil || !access.CanReadRow(ctx, "lines", "2") || access.CanReadRow(ctx, "lines", "3") {
 		t.Fatalf("archive policy: %+v, %v", access, err)
 	}
 	p.deny = resource.List
-	access, err = c.HistoryAccess(ctx, "1")
+	access, err = aud.HistoryAccess(ctx, "1")
 	if err != nil || access.CanReadRow(ctx, "lines", "1") || access.CanReadRow(ctx, "lines", "2") {
 		t.Fatalf("archive policy bypassed a revoked collection: %+v, %v", access, err)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/history"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
@@ -176,11 +177,11 @@ func checkAuditEntry(ctx context.Context, ops *panelOperations, j *audit.Journal
 		return err
 	}
 	if e.Kind == exporting.Event {
-		model := ops.resources[e.Resource]
-		if model == nil {
+		exp, ok := ops.resources[e.Resource].(laravelmodel.Exportable)
+		if !ok {
 			return audit.ErrForbidden
 		}
-		scope, err := model.AuthorizeExport(ctx)
+		scope, err := exp.AuthorizeExport(ctx)
 		if err != nil {
 			return err
 		}
@@ -192,11 +193,11 @@ func checkAuditEntry(ctx context.Context, ops *panelOperations, j *audit.Journal
 	if e.Resource == "" && e.RecordID == "" {
 		return nil
 	}
-	model := ops.resources[e.Resource]
-	if model == nil || !model.HasHistory() || e.RecordID == "" {
+	aud, ok := ops.resources[e.Resource].(laravelmodel.Auditable)
+	if !ok || !aud.HasHistory() || e.RecordID == "" {
 		return audit.ErrForbidden
 	}
-	scope, err := model.HistoryScope(ctx, e.RecordID)
+	scope, err := aud.HistoryScope(ctx, e.RecordID)
 	if err != nil {
 		return err
 	}

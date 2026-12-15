@@ -145,10 +145,11 @@ type View struct {
 
 func Open(ctx context.Context, model laravelmodel.Compiled, id, locale string) (View, error) {
 	j := laravelmodel.Journal(ctx)
-	if j == nil || !model.HasHistory() {
+	aud, ok := model.(laravelmodel.Auditable)
+	if j == nil || !ok || !aud.HasHistory() {
 		return View{}, resource.ErrNotFound
 	}
-	access, err := model.HistoryAccess(db.Writer(ctx), id)
+	access, err := aud.HistoryAccess(db.Writer(ctx), id)
 	if err != nil {
 		return View{}, err
 	}

@@ -32,15 +32,22 @@ func (h resourceHandler) hasDetailAttachments(r *web.Request) bool {
 }
 
 func (h resourceHandler) detailAttachments(r *web.Request) *web.Response {
+	mediaCap, ok := h.media()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	parentID := r.PathValue("id")
-	if err := h.resource.AuthorizeDetailRow(r, parentID); err != nil {
+	if err := mediaCap.AuthorizeDetailRow(r, parentID); err != nil {
 		return h.resourceError(r, err)
 	}
 	items := make([]detailAttachmentOption, 0)
 	seen := make(map[[2]string]bool)
 	for _, field := range h.detailFields {
 		binding := field.RichTextUpload
-		target := h.resources[binding.Resource]
+		target, ok := h.resources[binding.Resource].(laravelmodel.MediaResource)
+		if !ok {
+			continue
+		}
 		found, err := target.DetailAttachments(r, parentID, *binding, "", 0)
 		switch {
 		case errors.Is(err, resource.ErrForbidden), errors.Is(err, resource.ErrNotFound):
@@ -76,8 +83,12 @@ func detailAttachmentKind(item laravelmodel.DetailAttachment) string {
 }
 
 func (h resourceHandler) detailAttachment(r *web.Request) *web.Response {
+	mediaCap, ok := h.media()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	parentID, id := r.PathValue("id"), r.PathValue("attachment")
-	if err := h.resource.AuthorizeDetailRow(r, parentID); err != nil {
+	if err := mediaCap.AuthorizeDetailRow(r, parentID); err != nil {
 		return h.resourceError(r, err)
 	}
 	for _, field := range h.detailFields {
@@ -85,7 +96,10 @@ func (h resourceHandler) detailAttachment(r *web.Request) *web.Response {
 			continue
 		}
 		binding := field.RichTextUpload
-		target := h.resources[binding.Resource]
+		target, ok := h.resources[binding.Resource].(laravelmodel.MediaResource)
+		if !ok {
+			return web.Abort(http.StatusNotFound)
+		}
 		items, err := target.DetailAttachments(r, parentID, *binding, id, 1)
 		if err != nil {
 			return h.resourceError(r, err)

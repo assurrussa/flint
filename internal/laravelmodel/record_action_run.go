@@ -3,7 +3,6 @@ package laravelmodel
 import (
 	"context"
 	"encoding/json"
-	"reflect"
 
 	"go.laravel.com/db"
 
@@ -109,17 +108,17 @@ func (s *store[T]) actionOperations(ctx context.Context, a *boundAction[T], bulk
 }
 
 func (s *store[T]) validateActionCandidate(ctx context.Context, a *boundAction[T], row T, changes map[string]any) error {
-	if len(changes) == 0 {
-		return nil
+	opts := candidateOptions[T]{
+		Fields:        a.outputs,
+		SkipUnchanged: true,
 	}
-	writable := store[T]{fields: a.outputs}
-	writable.assign(reflect.ValueOf(&row).Elem(), changes, resource.Update, true)
 	if s.options.AccessScopes != nil {
-		if err := s.actionGrant(ctx, a, &row); err != nil {
-			return err
+		opts.Prepare = func(ctx context.Context, prospective *T) error {
+			return s.actionGrant(ctx, a, prospective)
 		}
 	}
-	return s.validateUpdateCandidate(ctx, row, changes)
+	_, err := s.evaluateUpdateCandidate(ctx, row, changes, opts)
+	return err
 }
 
 // Authorize the locked selection before decoding its form or calling handlers.

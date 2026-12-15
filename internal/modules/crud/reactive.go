@@ -12,25 +12,31 @@ import (
 )
 
 func (h resourceHandler) installFormRoutes(module *panelweb.Module) {
-	if h.resource.HasSections() {
+	if editable, ok := h.sections(); ok && editable.HasSections() {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPatch, Path: h.base + "/{id}/sections/{section}", Handler: h.saveSection,
 		})
 	}
-	if h.resource.HasRepeaters() {
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodGet, Path: h.base + "/{id}/repeater", ReadOnlyView: true, Handler: h.detailGroups,
-		})
-	}
-	if h.resource.HasReactiveForm() {
-		for _, suffix := range []string{"/create/preview", "/{id}/edit/preview"} {
-			module.Routes = append(module.Routes, panelweb.Route{Method: http.MethodPost, Path: h.base + suffix, Handler: h.preview})
+	if reactive, ok := h.reactive(); ok {
+		if reactive.HasRepeaters() {
+			module.Routes = append(module.Routes, panelweb.Route{
+				Method: http.MethodGet, Path: h.base + "/{id}/repeater", ReadOnlyView: true, Handler: h.detailGroups,
+			})
+		}
+		if reactive.HasReactiveForm() {
+			for _, suffix := range []string{"/create/preview", "/{id}/edit/preview"} {
+				module.Routes = append(module.Routes, panelweb.Route{Method: http.MethodPost, Path: h.base + suffix, Handler: h.preview})
+			}
 		}
 	}
 }
 
 func (h resourceHandler) detailGroups(r *web.Request) *web.Response {
-	form, err := h.resource.DetailGroups(r, r.PathValue("id"))
+	reactive, ok := h.reactive()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	form, err := reactive.DetailGroups(r, r.PathValue("id"))
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -38,14 +44,15 @@ func (h resourceHandler) detailGroups(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) putReactive(r *web.Request, props inertia.Props, record resource.Record, m laravelmodel.Manager) error {
-	if !h.resource.HasReactiveForm() || props["submitUrl"] == nil {
+	reactive, ok := h.reactive()
+	if !ok || !reactive.HasReactiveForm() || props["submitUrl"] == nil {
 		return nil
 	}
 	var spec *resource.ReactiveForm
 	var err error
 	id := r.PathValue("id")
 	if m == nil {
-		spec, err = h.resource.ReactiveForm(r, id, record)
+		spec, err = reactive.ReactiveForm(r, id, record)
 	} else {
 		spec, err = m.ReactiveForm(r, r.PathValue("parent"), id, record)
 	}
@@ -79,7 +86,11 @@ func (h resourceHandler) readPreview(r *web.Request, m laravelmodel.Manager) *we
 	var err error
 	id := r.PathValue("id")
 	if m == nil {
-		preview, err = h.resource.PreviewForm(r, id, input.Mutation, input.Search)
+		reactive, ok := h.reactive()
+		if !ok {
+			return h.resourceError(r, resource.ErrNotFound)
+		}
+		preview, err = reactive.PreviewForm(r, id, input.Mutation, input.Search)
 	} else {
 		preview, err = m.PreviewForm(r, r.PathValue("parent"), id, input.Mutation, input.Search)
 	}

@@ -99,14 +99,15 @@ func TestSectionChecksIdentityAndDrivers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, state, err := c.EditSections(ctx, "1")
+	sec := asCap[laravelmodel.SectionEditable](t, c)
+	_, state, err := sec.EditSections(ctx, "1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	patch := sectionInput(state.Sections["ship"], "shipping", "new")
 	invalid := func(id string) {
 		t.Helper()
-		_, err := c.SaveSection(ctx, id, "ship", patch)
+		_, err := sec.SaveSection(ctx, id, "ship", patch)
 		if _, ok := errors.AsType[*resource.ValidationError](err); !ok {
 			t.Fatalf("substitution accepted: %v", err)
 		}
@@ -116,10 +117,10 @@ func TestSectionChecksIdentityAndDrivers(t *testing.T) {
 	ctx = exporting.WithPartition(ctx, "other")
 	invalid("1")
 	ctx = exporting.WithPartition(ctx, "")
-	if _, _, err := c.EditSections(ctx, "1"); !errors.Is(err, resource.ErrForbidden) {
+	if _, _, err := sec.EditSections(ctx, "1"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("unresolved read: %v", err)
 	}
-	if _, err := c.SaveSection(ctx, "1", "ship", patch); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := sec.SaveSection(ctx, "1", "ship", patch); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("unresolved write: %v", err)
 	}
 	ctx = original
@@ -127,7 +128,7 @@ func TestSectionChecksIdentityAndDrivers(t *testing.T) {
 	invalid("1")
 	tenant = "a"
 	allowed = false
-	if _, err := c.SaveSection(ctx, "1", "ship", patch); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := sec.SaveSection(ctx, "1", "ship", patch); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("revoked: %v", err)
 	}
 	allowed = true
@@ -135,7 +136,7 @@ func TestSectionChecksIdentityAndDrivers(t *testing.T) {
 	if _, err := c.UpdateRecord(ctx, "1", change); err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.SaveSection(ctx, "1", "ship", patch)
+	_, err = sec.SaveSection(ctx, "1", "ship", patch)
 	conflict, ok := errors.AsType[*laravelmodel.SectionConflictError](err)
 	if !ok || conflict.Current.RemainderSnapshot == state.RemainderSnapshot {
 		t.Fatalf("stale driver: %v", err)
@@ -169,7 +170,8 @@ func TestSectionValidatesCurrentMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, state, err := c.EditSections(ctx, saved.ID)
+	sec := asCap[laravelmodel.SectionEditable](t, c)
+	_, state, err := sec.EditSections(ctx, saved.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,11 +181,11 @@ func TestSectionValidatesCurrentMembership(t *testing.T) {
 	}
 	access.denyAttach, access.denyDetach = true, true
 	d := state.Sections["heading"]
-	_, err = c.SaveSection(ctx, saved.ID, "heading", sectionInput(d, "name", "restricted"))
+	_, err = sec.SaveSection(ctx, saved.ID, "heading", sectionInput(d, "name", "restricted"))
 	if _, ok := errors.AsType[*resource.ValidationError](err); !ok {
 		t.Fatalf("expected rejection based on the current mentor: %v", err)
 	}
-	result, err := c.SaveSection(ctx, saved.ID, "heading", sectionInput(d, "name", "approved"))
+	result, err := sec.SaveSection(ctx, saved.ID, "heading", sectionInput(d, "name", "approved"))
 	if err != nil || !result.Changed || result.State == nil || result.State.RemainderSnapshot == state.RemainderSnapshot {
 		t.Fatalf("title update after a membership change: %+v %v", result, err)
 	}
@@ -216,16 +218,17 @@ func TestSectionValidatesStoredLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, state, err := c.EditSections(ctx, "1")
+	sec := asCap[laravelmodel.SectionEditable](t, c)
+	_, state, err := sec.EditSections(ctx, "1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := state.Sections["heading"]
-	_, err = c.SaveSection(ctx, "1", "heading", sectionInput(d, "name", "blocked"))
+	_, err = sec.SaveSection(ctx, "1", "heading", sectionInput(d, "name", "blocked"))
 	if _, ok := errors.AsType[*resource.ValidationError](err); !ok {
 		t.Fatalf("invalid name: %v", err)
 	}
-	result, err := c.SaveSection(ctx, "1", "heading", sectionInput(d, "name", "ok"))
+	result, err := sec.SaveSection(ctx, "1", "heading", sectionInput(d, "name", "ok"))
 	if err != nil || result.State.RemainderSnapshot != state.RemainderSnapshot || result.State.Revision != "2" {
 		t.Fatalf("mutated child rows: %+v %v", result, err)
 	}

@@ -49,5 +49,9 @@ func (p *Panel) executeAction(
 	if err != nil {
 		return resource.ActionOutcome{}, err
 	}
-	return model.ExecuteAction(ctx, request)
+	actions, ok := model.(laravelmodel.ActionExecutable)
+	if !ok {
+		return resource.ActionOutcome{}, ErrOperationUnavailable
+	}
+	return actions.ExecuteAction(ctx, request)
 }

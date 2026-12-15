@@ -26,7 +26,7 @@ func (r Request) selection(observe func(string, excel.Row)) laravelmodel.ExportS
 
 // Normalize validates an authorized request without reading the matching rows.
 // Freeze the column declaration now. Record IDs are a set, unlike the fields.
-func Normalize(ctx context.Context, model laravelmodel.Compiled, req Request, scope string) (Request, error) {
+func Normalize(ctx context.Context, model laravelmodel.Exportable, req Request, scope string) (Request, error) {
 	if !model.CanQueueExport() {
 		return Request{}, resource.ErrForbidden
 	}
@@ -62,7 +62,7 @@ func Normalize(ctx context.Context, model laravelmodel.Compiled, req Request, sc
 // caller owns the file and publishes the audit separately. Progress runs in
 // the database cursor and may only update in-memory counters.
 func Generate(
-	ctx context.Context, model laravelmodel.Compiled, req Request, scope string, progress func(int),
+	ctx context.Context, model laravelmodel.Exportable, req Request, scope string, progress func(int),
 ) (*File, string, error) {
 	if !model.CanQueueExport() {
 		return nil, "", resource.ErrForbidden
@@ -84,7 +84,7 @@ func Generate(
 
 // Fingerprint repeats the authorized selection on the writer without encoding
 // a file, updating progress or recording another export event.
-func Fingerprint(ctx context.Context, model laravelmodel.Compiled, req Request, scope string) (string, error) {
+func Fingerprint(ctx context.Context, model laravelmodel.Exportable, req Request, scope string) (string, error) {
 	if !model.CanQueueExport() {
 		return "", resource.ErrForbidden
 	}
@@ -109,7 +109,7 @@ type rowDigest struct {
 	progress func(int)
 }
 
-func newDigest(model laravelmodel.Compiled, req Request, scope string, progress func(int)) *rowDigest {
+func newDigest(model laravelmodel.Exportable, req Request, scope string, progress func(int)) *rowDigest {
 	d := &rowDigest{h: sha256.New(), progress: progress}
 	fields := req.Fields
 	if fields == nil {
