@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { computed, nextTick, onMounted, ref, shallowRef, toRaw, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, toRaw, useTemplateRef, type Component } from 'vue'
+import registry from 'virtual:flint-slots'
 import type { ShellProps } from '../shared/contracts.ts'
 import {
   arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, focusMovedWidget, focusWidgetResult,
@@ -14,6 +15,7 @@ import Icon from './Icon.vue'
 import '../shared/dashboard.css'
 
 const props = defineProps<{ widgets: Widget[], shell: ShellProps }>()
+const customWidgets = registry as Record<string, Component | undefined>
 const { locale, t } = useLocale()
 // A widget key can be a Vue proxy property such as "hasOwnProperty".
 // Read the plain server payload before looking up width overrides.
@@ -107,6 +109,12 @@ async function save() {
              :aria-label="title(widget)" :style="{ '--widget-span': selectedWidth(layout, widget.key) ?? widget.span }">
       <h2>{{ title(widget) }}</h2>
       <p v-if="widget.failed" role="status">{{ t('Unable to load widget.') }}</p>
+      <template v-else-if="widget.kind === 'custom'">
+        <component :is="widget.component ? customWidgets[widget.component] : undefined"
+                   v-if="widget.component && customWidgets[widget.component] && (widget.data !== undefined || !widget.emptyState)"
+                   v-bind="shell" :widget="widget" :data="widget.data" />
+        <p v-else class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>
+      </template>
       <template v-else>
         <strong v-if="widget.value">{{ widget.value }}</strong>
         <svg v-if="widget.kind === 'chart' && widget.items?.length" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">

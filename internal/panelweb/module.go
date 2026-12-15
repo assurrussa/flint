@@ -37,23 +37,53 @@ const (
 	SlotBreadcrumbs = "breadcrumbs"
 	// SlotFooter places a component at the bottom of the panel.
 	SlotFooter = "footer"
+	// SlotResourceHeaderActions places controls alongside the resource list heading actions.
+	SlotResourceHeaderActions = "resource.header.actions"
+	// SlotResourceIndexBefore renders above the resource table panel.
+	SlotResourceIndexBefore = "resource.index.before"
+	// SlotResourceIndexAfter renders below the resource table panel.
+	SlotResourceIndexAfter = "resource.index.after"
+	// SlotResourceDetail renders inside the record detail dialog.
+	SlotResourceDetail = "resource.detail"
+	// SlotResourceFormBefore renders above a resource create/edit form.
+	SlotResourceFormBefore = "resource.form.before"
+	// SlotResourceFormAfter renders below a resource create/edit form.
+	SlotResourceFormAfter = "resource.form.after"
+	// SlotResourceFormAside renders in an aside column next to a resource form.
+	SlotResourceFormAside = "resource.form.aside"
+	// SlotDashboardBefore renders on the dashboard above widgets and resources.
+	SlotDashboardBefore = "dashboard.before"
+	// SlotDashboardAfter renders on the dashboard below widgets and resources.
+	SlotDashboardAfter = "dashboard.after"
 )
 
 // Module contributes routes, navigation and client components to a panel.
 // Install one implementation of a module ID per panel. Requires lists module
 // IDs that must also be present and whose Share callbacks run first.
 type Module struct {
-	ID         string
-	Requires   []string
-	RootPage   string
-	Pages      []string
-	Routes     []Route
+	ID       string
+	Requires []string
+	RootPage string
+	Pages    []string
+	Routes   []Route
+	// Middleware wraps every route owned by this module after panel admission and RBAC.
+	Middleware []web.Middleware
 	Navigation []Navigation
 	Slots      []Slot
 	Settings   []Setting
 	Migrations []db.Migration
 	// Resources adds model registrations to the panel's installed CRUD module.
 	Resources []Registration
+	// ResourcePatches extends already-registered resources before compilation.
+	ResourcePatches []ResourcePatch
+	// Widgets contributes home-page widgets aggregated across all installed modules.
+	Widgets []DashboardWidget
+	// NavigationBadges decorates visible authorized navigation destinations.
+	NavigationBadges NavigationBadgeProvider
+	// SearchProviders adds server-side search sources to the command palette.
+	SearchProviders []SearchProvider
+	// Permissions declares RBAC permission keys registered when Access is installed.
+	Permissions []string
 	// Package registers this optional module's Laravel services and external routes.
 	Package  laravel.Package
 	Validate func() error
@@ -104,6 +134,8 @@ type Route struct {
 	// Permission requires a global RBAC grant for this route.
 	Permission string
 	Authorize  func(*web.Request) error
+	// Middleware wraps this route after panel admission, RBAC and module middleware.
+	Middleware []web.Middleware
 	Handler    web.Handler
 	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
 	// The handler and its callbacks must not write or redirect to a live action.
@@ -153,13 +185,17 @@ type NavigationItem struct {
 	Group  bool              `json:"group,omitempty"`
 }
 
-// Slot installs a client component in header, sidebar, breadcrumbs or footer.
-// ID is its renderer identifier. Order then ID determine position.
+// Slot installs a client component in a shell, dashboard or resource position.
+// ID is its renderer identifier. Order then ID determine placement.
+// Target optionally scopes a resource slot to one resource key (or a shell slot to one destination).
 type Slot struct {
-	ID           string `json:"id"`
-	Position     string `json:"-"`
-	Order        int    `json:"-"`
-	ShowReadOnly bool   `json:"-"`
+	ID           string                   `json:"id"`
+	Position     string                   `json:"-"`
+	Target       string                   `json:"target,omitempty"`
+	Order        int                      `json:"-"`
+	Permission   string                   `json:"-"`
+	Authorize    func(*web.Request) error `json:"-"`
+	ShowReadOnly bool                     `json:"-"`
 }
 
 // PanelState contains authorized request-local context. Share callbacks can
@@ -173,7 +209,7 @@ type PanelState struct {
 	Destination    string
 	ActiveURL      string
 	Props          inertia.Props
-	SlotProps      map[string]inertia.Props
+	SlotProps      map[string]any
 	ViewData       map[string]any
 	runtime        RuntimeState
 }
@@ -253,3 +289,86 @@ type AppearanceView struct {
 	Project        appearance.Project `json:"project"`
 	CanEditProject bool               `json:"canEditProject"`
 }
+
+// WidgetKind selects a built-in or custom widget renderer in both clients.
+type WidgetKind string
+
+const (
+	MetricWidget       WidgetKind = "metric"
+	ChartWidget        WidgetKind = "chart"
+	DistributionWidget WidgetKind = "distribution"
+	ListWidget         WidgetKind = "list"
+	ActivityWidget     WidgetKind = "activity"
+	ActionsWidget      WidgetKind = "actions"
+	MonitorWidget      WidgetKind = "monitor"
+	CustomWidget       WidgetKind = "custom"
+)
+
+// DashboardWidget describes a home-page widget. Span is its width in a
+// twelve-column grid. Destination limits the widget to a visible menu item.
+// Permission checks a registered RBAC grant against the request-bound RCU decision.
+// Load must scope its own data, including activity, to the current viewer.
+type DashboardWidget struct {
+	Key         string                                 `json:"key"`
+	Title       string                                 `json:"title"`
+	Titles      map[string]string                      `json:"titles,omitempty"`
+	Kind        WidgetKind                             `json:"kind"`
+	Component   string                                 `json:"component,omitempty"`
+	Span        int                                    `json:"span"`
+	Destination string                                 `json:"-"`
+	Permission  string                                 `json:"-"`
+	Authorize   func(*web.Request) error               `json:"-"`
+	Load        func(*web.Request) (WidgetData, error) `json:"-"`
+	EmptyState  *WidgetEmptyState                      `json:"-"`
+}
+
+// WidgetEmptyState supplies plain text for a widget with no visible data.
+type WidgetEmptyState struct {
+	Text         string            `json:"text"`
+	Translations map[string]string `json:"translations,omitempty"`
+}
+
+// WidgetData is display data, never executable content.
+type WidgetData struct {
+	Value string       `json:"value,omitempty"`
+	Items []WidgetItem `json:"items,omitempty"`
+	Data  any          `json:"data,omitempty"`
+}
+
+// WidgetItem links to an authorized panel destination. Create additionally
+// checks permission to open a resource's ordinary create form.
+type WidgetItem struct {
+	Label       string            `json:"label"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	Detail      string            `json:"detail,omitempty"`
+	Value       int64             `json:"value"`
+	Destination string            `json:"-"`
+	Create      bool              `json:"-"`
+}
+
+// NavigationBadge decorates a sidebar entry. Icon names come from Flint's
+// icon set. A positive Count takes precedence over a localized Text label.
+// Tone may be neutral (default), primary, success, warning or danger.
+type NavigationBadge struct {
+	Icon  string            `json:"icon,omitempty"`
+	Count int               `json:"count,omitempty"`
+	Text  string            `json:"text,omitempty"`
+	Texts map[string]string `json:"texts,omitempty"`
+	Tone  string            `json:"tone,omitempty"`
+}
+
+// NavigationBadgeProvider returns an optional decoration for a visible destination ID.
+type NavigationBadgeProvider func(r *web.Request, destinationID string) (NavigationBadge, bool)
+
+// SearchItem represents one server-side result displayed in the command palette.
+type SearchItem struct {
+	ID     string            `json:"id"`
+	Title  string            `json:"title"`
+	Titles map[string]string `json:"titles,omitempty"`
+	URL    string            `json:"url"`
+	Group  string            `json:"group"`
+	Groups map[string]string `json:"groups,omitempty"`
+}
+
+// SearchProvider returns authorized command-palette results for a non-empty search term.
+type SearchProvider func(r *web.Request, query string) ([]SearchItem, error)

@@ -6,7 +6,7 @@ import { settingsSectionTitle } from '../shared/settings.ts'
 import { BrandEditor } from './BrandEditor.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
-const slots = registry as Record<string, ComponentType<SettingComponentProps>>
+const slots = registry as Record<string, ComponentType<SettingComponentProps<unknown>> | undefined>
 
 export function SettingsPage(props: ShellProps) {
   const { settingsItems = [], settingsSection } = props

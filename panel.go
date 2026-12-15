@@ -169,12 +169,19 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 			ctx = exporting.WithPartition(ctx, partition)
 		}
 		r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
-		if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(r) ||
-			(h.isAccessRoute(route) && r.Method == http.MethodPost) {
-			return next(r)
-		}
+		final := func(req *web.Request) *web.Response {
+			if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(req) ||
+				(h.isAccessRoute(route) && req.Method == http.MethodPost) {
+				return next(req)
+			}
 
-		return h.render(r, next, true)
+			return h.render(req, next, true)
+		}
+		mw := route.middleware
+		if r.Route().Name == rootRouteName {
+			mw = h.registry.rootMiddleware
+		}
+		return applyRouteMiddleware(r, mw, final)
 	case errors.Is(err, ErrAccessUnavailable):
 		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, auth.ErrUnauthenticated):
@@ -263,19 +270,38 @@ func (h *panelHandler) isAccessRoute(route registeredRoute) bool {
 }
 
 func routeAccess(r *web.Request, route registeredRoute) error {
-	if route.Permission != "" {
+	return checkAccess(r, route.Permission, route.Authorize)
+}
+
+func checkAccess(r *web.Request, permission string, authorize func(*web.Request) error) error {
+	if permission != "" {
 		decision := accesscheck.From(r.Context())
 		if decision == nil {
 			return ErrAccessUnavailable
 		}
-		if err := decision.Check(r.Context(), route.Permission); err != nil {
+		if err := decision.Check(r.Context(), permission); err != nil {
 			return err
 		}
 	}
-	if route.Authorize != nil {
-		return route.Authorize(r)
+	if authorize != nil {
+		return authorize(r)
 	}
 	return nil
+}
+
+func applyRouteMiddleware(r *web.Request, list []web.Middleware, final web.Next) *web.Response {
+	if len(list) == 0 {
+		return final(r)
+	}
+	next := final
+	for i := len(list) - 1; i >= 0; i-- {
+		mw := list[i]
+		inner := next
+		next = func(req *web.Request) *web.Response {
+			return mw.Handle(req, inner)
+		}
+	}
+	return next(r)
 }
 
 func (h *panelHandler) signIn(r *web.Request) *web.Response {
@@ -382,7 +408,7 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	state := &PanelState{
 		Locale: "en", LocaleRevision: "0",
 		Props: inertia.Props{"homeUrl": h.config.HomeURL, "panelBasePath": h.config.BasePath}, ViewData: make(map[string]any),
-		SlotProps: make(map[string]inertia.Props),
+		SlotProps: make(map[string]any),
 	}
 	runtime := panelweb.StateData(state)
 	runtime.Modules = h.registry.modules
@@ -417,25 +443,30 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 			}
 		}
 	}
-	state.Props["navigation"] = state.Navigation
-	state.Props["activeUrl"] = state.ActiveURL
-	slots := h.registry.slots
-	if presentation.Slot != nil {
-		slots = make(map[string][]Slot, len(h.registry.slots))
-		for position, available := range h.registry.slots {
-			for _, slot := range available {
-				if presentation.Slot(slot) {
-					slots[position] = append(slots[position], slot)
-				}
+	if presentation.Module == nil {
+		if len(h.registry.widgets) > 0 {
+			shareDashboardWidgets(r, state, h.registry.widgets)
+		}
+		if len(h.registry.badgeProviders) > 0 {
+			shareNavigationBadges(r, state, h.registry.badgeProviders)
+		}
+		if len(h.registry.searchProviders) > 0 && h.registry.modules["flint.search"] && !h.registry.modules["flint.record-navigation"] {
+			state.Props["recordNavigation"] = map[string]any{
+				opURL:          panelweb.URL(panelweb.BasePath(r), searchProvidersPath),
+				"resources":    []string{},
+				"badgeSeconds": 0,
 			}
 		}
 	}
+	state.Props["navigation"] = state.Navigation
+	state.Props["activeUrl"] = state.ActiveURL
+	slots, allowedSlots := filterRequestSlots(r, h.registry.slots, presentation.Slot, state.Destination)
 	state.Props["slots"] = slots
 	if presentation.Props != nil {
 		presentation.Props(state.Locale, state.Props)
 	}
 	for id := range state.SlotProps {
-		if h.registry.slotOwners[id] == "" && !hasSettingID(runtime.Settings, id) {
+		if !allowedSlots[id] && !hasSettingID(runtime.Settings, id) {
 			delete(state.SlotProps, id)
 		}
 	}
@@ -444,6 +475,62 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 
 	return nil
+}
+
+func filterRequestSlots(
+	r *web.Request,
+	registered map[string][]Slot,
+	allowPresentation func(Slot) bool,
+	destination string,
+) (map[string][]Slot, map[string]bool) {
+	resourceKey := destinationResourceKey(destination)
+	slots := make(map[string][]Slot, len(registered))
+	allowed := make(map[string]bool)
+	for position, available := range registered {
+		for _, slot := range available {
+			if allowPresentation != nil && !allowPresentation(slot) {
+				continue
+			}
+			if !slotMatchesDestination(slot, destination, resourceKey) {
+				continue
+			}
+			if checkAccess(r, slot.Permission, slot.Authorize) != nil {
+				continue
+			}
+			slots[position] = append(slots[position], slot)
+			allowed[slot.ID] = true
+		}
+	}
+	return slots, allowed
+}
+
+func destinationResourceKey(destination string) string {
+	rest, ok := strings.CutPrefix(destination, panelweb.ResourceIDPrefix)
+	if !ok || rest == "" {
+		return ""
+	}
+	if key, found := strings.CutSuffix(rest, ".create"); found {
+		return key
+	}
+	if key, found := strings.CutSuffix(rest, ".edit"); found {
+		return key
+	}
+	return rest
+}
+
+func slotMatchesDestination(slot Slot, destination, resourceKey string) bool {
+	switch slot.Position {
+	case SlotDashboardBefore, SlotDashboardAfter:
+		return destination == HomeDestination
+	case SlotResourceHeaderActions, SlotResourceIndexBefore, SlotResourceIndexAfter,
+		SlotResourceDetail, SlotResourceFormBefore, SlotResourceFormAfter, SlotResourceFormAside:
+		if resourceKey == "" {
+			return false
+		}
+		return slot.Target == "" || slot.Target == resourceKey
+	default:
+		return slot.Target == "" || slot.Target == destination
+	}
 }
 
 func (reg *registry) availableDestinations(r *web.Request) map[string]NavigationItem {

@@ -43,6 +43,7 @@ type panelOperations struct {
 	prefix             string
 	adminSessionCookie string
 	appearance         *project.Service
+	searchProviders    []SearchProvider
 	resources          map[string]laravelmodel.Compiled
 	permissions        map[string]bool
 	ownerPermissions   map[string]bool

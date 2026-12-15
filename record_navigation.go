@@ -3,9 +3,11 @@ package flint
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,7 +21,12 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-const navigationPath = "/navigation/records"
+const (
+	navigationPath      = "/navigation/records"
+	searchProvidersPath = "/search/items"
+	searchItemsKey      = "items"
+	maxSearchResults    = 25
+)
 
 // RecordNavigationOptions selects resources for the command palette. A zero
 // interval leaves badge refresh under host control.
@@ -47,7 +54,7 @@ func RecordNavigation(options RecordNavigationOptions) Module {
 		},
 		Share: func(r *web.Request, state *PanelState) error {
 			state.Props["recordNavigation"] = map[string]any{
-				"url":       panelweb.URL(panelweb.BasePath(r), navigationPath),
+				opURL:       panelweb.URL(panelweb.BasePath(r), navigationPath),
 				"resources": keys, "badgeSeconds": int(options.BadgeInterval / time.Second),
 			}
 			return nil
@@ -83,6 +90,7 @@ func RecordNavigation(options RecordNavigationOptions) Module {
 type navigationResult struct {
 	ID     string            `json:"id"`
 	Title  string            `json:"title"`
+	Titles map[string]string `json:"titles,omitempty"`
 	URL    string            `json:"url"`
 	Group  string            `json:"group"`
 	Groups map[string]string `json:"groups,omitempty"`
@@ -116,6 +124,23 @@ func navigationMatches(r *web.Request, keys []string) *web.Response {
 			return web.Abort(http.StatusInternalServerError)
 		}
 	}
+	matched, err := collectResourceMatches(r, keys, term, recent)
+	if err != nil {
+		return web.Abort(http.StatusInternalServerError)
+	}
+	if term != "" && len(matched) < maxSearchResults {
+		extra, err := querySearchProviders(r, term, From(r).operations.Load().searchProviders, maxSearchResults-len(matched))
+		if err != nil {
+			return web.Abort(http.StatusInternalServerError)
+		}
+		matched = append(matched, extra...)
+	}
+	return web.JSON(map[string]any{searchItemsKey: matched}).WithHeader("Cache-Control", "private, no-store")
+}
+
+func collectResourceMatches(
+	r *web.Request, keys []string, term string, recent []workspace.RecordRef,
+) ([]navigationResult, error) {
 	recentByKey := make(map[string][]string)
 	for _, item := range recent {
 		recentByKey[item.Resource] = append(recentByKey[item.Resource], item.ID)
@@ -136,7 +161,7 @@ func navigationMatches(r *web.Request, keys []string) *web.Response {
 			continue
 		}
 		if err != nil {
-			return web.Abort(http.StatusInternalServerError)
+			return nil, err
 		}
 		definition := source.Definition()
 		for _, row := range rows {
@@ -147,8 +172,8 @@ func navigationMatches(r *web.Request, keys []string) *web.Response {
 				matched = append(matched, item)
 			}
 		}
-		if len(matched) >= 25 {
-			matched = matched[:25]
+		if len(matched) >= maxSearchResults {
+			matched = matched[:maxSearchResults]
 			break
 		}
 	}
@@ -157,7 +182,81 @@ func navigationMatches(r *web.Request, keys []string) *web.Response {
 			matched = append(matched, item)
 		}
 	}
-	return web.JSON(map[string]any{"items": matched}).WithHeader("Cache-Control", "private, no-store")
+	return matched, nil
+}
+
+func serveSearchProviders(r *web.Request) *web.Response {
+	term := strings.TrimSpace(r.URL.Query().Get("q"))
+	if !utf8.ValidString(term) || len(term) > 256 {
+		return web.Abort(http.StatusBadRequest)
+	}
+	matched, err := querySearchProviders(r, term, From(r).operations.Load().searchProviders, maxSearchResults)
+	if err != nil {
+		return web.Abort(http.StatusInternalServerError)
+	}
+	return web.JSON(map[string]any{searchItemsKey: matched}).WithHeader("Cache-Control", "private, no-store")
+}
+
+func querySearchProviders(
+	r *web.Request, term string, providers []SearchProvider, limit int,
+) ([]navigationResult, error) {
+	if term == "" || len(providers) == 0 || limit <= 0 {
+		return []navigationResult{}, nil
+	}
+	results := make([]navigationResult, 0, min(limit, 8))
+	for pIdx, provider := range providers {
+		items, err := provider(r, term)
+		if errors.Is(err, resource.ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for i, item := range items {
+			if len(results) >= limit {
+				return results, nil
+			}
+			normalized, ok := normalizeSearchItem(item, pIdx, i)
+			if !ok {
+				continue
+			}
+			results = append(results, normalized)
+		}
+	}
+	return results, nil
+}
+
+func normalizeSearchItem(item SearchItem, providerIndex, itemIndex int) (navigationResult, bool) {
+	title := strings.TrimSpace(item.Title)
+	if title == "" || !isSafeSearchURL(item.URL) {
+		return navigationResult{}, false
+	}
+	if chars := []rune(title); len(chars) > 120 {
+		title = string(chars[:120]) + "…"
+	}
+	id := strings.TrimSpace(item.ID)
+	if id == "" {
+		id = "search:" + strconv.Itoa(providerIndex) + ":" + strconv.Itoa(itemIndex)
+	}
+	group := strings.TrimSpace(item.Group)
+	if group == "" {
+		group = "Search"
+	}
+	return navigationResult{
+		ID:     id,
+		Title:  title,
+		Titles: maps.Clone(item.Titles),
+		URL:    item.URL,
+		Group:  group,
+		Groups: maps.Clone(item.Groups),
+	}, true
+}
+
+func isSafeSearchURL(raw string) bool {
+	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+		return false
+	}
+	return !strings.ContainsAny(raw, "\\\r\n\t\x00")
 }
 
 func navigationLink(r *web.Request, def resource.Descriptor, row resource.Record) navigationResult {

@@ -8,6 +8,21 @@ import {
 import { groupedNavigation } from '../src/shared/navigation.ts'
 import { searchOptions } from '../src/shared/recordNavigation.ts'
 
+test('custom widgets participate in dashboard layout, width overrides and empty state text', () => {
+  const custom: Widget = {
+    key: 'sales-funnel', title: 'Sales funnel', titles: { ru: 'Воронка' },
+    kind: 'custom', component: 'sales.funnel', span: 6, data: { rate: 35 },
+    emptyState: { text: 'No funnel data', translations: { ru: 'Нет данных воронки' } },
+  }
+  const metric: Widget = { key: 'count', title: 'Count', kind: 'metric', span: 6, value: '12' }
+  const layout = dashboardLayout({ workspace: { url: '/prefs', dashboardWidths: true, entries: {} } }, [custom, metric])
+  assert.deepEqual(layout.order, ['sales-funnel', 'count'])
+  const resized = resizeWidget(layout, 'sales-funnel', '8')
+  assert.equal(selectedWidth(resized, 'sales-funnel'), 8)
+  assert.equal(widgetEmptyText(custom, 'ru'), 'Нет данных воронки')
+  assert.deepEqual(arrange([custom, metric], moveWidget(layout, 'count', -1)).map(w => w.key), ['count', 'sales-funnel'])
+})
+
 test('widget messages follow the active language and fall back to the host text or the standard message', () => {
   const widget: Widget = {
     key: 'recent', title: 'Changes', titles: { ru: 'Изменения' }, kind: 'activity', span: 6,

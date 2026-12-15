@@ -17,6 +17,15 @@ test('external module composition: replace landing, extend Settings, approve a s
   await expect(page).toHaveURL(panel);
   const inbox = page.getByRole('link', { name: 'Owner review inbox', exact: true });
   await expect(inbox).toHaveAttribute('href', review);
+  if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+    await expect(page.locator('[data-consumer-slot="Approval dashboard banner"]')).toBeVisible();
+    await expect(page.locator('[data-consumer-widget="approval-summary"]')).toContainText('Locked categories awaiting review');
+  }
+  const searchRes = await page.request.get(panel + '/search/items?q=check', { headers: { Accept: 'application/json' } });
+  expect(searchRes.status()).toBe(200);
+  expect(await searchRes.json()).toEqual({
+    items: [expect.objectContaining({ title: 'Approval checklist', url: review, group: 'Approvals' })],
+  });
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
   const accessReview = page.getByRole('link', { name: 'Catalog access review', exact: true });
   await expect(accessReview).toHaveAttribute('href', review);
@@ -29,9 +38,17 @@ test('external module composition: replace landing, extend Settings, approve a s
 
   const item = page.getByRole('row').filter({ hasText: 'Restricted' });
   await expect(page.getByRole('columnheader', { name: 'Category number' })).toHaveCount(0);
+  if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+    await expect(page.locator('[data-consumer-slot="Review index banner"]')).toContainText('resource:change-approvals');
+    await expect(page.locator('[data-consumer-slot="Review header action"]')).toContainText('resource:change-approvals');
+  }
   await item.getByRole('button', { name: 'View', exact: true }).click();
   const detail = page.getByRole('dialog', { name: 'View record' });
   await expect(detail.getByText('Category number')).toBeVisible();
+  await expect(detail.getByText('Review notes')).toBeVisible();
+  if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+    await expect(detail.locator('[data-consumer-slot="Review detail panel"]')).toContainText('record:');
+  }
   await expect(detail.getByText('Approved')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await item.getByRole('button', { name: 'Row actions' }).click();
@@ -40,6 +57,9 @@ test('external module composition: replace landing, extend Settings, approve a s
   await item.getByRole('link', { name: /edit/i }).click();
   await expect(page).toHaveURL(/\/change-approvals\/\d+\/edit$/);
   const edit = new URL(page.url()).pathname;
+  if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+    await expect(page.locator('.flint-form-aside [data-consumer-slot="Review form aside"]')).toContainText('mode:edit');
+  }
   await expect(page.getByRole('checkbox', { name: 'Approved' })).toBeChecked();
   await page.getByRole('checkbox', { name: 'Approved' }).uncheck();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -53,6 +73,13 @@ test('external module composition: replace landing, extend Settings, approve a s
     await signIn(denied, 'editor@example.test');
     await denied.goto(panel);
     await expect(denied.getByRole('link', { name: 'Owner review inbox', exact: true })).toHaveCount(0);
+    if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+      await expect(denied.locator('[data-consumer-slot="Approval dashboard banner"]')).toHaveCount(0);
+      await expect(denied.locator('[data-consumer-widget="approval-summary"]')).toHaveCount(0);
+    }
+    const deniedSearch = await denied.request.get(panel + '/search/items?q=check', { headers: { Accept: 'application/json' } });
+    expect(deniedSearch.status()).toBe(200);
+    expect(await deniedSearch.json()).toEqual({ items: [] });
     await denied.goto(panel + '/settings');
     await expect(denied.getByRole('link', { name: 'Catalog access review', exact: true })).toHaveCount(0);
     expect((await denied.goto(review)).status()).toBe(403);

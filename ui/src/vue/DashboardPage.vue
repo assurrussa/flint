@@ -9,6 +9,7 @@ import Icon from './Icon.vue'
 import DashboardWidgets from './DashboardWidgets.vue'
 import { dashboardKey, type Widget } from '../shared/dashboard.ts'
 import Shell from './Shell.vue'
+import ShellSlots from './ShellSlots.vue'
 
 const props = defineProps<ShellProps & {
   appearanceSettingsUrl?: string
@@ -26,6 +27,7 @@ const { locale, t } = useLocale()
         <Link v-if="appearanceSettingsUrl" class="flint-button flint-button-secondary"
               :href="appearanceSettingsUrl"><Icon name="settings" /><span>{{ t('Appearance settings') }}</span></Link>
       </header>
+      <ShellSlots :entries="props.slots?.['dashboard.before']" :props="props" />
       <DashboardWidgets v-if="dashboardWidgets?.length" :key="dashboardKey(props, dashboardWidgets)" :widgets="dashboardWidgets" :shell="props" />
     </div>
     <section class="flint-panel flint-section" aria-labelledby="resources-heading">
@@ -37,5 +39,6 @@ const { locale, t } = useLocale()
       </ul>
       <p v-else>{{ t('No resources are available.') }}</p>
     </section>
+    <ShellSlots :entries="props.slots?.['dashboard.after']" :props="props" />
   </Shell>
 </template>

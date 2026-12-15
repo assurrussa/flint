@@ -272,7 +272,7 @@ PY
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
 
     cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "web/custom/CategoryDetail.$extension" "$output/"
-    cp "web/testdata/consumer/TrainingPlanner.$extension" web/testdata/consumer/instructors.ts "$output/"
+    cp "web/testdata/consumer/TrainingPlanner.$extension" "web/testdata/consumer/ConsumerBanner.$extension" "web/testdata/consumer/ConsumerWidget.$extension" web/testdata/consumer/instructors.ts "$output/"
     mkdir -p "$output/training"
     cp "web/testdata/consumer/SessionTitle.$extension" "$output/training/"
     cat >"$output/vite.config.ts" <<VITE
@@ -288,6 +288,12 @@ export default defineConfig(() => flintBuild('$client', {
     'flint.settings.appearance': './AppearanceSetting.$extension',
     'flint.guest.layout': './GuestLayout.$extension',
     'flint.resource.categories.detail': './CategoryDetail.$extension',
+    'consumer.dash.before': './ConsumerBanner.$extension',
+    'consumer.review.before': './ConsumerBanner.$extension',
+    'consumer.review.actions': './ConsumerBanner.$extension',
+    'consumer.review.detail': './ConsumerBanner.$extension',
+    'consumer.review.aside': './ConsumerBanner.$extension',
+    'consumer.widget': './ConsumerWidget.$extension',
   },
 }))
 VITE

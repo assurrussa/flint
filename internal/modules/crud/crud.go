@@ -26,6 +26,16 @@ func New(registrations ...panelweb.Registration) panelweb.Module {
 	return panelweb.NewCRUDModule(registrations, indexPage, formComponent)
 }
 
+type pendingRegistration struct {
+	owner        string
+	registration panelweb.Registration
+}
+
+type pendingPatch struct {
+	owner string
+	patch panelweb.ResourcePatch
+}
+
 // InstallResources installs routes on the CRUD module in the provided slice.
 // Each handler and the panel's direct operations share the same resource catalogue.
 func InstallResources(
@@ -35,49 +45,133 @@ func InstallResources(
 	if provider >= 0 {
 		modules[provider] = panelweb.CloneModule(modules[provider])
 	}
-	resources := make(map[string]laravelmodel.Compiled)
-	for i, owner := range modules {
-		if i != provider && panelweb.ProvidesCRUD(owner) {
-			return nil, fmt.Errorf("duplicate CRUD provider %q: install flint.CRUD() once", owner.ID)
-		}
-		if len(owner.Resources) == 0 {
-			continue
-		}
-		if provider < 0 {
-			return nil, fmt.Errorf("module %q declares resources and requires flint.crud (install flint.CRUD())", owner.ID)
-		}
-		for _, registration := range owner.Resources {
-			if err := installRegistration(&modules[provider], registration, resources, checkComponents, profiles, history); err != nil {
-				return nil, fmt.Errorf("module %q: %w", owner.ID, err)
-			}
-		}
-	}
-	if err := validateRichTextUploads(resources); err != nil {
+	registrations, patchesByKey, err := collectResourceInputs(modules, provider)
+	if err != nil {
 		return nil, err
 	}
-	if err := laravelmodel.BindManagers(resources); err != nil {
-		return nil, err
-	}
-	if err := laravelmodel.BindImports(resources); err != nil {
-		return nil, err
-	}
-	for _, compiled := range resources {
-		if imp, ok := compiled.(laravelmodel.Importable); ok && imp.CanApplyImport() {
-			if !history {
-				return nil, fmt.Errorf("resource %q requires a journal for import writes", compiled.Definition().Key)
-			}
-			modules[provider].Migrations = append(modules[provider].Migrations, importing.Migration())
-			break
+
+	resources := make(map[string]laravelmodel.Compiled, len(registrations))
+	for _, entry := range registrations {
+		key := panelweb.RegistrationKey(entry.registration)
+		patches := extractPatches(patchesByKey[key])
+		if err := installRegistration(
+			&modules[provider], entry.registration, patches, resources, checkComponents, profiles, history,
+		); err != nil {
+			return nil, fmt.Errorf("module %q: %w", entry.owner, err)
 		}
+	}
+	var providerModule *panelweb.Module
+	if provider >= 0 {
+		providerModule = &modules[provider]
+	}
+	if err := bindCompiledResources(providerModule, resources, history); err != nil {
+		return nil, err
 	}
 	return resources, nil
 }
 
+func collectResourceInputs(
+	modules []panelweb.Module, provider int,
+) ([]pendingRegistration, map[string][]pendingPatch, error) {
+	var registrations []pendingRegistration
+	registeredKeys := make(map[string]bool)
+	patchesByKey := make(map[string][]pendingPatch)
+	var patchOrder []string
+
+	for i, owner := range modules {
+		if i != provider && panelweb.ProvidesCRUD(owner) {
+			return nil, nil, fmt.Errorf("duplicate CRUD provider %q: install flint.CRUD() once", owner.ID)
+		}
+		if len(owner.Resources) > 0 && provider < 0 {
+			return nil, nil, fmt.Errorf("module %q declares resources and requires flint.crud (install flint.CRUD())", owner.ID)
+		}
+		for _, registration := range owner.Resources {
+			key := panelweb.RegistrationKey(registration)
+			if key != "" {
+				if registeredKeys[key] {
+					return nil, nil, fmt.Errorf("module %q: duplicate resource %q", owner.ID, key)
+				}
+				registeredKeys[key] = true
+			}
+			registrations = append(registrations, pendingRegistration{owner: owner.ID, registration: registration})
+		}
+		for _, patch := range owner.ResourcePatches {
+			key := panelweb.PatchKey(patch)
+			if key == "" {
+				return nil, nil, fmt.Errorf("module %q: resource patch requires a resource key", owner.ID)
+			}
+			if _, seen := patchesByKey[key]; !seen {
+				patchOrder = append(patchOrder, key)
+			}
+			patchesByKey[key] = append(patchesByKey[key], pendingPatch{owner: owner.ID, patch: patch})
+		}
+	}
+	if err := validatePatchTargets(patchOrder, registeredKeys, patchesByKey); err != nil {
+		return nil, nil, err
+	}
+	return registrations, patchesByKey, nil
+}
+
+func validatePatchTargets(
+	patchOrder []string, registeredKeys map[string]bool, patchesByKey map[string][]pendingPatch,
+) error {
+	for _, key := range patchOrder {
+		if registeredKeys[key] {
+			continue
+		}
+		for _, entry := range patchesByKey[key] {
+			if !panelweb.PatchOptional(entry.patch) {
+				return fmt.Errorf("module %q: resource patch targets unknown resource %q", entry.owner, key)
+			}
+		}
+	}
+	return nil
+}
+
+func extractPatches(entries []pendingPatch) []panelweb.ResourcePatch {
+	if len(entries) == 0 {
+		return nil
+	}
+	patches := make([]panelweb.ResourcePatch, len(entries))
+	for i, entry := range entries {
+		patches[i] = entry.patch
+	}
+	return patches
+}
+
+func bindCompiledResources(
+	providerModule *panelweb.Module, resources map[string]laravelmodel.Compiled, history bool,
+) error {
+	if err := validateRichTextUploads(resources); err != nil {
+		return err
+	}
+	if err := laravelmodel.BindManagers(resources); err != nil {
+		return err
+	}
+	if err := laravelmodel.BindImports(resources); err != nil {
+		return err
+	}
+	if providerModule == nil {
+		return nil
+	}
+	for _, compiled := range resources {
+		if imp, ok := compiled.(laravelmodel.Importable); ok && imp.CanApplyImport() {
+			if !history {
+				return fmt.Errorf("resource %q requires a journal for import writes", compiled.Definition().Key)
+			}
+			providerModule.Migrations = append(providerModule.Migrations, importing.Migration())
+			break
+		}
+	}
+	return nil
+}
+
 func installRegistration(
-	module *panelweb.Module, registration panelweb.Registration, resources map[string]laravelmodel.Compiled,
+	module *panelweb.Module, registration panelweb.Registration, patches []panelweb.ResourcePatch,
+	resources map[string]laravelmodel.Compiled,
 	checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload, history bool,
 ) error {
-	compiled, err := panelweb.CompileRegistration(registration, profiles)
+	compiled, err := panelweb.CompileRegistration(registration, profiles, patches)
 	if err != nil {
 		return err
 	}

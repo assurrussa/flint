@@ -8,6 +8,7 @@ import { Icon } from './Icon.tsx'
 import { DashboardWidgets } from './DashboardWidgets.tsx'
 import { dashboardKey, type Widget } from '../shared/dashboard.ts'
 import { Shell } from './Shell.tsx'
+import { SlotOutlet } from './SlotOutlet.tsx'
 
 export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboardWidgets = [], ...shell }: ShellProps & {
   appearanceSettingsUrl?: string
@@ -22,6 +23,7 @@ export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboard
           <h1>{t('Dashboard')}</h1>
           {appearanceSettingsUrl && <Link className="flint-button flint-button-secondary" href={appearanceSettingsUrl}><Icon name="settings" /><span>{t('Appearance settings')}</span></Link>}
         </header>
+        <SlotOutlet entries={shell.slots?.['dashboard.before']} props={shell} />
         {!!dashboardWidgets.length && <DashboardWidgets key={dashboardKey(shell, dashboardWidgets)} widgets={dashboardWidgets} shell={shell} />}
       </div>
       <section className="flint-panel flint-section" aria-labelledby="resources-heading">
@@ -36,6 +38,7 @@ export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboard
           </ul>
         ) : <p>{t('No resources are available.')}</p>}
       </section>
+      <SlotOutlet entries={shell.slots?.['dashboard.after']} props={shell} />
     </Shell>
   )
 }

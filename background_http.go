@@ -49,6 +49,7 @@ func (p *Panel) installBackgroundModule(ctx *compileContext) error {
 	ops.background = &cfg
 	m = panelweb.CloneModule(m)
 	m.Share = p.shareOperations
+	m.Slots = append(m.Slots, Slot{ID: operationModule, Position: SlotHeader, Order: 5})
 	m.Routes = append(m.Routes, p.operationRoutes()...)
 	for _, key := range slices.Sorted(maps.Keys(ops.resources)) {
 		model := ops.resources[key]
