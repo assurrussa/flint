@@ -8,6 +8,8 @@ var (
 	Module = regexp.MustCompile(`^[a-z][a-z0-9_.-]*$`)
 	// Resource matches route-safe resource keys.
 	Resource = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+	// Field matches public keys for ordinary model fields.
+	Field = regexp.MustCompile(`^[a-z][A-Za-z0-9_-]{0,63}$`)
 )
 
 const maxNotificationID = 64

@@ -1,11 +1,9 @@
 package commands
 
 import (
-	"bytes"
 	"context"
 	"flag"
 	"fmt"
-	"path"
 	"strings"
 	"text/template"
 
@@ -185,40 +183,18 @@ func (c *makeWidgetCommand) Run(_ context.Context, output *console.Console) erro
 		Component:  component,
 	}
 
-	var goBuf bytes.Buffer
-	if err := widgetGoTemplate.Execute(&goBuf, data); err != nil {
-		return fmt.Errorf("flint: render Go widget template: %w", err)
+	files := componentFiles{
+		goDir: c.dir, goName: entity.Snake, uiDir: componentDir(c.uiDir, client, "widgets"), uiName: data.FuncName,
+		goSource: widgetGoTemplate, react: widgetReactTemplate, vue: widgetVueTemplate,
 	}
-
-	uiDir := strings.TrimSpace(c.uiDir)
-	if uiDir == "" {
-		uiDir = path.Join("flint-ui", client, "widgets")
-	}
-	ext := ".tsx"
-	uiTmpl := widgetReactTemplate
-	if client == ClientVue {
-		ext = ".vue"
-		uiTmpl = widgetVueTemplate
-	}
-	var uiBuf bytes.Buffer
-	if err := uiTmpl.Execute(&uiBuf, data); err != nil {
-		return fmt.Errorf("flint: render %s widget template: %w", client, err)
-	}
-
-	goFile, err := writeGeneratedFile(c.dir, entity.Snake+".go", goBuf.Bytes(), c.force)
-	if err != nil {
-		return err
-	}
-	uiFile, err := writeGeneratedFile(uiDir, data.FuncName+ext, uiBuf.Bytes(), c.force)
+	uiFile, err := files.write(output, data, client, c.force)
 	if err != nil {
 		return err
 	}
 
-	output.Line("Created " + goFile)
-	output.Line("Created " + uiFile)
 	output.Line(fmt.Sprintf(
-		"Contribute %s.%s() via Module.Widgets and register slots[%q] = %q in vite.config.ts.",
-		pkg, data.FuncName, component, "./widgets/"+data.FuncName+ext,
+		"Contribute %s.%s() via Module.Widgets and register slots: { %q: %q } in flintBuild, then rebuild the client.",
+		pkg, data.FuncName, component, componentImport(client, uiFile),
 	))
 	return nil
 }
