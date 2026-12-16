@@ -26,7 +26,7 @@ func validateResourceConnection[T any](_ resource.Definition[T], options Options
 	}
 	for _, binding := range fields {
 		f := binding.field
-		if f.Upload != nil || f.UploadProfile != nil || f.ConfigureUpload != nil || f.Gallery != nil ||
+		if f.Gallery != nil ||
 			f.RichTextImages != nil || f.RichTextUpload != nil || f.RichTextMedia != nil {
 			return errors.New("resource connection does not support file fields")
 		}
