@@ -280,6 +280,7 @@ const russian: Record<string, string> = {
   'Reload': 'Загрузить заново',
   'Simulate conflict': 'Смоделировать конфликт',
   'Keep my draft': 'Оставить черновик',
+  'Journal database': 'База журнала',
   'Component gallery': 'Галерея компонентов',
   'In stock': 'В наличии',
   'Product': 'Товар',

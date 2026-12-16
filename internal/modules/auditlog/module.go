@@ -27,7 +27,7 @@ const (
 // Module adds a read-only, scoped event list. It neither installs the
 // journal's migrations nor grants access to record snapshots.
 func Module(resolve func(context.Context) *Service) panelweb.Module {
-	canView := func(r *web.Request) error { return authorizeAudit(r) }
+	canView := func(r *web.Request) error { _, _, err := resolve(r).selectSource(r, ""); return err }
 	return panelweb.Module{
 		ID: auditModuleID, Permissions: []string{AuditView}, Pages: []string{auditPage},
 		Navigation: []panelweb.Navigation{{
@@ -44,13 +44,16 @@ func Module(resolve func(context.Context) *Service) panelweb.Module {
 
 func auditQuery(q url.Values) (AuditFilter, map[string]string, error) {
 	filters := make(map[string]string)
-	for _, k := range []string{"source", "resource", "recordId", "actor", "action", "outcome", "groupId", "from", "until"} {
+	for _, k := range []string{
+		"database", "source", "resource", "recordId", "actor", "action", "outcome",
+		"groupId", "from", "until",
+	} {
 		if s := q.Get(k); s != "" {
 			filters[k] = s
 		}
 	}
 	f := AuditFilter{
-		Source: filters["source"], Resource: filters["resource"], RecordID: filters["recordId"],
+		Database: filters["database"], Source: filters["source"], Resource: filters["resource"], RecordID: filters["recordId"],
 		Actor: filters["actor"], Action: filters["action"], Outcome: filters["outcome"], GroupID: filters["groupId"],
 	}
 	var err error
@@ -81,7 +84,14 @@ func (s *Service) page(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abort(http.StatusBadRequest)
 	}
-	page, err := s.List(r, f)
+	selected, choices, err := s.selectSource(r, f.Database)
+	if errors.Is(err, resource.ErrForbidden) {
+		return web.Abort(http.StatusForbidden)
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	page, err := s.list(r, selected, f)
 	switch {
 	case errors.Is(err, resource.ErrForbidden):
 		return web.Abort(http.StatusForbidden)
@@ -92,6 +102,13 @@ func (s *Service) page(r *web.Request) *web.Response {
 	}
 	path := panelweb.URL(panelweb.BasePath(r), auditPath)
 	props := inertia.Props{"url": path, "filters": filters, "entries": page.Entries}
+	if len(s.sources) > 1 || selected.Key != "default" {
+		filters["database"] = selected.Key
+		props["database"] = selected.Key
+	}
+	if len(choices) > 1 {
+		props["databases"] = choices
+	}
 	if page.Next != "" {
 		q := url.Values{}
 		for k, v := range filters {
