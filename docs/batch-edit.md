@@ -31,7 +31,7 @@ flint.Model(flint.Resource[StorePrice]{
 - Leaving `BatchEdit` empty disables the feature and registers no batch-edit routes.
 - Requires a numeric `RevisionColumn`, the native Laravel model writer (`Update == nil`), standard page/cursor pagination (not `datagrid.LoadMore`), and no repeaters or reactive forms.
 - Every listed key must be unique (both key and column), `Read && Update && !HideOnIndex`, plain scalar (`Text`, `Integer` including `Currency` minor units, `Boolean`, `Select` with static `Options`, `Date`, `Decimal`), with no custom wire decoder, `DisplayUsing`, uploads, relations, conditional `Presentation.Rules`, or columns owned by an explicit `RecordAction`.
-- Single-pool `Options.Connection` resources are supported (P2.3b); cross-database `History`, `Import`, and file uploads remain prohibited on separate connections.
+- A [resource connection](resource-forms.md#use-a-separate-database-for-ordinary-forms) supports single-pool batch writes and read-only external history. It excludes built-in history, import and file uploads.
 - Disabled automatically in trash views and `RolePreview`.
 
 ## Two-Step Server Protocol
