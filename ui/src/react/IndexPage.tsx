@@ -113,9 +113,6 @@ export function IndexPage(props: ListProps) {
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
   const [batchOpen, setBatchOpen] = useState(false)
-  useEffect(() => {
-    if (!props.batchEdit) setBatchOpen(false)
-  }, [props.batchEdit])
   useLayoutEffect(() => watchListNavigation(router, pending => {
     if (pending) {
       setImportTrigger(undefined)
@@ -458,7 +455,7 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        {batchOpen && props.batchEdit ? (
+        {batchOpen ? (
           <BatchEditor
             edit={props.batchEdit}
             rows={rows}

@@ -68,6 +68,15 @@ import { BatchEditor } from '@assurrussa/flint-vue'
 
 Built on `writeState.ts`, `<BatchEditor>` freezes drafts while previewing, resets confirmation on any edit, focuses the first invalid cell on `422`, offers 3-way conflict resolution (`Original / Your change / Current`) on `409`, and never auto-retries `POST` writes on `5xx`/network errors.
 
+A failed read-only preview can be retried with the current draft. If a
+save has an unknown outcome, refresh the authoritative rows before trying
+again. When a refresh omits an edited row or its editable fields, keep the
+editor mounted so it can retain the draft. The editor hides unavailable
+values and drops the previous confirmation. Restore the full set of rows
+and preview again, or explicitly discard the draft. See the warning in
+[React](starter-batch-recovery-react.png) and
+[Vue](starter-batch-recovery-vue.png).
+
 ### Group fills on custom pages
 
 Give each row a display-only `group` string to enable the group picker.

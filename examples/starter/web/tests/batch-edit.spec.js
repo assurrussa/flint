@@ -131,6 +131,69 @@ test('shift-limits enforces capacity >= booked and custom price-desk uses export
   await expect(usd1).toHaveValue('155');
 });
 
+test('batch drafts survive preview failure and incomplete list refreshes until explicitly discarded', async ({ page }, info) => {
+  await signInDirectory(page);
+  await page.goto(storePrices);
+  await page.locator('[data-batch-toggle]').click();
+  const price = page.locator('#batch-1-price');
+  const preview = page.locator('[data-batch-preview]');
+  await price.fill('13777');
+  await page.route('**/batch-edit/preview', route => route.fulfill({ status: 503 }), { times: 1 });
+  await preview.click();
+  await expect(page.getByText('Could not update the preview.', { exact: true })).toBeVisible();
+  await expect(price).toBeEditable();
+  await price.fill('13778');
+  await preview.click();
+  await page.locator('[data-batch-preview-back]').click();
+
+  const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  for (const missing of ['descriptor', 'visible', 'row']) {
+    const pendingRefresh = Promise.withResolvers();
+    await page.route(url => url.pathname === storePrices, async route => {
+      const response = await route.fetch();
+      const json = await response.json();
+      if (missing === 'descriptor') delete json.props.batchEdit;
+      else if (missing === 'row') delete json.props.batchEdit.rows['1'];
+      else {
+        // Keep the server's edit descriptor, but lose the row from the visible list.
+        const rows = json.props.gridScroll?.data ?? json.props.rows;
+        rows.splice(rows.findIndex(row => row.id === '1'), 1);
+        await pendingRefresh.promise;
+      }
+      await route.fulfill({ response, json });
+    }, { times: 1 });
+    await refresh.click();
+    if (missing === 'visible') {
+      try {
+        await preview.click();
+        await expect(page.locator('[data-batch-preview-body]')).toBeVisible();
+      } finally {
+        pendingRefresh.resolve();
+      }
+    }
+    await expect(page.locator('[data-batch-unavailable]')).toBeVisible();
+    await expect(price).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+    const output = process.env.FLINT_TEST_BATCH_SCREENSHOTS;
+    if (output && missing === 'descriptor' && process.env.FLINT_TEST_BATCH_EDIT === 'sqlite') {
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: output + '/batch-' + info.project.name + '.png', animations: 'disabled' });
+    }
+    await page.locator('[data-batch-close]').click();
+    if (missing !== 'row') {
+      await discard.getByRole('button', { name: 'Cancel' }).click();
+      await refresh.click();
+      await expect(price).toHaveValue('13778');
+      await expect(preview).toBeEnabled();
+      await expect(page.locator('[data-batch-preview-body]')).toHaveCount(0);
+    } else {
+      await discard.getByRole('button', { name: 'Discard changes' }).click();
+      await expect(page.locator('[data-batch-editor]')).toHaveCount(0);
+    }
+  }
+});
+
 test('a failed batch refresh leaves the draft locked until fresh rows arrive', async ({ page }) => {
   await signInDirectory(page);
   await page.goto(priceDesk);

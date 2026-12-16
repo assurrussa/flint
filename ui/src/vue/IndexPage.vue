@@ -89,9 +89,6 @@ watch(() => JSON.stringify(props.filters), () => {
 }, { immediate: true })
 const importTrigger = ref<HTMLButtonElement>()
 const batchOpen = ref(false)
-watch(() => props.batchEdit, value => {
-  if (!value) batchOpen.value = false
-})
 function closeImport(refresh: boolean) {
   importTrigger.value = undefined
   if (refresh) void actions.refresh(props, false)
@@ -437,7 +434,7 @@ function actionLabel(kind: RowAction) {
         </div>
       </section>
       <BatchEditor
-        v-if="batchOpen && batchEdit"
+        v-if="batchOpen"
         :edit="batchEdit"
         :rows="result.rows"
         :selected-ids="selected.map(row => row.id)"

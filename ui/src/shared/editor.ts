@@ -319,10 +319,18 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
   }
 
+  function fieldSection(key: string) {
+    const sections = state.section?.base.sections
+    return sections && Object.values(sections).find(group => Object.hasOwn(group.values, key))
+  }
+
   async function validateField(key: string) {
     const field = fields.find(item => item.key === key)
     if (!field?.precognitive || !props.submitUrl || nested || state.busy || state.conflict ||
         !(props.mode === 'create' ? field.create : field.update) || !Object.hasOwn(edited, key)) return
+    const owner = fieldSection(key)
+    const draft = state.section
+    if (draft?.stopped || (owner && (draft?.pending === owner.key || draft?.conflicts.has(owner.key)))) return
     cancelValidation(key)
     const controller = new AbortController()
     checks.set(key, controller)
@@ -333,7 +341,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         method: props.mode === 'create' ? 'POST' : 'PATCH',
         body: { value: state.values[key] }, signal: controller.signal, precognition: ['value'],
       })
-      if (controller.signal.aborted || state.busy || state.conflict) return
+      if (controller.signal.aborted || state.busy || state.conflict || state.section?.stopped ||
+          (owner && state.section?.conflicts.has(owner.key))) return
       const error = data?.errors?.value?.[0]
       if (response.status === 422 && typeof error === 'string') {
         show({ errors: { ...state.errors, [key]: error } })
@@ -359,7 +368,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     sending?.touched.add(key)
     let section = state.section
     if (section?.notices.size) {
-      const owner = Object.values(section.base.sections).find(group => Object.hasOwn(group.values, key))
+      const owner = fieldSection(key)
       if (owner) {
         const notices = new Map(section.notices)
         notices.delete(owner.key)
@@ -554,6 +563,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const draft = state.section
     const conflict = draft?.conflicts.get(key)
     if (!draft || !conflict || draft.pending || draft.stopped || state.busy) return
+    for (const field of Object.keys(conflict.values)) cancelValidation(field)
     const section = resolveSectionConflict(draft, conflict, keep, initial, edited)
     show({ ...draftValues(), ...sectionErrors(state, conflict), section })
   }
@@ -564,6 +574,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (!draft || !group || draft.stopped || draft.pending || draft.conflicts.has(key) || state.busy || confirming) return
     const values = sectionChanges(group, state.changed)
     if (!Object.keys(values).length) return
+    // Only the submitted section supersedes its live checks. Sibling drafts can still validate.
+    for (const field of Object.keys(group.values)) cancelValidation(field)
     const controller = new AbortController()
     const touched = new Set<string>()
     sending = { controller, touched }
