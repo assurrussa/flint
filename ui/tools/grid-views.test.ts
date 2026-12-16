@@ -3,7 +3,7 @@ import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 
 import type { GridView, ListProps } from '../src/shared/contracts.ts'
-import { createGridViews, gridViewPager, gridViewURL, resourceListPager } from '../src/shared/gridViews.ts'
+import { readGridWorkspace, saveGridWorkspace, createGridViews, gridViewPager, gridViewURL, resourceListPager } from '../src/shared/gridViews.ts'
 import { readWorkspace } from '../src/shared/workspace.ts'
 
 const byName: GridView = { id: 'by-name', name: 'By name', sort: 'name', layout: { density: 'compact' } }
@@ -330,4 +330,22 @@ test('opening a record from search takes precedence over the default view’s so
   await setImmediate()
   assert.deepEqual(visits, [])
   assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('standalone workspace keeps the confirmed layout on a conflicting write', async t => {
+  const props = page('3', { views: [office] })
+  let revision = '0'
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const sent = JSON.parse(String(init.body))
+    assert.equal(sent.key, 'grid:stock')
+    assert.equal(sent.revision, revision)
+    if (revision !== '0') return Response.json({}, { status: 409 })
+    revision = '1'
+    return Response.json({ revision, value: sent.value })
+  })
+  assert.equal(readGridWorkspace(props, 'stock'), undefined)
+  await saveGridWorkspace(props, 'stock', { layout: { density: 'compact' } })
+  await assert.rejects(saveGridWorkspace(props, 'stock', { layout: {} }))
+  assert.equal(readGridWorkspace(props, 'stock')?.layout?.density, 'compact')
+  assert.deepEqual(readGridWorkspace(props, 'categories')?.views, [office])
 })

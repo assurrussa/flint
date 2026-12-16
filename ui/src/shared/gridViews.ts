@@ -1,15 +1,26 @@
 import type { GridLayout, GridPagerData, GridSort } from '../datagrid/contract.ts'
 import { normalizeGridLayout, visibleGridColumns } from '../datagrid/layout.ts'
-import type { GridView, ListProps } from './contracts.ts'
+import type { GridView, ListProps, ShellProps } from './contracts.ts'
 import { pageURL, resourceFilters, selectedPageSize } from './list.ts'
 import { localized, translate } from './locale.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
-interface Preferences {
+export interface GridPreferences {
   layout?: GridLayout
   views?: GridView[]
   active?: string
   defaultId?: string
+}
+
+type Preferences = GridPreferences
+
+/** The page owns query validation and rendering. Workspace stores only the personal view. */
+export function readGridWorkspace(props: ShellProps, key: string) {
+  return readWorkspace<GridPreferences>(props, 'grid:' + key)
+}
+
+export function saveGridWorkspace(props: ShellProps, key: string, value: GridPreferences) {
+  return saveWorkspace(props, 'grid:' + key, value)
 }
 
 export interface GridViewsState {

@@ -33,6 +33,16 @@ func TestWorkspacePreferencesDatabaseMatrix(t *testing.T) {
 					"key": key, "revision": "0", "value": map[string]any{},
 				}).AssertStatus(http.StatusForbidden)
 			}
+			grid := map[string]any{"key": "grid:sample-stock", "revision": "0", "value": map[string]any{
+				"layout": map[string]string{"density": "compact"},
+				"views":  []map[string]string{{"id": "user:warehouse", "name": "Warehouse", "sort": "-stock"}},
+			}}
+			owner.PostJSON(workspaceURL, grid).AssertOK()
+			owner.PostJSON(workspaceURL, grid).AssertStatus(http.StatusConflict)
+			const gridPath = "workspace.entries.grid:sample-stock.value.views.0.name"
+			owner.Get("/admin/ui-gallery").AssertOK().AssertProp(gridPath, "Warehouse")
+			other.Get("/admin/ui-gallery").AssertOK().AssertPropMissing(gridPath)
+			owner.Get(categoriesURL).AssertOK().AssertPropMissing(gridPath)
 			prefs := map[string]any{"key": "grid:categories", "revision": "0", "value": map[string]any{
 				"layout": map[string]string{"density": "compact"},
 				"views":  []map[string]string{{"ID": "user:one", "Name": "Work view"}},
