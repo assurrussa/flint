@@ -16,6 +16,22 @@ go mod tidy
 go list -m github.com/assurrussa/flint go.laravel.com
 ```
 
+### Optional Go modules
+
+The `gouploads`, `mediaresizer` and `mcp` adapters have their own Go
+modules under `github.com/assurrussa/flint/integrations/`. If the host
+imports an adapter, upgrade it together with Flint. For example, a host
+using GoUploads can run the following before `go mod tidy`.
+
+```sh
+go get "github.com/assurrussa/flint/integrations/gouploads@$FLINT_REF"
+```
+
+Check the resolved versions with `GOWORK=off go list -m all` from the
+host. Local `replace` directives in the adapter do not apply to its
+consumers. Mixing a pre-upgrade core with Laravel Go 0.4.0 can fail to
+compile in the relationship adapter even when a local checkout builds.
+
 ### Laravel Go calls
 
 The following changes belong to the framework. See the
