@@ -54,27 +54,32 @@ func (h resourceHandler) decorateGalleryState(
 			state.CanDelete = false
 		}
 	}
-	if state.CanUpload {
-		path := base + "/upload"
-		if state.Upload != nil && state.Upload.Mode == resource.TUS {
-			path = base + "/tus-status"
-			galleries, _ := h.galleryCap()
-			u := galleries.GalleryTUS(state.Field)
-			if u == nil {
-				state.CanUpload = false
-				return state
-			}
-			client, err := u.Resumable.Prepare(r, h.uploadTarget(parentID, state.Field))
-			if err != nil || !safeTusEndpoint(client.Endpoint) || client.ChunkSize <= 0 {
-				state.CanUpload = false
-				return state
-			}
-			state.Upload.TUS = &client
-		}
-		state.UploadURL = panelweb.MutationURL(r.Context(), path)
-		if state.UploadURL == "" {
+	if !state.CanUpload {
+		return state
+	}
+	path := base + "/upload"
+	if state.Upload != nil && state.Upload.Mode == resource.TUS {
+		path = base + "/tus-status"
+		galleries, ok := h.galleryCap()
+		if !ok {
 			state.CanUpload = false
+			return state
 		}
+		u := galleries.GalleryTUS(state.Field)
+		if u == nil {
+			state.CanUpload = false
+			return state
+		}
+		client, err := u.Resumable.Prepare(r, h.uploadTarget(parentID, state.Field))
+		if err != nil || !safeTusEndpoint(client.Endpoint) || client.ChunkSize <= 0 {
+			state.CanUpload = false
+			return state
+		}
+		state.Upload.TUS = &client
+	}
+	state.UploadURL = panelweb.MutationURL(r.Context(), path)
+	if state.UploadURL == "" {
+		state.CanUpload = false
 	}
 	return state
 }

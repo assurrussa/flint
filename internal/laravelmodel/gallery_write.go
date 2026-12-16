@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"path"
 	"reflect"
 	"slices"
 	"strconv"
@@ -206,17 +205,6 @@ func (s *store[T]) stageGalleryTUS(
 	}, nil
 }
 
-func sanitizeGalleryLabel(filename, objectKey string) string {
-	name := strings.TrimSpace(path.Base(strings.ReplaceAll(filename, "\\", "/")))
-	if name == "" || name == "." || name == "/" {
-		name = path.Base(objectKey)
-	}
-	if len(name) > 120 {
-		name = name[:120]
-	}
-	return name
-}
-
 // SaveGallery atomically persists gallery additions, removals, reordering, and cover selection
 // in one transaction while enforcing both parent and per-item optimistic revision locking.
 func (s *store[T]) SaveGallery(
@@ -261,23 +249,9 @@ func (s *store[T]) SaveGallery(
 		return resource.GalleryState{}, err
 	}
 	err = db.Transaction(writer, func(tx context.Context) error {
-		q, err := s.writeScope(tx, resource.Update)
+		parent, err := s.lockGalleryParent(tx, parentID, expectedRev)
 		if err != nil {
 			return err
-		}
-		if err := s.checkMutationConnection(tx, q); err != nil {
-			return err
-		}
-		parent, err := s.findOn(tx, s.trashScope(q, false), parentID, true, true)
-		if err != nil {
-			return err
-		}
-		if err := s.authorize(tx, resource.Update, &parent); err != nil {
-			return err
-		}
-		curRev, _ := s.version(parent)
-		if curRev != expectedRev || curRev == math.MaxInt64 {
-			return errGalleryConflict
 		}
 		before, err := s.updateHistory(tx, parent, s.actionPlan(tx, "gallery", false))
 		if err != nil {
@@ -287,17 +261,9 @@ func (s *store[T]) SaveGallery(
 		if err != nil {
 			return err
 		}
-		nextRev = curRev + 1
-		pkVal := reflect.ValueOf(parent).FieldByIndex(s.key.index).Interface()
-		affected, err := model.Query[T]().On(db.From(tx)).
-			WhereEq(s.key.field.Column, pkVal).
-			WhereEq(s.revision.field.Column, curRev).
-			Update(tx, db.Values{s.revision.field.Column: nextRev})
+		nextRev, err = s.bumpGalleryRevision(tx, parent, expectedRev)
 		if err != nil {
 			return err
-		}
-		if affected != 1 {
-			return errGalleryConflict
 		}
 		record, err := s.after(tx, resource.Update, parent, nil, "", nil, before)
 		if err != nil {
@@ -306,16 +272,7 @@ func (s *store[T]) SaveGallery(
 		if record.Revision != strconv.FormatInt(nextRev, 10) {
 			return errGalleryConflict
 		}
-		// A hook may have touched an earlier sibling or changed membership.
-		// Only commit the complete, authorized set and its actual final revisions.
-		current, complete, err := g.target.loadGalleryItems(tx, parentID, g.bind)
-		if err != nil {
-			return err
-		}
-		if !complete || !slices.Equal(current, savedItems) {
-			return errGalleryConflict
-		}
-		return nil
+		return g.checkSavedItems(tx, parentID, savedItems)
 	})
 	if errors.Is(err, errGalleryConflict) {
 		return resource.GalleryState{}, &resource.ConflictError{}
@@ -337,6 +294,57 @@ func (s *store[T]) SaveGallery(
 		CanSave:    true,
 		CanDelete:  canDelete,
 	}, nil
+}
+
+func (s *store[T]) lockGalleryParent(ctx context.Context, parentID string, expectedRev int64) (T, error) {
+	var zero T
+	q, err := s.writeScope(ctx, resource.Update)
+	if err != nil {
+		return zero, err
+	}
+	if err := s.checkMutationConnection(ctx, q); err != nil {
+		return zero, err
+	}
+	parent, err := s.findOn(ctx, s.trashScope(q, false), parentID, true, true)
+	if err != nil {
+		return zero, err
+	}
+	if err := s.authorize(ctx, resource.Update, &parent); err != nil {
+		return zero, err
+	}
+	if rev, _ := s.version(parent); rev != expectedRev || rev == math.MaxInt64 {
+		return zero, errGalleryConflict
+	}
+	return parent, nil
+}
+
+func (s *store[T]) bumpGalleryRevision(ctx context.Context, parent T, current int64) (int64, error) {
+	next := current + 1
+	pk := reflect.ValueOf(parent).FieldByIndex(s.key.index).Interface()
+	affected, err := model.Query[T]().On(db.From(ctx)).
+		WhereEq(s.key.field.Column, pk).
+		WhereEq(s.revision.field.Column, current).
+		Update(ctx, db.Values{s.revision.field.Column: next})
+	if err != nil {
+		return 0, err
+	}
+	if affected != 1 {
+		return 0, errGalleryConflict
+	}
+	return next, nil
+}
+
+// A hook may have touched an earlier sibling or changed membership.
+// Only commit the complete, authorized set and its actual final revisions.
+func (g *boundGallery) checkSavedItems(ctx context.Context, parentID string, saved []resource.GalleryItem) error {
+	current, complete, err := g.target.loadGalleryItems(ctx, parentID, g.bind)
+	if err != nil {
+		return err
+	}
+	if !complete || !slices.Equal(current, saved) {
+		return errGalleryConflict
+	}
+	return nil
 }
 
 func verifyGalleryReceipts(
@@ -428,6 +436,39 @@ func (s *store[T]) lockedGallerySet(
 	return byID, disk, nil
 }
 
+// Remove only the requested attachment rows, keeping the physical bytes on disk.
+func (s *store[T]) removeGalleryItemsTx(
+	ctx context.Context, parentID string, b *galleryTargetBinding, disk string, removed []resource.RevisionedID,
+) error {
+	for i, rem := range removed {
+		if i > 0 {
+			// A preceding delete hook can reparent the next row without
+			// touching its revision. Delete by ID alone would then be unsafe.
+			q, _, err := s.galleryQuery(ctx, parentID, b)
+			if err != nil {
+				return err
+			}
+			row, err := s.findOn(ctx, q, rem.ID, true, false)
+			if errors.Is(err, resource.ErrNotFound) {
+				return errGalleryConflict
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := s.visibleGalleryID(ctx, row, b, disk); err != nil {
+				return err
+			}
+		}
+		if err := s.Authorize(ctx, resource.Delete); err != nil {
+			return err
+		}
+		if err := s.Delete(ctx, rem.ID, rem.Revision); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *store[T]) saveGalleryItemsTx(
 	ctx context.Context, parentID string, b *galleryTargetBinding,
 	input resource.GallerySaveInput, verified map[int]galleryreceipt.Payload,
@@ -436,36 +477,10 @@ func (s *store[T]) saveGalleryItemsTx(
 	if err != nil {
 		return nil, err
 	}
-
-	// Delete explicitly removed attachment rows (never delete physical bytes from disk).
-	for i, rem := range input.Removed {
-		if i > 0 {
-			// A preceding delete hook can reparent the next row without
-			// touching its revision. Delete by ID alone would then be unsafe.
-			q, _, err := s.galleryQuery(ctx, parentID, b)
-			if err != nil {
-				return nil, err
-			}
-			row, err := s.findOn(ctx, q, rem.ID, true, false)
-			if errors.Is(err, resource.ErrNotFound) {
-				return nil, errGalleryConflict
-			}
-			if err != nil {
-				return nil, err
-			}
-			if _, err := s.visibleGalleryID(ctx, row, b, disk); err != nil {
-				return nil, err
-			}
-		}
-		if err := s.Authorize(ctx, resource.Delete); err != nil {
-			return nil, err
-		}
-		if err := s.Delete(ctx, rem.ID, rem.Revision); err != nil {
-			return nil, err
-		}
-	}
-
 	if len(input.Removed) > 0 {
+		if err := s.removeGalleryItemsTx(ctx, parentID, b, disk, input.Removed); err != nil {
+			return nil, err
+		}
 		// The attachment's delete callback and AfterWrite run inside this
 		// transaction. They may have changed membership or a sibling revision.
 		input.Removed = nil
@@ -600,7 +615,7 @@ func (s *store[T]) createGalleryRowTx(
 	}
 	if b.filename != nil {
 		label := payload.Label
-		if trimmed := strings.TrimSpace(overrideLabel); trimmed != "" && len(trimmed) <= 120 {
+		if trimmed := strings.TrimSpace(overrideLabel); trimmed != "" && len(trimmed) <= galleryLabelMaxBytes {
 			label = trimmed
 		}
 		setScalarField(rv.FieldByIndex(b.filename.index), label)
