@@ -3,6 +3,7 @@ package laravelmodel
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/model"
@@ -27,7 +28,7 @@ type filterModel[T any] interface {
 
 // compileFilters uses one public namespace for inherited fields, model filters,
 // and resource additions. Exclusions apply before validating the effective set.
-func compileFilters[T any](fields []binding, options []crud.Option[T]) ([]filterBinding[T], error) {
+func compileFilters[T any](fields []binding, options []crud.Option[T], defaults map[string]string) ([]filterBinding[T], error) {
 	added, excluded := crud.FilterOptions(options)
 	exclusions := make(map[string]bool, len(excluded))
 	for _, key := range excluded {
@@ -41,6 +42,11 @@ func compileFilters[T any](fields []binding, options []crud.Option[T]) ([]filter
 		filter, err := bindFilter(declared, readable)
 		if err != nil {
 			return nil, err
+		}
+		if declared.IsScopeToggle() {
+			// validateDefaultFilters rejects invalid defaults after resolving exclusions.
+			checked, parseErr := strconv.ParseBool(defaults[filter.descriptor.Key])
+			filter.descriptor.DefaultChecked = parseErr == nil && checked
 		}
 		filters = append(filters, filter)
 	}
