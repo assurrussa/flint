@@ -213,8 +213,11 @@ func (c Collection[T, R]) bind(parent *store[T], resources map[string]Compiled) 
 			}
 		}
 	}
-	if target.options.Connection != nil && m.mutable() {
-		return nil, fmt.Errorf("relation %q cannot write to a resource with a selected connection", c.name)
+	if parent.options.Connection != nil || target.options.Connection != nil {
+		if parent.options.Connection == nil || target.options.Connection == nil ||
+			parent.options.Connection.Pool() != target.options.Connection.Pool() {
+			return nil, fmt.Errorf("relation %q requires parent and target resources to share the same database connection", c.name)
+		}
 	}
 	if err := m.validate(); err != nil {
 		return nil, fmt.Errorf("relation %q: %w", c.name, err)

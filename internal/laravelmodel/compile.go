@@ -28,8 +28,10 @@ import (
 // Options connects resource operations to application scopes and policies.
 type Options[T any] struct {
 	// Connection optionally selects one Laravel database for this resource.
-	// Individual writes use a transaction on its writer. Deletion requires
-	// SoftDelete or a Delete callback. Leave this nil for the app connection.
+	// Single-pool writes, batch edits, actions, relation managers on the same
+	// pool, and repeaters run in one transaction on its writer while policies
+	// and RBAC continue reading the calling application connection. Deletion
+	// requires SoftDelete or a Delete callback. Leave this nil for the app connection.
 	Connection *db.DB
 	// Scope defines which rows the active principal may see. Add predicates
 	// to the supplied query and return it. Flint groups these predicates

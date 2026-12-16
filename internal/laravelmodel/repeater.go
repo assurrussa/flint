@@ -202,7 +202,8 @@ func (g RepeaterSpec[T, R]) bindGroup(parent *store[T], controls map[string]bind
 		Concurrency: resource.Concurrency{RevisionColumn: g.revision}, Presentation: resource.Presentation{Rules: g.rules},
 	},
 		Options[R]{
-			Relations: g.relations, Reactive: g.reactions,
+			Connection: parent.options.Connection,
+			Relations:  g.relations, Reactive: g.reactions,
 			Scope: func(_ context.Context, q *model.Builder[R]) *model.Builder[R] { return q },
 		})
 	if err != nil {

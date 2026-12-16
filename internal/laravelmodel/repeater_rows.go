@@ -27,6 +27,9 @@ type stagedRow[R any] struct {
 
 func (g *groupBinding[T, R]) load(ctx context.Context, parent T, lock, labels bool) ([]R, error) {
 	query := model.Related[R](&parent, g.spec.key).Reorder().OrderBy(g.child.key.field.Column).Limit(g.spec.max + 1)
+	if conn := g.parent.options.Connection; conn != nil {
+		query = query.On(conn.Within(ctx))
+	}
 	if lock {
 		query = query.LockForUpdate()
 	}
@@ -43,7 +46,11 @@ func (g *groupBinding[T, R]) load(ctx context.Context, parent T, lock, labels bo
 	}
 	// A scoped has_many must never turn a partial set into a replacement.
 	id := reflect.ValueOf(parent).FieldByIndex(g.parent.key.index).Interface()
-	count, err := model.Query[R]().WhereEq(g.foreign.field.Column, id).Count(ctx)
+	countQuery := model.Query[R]().WhereEq(g.foreign.field.Column, id)
+	if conn := g.parent.options.Connection; conn != nil {
+		countQuery = countQuery.On(conn.Within(ctx))
+	}
+	count, err := countQuery.Count(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +58,7 @@ func (g *groupBinding[T, R]) load(ctx context.Context, parent T, lock, labels bo
 		return nil, resource.ErrForbidden
 	}
 	for i := range rows {
-		if err := g.spec.authorize(ctx, resource.List, parent, &rows[i]); err != nil {
+		if err := g.spec.authorize(writeAuthorityContext(ctx), resource.List, parent, &rows[i]); err != nil {
 			return nil, err
 		}
 	}
@@ -293,11 +300,11 @@ func (g *groupBinding[T, R]) validateRow(ctx context.Context, parent T, op resou
 		if len(row.changes) == 0 {
 			return nil
 		}
-		if err := g.spec.authorize(ctx, op, parent, row.original); err != nil {
+		if err := g.spec.authorize(writeAuthorityContext(ctx), op, parent, row.original); err != nil {
 			return err
 		}
 	}
-	if err := g.spec.authorize(ctx, op, parent, &row.current); err != nil {
+	if err := g.spec.authorize(writeAuthorityContext(ctx), op, parent, &row.current); err != nil {
 		return err
 	}
 	return g.child.validateRelations(ctx, row.changes)
@@ -350,7 +357,7 @@ func (g *groupBinding[T, R]) freePositions(ctx context.Context, staged []stagedR
 func (g *groupBinding[T, R]) persist(ctx context.Context, parent T, row *stagedRow[R]) error {
 	g.setParent(parent, &row.current)
 	if row.original == nil {
-		if err := g.spec.authorize(ctx, resource.Create, parent, &row.current); err != nil {
+		if err := g.spec.authorize(writeAuthorityContext(ctx), resource.Create, parent, &row.current); err != nil {
 			return err
 		}
 		reflect.ValueOf(&row.current).Elem().FieldByIndex(g.child.revision.index).SetInt(1)

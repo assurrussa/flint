@@ -47,6 +47,10 @@ func (m *manager[T, R]) nestedDraft(ctx context.Context, parentID, id string) (D
 func (m *manager[T, R]) ReactiveForm(
 	ctx context.Context, parentID, id string, record resource.Record,
 ) (*resource.ReactiveForm, error) {
+	ctx, err := m.parent.writeContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	ctx = db.Writer(ctx)
 	draft, err := m.nestedDraft(ctx, parentID, id)
 	if err != nil {
@@ -58,6 +62,10 @@ func (m *manager[T, R]) ReactiveForm(
 func (m *manager[T, R]) PreviewForm(
 	ctx context.Context, parentID, id string, input resource.Mutation, search *resource.FormSearch,
 ) (resource.FormPreview, error) {
+	ctx, err := m.parent.writeContext(ctx)
+	if err != nil {
+		return resource.FormPreview{}, err
+	}
 	ctx = db.Writer(ctx)
 	draft, err := m.nestedDraft(ctx, parentID, id)
 	if err != nil {
