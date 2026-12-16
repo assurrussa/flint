@@ -1,12 +1,10 @@
-package flint
+package monitor
 
 import (
 	"context"
 	"errors"
 	"strings"
 	"time"
-
-	"github.com/assurrussa/flint/internal/modules/monitor"
 )
 
 // QueueSnapshot reports queue depth and optional timing from a host source.
@@ -42,8 +40,8 @@ func validateQueueSnapshotSources(sources []QueueSnapshotSource) error {
 	return nil
 }
 
-func readQueueSnapshots(ctx context.Context, sources []QueueSnapshotSource) []monitor.Snapshot {
-	snapshots := make([]monitor.Snapshot, 0, len(sources))
+func readQueueSnapshots(ctx context.Context, sources []QueueSnapshotSource) []Snapshot {
+	snapshots := make([]Snapshot, 0, len(sources))
 	for _, source := range sources {
 		var metrics QueueSnapshot
 		if ctx.Err() == nil {
@@ -52,16 +50,17 @@ func readQueueSnapshots(ctx context.Context, sources []QueueSnapshotSource) []mo
 				metrics = snapshot
 			}
 		}
-		snapshots = append(snapshots, monitor.Snapshot{
+		snapshots = append(snapshots, Snapshot{
 			Backend: source.Backend, Title: source.Title,
-			Ready: snapshotCount(metrics.Ready), Active: snapshotCount(metrics.Active), OldestEligibleAt: metrics.OldestEligibleAt,
+			Ready: cloneSnapshotCount(metrics.Ready), Active: cloneSnapshotCount(metrics.Active),
+			OldestEligibleAt: metrics.OldestEligibleAt,
 		})
 	}
 	return snapshots
 }
 
 // A host may reuse a counter on its next read. Preserve the value at this read.
-func snapshotCount(count *int64) *int64 {
+func cloneSnapshotCount(count *int64) *int64 {
 	if count == nil {
 		return nil
 	}
