@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import ts from 'typescript'
+import { basename, dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -106,19 +107,28 @@ for (const client of ['react', 'vue'] as const) {
       )
     }
 
-    const entrySource = readFileSync(join(dir, 'app.js'), 'utf8')
-    const coreFile = chunkFiles.find(file => file.startsWith('flint-core-'))!
-    const coreSource = readFileSync(join(assetsDir, coreFile), 'utf8')
-    for (const heavy of ['richtext-tiptap-', 'tus-upload-']) {
-      assert.ok(
-        !new RegExp(`import[^;]*${heavy}`).test(coreSource),
-        `${client} flint-core must not statically import lazy chunk ${heavy}`,
-      )
-      assert.ok(
-        !new RegExp(`import[^;]*${heavy}`).test(entrySource),
-        `${client} app.js must not statically import lazy chunk ${heavy}`,
-      )
+    // Check the whole synchronous import graph. A lazy feature may be pulled
+    // in through a shared chunk even if neither entry mentions it directly.
+    const seen = new Set<string>()
+    function measure(path: string): number {
+      if (seen.has(path)) return 0
+      seen.add(path)
+      assert.doesNotMatch(basename(path), /^(richtext-tiptap|tus-upload)-/)
+      const source = readFileSync(path, 'utf8')
+      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
+      let size = Buffer.byteLength(source)
+      for (const statement of file.statements) {
+        if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue
+        const specifier = statement.moduleSpecifier
+        if (specifier && ts.isStringLiteral(specifier) && specifier.text.startsWith('.')) {
+          size += measure(join(dirname(path), specifier.text))
+        }
+      }
+      return size
     }
+    const budget = client === 'react' ? 600_000 : 450_000
+    const size = measure(join(dir, 'app.js'))
+    assert.ok(size <= budget, client + ' static imports total ' + size + ' bytes, limit ' + budget)
   })
 
   test(`${client} stylesheet declares flint @layer cascade order with zero unlayered top-level rules`, () => {
