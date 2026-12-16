@@ -167,7 +167,9 @@ func (v View) listExternal(ctx context.Context, rawCursor string) (Page, error) 
 	return result, nil
 }
 
-func (v View) findExternalVersion(ctx context.Context, id string, requireComplete bool) (laravelmodel.ExternalHistoryEntry, map[string]any, error) {
+func (v View) findExternalVersion(
+	ctx context.Context, id string, requireComplete bool,
+) (laravelmodel.ExternalHistoryEntry, map[string]any, error) {
 	if v.finder == nil {
 		return laravelmodel.ExternalHistoryEntry{}, nil, resource.ErrNotFound
 	}
@@ -205,7 +207,9 @@ func (v View) compareExternal(ctx context.Context, from, to string) ([]Change, e
 	return v.redactedKeys(a.Masked, b.Masked).diff(ctx, afterA, afterB), nil
 }
 
-func (v View) targetExternal(ctx context.Context, key string) (laravelmodel.ExternalHistoryEntry, map[string]any, []Change, error) {
+func (v View) targetExternal(
+	ctx context.Context, key string,
+) (laravelmodel.ExternalHistoryEntry, map[string]any, []Change, error) {
 	if !accesscheck.AllowsMutation(ctx) || len(v.access.Restorable) == 0 || v.access.Revision == "" || v.finder == nil {
 		return laravelmodel.ExternalHistoryEntry{}, nil, nil, resource.ErrForbidden
 	}

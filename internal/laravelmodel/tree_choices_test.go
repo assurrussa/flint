@@ -39,7 +39,7 @@ type treeMember struct {
 	TenantID    int64          `db:"tenant_id"`
 	Name        string         `db:"name"`
 	Revision    int64          `db:"revision"`
-	Departments []treeCategory `model:"belongs_to_many,table=tree_member_departments,parent_column=member_id,related_column=department_id"`
+	Departments []treeCategory `model:"belongs_to_many,table=tree_member_departments,parent_column=member_id,related_column=department_id"` //nolint:lll // struct tag
 }
 
 func (treeMember) TableName() string { return "tree_members" }
@@ -86,7 +86,8 @@ func (treeReadOnlyDecision) Grants(context.Context, string) ([]rbac.ScopeRef, er
 	return []rbac.ScopeRef{{}}, nil
 }
 
-func TestTreeChoicesScopeCyclesSelfRefAndLeafOnly(t *testing.T) {
+func setupTreeCategoryFixture(t *testing.T) (context.Context, laravelmodel.Compiled, laravelmodel.TreeChoiceSource) {
+	t.Helper()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "tree.sqlite"),
 	}))
@@ -147,7 +148,15 @@ func TestTreeChoicesScopeCyclesSelfRefAndLeafOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compile categories: %v", err)
 	}
-	treeSrc := compiledCats.(laravelmodel.TreeChoiceSource)
+	treeSrc, ok := compiledCats.(laravelmodel.TreeChoiceSource)
+	if !ok {
+		t.Fatal("compiled categories does not implement TreeChoiceSource")
+	}
+	return ctx, compiledCats, treeSrc
+}
+
+func TestTreeChoicesScopeCyclesSelfRefAndLeafOnly(t *testing.T) {
+	ctx, compiledCats, treeSrc := setupTreeCategoryFixture(t)
 	if !treeSrc.HasTreeFields() {
 		t.Fatal("expected HasTreeFields() == true")
 	}
@@ -253,7 +262,9 @@ func TestTreeChoicesBelongsToManyLeafOnlyAndScopedSubtree(t *testing.T) {
 		Concurrency: resource.Concurrency{RevisionColumn: "revision"},
 		Fields:      []resource.Field{fields.Text("name", "Name", fields.Editable(), fields.Required())},
 	}, laravelmodel.Options[treeMember]{
-		Scope:     func(_ context.Context, q *model.Builder[treeMember]) *model.Builder[treeMember] { return q.WhereEq("tenant_id", int64(1)) },
+		Scope: func(_ context.Context, q *model.Builder[treeMember]) *model.Builder[treeMember] {
+			return q.WhereEq("tenant_id", int64(1))
+		},
 		Authorize: func(context.Context, resource.Operation, *treeMember) error { return nil },
 		Relations: []laravelmodel.Relation[treeMember]{
 			laravelmodel.BelongsToMany[treeMember, treeCategory](
@@ -269,7 +280,10 @@ func TestTreeChoicesBelongsToManyLeafOnlyAndScopedSubtree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compile members: %v", err)
 	}
-	treeSrc := compiled.(laravelmodel.TreeChoiceSource)
+	treeSrc, ok := compiled.(laravelmodel.TreeChoiceSource)
+	if !ok {
+		t.Fatal("compiled members does not implement TreeChoiceSource")
+	}
 
 	// Scoped subtree root surfaces Engineering (2) with HasChildren=true, Selectable=false (LeafOnly!).
 	roots, err := treeSrc.TreeChoices(ctx, "1", resource.Update, "departments", "", "")

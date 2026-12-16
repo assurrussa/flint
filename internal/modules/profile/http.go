@@ -382,7 +382,7 @@ func (e editor) validate(
 			continue
 		}
 		if isMissingRequiredValue(field, values) {
-			problems[field.Key] = message(r, "This field is required.", "Это обязательное поле.")
+			problems[field.Key] = message(r, errFieldRequired, "Это обязательное поле.")
 		}
 	}
 	return problems, nil
@@ -407,12 +407,12 @@ func isMissingRequiredValue(field Field, values Values) bool {
 
 func localizeProblem(r *web.Request, msg string) string {
 	switch msg {
-	case "This field is required.":
-		return message(r, "This field is required.", "Это обязательное поле.")
-	case "Choose a valid option.":
-		return message(r, "Choose a valid option.", "Выберите допустимое значение.")
-	case "Enter a valid date (YYYY-MM-DD).":
-		return message(r, "Enter a valid date (YYYY-MM-DD).", "Укажите корректную дату (ГГГГ-ММ-ДД).")
+	case errFieldRequired:
+		return message(r, errFieldRequired, "Это обязательное поле.")
+	case errInvalidOption:
+		return message(r, errInvalidOption, "Выберите допустимое значение.")
+	case errInvalidDate:
+		return message(r, errInvalidDate, "Укажите корректную дату (ГГГГ-ММ-ДД).")
 	default:
 		return msg
 	}

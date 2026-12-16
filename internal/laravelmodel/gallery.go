@@ -40,8 +40,12 @@ type galleryTarget interface {
 	galleryUploadInfo(b *galleryTargetBinding) *resource.GalleryUploadConfig
 	galleryPermissions(ctx context.Context) (canCreate, canDelete bool)
 	loadGalleryItems(ctx context.Context, parentID string, b *galleryTargetBinding) ([]resource.GalleryItem, error)
-	stageGalleryFile(ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, upload *web.Upload) (resource.StagedGalleryUpload, error)
-	stageGalleryTUS(ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, receipt string) (resource.StagedGalleryUpload, error)
+	stageGalleryFile(
+		ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, upload *web.Upload,
+	) (resource.StagedGalleryUpload, error)
+	stageGalleryTUS(
+		ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, receipt string,
+	) (resource.StagedGalleryUpload, error)
 	saveGalleryItemsTx(
 		ctx context.Context, parentID string, b *galleryTargetBinding,
 		input resource.GallerySaveInput, verified map[int]galleryreceipt.Payload,
@@ -104,7 +108,10 @@ func extractGalleryFields(declared []resource.Field, versioned bool) ([]resource
 			return nil, nil, nil, fmt.Errorf("field %q: gallery requires Resource, ParentField, and FileField", f.Key)
 		}
 		if cfg.MinItems < 0 || cfg.MaxItems < 1 || cfg.MaxItems > maxGalleryItems || cfg.MinItems > cfg.MaxItems {
-			return nil, nil, nil, fmt.Errorf("field %q: gallery item bounds must satisfy 0 <= MinItems <= MaxItems <= %d", f.Key, maxGalleryItems)
+			return nil, nil, nil, fmt.Errorf(
+				"field %q: gallery item bounds must satisfy 0 <= MinItems <= MaxItems <= %d",
+				f.Key, maxGalleryItems,
+			)
 		}
 		cfg.AllowCover = strings.TrimSpace(cfg.CoverColumn) != ""
 		f.Gallery = &cfg
@@ -124,17 +131,26 @@ func (s *store[T]) bindGalleries(resources map[string]Compiled) error {
 	for _, g := range s.galleries {
 		raw, ok := resources[g.cfg.Resource]
 		if !ok {
-			return fmt.Errorf("resource %q field %q: unknown gallery attachment resource %q", s.descriptor.Key, g.field.Key, g.cfg.Resource)
+			return fmt.Errorf(
+				"resource %q field %q: unknown gallery attachment resource %q",
+				s.descriptor.Key, g.field.Key, g.cfg.Resource,
+			)
 		}
 		if raw.Definition().Key == s.descriptor.Key {
 			return fmt.Errorf("resource %q field %q: gallery cannot reference itself", s.descriptor.Key, g.field.Key)
 		}
 		target, ok := raw.(galleryTarget)
 		if !ok {
-			return fmt.Errorf("resource %q field %q: gallery target %q is not a Laravel model resource", s.descriptor.Key, g.field.Key, g.cfg.Resource)
+			return fmt.Errorf(
+				"resource %q field %q: gallery target %q is not a Laravel model resource",
+				s.descriptor.Key, g.field.Key, g.cfg.Resource,
+			)
 		}
 		if target.hasSeparateConnection() || s.hasSeparateConnection() {
-			return fmt.Errorf("resource %q field %q: gallery does not support separate resource connections", s.descriptor.Key, g.field.Key)
+			return fmt.Errorf(
+				"resource %q field %q: gallery does not support separate resource connections",
+				s.descriptor.Key, g.field.Key,
+			)
 		}
 		bind, err := target.validateGalleryTarget(reflect.TypeFor[T](), g.cfg)
 		if err != nil {
@@ -159,7 +175,10 @@ func (s *store[T]) validateGalleryTarget(parentType reflect.Type, cfg resource.G
 		}
 	}
 	if parentRel == nil {
-		return nil, fmt.Errorf("attachment resource %q requires a belongs_to relation %q targeting parent model", s.descriptor.Key, cfg.ParentField)
+		return nil, fmt.Errorf(
+			"attachment resource %q requires a belongs_to relation %q targeting parent model",
+			s.descriptor.Key, cfg.ParentField,
+		)
 	}
 	var fileBinding *binding
 	for _, f := range s.fields {
@@ -188,7 +207,10 @@ func (s *store[T]) validateGalleryTarget(parentType reflect.Type, cfg resource.G
 	}
 	sortCol, ok := cols[cfg.SortColumn]
 	if !ok || !signedInteger(sortCol.scalarType().Kind()) || sortCol.typ.Kind() == reflect.Pointer {
-		return nil, fmt.Errorf("attachment resource %q requires a non-null integer column %q for sort order", s.descriptor.Key, cfg.SortColumn)
+		return nil, fmt.Errorf(
+			"attachment resource %q requires a non-null integer column %q for sort order",
+			s.descriptor.Key, cfg.SortColumn,
+		)
 	}
 	var coverCol *binding
 	if col := strings.TrimSpace(cfg.CoverColumn); col != "" {
@@ -329,7 +351,9 @@ func (s *store[T]) parseGalleryParentID(parentRel binding, parentID string) (any
 	return n, nil
 }
 
-func (s *store[T]) galleryQuery(ctx context.Context, parentID string, b *galleryTargetBinding) (*model.Builder[T], string, error) {
+func (s *store[T]) galleryQuery(
+	ctx context.Context, parentID string, b *galleryTargetBinding,
+) (*model.Builder[T], string, error) {
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return nil, "", err
 	}
@@ -346,7 +370,9 @@ func (s *store[T]) galleryQuery(ctx context.Context, parentID string, b *gallery
 	return q, disk, err
 }
 
-func (s *store[T]) loadGalleryItems(ctx context.Context, parentID string, b *galleryTargetBinding) ([]resource.GalleryItem, error) {
+func (s *store[T]) loadGalleryItems(
+	ctx context.Context, parentID string, b *galleryTargetBinding,
+) ([]resource.GalleryItem, error) {
 	q, disk, err := s.galleryQuery(ctx, parentID, b)
 	if err != nil {
 		return nil, err
@@ -400,7 +426,9 @@ func galleryKindFromMIME(mime string) string {
 	return "file"
 }
 
-func (s *store[T]) galleryItemFile(ctx context.Context, parentID string, b *galleryTargetBinding, itemID string) (DetailAttachment, error) {
+func (s *store[T]) galleryItemFile(
+	ctx context.Context, parentID string, b *galleryTargetBinding, itemID string,
+) (DetailAttachment, error) {
 	q, disk, err := s.galleryQuery(ctx, parentID, b)
 	if err != nil {
 		return DetailAttachment{}, err

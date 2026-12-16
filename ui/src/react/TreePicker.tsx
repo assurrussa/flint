@@ -32,13 +32,13 @@ export function TreePicker({
 
   useEffect(() => {
     if (!state.open) return
-    const onPointerDown = (event: MouseEvent) => {
+    const onOutsideClick = (event: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         controller.close()
       }
     }
-    document.addEventListener('mousedown', onPointerDown)
-    return () => document.removeEventListener('mousedown', onPointerDown)
+    document.addEventListener('click', onOutsideClick)
+    return () => document.removeEventListener('click', onOutsideClick)
   }, [controller, state.open])
 
   const selected = useMemo(() => selectedTreeIds(value, multiple), [value, multiple])
@@ -217,11 +217,12 @@ export function TreePicker({
                     tabIndex={isActive ? 0 : -1}
                     data-tree-id={row.node.id}
                     data-active={isActive ? 'true' : undefined}
+                    data-selectable={row.node.selectable ? 'true' : 'false'}
                     data-disabled={!row.node.selectable ? 'true' : undefined}
                     aria-level={row.level}
                     aria-expanded={row.node.hasChildren && state.term.trim() === '' ? row.expanded : undefined}
-                    aria-selected={row.selected}
-                    aria-disabled={!row.node.selectable || undefined}
+                    aria-selected={row.node.selectable ? row.selected : undefined}
+                    aria-disabled={(!row.node.selectable && !row.node.hasChildren) || undefined}
                     className="flint-tree-row"
                     style={{ '--flint-tree-level': row.level } as CSSProperties}
                     onFocus={() => controller.setActive(row.node.id)}

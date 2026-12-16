@@ -69,7 +69,9 @@ func (s *store[T]) stageGalleryFile(
 		return resource.StagedGalleryUpload{}, err
 	}
 	if upload == nil {
-		return resource.StagedGalleryUpload{}, &resource.ValidationError{Fields: map[string]string{fieldKey: "Select a file to upload."}}
+		return resource.StagedGalleryUpload{}, &resource.ValidationError{
+			Fields: map[string]string{fieldKey: "Select a file to upload."},
+		}
 	}
 	if err := resourcefiles.Validate(upload, b.file.field.Upload); err != nil {
 		return resource.StagedGalleryUpload{}, err

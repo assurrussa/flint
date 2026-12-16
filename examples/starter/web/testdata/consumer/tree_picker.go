@@ -172,7 +172,9 @@ func treeTeamsResource() flint.Registration {
 			fields.Text("name", "Name", fields.Editable(), fields.Required()),
 		},
 	}, flint.ModelOptions[TreeTeam]{
-		Scope:     func(_ context.Context, q *model.Builder[TreeTeam]) *model.Builder[TreeTeam] { return q.WhereGt("id", int64(0)) },
+		Scope: func(_ context.Context, q *model.Builder[TreeTeam]) *model.Builder[TreeTeam] {
+			return q.WhereGt("id", int64(0))
+		},
 		Authorize: func(context.Context, resource.Operation, *TreeTeam) error { return nil },
 		Relations: []flint.Relation[TreeTeam]{
 			flint.BelongsToMany[TreeTeam, TreeDepartment](

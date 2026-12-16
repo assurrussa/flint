@@ -186,7 +186,9 @@ func galleryProductsResource() flint.Registration {
 			}, fields.Editable()),
 		},
 	}, flint.ModelOptions[GalleryProduct]{
-		Scope:     func(_ context.Context, q *model.Builder[GalleryProduct]) *model.Builder[GalleryProduct] { return q.WhereGt("id", int64(0)) },
+		Scope: func(_ context.Context, q *model.Builder[GalleryProduct]) *model.Builder[GalleryProduct] {
+			return q.WhereGt("id", int64(0))
+		},
 		Authorize: func(context.Context, resource.Operation, *GalleryProduct) error { return nil },
 	})
 }
@@ -241,7 +243,9 @@ func galleryArticlesResource() flint.Registration {
 			}, fields.Editable()),
 		},
 	}, flint.ModelOptions[GalleryArticle]{
-		Scope:     func(_ context.Context, q *model.Builder[GalleryArticle]) *model.Builder[GalleryArticle] { return q.WhereGt("id", int64(0)) },
+		Scope: func(_ context.Context, q *model.Builder[GalleryArticle]) *model.Builder[GalleryArticle] {
+			return q.WhereGt("id", int64(0))
+		},
 		Authorize: func(context.Context, resource.Operation, *GalleryArticle) error { return nil },
 	})
 }

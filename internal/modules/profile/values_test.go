@@ -47,8 +47,11 @@ func TestProfileValuesTypedGettersAndSemantics(t *testing.T) {
 
 func TestDecodeJSONPatchDistinguishesOmitNullFalseEmptyAndDate(t *testing.T) {
 	allowed := map[string]profile.Field{
-		"bio":        {Key: "bio", Kind: profile.KindTextarea, Label: "Bio"},
-		"department": {Key: "department", Kind: profile.KindSelect, Label: "Dept", Options: []profile.Option{{Value: "eng", Label: "Eng"}}},
+		"bio": {Key: "bio", Kind: profile.KindTextarea, Label: "Bio"},
+		"department": {
+			Key: "department", Kind: profile.KindSelect, Label: "Dept",
+			Options: []profile.Option{{Value: "eng", Label: "Eng"}},
+		},
 		"on_call":    {Key: "on_call", Kind: profile.KindBoolean, Label: "On call"},
 		"start_date": {Key: "start_date", Kind: profile.KindDate, Label: "Start"},
 		"required":   {Key: "required", Kind: profile.KindText, Label: "Req", Required: true},

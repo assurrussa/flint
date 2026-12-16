@@ -5,9 +5,7 @@ import (
 	"strings"
 )
 
-var (
-	targetIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-)
+var targetIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // reservedCredentialFields blocks identity, authentication, MFA, session, and RBAC fields
 // both when configuring the module and when handling HTTP mutations.

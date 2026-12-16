@@ -100,7 +100,27 @@ func WithExternalHistoryRestore(ctx context.Context, versionID, scope string) co
 	return context.WithValue(ctx, restoreKey{}, restoreVersion{externalID: versionID, scope: scope})
 }
 
-func (s *store[T]) verifyExternalRestoreVersion(ctx context.Context, row T, input resource.Mutation, restore restoreVersion) error {
+func validateExternalHistory[T any](h HistoryOptions[T]) error {
+	if h.external == nil {
+		return nil
+	}
+	if h.view == nil {
+		return errors.New("external history requires AuthorizeView")
+	}
+	if h.views || h.actions {
+		return errors.New("external history does not support TrackViews or TrackActions")
+	}
+	if h.restore {
+		if _, ok := h.external.(HistoryVersionFinder); !ok {
+			return errors.New("external history restore requires HistoryVersionFinder")
+		}
+	}
+	return nil
+}
+
+func (s *store[T]) verifyExternalRestoreVersion(
+	ctx context.Context, row T, input resource.Mutation, restore restoreVersion,
+) error {
 	finder, ok := s.options.History.external.(HistoryVersionFinder)
 	if !ok || restore.externalID == "" {
 		return resource.ErrForbidden

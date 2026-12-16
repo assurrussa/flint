@@ -3,6 +3,7 @@ package laravelmodel
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -39,7 +40,7 @@ type treeBinding[R any] struct {
 func compileTree[R any](target relatedModel[R], field resource.Field, selfRef bool) (*treeBinding[R], error) {
 	cfg := field.Tree
 	if cfg == nil {
-		return nil, nil
+		return nil, errors.New("missing tree configuration")
 	}
 	if !field.Create && !field.Update {
 		return nil, fmt.Errorf("field %q: Tree requires an editable relation", field.Key)
@@ -138,10 +139,10 @@ func (tb *treeBinding[R]) browse(
 	ctx context.Context, conn *db.DB, parentRaw, excludeID string,
 ) (resource.TreePage, error) {
 	var (
-		rows        []R
-		truncated   bool
-		underSelf   bool
-		err         error
+		rows      []R
+		truncated bool
+		underSelf bool
+		err       error
 	)
 	if parentRaw == "" {
 		rows, truncated, err = tb.loadVisibleRoots(ctx, conn)
@@ -239,7 +240,7 @@ func (tb *treeBinding[R]) loadVisibleRoots(ctx context.Context, conn *db.DB) ([]
 
 func (tb *treeBinding[R]) loadChildren(
 	ctx context.Context, conn *db.DB, parentRaw, excludeID string,
-) ([]R, bool, bool, error) {
+) (rows []R, truncated, underSelf bool, err error) {
 	parentVal, ok := tb.parseID(parentRaw)
 	if !ok {
 		return nil, false, false, resource.ErrInvalidQuery
@@ -258,7 +259,6 @@ func (tb *treeBinding[R]) loadChildren(
 	if tb.rowID(parentRow) != parentRaw {
 		return nil, false, false, resource.ErrNotFound
 	}
-	underSelf := false
 	if tb.selfRef && excludeID != "" {
 		underSelf, err = tb.isSelfOrDescendant(ctx, conn, parentRow, excludeID)
 		if err != nil {
@@ -269,11 +269,11 @@ func (tb *treeBinding[R]) loadChildren(
 	if err != nil {
 		return nil, false, false, err
 	}
-	rows, err := tb.ordered(cq.WhereEq(tb.parent.field.Column, parentVal)).Limit(treeBrowseLimit + 1).Get(ctx)
+	rows, err = tb.ordered(cq.WhereEq(tb.parent.field.Column, parentVal)).Limit(treeBrowseLimit + 1).Get(ctx)
 	if err != nil {
 		return nil, false, false, err
 	}
-	truncated := len(rows) > treeBrowseLimit
+	truncated = len(rows) > treeBrowseLimit
 	if truncated {
 		rows = rows[:treeBrowseLimit]
 	}

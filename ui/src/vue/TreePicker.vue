@@ -46,15 +46,15 @@ watch(() => [props.source, props.choices] as const, ([source, choices]) => {
   controller.configure(source, choices ?? [])
 }, { immediate: true })
 
-function onDocumentPointerDown(event: MouseEvent) {
+function onDocumentClick(event: MouseEvent) {
   if (state.value.open && rootRef.value && !rootRef.value.contains(event.target as Node)) {
     controller.close()
   }
 }
 
-onMounted(() => document.addEventListener('mousedown', onDocumentPointerDown))
+onMounted(() => document.addEventListener('click', onDocumentClick))
 onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentPointerDown)
+  document.removeEventListener('click', onDocumentClick)
   stopSub()
   controller.dispose()
 })
@@ -233,11 +233,12 @@ function onRowClick(row: VisibleTreeRow) {
           :tabindex="(state.activeId === row.node.id || (!state.activeId && index === 0)) ? 0 : -1"
           :data-tree-id="row.node.id"
           :data-active="(state.activeId === row.node.id || (!state.activeId && index === 0)) ? 'true' : undefined"
+          :data-selectable="row.node.selectable ? 'true' : 'false'"
           :data-disabled="!row.node.selectable ? 'true' : undefined"
           :aria-level="row.level"
           :aria-expanded="row.node.hasChildren && state.term.trim() === '' ? row.expanded : undefined"
-          :aria-selected="row.selected"
-          :aria-disabled="!row.node.selectable || undefined"
+          :aria-selected="row.node.selectable ? row.selected : undefined"
+          :aria-disabled="(!row.node.selectable && !row.node.hasChildren) || undefined"
           class="flint-tree-row"
           :style="{ '--flint-tree-level': row.level }"
           @focus="controller.setActive(row.node.id)"
