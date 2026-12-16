@@ -20,6 +20,7 @@ const versionRestored = "record.version_restored"
 type writePlan[T any] struct {
 	checkScope    func(context.Context, *T) error
 	beforeWrite   func() error
+	onWritten     func(T)
 	action, group string
 	recordAction  string
 	metadata      map[string]any

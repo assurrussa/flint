@@ -36,3 +36,11 @@ type RecordActionExecuted[T any] struct {
 	ID       string
 	Record   T
 }
+
+// BatchEdited is dispatched after an atomic batch-edit database transaction commits.
+type BatchEdited[T any] struct {
+	Resource  string
+	IDs       []string
+	Revisions map[string]string
+	Records   []T
+}

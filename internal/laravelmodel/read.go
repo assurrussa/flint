@@ -14,6 +14,7 @@ import (
 
 	"github.com/assurrussa/flint/datagrid"
 	gridlaravel "github.com/assurrussa/flint/datagrid/laravel"
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -203,6 +204,9 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 		}
 	}
 	s.inlineValues(&record)
+	if record.CanUpdate && !s.isTrashed(row) && s.HasBatchEdit() && accesscheck.AllowsMutation(ctx) {
+		record.BatchEditValues = s.batchEditValues(row)
+	}
 	s.formatDisplayValues(row, record.Values, func(f *resource.Field) bool {
 		// The browser uses the same row to render both the table and the preview.
 		return f.Read && (!f.HideOnIndex || !f.HideOnDetail)

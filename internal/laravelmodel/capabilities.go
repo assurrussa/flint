@@ -104,6 +104,17 @@ type MediaResource interface {
 	RichTextImageOptions(ctx context.Context, id, field string) ([]resource.RichTextImage, error)
 }
 
+// BatchEditable is implemented by compiled resources that support atomic multi-row cell editing.
+type BatchEditable interface {
+	HasBatchEdit() bool
+	BatchEditColumns() []resource.BatchEditColumn
+	DescribeBatchEdit(ctx context.Context, refs []resource.RevisionedID) (*resource.BatchEditDescriptor, error)
+	PreviewBatchEdit(ctx context.Context, records []resource.BatchEditRecordInput) (resource.BatchEditPreview, error)
+	ApplyBatchEdit(
+		ctx context.Context, records []resource.BatchEditRecordInput, confirmation string,
+	) (resource.BatchEditApplyResult, error)
+}
+
 type importBinder interface {
 	bindImportTargets(resources map[string]Compiled) error
 	importLookup(key string, source any) (importLookup, string, error)
@@ -118,6 +129,7 @@ var (
 	_ Exportable       = (*store[struct{}])(nil)
 	_ Importable       = (*store[struct{}])(nil)
 	_ Auditable        = (*store[struct{}])(nil)
+	_ BatchEditable    = (*store[struct{}])(nil)
 	_ SectionEditable  = (*store[struct{}])(nil)
 	_ ActionExecutable = (*store[struct{}])(nil)
 	_ ReactiveResource = (*store[struct{}])(nil)
