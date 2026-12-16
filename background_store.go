@@ -3,7 +3,6 @@ package flint
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
@@ -163,13 +163,7 @@ func operationIndexes(ctx context.Context, ops, objects string) error {
 	return nil
 }
 
-func operationHash(parts ...string) string {
-	h := sha256.New()
-	for _, part := range parts {
-		_, _ = fmt.Fprintf(h, "%d:%s", len(part), part)
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
+func operationHash(parts ...string) string { return panel.OperationHash(parts...) }
 
 func operationID(ctx context.Context) string {
 	var nonce [16]byte

@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/notification"
 	"go.laravel.com/queue"
 
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
@@ -31,10 +32,7 @@ type OperationsConfig struct {
 
 // OperationScope recovers trusted host context, never a browser-specified tenant.
 // Current must identify the active partition. Restore must verify membership anew.
-type OperationScope interface {
-	Current(ctx context.Context, principal Principal) (string, error)
-	Restore(ctx context.Context, principal Principal, partition string) (context.Context, error)
-}
+type OperationScope = panel.OperationScope
 
 const (
 	OperationQueued  = "queued"

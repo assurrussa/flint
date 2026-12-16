@@ -2,11 +2,19 @@ package panelweb
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"slices"
+	"strings"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/resource"
 )
 
 func HasSettingGroup(items []SettingItem, group SettingGroup) bool {
@@ -70,4 +78,40 @@ func SettingsLandingURL(base string, items []SettingItem) string {
 	default:
 		return ""
 	}
+}
+
+// SettingsItemsProp names the Inertia prop that carries the settings navigation.
+const SettingsItemsProp = "settingsItems"
+
+// AdministratorsID names the administrator directory destination.
+const AdministratorsID = "flint.access.administrators"
+
+// SettingsReturn preserves the translated button labels on built-in settings pages.
+func SettingsReturn(r *web.Request) (href, label string) {
+	back := NavigationBack(r)
+	switch back.ID {
+	case AdministratorsID:
+		return back.URL, "Back to administrators"
+	case SettingsID:
+		return back.URL, "Back to settings"
+	default:
+		return URL(BasePath(r.Context()), "/"), "Back to dashboard"
+	}
+}
+
+// UnavailableOwner reports whether err means the caller cannot own an operation.
+func UnavailableOwner(err error) bool {
+	return errors.Is(err, resource.ErrForbidden) || errors.Is(err, auth.ErrUnauthenticated) || errors.Is(err, rbac.ErrDenied)
+}
+
+// IsLoopbackAppURL reports whether origin is a plain-HTTP loopback application URL.
+func IsLoopbackAppURL(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "http" || u.User != nil || (u.Path != "" && u.Path != "/") ||
+		u.ForceQuery || u.RawQuery != "" || strings.Contains(origin, "#") {
+		return false
+	}
+	addr, err := netip.ParseAddr(u.Hostname())
+
+	return err == nil && addr.Zone() == "" && addr.IsLoopback() || strings.EqualFold(u.Hostname(), "localhost")
 }

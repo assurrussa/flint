@@ -9,3 +9,8 @@ var (
 	// Resource matches route-safe resource keys.
 	Resource = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 )
+
+const maxNotificationID = 64
+
+// Notification reports whether id can name a notification kind.
+func Notification(id string) bool { return len(id) <= maxNotificationID && Module.MatchString(id) }
