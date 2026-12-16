@@ -24,8 +24,8 @@ import (
 
 const (
 	corePageOwner = "core"
-	rootPage      = "Flint/Root"
-	errorPage     = "Flint/Error"
+	rootPage      = panelweb.RootPage
+	errorPage     = panelweb.ErrorPage
 	rootRouteName = "flint.route.root"
 )
 

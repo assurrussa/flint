@@ -221,7 +221,7 @@ func (s *mcpService) show(r *web.Request) *web.Response {
 
 func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, screen *mcpScreen) error {
 	actor := (mcpKey{AccountID: account.ID}).actor()
-	ctx, _, err := s.authorize(operationWriter(r.Context()), actor)
+	ctx, _, err := s.authorize(panelstore.OperationWriter(r.Context()), actor)
 	if isPolicyDenial(err) {
 		return nil
 	}
@@ -279,7 +279,7 @@ func (s *mcpService) issuanceContext(r *web.Request, a adminauth.Account) (conte
 	if _, err := rate.Attempt(r, key, rate.PerMinute(8)); err != nil {
 		return nil, 0, err
 	}
-	return s.authorize(operationWriter(r.Context()), actor)
+	return s.authorize(panelstore.OperationWriter(r.Context()), actor)
 }
 
 func (s *mcpService) create(r *web.Request) *web.Response {

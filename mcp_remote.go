@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
@@ -114,7 +115,7 @@ func (c *MCPRemoteConfig) client(id string) (MCPRemoteClient, error) {
 }
 
 func (c *MCPRemoteConfig) clientKey(id string) string {
-	return operationHash(c.URL, c.Issuer, id)
+	return panel.OperationHash(c.URL, c.Issuer, id)
 }
 
 func (c *MCPRemoteConfig) binding(ctx context.Context, actor Principal, id string) (string, error) {
@@ -122,7 +123,7 @@ func (c *MCPRemoteConfig) binding(ctx context.Context, actor Principal, id strin
 	if err != nil || !validMCPLabel(sub, 4096) {
 		return "", resource.ErrForbidden
 	}
-	return operationHash(c.clientKey(id), sub), nil
+	return panel.OperationHash(c.clientKey(id), sub), nil
 }
 
 func (s *mcpService) remotePermission(ctx context.Context) error {
@@ -163,7 +164,7 @@ func (p *Panel) OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPRe
 	if ops.mcp == nil || ops.mcp.remote == nil {
 		return nil, ErrOperationUnavailable
 	}
-	ctx = panelstore.WithPrefix(operationWriter(ctx), ops.prefix)
+	ctx = panelstore.WithPrefix(panelstore.OperationWriter(ctx), ops.prefix)
 	row, err := ops.mcp.remote.lookup(ctx, identity)
 	if err != nil {
 		return nil, err
@@ -206,7 +207,7 @@ func (c *MCPRemoteConfig) lookup(ctx context.Context, id MCPIdentity) (mcpRemote
 		return empty, resource.ErrForbidden
 	}
 	key := c.clientKey(id.ClientID)
-	row, err := remoteGrants(ctx).WhereEq(remoteIdentityKey, operationHash(key, id.Subject)).
+	row, err := remoteGrants(ctx).WhereEq(remoteIdentityKey, panel.OperationHash(key, id.Subject)).
 		WhereEq(mcpRevoked, 0).First[mcpRemoteRow](ctx)
 	if err != nil && !db.IsNotFound(err) {
 		return empty, ErrAccessUnavailable

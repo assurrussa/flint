@@ -21,6 +21,10 @@ import (
 )
 
 const (
+	proposalStatus    = "status"
+	proposalPayload   = "payload"
+	proposalExpiry    = "expires_at"
+	proposalPurge     = "purge_at"
 	proposalCreated   = "created_at"
 	proposalTable     = "mcp_proposals"
 	proposalPending   = "pending"
@@ -57,14 +61,14 @@ func mcpProposalMigration() db.Migration {
 		} else if !exists {
 			if err = schema.Create(ctx, table, func(t *schema.Blueprint) {
 				t.String("id").Length(34).Primary()
-				for _, col := range []string{proposalKey, proposalOwner, proposalRequest, mcpDigestColumn, opStatus} {
+				for _, col := range []string{proposalKey, proposalOwner, proposalRequest, mcpDigestColumn, proposalStatus} {
 					t.String(col).Length(64)
 				}
-				t.LongText(opPayload)
+				t.LongText(proposalPayload)
 				t.LongText(proposalResult)
 				t.BigInteger(proposalCreated)
-				t.BigInteger(opExpiry)
-				t.BigInteger(opPurge)
+				t.BigInteger(proposalExpiry)
+				t.BigInteger(proposalPurge)
 			}); err != nil {
 				return err
 			}
@@ -76,7 +80,7 @@ func mcpProposalMigration() db.Migration {
 			{"mcp_request_uq", []string{proposalRequest}},
 			{"mcp_owner_time_idx", []string{proposalOwner, proposalCreated}},
 			{"mcp_key_time_idx", []string{proposalKey, proposalCreated}},
-			{"mcp_purge_idx", []string{opPurge}},
+			{"mcp_purge_idx", []string{proposalPurge}},
 		} {
 			name := panelstore.Table(ctx, idx.name)
 			if exists, err := schema.HasIndex(ctx, table, name); err != nil {
@@ -152,14 +156,14 @@ func (row *mcpProposalRow) insert(ctx context.Context, data mcpProposalData) err
 	return proposalRows(ctx).Insert(ctx, db.Values{
 		proposalSourceKind: row.SourceKind, proposalSourceID: row.SourceID,
 		"id": row.ID, proposalKey: row.KeyID, proposalOwner: row.OwnerHash, proposalRequest: row.RequestHash,
-		mcpDigestColumn: row.Digest, opPayload: row.Payload, opStatus: row.Status, proposalResult: "",
-		proposalCreated: row.CreatedAt, opExpiry: row.ExpiresAt, opPurge: row.PurgeAt,
+		mcpDigestColumn: row.Digest, proposalPayload: row.Payload, proposalStatus: row.Status, proposalResult: "",
+		proposalCreated: row.CreatedAt, proposalExpiry: row.ExpiresAt, proposalPurge: row.PurgeAt,
 	})
 }
 
 func (row *mcpProposalRow) decide(ctx context.Context, status, id string, accountID int64) error {
-	n, err := proposalRows(ctx).WhereEq("id", row.ID).WhereEq(opStatus, proposalPending).
-		Update(ctx, db.Values{opStatus: status, proposalResult: id})
+	n, err := proposalRows(ctx).WhereEq("id", row.ID).WhereEq(proposalStatus, proposalPending).
+		Update(ctx, db.Values{proposalStatus: status, proposalResult: id})
 	if err != nil {
 		return err
 	}
@@ -189,8 +193,8 @@ func (call *mcpCall) budget(ctx context.Context, row mcpProposalRow) error {
 		return ErrMCPLimited
 	}
 	pending, err := call.service.activeProposalRows(ctx, src.account, src.securityVersion).
-		WhereEq(proposalOwner, row.OwnerHash).WhereEq(opStatus, proposalPending).
-		WhereGt(opExpiry, now.UnixMilli()).Count(ctx)
+		WhereEq(proposalOwner, row.OwnerHash).WhereEq(proposalStatus, proposalPending).
+		WhereGt(proposalExpiry, now.UnixMilli()).Count(ctx)
 	if err != nil {
 		return err
 	}
@@ -202,7 +206,8 @@ func (call *mcpCall) budget(ctx context.Context, row mcpProposalRow) error {
 
 func pruneProposals(ctx context.Context) error {
 	now := date.Now(ctx).UnixMilli()
-	rows, err := proposalRows(ctx).Select("id").WhereLe(opPurge, now).OrderBy(opPurge).Limit(100).Get[struct{ ID string }](ctx)
+	rows, err := proposalRows(ctx).Select("id").WhereLe(proposalPurge, now).
+		OrderBy(proposalPurge).Limit(100).Get[struct{ ID string }](ctx)
 	if err != nil || len(rows) == 0 {
 		return err
 	}
@@ -210,7 +215,7 @@ func pruneProposals(ctx context.Context) error {
 	for i, r := range rows {
 		ids[i] = r.ID
 	}
-	_, err = proposalRows(ctx).WhereIn("id", ids).WhereLe(opPurge, now).Delete(ctx)
+	_, err = proposalRows(ctx).WhereIn("id", ids).WhereLe(proposalPurge, now).Delete(ctx)
 	return err
 }
 

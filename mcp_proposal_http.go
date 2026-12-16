@@ -20,6 +20,7 @@ import (
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -112,7 +113,7 @@ func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, er
 		return nil, viewer, err
 	}
 	actor := (mcpKey{AccountID: account.ID}).actor()
-	ctx, generation, err := s.authorize(operationWriter(r.Context()), actor)
+	ctx, generation, err := s.authorize(panelstore.OperationWriter(r.Context()), actor)
 	if err != nil {
 		return nil, viewer, err
 	}
@@ -127,10 +128,10 @@ func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, er
 }
 
 func (v proposalViewer) rows(ctx context.Context) *db.Query {
-	owner := operationHash(strconv.FormatInt(v.account.ID, 10), v.partition)
+	owner := panel.OperationHash(strconv.FormatInt(v.account.ID, 10), v.partition)
 	return v.service.activeProposalRows(ctx, v.account.ID, v.account.SecurityVersion).
-		WhereEq(proposalOwner, owner).WhereNe(opStatus, proposalUnchanged).
-		WhereGt(opPurge, date.Now(ctx).UnixMilli())
+		WhereEq(proposalOwner, owner).WhereNe(proposalStatus, proposalUnchanged).
+		WhereGt(proposalPurge, date.Now(ctx).UnixMilli())
 }
 
 func (v proposalViewer) open(ctx context.Context, row mcpProposalRow) (*mcpCall, error) {
@@ -281,7 +282,7 @@ func (v proposalViewer) finishList(ctx context.Context, visible []string) error 
 			return resource.ErrForbidden
 		}
 		for key, identity := range v.bindings {
-			if operationHash(key, sub) != identity {
+			if panel.OperationHash(key, sub) != identity {
 				return resource.ErrForbidden
 			}
 		}
@@ -359,7 +360,7 @@ func (row mcpProposalRow) proof(r *web.Request) (string, error) {
 	if row.SourceKind == sourceRemote {
 		version, source = "flint/mcp/review/remote/v1", row.SourceID
 	}
-	_, _ = mac.Write([]byte(operationHash(version, r.Session().ID(), row.ID, source, row.OwnerHash,
+	_, _ = mac.Write([]byte(panel.OperationHash(version, r.Session().ID(), row.ID, source, row.OwnerHash,
 		row.Payload, strconv.FormatInt(row.ExpiresAt, 10))))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }

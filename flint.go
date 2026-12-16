@@ -120,13 +120,13 @@ func MorphTo[T any](
 }
 
 // Client selects the embedded browser client.
-type Client string
+type Client = panelweb.Client
 
 const (
 	// React is the default client.
-	React Client = "react"
+	React = panelweb.React
 	// Vue is the Vue client.
-	Vue Client = "vue"
+	Vue = panelweb.Vue
 )
 
 // FeatureScope resolves the active scope for non-global go.laravel.com/feature

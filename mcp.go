@@ -241,7 +241,7 @@ func (reader *MCPReader) begin(ctx context.Context) (context.Context, *mcpCall, 
 	if !accesscheck.AllowsMutation(ctx) || db.InTransaction(ctx) {
 		return nil, nil, resource.ErrForbidden
 	}
-	ctx = panelstore.WithPrefix(operationWriter(ctx), ops.prefix)
+	ctx = panelstore.WithPrefix(panelstore.OperationWriter(ctx), ops.prefix)
 	if reader.remote != nil {
 		return reader.beginRemote(ctx)
 	}
@@ -273,7 +273,7 @@ func (reader *MCPReader) bind(ctx context.Context, actor Principal, partition st
 		if restored, ok := ctx.Deadline(); bounded && (!ok || restored.After(deadline)) {
 			return nil, 0, resource.ErrForbidden
 		}
-		ctx = panelstore.WithPrefix(operationWriter(ctx), ops.prefix)
+		ctx = panelstore.WithPrefix(panelstore.OperationWriter(ctx), ops.prefix)
 	}
 	if err = s.checkPartition(ctx, actor, partition); err != nil {
 		return nil, 0, err

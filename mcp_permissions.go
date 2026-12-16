@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -71,7 +72,7 @@ func (s *mcpService) createContract(key string) string {
 	if err != nil {
 		return ""
 	}
-	return operationHash(string(data))
+	return panel.OperationHash(string(data))
 }
 
 func (s *mcpService) spec(key string) MCPResource {
