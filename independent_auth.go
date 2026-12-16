@@ -84,22 +84,34 @@ func compileIndependentAfter(raw any) error {
 }
 
 type (
-	AdminSecurityConfig        = modadminauth.AdminSecurityConfig
-	MFAPolicy                  = modadminauth.MFAPolicy
-	AuthMailSender             = modadminauth.AuthMailSender
-	AuthMailDelivery           = modadminauth.AuthMailDelivery
-	AdminSSO                   = modadminauth.SSOProvider
-	AdminSSOWithCallback       = modadminauth.SSOWithCallback
-	SSOProof                   = modadminauth.SSOProof
+	// AdminSecurityConfig configures optional security features of IndependentAuth.
+	AdminSecurityConfig = modadminauth.AdminSecurityConfig
+	// MFAPolicy defines when independent password sign-in needs a second factor.
+	MFAPolicy = modadminauth.MFAPolicy
+	// AuthMailSender is the host's explicitly selected transportation for auth mail.
+	AuthMailSender = modadminauth.AuthMailSender
+	// AuthMailDelivery is an immutable delivery attempt, including its expiry and ID.
+	AuthMailDelivery = modadminauth.AuthMailDelivery
+	// AdminSSO is the explicit browser identity integration for IndependentAuth.
+	AdminSSO = modadminauth.SSOProvider
+	// AdminSSOWithCallback is supported by providers that can move their browser
+	// callback route when the panel is mounted away from /admin.
+	AdminSSOWithCallback = modadminauth.SSOWithCallback
+	// SSOProof contains verified identity and the provider session ownership fence.
+	// Transient carries provider-owned callback state and is excluded from sessions.
+	SSOProof = modadminauth.SSOProof
+	// IndependentRealtimeSession is an observation of a server-side Flint session.
+	// SessionRef is for a trusted authorization service. Keep it out of browser responses.
 	IndependentRealtimeSession = modadminauth.RealtimeSession
 	invitationPanel            = modadminauth.InvitationPanel
 )
 
 const (
-	MFAOff                  = modadminauth.MFAOff
-	MFAOptional             = modadminauth.MFAOptional
-	MFARequired             = modadminauth.MFARequired
-	AdminSSOCallback        = modadminauth.AdminSSOCallback
+	MFAOff           = modadminauth.MFAOff
+	MFAOptional      = modadminauth.MFAOptional
+	MFARequired      = modadminauth.MFARequired
+	AdminSSOCallback = modadminauth.AdminSSOCallback
+	// AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
 	AdminInvitationsRecover = modadminauth.AdminInvitationsRecover
 )
 
@@ -221,40 +233,56 @@ func GuestAuthView(r *web.Request, tablePrefix, name string, data any) *web.Resp
 	return modadminauth.GuestAuthView(r, tablePrefix, name, data)
 }
 
+// RunAuthMail runs the independent authentication outbox until ctx is canceled.
+// The caller supplies the server's Laravel application context and joins on shutdown.
 func (p *Panel) RunAuthMail(ctx context.Context) error {
 	return p.adminService().RunAuthMail(ctx)
 }
 
+// RunAuthMailCleanup clears expired outbox payloads without sending mail.
+// Run it instead of RunAuthMail when independent authentication has no transport.
+// Supply the server's Laravel application context and join it on shutdown.
 func (p *Panel) RunAuthMailCleanup(ctx context.Context) error {
 	return p.adminService().RunAuthMailCleanup(ctx)
 }
 
+// AuthMailReady reports the outbox database's last observed status.
 func (p *Panel) AuthMailReady() bool {
 	return p.adminService().AuthMailReady()
 }
 
+// ReportAdminRecovery reports a spent recovery token in the server configuration.
 func (p *Panel) ReportAdminRecovery(ctx context.Context) error {
 	return p.adminService().ReportAdminRecovery(ctx)
 }
 
+// ReportAdminSetup checks the startup status after migrations. A retained
+// token is safe to ignore once the persistent setup fence has closed.
 func (p *Panel) ReportAdminSetup(ctx context.Context) error {
 	return p.adminService().ReportAdminSetup(ctx)
 }
 
+// IndependentSessionMiddleware loads the separate Flint cookie and checks its
+// CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route.
 func (p *Panel) IndependentSessionMiddleware(r *web.Request, next web.Next) *web.Response {
 	return p.adminService().IndependentSessionMiddleware(r, next)
 }
 
+// IndependentRealtimeIdentity admits only durable sessions loaded by Flint's
+// middleware. A pending MFA session and a Laravel host session both deny.
 func (p *Panel) IndependentRealtimeIdentity(r *web.Request) (IndependentRealtimeSession, error) {
 	return p.adminService().IndependentRealtimeIdentity(r)
 }
 
+// ReadIndependentRealtimeSession checks a previous binding using the writer
+// database and the caller's registered Laravel application context.
 func (p *Panel) ReadIndependentRealtimeSession(
 	ctx context.Context, reference string,
 ) (IndependentRealtimeSession, error) {
 	return p.adminService().ReadIndependentRealtimeSession(ctx, reference)
 }
 
+// AdminSSOCallbackPath returns the browser callback route for this panel.
 func (p *Panel) AdminSSOCallbackPath() string {
 	return p.adminService().AdminSSOCallbackPath()
 }
