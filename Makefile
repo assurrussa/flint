@@ -291,6 +291,10 @@ test-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh
 	sh examples/starter/web/test-upload-consumer.sh
 
+.PHONY: test-extensions
+test-extensions:
+	cd examples/starter && sh web/test-clean-consumer.sh extensions
+
 # Keep the browser modes sequential: they use the same local ports.
 check: test
 	$(MAKE) check-common
