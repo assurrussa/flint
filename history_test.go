@@ -36,6 +36,8 @@ func historyResource() flint.Registration { return historyResourceOn(nil) }
 
 type skipHistory struct{}
 
+type historyWriteHook struct{}
+
 func historyResourceOn(conn *db.DB) flint.Registration {
 	allow := func(ctx context.Context, _ historyProduct) error {
 		if conn != nil && db.From(ctx).Pool() == conn.Pool() {
@@ -67,7 +69,10 @@ func historyResourceOn(conn *db.DB) flint.Registration {
 			return q.WhereEq("team", "north")
 		},
 		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
-		AfterWrite: func(_ context.Context, _ resource.Operation, row historyProduct) error {
+		AfterWrite: func(ctx context.Context, _ resource.Operation, row historyProduct) error {
+			if hook, ok := ctx.Value(historyWriteHook{}).(func(context.Context) error); ok {
+				return hook(ctx)
+			}
 			if row.Name == "Rejected" {
 				return resource.ErrForbidden
 			}

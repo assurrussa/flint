@@ -233,6 +233,16 @@ func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.Up
 		if field.Key != target.Field {
 			continue
 		}
+		if galleries, ok := store.(laravelmodel.GalleryResource); ok && field.Gallery != nil {
+			upload := galleries.GalleryTUS(field.Key)
+			if upload == nil {
+				return resource.Upload{}, resource.ErrNotFound
+			}
+			if err := galleries.AuthorizeGalleryTUS(ctx, target.RecordID, field.Key); err != nil {
+				return resource.Upload{}, err
+			}
+			return *upload, nil
+		}
 		if video := admincrud.RichTextVideoSettings(p.operations.Load().resources, store, field); video != nil {
 			if err := admincrud.AuthorizeRichTextVideo(db.Writer(ctx), p.operations.Load().resources, target, field); err != nil {
 				return resource.Upload{}, err
@@ -310,6 +320,12 @@ func (p *Panel) ResumableUploadFields() []resource.ResumableUploadField {
 	var fields []resource.ResumableUploadField
 	for key, store := range operations.resources {
 		for _, field := range store.Definition().Fields {
+			if galleries, ok := store.(laravelmodel.GalleryResource); ok && field.Gallery != nil {
+				if u := galleries.GalleryTUS(field.Key); u != nil {
+					fields = append(fields, resource.ResumableUploadField{Resource: key, Field: field.Key, Settings: *u})
+				}
+				continue
+			}
 			if video := admincrud.RichTextVideoSettings(operations.resources, store, field); video != nil {
 				fields = append(fields, resource.ResumableUploadField{Resource: key, Field: field.Key, Settings: *video, Inline: true})
 				continue

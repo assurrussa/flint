@@ -1,10 +1,14 @@
 package flint_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+
+	"github.com/assurrussa/flint"
 )
 
 func TestDoctorChecksEachJournalOnItsOwnPool(t *testing.T) {
@@ -32,4 +36,32 @@ func TestDoctorChecksEachJournalOnItsOwnPool(t *testing.T) {
 	if report := disabled.client.Command(command).AssertSuccessful().Stdout; strings.Contains(report, "history.products") {
 		t.Fatal("doctor requires audit migrations when history is disabled")
 	}
+}
+
+func TestDoctorChecksStandaloneAuditSourceAndMissingTable(t *testing.T) {
+	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "reports.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	h := historyFixtureOn(t, true, nil, flint.AuditSource{Key: "reports", Label: "Reports", Connection: conn})
+	const command = "flint:doctor --json"
+	assertFailure := func() {
+		t.Helper()
+		report := h.client.Command(command).AssertFailed().Stdout
+		if !strings.Contains(report, "audit.source.reports") || strings.Contains(report, "reports.sqlite") {
+			t.Fatalf("missing or sensitive audit source diagnostics: %s", report)
+		}
+	}
+	assertFailure()
+	ctx := conn.Context(h.actor())
+	migrator := db.Migrator{DB: conn, Migrations: h.journal.Migrations()}
+	if _, err = migrator.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.client.Command(command).AssertSuccessful()
+	if _, err = db.Exec(ctx, "ALTER TABLE audit_versions RENAME TO hidden_versions"); err != nil {
+		t.Fatal(err)
+	}
+	assertFailure()
 }

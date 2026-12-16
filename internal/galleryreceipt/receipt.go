@@ -41,7 +41,10 @@ type Payload struct {
 	Label     string `json:"l"`
 	MIME      string `json:"m"`
 	Size      int64  `json:"s"`
-	ExpiresAt int64  `json:"exp"`
+	// TUSReceipt binds the provider's original to this signed object.
+	TUSReceipt string `json:"u,omitempty"`
+	Process    bool   `json:"pr,omitempty"`
+	ExpiresAt  int64  `json:"exp"`
 }
 
 // Sign encodes and signs a staged gallery upload payload using the application's encryption key.

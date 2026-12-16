@@ -77,6 +77,7 @@ func newGalleryHTTPApp(
 	principalFn func(*web.Request) flint.Principal,
 	authProd func(context.Context, resource.Operation, *httpGalleryProduct) error,
 	authPhoto func(context.Context, resource.Operation, *httpGalleryPhoto) error,
+	tus ...*galleryProvider,
 ) *laraveltest.Client {
 	t.Helper()
 	tmp := t.TempDir()
@@ -85,6 +86,13 @@ func newGalleryHTTPApp(
 	}
 	photoScope := func(_ context.Context, q *model.Builder[httpGalleryPhoto]) *model.Builder[httpGalleryPhoto] {
 		return q.WhereGt("id", int64(0))
+	}
+	upload := resource.Upload{
+		Mode: resource.Multipart, Disk: "local", Directory: "product-photos",
+		FilenameField: "label", MediaTypes: []string{"image/png"}, MaxBytes: 1 << 20,
+	}
+	if len(tus) != 0 {
+		upload.Mode, upload.Resumable, upload.FilenameField = resource.TUS, tus[0], ""
 	}
 	panel := flint.New(flint.Config{
 		BasePath: "/office",
@@ -120,14 +128,7 @@ func newGalleryHTTPApp(
 				Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 				Fields: []flint.Field{
 					fields.Text("label", "Label", fields.Editable()),
-					fields.File("file", "File", resource.Upload{
-						Mode:          resource.Multipart,
-						Disk:          "local",
-						Directory:     "product-photos",
-						FilenameField: "label",
-						MediaTypes:    []string{"image/png"},
-						MaxBytes:      1 << 20,
-					}, fields.Column("file_key"), fields.Editable()),
+					fields.File("file", "File", upload, fields.Column("file_key"), fields.Editable()),
 				},
 			}, flint.ModelOptions[httpGalleryPhoto]{
 				Scope:     photoScope,
@@ -143,6 +144,9 @@ func newGalleryHTTPApp(
 		},
 	})
 
+	if len(tus) != 0 {
+		tus[0].panel = panel
+	}
 	app := laraveltest.New(t, laravel.Options{
 		Drivers:  []db.Driver{sqlite.Driver},
 		Packages: []laravel.Package{panel},
@@ -345,4 +349,153 @@ func TestGalleryHTTPReaderPreviewAndReadOnlyBoundary(t *testing.T) {
 	if accesscheck.AllowsMutation(roCtx) {
 		t.Fatal("expected read-only decision to block mutations")
 	}
+}
+
+type galleryProvider struct {
+	panel  *flint.Panel
+	target resource.UploadTarget
+	claims int
+}
+
+func (p *galleryProvider) Prepare(_ context.Context, target resource.UploadTarget) (resource.TusClient, error) {
+	p.target = target
+	return resource.TusClient{Endpoint: "/office/upload", ChunkSize: 1024}, nil
+}
+
+func (p *galleryProvider) Resolve(
+	_ context.Context, target resource.UploadTarget, receipt string,
+) (resource.CompletedUpload, error) {
+	if target != p.target {
+		return resource.CompletedUpload{}, resource.ErrNotFound
+	}
+	result := resource.CompletedUpload{Key: "product-photos/third.png", MediaType: "image/png", Size: 100}
+	switch receipt {
+	case "pending":
+		return resource.CompletedUpload{}, resource.ErrUploadPending
+	case "large":
+		result.Size = 1<<20 + 1
+	case "wrong":
+		result.MediaType = "image/jpeg"
+	case "ready", "alias":
+	default:
+		return resource.CompletedUpload{}, resource.ErrNotFound
+	}
+	return result, nil
+}
+
+func (*galleryProvider) PendingReplacement(context.Context, resource.UploadTarget) (resource.PendingReplacement, error) {
+	return resource.PendingReplacement{}, nil
+}
+
+func (p *galleryProvider) ClaimReplacement(ctx context.Context, target resource.UploadTarget, receipt, key string) error {
+	if !db.InTransaction(ctx) || target != p.target || receipt != "ready" || key != "product-photos/third.png" {
+		return resource.ErrForbidden
+	}
+	p.claims++
+	_, err := db.Exec(ctx, "INSERT INTO gallery_claims (receipt) VALUES (?)", receipt)
+	return err
+}
+
+func TestGalleryResumableClaimsOriginalInSaveTransaction(t *testing.T) {
+	provider := &galleryProvider{}
+	app := newGalleryHTTPApp(t,
+		func(*web.Request) flint.Principal { return flint.Principal{Namespace: "staff", Subject: "editor"} },
+		func(context.Context, resource.Operation, *httpGalleryProduct) error { return nil },
+		func(context.Context, resource.Operation, *httpGalleryPhoto) error { return nil }, provider)
+	ctx := app.Context()
+	const base = "/office/gallery-products/1/gallery/gallery"
+	app.GetJSON(base).AssertOK()
+	pngBytes := tinyPNG(t, color.RGBA{A: 255})
+	if err := storage.From(ctx).Disk("local").Put(ctx, "product-photos/third.png", pngBytes); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		"CREATE TABLE gallery_claims (receipt TEXT PRIMARY KEY)",
+		`CREATE TRIGGER concurrent_edit AFTER INSERT ON http_gallery_photos BEGIN
+			UPDATE http_gallery_products SET revision = revision + 1 WHERE id = NEW.product_id;
+		END`,
+	} {
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stage := func(receipt string) resource.GalleryItemInput {
+		response := app.PostJSON(base+"/tus-status", map[string]string{"receipt": receipt}).AssertOK()
+		var staged resource.StagedGalleryUpload
+		if err := json.Unmarshal([]byte(response.Body), &staged); err != nil || staged.Receipt == "" {
+			t.Fatalf("stage failed: %v", err)
+		}
+		return resource.GalleryItemInput{UploadReceipt: staged.Receipt}
+	}
+	cover := 0
+	input := resource.GallerySaveInput{
+		Revision: "1", CoverIndex: &cover,
+		Items: []resource.GalleryItemInput{
+			{ID: "10", Revision: "1"}, {ID: "11", Revision: "1"}, stage("ready"), stage("alias"),
+		},
+	}
+	app.PatchJSON(base, input).AssertStatus(http.StatusBadRequest)
+	if provider.claims != 0 {
+		t.Fatal("status polling or duplicate object consumed the original")
+	}
+	input.Items = input.Items[:3]
+	app.PatchJSON(base, input).AssertStatus(http.StatusConflict)
+	if provider.claims != 1 {
+		t.Fatal("did not exercise rollback after the claim")
+	}
+	if _, err := db.Exec(ctx, "DROP TRIGGER concurrent_edit"); err != nil {
+		t.Fatal(err)
+	}
+	app.PatchJSON(base, input).AssertOK().AssertJSONPath("gallery.revision", "2")
+	if count, err := db.Table("gallery_claims").Count(ctx); err != nil || count != 1 || provider.claims != 2 {
+		t.Fatalf("want one durable claim after retry, got %d with %d attempts: %v", count, provider.claims, err)
+	}
+}
+
+func TestGalleryResumableUsesParentTargetAndAttachmentPolicy(t *testing.T) {
+	actor := flint.Principal{Namespace: "staff", Subject: "editor"}
+	provider := &galleryProvider{}
+	deny := false
+	app := newGalleryHTTPApp(t, func(*web.Request) flint.Principal { return actor },
+		func(context.Context, resource.Operation, *httpGalleryProduct) error { return nil },
+		func(_ context.Context, op resource.Operation, _ *httpGalleryPhoto) error {
+			if deny && op == resource.Create {
+				return resource.ErrForbidden
+			}
+			return nil
+		}, provider)
+	const base = "/office/gallery-products/1/gallery/gallery"
+	var state resource.GalleryState
+	resp := app.GetJSON(base).AssertOK()
+	if err := json.Unmarshal([]byte(resp.Body), &state); err != nil {
+		t.Fatal(err)
+	}
+	want := resource.UploadTarget{Resource: "gallery-products", Field: "gallery", RecordID: "1"}
+	if provider.target != want || state.Upload == nil || state.Upload.TUS == nil || state.UploadURL != base+"/tus-status" {
+		t.Fatalf("target %+v, state %+v", provider.target, state)
+	}
+	ctx := flint.WithPrincipal(app.Context(), actor)
+	settings, err := provider.panel.AuthorizeResumableUpload(ctx, want)
+	if err != nil || settings.MaxBytes != 1<<20 || settings.Directory != "product-photos" {
+		t.Fatalf("settings %+v, err %v", settings, err)
+	}
+	app.Upload(base+"/upload", nil, webtest.File{
+		Field: "file", Name: "third.png", Content: tinyPNG(t, color.RGBA{A: 255}),
+	}).AssertStatus(http.StatusNotFound)
+	for receipt, status := range map[string]int{"pending": 202, "large": 403, "wrong": 403, "foreign": 404} {
+		app.PostJSON(state.UploadURL, map[string]string{"receipt": receipt}).AssertStatus(status)
+	}
+	response := app.PostJSON(state.UploadURL, map[string]string{"receipt": "ready"}).AssertOK()
+	var staged struct {
+		resource.StagedGalleryUpload
+		Ready bool
+	}
+	if err := json.Unmarshal([]byte(response.Body), &staged); err != nil || !staged.Ready || staged.Receipt == "" {
+		t.Fatalf("missing signed receipt: %v", err)
+	}
+	deny = true
+	if _, err := provider.panel.AuthorizeResumableUpload(ctx, want); err == nil {
+		t.Fatal("revoked create policy allowed upload")
+	}
+	app.PostJSON(state.UploadURL, map[string]string{"receipt": "ready"}).AssertStatus(http.StatusForbidden)
 }
