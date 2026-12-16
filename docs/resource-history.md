@@ -282,3 +282,32 @@ Retention is disabled by default. A trusted maintenance command can set
 is zero. Each call removes up to 500 expired events with their snapshots in
 one transaction. Pruning permanently removes those versions from comparison
 and restoration. No worker or scheduler starts automatically.
+
+### Select a journal database
+
+`flint.AuditLog()` keeps the application database as its only source.
+To read a different pool, replace that module with a named list.
+
+```go
+flint.AuditLogFrom(
+    flint.AuditSource{Key: "app", Label: "Application"},
+    flint.AuditSource{
+        Key: "catalog", Label: "Catalog", Connection: businessDB,
+        Authorize: canReviewCatalog,
+    },
+)
+```
+
+All sources use the panel's journal configuration. The optional source
+policy receives the application context. Return `resource.ErrForbidden`
+to hide a source. The existing Access grant, scope, subject visibility
+and journal policy also apply. The selector appears only when at least
+two sources are visible. A direct link to a hidden or unknown key fails.
+The first permitted source is the default. Use `AuditFilter.Database`
+to pick a database and `AuditFilter.Source` to filter by event channel.
+A page and its continuation cursor always refer to one database.
+
+Run `flint:doctor` after applying the journal migrations through Laravel
+on every tracked resource database. Diagnostics report the resource and
+logical connection name. Ordinary CRUD without a journal needs no audit
+tables. Disabling the log page leaves configured record history available.

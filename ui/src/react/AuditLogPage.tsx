@@ -21,6 +21,12 @@ export function AuditLogPage({ audit, ...shell }: ShellProps & { audit: AuditLog
         setError(problem)
         if (!problem) router.get(audit.url, query)
       }}>
+        {audit.databases ? <div className="flint-field">
+          <label htmlFor="audit-database">{t('Journal database')}</label>
+          <select id="audit-database" name="database" defaultValue={audit.database} key={audit.database}>
+            {audit.databases.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+          </select>
+        </div> : audit.database && <input type="hidden" name="database" value={audit.database} />}
         {auditFilters.map(([key, label]) => <div key={key} className="flint-field">
           <label htmlFor={'audit-' + key}>{t(label)}</label>
           <input id={'audit-' + key} name={key} type={key === 'from' || key === 'until' ? 'date' : 'text'}
@@ -33,7 +39,7 @@ export function AuditLogPage({ audit, ...shell }: ShellProps & { audit: AuditLog
         </datalist>)}
         <div className="flint-actions">
           <button type="submit" className="flint-button">{t('Filter')}</button>
-          <Link className="flint-button flint-button-secondary" href={audit.url}>{t('Reset')}</Link>
+          <Link className="flint-button flint-button-secondary" href={audit.database ? audit.url + '?database=' + encodeURIComponent(audit.database) : audit.url}>{t('Reset')}</Link>
         </div>
         {error && <p role="alert">{t(error)}</p>}
       </form>
