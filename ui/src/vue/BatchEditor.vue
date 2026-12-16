@@ -4,6 +4,8 @@ import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { BatchEditColumn, BatchEditDescriptor, FieldValue } from '../shared/contracts.ts'
 import {
   batchEditRowLabel,
+  batchFillScope,
+  type BatchEditorRequestFn,
   createBatchEditor,
   formatBatchValue,
   type BatchEditRefreshReason,
@@ -24,6 +26,7 @@ const props = defineProps<{
   edit?: BatchEditDescriptor | null
   rows: ReadonlyArray<BatchEditRowMeta>
   selectedIds?: string[]
+  request?: BatchEditorRequestFn
   onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>
   rowLabel?: (row: BatchEditRowMeta) => string
   onClose?: () => void
@@ -45,6 +48,7 @@ function parseCellInput(col: BatchEditColumn, raw: string): FieldValue {
 }
 
 let controller = createBatchEditor(props.edit, {
+  request: props.request,
   collectionUrl: props.edit?.applyUrl,
   onRefresh: reason => props.onRefresh?.(reason),
 })
@@ -57,6 +61,7 @@ watch(
     unsub()
     controller.dispose()
     controller = createBatchEditor(props.edit, {
+      request: props.request,
       collectionUrl: props.edit?.applyUrl,
       onRefresh: reason => props.onRefresh?.(reason),
     })
@@ -110,10 +115,8 @@ watch(columns, cols => {
 }, { immediate: true })
 
 const editableRowIds = computed(() => props.rows.filter(r => !!descriptor.value?.rows?.[r.id]).map(r => r.id))
-const editableSelectedIds = computed(() => {
-  const set = new Set(props.selectedIds ?? [])
-  return editableRowIds.value.filter(id => set.has(id))
-})
+const group = ref('')
+const scope = computed(() => batchFillScope(props.rows, editableRowIds.value, props.selectedIds, group.value))
 const rowMap = computed(() => new Map(props.rows.map(r => [r.id, r])))
 const colMap = computed(() => new Map(columns.value.map(c => [c.key, c])))
 
@@ -130,7 +133,8 @@ function onFillColumnChange(event: Event) {
 function applyFill() {
   const col = activeFillCol.value
   if (!col) return
-  const targets = editableSelectedIds.value.length > 0 ? editableSelectedIds.value : editableRowIds.value
+  const { targets } = scope.value
+  if (!targets.length) return
   const value = col.kind === 'boolean'
     ? Boolean(fillValue.value)
     : parseCellInput(col, fillValue.value == null ? '' : String(fillValue.value))
@@ -269,10 +273,17 @@ const previewEntries = computed(() => {
             @input="fillValue = ($event.target as HTMLInputElement).value"
           >
         </div>
-        <Button variant="secondary" :disabled="state.frozen" data-batch-fill-apply="" @click="applyFill">
-          {{ editableSelectedIds.length > 0
-            ? t('Apply to selected ({count})', { count: editableSelectedIds.length })
-            : t('Apply to all editable ({count})', { count: editableRowIds.length }) }}
+        <div v-if="scope.groups.length || group" class="flint-field">
+          <label for="flint-batch-group">{{ t('Fill group') }}</label>
+          <select id="flint-batch-group" v-model="group" :disabled="state.frozen">
+            <option value="">{{ t('All groups') }}</option>
+            <option v-for="name in scope.groups" :key="name">{{ name }}</option>
+          </select>
+        </div>
+        <Button variant="secondary" :disabled="state.frozen || !scope.targets.length" data-batch-fill-apply="" @click="applyFill">
+          {{ group || selectedIds?.length
+            ? t('Apply to selected ({count})', { count: scope.targets.length })
+            : t('Apply to all editable ({count})', { count: scope.targets.length }) }}
         </Button>
       </div>
 
@@ -385,6 +396,7 @@ const previewEntries = computed(() => {
           >
             <th scope="row">
               <div>{{ labelFor(row) }}</div>
+              <small v-if="row.group">{{ row.group }}</small>
               <Badge v-if="!descriptor.rows[row.id]" tone="neutral">{{ t('Read-only') }}</Badge>
               <p v-if="state.cellErrors[row.id]?._form" class="flint-batch-cell-error" role="alert">
                 {{ state.cellErrors[row.id]._form }}

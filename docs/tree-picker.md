@@ -41,3 +41,8 @@ flint.BelongsToMany[Team, Department](
 ## UI SDK v2
 
 `<TreePicker>` and `createTreePicker` are exported from `@assurrussa/flint-react` and `@assurrussa/flint-vue` with full WAI-ARIA `tree` keyboard navigation (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Home`/`End`, `Enter`/`Space`, `Escape`).
+
+For custom sources set `selectable: false` and an optional localized
+`disabledReason` on a node. React and Vue render the reason as plain text.
+An unavailable branch can still expand. Check submitted IDs on the server
+and keep the calculation of automatic selections in the application.

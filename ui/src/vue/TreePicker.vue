@@ -273,7 +273,8 @@ function onRowClick(row: VisibleTreeRow) {
           </span>
 
           <span v-if="row.loading" class="flint-tree-status">…</span>
-          <span v-if="leafOnly && row.node.hasChildren && !row.node.selectable" class="flint-tree-status">{{ t('Branch') }}</span>
+          <span v-if="!row.node.selectable && row.node.disabledReason" class="flint-tree-status">{{ row.node.disabledReason }}</span>
+          <span v-else-if="leafOnly && row.node.hasChildren && !row.node.selectable" class="flint-tree-status">{{ t('Branch') }}</span>
         </li>
       </ul>
 

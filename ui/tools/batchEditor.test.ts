@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { BatchEditDescriptor } from '../src/shared/contracts.ts'
-import { createBatchEditor, type BatchEditorRequestFn } from '../src/shared/batchEditor.ts'
+import { batchFillScope, createBatchEditor, type BatchEditorRequestFn } from '../src/shared/batchEditor.ts'
 
 function sampleDescriptor(): BatchEditDescriptor {
   return {
@@ -174,4 +174,13 @@ test('batch editor handles 409 conflict resolution, 422 cell errors, and 5xx unk
   assert.equal(refreshedCount, 1)
   assert.equal(editor.getState().write.phase, 'dirty')
   editor.dispose()
+})
+
+test('group fills intersect authorised rows and selection in prices and shift capacities', () => {
+  const rows = [{ id: '1', group: 'A' }, { id: '2', group: 'B' }, { id: '3', group: 'A' }, { id: '4', group: 'hidden' }]
+  const editable = ['1', '2', '3']
+  assert.deepEqual(batchFillScope(rows, editable, undefined, 'A'), { groups: ['A', 'B'], targets: ['1', '3'] })
+  assert.deepEqual(batchFillScope(rows, editable, ['2', '3', '4'], 'A').targets, ['3'])
+  assert.deepEqual(batchFillScope(rows, editable, ['4'], '').targets, [])
+  assert.deepEqual(batchFillScope(rows, editable, undefined, 'removed').targets, [])
 })
