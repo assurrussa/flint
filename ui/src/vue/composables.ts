@@ -1,11 +1,11 @@
 import { router } from '@inertiajs/vue3'
-import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import { onScopeDispose, ref, shallowRef, unref, watch, type Ref } from 'vue'
 
 import { guardEditor } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
-import { createSectionEditorState, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
+import { createSectionEditorState, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
 
@@ -99,15 +99,10 @@ export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) 
 }
 
 export function useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions) {
-  const resolveInitial = () => ('value' in initial && 'saveUrl' in initial.value ? initial.value : initial as SectionDescriptor)
-  const editor = createSectionEditorState(resolveInitial(), options)
+  const editor = createSectionEditorState(unref(initial), options)
   const state = shallowRef(editor.getState())
   onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
-  if ('value' in initial) {
-    watch(() => `${initial.value.key}:${initial.value.saveUrl}`, () => {
-      editor.sync(initial.value)
-    })
-  }
+  watch(() => sectionIdentity(unref(initial)), () => editor.sync(unref(initial)), { flush: 'sync' })
   return {
     state,
     setValue: editor.setValue,

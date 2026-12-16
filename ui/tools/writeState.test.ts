@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { SectionDescriptor } from '../src/shared/contracts.ts'
-import { createSectionEditorState } from '../src/shared/sectionEditor.ts'
+import { createSectionEditorState, sectionIdentity } from '../src/shared/sectionEditor.ts'
 import {
   claimPendingWrite, createWriteState, focusFirstInvalid, hasOverlappingWrite, pendingWritesSnapshot, restoreFocus,
 } from '../src/shared/writeState.ts'
@@ -320,6 +320,57 @@ test('sync aborts an obsolete load and ignores a late response', async () => {
   assert.equal(aborted, true)
   assert.equal(editor.getState().section.key, 'two')
   assert.equal(editor.getState().values.title, 'A')
+})
+
+test('targetKey separates records with the same section URL and ignores a late save for the previous record', async () => {
+  const first = { key: 'title', targetKey: 'A', saveUrl: '', snapshot: '1', values: { title: 'First' } }
+  const second = { ...first, targetKey: 'B', values: { title: 'Second' } }
+  assert.equal(sectionIdentity(first), sectionIdentity({ ...first, snapshot: '2' }))
+  assert.notEqual(sectionIdentity(first), sectionIdentity(second))
+  const delayed = Promise.withResolvers<void>()
+  const requests: (string | undefined)[] = []
+  const saved: (string | undefined)[] = []
+  let oldSignal: AbortSignal | undefined
+  const editor = createSectionEditorState(first, {
+    save: async ({ targetKey, values, signal }) => {
+      requests.push(targetKey)
+      if (targetKey === 'A') {
+        oldSignal = signal
+        await delayed.promise
+      }
+      return { status: 200, data: { targetKey, values, version: '2' } }
+    },
+    onSaved: section => saved.push(section.targetKey),
+  })
+  editor.setValue('title', 'First draft')
+  const saving = editor.save()
+  editor.sync(second)
+  assert.equal(oldSignal?.aborted, true)
+  editor.setValue('title', 'Second draft')
+  delayed.resolve()
+  await saving
+  assert.equal(editor.getState().values.title, 'Second draft')
+  assert.equal(editor.getState().section.snapshot, '1')
+  assert.equal(editor.getState().canSave, true)
+  await editor.save()
+  assert.deepEqual(requests, ['A', 'B'])
+  assert.deepEqual(saved, ['B'])
+  assert.equal(editor.getState().section.snapshot, '2')
+})
+
+test('a custom save or conflict cannot adopt data for another target', async () => {
+  const initial = { key: 'one', targetKey: 'A', saveUrl: '', snapshot: '1', values: { title: 'Original' } }
+  for (const status of [200, 409]) {
+    const editor = createSectionEditorState(initial, {
+      save: async () => ({ status, data: { targetKey: 'B', version: '2', values: { title: 'Other' } } }),
+    })
+    editor.setValue('title', 'Local')
+    await editor.save()
+    assert.equal(editor.getState().values.title, 'Local')
+    assert.equal(editor.getState().section.targetKey, 'A')
+    assert.equal(editor.getState().stopped, true)
+    assert.equal(editor.getState().conflict, undefined)
+  }
 })
 
 test('keeping a draft preserves an explicit reversal during save or conflict', async () => {

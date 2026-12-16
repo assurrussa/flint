@@ -283,6 +283,7 @@ const russian: Record<string, string> = {
   'Journal database': 'База журнала',
   'New quantity': 'Новое количество',
   'Stock adjustment': 'Изменение остатка',
+  'The data changed. Preview the change again.': 'Данные изменились. Повторите предпросмотр.',
   'Sample table updated.': 'Демонстрационная таблица обновлена.',
   'Enter a quantity from 1 to 100.': 'Введите количество от 1 до 100.',
   'Confirm stock adjustment': 'Подтверждение изменения остатка',

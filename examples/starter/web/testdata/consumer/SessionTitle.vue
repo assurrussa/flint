@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, toRef } from 'vue'
 import {
-  Alert, Button, FormField, PageHeader, Panel, notify, useSectionEditor,
+  Alert, Button, FormField, PageHeader, Panel, notify, useDraftGuard, useSectionEditor,
   type PageProps, type SectionDescriptor,
 } from '@assurrussa/flint-vue'
 
 const props = defineProps<PageProps<SectionDescriptor>>()
-const { state, setValue, save, resolveConflict } = useSectionEditor(props.data, {
+const { state, setValue, save, resolveConflict } = useSectionEditor(toRef(props, 'data'), {
   stoppedMessage: 'Reopen the session to check its current title before editing again.',
   onSaved: () => notify({ type: 'success', message: 'Session title saved.' }),
 })
+useDraftGuard(() => state.value.dirty || state.value.saving)
 const titleError = computed(() =>
   state.value.errors.title || (!state.value.stopped && state.value.phase === 'error' ? state.value.message || 'Check the title.' : ''),
 )

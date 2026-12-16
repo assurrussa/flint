@@ -14,7 +14,7 @@ import type { IconName } from '../shared/icons.ts'
 import { localized } from '../shared/locale.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { restoreFocus, type FocusTarget } from '../shared/writeState.ts'
-import { useSectionEditor } from './hooks.ts'
+import { useDraftGuard, useSectionEditor } from './hooks.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { ResourceFileField } from './ResourceFileField.tsx'
@@ -372,6 +372,7 @@ export function SectionEditor({
       onSaved?.(latest, result)
     },
   })
+  useDraftGuard(state.dirty || state.saving)
   const baseId = useId()
   const generalError = state.stopped || (!Object.keys(state.errors).length && state.phase === 'error') ? state.message : ''
 
