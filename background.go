@@ -3,202 +3,162 @@ package flint
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io"
-	"slices"
-	"time"
 
-	laravel "go.laravel.com"
 	"go.laravel.com/config"
-	"go.laravel.com/db"
-	"go.laravel.com/notification"
-	"go.laravel.com/queue"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/modules/operations"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/resource"
 )
 
-// OperationsConfig uses a durable Laravel queue and a private disk shared by web and workers.
-// Retention defaults to 24 hours. Import receipts keep their own 24-hour lifetime.
-type OperationsConfig struct {
-	Connection, Queue, Disk string
-	Retention               time.Duration
-	// Scope is required when the application selects a partition outside the principal.
-	Scope OperationScope
-	// Notify builds one native payload for the currently selected verified channel.
-	Notify func(context.Context, OperationNotice) (notification.Messages, error)
-}
-
-// OperationScope recovers trusted host context, never a browser-specified tenant.
-// Current must identify the active partition. Restore must verify membership anew.
-type OperationScope interface {
-	Current(ctx context.Context, principal Principal) (string, error)
-	Restore(ctx context.Context, principal Principal, partition string) (context.Context, error)
-}
+type (
+	OperationScope            = panel.OperationScope
+	OperationsConfig          = operations.Config
+	Operation                 = operations.Operation
+	OperationQuery            = operations.OperationQuery
+	OperationPage             = operations.OperationPage
+	QueueExportRequest        = operations.QueueExportRequest
+	ExportDownload            = operations.ExportDownload
+	QueueImportPreviewRequest = operations.QueueImportPreviewRequest
+	QueueImportApplyRequest   = operations.QueueImportApplyRequest
+	OperationPreview          = operations.OperationPreview
+	OperationNotice           = operations.OperationNotice
+	BackgroundJob             = operations.BackgroundJob
+	OperationNoticeJob        = operations.OperationNoticeJob
+)
 
 const (
-	OperationQueued  = "queued"
-	OperationRunning = "running"
-	OperationReady   = "ready"
-	OperationFailed  = "failed"
-	OperationExpired = "expired"
-
-	operationModule = "flint.operations"
-	operationsPath  = "/operations"
-	operationsPage  = "Flint/Operations"
-	exportKind      = "export"
-	previewKind     = "import.preview"
-	applyKind       = "import.apply"
+	OperationQueued  = operations.OperationQueued
+	OperationRunning = operations.OperationRunning
+	OperationReady   = operations.OperationReady
+	OperationFailed  = operations.OperationFailed
+	OperationExpired = operations.OperationExpired
 )
 
 var (
-	ErrOperationConflict = errors.New("flint: operation already submitted with different input")
-	ErrOperationExpired  = errors.New("flint: operation result expired")
-	ErrOperationPending  = errors.New("flint: result is not ready")
-	ErrExportStale       = errors.New("flint: export changed, request a new export")
+	ErrOperationConflict = operations.ErrOperationConflict
+	ErrOperationExpired  = operations.ErrOperationExpired
+	ErrOperationPending  = operations.ErrOperationPending
+	ErrExportStale       = operations.ErrExportStale
 )
-
-// Operation never exposes the file key, source, filters, row IDs or credentials.
-type Operation struct {
-	ID         string     `json:"id"`
-	Kind       string     `json:"kind"`
-	Resource   string     `json:"resource"`
-	Format     string     `json:"format"`
-	Status     string     `json:"status"`
-	Code       string     `json:"code,omitempty"`
-	Attempt    int        `json:"attempt"`
-	Processed  int        `json:"processed"`
-	Total      *int       `json:"total,omitempty"`
-	Rows       int        `json:"rows"`
-	Skipped    int        `json:"skipped"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
-	Unread     bool       `json:"unread"`
-	Superseded bool       `json:"superseded,omitempty"`
-}
-
-// OperationQuery selects a bounded page, newest first.
-type OperationQuery struct {
-	After string
-	Limit int
-}
-
-// OperationPage includes owner-wide counts independent of pagination.
-type OperationPage struct {
-	Items          []Operation
-	Next           string
-	Unread, Active int
-}
-
-// QueueExportRequest identifies a single command across transport retries.
-type QueueExportRequest struct {
-	IdempotencyKey string
-	Request        ExportRequest
-}
-
-// ExportDownload releases the stream on Close, keeping the stored file for later downloads.
-type ExportDownload struct {
-	io.ReadCloser
-	Name, ContentType string
-	Size              int64
-}
 
 // BackgroundOperations installs an optional personal operation centre.
 func BackgroundOperations(cfg OperationsConfig) Module {
-	if cfg.Retention == 0 {
-		cfg.Retention = 24 * time.Hour
-	}
-	if cfg.Disk == "" {
-		cfg.Disk = "local"
-	}
-	module := Module{
-		ID: operationModule, Pages: []string{operationsPage}, Package: operationPackage{cfg},
-		Migrations: []db.Migration{operationMigration(), notificationOutboxMigration(), operationDismissMigration()},
-	}
-	panelweb.SetCompileHooks(&module, compileBackgroundBefore, nil)
-	return module
+	m := operations.Module(cfg)
+	panelweb.SetCompileHooks(&m, compileBackgroundBefore, nil)
+	return m
 }
 
-type operationPackage struct{ cfg OperationsConfig }
-
-func validateOperationDisk(cfg *config.Config, name string) error {
-	var public bool
-	switch disk := cfg.Filesystems.Disks[name].(type) {
-	case config.LocalDisk:
-		public = disk.Public
-	case config.CloudDisk:
-		public = disk.URL != ""
-	case config.S3Disk:
-		// The host also has to enforce the bucket access policy.
-		public = disk.URL != ""
-	default:
-		return fmt.Errorf("flint: unsupported operations disk %q", name)
+func compileBackgroundBefore(raw any) error {
+	ctx, ok := raw.(*compileContext)
+	if !ok {
+		return errors.New("flint: invalid background compile context")
 	}
-	if public {
-		return errors.New("flint: operations require private storage")
+	p, ops := ctx.panel, ctx.operations
+	host := operations.Host{
+		CheckApp:       func(ctx context.Context) bool { return p.operations.Load() == ops && ops.app == config.From(ctx) },
+		Prefix:         func() string { return ops.prefix },
+		URL:            p.URL,
+		HasAuthPolicy:  p.transportIndependentAuth,
+		AuthorizeActor: p.authorizeOperationActor,
+		WithJournal:    p.withJournal,
 	}
-	return nil
-}
-
-func (pkg operationPackage) Register(app *laravel.Registrar) error {
-	cfg := pkg.cfg
-	if cfg.Retention < time.Second {
-		return errors.New("flint: invalid operations retention")
+	if n := p.config.notifications; n != nil {
+		host.HasNotificationKind = n.HasKind
+		host.ResolveNotification = p.ResolveNotification
 	}
-	if err := validateOperationDisk(app.Config(), cfg.Disk); err != nil {
+	m, service, err := operations.Bind(ctx.module, host, ops.resources)
+	if err != nil {
 		return err
 	}
-	if cfg.Connection == "" {
-		cfg.Connection = app.Config().Queue.Default
-	}
-	conn, ok := app.Config().Queue.Connections[cfg.Connection]
-	if !ok || conn.Driver == "sync" || conn.Driver == "discard" {
-		return errors.New("flint: operations require a durable queue")
-	}
-	if cfg.Queue == "" {
-		cfg.Queue = conn.Queue
-	}
-	if cfg.Queue == "" {
-		cfg.Queue = "default"
-	}
-	app.Jobs(BackgroundJob{}, OperationNoticeJob{})
-	app.Ticks(laravel.Tick{
-		Name: operationModule, Every: time.Minute, Immediately: true,
-		When: func(h laravel.Host) bool {
-			return h.IsWorker() && h.Connection == cfg.Connection && slices.Contains(h.Queues, cfg.Queue)
-		},
-		Run: func(ctx context.Context) error {
-			p := From(ctx)
-			return p.maintainOperations(p.backgroundContext(ctx))
-		},
-	})
+	ctx.modules[ctx.index], ops.background = m, service
 	return nil
 }
 
-func (p *Panel) backgroundContext(ctx context.Context) context.Context {
-	return panelstore.WithPrefix(db.ReadFromWriter(ctx), p.operations.Load().prefix)
+func (p *Panel) authorizeOperationActor(ctx context.Context, actor Principal) (context.Context, error) {
+	if err := p.directHostPolicy(ctx, actor); err != nil {
+		return nil, err
+	}
+	if p.config.independentAuth {
+		if actor.Namespace != panel.AdminNamespace {
+			return nil, resource.ErrForbidden
+		}
+		if err := p.verifyUploadActor(ctx); err != nil {
+			return nil, err
+		}
+	}
+	ctx = p.withJournal(ctx, actor, false)
+	if p.config.access == nil {
+		return ctx, nil
+	}
+	decision, err := p.operationDecision(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	ctx = accesscheck.Bind(ctx, decision)
+	return context.WithValue(ctx, operationAccessKey{}, p), nil
 }
 
-// The standalone queue client already owns its configured drivers. Preserve
-// cancellation and deadlines, but keep the host's logged and hidden values
-// out of Laravel's serialized job envelope.
-type dispatchContext struct{ context.Context } //nolint:containedctx // Implements context.Context for the duration of Dispatch.
-
-func (dispatchContext) Value(any) any { return nil }
-
-func withoutRequestValues(ctx context.Context) context.Context {
-	return dispatchContext{ctx}
+func (p *Panel) backgroundService() *operations.Service {
+	ops := p.operations.Load()
+	if ops != nil && ops.background != nil {
+		return ops.background
+	}
+	return operations.Unavailable(func(ctx context.Context) bool {
+		return ops != nil && ops.app == config.From(ctx)
+	})
 }
 
-func (p *Panel) dispatchOperationJob(ctx context.Context, job any) error {
-	cfg := p.operations.Load().background
-	q := queue.From(ctx)
-	if cfg.Connection != "" {
-		q = q.Connection(cfg.Connection)
-	}
-	if cfg.Queue != "" {
-		q = q.OnQueue(cfg.Queue)
-	}
-	_, err := q.Dispatch(withoutRequestValues(ctx), job)
-	return err
+// QueueExport validates and freezes one selection, preserving the resource's existing limits.
+func (p *Panel) QueueExport(ctx context.Context, key string, req QueueExportRequest) (Operation, error) {
+	return p.backgroundService().QueueExport(ctx, key, req)
+}
+
+// OpenExport rechecks the complete ordered projection on the writer before releasing any bytes.
+func (p *Panel) OpenExport(ctx context.Context, id string) (*ExportDownload, error) {
+	return p.backgroundService().OpenExport(ctx, id)
+}
+
+// QueueImportPreview stages a bounded input before accepting the command.
+func (p *Panel) QueueImportPreview(ctx context.Context, key string, req QueueImportPreviewRequest) (Operation, error) {
+	return p.backgroundService().QueueImportPreview(ctx, key, req)
+}
+
+// ReadImportPreview returns a private sample without minting or extending a confirmation.
+func (p *Panel) ReadImportPreview(ctx context.Context, id string) (OperationPreview, error) {
+	return p.backgroundService().ReadImportPreview(ctx, id)
+}
+
+// QueueImportApply never extends the original 15-minute write window. The worker
+// validates the same token, file, mapping and plan inside the ordinary import path.
+func (p *Panel) QueueImportApply(ctx context.Context, id string, req QueueImportApplyRequest) (Operation, error) {
+	return p.backgroundService().QueueImportApply(ctx, id, req)
+}
+
+// ReadImportReport reauthorizes the committed receipt without a write path.
+func (p *Panel) ReadImportReport(ctx context.Context, id string) (ImportReport, error) {
+	return p.backgroundService().ReadImportReport(ctx, id)
+}
+
+// ReadOperation returns one safe status summary for the current owner and partition.
+func (p *Panel) ReadOperation(ctx context.Context, id string) (Operation, error) {
+	return p.backgroundService().ReadOperation(ctx, id)
+}
+
+// MarkOperationRead acknowledges only a terminal operation belonging to this caller.
+func (p *Panel) MarkOperationRead(ctx context.Context, id string) error {
+	return p.backgroundService().MarkOperationRead(ctx, id)
+}
+
+// DismissOperation removes a terminal operation from its owner's history without
+// deleting its result, idempotency record or audit data.
+func (p *Panel) DismissOperation(ctx context.Context, id string) error {
+	return p.backgroundService().DismissOperation(ctx, id)
+}
+
+// ListOperations returns metadata only, without loading encrypted commands or samples.
+func (p *Panel) ListOperations(ctx context.Context, query OperationQuery) (OperationPage, error) {
+	return p.backgroundService().ListOperations(ctx, query)
 }

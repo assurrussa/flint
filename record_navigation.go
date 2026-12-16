@@ -25,6 +25,7 @@ const (
 	navigationPath      = "/navigation/records"
 	searchProvidersPath = "/search/items"
 	searchItemsKey      = "items"
+	searchURLKey        = "url"
 	maxSearchResults    = 25
 )
 
@@ -54,8 +55,8 @@ func RecordNavigation(options RecordNavigationOptions) Module {
 		},
 		Share: func(r *web.Request, state *PanelState) error {
 			state.Props["recordNavigation"] = map[string]any{
-				opURL:       panelweb.URL(panelweb.BasePath(r), navigationPath),
-				"resources": keys, "badgeSeconds": int(options.BadgeInterval / time.Second),
+				searchURLKey: panelweb.URL(panelweb.BasePath(r), navigationPath),
+				"resources":  keys, "badgeSeconds": int(options.BadgeInterval / time.Second),
 			}
 			return nil
 		},

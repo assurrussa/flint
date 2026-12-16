@@ -287,3 +287,50 @@ func TestOperationNoticeRecoversAbandonedDelivery(t *testing.T) {
 		t.Fatalf("recovered notices %+v, delivered %v", f.built, f.delivered)
 	}
 }
+
+// An old Laravel application may still hold the service after a panel is
+// registered again. It must leave durable work for an active registration.
+func TestOperationWorkersRejectStaleRegistration(t *testing.T) {
+	f := newNoticeFixture(t)
+	f.fail = true
+	noticeID := f.submit(t, "pending-notice", "1")
+	f.client.Travel(3 * time.Minute)
+	op, err := f.panel.QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
+		IdempotencyKey: "pending-export", Request: flint.ExportRequest{Format: excel.CSV},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := f.client.Context()
+	other := appearanceAppOptions(t, f.panel, "another_")
+	other.Env = other.Env.With(map[string]string{"QUEUE_CONNECTION": "database"})
+	other.Configure = func(c *config.Config, _ *config.Env) {
+		c.Filesystems.Disks["local"] = config.LocalDisk{Root: t.TempDir()}
+	}
+	laraveltest.New(t, other).Context()
+
+	for _, tc := range []struct {
+		name string
+		run  func(context.Context) error
+	}{
+		{"export", flint.BackgroundJob{ID: op.ID}.Handle},
+		{"notice", flint.OperationNoticeJob{ID: noticeID}.Handle},
+		{"maintenance", func(context.Context) error { return f.client.Tick("flint.operations") }},
+	} {
+		if err := tc.run(ctx); !errors.Is(err, flint.ErrPanelNotRegistered) {
+			t.Errorf("%s: expected stale registration error, got %v", tc.name, err)
+		}
+	}
+	for _, row := range []struct {
+		table, id string
+		attempts  int
+	}{
+		{"notice_operations", op.ID, 0},
+		{"notice_op_deliveries", noticeID, 1},
+	} {
+		got, err := db.Table(row.table).WhereEq("id", row.id).First[struct{ Attempt int }](ctx)
+		if err != nil || got.Attempt != row.attempts {
+			t.Errorf("%s: attempts = %d, want %d, err = %v", row.table, got.Attempt, row.attempts, err)
+		}
+	}
+}

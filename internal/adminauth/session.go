@@ -27,6 +27,9 @@ import (
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
+// SessionVersionKey binds an independent session to its account security version.
+const SessionVersionKey = "flint.admin.secver"
+
 // SessionCookie identifies the isolated Flint session cookie.
 const SessionCookie = "flint_admin_session"
 
