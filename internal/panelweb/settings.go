@@ -83,6 +83,8 @@ func SettingsLandingURL(base string, items []SettingItem) string {
 // SettingsItemsProp names the Inertia prop that carries the settings navigation.
 const SettingsItemsProp = "settingsItems"
 
+const InvitationSettings = "/settings/admin-invitations"
+
 // AdministratorsID names the administrator directory destination.
 const AdministratorsID = "flint.access.administrators"
 

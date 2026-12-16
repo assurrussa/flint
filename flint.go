@@ -23,6 +23,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
@@ -359,7 +360,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		return err
 	}
 
-	bundle, err := loadBundle(p.config.Client, p.config.ClientFS)
+	bundle, err := clientbundle.Load(p.config.Client, p.config.ClientFS, browserFiles)
 	if err != nil {
 		return err
 	}
@@ -402,7 +403,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		registrar.Services(handler.operations.inbox)
 	}
 	registrar.Views("flint", panelViews)
-	registrar.Assets("flint", bundle.files)
+	registrar.Assets("flint", bundle.Files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
 	// Commands remain discoverable independently of feature registration.
 	p.registerCommands(registrar, handler, bundle, prefix, invitation)
@@ -556,7 +557,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	}
 	ctx.modules = ordered
 	resources, err := admincrud.InstallResources(
-		ctx.modules, bundle.checkComponents, p.config.UploadProfiles, p.config.Journal != nil,
+		ctx.modules, bundle.CheckComponents, p.config.UploadProfiles, p.config.Journal != nil,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
@@ -599,7 +600,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		}
 	}
 	return &panelHandler{
-		panel: p, config: p.config, version: bundle.version, registry: registry, operations: ctx.operations,
+		panel: p, config: p.config, version: bundle.Version, registry: registry, operations: ctx.operations,
 		invitation: invitation,
 	}, nil
 }

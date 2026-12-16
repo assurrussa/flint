@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/modules/access"
 )
 
@@ -17,10 +18,14 @@ func TestAdministratorDirectoryNegotiatesAdditivePageContract(t *testing.T) {
 		page      string
 		mutations int
 	}{
-		{"base directory only", clientBundle{pages: []string{accessAdministratorsPage}}, accessAdministratorsPage, 0},
+		{
+			name:   "base directory only",
+			bundle: clientBundle{Manifest: clientbundle.Manifest{Pages: []string{accessAdministratorsPage}}},
+			page:   accessAdministratorsPage,
+		},
 		{
 			name:   "new directory page",
-			bundle: clientBundle{pages: []string{accessAdministratorsPage, accessAdministratorGridPage}},
+			bundle: clientBundle{Manifest: clientbundle.Manifest{Pages: []string{accessAdministratorsPage, accessAdministratorGridPage}}},
 			page:   accessAdministratorGridPage, mutations: 2,
 		},
 	} {

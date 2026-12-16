@@ -10,7 +10,14 @@ import (
 	"go.laravel.com/workflow"
 )
 
-const perWorkflow = 50
+const (
+	ModuleID    = "flint.workflows"
+	Page        = "Flint/Monitor/Workflows"
+	Path        = "/workflows"
+	WindowDay   = "24h"
+	WindowWeek  = "7d"
+	perWorkflow = 50
+)
 
 // Scenario declares what can be shown. Keys are stored workflow/step names
 // or exact known errors. Values are static, display-safe labels.

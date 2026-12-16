@@ -26,8 +26,8 @@ const (
 	workflowMonitorPageName = monitor.WorkflowsPage
 	WorkflowsView           = "workflows:view"
 	WorkflowsErrorsView     = "workflows:errors:view"
-	workflowMonitorID       = "flint.workflows"
-	workflowMonitorPath     = "/workflows"
+	workflowMonitorID       = workflowmonitor.ModuleID
+	workflowMonitorPath     = workflowmonitor.Path
 	workflowRunPath         = workflowMonitorPath + "/{id}"
 	workflowWindowDay       = monitor.WindowDay
 	workflowWindowWeek      = monitor.WindowWeek
