@@ -38,13 +38,15 @@ func (s *store[T]) ValidateListQuery(query resource.Query) error {
 	if _, _, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor); err != nil {
 		return resource.ErrInvalidQuery
 	}
+	column, err := s.sortColumn(query.Sort)
+	if err != nil {
+		return err
+	}
 	if query.Cursor != "" {
-		if _, err := pagination.ParseCursor(query.Cursor); err != nil {
+		cursor, err := pagination.ParseCursor(query.Cursor)
+		if err != nil || !matchesCursorOrder(cursor, s.key.field.Column, column) {
 			return resource.ErrInvalidQuery
 		}
-	}
-	if _, err := s.sortColumn(query.Sort); err != nil {
-		return err
 	}
 	filters, _, err := s.trashFilter(query.Filters)
 	if err != nil {
@@ -52,6 +54,23 @@ func (s *store[T]) ValidateListQuery(query resource.Query) error {
 	}
 	_, err = s.prepareFilters(filters, nil)
 	return err
+}
+
+// Laravel orders by the requested column and the record key. Both are
+// table-qualified except for unions, which only the host's scope can resolve.
+func matchesCursorOrder(cursor pagination.Cursor, key, column string) bool {
+	for name := range cursor.Values {
+		prefix, ok := strings.CutSuffix(name, key)
+		if !ok || prefix != "" && !strings.HasSuffix(prefix, ".") {
+			continue
+		}
+		if column == "" || column == key {
+			return len(cursor.Values) == 1
+		}
+		_, sorted := cursor.Values[prefix+column]
+		return sorted && len(cursor.Values) == 2
+	}
+	return false
 }
 
 // Count applies the default list scope without loading rows or their relations.
