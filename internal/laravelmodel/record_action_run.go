@@ -143,7 +143,7 @@ func (s *store[T]) applyAction(
 		}
 	}
 	if !request.Confirmed && (request.Bulk || a.info.Confirm != "" || a.info.Danger) {
-		return result, &resource.ValidationError{Fields: map[string]string{"_form": "Confirm this action."}}
+		return result, &resource.ValidationError{Fields: map[string]string{formErrorKey: "Confirm this action."}}
 	}
 	handle, err := a.prepare(request.Values, request.Raw)
 	if err != nil {

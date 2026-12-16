@@ -51,6 +51,11 @@ func newHRDirectory() *hrDirectory {
 	}
 }
 
+var reservedCredentialFields = []string{
+	"email", "password", "mfa", "roles", "owner",
+	"permissions", "security_version", "principal", "id",
+}
+
 func (d *hrDirectory) options() flint.StaffProfileOptions {
 	return flint.StaffProfileOptions{
 		ID:     "flint.staff-profiles",
@@ -61,110 +66,124 @@ func (d *hrDirectory) options() flint.StaffProfileOptions {
 			{Key: "job_title", Label: "Job title", Labels: map[string]string{"ru": "Должность"}, Required: true},
 			{Key: "extension", Label: "Extension", Labels: map[string]string{"ru": "Внутренний номер"}},
 		},
-		List: func(_ context.Context, _ flint.Principal, q flint.StaffListQuery) (flint.StaffListPage, error) {
-			d.mu.Lock()
-			defer d.mu.Unlock()
-			var items []flint.StaffListItem
-			for _, emp := range d.employees {
-				if d.revoked || emp.Department != d.managerDept {
-					continue
-				}
-				if q.Search != "" && !strings.Contains(strings.ToLower(emp.Name), strings.ToLower(q.Search)) {
-					continue
-				}
-				items = append(items, flint.StaffListItem{
-					ID:       emp.ID,
-					Name:     emp.Name,
-					Subtitle: emp.Department,
-					Values: map[string]string{
-						"job_title": emp.JobTitle,
-						"extension": emp.Extension,
-						"email":     "secret@example.test", // Must be stripped by Flint!
-					},
-					Editable: true,
-				})
-			}
-			slices.SortFunc(items, func(a, b flint.StaffListItem) int { return strings.Compare(a.ID, b.ID) })
-			return flint.StaffListPage{Items: items, Page: q.Page, PageSize: q.PageSize, Total: len(items)}, nil
-		},
-		Authorize: func(_ context.Context, _ flint.Principal, targetID string) (flint.StaffFieldGrants, error) {
-			d.mu.Lock()
-			defer d.mu.Unlock()
-			if d.revoked {
-				return flint.StaffFieldGrants{}, resource.ErrForbidden
-			}
-			emp, ok := d.employees[targetID]
-			if !ok {
-				return flint.StaffFieldGrants{}, resource.ErrNotFound
-			}
-			if emp.Department != d.managerDept {
-				return flint.StaffFieldGrants{}, resource.ErrForbidden
-			}
-			editable := []string{"job_title", "extension"}
-			if len(d.editableOnly) > 0 {
-				editable = slices.Clone(d.editableOnly)
-			}
-			return flint.StaffFieldGrants{
-				Readable: []string{"job_title", "extension"},
-				Editable: editable,
-			}, nil
-		},
-		Load: func(_ context.Context, _ flint.Principal, targetID string, allowed []string) (flint.StaffRecord, error) {
-			d.mu.Lock()
-			defer d.mu.Unlock()
-			emp, ok := d.employees[targetID]
-			if !ok {
-				return flint.StaffRecord{}, resource.ErrNotFound
-			}
-			vals := map[string]string{
+		List:      d.list,
+		Authorize: d.authorize,
+		Load:      d.load,
+		Validate:  d.validate,
+		Save:      d.save,
+	}
+}
+
+func (d *hrDirectory) list(_ context.Context, _ flint.Principal, q flint.StaffListQuery) (flint.StaffListPage, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var items []flint.StaffListItem
+	for _, emp := range d.employees {
+		if d.revoked || emp.Department != d.managerDept {
+			continue
+		}
+		if q.Search != "" && !strings.Contains(strings.ToLower(emp.Name), strings.ToLower(q.Search)) {
+			continue
+		}
+		items = append(items, flint.StaffListItem{
+			ID:       emp.ID,
+			Name:     emp.Name,
+			Subtitle: emp.Department,
+			Values: map[string]string{
 				"job_title": emp.JobTitle,
 				"extension": emp.Extension,
-				"password":  "never-leak-this",
-			}
-			filtered := make(map[string]string, len(allowed))
-			for _, k := range allowed {
-				filtered[k] = vals[k]
-			}
-			return flint.StaffRecord{
-				ID:       emp.ID,
-				Version:  strconv.Itoa(emp.Version),
-				Name:     emp.Name,
-				Subtitle: emp.Department,
-				Values:   filtered,
-			}, nil
-		},
-		Validate: func(_ context.Context, _ flint.Principal, _ string, values map[string]string) (map[string]string, error) {
-			errs := map[string]string{}
-			if ext, ok := values["extension"]; ok && ext != "" && len(ext) > 10 {
-				errs["extension"] = "Extension must be 10 characters or fewer."
-			}
-			return errs, nil
-		},
-		Save: func(_ context.Context, _ flint.Principal, targetID string, in flint.StaffSaveInput) (flint.StaffSaveResult, error) {
-			d.mu.Lock()
-			defer d.mu.Unlock()
-			emp, ok := d.employees[targetID]
-			if !ok {
-				return flint.StaffSaveResult{}, resource.ErrNotFound
-			}
-			if strconv.Itoa(emp.Version) != in.ExpectedVersion {
-				return flint.StaffSaveResult{}, flint.ErrStaffVersionConflict
-			}
-			changed := false
-			if v, ok := in.Values["job_title"]; ok && v != emp.JobTitle {
-				emp.JobTitle = v
-				changed = true
-			}
-			if v, ok := in.Values["extension"]; ok && v != emp.Extension {
-				emp.Extension = v
-				changed = true
-			}
-			if changed {
-				emp.Version++
-			}
-			return flint.StaffSaveResult{Version: strconv.Itoa(emp.Version), Changed: changed}, nil
-		},
+				"email":     "secret@example.test", // Must be stripped by Flint!
+			},
+			Editable: true,
+		})
 	}
+	slices.SortFunc(items, func(a, b flint.StaffListItem) int { return strings.Compare(a.ID, b.ID) })
+	return flint.StaffListPage{Items: items, Page: q.Page, PageSize: q.PageSize, Total: len(items)}, nil
+}
+
+func (d *hrDirectory) authorize(_ context.Context, _ flint.Principal, targetID string) (flint.StaffFieldGrants, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.revoked {
+		return flint.StaffFieldGrants{}, resource.ErrForbidden
+	}
+	emp, ok := d.employees[targetID]
+	if !ok {
+		return flint.StaffFieldGrants{}, resource.ErrNotFound
+	}
+	if emp.Department != d.managerDept {
+		return flint.StaffFieldGrants{}, resource.ErrForbidden
+	}
+	editable := []string{"job_title", "extension"}
+	if len(d.editableOnly) > 0 {
+		editable = slices.Clone(d.editableOnly)
+	}
+	return flint.StaffFieldGrants{
+		Readable: []string{"job_title", "extension"},
+		Editable: editable,
+	}, nil
+}
+
+func (d *hrDirectory) load(_ context.Context, _ flint.Principal, targetID string, allowed []string) (flint.StaffRecord, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	emp, ok := d.employees[targetID]
+	if !ok {
+		return flint.StaffRecord{}, resource.ErrNotFound
+	}
+	vals := map[string]string{
+		"job_title": emp.JobTitle,
+		"extension": emp.Extension,
+		"password":  "never-leak-this",
+	}
+	filtered := make(map[string]string, len(allowed))
+	for _, k := range allowed {
+		filtered[k] = vals[k]
+	}
+	return flint.StaffRecord{
+		ID:       emp.ID,
+		Version:  strconv.Itoa(emp.Version),
+		Name:     emp.Name,
+		Subtitle: emp.Department,
+		Values:   filtered,
+	}, nil
+}
+
+func (d *hrDirectory) validate(
+	_ context.Context, _ flint.Principal, _ string, values map[string]string,
+) (map[string]string, error) {
+	errs := map[string]string{}
+	if ext, ok := values["extension"]; ok && ext != "" && len(ext) > 10 {
+		errs["extension"] = "Extension must be 10 characters or fewer."
+	}
+	return errs, nil
+}
+
+func (d *hrDirectory) save(
+	_ context.Context, _ flint.Principal, targetID string, in flint.StaffSaveInput,
+) (flint.StaffSaveResult, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	emp, ok := d.employees[targetID]
+	if !ok {
+		return flint.StaffSaveResult{}, resource.ErrNotFound
+	}
+	if strconv.Itoa(emp.Version) != in.ExpectedVersion {
+		return flint.StaffSaveResult{}, flint.ErrStaffVersionConflict
+	}
+	changed := false
+	if v, ok := in.Values["job_title"]; ok && v != emp.JobTitle {
+		emp.JobTitle = v
+		changed = true
+	}
+	if v, ok := in.Values["extension"]; ok && v != emp.Extension {
+		emp.Extension = v
+		changed = true
+	}
+	if changed {
+		emp.Version++
+	}
+	return flint.StaffSaveResult{Version: strconv.Itoa(emp.Version), Changed: changed}, nil
 }
 
 func startStaffPanel(
@@ -217,10 +236,11 @@ func startStaffPanel(
 }
 
 // Mandatory first test for P2.4:
-// 1. Transferring employee A or revoking manager permission between open and save rejects PATCH (403/404), leaves DB unchanged, zero PII in audit.
-// 2. Swapping targetID from A to B with identical version is rejected (403/404).
-// 3. Submitting an unpermitted or reserved credential field is rejected (403/422).
-// 4. Valid CAS save logs PII-free audit entry & dispatches PII-free StaffProfileUpdated event; stale version returns 409.
+//  1. Transferring employee A or revoking manager permission between open and save
+//     rejects PATCH (403/404), leaves DB unchanged, and writes zero PII in audit.
+//  2. Swapping targetID from A to B with identical version is rejected (403/404).
+//  3. Submitting an unpermitted or reserved credential field is rejected (403/422).
+//  4. Valid CAS save logs PII-free audit entry & dispatches PII-free StaffProfileUpdated event; stale version returns 409.
 func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 	dir := newHRDirectory()
 	var events []flint.StaffProfileUpdated
@@ -251,7 +271,7 @@ func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 	}
 
 	// Invariant #3a: Reserved credential fields rejected with 403.
-	for _, reserved := range []string{"email", "password", "mfa", "roles", "owner", "permissions", "security_version", "principal", "id"} {
+	for _, reserved := range reservedCredentialFields {
 		app.PatchJSON("/office/staff/emp-a", map[string]any{
 			"expectedVersion": "1",
 			"values":          map[string]string{reserved: "injected"},
@@ -339,7 +359,10 @@ func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 	if err != nil || len(page.Entries) != 1 {
 		t.Fatalf("want 1 audit entry, got %+v, err=%v", page.Entries, err)
 	}
-	rawAudit, _ := json.Marshal(page.Entries[0])
+	rawAudit, err := json.Marshal(page.Entries[0])
+	if err != nil {
+		t.Fatalf("marshal audit entry: %v", err)
+	}
 	if strings.Contains(string(rawAudit), sensitiveTitle) || strings.Contains(string(rawAudit), sensitiveExt) {
 		t.Fatalf("PII leaked into audit journal: %s", string(rawAudit))
 	}
@@ -373,7 +396,7 @@ func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 }
 
 func TestStaffProfilesStartupRejectsReservedCredentialFields(t *testing.T) {
-	for _, reserved := range []string{"email", "password", "mfa", "roles", "owner", "permissions", "security_version", "principal", "id"} {
+	for _, reserved := range reservedCredentialFields {
 		t.Run(reserved, func(t *testing.T) {
 			dir := newHRDirectory()
 			opts := dir.options()

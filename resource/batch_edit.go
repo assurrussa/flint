@@ -80,7 +80,9 @@ type BatchEditConflictError struct {
 	Conflicts []BatchEditConflict `json:"conflicts"`
 }
 
-func (*BatchEditConflictError) Error() string { return "one or more records changed since they were opened" }
+func (*BatchEditConflictError) Error() string {
+	return "one or more records changed since they were opened"
+}
 
 // BatchEditValidationError reports per-row and per-cell validation failures.
 type BatchEditValidationError struct {

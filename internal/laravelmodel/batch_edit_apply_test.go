@@ -150,8 +150,8 @@ func mustRate(s string) numeric.Decimal {
 	return v
 }
 
-func mustDate(s string) date.Date {
-	v, err := date.Parse(s)
+func defaultEffDate() date.Date {
+	v, err := date.Parse("2026-12-01")
 	if err != nil {
 		panic(err)
 	}
@@ -189,8 +189,14 @@ func TestBatchEditHookMutatingLaterRowRollsBackAtomically(t *testing.T) {
 	setupBatchPriceTable(t, ctx)
 
 	for _, row := range []batchPrice{
-		{ID: 7, StoreID: 1, Revision: 3, SKU: "A-07", Price: 11000, Tier: "std", Active: true, EffDate: mustDate("2026-12-01"), Rate: mustRate("1.00")},
-		{ID: 9, StoreID: 1, Revision: 5, SKU: "B-09", Price: 12000, Tier: "std", Active: true, EffDate: mustDate("2026-12-01"), Rate: mustRate("1.00")},
+		{
+			ID: 7, StoreID: 1, Revision: 3, SKU: "A-07", Price: 11000, Tier: "std", Active: true,
+			EffDate: defaultEffDate(), Rate: mustRate("1.00"),
+		},
+		{
+			ID: 9, StoreID: 1, Revision: 5, SKU: "B-09", Price: 12000, Tier: "std", Active: true,
+			EffDate: defaultEffDate(), Rate: mustRate("1.00"),
+		},
 	} {
 		if err := model.Create(ctx, &row); err != nil {
 			t.Fatalf("seed row %d: %v", row.ID, err)
@@ -275,8 +281,14 @@ func TestBatchEditExternalUpdatePreservedAndRollsBack(t *testing.T) {
 	setupBatchPriceTable(t, ctx)
 
 	for _, row := range []batchPrice{
-		{ID: 7, StoreID: 1, Revision: 3, SKU: "A-07", Price: 11000, Tier: "std", Active: true, EffDate: mustDate("2026-12-01"), Rate: mustRate("1.00")},
-		{ID: 9, StoreID: 1, Revision: 5, SKU: "B-09", Price: 12000, Tier: "std", Active: true, EffDate: mustDate("2026-12-01"), Rate: mustRate("1.00")},
+		{
+			ID: 7, StoreID: 1, Revision: 3, SKU: "A-07", Price: 11000, Tier: "std", Active: true,
+			EffDate: defaultEffDate(), Rate: mustRate("1.00"),
+		},
+		{
+			ID: 9, StoreID: 1, Revision: 5, SKU: "B-09", Price: 12000, Tier: "std", Active: true,
+			EffDate: defaultEffDate(), Rate: mustRate("1.00"),
+		},
 	} {
 		if err := model.Create(ctx, &row); err != nil {
 			t.Fatalf("seed row %d: %v", row.ID, err)
@@ -306,7 +318,11 @@ func TestBatchEditExternalUpdatePreservedAndRollsBack(t *testing.T) {
 		t.Fatalf("PreviewBatchEdit: %v", err)
 	}
 
-	if _, err := db.Exec(ctx, "UPDATE batch_prices SET price = ?, revision = ? WHERE id = ?", int64(19900), int64(6), int64(9)); err != nil {
+	if _, err := db.Exec(
+		ctx,
+		"UPDATE batch_prices SET price = ?, revision = ? WHERE id = ?",
+		int64(19900), int64(6), int64(9),
+	); err != nil {
 		t.Fatalf("external update: %v", err)
 	}
 
@@ -349,34 +365,7 @@ func TestBatchEditDatabasesConcurrentOverlapAndSingleQueryPreview(t *testing.T) 
 			"APP_KEY":      crypt.GenerateKey(crypt.AES256CBC),
 		}))
 		ctx := withBatchConfirmCtx(t, conn.Context(app.Context()))
-		for _, stmt := range []string{
-			`CREATE TABLE batch_prices (
-				id BIGINT PRIMARY KEY,
-				store_id BIGINT NOT NULL,
-				revision BIGINT NOT NULL,
-				sku VARCHAR(64) NOT NULL,
-				price BIGINT NOT NULL,
-				note VARCHAR(255),
-				tier VARCHAR(32) NOT NULL,
-				active BOOLEAN NOT NULL,
-				locked BOOLEAN NOT NULL,
-				eff_date VARCHAR(32) NOT NULL,
-				rate VARCHAR(32) NOT NULL
-			)`,
-		} {
-			if _, err := db.Exec(ctx, stmt); err != nil {
-				t.Fatalf("DDL: %v", err)
-			}
-		}
-		for i := int64(1); i <= 100; i++ {
-			row := batchPrice{
-				ID: i, StoreID: 1, Revision: 1, SKU: "SKU-" + strconv.FormatInt(i, 10),
-				Price: 10000 + i*100, Tier: "std", Active: true, EffDate: mustDate("2026-12-01"), Rate: mustRate("1.00"),
-			}
-			if err := model.Create(ctx, &row); err != nil {
-				t.Fatalf("seed %d: %v", i, err)
-			}
-		}
+		seed100BatchPrices(t, ctx)
 
 		compiled, err := laravelmodel.Compile(batchPriceDefinition(), batchPriceOptions(nil))
 		if err != nil {
@@ -384,102 +373,139 @@ func TestBatchEditDatabasesConcurrentOverlapAndSingleQueryPreview(t *testing.T) 
 		}
 		batch := asCap[laravelmodel.BatchEditable](t, compiled)
 
-		// 100-row preview executes in exactly 1 SQL query; unchanged row #1 is excluded.
-		input100 := make([]resource.BatchEditRecordInput, 0, 100)
-		for i := int64(1); i <= 100; i++ {
-			nextPrice := 10000 + i*100
-			if i > 1 {
-				nextPrice += 500
-			}
-			input100 = append(input100, resource.BatchEditRecordInput{
-				ID:       strconv.FormatInt(i, 10),
-				Revision: "1",
-				Values:   map[string]json.RawMessage{"price": rawJSON(t, strconv.FormatInt(nextPrice, 10))},
-			})
-		}
-		queries.Store(0)
-		preview100, err := batch.PreviewBatchEdit(ctx, input100)
-		if err != nil {
-			t.Fatalf("PreviewBatchEdit(100): %v", err)
-		}
-		if queries.Load() != 1 {
-			t.Fatalf("want 1 SQL query for 100-row preview, got %d", queries.Load())
-		}
-		if len(preview100.Rows) != 99 || preview100.UnchangedCount != 1 || preview100.Confirmation == "" {
-			t.Fatalf("unexpected 100-row preview: rows=%d unchanged=%d conf=%q",
-				len(preview100.Rows), preview100.UnchangedCount, preview100.Confirmation)
-		}
-
-		// All-unchanged preview produces no confirmation token.
-		noChangePreview, err := batch.PreviewBatchEdit(ctx, []resource.BatchEditRecordInput{input100[0]})
-		if err != nil {
-			t.Fatalf("PreviewBatchEdit(unchanged): %v", err)
-		}
-		if len(noChangePreview.Rows) != 0 || noChangePreview.UnchangedCount != 1 || noChangePreview.Confirmation != "" {
-			t.Fatalf("expected empty confirmation on unchanged batch: %+v", noChangePreview)
-		}
-
-		// Tampering price between preview and apply fails with ErrInvalidConfirmation.
-		batchA := []resource.BatchEditRecordInput{
-			{ID: "7", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "15000")}},
-			{ID: "9", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "16000")}},
-		}
-		batchB := []resource.BatchEditRecordInput{
-			{ID: "9", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "17000")}},
-			{ID: "10", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "18000")}},
-		}
-		prevA, err := batch.PreviewBatchEdit(ctx, batchA)
-		if err != nil {
-			t.Fatalf("preview A: %v", err)
-		}
-		prevB, err := batch.PreviewBatchEdit(ctx, batchB)
-		if err != nil {
-			t.Fatalf("preview B: %v", err)
-		}
-		tampered := []resource.BatchEditRecordInput{
-			{ID: "7", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "15001")}},
-			batchA[1],
-		}
-		if _, err := batch.ApplyBatchEdit(ctx, tampered, prevA.Confirmation); !errors.Is(err, resource.ErrInvalidConfirmation) {
-			t.Fatalf("tampered apply want ErrInvalidConfirmation, got %v", err)
-		}
-
-		// Concurrent overlapping batches on shared ID #9 -> exactly one wins, one gets 409.
-		var wg sync.WaitGroup
-		var results [2]resource.BatchEditApplyResult
-		var errs [2]error
-		wg.Go(func() { results[0], errs[0] = batch.ApplyBatchEdit(ctx, batchA, prevA.Confirmation) })
-		wg.Go(func() { results[1], errs[1] = batch.ApplyBatchEdit(ctx, batchB, prevB.Confirmation) })
-		wg.Wait()
-
-		winner := 0
-		if errs[0] != nil {
-			winner = 1
-		}
-		loser := 1 - winner
-		if errs[winner] != nil || results[winner].Updated != 2 {
-			t.Fatalf("winner failed: results=%+v errs=%v", results, errs)
-		}
-		conflict, ok := errors.AsType[*resource.BatchEditConflictError](errs[loser])
-		if !ok || len(conflict.Conflicts) == 0 || conflict.Conflicts[0].ID != "9" {
-			t.Fatalf("loser want BatchEditConflictError on #9, got %v", errs[loser])
-		}
-		if winner == 0 {
-			row7, _ := model.Query[batchPrice]().Find(ctx, 7)
-			row9, _ := model.Query[batchPrice]().Find(ctx, 9)
-			row10, _ := model.Query[batchPrice]().Find(ctx, 10)
-			if row7.Price != 15000 || row9.Price != 16000 || row10.Price != 11000 || row10.Revision != 1 {
-				t.Fatalf("winner=0 inconsistent DB: #7=%+v #9=%+v #10=%+v", row7, row9, row10)
-			}
-		} else {
-			row7, _ := model.Query[batchPrice]().Find(ctx, 7)
-			row9, _ := model.Query[batchPrice]().Find(ctx, 9)
-			row10, _ := model.Query[batchPrice]().Find(ctx, 10)
-			if row7.Price != 10700 || row7.Revision != 1 || row9.Price != 17000 || row10.Price != 18000 {
-				t.Fatalf("winner=1 inconsistent DB: #7=%+v #9=%+v #10=%+v", row7, row9, row10)
-			}
-		}
+		assertBatchSingleQueryPreview(t, ctx, batch, &queries)
+		assertBatchConcurrentOverlap(t, ctx, batch)
 	})
+}
+
+func seed100BatchPrices(t *testing.T, ctx context.Context) {
+	t.Helper()
+	const ddl = `CREATE TABLE batch_prices (
+		id BIGINT PRIMARY KEY,
+		store_id BIGINT NOT NULL,
+		revision BIGINT NOT NULL,
+		sku VARCHAR(64) NOT NULL,
+		price BIGINT NOT NULL,
+		note VARCHAR(255),
+		tier VARCHAR(32) NOT NULL,
+		active BOOLEAN NOT NULL,
+		locked BOOLEAN NOT NULL,
+		eff_date VARCHAR(32) NOT NULL,
+		rate VARCHAR(32) NOT NULL
+	)`
+	if _, err := db.Exec(ctx, ddl); err != nil {
+		t.Fatalf("DDL: %v", err)
+	}
+	for i := int64(1); i <= 100; i++ {
+		row := batchPrice{
+			ID: i, StoreID: 1, Revision: 1, SKU: "SKU-" + strconv.FormatInt(i, 10),
+			Price: 10000 + i*100, Tier: "std", Active: true, EffDate: defaultEffDate(), Rate: mustRate("1.00"),
+		}
+		if err := model.Create(ctx, &row); err != nil {
+			t.Fatalf("seed %d: %v", i, err)
+		}
+	}
+}
+
+func assertBatchSingleQueryPreview(
+	t *testing.T, ctx context.Context, batch laravelmodel.BatchEditable, queries *atomic.Int32,
+) {
+	t.Helper()
+	input100 := make([]resource.BatchEditRecordInput, 0, 100)
+	for i := int64(1); i <= 100; i++ {
+		nextPrice := 10000 + i*100
+		if i > 1 {
+			nextPrice += 500
+		}
+		input100 = append(input100, resource.BatchEditRecordInput{
+			ID:       strconv.FormatInt(i, 10),
+			Revision: "1",
+			Values:   map[string]json.RawMessage{"price": rawJSON(t, strconv.FormatInt(nextPrice, 10))},
+		})
+	}
+	queries.Store(0)
+	preview100, err := batch.PreviewBatchEdit(ctx, input100)
+	if err != nil {
+		t.Fatalf("PreviewBatchEdit(100): %v", err)
+	}
+	if queries.Load() != 1 {
+		t.Fatalf("want 1 SQL query for 100-row preview, got %d", queries.Load())
+	}
+	if len(preview100.Rows) != 99 || preview100.UnchangedCount != 1 || preview100.Confirmation == "" {
+		t.Fatalf("unexpected 100-row preview: rows=%d unchanged=%d conf=%q",
+			len(preview100.Rows), preview100.UnchangedCount, preview100.Confirmation)
+	}
+	noChangePreview, err := batch.PreviewBatchEdit(ctx, []resource.BatchEditRecordInput{input100[0]})
+	if err != nil {
+		t.Fatalf("PreviewBatchEdit(unchanged): %v", err)
+	}
+	if len(noChangePreview.Rows) != 0 || noChangePreview.UnchangedCount != 1 || noChangePreview.Confirmation != "" {
+		t.Fatalf("expected empty confirmation on unchanged batch: %+v", noChangePreview)
+	}
+}
+
+func assertBatchConcurrentOverlap(t *testing.T, ctx context.Context, batch laravelmodel.BatchEditable) {
+	t.Helper()
+	batchA := []resource.BatchEditRecordInput{
+		{ID: "7", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "15000")}},
+		{ID: "9", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "16000")}},
+	}
+	batchB := []resource.BatchEditRecordInput{
+		{ID: "9", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "17000")}},
+		{ID: "10", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "18000")}},
+	}
+	prevA, err := batch.PreviewBatchEdit(ctx, batchA)
+	if err != nil {
+		t.Fatalf("preview A: %v", err)
+	}
+	prevB, err := batch.PreviewBatchEdit(ctx, batchB)
+	if err != nil {
+		t.Fatalf("preview B: %v", err)
+	}
+	tampered := []resource.BatchEditRecordInput{
+		{ID: "7", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "15001")}},
+		batchA[1],
+	}
+	if _, err := batch.ApplyBatchEdit(ctx, tampered, prevA.Confirmation); !errors.Is(err, resource.ErrInvalidConfirmation) {
+		t.Fatalf("tampered apply want ErrInvalidConfirmation, got %v", err)
+	}
+
+	var wg sync.WaitGroup
+	var results [2]resource.BatchEditApplyResult
+	var errs [2]error
+	wg.Go(func() { results[0], errs[0] = batch.ApplyBatchEdit(ctx, batchA, prevA.Confirmation) })
+	wg.Go(func() { results[1], errs[1] = batch.ApplyBatchEdit(ctx, batchB, prevB.Confirmation) })
+	wg.Wait()
+
+	winner := 0
+	if errs[0] != nil {
+		winner = 1
+	}
+	loser := 1 - winner
+	if errs[winner] != nil || results[winner].Updated != 2 {
+		t.Fatalf("winner failed: results=%+v errs=%v", results, errs)
+	}
+	conflict, ok := errors.AsType[*resource.BatchEditConflictError](errs[loser])
+	if !ok || len(conflict.Conflicts) == 0 || conflict.Conflicts[0].ID != "9" {
+		t.Fatalf("loser want BatchEditConflictError on #9, got %v", errs[loser])
+	}
+	assertConcurrentOverlapWinnerState(t, ctx, winner)
+}
+
+func assertConcurrentOverlapWinnerState(t *testing.T, ctx context.Context, winner int) {
+	t.Helper()
+	row7, _ := model.Query[batchPrice]().Find(ctx, 7)
+	row9, _ := model.Query[batchPrice]().Find(ctx, 9)
+	row10, _ := model.Query[batchPrice]().Find(ctx, 10)
+	if winner == 0 {
+		if row7.Price != 15000 || row9.Price != 16000 || row10.Price != 11000 || row10.Revision != 1 {
+			t.Fatalf("winner=0 inconsistent DB: #7=%+v #9=%+v #10=%+v", row7, row9, row10)
+		}
+		return
+	}
+	if row7.Price != 10700 || row7.Revision != 1 || row9.Price != 17000 || row10.Price != 18000 {
+		t.Fatalf("winner=1 inconsistent DB: #7=%+v #9=%+v #10=%+v", row7, row9, row10)
+	}
 }
 
 func TestBatchEditValidationAuthorizationAndPostCommitEvent(t *testing.T) {
@@ -500,9 +526,18 @@ func TestBatchEditValidationAuthorizationAndPostCommitEvent(t *testing.T) {
 
 	noteVal := "initial"
 	for _, row := range []batchPrice{
-		{ID: 1, StoreID: 1, Revision: 1, SKU: "A-01", Price: 1000, Note: &noteVal, Tier: "std", Active: true, EffDate: mustDate("2026-12-01"), Rate: mustRate("1.25")},
-		{ID: 2, StoreID: 1, Revision: 1, SKU: "A-02", Price: 2000, Tier: "std", Active: true, Locked: true, EffDate: mustDate("2026-12-01"), Rate: mustRate("1.25")},
-		{ID: 3, StoreID: 2, Revision: 1, SKU: "B-03", Price: 3000, Tier: "std", Active: true, EffDate: mustDate("2026-12-01"), Rate: mustRate("1.25")},
+		{
+			ID: 1, StoreID: 1, Revision: 1, SKU: "A-01", Price: 1000, Note: &noteVal, Tier: "std", Active: true,
+			EffDate: defaultEffDate(), Rate: mustRate("1.25"),
+		},
+		{
+			ID: 2, StoreID: 1, Revision: 1, SKU: "A-02", Price: 2000, Tier: "std", Active: true, Locked: true,
+			EffDate: defaultEffDate(), Rate: mustRate("1.25"),
+		},
+		{
+			ID: 3, StoreID: 2, Revision: 1, SKU: "B-03", Price: 3000, Tier: "std", Active: true,
+			EffDate: defaultEffDate(), Rate: mustRate("1.25"),
+		},
 	} {
 		if err := model.Create(ctx, &row); err != nil {
 			t.Fatalf("seed %d: %v", row.ID, err)
@@ -515,13 +550,17 @@ func TestBatchEditValidationAuthorizationAndPostCommitEvent(t *testing.T) {
 	}
 	batch := asCap[laravelmodel.BatchEditable](t, compiled)
 
-	// DescribeBatchEdit returns only row #1 (row #2 locked, row #3 out of scope).
+	assertBatchEditDescribeAndRejections(t, ctx, batch)
+	assertBatchEditApplyAndEvent(t, ctx, batch, &events)
+}
+
+func assertBatchEditDescribeAndRejections(t *testing.T, ctx context.Context, batch laravelmodel.BatchEditable) {
+	t.Helper()
 	refs := []resource.RevisionedID{{ID: "1", Revision: "1"}, {ID: "2", Revision: "1"}, {ID: "3", Revision: "1"}}
 	desc, err := batch.DescribeBatchEdit(ctx, refs)
 	if err != nil || desc == nil || len(desc.Rows) != 1 || desc.Rows["1"].Values["price"] != "1000" {
 		t.Fatalf("DescribeBatchEdit: %+v, err=%v", desc, err)
 	}
-	// RolePreview hides BatchEdit and forbids preview/apply.
 	roCtx := accesscheck.Bind(ctx, batchReadOnlyDecision{})
 	if roDesc, err := batch.DescribeBatchEdit(roCtx, refs); err != nil || roDesc != nil {
 		t.Fatalf("RolePreview DescribeBatchEdit: %+v, %v", roDesc, err)
@@ -531,15 +570,11 @@ func TestBatchEditValidationAuthorizationAndPostCommitEvent(t *testing.T) {
 	}); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("RolePreview PreviewBatchEdit want ErrForbidden, got %v", err)
 	}
-
-	// Unknown field key -> 400 (ErrInvalidQuery).
 	if _, err := batch.PreviewBatchEdit(ctx, []resource.BatchEditRecordInput{
 		{ID: "1", Revision: "1", Values: map[string]json.RawMessage{"sku": rawJSON(t, "HACK")}},
 	}); !errors.Is(err, resource.ErrInvalidQuery) {
 		t.Fatalf("unknown batch field want ErrInvalidQuery, got %v", err)
 	}
-
-	// Locked row #2 -> ErrForbidden; out-of-scope row #3 -> ErrNotFound.
 	if _, err := batch.PreviewBatchEdit(ctx, []resource.BatchEditRecordInput{
 		{ID: "2", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "1500")}},
 	}); !errors.Is(err, resource.ErrForbidden) {
@@ -551,7 +586,6 @@ func TestBatchEditValidationAuthorizationAndPostCommitEvent(t *testing.T) {
 		t.Fatalf("out-of-scope row want ErrNotFound, got %v", err)
 	}
 
-	// Validation error: active=true with price=0 + invalid select + null on required field.
 	_, err = batch.PreviewBatchEdit(ctx, []resource.BatchEditRecordInput{
 		{ID: "1", Revision: "1", Values: map[string]json.RawMessage{
 			"price": rawJSON(t, "0"),
@@ -569,8 +603,12 @@ func TestBatchEditValidationAuthorizationAndPostCommitEvent(t *testing.T) {
 	if !ok || valErr.Rows["1"]["price"] == "" {
 		t.Fatalf("want ValidateUpdate error on price, got %v", err)
 	}
+}
 
-	// Valid edit: clear nullable note with null, set active=false & price=0, update date & decimal.
+func assertBatchEditApplyAndEvent(
+	t *testing.T, ctx context.Context, batch laravelmodel.BatchEditable, events *[]resource.BatchEdited[batchPrice],
+) {
+	t.Helper()
 	validRecords := []resource.BatchEditRecordInput{{
 		ID: "1", Revision: "1",
 		Values: map[string]json.RawMessage{
@@ -590,15 +628,14 @@ func TestBatchEditValidationAuthorizationAndPostCommitEvent(t *testing.T) {
 	if err != nil || applyRes.Updated != 1 || applyRes.Revisions["1"] != "2" {
 		t.Fatalf("valid apply failed: %+v, %v", applyRes, err)
 	}
-
 	updated, err := model.Query[batchPrice]().Find(ctx, 1)
 	if err != nil || updated.Price != 0 || updated.Active || updated.Note != nil || updated.Tier != "vip" ||
 		updated.EffDate.String() != "2026-12-31" || updated.Rate.String() != "2.50" || updated.Revision != 2 {
 		t.Fatalf("stored row mismatch: %+v, err=%v", updated, err)
 	}
-	if len(events) != 1 || events[0].Resource != "store-prices" || len(events[0].IDs) != 1 ||
-		events[0].IDs[0] != "1" || events[0].Revisions["1"] != "2" || len(events[0].Records) != 1 {
-		t.Fatalf("BatchEdited event mismatch: %+v", events)
+	if len(*events) != 1 || (*events)[0].Resource != "store-prices" || len((*events)[0].IDs) != 1 ||
+		(*events)[0].IDs[0] != "1" || (*events)[0].Revisions["1"] != "2" || len((*events)[0].Records) != 1 {
+		t.Fatalf("BatchEdited event mismatch: %+v", *events)
 	}
 }
 
@@ -680,7 +717,10 @@ func TestBatchEditCompileRejectsIncompatibleDeclarations(t *testing.T) {
 		{
 			name: "computed display text",
 			edit: func(d *resource.Definition[invalidModel], _ *laravelmodel.Options[invalidModel]) {
-				d.Fields[0] = fields.Text("name", "Name", fields.Editable(), fields.DisplayUsing(func(m invalidModel) string { return m.Name }))
+				d.Fields[0] = fields.Text(
+					"name", "Name", fields.Editable(),
+					fields.DisplayUsing(func(m invalidModel) string { return m.Name }),
+				)
 			},
 		},
 		{
