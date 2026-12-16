@@ -162,7 +162,7 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       const savedWidth = await width.getAttribute('aria-valuenow');
       expect(savedWidth).not.toBe(original);
       await page.getByRole('button', { name: 'Save schedule layout' }).click();
-      await expect(page.getByText('Schedule layout saved.')).toBeVisible();
+      await expect(page.getByText('Schedule layout saved.', { exact: true })).toBeVisible();
       await page.reload();
       await expect(width).toHaveAttribute('aria-valuenow', savedWidth);
 
@@ -206,13 +206,13 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       const preview = page.getByRole('button', { name: 'Preview publication' });
       const confirm = page.getByRole('button', { name: 'Confirm publication' });
       await preview.click();
-      await expect(page.getByText('Publish Responsive layouts?')).toBeVisible();
+      await expect(page.getByText('Publish Responsive layouts?', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Save room' }).click();
       await expect(grid).toContainText('Studio 2');
       const stale = page.waitForResponse(result => result.url().endsWith('/publish'));
       await confirm.click();
       expect((await stale).status()).toBe(409);
-      await expect(page.getByText('Session changed. Preview again.')).toBeVisible();
+      await expect(page.getByText('Session changed. Preview again.', { exact: true })).toBeVisible();
       const row = grid.getByRole('row').filter({ hasText: 'Responsive layouts' });
       await expect(row).toContainText('Draft');
       await preview.click();

@@ -488,7 +488,7 @@ func TestGalleryResumableUsesParentTargetAndAttachmentPolicy(t *testing.T) {
 	response := app.PostJSON(state.UploadURL, map[string]string{"receipt": "ready"}).AssertOK()
 	var staged struct {
 		resource.StagedGalleryUpload
-		Ready bool
+		Ready bool `json:"ready"`
 	}
 	if err := json.Unmarshal([]byte(response.Body), &staged); err != nil || !staged.Ready || staged.Receipt == "" {
 		t.Fatalf("missing signed receipt: %v", err)

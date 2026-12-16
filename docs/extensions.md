@@ -1,0 +1,96 @@
+# Build and verify a panel extension
+
+Start with the public API. Use a standard field or a Go-only module when
+the embedded client already renders what the application needs. Add a
+client component when the workflow actually needs a custom control.
+The [minimal host](../examples/minimal) is the shortest working example.
+
+## Make one field
+
+From the root of a Laravel Go host with Flint registered, prepare the
+client and generate the field before adding it to a resource. For an
+existing custom client, [refresh its SDK](upgrade-from-177.md#react-and-vue-clients).
+
+```sh
+go run github.com/assurrussa/flint/cmd/flint-ui -client vue
+go run . flint:make:field StockCode --client vue
+```
+
+The field generator writes `internal/panel/fields/stock_code.go` and
+`flint-ui/vue/fields/StockCodeField.vue`. For React, use `react` in both
+commands to generate `flint-ui/react/fields/StockCodeField.tsx`. Set the
+binding with `--key`, the component ID with `--component`, the Go package
+with `--pkg` and output directories with `--dir` and `--ui-dir`.
+Check existing files before using `--force`.
+
+Add the component ID to `fields` in `flint-ui/vue/vite.config.ts`.
+Keep existing fields, pages and slots.
+
+```ts
+export default defineConfig(() => flintBuild('vue', {
+  pagesDir: './pages',
+  fields: { 'app.field.stock-code': './fields/StockCodeField.vue' },
+}))
+```
+
+For React, use `flintBuild('react', ...)` and the `.tsx` file. Run
+`npm ci` and `npm run build` in the selected client directory.
+For local Vue development, set `Client: flint.Vue` and
+`ClientFS: os.DirFS("flint-ui/vue/dist")` in `flint.Config`. Use
+`flint.React` and `flint-ui/react/dist` for React. In production, supply
+an embedded filesystem rooted at the built `dist` directory.
+
+Import the generated Go package as `catalogfields` and include
+`catalogfields.StockCodeField()` in the resource's `Fields`. The model
+must map the `stock_code` column. Keep scope, authorization and validation
+on the server. Test a denied edit, invalid input and a save followed by
+reopening the record.
+
+To restore the standard text editor, remove `fields.Component(...)` from
+the Go declaration first. Flint checks each declared component at startup.
+Then remove the unused client registration and rebuild.
+
+## Compose a work page
+
+The [training resource](../examples/starter/web/testdata/consumer/training.go)
+declares a host model, a policy and two sections. Its
+[desk](../examples/starter/web/testdata/consumer/training_desk.go) loads
+the visible rows through `ListRecords`. Selecting one resolves its two
+`EditSection` descriptors. Each editor has an independent snapshot and
+uses the saved record ID as its target. A 409 in one section leaves the
+other draft in place.
+
+The publication preview reads the current record through the update
+policy. Confirmation sends its snapshot to `UpdateRecord`. A competing
+edit requires another preview. This example deliberately does not opt
+into automatic retries of an unknown publication result.
+
+Compare [React](../examples/starter/web/testdata/consumer/TrainingDesk.tsx)
+and [Vue](../examples/starter/web/testdata/consumer/TrainingDesk.vue).
+They share [the schedule data and requests](../examples/starter/web/testdata/consumer/trainingSchedule.ts).
+The standalone schedule uses the SDK DataGrid. Its personal layout is
+saved explicitly under a [registered workspace key](workspace.md#standalone-tables-on-custom-pages).
+The table itself needs no second CRUD registration.
+
+## Extend an existing module
+
+The [review extension](../examples/starter/web/testdata/consumer/module_composition.go)
+narrows a category list to locked records, adds review notes, an approval
+action, a dashboard widget and slots. The server rechecks access on
+mutation. The same host supplies its own login and public health route.
+Keep the optional registration together with its client components.
+When removing it, drop its declarations and keep the underlying resource
+and data. The guest layout receives children only.
+
+## Reproduce the checks
+
+From the Flint repository, install the UI and starter test dependencies
+as described in [Build and check Flint](../README.md#build-and-check-flint).
+Run `make test-extensions` to package the module, install it in a clean host
+and exercise the two custom clients. This uses the SDK archives in the
+checkout. Rebuild them with `make ui-build` after changing SDK source.
+
+The [browser scenarios](../examples/starter/web/tests/module-composition.spec.js)
+cover guest and denied access, independent drafts, invalid input, conflicts,
+preview, confirmation and persisted layout. Use `make test-consumer` for
+the complete clean installation including the default embedded clients.

@@ -150,5 +150,10 @@ test('a failed batch refresh leaves the draft locked until fresh rows arrive', a
   await reload.click();
   await expect(preview).toBeEnabled();
   await expect(price).toHaveValue('161');
-  await expect(page.locator('[data-batch-apply]')).toHaveCount(0);
+  // The native dialog keeps its footer mounted even when closed.
+  await expect(page.locator('[data-batch-preview-body]')).toHaveCount(0);
+  await expect(page.locator('[data-batch-apply]')).toBeHidden();
+  await preview.click();
+  await expect(page.locator('[data-batch-apply]')).toBeEnabled();
+  await expect(page.locator('[data-batch-preview-body]')).toBeVisible();
 });

@@ -6,6 +6,10 @@ client, then install only the panel features you need.
 
 ## Getting started
 
+- [Upgrade a host from #177](upgrade-from-177.md) lists framework renames, behavior changes and SDK rebuild steps.
+- [Build and verify a panel extension](extensions.md) covers a generated field, a work page and an optional review module.
+- [Laravel Go 0.4 services](laravel-services.md) explains invitation locks and the host lifecycle.
+
 - [Installation](installation.md): try Flint locally or add it to a Laravel Go application.
 - [Custom pages](custom-pages.md) shows how to build your own React or Vue screens with initial data, protected API calls and shared navigation.
 - [Notification center](notification-center.md) covers the header bell, personal history and delivery from Go.
@@ -14,6 +18,8 @@ client, then install only the panel features you need.
 - [A Laravel cache driver](../examples/laravel-driver) shows how to switch a named store independently of a panel page.
 
 ## Resources and forms
+
+- [Live validation](precognition.md) shares Laravel rules between text inputs and model writes.
 
 - [DataGrid and Resources](datagrid.md): display records, filter and sort them, and build forms.
 - [Personal workspace](workspace.md) covers saved views, display preferences and project appearance.
