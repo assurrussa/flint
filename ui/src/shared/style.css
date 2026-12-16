@@ -314,6 +314,46 @@ button, input, textarea, select { font: inherit; }
   width: 100%;
 }
 .flint-header-menu :where(a, button):hover { background: var(--flint-hover); }
+.flint-header-links { display: flex; align-items: center; min-width: 0; }
+.flint-header-links summary { list-style: none; anchor-name: --flint-links; }
+.flint-header-links summary::-webkit-details-marker { display: none; }
+.flint-header-links .flint-header-menu {
+  /* Use the whole bar as the containing block, even when no slots follow the links. */
+  inset-inline: auto var(--flint-page-gutter);
+  inset-inline-end: clamp(var(--flint-page-gutter), anchor(--flint-links end), calc(100% - 18rem - var(--flint-page-gutter)));
+  min-inline-size: 0;
+  width: min(18rem, calc(100% - 2 * var(--flint-page-gutter)));
+  max-block-size: 65dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.flint-header-links strong {
+  margin-inline-start: auto;
+  background: var(--flint-accent);
+  color: var(--flint-accent-ink);
+  padding: .05rem .4rem;
+  font-size: .75rem;
+  border-radius: 1rem;
+}
+.flint-header-links > a {
+  display: none;
+  max-inline-size: 12rem;
+  min-inline-size: 0;
+  text-decoration: none;
+  font-size: .875rem;
+}
+.flint-header-links > a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container flint-header (width >= 52rem) {
+  .flint-header-links > a { display: inline-flex; }
+  .flint-header-links .flint-header-menu a:first-child,
+  .flint-header-links details:has(.flint-header-menu a:only-child) { display: none; }
+}
+@container flint-header (width <= 32rem) {
+  .flint-topbar-inner:has(.flint-header-links) { padding-inline: .3rem; gap: 0; }
+  .flint-header-actions:has(.flint-header-links) { gap: 0; }
+  .flint-header-actions:has(.flint-header-links) :is(.flint-account-identity, .flint-account summary > svg) { display: none; }
+  .flint-header-actions:has(.flint-header-links) .flint-locale summary > span { position: absolute; clip-path: inset(100%); }
+}
 .flint-locale-menu button { justify-content: space-between; }
 .flint-locale-menu button[aria-pressed="true"] { background: var(--flint-surface-muted); font-weight: 700; }
 .flint-account-menu form { border-top: 1px solid var(--flint-border); margin-top: .25rem; padding-top: .25rem; }

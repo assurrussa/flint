@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import type { ReloadOptions, Router } from '@inertiajs/core'
-import { groupedNavigation, sidebarLink } from '../src/shared/navigation.ts'
+import { groupedNavigation, localizedHeaderLinks, sidebarLink } from '../src/shared/navigation.ts'
 import { installNavigationBadges, refreshNavigationBadges } from '../src/shared/navigationBadges.ts'
+
+test('header links preserve the authorized order and URLs, localize labels and omit unknown icons', () => {
+  const images = '/office/uploads?filter.images=true'
+  const links = [
+    { id: 'files', label: 'Images', labels: { ru: 'Изображения' }, url: images, icon: 'folder', count: 3 },
+    { id: 'reports', label: 'Reports', url: '/office/reports', icon: 'constructor', count: 0 },
+  ]
+  assert.deepEqual(localizedHeaderLinks(undefined, 'en'), [])
+  assert.deepEqual(localizedHeaderLinks(links, 'ru-RU'), [
+    { id: 'files', label: 'Изображения', url: images, icon: 'folder', count: 3 },
+    { id: 'reports', label: 'Reports', url: '/office/reports', icon: undefined, count: undefined },
+  ])
+  assert.equal(localizedHeaderLinks(links, 'en')[0].label, 'Images')
+})
 
 test('only visible links receive localized badges including grouped and compact entries', () => {
   const files = { id: 'files', parent: 'content', url: '/panel/files', title: 'Files', titles: { ru: 'Файлы' } }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 // ItemOption customizes the presentation of a shortcut.
@@ -28,6 +29,14 @@ func Link(destination, label string, options ...ItemOption) flint.WidgetItem {
 			option(&item)
 		}
 	}
+	return item
+}
+
+// Filtered opens a resource list with the supplied filters when the viewer
+// has access. The target is resolved on each dashboard request.
+func Filtered(link flint.ResourceListLink, label string, options ...ItemOption) flint.WidgetItem {
+	item := Link("", label, options...)
+	item.Link = link
 	return item
 }
 
@@ -86,13 +95,20 @@ func (s ActionsSpec) Items(items ...flint.WidgetItem) flint.DashboardWidget {
 		}
 	}
 	saved := cloneItems(items)
-	return s.build(func(*web.Request) (flint.WidgetData, error) {
+	widget := s.build(func(*web.Request) (flint.WidgetData, error) {
 		return flint.WidgetData{Items: cloneItems(saved)}, nil
 	})
+	return panelweb.WithWidgetLinks(widget, saved)
 }
 
 func validAction(item flint.WidgetItem) bool {
-	if strings.TrimSpace(item.Label) == "" || !identifier.Module.MatchString(item.Destination) {
+	if strings.TrimSpace(item.Label) == "" {
+		return false
+	}
+	if !item.Link.IsZero() {
+		return !item.Create && item.Destination == "" && identifier.Resource.MatchString(item.Link.ResourceKey())
+	}
+	if !identifier.Module.MatchString(item.Destination) {
 		return false
 	}
 	if !item.Create {

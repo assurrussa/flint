@@ -6,7 +6,9 @@ import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps } from '../shared/contracts.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
-import { closeNavigation, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
+import {
+  closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, saveSidebar, sidebarClosed,
+} from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import { Icon } from './Icon.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
@@ -76,8 +78,9 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
               <Icon name="menu" />
             </button>
           )}
-          {!hasSidebar && !configured.header?.length && <span className="flint-topbar-title">{title}</span>}
+          {!hasSidebar && !configured.header?.length && !props.headerLinks?.length && <span className="flint-topbar-title">{title}</span>}
           <div className="flint-header-actions">
+            {!!props.headerLinks?.length && <HeaderLinks links={props.headerLinks} />}
             <SlotOutlet entries={configured.header} props={{ ...props, operationsSummary }} />
           </div>
         </div>
@@ -107,6 +110,31 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
       {configured.footer?.length ? <footer className="flint-panel-footer">{footer}</footer> : null}
     </div>
   )
+}
+
+function HeaderLinks({ links }: { links: NonNullable<ShellProps['headerLinks']> }) {
+  const { language, t } = useLocale()
+  const menu = useRef<HTMLDetailsElement>(null)
+  useLayoutEffect(() => {
+    if (menu.current) return handleDisclosure(menu.current)
+  }, [])
+  const items = localizedHeaderLinks(links, language)
+  const link = (item: typeof items[number], inline = false) => (
+    <Link key={item.id} data-header-link={item.id} href={item.url} title={item.label}
+      className={inline ? 'flint-icon-button' : undefined}
+      onClick={() => closeDisclosure(menu.current)}>
+      {item.icon && <Icon name={item.icon} />}
+      <span>{item.label}</span>
+      {item.count !== undefined && <strong>{item.count}</strong>}
+    </Link>
+  )
+  return <nav className="flint-header-links" aria-label={t('Quick links')}>
+    {link(items[0], true)}
+    <details ref={menu}>
+      <summary className="flint-icon-button" aria-label={t('Quick links')} title={t('Quick links')}><Icon name="more" /></summary>
+      <div className="flint-header-menu">{items.map(item => link(item))}</div>
+    </details>
+  </nav>
 }
 
 function Brand({ brand, href, expanded, onToggle, onClose }: { brand?: ProjectBrand, href?: string, expanded?: boolean, onToggle?: () => void, onClose?: () => void }) {

@@ -131,7 +131,22 @@ export async function checkAccessRoles(page, info) {
   await save.click();
   await expect(row).toContainText('Appearance editor');
   await row.locator('summary').click();
+  await expect(row.getByText('Appearance', { exact: true })).toBeVisible();
   await expect(row.getByText('appearance.update')).toBeVisible();
+  const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  await roles.getByLabel('Role name').fill('Keep this draft');
+  await row.getByRole('link', { name: 'Assignments for Appearance editor: 0' }).press('Enter');
+  await expect(assignmentsTab).toBeFocused();
+  await refresh.click();
+  await discard.getByRole('button', { name: 'Cancel' }).click();
+  await rolesTab.click();
+  await expect(roles.getByLabel('Role name')).toHaveValue('Keep this draft');
+  await refresh.click();
+  await discard.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(roles.getByLabel('Role name')).toHaveCount(0);
+  await expect(row).toContainText('Appearance editor');
 
   await create.click();
   await roles.getByLabel('Role ID').fill(id);
@@ -144,6 +159,7 @@ export async function checkAccessRoles(page, info) {
   await expect(roles.getByLabel('Role name')).toHaveValue('Another editor');
 
   await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  await discard.getByRole('button', { name: 'Discard changes' }).click();
   await expect(roles.getByLabel('Role ID')).toHaveAttribute('readonly', '');
   await expect(roles.getByLabel('Role name')).toBeFocused();
   await roles.getByLabel('Role name').fill('Renamed editor');
@@ -191,6 +207,38 @@ export async function checkAccessRoles(page, info) {
   const global = grant.filter({ hasText: 'Entire panel' });
   const scoped = grant.filter({ hasText: 'team/42' });
   await expect(global).toBeVisible();
+  await rolesTab.click();
+  const byRole = row.getByRole('link', { name: 'Assignments for Renamed editor: 2' });
+  await expect(byRole).toHaveAttribute('href', '/admin/access?role=appearance-editor#tab-assignments');
+  await row.locator('summary').press('Enter');
+  await expect(row.getByText('appearance.update')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (process.env.FLINT_REVIEW_SHOTS && ['react', 'vue'].includes(info.project.name)) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.mouse.move(1, 1);
+    await page.screenshot({
+      path: process.env.FLINT_REVIEW_SHOTS + '/roles-' + info.project.name + '.png',
+      animations: 'disabled',
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  await byRole.click();
+  await expect(page).toHaveURL(/\/admin\/access\?role=appearance-editor#tab-assignments$/);
+  await expect(assignments.getByRole('listitem')).toHaveCount(2);
+  await page.reload();
+  await expect(scoped).toBeVisible();
+  await refresh.click();
+  await expect(refresh).toBeEnabled();
+  await expect(global).toBeVisible();
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', { name: 'Русский', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Показать все назначения' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('.flint-locale summary').click();
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await assignments.getByRole('link', { name: 'Show all assignments' }).click();
+  await expect(page).toHaveURL(/\/admin\/access#tab-assignments$/);
   await scoped.getByRole('button', { name: 'Revoke role' }).click();
   await expect(confirmation.getByText(/only this role assignment in the selected scope/)).toBeVisible();
   await confirmation.getByRole('button', { name: 'Revoke role' }).click();
