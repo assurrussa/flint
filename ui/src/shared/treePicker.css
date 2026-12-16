@@ -1,0 +1,220 @@
+@layer flint.components {
+  .flint-tree-picker {
+    position: relative;
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .flint-tree-picker-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    min-block-size: var(--flint-control-height, 2.5rem);
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--flint-input-border);
+    border-radius: var(--flint-control-radius);
+    background: var(--flint-surface);
+  }
+
+  .flint-tree-picker-control:focus-within {
+    outline: 2px solid var(--flint-focus);
+    outline-offset: 1px;
+  }
+
+  .flint-tree-picker-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    flex: 1 1 auto;
+    align-items: center;
+  }
+
+  .flint-tree-picker-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--flint-border);
+    background: var(--flint-surface-muted);
+    color: var(--flint-ink);
+    font-size: 0.85rem;
+    line-height: 1.3;
+  }
+
+  .flint-tree-picker-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--flint-muted);
+    cursor: pointer;
+    padding: 0.1rem;
+    border-radius: 999px;
+  }
+
+  .flint-tree-picker-chip-remove:hover {
+    color: var(--flint-ink);
+    background: var(--flint-hover);
+  }
+
+  .flint-tree-picker-trigger {
+    flex: 0 0 auto;
+    min-block-size: 2rem;
+    padding: 0.2rem 0.65rem;
+    border: 1px solid var(--flint-border);
+    border-radius: var(--flint-control-radius);
+    background: var(--flint-surface-muted);
+    color: var(--flint-ink);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  .flint-tree-picker-trigger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .flint-tree-picker-popover {
+    border: 1px solid var(--flint-border);
+    border-radius: var(--flint-control-radius);
+    background: var(--flint-surface);
+    box-shadow: 0 10px 28px color-mix(in srgb, var(--flint-ink) 12%, transparent);
+    padding: 0.5rem;
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .flint-tree-picker-search {
+    inline-size: 100%;
+    min-block-size: var(--flint-control-height, 2.25rem);
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--flint-input-border);
+    border-radius: var(--flint-control-radius);
+    background: var(--flint-surface);
+    color: var(--flint-ink);
+  }
+
+  .flint-tree-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-block-size: 16rem;
+    overflow: auto;
+    display: grid;
+    gap: 0.15rem;
+  }
+
+  .flint-tree-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-block-size: 2rem;
+    padding-block: 0.2rem;
+    padding-inline-end: 0.5rem;
+    padding-inline-start: calc((var(--flint-tree-level, 1) - 1) * 1.2rem + 0.35rem);
+    border-radius: calc(var(--flint-control-radius) - 2px);
+    color: var(--flint-ink);
+    cursor: pointer;
+    outline: none;
+  }
+
+  .flint-tree-row[data-active='true'],
+  .flint-tree-row:focus-visible {
+    background: var(--flint-hover);
+    outline: 2px solid var(--flint-focus);
+    outline-offset: -2px;
+  }
+
+  .flint-tree-row[aria-selected='true'] {
+    background: color-mix(in srgb, var(--flint-accent) 14%, transparent);
+    font-weight: 600;
+  }
+
+  .flint-tree-row[data-disabled='true'] {
+    color: var(--flint-muted);
+    cursor: default;
+  }
+
+  .flint-tree-toggle {
+    flex: 0 0 auto;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--flint-muted);
+    cursor: pointer;
+    border-radius: 4px;
+  }
+
+  .flint-tree-toggle:hover {
+    background: var(--flint-hover);
+    color: var(--flint-ink);
+  }
+
+  .flint-tree-toggle[data-expanded='true'] svg {
+    transform: rotate(90deg);
+  }
+
+  .flint-tree-spacer {
+    flex: 0 0 1.5rem;
+  }
+
+  .flint-tree-check {
+    flex: 0 0 auto;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 1px solid var(--flint-input-border);
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    background: var(--flint-surface);
+  }
+
+  .flint-tree-check[data-state='checked'],
+  .flint-tree-check[data-state='indeterminate'] {
+    border-color: var(--flint-accent);
+    background: var(--flint-accent);
+    color: var(--flint-accent-ink, #fff);
+  }
+
+  .flint-tree-label {
+    display: grid;
+    gap: 0.05rem;
+    min-inline-size: 0;
+    flex: 1 1 auto;
+  }
+
+  .flint-tree-path {
+    font-size: 0.75rem;
+    color: var(--flint-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .flint-tree-status {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--flint-muted);
+  }
+
+  @media (pointer: coarse) {
+    .flint-tree-row,
+    .flint-tree-picker-trigger {
+      min-block-size: 2.75rem;
+    }
+
+    .flint-tree-toggle {
+      inline-size: 2.25rem;
+      block-size: 2.25rem;
+    }
+  }
+}

@@ -115,6 +115,12 @@ type BatchEditable interface {
 	) (resource.BatchEditApplyResult, error)
 }
 
+// TreeChoiceSource is implemented by compiled resources that declare hierarchical tree relation pickers.
+type TreeChoiceSource interface {
+	HasTreeFields() bool
+	TreeChoices(ctx context.Context, id string, op resource.Operation, key, parent, term string) (resource.TreePage, error)
+}
+
 type importBinder interface {
 	bindImportTargets(resources map[string]Compiled) error
 	importLookup(key string, source any) (importLookup, string, error)
@@ -130,6 +136,7 @@ var (
 	_ Importable       = (*store[struct{}])(nil)
 	_ Auditable        = (*store[struct{}])(nil)
 	_ BatchEditable    = (*store[struct{}])(nil)
+	_ TreeChoiceSource = (*store[struct{}])(nil)
 	_ SectionEditable  = (*store[struct{}])(nil)
 	_ ActionExecutable = (*store[struct{}])(nil)
 	_ ReactiveResource = (*store[struct{}])(nil)

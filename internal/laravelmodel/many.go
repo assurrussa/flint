@@ -69,6 +69,7 @@ func (m ManyRelation[T, R]) Build() Relation[T] {
 type manyBinding[T any] interface {
 	metadata() resource.Field
 	validationBinding() binding
+	treeLookup() treeLookup
 	current(ctx context.Context, parent T, lock bool) ([]string, error)
 	resolve(ctx context.Context, draft *Draft[T], raw json.RawMessage, term string,
 		preview *resource.FormPreview) (groupWriter[T], error)
@@ -78,6 +79,7 @@ type manyField[T, R any] struct {
 	spec   ManyRelation[T, R]
 	index  []int
 	target relatedModel[R]
+	tree   *treeBinding[R]
 	ready  func(T) bool
 	narrow func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R]
 }
@@ -86,6 +88,13 @@ func (m *manyField[T, R]) metadata() resource.Field { return m.spec.field }
 
 func (m *manyField[T, R]) validationBinding() binding {
 	return binding{field: m.spec.field, index: m.index}
+}
+
+func (m *manyField[T, R]) treeLookup() treeLookup {
+	if m.tree == nil {
+		return nil
+	}
+	return m.tree.lookup
 }
 
 func (m ManyRelation[T, R]) validateField() error {
@@ -132,7 +141,11 @@ func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
 			return nil, err
 		}
 	}
-	return &manyField[T, R]{spec: m, index: field.Index, target: target}, nil
+	tree, err := compileTree(target, f, false)
+	if err != nil {
+		return nil, err
+	}
+	return &manyField[T, R]{spec: m, index: field.Index, target: target, tree: tree}, nil
 }
 
 func compileSelectors[T any](d *resource.Descriptor, declared []Relation[T], fields []binding, bulk []resource.BulkUpdate,

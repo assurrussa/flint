@@ -37,6 +37,7 @@ export interface Field {
   maxItems?: number
   sortable?: boolean
   component?: string
+  tree?: { leafOnly?: boolean }
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
   upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number,
@@ -549,6 +550,7 @@ export interface FormProps extends ShellProps {
   mode: 'create' | 'edit'
   choices?: Record<string, FieldChoice[]>
   choiceSearchUrls?: Record<string, string>
+  treeChoiceUrls?: Record<string, string>
   record?: RecordData
   submitUrl?: string
   deleteUrl?: string

@@ -257,13 +257,17 @@ func installResource(
 			module.Routes = append(module.Routes, apply)
 		}
 	}
-	var createChoices, editChoices, readFiles, readRichTextImages bool
+	var createChoices, editChoices, createTree, editTree, readFiles, readRichTextImages bool
 	for _, field := range definition.Fields {
 		readFiles = readFiles || (field.Read && field.Upload != nil)
 		readRichTextImages = readRichTextImages || (field.Read && field.RichTextImages != nil)
-		if field.ChoiceSearchColumn != "" {
+		if field.ChoiceSearchColumn != "" && field.Tree == nil {
 			createChoices = createChoices || field.Create
 			editChoices = editChoices || field.Update
+		}
+		if field.Tree != nil {
+			createTree = createTree || field.Create
+			editTree = editTree || field.Update
 		}
 	}
 	if h.hasTUS {
@@ -299,6 +303,14 @@ func installResource(
 	if editChoices {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/choices", Handler: h.editChoices})
+	}
+	if createTree {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodGet, Path: path + "/create/tree", Handler: h.createTree})
+	}
+	if editTree {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/tree", Handler: h.editTree})
 	}
 	h.installListActions(module, definition)
 	h.installFormRoutes(module)

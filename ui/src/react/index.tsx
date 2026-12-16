@@ -1,6 +1,11 @@
 export { mountFlint } from './mount.tsx'
 export { HtmlEditor } from './HtmlEditor.tsx'
 export { ChoicePicker } from './ChoicePicker.tsx'
+export { TreePicker, type TreePickerProps } from './TreePicker.tsx'
+export {
+  buildVisibleTreeRows, createTreePicker, selectedTreeIds,
+  type TreeNode, type TreePage, type TreePickerController, type TreePickerState, type TreeSource, type VisibleTreeRow,
+} from '../shared/treePicker.ts'
 export { RecordActionButton } from './RecordActionButton.tsx'
 export { BatchEditor, type BatchEditorProps } from './BatchEditor.tsx'
 export {

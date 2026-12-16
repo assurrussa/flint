@@ -22,6 +22,9 @@ func validateChoiceSearchFields(fields []resource.Field) error {
 		if field.ChoiceSearchColumn != "" {
 			return fmt.Errorf("field %q: SearchChoicesBy belongs to an editable BelongsTo field", field.Key)
 		}
+		if field.Tree != nil {
+			return fmt.Errorf("field %q: Tree belongs to an editable BelongsTo or BelongsToMany field", field.Key)
+		}
 	}
 	return nil
 }

@@ -9,21 +9,24 @@ import { currencyInputHint, entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/temporal.ts'
 import type { ChoiceSource } from '../shared/choiceSearch.ts'
+import type { TreeSource } from '../shared/treePicker.ts'
 import { useLocale } from './locale.ts'
 import { ChoicePicker } from './ChoicePicker.tsx'
+import { TreePicker } from './TreePicker.tsx'
 import { ResourceFileField } from './ResourceFileField.tsx'
 import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-export function EditorField({ prefix, field, previewAside, choices, allowEmptySelection, searchUrl, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
+export function EditorField({ prefix, field, previewAside, choices, allowEmptySelection, searchUrl, treeUrl, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
   prefix: string
   field: Field
   previewAside: boolean
   choices?: FieldChoice[]
   allowEmptySelection?: boolean
   searchUrl?: ChoiceSource
+  treeUrl?: TreeSource
   searchDisabled?: boolean
   images?: RichTextImageOption[]
   videoChoicesUrl?: string
@@ -93,6 +96,9 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
         : field.kind === 'richtext'
           ? <RichTextField id={id} value={typeof value === 'string' ? value : null} disabled={disabled}
               required={field.required} errorId={errorID} images={images} videoChoicesUrl={videoChoicesUrl} mediaUpload={mediaUpload} preset={field.richTextPreset} change={onChange} />
+        : field.tree ? <TreePicker id={id} label={label} source={treeUrl} choices={choices} value={choiceValue(value)}
+              multiple={field.relationMany} leafOnly={field.tree.leafOnly} minItems={field.minItems} maxItems={field.maxItems}
+              required={field.required} nullable={field.nullable} disabled={disabled} errorId={errorID} onChange={onChange} />
         : searchUrl || field.relationMany ? <ChoicePicker id={id} label={label} source={searchUrl} choices={choices} value={choiceValue(value)}
               searchDisabled={searchDisabled}
               multiple={field.relationMany} minItems={field.minItems} maxItems={field.maxItems}
@@ -133,7 +139,7 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
                 inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined}
                 onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />}
       {hint && <p id={`${id}-hint`} className="flint-field-hint">{hint}</p>}
-      {!field.upload && !choices && field.nullable && !field.required && value != null && (
+      {!field.upload && !field.tree && !choices && field.nullable && !field.required && value != null && (
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>
           {t('Clear value')}
         </button>

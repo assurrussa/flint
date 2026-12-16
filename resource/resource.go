@@ -131,6 +131,8 @@ type Field struct {
 	Searchable bool `json:"-"`
 	// ChoiceSearchColumn opts an editable relation's existing choices into search.
 	ChoiceSearchColumn string `json:"-"`
+	// Tree configures an editable BelongsTo or BelongsToMany relation as a hierarchical picker.
+	Tree *Tree `json:"tree,omitempty"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
 	// ListLink is the typed, context-aware link configured by fields.LinkUsing
@@ -343,8 +345,9 @@ type Record struct {
 	BatchEditValues   map[string]any             `json:"-"`
 	Actions           []AvailableAction          `json:"-"`
 	RichTextImages    map[string][]RichTextImage `json:"-"`
-	Choices           map[string][]Choice        `json:"-"`
-	SearchableChoices []string                   `json:"-"`
+	Choices           map[string][]Choice `json:"-"`
+	SearchableChoices []string            `json:"-"`
+	TreeFields        []string            `json:"-"`
 	ID                string                     `json:"id"`
 	Revision          string                     `json:"revision,omitempty"`
 	Values            map[string]any             `json:"values"`

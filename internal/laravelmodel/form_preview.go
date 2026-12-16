@@ -226,7 +226,8 @@ func (s *store[T]) checkDriverChoices(ctx context.Context, row T, deps []string,
 			continue
 		}
 		if saving {
-			if err := rel.check(ctx, value.Interface()); err != nil {
+			currentID, _ := s.id(reflect.ValueOf(row))
+			if err := rel.check(ctx, currentID, value.Interface()); err != nil {
 				return err
 			}
 			continue
