@@ -11,6 +11,7 @@ const actionForms = process.env.FLINT_TEST_ACTION_FORMS;
 const batchEdit = process.env.FLINT_TEST_BATCH_EDIT;
 const staffProfiles = process.env.FLINT_TEST_STAFF_PROFILES === '1';
 const treePicker = process.env.FLINT_TEST_TREE_PICKER === '1';
+const gallery = process.env.FLINT_TEST_GALLERY === '1';
 const actions = process.env.FLINT_TEST_ACTIONS === '1';
 const imports = process.env.FLINT_TEST_IMPORTS === '1';
 const operations = process.env.FLINT_TEST_OPERATIONS === '1';
@@ -18,7 +19,7 @@ const mcp = process.env.FLINT_TEST_MCP === '1';
 const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
 const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
-const adminDirectory = mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const adminDirectory = mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
@@ -86,6 +87,7 @@ export default defineConfig({
     batchEdit ? {testMatch: '**/batch-edit.spec.js'} :
     staffProfiles ? {testMatch: '**/staff-profiles.spec.js'} :
     treePicker ? {testMatch: '**/tree-picker.spec.js'} :
+    gallery ? {testMatch: '**/gallery.spec.js'} :
     sections ? {testMatch: '**/sections.spec.js'} : docs ? {testMatch: '**/screenshots.spec.js'} :
     profileEditor ? {testMatch: '**/profile-editor.spec.js'} :
     preferences ? {testMatch: '**/notification-preferences.spec.js'} :
@@ -100,7 +102,7 @@ export default defineConfig({
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
-        '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
+        '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
   fullyParallel: false,
@@ -126,6 +128,7 @@ export default defineConfig({
       FLINT_TEST_BATCH_EDIT_APP: String(!!batchEdit),
       FLINT_TEST_STAFF_PROFILES_APP: String(staffProfiles),
       FLINT_TEST_TREE_PICKER_APP: String(treePicker),
+      FLINT_TEST_GALLERY_APP: String(gallery),
       ...(engine && { FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_PRODUCT_UPLOADS: 'true', FLINT_STARTER_VIDEO: 'false' }),
       FLINT_MCP: String(mcp),
       FLINT_MCP_PROPOSALS: String(proposals),
@@ -169,8 +172,8 @@ export default defineConfig({
         FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
       }),
       FLINT_CLIENT_DIR: directory ?? '',
-      FLINT_CUSTOM_FIELD: directory && !actionForms && !batchEdit && !staffProfiles ? 'true' : 'false',
-      FLINT_TEST_CUSTOM_SIDEBAR: directory && !actionForms && !batchEdit && !staffProfiles ? 'true' : 'false',
+      FLINT_CUSTOM_FIELD: directory && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery ? 'true' : 'false',
+      FLINT_TEST_CUSTOM_SIDEBAR: directory && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery ? 'true' : 'false',
       SESSION_DRIVER: 'database',
       LOG_LEVEL: 'error',
     },

@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './auth.js';
+import { signInDirectory } from './support.js';
 
 test.describe('P3.1 TreePicker', () => {
   test('navigates BelongsTo categories and BelongsToMany LeafOnly departments with keyboard and search', async ({ page }) => {
-    await signIn(page);
+    await signInDirectory(page);
 
     // 1. Self-referential BelongsTo: Categories
-    await page.goto('/admin/tree-categories/4/edit');
+    await page.goto('/panel/tree-categories/4/edit');
     const trigger = page.getByRole('button', { name: 'Browse tree' });
     await trigger.click();
 
@@ -26,12 +26,12 @@ test.describe('P3.1 TreePicker', () => {
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Laptops');
 
     await page.getByRole('button', { name: 'Save changes' }).click();
-    await page.waitForURL('**/admin/tree-categories**');
-    await page.goto('/admin/tree-categories/4/edit');
+    await page.waitForURL('**/panel/tree-categories**');
+    await page.goto('/panel/tree-categories/4/edit');
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Laptops');
 
     // 2. Scoped BelongsToMany with TreeLeafOnly: Departments
-    await page.goto('/admin/tree-teams/1/edit');
+    await page.goto('/panel/tree-teams/1/edit');
     await page.getByRole('button', { name: 'Browse tree' }).click();
     const deptTree = page.getByRole('tree', { name: 'Departments' });
     await expect(deptTree.locator('[data-tree-id="2"]')).toContainText('Engineering');
@@ -49,8 +49,8 @@ test.describe('P3.1 TreePicker', () => {
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Backend');
 
     await page.getByRole('button', { name: 'Save changes' }).click();
-    await page.waitForURL('**/admin/tree-teams**');
-    await page.goto('/admin/tree-teams/1/edit');
+    await page.waitForURL('**/panel/tree-teams**');
+    await page.goto('/panel/tree-teams/1/edit');
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Backend');
     await expect(page.locator('[data-tree-chip="4"]')).toHaveCount(0);
   });

@@ -13,6 +13,7 @@ const expectedExports = [
   'Drawer',
   'FileUpload',
   'FormField',
+  'GalleryEditor',
   'HtmlEditor',
   'Icon',
   'Modal',

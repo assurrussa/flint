@@ -6,6 +6,11 @@ export {
   buildVisibleTreeRows, createTreePicker, selectedTreeIds,
   type TreeNode, type TreePage, type TreePickerController, type TreePickerProps, type TreePickerState, type TreeSource, type VisibleTreeRow,
 } from '../shared/treePicker.ts'
+export { default as GalleryEditor } from './GalleryEditor.vue'
+export {
+  createGalleryEditor, type GalleryDraftItem, type GalleryEditorController, type GalleryEditorOptions, type GalleryEditorState,
+} from '../shared/galleryEditor.ts'
+export type { GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload } from '../shared/contracts.ts'
 export { default as RecordActionButton } from './RecordActionButton.vue'
 export { default as BatchEditor } from './BatchEditor.vue'
 export {

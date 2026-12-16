@@ -121,6 +121,13 @@ func main() {
         }
         return
     }
+    if env.Bool("FLINT_TEST_GALLERY_APP", false) {
+        if err := runGalleryDemo(env); err != nil {
+            fmt.Fprintln(os.Stderr, err)
+            os.Exit(1)
+        }
+        return
+    }
     if env.Bool("FLINT_TEST_CUSTOM_PAGES", false) {
         if err := runCustomPages(env); err != nil {
             fmt.Fprintln(os.Stderr, err)
@@ -299,6 +306,8 @@ PY
     FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
     FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+    FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
     FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"

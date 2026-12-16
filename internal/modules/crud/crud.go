@@ -145,6 +145,9 @@ func bindCompiledResources(
 	if err := validateRichTextUploads(resources); err != nil {
 		return err
 	}
+	if err := laravelmodel.BindGalleries(resources); err != nil {
+		return err
+	}
 	if err := laravelmodel.BindManagers(resources); err != nil {
 		return err
 	}
@@ -288,7 +291,7 @@ func installResource(
 				Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}", Handler: h.richTextImageOptions,
 			})
 	}
-	if len(h.detailFields) != 0 {
+	if len(h.detailFields) != 0 || len(h.galleryFields) != 0 {
 		module.Routes = append(module.Routes,
 			panelweb.Route{
 				Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/detail-attachments", Handler: h.detailAttachments,
@@ -296,6 +299,7 @@ func installResource(
 			panelweb.FileRoute(path+"/{id}/detail-attachments/{field}/{attachment}", h.detailAttachment, true),
 		)
 	}
+	h.installGalleryRoutes(module)
 	if createChoices {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodGet, Path: path + "/create/choices", Handler: h.createChoices})
@@ -367,6 +371,9 @@ func handlerFor(
 	for _, field := range definition.Fields {
 		if field.Read && !field.HideOnDetail && field.RichTextUpload != nil {
 			h.detailFields = append(h.detailFields, field)
+		}
+		if field.Read && !field.HideOnDetail && field.Gallery != nil {
+			h.galleryFields = append(h.galleryFields, field)
 		}
 		if field.Upload != nil {
 			h.fileFields = append(h.fileFields, field)

@@ -38,6 +38,7 @@ export interface Field {
   sortable?: boolean
   component?: string
   tree?: { leafOnly?: boolean }
+  gallery?: { minItems?: number, maxItems?: number, allowCover?: boolean }
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
   upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number,
@@ -532,7 +533,50 @@ export interface SectionResult extends FailureDetails {
   errorParams?: Record<string, Parameters>
 }
 
+export interface GalleryItem {
+  id: string
+  revision: string
+  label: string
+  mime?: string
+  kind: 'image' | 'video' | 'file'
+  position: number
+  cover?: boolean
+  previewUrl: string
+  downloadUrl?: string
+}
+
+export interface GalleryUploadConfig {
+  mode: 'multipart' | 'tus'
+  mediaTypes: string[]
+  maxBytes: number
+}
+
+export interface GalleryState {
+  field: string
+  revision: string
+  items: GalleryItem[]
+  upload?: GalleryUploadConfig
+  minItems?: number
+  maxItems?: number
+  allowCover?: boolean
+  canUpload?: boolean
+  canSave?: boolean
+  canDelete?: boolean
+  loadUrl?: string
+  uploadUrl?: string
+  saveUrl?: string
+}
+
+export interface StagedGalleryUpload {
+  receipt: string
+  label: string
+  mime: string
+  kind: 'image' | 'video' | 'file'
+  size: number
+}
+
 export interface FormProps extends ShellProps {
+  galleries?: Record<string, GalleryState>
   sectionState?: SectionState
   reactive?: ReactiveForm
   relationsUrl?: string

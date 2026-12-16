@@ -1,0 +1,1 @@
+export{n as SecurityPage}from"./access-security-CH2SBJ_4.js";

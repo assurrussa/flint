@@ -133,6 +133,8 @@ type Field struct {
 	ChoiceSearchColumn string `json:"-"`
 	// Tree configures an editable BelongsTo or BelongsToMany relation as a hierarchical picker.
 	Tree *Tree `json:"tree,omitempty"`
+	// Gallery binds this virtual field to an ordered attachment resource.
+	Gallery *GalleryUpload `json:"gallery,omitempty"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
 	// ListLink is the typed, context-aware link configured by fields.LinkUsing

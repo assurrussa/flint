@@ -30,6 +30,7 @@ type clientManifest struct {
 	RelationForms       bool     `json:"relationForms,omitempty"`
 	HTMLEditor          bool     `json:"htmlEditor,omitempty"`
 	TreePicker          bool     `json:"treePicker,omitempty"`
+	GalleryEditor       bool     `json:"galleryEditor,omitempty"`
 	Client              Client   `json:"client"`
 	Contract            int      `json:"contract"`
 	Components          []string `json:"components"`
@@ -42,6 +43,7 @@ type clientBundle struct {
 	relationForms       bool
 	htmlEditor          bool
 	treePicker          bool
+	galleryEditor       bool
 	files               fs.FS
 	version             string
 	components          []string
@@ -75,6 +77,7 @@ func loadBundle(client Client, files fs.FS) (clientBundle, error) {
 	return clientBundle{
 		htmlEditor:          manifest.HTMLEditor,
 		treePicker:          manifest.TreePicker,
+		galleryEditor:       manifest.GalleryEditor,
 		independentSections: manifest.IndependentSections,
 		relationForms:       manifest.RelationForms,
 		files:               files,
@@ -211,6 +214,10 @@ func (b clientBundle) checkComponents(definition resource.Descriptor) error {
 		}
 		if field.Tree != nil && (field.Create || field.Update) && field.Component == "" && !b.treePicker {
 			return fmt.Errorf("flint: resource %s field %s requires the tree picker. Rebuild the client with the bundled SDK",
+				definition.Key, field.Key)
+		}
+		if field.Gallery != nil && field.Component == "" && !b.galleryEditor {
+			return fmt.Errorf("flint: resource %s field %s requires the gallery editor. Rebuild the client with the bundled SDK",
 				definition.Key, field.Key)
 		}
 		if field.Component != "" && !slices.Contains(b.components, field.Component) {

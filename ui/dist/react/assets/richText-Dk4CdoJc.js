@@ -1,1 +1,0 @@
-export{t as mountRichText}from"./richtext-tiptap-UjoYM-VG.js";
