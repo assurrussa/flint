@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, signIn } from './support.js';
+import { field, isFormSubmission, signIn } from './support.js';
 
 const categoriesURL = '/admin/categories';
 const profileURL = '/admin/settings/profile';
@@ -75,9 +75,14 @@ async function expectCachedCatalog(response, key) {
 }
 
 test('desktop shell, account navigation, permissions and logout', async ({ page }) => {
+  const heavy = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'script' && /\/(richtext-tiptap|tus-upload)-/.test(request.url())) heavy.push(request.url());
+  });
   await signIn(page, 'editor@example.test');
   await page.goto(categoriesURL);
   await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).getByText('Categories')).toHaveAttribute('aria-current', 'page');
+  expect(heavy).toEqual([]);
   await page.getByRole('button', { name: 'Close navigation' }).click();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
@@ -277,7 +282,7 @@ test('language switching translates validation and preserves the stale draft rev
   await expect(page.getByText('Это поле обязательно.')).toBeVisible();
   await expect(field(page, 'Описание')).toHaveValue('Unsaved localized draft');
   await field(page, 'Название').fill('Office');
-  const conflict = page.waitForResponse(response => response.request().method() === 'PATCH');
+  const conflict = page.waitForResponse(response => isFormSubmission(response.request(), 'PATCH'));
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   const rejected = await conflict;
   expect(rejected.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-form': '1' });
@@ -360,4 +365,27 @@ test('keeps the current language when syncing fails after a confirmed language s
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await expectCachedCatalog(await visitSidebar(page, categoriesURL), key);
   await changeLanguage(page, 'en');
+});
+
+test('category name validates on blur without submitting the form', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL + '/create');
+  const name = field(page, 'Name');
+  const validate = async value => {
+    await name.fill(value);
+    const response = page.waitForResponse(res =>
+      res.request().headers().precognition === 'true' &&
+      new URL(res.url()).searchParams.get('field') === 'name');
+    await name.blur();
+    return response;
+  };
+  const invalid = await validate('x'.repeat(256));
+  expect(invalid.status()).toBe(422);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  const valid = await validate('Hardware');
+  expect(valid.status()).toBe(204);
+  expect(valid.headers()['precognition-success']).toBe('true');
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page).toHaveURL(/\/categories\/create$/);
+  await expect(name).toHaveValue('Hardware');
 });

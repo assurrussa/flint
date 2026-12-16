@@ -3,6 +3,11 @@ import { expect } from '@playwright/test';
 
 export const hostHeading = 'Flint example host';
 
+// Live validation and saving share the same HTTP method and route.
+export function isFormSubmission(request, method) {
+  return request.method() === method && request.headers().precognition !== 'true';
+}
+
 // Inspect actual downloads with an independent reader. The order sheet uses
 // inline text cells for identifiers and codes, and numeric cells for totals.
 export function readRows(path, format) {

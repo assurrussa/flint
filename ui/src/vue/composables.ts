@@ -1,8 +1,11 @@
-import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import { router } from '@inertiajs/vue3'
+import { onScopeDispose, ref, shallowRef, unref, watch, type Ref } from 'vue'
 
-import type { SectionDescriptor } from '../shared/contracts.ts'
+import { guardEditor } from '../shared/editorGuard.ts'
+import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
-import { createSectionEditorState, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
+import { createSectionEditorState, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
 
@@ -96,20 +99,36 @@ export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) 
 }
 
 export function useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions) {
-  const resolveInitial = () => ('value' in initial && 'saveUrl' in initial.value ? initial.value : initial as SectionDescriptor)
-  const editor = createSectionEditorState(resolveInitial(), options)
+  const editor = createSectionEditorState(unref(initial), options)
   const state = shallowRef(editor.getState())
   onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
-  if ('value' in initial) {
-    watch(() => `${initial.value.key}:${initial.value.saveUrl}`, () => {
-      editor.sync(initial.value)
-    })
-  }
+  watch(() => sectionIdentity(unref(initial)), () => editor.sync(unref(initial)), { flush: 'sync' })
   return {
     state,
     setValue: editor.setValue,
+    load: editor.load,
     save: editor.save,
     resolveConflict: editor.resolveConflict,
     sync: editor.sync,
+  }
+}
+
+export function useDraftGuard(active: () => boolean) {
+  watch(active, (enabled, _, cleanup) => {
+    if (enabled) cleanup(guardEditor(router))
+  }, { immediate: true })
+}
+
+export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
+  const editor = createCommandEditorState(initial, options)
+  const state = shallowRef(editor.getState())
+  onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
+  return {
+    state,
+    setValue: editor.setValue,
+    preview: editor.preview,
+    confirm: editor.confirm,
+    retry: editor.retry,
+    reset: editor.reset,
   }
 }

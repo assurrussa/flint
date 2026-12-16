@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { panelRequest } from '../src/shared/panelRequest.ts'
+import { createEditor } from '../src/shared/editor.ts'
 
 function setup(t: TestContext, base = '/office') {
   const meta = { 'csrf-token': { content: 'before' }, 'flint-session-binding': { content: 'a'.repeat(64) }, 'flint-base-path': { content: base } }
@@ -62,4 +63,52 @@ test('panelRequest retains the body across same-session recovery and respects ca
   assert.equal(send.mock.callCount(), 2)
   abort.abort()
   await assert.rejects(write(), { name: 'AbortError' })
+})
+
+test('live validation opts into the native protocol on mutation URLs only', async t => {
+  setup(t)
+  const send = t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    const headers = new Headers(init.headers)
+    assert.equal(headers.get('Precognition'), 'true')
+    assert.equal(headers.get('Precognition-Validate-Only'), 'title,notes')
+    return new Response(null, { status: 204, headers: { 'Precognition-Success': 'true' } })
+  })
+  await panelRequest('/office/reviews', { method: 'PATCH', precognition: ['title', 'notes'] })
+  await assert.rejects(panelRequest('/office/reviews', { precognition: true }), /POST/)
+  await assert.rejects(panelRequest('/elsewhere', { method: 'POST', precognition: true }), /panel/)
+  assert.equal(send.mock.callCount(), 1)
+})
+
+test('a live validation result cannot overwrite a newer edit or leave an error after correction', async t => {
+  setup(t)
+  let complete!: (response: Response) => void
+  const late = new Promise<Response>(resolve => { complete = resolve })
+  const requests: RequestInit[] = []
+  const valid = () => new Response(null, { status: 204, headers: { 'Precognition-Success': 'true' } })
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    requests.push(init)
+    if (requests.length === 1) return late
+    if (requests.length === 2) return Response.json({ errors: { value: ['Current error'] } }, { status: 422 })
+    return valid()
+  })
+  const editor = createEditor({
+    mode: 'create', submitUrl: '/office/reviews',
+    resource: {
+      key: 'reviews', url: '/office/reviews', title: 'Reviews', canCreate: true,
+      fields: [{ key: 'title', kind: 'text', label: 'Title', read: true, create: true, update: true,
+        required: false, nullable: false, filter: false, precognitive: true }],
+    },
+  }, () => {})
+  editor.set('title', 'old')
+  const previous = editor.validateField('title')
+  editor.set('title', 'new')
+  await editor.validateField('title')
+  assert.equal(requests[0]!.signal?.aborted, true)
+  assert.deepEqual(JSON.parse(String(requests[1]!.body)), { value: 'new' })
+  complete(valid())
+  await previous
+  assert.equal(editor.getState().errors.title, 'Current error')
+  editor.set('title', 'valid')
+  await editor.validateField('title')
+  assert.equal(editor.getState().errors.title, undefined)
 })

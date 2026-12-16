@@ -1,0 +1,100 @@
+package laravelmodel
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"slices"
+
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+// Precognitive resolves the authorized model and the writer used by its validation rules.
+type Precognitive interface {
+	PrecognitionContext(ctx context.Context, op resource.Operation, id string) (context.Context, error)
+}
+
+func (s *store[T]) PrecognitionContext(ctx context.Context, op resource.Operation, id string) (context.Context, error) {
+	// Keep the policy on the calling panel's connection. Only the validation
+	// queries (e.g. Exists) should follow the form onto its business writer.
+	var err error
+	switch op {
+	case resource.Create:
+		err = s.Authorize(ctx, op)
+	case resource.Update:
+		err = s.AuthorizeEditRow(ctx, id)
+	default:
+		return nil, resource.ErrForbidden
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.formContext(ctx)
+}
+
+// LiveText is the small request DTO shared by the live and final checks.
+// A client cannot pass other model fields, relationships or stored file keys.
+type LiveText struct {
+	Value string `json:"value"`
+}
+
+func (v *LiveText) RulesFor(field resource.Field) validation.FieldRules {
+	return rule.Field(&v.Value, field.LiveRules...).Label(field.Label)
+}
+
+func bindPrecognition[T any](fields []binding, options *Options[T], presentation resource.Presentation) error {
+	var live []binding
+	for i, b := range fields {
+		f := b.field
+		if !f.Precognitive {
+			continue
+		}
+		_, conditional := presentation.Rules[f.Key]
+		if (f.Kind != resource.Text && f.Kind != resource.Textarea) || b.typ.Kind() != reflect.String ||
+			len(b.index) != 1 || b.relation || f.Upload != nil || !f.Read || (!f.Create && !f.Update) || conditional {
+			return fmt.Errorf("field %q: Precognition requires a readable, editable plain string", f.Key)
+		}
+		rules := slices.Clone(f.LiveRules)
+		if f.Required {
+			rules = append([]validation.Rule{rule.Required}, rules...)
+		}
+		if len(rules) == 0 || slices.ContainsFunc(rules, func(r validation.Rule) bool { return r == nil }) {
+			return fmt.Errorf("field %q: Precognition requires validation rules", f.Key)
+		}
+		fields[i].field.LiveRules = rules
+		live = append(live, fields[i])
+	}
+	if len(live) != 0 {
+		options.ValidateCreate = withLiveRules(live, resource.Create, options.ValidateCreate)
+		options.ValidateUpdate = withLiveRules(live, resource.Update, options.ValidateUpdate)
+	}
+	return nil
+}
+
+func withLiveRules[T any](
+	fields []binding, op resource.Operation, next func(context.Context, T) (validation.Errors, error),
+) func(context.Context, T) (validation.Errors, error) {
+	return func(ctx context.Context, row T) (validation.Errors, error) {
+		var problems validation.Errors
+		for _, b := range fields {
+			if !b.writable(op) {
+				continue
+			}
+			input := LiveText{Value: reflect.ValueOf(row).FieldByIndex(b.index).String()}
+			failed, err := validation.Validate(ctx, &input, input.RulesFor(b.field))
+			if err != nil {
+				return nil, err
+			}
+			for _, message := range failed.Messages("value") {
+				problems.Add(b.field.Key, message)
+			}
+		}
+		if next == nil || len(problems) > 0 {
+			return problems, nil
+		}
+		return next(ctx, row)
+	}
+}

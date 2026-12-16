@@ -127,7 +127,7 @@ func bindBelongsTo[T, R any](
 			if err != nil {
 				return nil, err
 			}
-			return query.WithQuery(name, predicates), nil
+			return query.WithWhere(name, predicates), nil
 		},
 		label: func(row T) any {
 			value, _ := reflect.ValueOf(row).FieldByIndex(fk.Index).Interface().(*R)
@@ -192,7 +192,7 @@ func associationKey[T, R any](name string, f binding) (binding, error) {
 		probe.SetInt(941)
 	}
 	expected, _ := relationID(probe)
-	model.Associate(&child, name, &related)
+	model.Associate(&child, &related, name)
 	if id, held := relationID(reflect.ValueOf(child).FieldByIndex(f.index)); !held || id != expected {
 		return binding{}, fmt.Errorf("relation %q does not link field %q to the related ID", name, f.field.Key)
 	}

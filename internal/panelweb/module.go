@@ -139,6 +139,9 @@ type Route struct {
 	// Middleware wraps this route after panel admission, RBAC and module middleware.
 	Middleware []web.Middleware
 	Handler    web.Handler
+	// Precognition handles live validation on a POST, PUT or PATCH route.
+	// It runs instead of Handler after the usual panel and route policies.
+	Precognition web.Handler
 	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
 	// The handler and its callbacks must not write or redirect to a live action.
 	ReadOnlyView bool

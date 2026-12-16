@@ -8,6 +8,8 @@ Flint adds an admin panel to a Laravel Go application. Use the embedded React or
 or [add your first admin page](docs/custom-pages.md).
 For an existing back office, use the [admin migration roadmap](docs/admin-roadmap.md)
 to decide what belongs in the host and what Flint already supports.
+For an existing installation, see [Upgrading from #177](docs/upgrade-from-177.md).
+To build a reusable component, follow [the extension walkthrough](docs/extensions.md).
 
 - **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
 - **Add a model-backed CRUD screen:** [the resource example](examples/laravel-resource) separates the Laravel Go model, the Flint resource, and the application build.
@@ -44,7 +46,7 @@ Each optional workflow lives in its own Go package under [`workflows/`](workflow
 
 ## Add Flint to a Laravel application
 
-Use Go 1.27.5 and Laravel Go v0.3.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
+Use Go 1.27.5 and Laravel Go v0.4.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
 
 ```go
 panel := flint.New(flint.Config{
@@ -409,6 +411,7 @@ Every Flint panel registers these Laravel Go CLI commands:
 - `flint:make:resource NAME` — generates a typed `flint.Model` / `flint.Resource[T]` starter file.
 - `flint:make:page NAME` — generates a `flint.PageWith[T]` Go module and a React or Vue SDK v2 screen.
 - `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton.
+- `flint:make:field NAME` — generates a reusable Go declaration and a React or Vue field. Choose the binding with `--key` and `--component`, the output with `--client`, `--dir`, `--pkg` and `--ui-dir`. Existing files require `--force`.
 - `flint:make:widget NAME` — generates a `dashboard.Custom[T]` widget and its React or Vue component.
 - `flint:doctor [--json]` — checks client bundle contract/manifest parity, `BasePath`/`Vite` safety, module inventory, and migration status.
 
@@ -498,6 +501,8 @@ archives and scaffold lockfiles with a fresh build.
 Run `make ui-build` to refresh those files after UI changes. See `make help`
 for individual commands and [the starter checks](examples/starter#run-the-checks)
 for prerequisites.
+Run `make test-extensions` to check only the custom module and training desk
+in a clean application with both packaged clients.
 
 Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 `make check-all` to require them alongside the normal checks. For each engine,

@@ -1,5 +1,5 @@
 import {
-  Alert, Button, FormField, PageHeader, Panel, notify, useSectionEditor,
+  Alert, Button, FormField, PageHeader, Panel, notify, useDraftGuard, useSectionEditor,
   type PageProps, type SectionDescriptor,
 } from '@assurrussa/flint-react'
 
@@ -8,6 +8,7 @@ export default function SessionTitle({ page, data }: PageProps<SectionDescriptor
     stoppedMessage: 'Reopen the session to check its current title before editing again.',
     onSaved: () => notify({ type: 'success', message: 'Session title saved.' }),
   })
+  useDraftGuard(state.dirty || state.saving)
   const titleError = state.errors.title || (!state.stopped && state.phase === 'error' ? state.message || 'Check the title.' : '')
 
   return (

@@ -391,6 +391,11 @@ func (p fieldProcessor) Admit(ctx context.Context, file resource.CommittedFile) 
 }
 
 func (m *managedRuntime) admit(ctx context.Context, policy Profile, file resource.CommittedFile, mime string) error {
+	// Within falls back to the worker's pool for an unrelated transaction.
+	// Check before even resolving the actor so admission cannot commit separately.
+	if !db.InTransaction(ctx) || m.storage.writer.Within(ctx) != db.From(ctx) {
+		return laraveloutbox.ErrTransactionRequired
+	}
 	pipeline := m.byName[policy.Name]
 	if pipeline == nil {
 		return errors.New("unknown installed media profile")

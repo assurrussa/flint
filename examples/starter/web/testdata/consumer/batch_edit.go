@@ -200,7 +200,12 @@ func priceDeskPage() flint.Module {
 		refs := make([]resource.RevisionedID, 0, len(page.Records))
 		for _, rec := range page.Records {
 			refs = append(refs, resource.RevisionedID{ID: rec.ID, Revision: rec.Revision})
+			group := "Outlet"
+			if rec.Values["sku"] == "A-07" || rec.Values["sku"] == "B-09" {
+				group = "Retail"
+			}
 			rows = append(rows, map[string]any{
+				"group":  group,
 				"id":     rec.ID,
 				"label":  rec.Values["sku"],
 				"values": rec.Values,

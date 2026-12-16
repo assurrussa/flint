@@ -65,11 +65,11 @@ func seedDemoCatalog(ctx context.Context) error {
 		return err
 	}
 
-	if err := model.Attach(ctx, &lamp, "stores", stores...); err != nil {
+	if err := model.AttachTo(ctx, &lamp, "stores", stores...); err != nil {
 		return err
 	}
 
-	return model.Attach(ctx, &lamp, "related_products", related...)
+	return model.AttachTo(ctx, &lamp, "related_products", related...)
 }
 
 // Re-running the seeder preserves price snapshots, edits and trashed orders.
@@ -86,7 +86,7 @@ func seedDemoOrder(ctx context.Context, seller int64, items []models.DemoOrderIt
 		return err
 	}
 	for i := range items {
-		if err := model.CreateRelated(ctx, &order, "items", &items[i]); err != nil {
+		if err := model.CreateRelated(ctx, &order, &items[i], "items"); err != nil {
 			return err
 		}
 	}

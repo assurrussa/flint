@@ -21,6 +21,8 @@ import (
 // HistoryOptions declares a record history. Only named fields and groups are
 // collected. Recording does not by itself grant permission to read the journal.
 type HistoryOptions[T any] struct {
+	connectionName                         string
+	include                                func(context.Context, string, string) bool
 	archived                               func(context.Context, T, string, string) error
 	fields, mask, groups                   []string
 	actions, restore, transactional, views bool
@@ -139,6 +141,12 @@ func (s *store[T]) bindHistory() error {
 		return nil
 	}
 	h := *s.options.History
+	if h.connectionName != "" && !historyConnectionKey.MatchString(h.connectionName) {
+		return errors.New("history connection name must be a simple key")
+	}
+	if h.external != nil && (h.include != nil || h.connectionName != "") {
+		return errors.New("external history does not support When or ConnectionName")
+	}
 	if err := validateExternalHistory(h); err != nil {
 		return err
 	}
@@ -222,7 +230,7 @@ func (s *store[T]) historyScope(ctx context.Context, row T) (string, error) {
 		return s.exactScope(ctx, row)
 	}
 	if scope := s.options.History.scope; scope != nil {
-		key, err := scope(ctx, row)
+		key, err := scope(writeAuthorityContext(ctx), row)
 		if err == nil && strings.TrimSpace(key) == "" {
 			return "", resource.ErrForbidden
 		}
@@ -236,7 +244,7 @@ func (s *store[T]) authorizeHistory(ctx context.Context, row T) error {
 	if h == nil || h.view == nil {
 		return resource.ErrForbidden
 	}
-	return h.view(ctx, row)
+	return h.view(writeAuthorityContext(ctx), row)
 }
 
 func (s *store[T]) historyRevision(row T) string {
@@ -333,7 +341,7 @@ func (s *store[T]) canRestoreHistory(ctx context.Context, row *T) error {
 	if err := s.authorize(ctx, resource.Update, row); err != nil {
 		return err
 	}
-	return s.options.History.restorePolicy(ctx, *row)
+	return s.options.History.restorePolicy(writeAuthorityContext(ctx), *row)
 }
 
 type restoreVersion struct {
@@ -377,7 +385,7 @@ func (s *store[T]) checkHistoryRestore(ctx context.Context, row T, input resourc
 	if scope != restore.scope {
 		return resource.ErrForbidden
 	}
-	if err := s.options.History.restorePolicy(ctx, row); err != nil {
+	if err := s.options.History.restorePolicy(writeAuthorityContext(ctx), row); err != nil {
 		return err
 	}
 	if s.HasExternalHistory() {

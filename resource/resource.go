@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/url"
 
+	"go.laravel.com/validation"
+
 	"github.com/assurrussa/flint/datagrid"
 )
 
@@ -121,6 +123,10 @@ type Field struct {
 	Required     bool   `json:"required"`
 	Nullable     bool   `json:"nullable"`
 	Column       string `json:"-"`
+
+	// Precognitive fields share native validation rules between live checks and writes.
+	Precognitive bool              `json:"precognitive,omitempty"`
+	LiveRules    []validation.Rule `json:"-"`
 
 	// RichTextUpload reuses an attachment resource; only the authorized form receives its actions.
 	RichTextUpload *RichTextAttachmentUpload `json:"-"`

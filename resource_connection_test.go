@@ -44,6 +44,7 @@ type resourceConnectionFixture struct {
 	app      *laraveltest.Client
 	panel    *flint.Panel
 	badScope bool
+	observer *db.TransactionObserver
 }
 
 func connectionDefinition(key string) flint.Resource[connectionRecord] {
@@ -80,9 +81,11 @@ func (f *resourceConnectionFixture) validate(ctx context.Context, row connection
 }
 
 func (f *resourceConnectionFixture) afterWrite(ctx context.Context, _ resource.Operation, row connectionRecord) error {
-	if !db.InTransaction(ctx) || db.From(ctx).Pool() != f.business.Pool() {
+	observer, ok := db.ObserveTransaction(ctx)
+	if !ok || db.From(ctx).Pool() != f.business.Pool() {
 		return errors.New("hook did not use the business transaction")
 	}
+	f.observer = observer
 	if _, err := db.Exec(ctx, "INSERT INTO connection_events (record_id, name) VALUES (?, ?)", row.ID, row.Name); err != nil {
 		return err
 	}
@@ -90,6 +93,17 @@ func (f *resourceConnectionFixture) afterWrite(ctx context.Context, _ resource.O
 		return errors.New("business hook asked to roll back")
 	}
 	return nil
+}
+
+func (f *resourceConnectionFixture) assertOutcome(t *testing.T, want db.TransactionOutcome) {
+	t.Helper()
+	if f.observer == nil {
+		t.Fatal("write hook did not observe a transaction")
+	}
+	if got, done := f.observer.Outcome(); !done || got != want {
+		t.Fatalf("business transaction outcome = %v, done = %t, want %v", got, done, want)
+	}
+	f.observer = nil
 }
 
 func newResourceConnectionFixture(t *testing.T, frontend flint.Client) *resourceConnectionFixture {
@@ -157,10 +171,12 @@ func TestResourceConnectionWrites(t *testing.T) {
 				WithHeader("X-Flint-Form-Id", "resource-connection").WithoutRedirects()
 			form.PostJSON(connectedList, connectionForm("created in business", "")).
 				AssertStatus(http.StatusSeeOther).AssertRedirect(connectedList)
+			f.assertOutcome(t, db.TransactionCommitted)
 			staff.Get(connectedRow+"/edit").AssertOK().AssertInertia("Flint/Resources/Form").
 				AssertProp("record.values.name", "created in business")
 			form.PatchJSON(connectedRow, connectionForm("edited in business", "1")).
 				AssertStatus(http.StatusSeeOther).AssertRedirect(connectedList)
+			f.assertOutcome(t, db.TransactionCommitted)
 			staff.Get(connectedList).AssertOK().AssertProp("rows.0.values.name", "edited in business").
 				AssertPropMissing("rows.0.deleteUrl")
 			staff.Get(connectedRow+"/edit").AssertOK().AssertInertia("Flint/Resources/Form").
@@ -225,7 +241,9 @@ func assertConnectionRejections(t *testing.T, f *resourceConnectionFixture, staf
 	staff.PatchJSON(connectedRow, connectionForm(validationBad, "2")).AssertStatus(http.StatusUnprocessableEntity).
 		AssertJSONPath("errors.name", "Business validation rejected this name.")
 	staff.PostJSON(connectedList, connectionForm(hookBad, "")).AssertStatus(http.StatusInternalServerError)
+	f.assertOutcome(t, db.TransactionRolledBack)
 	staff.PatchJSON(connectedRow, connectionForm(hookBad, "2")).AssertStatus(http.StatusInternalServerError)
+	f.assertOutcome(t, db.TransactionRolledBack)
 
 	f.badScope = true
 	staff.PostJSON(connectedList, connectionForm("wrong connection", "")).AssertStatus(http.StatusInternalServerError)
@@ -260,7 +278,7 @@ func assertConnectionCount(t *testing.T, ctx context.Context, table string, want
 	}
 }
 
-func TestResourceConnectionRejectsHistory(t *testing.T) {
+func TestResourceConnectionRejectsUnsafeHistoryLabel(t *testing.T) {
 	business, err := db.Open(db.Config{URL: "sqlite::memory:"}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -270,10 +288,10 @@ func TestResourceConnectionRejectsHistory(t *testing.T) {
 		Connection: business,
 		Scope:      func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize:  authorizeConnectionRecord,
-		History:    flint.History[connectionRecord]().Fields("name"),
+		History:    flint.History[connectionRecord]().Fields("name").ConnectionName("sqlite://secret"),
 	})
 	assertStartupError(t, flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(registration)),
-		"resource connection does not support built-in history or import")
+		"history connection name must be a simple key")
 }
 
 func TestResourceConnectionLegacyReadScope(t *testing.T) {

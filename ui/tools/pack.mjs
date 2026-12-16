@@ -48,17 +48,19 @@ try {
       "export type { FileFieldConfig } from './shared/fileField.ts'\n" +
       "export type { MediaProcessingStatus, UploadStatus } from './shared/tusUpload.ts'\n" +
       "export type { FileRemoval } from './shared/editor.ts'\n" +
-      "export type { Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult, SectionState, BatchEditApplyResult, BatchEditChange, BatchEditColumn, BatchEditConflict, BatchEditDescriptor, BatchEditPreview, BatchEditPreviewRow, BatchEditRow, GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload, ProfileField, ProfileFieldKind, ProfileFormDescriptor, ProfileFormField, ProfileFormSection, ProfileOption, ProfileSection, ProfileValue, ProfileValues } from './shared/contracts.ts'\n" +
+      "export type { EditorValue, Values, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult, SectionState, BatchEditApplyResult, BatchEditChange, BatchEditColumn, BatchEditConflict, BatchEditDescriptor, BatchEditPreview, BatchEditPreviewRow, BatchEditRow, GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload, ProfileField, ProfileFieldKind, ProfileFormDescriptor, ProfileFormField, ProfileFormSection, ProfileOption, ProfileSection, ProfileValue, ProfileValues } from './shared/contracts.ts'\n" +
       "export type { ProfileFormController, ProfileFormRequestFn, ProfileFormState, ResolvedProfileSection } from './shared/profileForm.ts'\n" +
       "export type { GalleryDraftItem, GalleryEditorController, GalleryEditorOptions, GalleryEditorState } from './shared/galleryEditor.ts'\n" +
       "export type { BatchEditRecordInput, BatchEditRefreshReason, BatchEditRowMeta, BatchEditorController, BatchEditorOptions, BatchEditorRequestFn, BatchEditorState } from './shared/batchEditor.ts'\n" +
       "export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
       "export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from './shared/actionButton.ts'\n" +
       "export type { ClassifiedWriteOutcome, FocusTarget, PendingWrite, WriteEngine, WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions } from './shared/writeState.ts'\n" +
-      "export type { StandaloneSectionOptions, StandaloneSectionState } from './shared/sectionEditor.ts'\n" +
+      "export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from './shared/gridViews.ts'\n" +
+      "export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from './shared/commandEditor.ts'\n" +
+      "export type { SectionRequest, SectionResponse, StandaloneSectionOptions, StandaloneSectionState } from './shared/sectionEditor.ts'\n" +
       "export type { Language, LocaleSpec } from './shared/locale.ts'\n" +
       "export type { TreeNode, TreePage, TreePickerController, TreePickerState, TreeSource, VisibleTreeRow } from './shared/treePicker.ts'\n" +
-      `export { Alert, Badge, BatchEditor, Button, ChoicePicker, Drawer, FileUpload, FormField, GalleryEditor, HtmlEditor, Icon, Modal, PageHeader, Panel, ProfileForm, RecordActionButton, RichTextEditor, SectionEditor, Shell, Tabs, TreePicker, batchEditRowLabel, beginProgress, buildVisibleTreeRows, claimPendingWrite, classifyWriteReply, confirmAction, createBatchEditor, createGalleryEditor, createProfileForm, createSectionEditorState, createTreePicker, createWriteState, defaultLocales, diffProfileValues, focusFirstInvalid, formatBatchValue, formatProfileValue, groupProfileFields, hasOverlappingWrite, mountFlint, normalizeLocaleTag, notify, panelRequest, pendingWritesSnapshot, refreshNavigationBadges, refreshNotificationCenter, registerMessages, restoreFocus, selectedTreeIds, subscribePendingWrites, useLocale, usePanelRequest, useSectionEditor, useWriteState } from '${entry}'\n` +
+      `export { Alert, Badge, BatchEditor, Button, ChoicePicker, Drawer, FileUpload, FormField, GalleryEditor, HtmlEditor, Icon, Modal, PageHeader, Panel, ProfileForm, RecordActionButton, RichTextEditor, SectionEditor, Shell, Tabs, TreePicker, batchEditRowLabel, beginProgress, buildVisibleTreeRows, claimPendingWrite, classifyWriteReply, confirmAction, createBatchEditor, createCommandEditorState, createGalleryEditor, createProfileForm, createSectionEditorState, createTreePicker, createWriteState, defaultLocales, diffProfileValues, focusFirstInvalid, formatBatchValue, formatProfileValue, groupProfileFields, hasOverlappingWrite, mountFlint, normalizeLocaleTag, notify, panelRequest, pendingWritesSnapshot, refreshNavigationBadges, refreshNotificationCenter, registerMessages, restoreFocus, selectedTreeIds, subscribePendingWrites, useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState } from '${entry}'\n` +
       `export type { ${clientPropTypes}PanelRequestResult, SectionFieldSpec, TabItem } from '${entry}'\n` +
       `export type { ChoicePickerProps, ChoiceSource, ChoiceValue, FieldChoice } from '${entry}'\n` +
       `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)
@@ -67,7 +69,7 @@ try {
       name: '@assurrussa/flint-' + client,
       version: '0.2.0',
       type: 'module',
-      sideEffects: ['**/*.css'],
+      sideEffects: ['**/*.css', './native/session-history.js'],
       types: './index.d.ts',
       exports: {
         '.': { types: './index.d.ts', import: entry },

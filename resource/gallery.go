@@ -42,6 +42,7 @@ type GalleryItem struct {
 
 // GalleryUploadConfig describes the server-enforced upload rules exposed to <GalleryEditor>.
 type GalleryUploadConfig struct {
+	TUS        *TusClient `json:"tus,omitempty"`
 	Mode       UploadMode `json:"mode"`
 	MediaTypes []string   `json:"mediaTypes"`
 	MaxBytes   int64      `json:"maxBytes"`

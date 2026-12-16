@@ -5,6 +5,8 @@ export interface PanelRequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
+  /** Request validation alone on a route that explicitly supports it. */
+  precognition?: true | readonly string[]
 }
 
 // Resolve exactly once, before reading any session headers. Never follow a
@@ -25,6 +27,14 @@ function panelTarget(input: string) {
 /** Send a JSON request to a server-provided panel URL. Check response.ok before using data. */
 export async function panelRequest<T = unknown>(url: string, options: PanelRequestOptions = {}) {
   const { method = 'GET', body, signal } = options
-  const { response, payload } = await sendJSON(panelTarget(url), method, body, undefined, signal, true)
+  let headers: Record<string, string> | undefined
+  if (options.precognition) {
+    if (method === 'GET' || method === 'DELETE') throw new TypeError('Live validation requires POST, PUT or PATCH')
+    headers = { Precognition: 'true' }
+    if (options.precognition !== true && options.precognition.length) {
+      headers['Precognition-Validate-Only'] = options.precognition.join(',')
+    }
+  }
+  const { response, payload } = await sendJSON(panelTarget(url), method, body, headers, signal, true)
   return { response, data: payload as T }
 }

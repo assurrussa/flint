@@ -149,10 +149,46 @@ Record denials explicitly outside a rolled-back transaction. Use
 to read captured changes. The [cross-application test](../history_test.go)
 shows both directions.
 
+## Business databases and selective recording
+
+When `ModelOptions.Connection` selects a business database, run the same
+`journal.Migrations()` there. Each write appends its event and snapshot in
+the business transaction. A journal error rolls back that write. Flint reads
+versions, compares them, logs views and restores records on the same pool.
+Resource permissions and the history view and restore policies use the
+application connection. The journal's own `audit.Config.Authorize` receives
+the journal database context. Bind application dependencies explicitly if
+that callback needs another database.
+
+```go
+options.Connection = catalog
+options.History = flint.History[Product]().
+    ConnectionName("catalog").
+    Fields("price", "name").
+    AuthorizeView(canReadHistory).
+    When(func(ctx context.Context, kind, action string) bool {
+        return kind != audit.Updated || action != "normalize"
+    })
+```
+
+`ConnectionName` supplies a diagnostic label only. The fallback for an
+explicit pool is `resource-<key>`. Use a short key such as `catalog` and
+keep credentials out of labels. Without `Config.Journal`, built-in history
+is disabled and requires no audit tables.
+
+By default every eligible operation is recorded. `When` receives the
+server-side operation kind and action key (empty for an ordinary edit).
+Returning false skips both event and snapshot for updates, relation link
+changes or opted-in views. It does not remove those values from future
+snapshots. Use `Fields` and `Mask` to control what may ever be stored.
+Creation, deletion, trash, recovery and version restore remain recorded
+to preserve lifecycle boundaries. MCP proposals require unconditional
+history on the application database. Imports require the application pool.
+
 ## External history source
 
 When a resource's audit trail already lives in an external service, an archive,
-or a separate database (`Options.Connection != nil`), attach a read-only
+or a host-managed store, attach a read-only
 `flint.HistorySource` without configuring `Config.Journal`:
 
 ```go
@@ -177,9 +213,9 @@ options.History = flint.History[Invoice]().
   `AuthorizeRestore`, a `RevisionColumn`, and `ExternalHistoryEntry.CompleteSnapshot == true`;
   partial or delta events (`CompleteSnapshot == false`) are always rejected on
   preview and restore.
-- **Multi-DB compatibility**: unlike built-in `laravel-go-audit` history,
-  `ExternalSource` works on resources declaring `Options.Connection != nil`
-  without crossing database transaction boundaries.
+- **Multi-DB compatibility**. `ExternalSource` also works with an explicit
+  resource connection. It owns its own reads. The built-in journal's
+  `When` and `ConnectionName` options do not apply to external sources.
 
 ## Read, compare and restore
 
@@ -246,3 +282,32 @@ Retention is disabled by default. A trusted maintenance command can set
 is zero. Each call removes up to 500 expired events with their snapshots in
 one transaction. Pruning permanently removes those versions from comparison
 and restoration. No worker or scheduler starts automatically.
+
+### Select a journal database
+
+`flint.AuditLog()` keeps the application database as its only source.
+To read a different pool, replace that module with a named list.
+
+```go
+flint.AuditLogFrom(
+    flint.AuditSource{Key: "app", Label: "Application"},
+    flint.AuditSource{
+        Key: "catalog", Label: "Catalog", Connection: businessDB,
+        Authorize: canReviewCatalog,
+    },
+)
+```
+
+All sources use the panel's journal configuration. The optional source
+policy receives the application context. Return `resource.ErrForbidden`
+to hide a source. The existing Access grant, scope, subject visibility
+and journal policy also apply. The selector appears only when at least
+two sources are visible. A direct link to a hidden or unknown key fails.
+The first permitted source is the default. Use `AuditFilter.Database`
+to pick a database and `AuditFilter.Source` to filter by event channel.
+A page and its continuation cursor always refer to one database.
+
+Run `flint:doctor` after applying the journal migrations through Laravel
+on every tracked resource database. Diagnostics report the resource and
+logical connection name. Ordinary CRUD without a journal needs no audit
+tables. Disabling the log page leaves configured record history available.

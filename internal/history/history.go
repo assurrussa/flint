@@ -179,6 +179,15 @@ func (v View) CanCompare() bool {
 	return v.external == nil || v.finder != nil
 }
 
+func (v View) journalContext(ctx context.Context) context.Context {
+	if source, ok := v.model.(laravelmodel.HistoryDatabase); ok {
+		if conn := source.HistoryConnection(); conn != nil {
+			return conn.Within(ctx).Context(ctx)
+		}
+	}
+	return ctx
+}
+
 func (v View) List(ctx context.Context, cursor int64) (Page, error) {
 	if cursor < 0 {
 		return Page{}, resource.ErrInvalidQuery
@@ -202,7 +211,7 @@ func (v View) ListCursor(ctx context.Context, rawCursor string) (Page, error) {
 		}
 		cursor = parsed
 	}
-	page, err := v.journal.List(ctx, audit.Filter{
+	page, err := v.journal.List(v.journalContext(ctx), audit.Filter{
 		Resource: v.subject.Resource, RecordID: v.subject.RecordID, Current: true, Snapshots: true,
 		Cursor: cursor, Limit: defaultHistoryPageLimit, Authorize: func(_ context.Context, e audit.Entry) error {
 			if e.Scope != v.access.Scope {
@@ -212,7 +221,7 @@ func (v View) ListCursor(ctx context.Context, rawCursor string) (Page, error) {
 		},
 	})
 	if err != nil {
-		return Page{}, readError(err)
+		return Page{}, readError(laravelmodel.HistoryError(v.model, err))
 	}
 	result := Page{Entries: Summaries(page.Entries), Revision: v.access.Revision}
 	if page.Next != 0 {
@@ -262,9 +271,9 @@ func (v View) version(ctx context.Context, key string) (audit.Entry, error) {
 	if err != nil || id < 1 || strconv.FormatInt(id, 10) != key {
 		return audit.Entry{}, resource.ErrInvalidQuery
 	}
-	e, err := v.journal.Find(ctx, v.subject, id)
+	e, err := v.journal.Find(v.journalContext(ctx), v.subject, id)
 	if err != nil {
-		return audit.Entry{}, readError(err)
+		return audit.Entry{}, readError(laravelmodel.HistoryError(v.model, err))
 	}
 	if e.Scope != v.access.Scope || !e.HasVersion || e.After == nil {
 		return audit.Entry{}, resource.ErrNotFound

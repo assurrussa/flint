@@ -292,7 +292,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function clearError(key: string) {
-    if ((!form && !state.section) || !Object.hasOwn(state.errors, key)) return
+    if (!Object.hasOwn(state.errors, key)) return
+    if (!form && !state.section && !fields.some(f => f.key === key && f.precognitive)) return
     const errors = { ...state.errors }
     const errorCodes = { ...state.errorCodes }
     const errorParams = { ...state.errorParams }
@@ -308,7 +309,55 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     return { values, changed: writableValues(props, values, changedValues(initial, edited)) }
   }
 
+  const checks = new Map<string, AbortController>()
+
+  function cancelValidation(key?: string) {
+    for (const [name, controller] of checks) {
+      if (key !== undefined && key !== name) continue
+      controller.abort()
+      checks.delete(name)
+    }
+  }
+
+  function fieldSection(key: string) {
+    const sections = state.section?.base.sections
+    return sections && Object.values(sections).find(group => Object.hasOwn(group.values, key))
+  }
+
+  async function validateField(key: string) {
+    const field = fields.find(item => item.key === key)
+    if (!field?.precognitive || !props.submitUrl || nested || state.busy || state.conflict ||
+        !(props.mode === 'create' ? field.create : field.update) || !Object.hasOwn(edited, key)) return
+    const owner = fieldSection(key)
+    const draft = state.section
+    if (draft?.stopped || (owner && (draft?.pending === owner.key || draft?.conflicts.has(owner.key)))) return
+    cancelValidation(key)
+    const controller = new AbortController()
+    checks.set(key, controller)
+    try {
+      const url = new URL(props.submitUrl, window.location.href)
+      url.searchParams.set('field', key)
+      const { response, data } = await panelRequest<{ errors?: { value?: string[] } }>(url.href, {
+        method: props.mode === 'create' ? 'POST' : 'PATCH',
+        body: { value: state.values[key] }, signal: controller.signal, precognition: ['value'],
+      })
+      if (controller.signal.aborted || state.busy || state.conflict || state.section?.stopped ||
+          (owner && state.section?.conflicts.has(owner.key))) return
+      const error = data?.errors?.value?.[0]
+      if (response.status === 422 && typeof error === 'string') {
+        show({ errors: { ...state.errors, [key]: error } })
+      } else if (response.status === 204 && response.headers.get('Precognition-Success') === 'true') {
+        clearError(key)
+      }
+    } catch {
+      // An unavailable hint must not block the authoritative save.
+    } finally {
+      if (checks.get(key) === controller) checks.delete(key)
+    }
+  }
+
   function set(key: string, value: EditorValue) {
+    cancelValidation(key)
     // A new HTML control displays an absent value as null. Undo must
     // restore omission, including for a non-nullable string column.
     if (value === null && !Object.hasOwn(initial, key) && fields.some(field => field.key === key && field.kind === 'html')) {
@@ -319,7 +368,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     sending?.touched.add(key)
     let section = state.section
     if (section?.notices.size) {
-      const owner = Object.values(section.base.sections).find(group => Object.hasOwn(group.values, key))
+      const owner = fieldSection(key)
       if (owner) {
         const notices = new Map(section.notices)
         notices.delete(owner.key)
@@ -514,6 +563,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const draft = state.section
     const conflict = draft?.conflicts.get(key)
     if (!draft || !conflict || draft.pending || draft.stopped || state.busy) return
+    for (const field of Object.keys(conflict.values)) cancelValidation(field)
     const section = resolveSectionConflict(draft, conflict, keep, initial, edited)
     show({ ...draftValues(), ...sectionErrors(state, conflict), section })
   }
@@ -524,6 +574,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (!draft || !group || draft.stopped || draft.pending || draft.conflicts.has(key) || state.busy || confirming) return
     const values = sectionChanges(group, state.changed)
     if (!Object.keys(values).length) return
+    // Only the submitted section supersedes its live checks. Sibling drafts can still validate.
+    for (const field of Object.keys(group.values)) cancelValidation(field)
     const controller = new AbortController()
     const touched = new Set<string>()
     sending = { controller, touched }
@@ -594,6 +646,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const values = props.mode === 'create' ? writableValues(props, state.values, state.values) : state.changed
     const source = typeof window === 'undefined' ? undefined : window.location.href
     const ownsPage = () => source === undefined || (source === window.location.href && subscribers.size > 0)
+    cancelValidation()
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, message: '', code: undefined })
 
     let resultKnown = false
@@ -663,6 +716,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   return {
+    validateField,
     saveSection,
     resolveSection,
     set,
@@ -713,6 +767,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         // React can immediately re-subscribe; only abort for a genuine unmount.
         queueMicrotask(() => {
           if (subscribers.size) return
+          cancelValidation()
           sending?.controller.abort()
           form?.cancel()
           uploads.forEach(upload => upload.controller.abort())

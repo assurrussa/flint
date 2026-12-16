@@ -10,6 +10,7 @@ clients="react vue"
 matrix_suite="action-forms"
 case "${1:-}" in
     '') engines=sqlite; if [ "${FLINT_CHECK_ACTION_FORMS_SQL:-0}" = 1 ]; then engines="sqlite postgres mysql"; fi ;;
+    extensions) engines="" ;;
     action-forms) engines=sqlite ;;
     action-forms-sql) engines="postgres mysql" ;;
     batch-edit) engines=sqlite; matrix_suite="batch-edit" ;;
@@ -151,12 +152,22 @@ func main() {
 original = f"{module}/examples/starter"
 for path in consumer.rglob("*.go"):
     path.write_text(path.read_text(encoding="utf-8").replace(original, "example.test/flint-consumer"), encoding="utf-8")
+# GoWebSocket belongs to the starter. Pin the same version in this host,
+# including when the Flint root module has no dependency on it.
+starter_mod = (example / "go.mod").read_text(encoding="utf-8").splitlines()
+def starter_dependency(path):
+    return next(line.strip() for line in starter_mod if line.strip().startswith(path + " "))
+
+gateway = starter_dependency("github.com/assurrussa/gowebsocket")
+compression = starter_dependency("github.com/klauspost/compress")
 (consumer / "go.mod").write_text(
     f"module example.test/flint-consumer\n\ngo 1.27.5\n\n"
-    f"require (\n\t{module} {version}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
+    f"require (\n\t{module} {version}\n\t{gateway}\n\t{compression}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
     encoding="utf-8",
 )
-shutil.copyfile(source / "go.sum", consumer / "go.sum")
+sums = set((source / "go.sum").read_text().splitlines())
+sums.update((example / "go.sum").read_text().splitlines())
+(consumer / "go.sum").write_text("\n".join(sorted(sums)) + "\n", encoding="utf-8")
 PY
 
 cd "$consumer"
@@ -222,6 +233,41 @@ if [ -z "${1:-}" ]; then
         npm --prefix web run test:browser -- --grep 'external module composition'
 fi
 
+prepare_extensions() {
+    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "web/custom/CategoryDetail.$extension" "$output/"
+    cp "web/testdata/consumer/TrainingPlanner.$extension" "web/testdata/consumer/ConsumerBanner.$extension" "web/testdata/consumer/ConsumerWidget.$extension" web/testdata/consumer/instructors.ts "$output/"
+    mkdir -p "$output/training"
+    cp "web/testdata/consumer/SessionTitle.$extension" "web/testdata/consumer/TrainingDesk.$extension" \
+        web/testdata/consumer/trainingSchedule.ts "$output/training/"
+    cat >"$output/vite.config.ts" <<VITE
+import { defineConfig } from 'vite'
+import { flintBuild } from '@assurrussa/flint-$client/build'
+
+export default defineConfig(() => flintBuild('$client', {
+  pagesDir: './training',
+  pages: { 'Training/Planner': './TrainingPlanner.$extension' },
+  fields: { 'demo.description': './DescriptionField.$extension' },
+  slots: {
+    'starter.sidebar': './Sidebar.$extension',
+    'flint.settings.appearance': './AppearanceSetting.$extension',
+    'flint.guest.layout': './GuestLayout.$extension',
+    'flint.resource.categories.detail': './CategoryDetail.$extension',
+    'consumer.dash.before': './ConsumerBanner.$extension',
+    'consumer.review.before': './ConsumerBanner.$extension',
+    'consumer.review.actions': './ConsumerBanner.$extension',
+    'consumer.review.detail': './ConsumerBanner.$extension',
+    'consumer.review.aside': './ConsumerBanner.$extension',
+    'consumer.widget': './ConsumerWidget.$extension',
+  },
+}))
+VITE
+}
+
+test_extensions() {
+    FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external module composition' --project="custom-$client"
+}
+
 matrix_failed=0
 for client in $clients; do
     go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
@@ -230,6 +276,13 @@ for client in $clients; do
         react) extension=tsx ;;
         vue) extension=vue ;;
     esac
+    if [ "${1:-}" = extensions ]; then
+        prepare_extensions
+        npm --prefix "$output" ci --no-audit --no-fund
+        npm --prefix "$output" run build
+        test_extensions
+        continue
+    fi
     # Use the generated client exactly as shipped. These pages need neither a
     # Vite registration per page nor any DataGrid import in the application.
     mkdir -p "$output/pages/Reviews"
@@ -318,32 +371,7 @@ PY
     FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
 
-    cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "web/custom/CategoryDetail.$extension" "$output/"
-    cp "web/testdata/consumer/TrainingPlanner.$extension" "web/testdata/consumer/ConsumerBanner.$extension" "web/testdata/consumer/ConsumerWidget.$extension" web/testdata/consumer/instructors.ts "$output/"
-    mkdir -p "$output/training"
-    cp "web/testdata/consumer/SessionTitle.$extension" "$output/training/"
-    cat >"$output/vite.config.ts" <<VITE
-import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-$client/build'
-
-export default defineConfig(() => flintBuild('$client', {
-  pagesDir: './training',
-  pages: { 'Training/Planner': './TrainingPlanner.$extension' },
-  fields: { 'demo.description': './DescriptionField.$extension' },
-  slots: {
-    'starter.sidebar': './Sidebar.$extension',
-    'flint.settings.appearance': './AppearanceSetting.$extension',
-    'flint.guest.layout': './GuestLayout.$extension',
-    'flint.resource.categories.detail': './CategoryDetail.$extension',
-    'consumer.dash.before': './ConsumerBanner.$extension',
-    'consumer.review.before': './ConsumerBanner.$extension',
-    'consumer.review.actions': './ConsumerBanner.$extension',
-    'consumer.review.detail': './ConsumerBanner.$extension',
-    'consumer.review.aside': './ConsumerBanner.$extension',
-    'consumer.widget': './ConsumerWidget.$extension',
-  },
-}))
-VITE
+    prepare_extensions
     cp "$output/vite.config.ts" "$temporary/expected-vite.config.ts"
     cp "$output/flint-sdk.tgz" "$temporary/expected-sdk.tgz"
     printf "%s\n" "previous SDK" >"$output/flint-sdk.tgz"
@@ -380,8 +408,7 @@ PYTHON
     FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"
 
-    FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external module composition' --project="custom-$client"
+    test_extensions
 
     # Independent authentication needs the guest page in the actual consumer bundle.
     # The custom wrapper must render the stock guest forms, including MFA.
