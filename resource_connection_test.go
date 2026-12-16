@@ -260,7 +260,7 @@ func assertConnectionCount(t *testing.T, ctx context.Context, table string, want
 	}
 }
 
-func TestResourceConnectionRejectsHistory(t *testing.T) {
+func TestResourceConnectionRejectsUnsafeHistoryLabel(t *testing.T) {
 	business, err := db.Open(db.Config{URL: "sqlite::memory:"}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -270,10 +270,10 @@ func TestResourceConnectionRejectsHistory(t *testing.T) {
 		Connection: business,
 		Scope:      func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize:  authorizeConnectionRecord,
-		History:    flint.History[connectionRecord]().Fields("name"),
+		History:    flint.History[connectionRecord]().Fields("name").ConnectionName("sqlite://secret"),
 	})
 	assertStartupError(t, flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(registration)),
-		"resource connection does not support built-in history or import")
+		"history connection name must be a simple key")
 }
 
 func TestResourceConnectionLegacyReadScope(t *testing.T) {

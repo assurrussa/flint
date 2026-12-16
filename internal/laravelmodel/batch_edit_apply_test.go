@@ -779,3 +779,39 @@ func TestBatchEditCompileRejectsIncompatibleDeclarations(t *testing.T) {
 		})
 	}
 }
+
+func TestBatchHistoryFiltersActionWithoutStoringIt(t *testing.T) {
+	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
+		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "batch-history.sqlite"),
+	}))
+	ctx, j := journalFixture(t, withBatchConfirmCtx(t, client.Context()))
+	setupBatchPriceTable(t, ctx)
+	row := batchPrice{
+		ID: 7, StoreID: 1, Revision: 3, SKU: "A-07", Price: 11000, Tier: "std", Active: true,
+		EffDate: defaultEffDate(), Rate: mustRate("1.00"),
+	}
+	if err := model.Create(ctx, &row); err != nil {
+		t.Fatal(err)
+	}
+	opts := batchPriceOptions(nil)
+	opts.History = laravelmodel.History[batchPrice]().Fields("price").When(func(_ context.Context, _, action string) bool {
+		return action != "batch_edit"
+	})
+	compiled, err := laravelmodel.Compile(batchPriceDefinition(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := asCap[laravelmodel.BatchEditable](t, compiled)
+	records := []resource.BatchEditRecordInput{
+		{ID: "7", Revision: "3", Values: map[string]json.RawMessage{"price": rawJSON(t, "12500")}},
+	}
+	preview, err := batch.PreviewBatchEdit(ctx, records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := batch.ApplyBatchEdit(ctx, records, preview.Confirmation)
+	if err != nil || result.Updated != 1 {
+		t.Fatalf("batch apply: %+v %v", result, err)
+	}
+	historyEvents(t, ctx, j, 0)
+}

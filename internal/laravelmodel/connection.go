@@ -19,8 +19,8 @@ func validateResourceConnection[T any](_ resource.Definition[T], options Options
 		return nil
 	case options.Connection.Pool() == nil:
 		return errors.New("resource connection must have an available writer")
-	case (options.History != nil && !options.History.IsExternal()) || options.Import != nil:
-		return errors.New("resource connection does not support built-in history or import")
+	case options.Import != nil:
+		return errors.New("resource connection does not support import")
 	case options.MediaScope != nil:
 		return errors.New("resource connection does not support file fields")
 	}
