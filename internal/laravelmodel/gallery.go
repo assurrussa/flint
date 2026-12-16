@@ -18,6 +18,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/galleryreceipt"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -335,12 +336,10 @@ func (s *store[T]) galleryScope(ctx context.Context) (*model.Builder[T], error) 
 	return q, nil
 }
 
-func (s *store[T]) galleryParent(ctx context.Context, id string, op resource.Operation) (T, error) {
+func (s *store[T]) galleryParent(ctx context.Context, id string) (T, error) {
 	var empty T
-	if op == resource.List {
-		if err := s.Authorize(ctx, op); err != nil {
-			return empty, err
-		}
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return empty, err
 	}
 	q, err := s.galleryScope(ctx)
 	if err != nil {
@@ -350,7 +349,7 @@ func (s *store[T]) galleryParent(ctx context.Context, id string, op resource.Ope
 	if err != nil {
 		return empty, err
 	}
-	return parent, s.authorize(ctx, op, &parent)
+	return parent, s.authorize(ctx, resource.List, &parent)
 }
 
 // LoadGallery reads the authorized parent revision and ordered gallery items.
@@ -359,8 +358,8 @@ func (s *store[T]) LoadGallery(ctx context.Context, parentID, fieldKey string) (
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
-	ctx = db.Writer(ctx)
-	parent, err := s.galleryParent(ctx, parentID, resource.List)
+	ctx = panelstore.OperationWriter(ctx)
+	parent, err := s.galleryParent(ctx, parentID)
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
@@ -391,10 +390,11 @@ func (s *store[T]) GalleryItemFile(ctx context.Context, parentID, fieldKey, item
 	if err != nil {
 		return DetailAttachment{}, err
 	}
-	if _, err := s.galleryParent(db.Writer(ctx), parentID, resource.List); err != nil {
+	ctx = panelstore.OperationWriter(ctx)
+	if _, err := s.galleryParent(ctx, parentID); err != nil {
 		return DetailAttachment{}, err
 	}
-	return g.target.galleryItemFile(db.Writer(ctx), parentID, g.bind, itemID)
+	return g.target.galleryItemFile(ctx, parentID, g.bind, itemID)
 }
 
 func (s *store[T]) galleryDisk(ctx context.Context, file binding) (string, error) {
