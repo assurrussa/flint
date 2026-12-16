@@ -19,6 +19,9 @@ const automatic = new Set(automaticPages)
 const resolved = new Map<string, ComponentType<any>>()
 
 export function mountFlint(options: FlintMountOptions = {}) {
+  const root = typeof document === 'undefined' ? null : document.getElementById('app')
+  if (root?.dataset.flintMounted) return
+  if (root) root.dataset.flintMounted = '1'
   initializeGuestDocument()
   return createInertiaApp({
     progress: false,

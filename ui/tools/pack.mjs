@@ -63,6 +63,7 @@ try {
       name: '@assurrussa/flint-' + client,
       version: '0.2.0',
       type: 'module',
+      sideEffects: ['**/*.css'],
       types: './index.d.ts',
       exports: {
         '.': { types: './index.d.ts', import: entry },

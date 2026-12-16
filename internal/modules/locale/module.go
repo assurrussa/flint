@@ -53,7 +53,7 @@ func New(options ...Options) panelweb.Module {
 			ID: localeSetting, Group: panelweb.SettingInterface, ShowReadOnly: true, Component: localeSetting,
 			Title: "Language", Titles: map[string]string{"ru": "Язык"}, Order: 20,
 		}},
-		Validate: func() error { return configErr },
+		Validate:      func() error { return configErr },
 		ShareReadOnly: true,
 		Share: func(r *web.Request, state *panelweb.PanelState) error {
 			principal, _ := panel.PrincipalFrom(r)

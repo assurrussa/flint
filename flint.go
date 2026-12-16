@@ -401,7 +401,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	registrar.Assets("flint", bundle.files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
 	// Commands remain discoverable independently of feature registration.
-	p.registerCommands(registrar, prefix, handler.config.adminSecurity, invitation)
+	p.registerCommands(registrar, handler, bundle, prefix, invitation)
 	if p.setupUsesBuiltInAccess() {
 		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
 	}

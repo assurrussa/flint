@@ -226,10 +226,10 @@ func resolveDefault(requested string, supported []Spec) (string, error) {
 }
 
 func normalizeMessages(input map[string]map[string]string) (map[string]map[string]string, error) {
-	if len(input) == 0 {
-		return nil, nil
-	}
 	out := make(map[string]map[string]string, len(input))
+	if len(input) == 0 {
+		return out, nil
+	}
 	for rawCode, dict := range input {
 		code := strings.TrimSpace(rawCode)
 		if !ValidCode(code) {
