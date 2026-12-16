@@ -289,6 +289,8 @@ type Filter struct {
 	Kind    string            `json:"kind"`
 	Labels  map[string]string `json:"labels,omitempty"`
 	Choices []Choice          `json:"choices,omitempty"`
+	// DefaultChecked marks a scope checkbox whose unchecked state must submit false.
+	DefaultChecked bool `json:"defaultChecked,omitempty,omitzero"`
 }
 
 // Sort selects a readable, explicitly sortable field by public key.

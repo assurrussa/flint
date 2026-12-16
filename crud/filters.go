@@ -26,9 +26,10 @@ type Predicate[T any] func(*model.Builder[T]) *model.Builder[T]
 
 // Filter describes an exact field binding or an application-defined predicate.
 type Filter[T any] struct {
-	descriptor resource.Filter
-	prepare    func(string) (Predicate[T], error)
-	exact      bool
+	descriptor  resource.Filter
+	prepare     func(string) (Predicate[T], error)
+	exact       bool
+	scopeToggle bool
 }
 
 // Exact filters a readable resource field by its public key.
