@@ -23,6 +23,8 @@ test('a command requires a current preview, ignores duplicate submits and freeze
   await editor.confirm()
   await editor.preview()
   assert.equal(editor.getState().confirmation?.summary, 'Update 2 entries')
+  assert.equal(editor.getState().canPreview, false)
+  assert.equal(editor.getState().locked, false)
   editor.setValue('tags', ['B'])
   await editor.confirm()
   assert.equal(requests.length, 0)
@@ -31,6 +33,9 @@ test('a command requires a current preview, ignores duplicate submits and freeze
   await editor.confirm()
   editor.setValue('tags', ['C'])
   assert.equal(editor.getState().busy, true)
+  assert.equal(editor.getState().locked, true)
+  assert.equal(editor.getState().canPreview, false)
+  assert.equal(editor.getState().canRetry, false)
   assert.equal(requests.length, 1)
   assert.deepEqual(requests[0].values.tags, ['B'])
   assert.ok(Object.isFrozen(requests[0].values.tags))
@@ -40,6 +45,7 @@ test('a command requires a current preview, ignores duplicate submits and freeze
   await saving
   assert.equal(editor.getState().dirty, false)
   assert.equal(editor.getState().applied, true)
+  assert.equal(editor.getState().locked, false)
   await editor.confirm()
   assert.equal(requests.length, 1)
 })
@@ -89,18 +95,50 @@ test('validation, access denial and conflict require another preview', async () 
   }
 })
 
-test('malformed preview grants no confirmation and can be repeated without an apply', async () => {
-  let calls = 0
+test('failed and malformed previews are safe to repeat without an apply or an edit', async () => {
+  const failures: CommandEditorOptions['preview'][] = [
+    async () => { throw new Error('offline') },
+    async () => ({ status: 503 }),
+    async () => ({ status: 200, data: { summary: 'missing token' } }),
+  ]
+  for (const failure of failures) {
+    let calls = 0
+    const editor = createCommandEditorState({}, {
+      idempotent: true,
+      preview: async request => ++calls === 1 ? failure(request) : preview(),
+      apply: async () => assert.fail(),
+    })
+    await editor.preview()
+    const state = editor.getState()
+    assert.equal(state.phase, 'error')
+    assert.match(state.message, /preview/)
+    assert.equal(state.confirmation, undefined)
+    assert.equal(state.canRetry, false)
+    assert.equal(state.canPreview, true)
+    assert.equal(state.locked, false)
+    await editor.confirm()
+    await editor.preview()
+    assert.equal(editor.getState().confirmation?.version, 'opaque:1')
+  }
+})
+
+test('a conflict without a message requires a fresh preview and explicit approval', async () => {
+  let writes = 0
   const editor = createCommandEditorState({}, {
-    preview: async () => ++calls === 1 ? { status: 200, data: { summary: 'missing token' } } : preview(),
-    apply: async () => assert.fail(),
+    preview,
+    apply: async () => ++writes === 1 ? { status: 409 } : applied,
   })
   await editor.preview()
-  assert.equal(editor.getState().confirmation, undefined)
+  await editor.confirm()
+  assert.equal(editor.getState().phase, 'conflict')
+  assert.match(editor.getState().message, /Preview/)
+  assert.equal(editor.getState().canPreview, true)
   assert.equal(editor.getState().canRetry, false)
   await editor.confirm()
   await editor.preview()
-  assert.equal(editor.getState().confirmation?.version, 'opaque:1')
+  assert.equal(writes, 1)
+  await editor.confirm()
+  assert.equal(editor.getState().applied, true)
 })
 
 test('unknown writes lock input, only explicit idempotent retries reuse the exact body', async () => {
@@ -124,6 +162,8 @@ test('unknown writes lock input, only explicit idempotent retries reuse the exac
       await editor.preview()
       await editor.confirm()
       assert.equal(editor.getState().phase, 'unknown')
+      assert.equal(editor.getState().canPreview, false)
+      assert.equal(editor.getState().locked, true)
       assert.equal(editor.getState().canRetry, idempotent)
       editor.setValue('count', 2)
       editor.reset()

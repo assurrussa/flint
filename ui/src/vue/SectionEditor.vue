@@ -7,7 +7,7 @@ import { localized } from '../shared/locale.ts'
 import Alert from './Alert.vue'
 import Button from './Button.vue'
 import FormField from './FormField.vue'
-import { useSectionEditor } from './composables.ts'
+import { useDraftGuard, useSectionEditor } from './composables.ts'
 import { useLocale } from './locale.ts'
 
 export interface SectionFieldSpec {
@@ -43,6 +43,7 @@ const { state, setValue, save, resolveConflict } = useSectionEditor(toRef(props,
   },
 })
 
+useDraftGuard(() => state.value.dirty || state.value.saving)
 const generalError = computed(() =>
   state.value.stopped || (!Object.keys(state.value.errors).length && state.value.phase === 'error') ? state.value.message : '',
 )

@@ -182,6 +182,7 @@ export interface StandaloneSectionState {
 
 export interface SectionRequest {
   readonly key: string
+  readonly targetKey?: string
   readonly version: string
   readonly values: Readonly<Values>
   readonly changes: Readonly<Values>
@@ -189,6 +190,7 @@ export interface SectionRequest {
 }
 
 export interface SectionResponse extends SectionResult {
+  targetKey?: string
   values?: Values
   version?: string
 }
@@ -202,6 +204,11 @@ export interface StandaloneSectionOptions {
 
 function copySection(section: SectionDescriptor) {
   return Object.freeze({ ...section, values: draftCopy(section.values) })
+}
+
+// A new version of this record must not evict an unsaved draft.
+export function sectionIdentity({ key, saveUrl, targetKey }: SectionDescriptor) {
+  return JSON.stringify([key, saveUrl, targetKey])
 }
 
 export function createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {}) {
@@ -273,7 +280,9 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
         ? { ...submitted, values: data.values, snapshot: data.version }
         : data.sectionState?.sections?.[submitted.key]
       if ((data.key !== undefined && data.key !== submitted.key) ||
+          (data.targetKey !== undefined && data.targetKey !== submitted.targetKey) ||
           next?.key !== submitted.key || next.saveUrl !== submitted.saveUrl ||
+          (next.targetKey !== undefined && next.targetKey !== submitted.targetKey) ||
           typeof next.snapshot !== 'string' || !next.snapshot.trim() ||
           !completeValues(submitted.values, next.values)) return
       return copySection({ ...submitted, snapshot: next.snapshot, values: next.values })
@@ -285,6 +294,7 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
       async signal => {
         if (transport) return transport({
           key: submitted.key, values: submittedValues, changes: Object.freeze(changed),
+          ...(submitted.targetKey !== undefined && { targetKey: submitted.targetKey }),
           version: submitted.snapshot, signal,
         })
         const { response, data } = await panelRequest<SectionResult>(submitted.saveUrl, {

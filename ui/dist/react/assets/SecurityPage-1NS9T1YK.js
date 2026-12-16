@@ -1,0 +1,1 @@
+export{n as SecurityPage}from"./access-security-B-TPT7Et.js";

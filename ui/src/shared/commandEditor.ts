@@ -38,18 +38,20 @@ export function createCommandEditorState(initial: Values, options: CommandEditor
 
   function read() {
     const { phase, busy, errors, message, denied } = engine.getState()
-    // An ignored reply after navigation is also an unconfirmed mutation.
-    if (pending && !busy && phase !== 'unknown') {
-      return {
-        values, phase: 'unknown' as const, busy, errors, denied, confirmation, applied,
-        message: 'The result could not be confirmed. Check the record before retrying.',
-        dirty: true, canRetry: idempotent === true,
-      }
-    }
+    // A failed preview has no side effects. A lost apply or rejected replay
+    // must keep the original immutable request locked until it is confirmed.
+    const locked = !!pending
+    const uncertain = locked && !busy
+    const previewFailed = !locked && phase === 'unknown'
     return {
-      values, phase, busy, errors, message, denied, confirmation, applied,
-      dirty: !!pending || !!confirmation || !sameDraftValue(base, values),
-      canRetry: phase === 'unknown' && !!pending && idempotent === true,
+      values, busy, errors, denied, confirmation, applied, locked,
+      phase: uncertain ? 'unknown' as const : previewFailed ? 'error' as const : phase,
+      message: uncertain ? 'The result could not be confirmed. Check the record before retrying.'
+        : previewFailed ? 'Could not update the preview.'
+        : phase === 'conflict' && !message ? 'The data changed. Preview the change again.' : message,
+      dirty: locked || !!confirmation || !sameDraftValue(base, values),
+      canPreview: !locked && !busy && !confirmation,
+      canRetry: uncertain && idempotent === true,
     }
   }
 
@@ -70,7 +72,7 @@ export function createCommandEditorState(initial: Values, options: CommandEditor
   }
 
   async function preview() {
-    if (pending || engine.getState().busy) return
+    if (!snapshot.canPreview) return
     if (engine.getState().phase === 'unknown') engine.acknowledge()
     confirmation = undefined
     applied = false

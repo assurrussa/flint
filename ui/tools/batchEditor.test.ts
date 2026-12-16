@@ -87,6 +87,20 @@ test('batch editor tracks drafts, column fill, escape revert, and confirmation r
   editor.dispose()
 })
 
+test('empty fills touch nothing, omitted scope fills only currently editable rows', () => {
+  const descriptor = sampleDescriptor()
+  const editor = createBatchEditor(descriptor)
+  assert.equal(editor.fillColumn('price', '99', []), 0)
+  assert.equal(editor.getState().hasDraft, false)
+  editor.setCell('7', 'price', '120')
+  editor.sync({ ...descriptor, rows: { '9': descriptor.rows['9'] } })
+  assert.equal(editor.fillColumn('price', '99', ['7', '9', '9', '100']), 1)
+  assert.equal(editor.cellValue('7', 'price'), '120')
+  assert.equal(editor.fillColumn('price', '101'), 1)
+  assert.equal(editor.cellValue('9', 'price'), '101')
+  editor.dispose()
+})
+
 test('batch editor handles 409 conflict resolution, 422 cell errors, and 5xx unknown without auto-retry', async () => {
   let mode: '422' | '409' | '500' = '422'
   let applyAttempts = 0
@@ -128,7 +142,13 @@ test('batch editor handles 409 conflict resolution, 422 cell errors, and 5xx unk
   const editor = createBatchEditor(sampleDescriptor(), {
     request,
     notifyOnOutcome: false,
-    onRefresh: () => { refreshedCount++ },
+    onRefresh: async () => {
+      if (++refreshedCount === 1) throw new Error('offline')
+      if (refreshedCount === 2) return
+      const fresh = sampleDescriptor()
+      fresh.rows['9'].revision = '7'
+      return fresh
+    },
   })
 
   // 422 cell error
@@ -169,11 +189,46 @@ test('batch editor handles 409 conflict resolution, 422 cell errors, and 5xx unk
   assert.equal(await editor.applyPreview(), false)
   assert.equal(applyAttempts, prevAttempts + 1)
 
-  // Manual reload recovers cleanly
+  // Failure and void callbacks do not confirm a refresh.
   await editor.reloadAfterUnknown()
   assert.equal(refreshedCount, 1)
+  assert.equal(editor.getState().write.phase, 'unknown')
+  await editor.reloadAfterUnknown()
+  editor.discardAll()
+  assert.equal(editor.getState().write.phase, 'unknown')
+  assert.equal(await editor.requestPreview(), false)
+  await editor.reloadAfterUnknown()
   assert.equal(editor.getState().write.phase, 'dirty')
+  assert.equal(editor.getState().descriptor?.rows['9'].revision, '7')
+  assert.equal(editor.buildRecords()[0].revision, '6')
+  assert.equal(applyAttempts, prevAttempts + 1)
   editor.dispose()
+})
+
+test('an unknown apply waits for a fresh descriptor of the same target, including prop refreshes', async () => {
+  const descriptor = sampleDescriptor()
+  for (const onRefresh of [undefined, () => {}]) {
+    const editor = createBatchEditor(descriptor, {
+      onRefresh, notifyOnOutcome: false,
+      request: async url => url.endsWith('/preview')
+        ? { response: { status: 200, ok: true }, data: { rows: [{ id: '7' }], confirmation: 'token' } }
+        : { response: { status: 503, ok: false } },
+    })
+    editor.setCell('7', 'price', '12600')
+    assert.equal(await editor.requestPreview(), true)
+    assert.equal(await editor.applyPreview(), false)
+    await editor.reloadAfterUnknown()
+    for (const invalid of [null, descriptor, { ...descriptor, applyUrl: '/other' }, { ...descriptor, rows: {} }]) {
+      editor.sync(invalid)
+      assert.equal(editor.getState().write.phase, 'unknown')
+      assert.equal(editor.getState().frozen, true)
+    }
+    editor.sync(sampleDescriptor())
+    assert.equal(editor.getState().write.phase, 'dirty')
+    assert.equal(editor.cellValue('7', 'price'), '12600')
+    assert.equal(editor.getState().write.confirmation, undefined)
+    editor.dispose()
+  }
 })
 
 test('group fills intersect authorised rows and selection in prices and shift capacities', () => {
