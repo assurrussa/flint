@@ -1,4 +1,4 @@
-package flint
+package operations
 
 import (
 	"context"
@@ -7,13 +7,17 @@ import (
 	"log/slog"
 	"time"
 
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/notification"
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint/internal/modules/notifprefs"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -85,19 +89,19 @@ func operationEvent(op Operation) string {
 
 // Only the winning terminal transition inserts a row, in its own transaction.
 // The built-in inbox is independent of external delivery.
-func (p *Panel) enqueueNotice(ctx context.Context, op Operation) error {
-	if p.operations.Load().background.Notify == nil || p.config.notifications == nil ||
+func (p *Service) enqueueNotice(ctx context.Context, op Operation) error {
+	if p.cfg.Notify == nil || p.host.ResolveNotification == nil ||
 		(op.Status != OperationReady && op.Status != OperationFailed) {
 		return nil
 	}
-	if !p.config.notifications.HasKind(operationEvent(op)) {
+	if !p.host.HasNotificationKind(operationEvent(op)) {
 		return noticeFailure(notifprefs.ErrKind)
 	}
 	now := date.Now(ctx).UnixMilli()
 	return noticeRows(ctx).Insert(ctx, db.Values{"id": op.ID, opNext: now, noticeDispatch: now})
 }
 
-func (p *Panel) dispatchNotices(ctx context.Context) error {
+func (p *Service) dispatchNotices(ctx context.Context) error {
 	now := date.Now(ctx)
 	rows, err := noticeRows(ctx).WhereLe(noticeDispatch, now.UnixMilli()).
 		OrderBy(noticeDispatch).OrderBy("id").Limit(50).Get[noticeRow](ctx)
@@ -121,8 +125,11 @@ func (p *Panel) dispatchNotices(ctx context.Context) error {
 
 // Handle claims one delivery. A retry rereads all permissions and contacts.
 // A lease prevents a previous attempt from acknowledging a newer one.
+// JobName preserves jobs queued before the module moved out of flint.
+func (OperationNoticeJob) JobName() string { return "github.com/assurrussa/flint.OperationNoticeJob" }
+
 func (job OperationNoticeJob) Handle(ctx context.Context) error {
-	p := From(ctx)
+	p := laravel.ServicesOf[*Service](ctx)
 	ctx = p.backgroundContext(ctx)
 	now := date.Now(ctx)
 	row, err := noticeRows(ctx).WhereEq("id", job.ID).WhereLe(opNext, now.UnixMilli()).First[noticeRow](ctx)
@@ -160,9 +167,9 @@ func (m operationMessage) Messages(notification.Routes) (notification.Messages, 
 	return m.payload, nil
 }
 
-func (p *Panel) sendNotice(ctx context.Context, id string) (err error) {
-	build := p.operations.Load().background.Notify
-	if build == nil || p.config.notifications == nil {
+func (p *Service) sendNotice(ctx context.Context, id string) (err error) {
+	build := p.cfg.Notify
+	if build == nil || p.host.ResolveNotification == nil {
 		return nil
 	}
 	// A mismatched host payload or route can panic in Laravel. Fail only
@@ -183,7 +190,7 @@ func (p *Panel) sendNotice(ctx context.Context, id string) (err error) {
 		return nil
 	}
 	event := operationEvent(op)
-	target, err := p.ResolveNotification(recipient, event)
+	target, err := p.host.ResolveNotification(recipient, event)
 	if err != nil {
 		return noticeFailure(err)
 	}
@@ -192,12 +199,12 @@ func (p *Panel) sendNotice(ctx context.Context, id string) (err error) {
 	}
 	payload, err := build(recipient, OperationNotice{
 		Operation: op, Event: event, Channel: target.Channel,
-		URL: p.URL(operationsPath) + "#" + op.ID, IdempotencyKey: op.ID,
+		URL: p.host.URL(operationsPath) + "#" + op.ID, IdempotencyKey: op.ID,
 	})
 	if err != nil {
 		return err
 	}
-	_, mail := target.Routes[NotificationMail]
+	_, mail := target.Routes[notifprefs.Mail]
 	if mail && (payload.Mail == nil || len(payload.Channels) != 0) ||
 		!mail && (payload.Mail != nil || len(payload.Channels) != 1) {
 		return errors.New("flint: expected one payload matching the selected notification channel")
@@ -212,8 +219,8 @@ func (p *Panel) sendNotice(ctx context.Context, id string) (err error) {
 // Transient storage and admission errors can be retried later.
 func noticeFailure(err error) error {
 	for _, stop := range []error{
-		ErrNotificationKind, ErrNotificationNoRoute, ErrOperationExpired, ErrOperationUnavailable,
-		ErrUnauthenticated, ErrAccessDenied, resource.ErrForbidden, resource.ErrNotFound,
+		notifprefs.ErrKind, notifprefs.ErrNoRoute, ErrOperationExpired, panel.ErrOperationUnavailable,
+		auth.ErrUnauthenticated, rbac.ErrDenied, resource.ErrForbidden, resource.ErrNotFound,
 	} {
 		if errors.Is(err, stop) {
 			return nil

@@ -1,4 +1,4 @@
-package flint
+package operations
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
+	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
@@ -50,21 +51,21 @@ type operationRow struct {
 }
 
 type operationInput struct {
-	ID           string         `json:"id,omitempty"`
-	Actor        Principal      `json:"actor,omitempty"`
-	Partition    string         `json:"partition,omitempty"`
-	Scope        string         `json:"scope,omitempty"`
-	Browser      bool           `json:"browser,omitempty"`
-	Export       ExportRequest  `json:"export,omitempty"`
-	Object       string         `json:"object,omitempty"`
-	Checksum     string         `json:"checksum,omitempty"`
-	Fingerprint  string         `json:"fingerprint,omitempty"`
-	Name         string         `json:"name,omitempty"`
-	ContentType  string         `json:"contentType,omitempty"`
-	Size         int64          `json:"size,omitempty"`
-	Mapping      map[string]int `json:"mapping"`
-	Preview      *ImportPreview `json:"preview,omitempty"`
-	Confirmation string         `json:"confirmation,omitempty"`
+	ID           string            `json:"id,omitempty"`
+	Actor        panel.Principal   `json:"actor,omitempty"`
+	Partition    string            `json:"partition,omitempty"`
+	Scope        string            `json:"scope,omitempty"`
+	Browser      bool              `json:"browser,omitempty"`
+	Export       exporting.Request `json:"export,omitempty"`
+	Object       string            `json:"object,omitempty"`
+	Checksum     string            `json:"checksum,omitempty"`
+	Fingerprint  string            `json:"fingerprint,omitempty"`
+	Name         string            `json:"name,omitempty"`
+	ContentType  string            `json:"contentType,omitempty"`
+	Size         int64             `json:"size,omitempty"`
+	Mapping      map[string]int    `json:"mapping"`
+	Preview      *ImportPreview    `json:"preview,omitempty"`
+	Confirmation string            `json:"confirmation,omitempty"`
 }
 
 func operationTable(ctx context.Context) *db.Query {
@@ -163,8 +164,6 @@ func operationIndexes(ctx context.Context, ops, objects string) error {
 	return nil
 }
 
-func operationHash(parts ...string) string { return panel.OperationHash(parts...) }
-
 func operationID(ctx context.Context) string {
 	var nonce [16]byte
 	_, _ = rand.Read(nonce[:])
@@ -176,7 +175,7 @@ func (in *operationInput) seal(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	b, err := json.Marshal(in)
+	b, err := json.Marshal(in) //nolint:musttag // Persist existing Principal and export field names verbatim.
 	if err != nil {
 		return "", err
 	}
@@ -196,7 +195,7 @@ func (row operationRow) decode(ctx context.Context) (operationInput, error) {
 	if err != nil {
 		return in, err
 	}
-	if err := json.Unmarshal([]byte(raw), &in); err != nil {
+	if err := json.Unmarshal([]byte(raw), &in); err != nil { //nolint:musttag // Read legacy Principal and export fields.
 		return in, err
 	}
 	if in.ID != row.ID {
@@ -268,7 +267,7 @@ func (c *operationCommand) prepare(ctx context.Context, owner operationOwner) (o
 	row := operationRow{
 		ID: operationID(ctx), Owner: owner.key, Kind: c.kind, Resource: c.resource, Format: c.format,
 		Status: OperationQueued, Total: c.total, CreatedAt: date.Now(ctx).UnixMilli(),
-		CommandKey: operationHash(owner.key, c.in.Scope, c.key),
+		CommandKey: panel.OperationHash(owner.key, c.in.Scope, c.key),
 		Digest:     digest,
 	}
 	c.in.ID, c.in.Actor, c.in.Partition = row.ID, owner.principal, owner.partition
@@ -281,20 +280,20 @@ func (c *operationCommand) prepare(ctx context.Context, owner operationOwner) (o
 func (c *operationCommand) digest() (string, error) {
 	if c.parent != "" {
 		if c.kind == applyKind {
-			return operationHash(c.kind, c.parent), nil
+			return panel.OperationHash(c.kind, c.parent), nil
 		}
 		mapping, err := json.Marshal(c.in.Mapping)
-		return operationHash(c.kind, c.resource, c.parent, string(mapping)), err
+		return panel.OperationHash(c.kind, c.resource, c.parent, string(mapping)), err
 	}
 	raw, err := json.Marshal([]any{c.in.Export, c.in.Mapping, c.in.Checksum})
-	return operationHash(c.kind, c.resource, c.format, string(raw)), err
+	return panel.OperationHash(c.kind, c.resource, c.format, string(raw)), err
 }
 
 func validCommandKey(key string) bool {
 	return len(key) > 0 && len(key) <= 255 && strings.TrimSpace(key) == key
 }
 
-func (p *Panel) submit(ctx context.Context, owner operationOwner, c operationCommand) (Operation, error) {
+func (p *Service) submit(ctx context.Context, owner operationOwner, c operationCommand) (Operation, error) {
 	row, err := c.prepare(ctx, owner)
 	if err != nil {
 		return Operation{}, err
@@ -355,7 +354,7 @@ func readyOperation(ctx context.Context, row operationRow, kind string) error {
 		}
 		return ErrOperationExpired
 	case OperationFailed:
-		return ErrOperationUnavailable
+		return panel.ErrOperationUnavailable
 	default:
 		return ErrOperationPending
 	}
