@@ -6,17 +6,20 @@ import { confirmGalleryReset, galleryDraft, galleryGrid, galleryNotification } f
 import '../shared/gallery.css'
 import '../shared/list.css'
 import { useLocale } from './locale.ts'
+import { GallerySection } from './GallerySection.tsx'
 import { Shell } from './Shell.tsx'
 import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
 export function GalleryPage(props: ShellProps) {
   const { t } = useLocale()
+  const [generation, resetSections] = useState(0)
   const [draft, setDraft] = useState(() => galleryDraft(t))
   const [sort, setSort] = useState<GridSort>()
   const [layout, setLayout] = useState<GridLayout>({})
   async function reset(trigger: EventTarget) {
     if (!await confirmGalleryReset(t, trigger)) return
+    resetSections(value => value + 1)
     setDraft(galleryDraft(t))
     setSort(undefined)
     setLayout({})
@@ -57,6 +60,8 @@ export function GalleryPage(props: ShellProps) {
         <RichTextField id="gallery-body" value={draft.body} required={false} disabled={false}
           change={body => setDraft(current => ({ ...current, body }))} />
       </section>
+      <GallerySection key={'contact-' + generation} name="gallery-contact" label={t('Contact details')} initial={t('Reception')} />
+      <GallerySection key={'delivery-' + generation} name="gallery-delivery" label={t('Delivery instructions')} initial={t('Main entrance')} />
     </div>
   </Shell>
 }

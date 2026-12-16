@@ -1,5 +1,7 @@
+import { router } from '@inertiajs/react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
+import { guardEditor } from '../shared/editorGuard.ts'
 import type { SectionDescriptor } from '../shared/contracts.ts'
 import { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
 import { createSectionEditorState, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
@@ -100,6 +102,8 @@ export function useSectionEditor(initial: SectionDescriptor, options?: Standalon
   const latestOptions = useRef(options)
   latestOptions.current = options
   const [editor] = useState(() => createSectionEditorState(initial, {
+    get load() { return latestOptions.current?.load },
+    get save() { return latestOptions.current?.save },
     stoppedMessage: options?.stoppedMessage,
     onSaved: (section, result) => latestOptions.current?.onSaved?.(section, result),
   }))
@@ -115,8 +119,13 @@ export function useSectionEditor(initial: SectionDescriptor, options?: Standalon
   return {
     state,
     setValue: editor.setValue,
+    load: editor.load,
     save: editor.save,
     resolveConflict: editor.resolveConflict,
     sync: editor.sync,
   }
+}
+
+export function useDraftGuard(active: boolean) {
+  useEffect(() => active ? guardEditor(router) : undefined, [active])
 }

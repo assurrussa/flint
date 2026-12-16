@@ -7,18 +7,21 @@ import { confirmGalleryReset, galleryDraft, galleryGrid, galleryNotification } f
 import '../shared/gallery.css'
 import '../shared/list.css'
 import { useLocale } from './locale.ts'
+import GallerySection from './GallerySection.vue'
 import Shell from './Shell.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
 
 const props = defineProps<ShellProps>()
 const { t } = useLocale()
+const generation = ref(0)
 const draft = ref(galleryDraft(t))
 const sort = ref<GridSort>()
 const layout = ref<GridLayout>({})
 const grid = computed(() => galleryGrid(t, sort.value))
 async function reset(event: MouseEvent) {
   if (!await confirmGalleryReset(t, event.currentTarget)) return
+  generation.value++
   draft.value = galleryDraft(t)
   sort.value = undefined
   layout.value = {}
@@ -61,6 +64,8 @@ async function reset(event: MouseEvent) {
         <label class="flint-sr-only" id="gallery-body-label" for="gallery-body">{{ t('Formatted text') }}</label>
         <RichTextField id="gallery-body" :value="draft.body" :required="false" :disabled="false" @change="draft.body = $event" />
       </section>
+      <GallerySection :key="'contact-' + generation" name="gallery-contact" :label="t('Contact details')" :initial="t('Reception')" />
+      <GallerySection :key="'delivery-' + generation" name="gallery-delivery" :label="t('Delivery instructions')" :initial="t('Main entrance')" />
     </div>
   </Shell>
 </template>
