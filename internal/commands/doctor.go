@@ -25,6 +25,7 @@ type DoctorResource struct {
 
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
+	histories          []auditTarget
 	Client             string
 	Contract           int
 	BundleVersion      string
@@ -144,6 +145,7 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot) DoctorReport {
 		checkRegistryInventory(s),
 	)
 	checks = append(checks, checkDatabase(ctx, s)...)
+	checks = append(checks, checkAuditTargets(ctx, s.histories)...)
 
 	var summary DoctorSummary
 	for _, check := range checks {

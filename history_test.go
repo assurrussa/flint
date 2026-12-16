@@ -91,7 +91,8 @@ func newHistoryFixture(t *testing.T, enabled bool) historyFixture {
 	t.Helper()
 	return historyFixtureOn(t, enabled, nil)
 }
-func historyFixtureOn(t *testing.T, enabled bool, conn *db.DB) historyFixture {
+
+func historyFixtureOn(t *testing.T, enabled bool, conn *db.DB, databases ...flint.AuditSource) historyFixture {
 	t.Helper()
 	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
 	reader := flint.Principal{Namespace: "staff", Subject: "reader"}
@@ -133,7 +134,7 @@ func historyFixtureOn(t *testing.T, enabled bool, conn *db.DB) historyFixture {
 		source.snapshot.Assignments = append(source.snapshot.Assignments, flint.AccessAssignment{
 			Principal: actor, RoleID: "audit", Scope: flint.ScopeRef{Kind: "team", ID: "north"},
 		})
-		modules = append(modules, flint.AuditLog(), flint.RolePreview())
+		modules = append(modules, flint.AuditLogFrom(databases...), flint.RolePreview())
 	}
 	p := flint.New(cfg, modules...)
 	opts := appearanceAppOptions(t, p, "fixture_")

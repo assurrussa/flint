@@ -8,6 +8,7 @@ import (
 	"time"
 
 	audit "github.com/assurrussa/laravel-go-audit"
+	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/exporting"
@@ -19,22 +20,31 @@ import (
 )
 
 type Service struct {
+	sources   []Source
 	journal   *audit.Journal
 	resources map[string]laravelmodel.Compiled
 }
 
-func New(j *audit.Journal, resources map[string]laravelmodel.Compiled, access bool) (*Service, error) {
+func New(j *audit.Journal, resources map[string]laravelmodel.Compiled, access bool, sources ...Source) (*Service, error) {
 	if j == nil {
 		return nil, errors.New("flint: AuditLog requires Config.Journal")
 	}
 	if !access {
 		return nil, errors.New("flint: AuditLog requires Access")
 	}
-	return &Service{journal: j, resources: resources}, nil
+	if len(sources) == 0 {
+		sources = []Source{{Key: "default", Label: "Default"}}
+	}
+	if err := validateSources(sources); err != nil {
+		return nil, err
+	}
+	return &Service{journal: j, resources: resources, sources: sources}, nil
 }
 
 // AuditFilter selects a page of event headers. Until is an exclusive bound.
 type AuditFilter struct {
+	// Database selects a registered journal. Source filters the event channel within that journal.
+	Database                                                    string
 	From, Until                                                 time.Time
 	Resource, RecordID, Source, Actor, Action, Outcome, GroupID string
 	Cursor                                                      int64
@@ -60,13 +70,27 @@ func (s *Service) List(ctx context.Context, f AuditFilter) (history.Page, error)
 	if s == nil {
 		return history.Page{}, panel.ErrOperationUnavailable
 	}
-	if err := authorizeAudit(ctx); err != nil {
+	selected, _, err := s.selectSource(ctx, f.Database)
+	if err != nil {
 		return history.Page{}, err
 	}
-	page, err := s.journal.List(ctx, audit.Filter{
+	return s.list(ctx, selected, f)
+}
+
+func (s *Service) list(ctx context.Context, selected Source, f AuditFilter) (history.Page, error) {
+	journalCtx := ctx
+	if selected.Connection != nil {
+		if db.InTransaction(ctx) && selected.Connection.Within(ctx) != db.From(ctx) {
+			return history.Page{}, resource.ErrForbidden
+		}
+		if !db.InTransaction(ctx) {
+			journalCtx = selected.Connection.Context(ctx)
+		}
+	}
+	page, err := s.journal.List(journalCtx, audit.Filter{
 		Resource: f.Resource, RecordID: f.RecordID, Actor: f.Actor, Source: f.Source, Action: f.Action,
 		GroupID: f.GroupID, Outcome: f.Outcome, From: f.From, Until: f.Until, Cursor: f.Cursor, Limit: f.Limit,
-		Authorize: s.auditVisibility(),
+		Authorize: s.auditVisibility(ctx),
 	})
 	if errors.Is(err, audit.ErrInvalid) {
 		return history.Page{}, resource.ErrInvalidQuery
@@ -84,7 +108,7 @@ func (s *Service) List(ctx context.Context, f AuditFilter) (history.Page, error)
 	return result, nil
 }
 
-func (s *Service) auditVisibility() audit.Policy {
+func (s *Service) auditVisibility(authority context.Context) audit.Policy {
 	type subject struct {
 		resource, id, scope, lifetime string
 		collection                    bool
@@ -103,7 +127,7 @@ func (s *Service) auditVisibility() audit.Policy {
 		if err, ok := known[key]; ok {
 			return err
 		}
-		err := s.checkAuditEntry(ctx, e)
+		err := s.checkAuditEntry(authority, ctx, e)
 		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) || errors.Is(err, resource.ErrInvalidQuery) {
 			err = audit.ErrForbidden
 		}
@@ -134,7 +158,17 @@ func checkAuditScope(ctx context.Context, original string) error {
 	return nil
 }
 
-func (s *Service) checkAuditEntry(ctx context.Context, e audit.Entry) error {
+func (s *Service) checkAuditEntry(ctx, journalCtx context.Context, e audit.Entry) error {
+	if e.Resource != "" {
+		expected := db.From(ctx)
+		if model, ok := s.resources[e.Resource].(laravelmodel.HistoryDatabase); ok && e.Kind != exporting.Event &&
+			model.HistoryConnection() != nil {
+			expected = model.HistoryConnection()
+		}
+		if expected.Pool() != db.From(journalCtx).Pool() {
+			return audit.ErrForbidden
+		}
+	}
 	if err := checkAuditScope(ctx, e.Scope); err != nil {
 		return err
 	}
@@ -166,7 +200,7 @@ func (s *Service) checkAuditEntry(ctx context.Context, e audit.Entry) error {
 	if e.Scope != scope {
 		return audit.ErrForbidden
 	}
-	active, err := s.journal.IsCurrent(ctx, e)
+	active, err := s.journal.IsCurrent(journalCtx, e)
 	if err != nil {
 		return err
 	}

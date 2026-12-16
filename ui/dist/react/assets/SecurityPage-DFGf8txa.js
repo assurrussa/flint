@@ -1,0 +1,1 @@
+export{n as SecurityPage}from"./access-security-BLsq2UMt.js";
