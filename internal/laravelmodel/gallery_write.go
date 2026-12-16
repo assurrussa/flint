@@ -18,6 +18,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/galleryreceipt"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/resourcefiles"
 	"github.com/assurrussa/flint/resource"
 )
@@ -42,18 +43,46 @@ func (s *store[T]) galleryUploadAvailable(ctx context.Context, b *galleryTargetB
 	return !tracked || conn == nil || conn.Pool() == db.From(writeAuthorityContext(ctx)).Pool()
 }
 
-func (s *store[T]) AuthorizeGalleryTUS(ctx context.Context, parentID, field string) error {
+// Recheck the same visibility as LoadGallery before accepting bytes or
+// resolving a receipt. Use the writers without locking rows for the transfer.
+// SaveGallery locks and checks membership again in the write transaction.
+func (s *store[T]) galleryForUpload(
+	ctx context.Context, parentID, field string, mode resource.UploadMode,
+) (*boundGallery, error) {
+	if !accesscheck.AllowsMutation(ctx) {
+		return nil, resource.ErrForbidden
+	}
 	g, err := s.gallery(field)
-	if err != nil || g.bind.file.field.Upload.Mode != resource.TUS {
-		return resource.ErrNotFound
+	if err != nil || g.bind.file.field.Upload.Mode != mode {
+		return nil, resource.ErrNotFound
 	}
-	if !g.field.Update || !accesscheck.AllowsMutation(ctx) || !s.galleryUploadAvailable(ctx, g.bind) {
-		return resource.ErrForbidden
+	if !g.field.Update || !s.galleryUploadAvailable(ctx, g.bind) {
+		return nil, resource.ErrForbidden
 	}
-	if _, err := s.galleryParent(db.Writer(ctx), parentID, resource.Update); err != nil {
-		return err
+	ctx = panelstore.OperationWriter(ctx)
+	parent, err := s.galleryParent(ctx, parentID)
+	if err != nil {
+		return nil, err
 	}
-	return g.target.Authorize(ctx, resource.Create)
+	if err := s.authorize(ctx, resource.Update, &parent); err != nil {
+		return nil, err
+	}
+	if err := g.target.Authorize(ctx, resource.Create); err != nil {
+		return nil, err
+	}
+	_, complete, err := g.target.loadGalleryItems(ctx, parentID, g.bind)
+	if err != nil {
+		return nil, err
+	}
+	if !complete {
+		return nil, resource.ErrForbidden
+	}
+	return g, nil
+}
+
+func (s *store[T]) AuthorizeGalleryTUS(ctx context.Context, parentID, field string) error {
+	_, err := s.galleryForUpload(ctx, parentID, field, resource.TUS)
+	return err
 }
 
 // StageGalleryFile validates and stores a single multipart upload on the attachment resource's
@@ -61,20 +90,8 @@ func (s *store[T]) AuthorizeGalleryTUS(ctx context.Context, parentID, field stri
 func (s *store[T]) StageGalleryFile(
 	ctx context.Context, parentID, fieldKey string, upload *web.Upload,
 ) (resource.StagedGalleryUpload, error) {
-	if !accesscheck.AllowsMutation(ctx) {
-		return resource.StagedGalleryUpload{}, resource.ErrForbidden
-	}
-	g, err := s.gallery(fieldKey)
+	g, err := s.galleryForUpload(ctx, parentID, fieldKey, resource.Multipart)
 	if err != nil {
-		return resource.StagedGalleryUpload{}, err
-	}
-	if g.bind.file.field.Upload.Mode != resource.Multipart {
-		return resource.StagedGalleryUpload{}, resource.ErrNotFound
-	}
-	if !g.field.Update {
-		return resource.StagedGalleryUpload{}, resource.ErrForbidden
-	}
-	if _, err := s.galleryParent(db.Writer(ctx), parentID, resource.Update); err != nil {
 		return resource.StagedGalleryUpload{}, err
 	}
 	return g.target.stageGalleryFile(ctx, s.descriptor.Key, parentID, fieldKey, g.bind, upload)
@@ -84,17 +101,8 @@ func (s *store[T]) StageGalleryFile(
 func (s *store[T]) StageGalleryTUS(
 	ctx context.Context, parentID, fieldKey, receipt string,
 ) (resource.StagedGalleryUpload, error) {
-	if !accesscheck.AllowsMutation(ctx) {
-		return resource.StagedGalleryUpload{}, resource.ErrForbidden
-	}
-	g, err := s.gallery(fieldKey)
+	g, err := s.galleryForUpload(ctx, parentID, fieldKey, resource.TUS)
 	if err != nil {
-		return resource.StagedGalleryUpload{}, err
-	}
-	if !g.field.Update || !s.galleryUploadAvailable(ctx, g.bind) {
-		return resource.StagedGalleryUpload{}, resource.ErrForbidden
-	}
-	if _, err := s.galleryParent(db.Writer(ctx), parentID, resource.Update); err != nil {
 		return resource.StagedGalleryUpload{}, err
 	}
 	return g.target.stageGalleryTUS(ctx, s.descriptor.Key, parentID, fieldKey, g.bind, receipt)
@@ -103,16 +111,15 @@ func (s *store[T]) StageGalleryTUS(
 func (s *store[T]) stageGalleryFile(
 	ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, upload *web.Upload,
 ) (resource.StagedGalleryUpload, error) {
-	if err := s.Authorize(ctx, resource.Create); err != nil {
-		return resource.StagedGalleryUpload{}, err
-	}
 	if upload == nil {
 		return resource.StagedGalleryUpload{}, &resource.ValidationError{
 			Fields: map[string]string{fieldKey: "Select a file to upload."},
 		}
 	}
 	if err := resourcefiles.Validate(upload, b.file.field.Upload); err != nil {
-		return resource.StagedGalleryUpload{}, err
+		return resource.StagedGalleryUpload{}, &resource.ValidationError{
+			Fields: map[string]string{fieldKey: err.Error()},
+		}
 	}
 	disk, err := s.galleryDisk(ctx, b.file)
 	if err != nil {
@@ -156,9 +163,6 @@ func (s *store[T]) stageGalleryFile(
 func (s *store[T]) stageGalleryTUS(
 	ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, receipt string,
 ) (resource.StagedGalleryUpload, error) {
-	if err := s.Authorize(ctx, resource.Create); err != nil {
-		return resource.StagedGalleryUpload{}, err
-	}
 	u := b.file.field.Upload
 	if receipt == "" || u == nil || u.Mode != resource.TUS || u.Resumable == nil {
 		return resource.StagedGalleryUpload{}, resource.ErrNotFound

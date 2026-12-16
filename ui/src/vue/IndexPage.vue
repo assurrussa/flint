@@ -373,7 +373,7 @@ function actionLabel(kind: RowAction) {
           <template v-for="field in filterFields" :key="field.key">
             <label v-if="field.kind === 'toggle'" class="flint-filter-toggle">
               <input :id="'filter-' + field.key" :name="'filter.' + field.key" type="checkbox"
-                     value="true" :checked="toggleChecked(filters?.[field.key])">
+                     value="true" :checked="toggleChecked(filters?.[field.key], field.defaultChecked)">
               {{ localized(locale.language, field.label, field.labels) }}
             </label>
             <div v-else-if="isRangeFilterKind(field.kind)" class="flint-field">

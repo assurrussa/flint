@@ -303,6 +303,9 @@ filter with additional conditions.
 
 ## Defaults and context for model lists
 
+Reuse [Laravel model scopes as filters](native-scopes.md) with typed arguments.
+[Resource links](resource-links.md) carry the selected filters, sort and page to the same list under the current panel prefix.
+
 `ModelOptions.DefaultFilters` sets server-side fallbacks for registered
 filters. For example, open a catalogue in city 1 and show only active
 products until the operator searches for a particular product.

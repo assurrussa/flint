@@ -18,7 +18,7 @@ func (h resourceHandler) putTitleAction(r *web.Request, props inertia.Props, que
 	}
 	list := resource.ListContext{Filters: query.Filters}
 	if canCreate {
-		list.CreateURL = withSelection(h.collectionURL(r)+"/create", query)
+		list.CreateURL = panelweb.ListLocation(h.collectionURL(r)+"/create", query)
 	}
 	action, err := h.resource.ListTitleAction(r.Context(), list)
 	if err != nil || (action.URL == "" && action.Label == "" && len(action.Labels) == 0) {

@@ -30,13 +30,16 @@ func UploadRoute(path string, handler web.Handler, maxBytes int64) Route {
 
 func IsUploadRoute(route Route) bool { return route.uploadLimit > 0 }
 
+// UploadFormOverhead reserves space for multipart headers and form fields.
+const UploadFormOverhead = 64 << 10
+
 // LimitUpload narrows host limits before session/CSRF middleware or Laravel reads the body.
 func LimitUpload(r *web.Request, route Route) {
 	if route.uploadLimit == 0 {
 		return
 	}
 	limits := r.Limits()
-	if budget := route.uploadLimit + 64<<10; limits.Uploads < 0 || limits.Uploads > budget {
+	if budget := route.uploadLimit + UploadFormOverhead; limits.Uploads < 0 || limits.Uploads > budget {
 		limits.Uploads = budget
 	}
 	if limits.Body < 0 || limits.Body > 16<<10 {

@@ -51,6 +51,7 @@ export interface Filter {
   label: string
   labels?: Localized
   kind: string
+  defaultChecked?: boolean
   choices?: FieldChoice[]
 }
 
@@ -258,6 +259,7 @@ export interface SettingItem {
 }
 
 export interface ShellProps {
+  headerLinks?: { id: string, label: string, labels?: Record<string, string>, icon?: string, count?: number, url: string }[]
   notificationCenter?: import('./inbox.ts').NotificationCenter
   operationCenter?: import('./operations.ts').OperationCenter
   recordNavigation?: { url: string, resources: string[], badgeSeconds: number }

@@ -83,7 +83,8 @@ export function resourceSearch(resource: Resource) {
 }
 
 // The server accepts Go's boolean spellings in direct and saved URLs.
-export function toggleChecked(value?: string) {
+export function toggleChecked(value?: string, defaultChecked = false) {
+  if (!value) return defaultChecked
   return value === 'true' || value === '1' || value === 't' || value === 'T' || value === 'True' || value === 'TRUE'
 }
 
@@ -191,7 +192,8 @@ export function listSearchFilters(filters: Record<string, string>, key: string, 
 
 export function listFilterURL(props: ListLocation, form: FormData, view?: string) {
   const filters: Record<string, string> = {}
-  for (const { key, kind } of resourceFilters(props.resource)) {
+  for (const filter of resourceFilters(props.resource)) {
+    const { key, kind } = filter
     const previous = props.filters?.[key]
     if (isRangeFilterKind(kind)) {
       const from = form.get('filter.' + key + '.from')
@@ -207,6 +209,7 @@ export function listFilterURL(props: ListLocation, form: FormData, view?: string
       // Unchecked alone cannot distinguish false from an absent condition.
       // Keep an explicit false until its chip is removed or filters are reset.
       if (value === 'true') filters[key] = previous && toggleChecked(previous) ? previous : 'true'
+      else if ('defaultChecked' in filter && filter.defaultChecked) filters[key] = 'false'
       else if (previous && !toggleChecked(previous) && !(props.resource.softDelete && key === 'deleted')) filters[key] = previous
     } else if (typeof value === 'string' && (value !== '' || (previous === '' && matchesEmpty(props.resource, key)))) {
       filters[key] = value

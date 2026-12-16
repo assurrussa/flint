@@ -283,7 +283,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err := validateWriteMode(def, options, fields); err != nil {
 		return nil, err
 	}
-	filters, err := compileFilters(fields, options.Filters)
+	filters, err := compileFilters(fields, options.Filters, options.DefaultFilters)
 	if err != nil {
 		return nil, err
 	}
@@ -495,6 +495,9 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 		declared.Label = declared.Key
 	}
 	declared.Labels = maps.Clone(declared.Labels)
+	if declared.ToggleFilter.DefaultChecked {
+		return binding{}, errors.New("default checked state requires a scope toggle and a resource default filter")
+	}
 	if toggle := declared.ToggleFilter; toggle.Kind != "" || toggle.Key != "" || toggle.Label != "" || len(toggle.Labels) != 0 {
 		if !declared.Read || declared.Kind != resource.Boolean {
 			return binding{}, errors.New("toggle filter requires a readable boolean field")

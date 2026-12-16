@@ -30,6 +30,7 @@ import (
 	"github.com/assurrussa/flint/internal/modules/notifprefs"
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
 	"github.com/assurrussa/flint/internal/modules/search"
+	"github.com/assurrussa/flint/internal/modules/sidebar"
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -552,6 +553,12 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		return nil, err
 	}
 	ctx.registry = registry
+	if err := sidebar.ValidateHeaderLinks(registry.HeaderLinks, registry.NavByID, ops.resources); err != nil {
+		return nil, err
+	}
+	if err := panelweb.ValidateWidgetLinks(registry.Widgets, ops.resources); err != nil {
+		return nil, err
+	}
 	ctx.operations.searchProviders = registry.SearchProviders
 	for _, module := range registry.Ordered {
 		if module.ServerRuntime != nil {

@@ -3,27 +3,38 @@ import { computed, nextTick, onMounted, onScopeDispose, shallowRef, watch } from
 
 import {
   accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, memberChange,
-  principalKey, principalLabel, roleChange, rolePermissionState, type AccessAssignment, type AccessData,
+  principalKey, principalLabel, roleAssignments, roleChange, rolePermissionState, type AccessAssignment, type AccessData,
   type AccessPrincipal, type AccessRole,
 } from '../shared/access.ts'
 import '../shared/access.css'
-import { accessTabs, initialAccessTab, nextAccessTab, rememberAccessTab, type AccessTab } from '../shared/accessTabs.ts'
+import { permissionGroups } from '../shared/accessPermissions.ts'
+import { accessSelection, accessTabs, assignmentURL, nextAccessTab, rememberAccessTab, type AccessTab } from '../shared/accessTabs.ts'
 import type { ShellProps } from '../shared/contracts.ts'
+import { keyboardModifiesClick } from '../shared/navigation.ts'
+import Badge from './Badge.vue'
+import { useDraftGuard } from './composables.ts'
+import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import RolePermissions from './RolePermissions.vue'
 import Shell from './Shell.vue'
 
 const props = defineProps<ShellProps & { accessData: AccessData }>()
 const { t } = useLocale()
-const active = shallowRef(initialAccessTab())
-const syncTab = () => { active.value = initialAccessTab() }
+const selection = shallowRef(accessSelection())
+const active = computed(() => selection.value.tab)
+const syncTab = () => { selection.value = accessSelection() }
 onMounted(() => window.addEventListener('hashchange', syncTab))
 onScopeDispose(() => {
   if (typeof window !== 'undefined') window.removeEventListener('hashchange', syncTab)
 })
 function select(tab: AccessTab) {
-  active.value = tab
-  rememberAccessTab(tab)
+  selection.value = rememberAccessTab(tab)
+}
+function follow(event: MouseEvent, id?: string) {
+  if (keyboardModifiesClick(event)) return
+  event.preventDefault()
+  selection.value = rememberAccessTab('assignments', id)
+  document.getElementById('access-tab-assignments')?.focus()
 }
 function tabKey(tab: AccessTab, event: KeyboardEvent) {
   const target = nextAccessTab(tab, event.key)
@@ -34,6 +45,7 @@ function tabKey(tab: AccessTab, event: KeyboardEvent) {
 }
 let editor = createAccessEditor(props.accessData)
 const state = shallowRef(editor.getState())
+useDraftGuard(() => state.value.drafts.length > 0)
 let unsubscribe = editor.subscribe(() => { state.value = editor.getState() })
 onScopeDispose(() => unsubscribe())
 const roleForm = shallowRef<AccessRole | 'new'>()
@@ -45,7 +57,8 @@ const roleIDInput = shallowRef<HTMLInputElement>()
 const roleNameInput = shallowRef<HTMLInputElement>()
 const scopeMode = shallowRef('')
 const scopeKind = shallowRef('')
-async function openRole(role: AccessRole | 'new') {
+async function openRole(role: AccessRole | 'new', event: MouseEvent) {
+  if (!await editor.startRole(event.currentTarget as HTMLElement)) return
   draftID.value = role === 'new' ? '' : role.id
   draftName.value = role === 'new' ? '' : role.name
   roleForm.value = role
@@ -54,6 +67,7 @@ async function openRole(role: AccessRole | 'new') {
   input?.focus()
 }
 async function closeRole() {
+  editor.markDraft('roles', false)
   roleForm.value = undefined
   await nextTick()
   createButton.value?.focus()
@@ -76,13 +90,19 @@ const owners = computed(() => new Set((state.value.data.snapshot.superusers ?? [
 const members = computed(() => state.value.data.snapshot.members ?? [])
 const roles = computed(() => state.value.data.snapshot.roles ?? [])
 const assignments = computed(() => state.value.data.snapshot.assignments ?? [])
+const filtered = computed(() => roleAssignments(state.value.data.snapshot, selection.value.role))
+const path = computed(() => state.value.data.url || accessURL)
 const knownKinds = computed(() => [...new Set(assignments.value.map(a => a.scope.kind).filter(Boolean))])
 const knownIDs = computed(() => [...new Set(assignments.value.filter(a => a.scope.kind === scopeKind.value && a.scope.id).map(a => a.scope.id))])
 const memberAssignments = computed(() => assignmentsByMember(assignments.value))
 const roleNames = computed(() => new Map(roles.value.map(role => [role.id, role.name])))
 const permissionState = computed(() => rolePermissionState(editingRole.value, state.value.data))
 const disabled = computed(() => state.value.busy || state.value.stale)
-const refresh = () => void editor.refresh()
+const refresh = (event: MouseEvent) => void editor.refresh(event.currentTarget as HTMLElement)
+
+function roleInput(event: Event) {
+  if ((event.target as HTMLInputElement).type !== 'search') editor.markDraft('roles')
+}
 
 function removeMember(member: AccessPrincipal, event: MouseEvent) {
   void editor.remove({ operation: 'remove_member', principal: member }, {
@@ -126,7 +146,7 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
     <header class="flint-heading">
       <h1>{{ t('Access') }}</h1>
       <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="refresh">
-        {{ t('Refresh') }}
+        <Icon name="refresh" />{{ t('Refresh') }}
       </button>
     </header>
     <p v-if="state.message" :class="{ 'flint-alert': state.message.kind === 'error' }"
@@ -148,29 +168,38 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
         <div class="flint-access-heading">
           <h2 id="access-roles">{{ t('Roles') }}</h2>
           <button v-if="state.data.writable" ref="createButton" class="flint-button" type="button" :disabled="disabled || !!roleForm"
-            @click="openRole('new')">{{ t('Create role') }}</button>
+            @click="openRole('new', $event)"><Icon name="plus" />{{ t('Create role') }}</button>
         </div>
         <p class="flint-access-hint">{{ t('Define what someone can do. Assign the role to a member under Assignments to grant access.') }}</p>
         <p v-if="roles.length === 0">{{ t('No roles.') }}</p>
         <ul v-else>
-          <li v-for="role in roles" :key="role.id">
-            <div>
-              {{ role.name }} <code>{{ role.id }}</code>
+          <li v-for="role in roles" :key="role.id" class="flint-access-role">
+            <div class="flint-role-info">
+              <div class="flint-role-title"><strong>{{ role.name }}</strong> <code>{{ role.id }}</code></div>
               <details v-if="role.permissions?.length" class="flint-role-permissions-summary">
                 <summary>{{ t('Permissions: {count}', { count: role.permissions.length }) }}</summary>
-                <small>{{ role.permissions.join(', ') }}</small>
+                <div v-for="group in permissionGroups(role.permissions, t)" :key="group.key" class="flint-role-group">
+                  <strong>{{ group.label }}</strong>
+                  <span v-for="choice in group.choices" :key="choice.key">{{ choice.label }} <code>{{ choice.key }}</code></span>
+                </div>
               </details>
               <small v-else>{{ t('No permissions.') }}</small>
             </div>
+            <a :href="assignmentURL(path, role.id)" class="flint-role-assignments"
+              :aria-label="t('Assignments for {role}: {count}', { role: role.name, count: filtered.counts.get(role.id) ?? 0 })"
+              @click="follow($event, role.id)">
+              {{ t('Assignments') }} <Badge>{{ filtered.counts.get(role.id) ?? 0 }}</Badge>
+            </a>
             <div v-if="state.data.writable" class="flint-actions">
               <button class="flint-button flint-button-secondary" type="button"
-                :disabled="disabled || editingRole?.id === role.id" @click="openRole(role)">{{ t('Edit') }}</button>
+                :disabled="disabled || editingRole?.id === role.id" @click="openRole(role, $event)"><Icon name="pencil" />{{ t('Edit') }}</button>
               <button class="flint-button flint-button-danger" type="button"
-                :disabled="disabled" @click="removeRole(role, $event)">{{ t('Delete') }}</button>
+                :disabled="disabled" @click="removeRole(role, $event)"><Icon name="trash" />{{ t('Delete') }}</button>
             </div>
           </li>
         </ul>
-        <form v-if="state.data.writable && roleForm" class="flint-role-form" :key="editingRole?.id ?? ''" @submit.prevent="onSubmit($event, form => roleChange(form, editingRole))">
+        <form v-if="state.data.writable && roleForm" class="flint-role-form" :key="editingRole?.id ?? ''"
+          @input="roleInput" @change="roleInput" @submit.prevent="onSubmit($event, form => roleChange(form, editingRole))">
           <fieldset :disabled="disabled">
             <legend>{{ t(editingRole ? 'Edit role' : 'Create role') }}</legend>
             <div class="flint-access-fields">
@@ -225,7 +254,7 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
               :disabled="disabled" @click="removeMember(member, $event)">{{ t('Remove membership') }}</button>
           </li>
         </ul>
-        <form v-if="state.data.writable" @submit.prevent="onSubmit($event, memberChange)">
+        <form v-if="state.data.writable" @input="editor.markDraft('members')" @submit.prevent="onSubmit($event, memberChange)">
           <fieldset :disabled="disabled">
             <div class="flint-access-fields">
               <div class="flint-field">
@@ -258,9 +287,13 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
       <section class="flint-panel flint-section" aria-labelledby="access-assignments">
         <h2 id="access-assignments">{{ t('Assigned roles') }}</h2>
         <p class="flint-access-hint">{{ t('Choose who gets the role and where it applies.') }}</p>
-        <p v-if="assignments.length === 0">{{ t('No role assignments.') }}</p>
+        <div v-if="selection.role !== undefined" class="flint-assignment-filter">
+          <Badge tone="info">{{ filtered.role?.name ?? t('This role is unavailable.') }}</Badge>
+          <a :href="assignmentURL(path)" @click="follow($event)">{{ t('Show all assignments') }}</a>
+        </div>
+        <p v-if="!filtered.visible.length">{{ t('No role assignments.') }}</p>
         <ul v-else>
-          <li v-for="assignment in assignments" :key="assignmentKey(assignment)">
+          <li v-for="assignment in filtered.visible" :key="assignmentKey(assignment)">
             <span>
               {{ principalLabel(assignment.principal) }}
               <small>{{ roleNames.get(assignment.roleId) ?? assignment.roleId }} · {{ scopeLabel(assignment) }}</small>
@@ -270,6 +303,7 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
           </li>
         </ul>
         <form v-if="state.data.writable && members.length !== 0 && roles.length !== 0"
+          @input="editor.markDraft('assignments')" @change="editor.markDraft('assignments')"
           @submit.prevent="onSubmit($event, form => assignmentChange(form, members))">
           <fieldset :disabled="disabled">
             <div class="flint-access-fields">

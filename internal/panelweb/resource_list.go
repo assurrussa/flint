@@ -95,6 +95,29 @@ func ListPageURL(path string, query resource.Query, size int) *url.URL {
 	return &url.URL{Path: path, RawQuery: values.Encode()}
 }
 
+// Rebuild from the resource's list parameters, never a caller-supplied URL.
+// Keep the current position, not the links to the next or previous page.
+func ListSelection(query resource.Query) string {
+	base := ListPageURL("", query, query.PageSize)
+	if query.Cursor == "" && query.Page <= 1 {
+		return base.RawQuery
+	}
+	params := base.Query()
+	if query.Cursor != "" {
+		params.Set("cursor", query.Cursor)
+	} else {
+		params.Set("page", strconv.Itoa(query.Page))
+	}
+	return params.Encode()
+}
+
+func ListLocation(path string, query resource.Query) string {
+	if selection := ListSelection(query); selection != "" {
+		return path + "?" + selection
+	}
+	return path
+}
+
 // ListPager is render-ready navigation sent to either panel client.
 type ListPager struct {
 	Previous string              `json:"previous,omitempty"`

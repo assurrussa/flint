@@ -44,7 +44,7 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
   const label = localized(language, filter.label, filter.labels)
   if (filter.kind === 'toggle') {
     return <label className="flint-filter-toggle">
-      <input id={id} name={name} type="checkbox" value="true" defaultChecked={toggleChecked(value)} />
+      <input id={id} name={name} type="checkbox" value="true" defaultChecked={toggleChecked(value, filter.defaultChecked)} />
       {label}
     </label>
   }
