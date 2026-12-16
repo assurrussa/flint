@@ -242,7 +242,7 @@ func (s *store[T]) SaveGallery(
 		return resource.GalleryState{}, err
 	}
 
-	var savedItems []resource.GalleryItem
+	var savedItems galleryItems
 	var nextRev int64
 	writer, err := s.writeContext(ctx)
 	if err != nil {
@@ -285,7 +285,7 @@ func (s *store[T]) SaveGallery(
 	return resource.GalleryState{
 		Field:      fieldKey,
 		Revision:   strconv.FormatInt(nextRev, 10),
-		Items:      savedItems,
+		Items:      savedItems.public(),
 		Upload:     g.target.galleryUploadInfo(g.bind),
 		MinItems:   g.cfg.MinItems,
 		MaxItems:   g.cfg.MaxItems,
@@ -336,7 +336,7 @@ func (s *store[T]) bumpGalleryRevision(ctx context.Context, parent T, current in
 
 // A hook may have touched an earlier sibling or changed membership.
 // Only commit the complete, authorized set and its actual final revisions.
-func (g *boundGallery) checkSavedItems(ctx context.Context, parentID string, saved []resource.GalleryItem) error {
+func (g *boundGallery) checkSavedItems(ctx context.Context, parentID string, saved galleryItems) error {
 	current, complete, err := g.target.loadGalleryItems(ctx, parentID, g.bind)
 	if err != nil {
 		return err
@@ -436,26 +436,36 @@ func (s *store[T]) lockedGallerySet(
 	return byID, disk, nil
 }
 
+// An earlier delete hook can change the next row without bumping its revision.
+func (s *store[T]) recheckGalleryRemoval(
+	ctx context.Context, parentID string, b *galleryTargetBinding, disk, id string, original T,
+) error {
+	q, _, err := s.galleryQuery(ctx, parentID, b)
+	if err != nil {
+		return err
+	}
+	row, err := s.findOn(ctx, q, id, true, false)
+	if errors.Is(err, resource.ErrNotFound) {
+		return errGalleryConflict
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.checkGalleryRow(b, original, row); err != nil {
+		return err
+	}
+	_, err = s.visibleGalleryID(ctx, row, b, disk)
+	return err
+}
+
 // Remove only the requested attachment rows, keeping the physical bytes on disk.
 func (s *store[T]) removeGalleryItemsTx(
-	ctx context.Context, parentID string, b *galleryTargetBinding, disk string, removed []resource.RevisionedID,
+	ctx context.Context, parentID string, b *galleryTargetBinding, disk string,
+	removed []resource.RevisionedID, original map[string]T,
 ) error {
 	for i, rem := range removed {
 		if i > 0 {
-			// A preceding delete hook can reparent the next row without
-			// touching its revision. Delete by ID alone would then be unsafe.
-			q, _, err := s.galleryQuery(ctx, parentID, b)
-			if err != nil {
-				return err
-			}
-			row, err := s.findOn(ctx, q, rem.ID, true, false)
-			if errors.Is(err, resource.ErrNotFound) {
-				return errGalleryConflict
-			}
-			if err != nil {
-				return err
-			}
-			if _, err := s.visibleGalleryID(ctx, row, b, disk); err != nil {
+			if err := s.recheckGalleryRemoval(ctx, parentID, b, disk, rem.ID, original[rem.ID]); err != nil {
 				return err
 			}
 		}
@@ -472,24 +482,31 @@ func (s *store[T]) removeGalleryItemsTx(
 func (s *store[T]) saveGalleryItemsTx(
 	ctx context.Context, parentID string, b *galleryTargetBinding,
 	input resource.GallerySaveInput, verified map[int]galleryreceipt.Payload,
-) ([]resource.GalleryItem, error) {
+) (galleryItems, error) {
 	byID, disk, err := s.lockedGallerySet(ctx, parentID, b, input)
 	if err != nil {
 		return nil, err
 	}
 	if len(input.Removed) > 0 {
-		if err := s.removeGalleryItemsTx(ctx, parentID, b, disk, input.Removed); err != nil {
+		if err := s.removeGalleryItemsTx(ctx, parentID, b, disk, input.Removed, byID); err != nil {
 			return nil, err
 		}
 		// The attachment's delete callback and AfterWrite run inside this
 		// transaction. They may have changed membership or a sibling revision.
 		input.Removed = nil
+		original := byID
 		byID, disk, err = s.lockedGallerySet(ctx, parentID, b, input)
 		if err != nil {
 			return nil, err
 		}
+		for id, row := range byID {
+			if err := s.checkGalleryRow(b, original[id], row); err != nil {
+				return nil, err
+			}
+		}
 	}
-	if err := s.reserveGalleryPositions(ctx, b, byID, input.Items); err != nil {
+	positions, err := s.reserveGalleryPositions(ctx, b, byID, input.Items)
+	if err != nil {
 		return nil, err
 	}
 
@@ -510,7 +527,7 @@ func (s *store[T]) saveGalleryItemsTx(
 			finalRows = append(finalRows, created)
 			continue
 		}
-		updated, err := s.updateGalleryRowTx(ctx, b, byID[item.ID], wantPos, wantCover)
+		updated, err := s.updateGalleryRowTx(ctx, b, byID[item.ID], positions[i], wantPos, wantCover)
 		if err != nil {
 			return nil, err
 		}
@@ -527,7 +544,8 @@ func (s *store[T]) saveGalleryItemsTx(
 // positions can be sparse, including values immediately above the final range.
 func (s *store[T]) reserveGalleryPositions(
 	ctx context.Context, b *galleryTargetBinding, byID map[string]T, items []resource.GalleryItemInput,
-) error {
+) ([]int64, error) {
+	positions := make([]int64, len(items))
 	used := make(map[int64]bool, len(byID))
 	for _, row := range byID {
 		used[reflect.ValueOf(row).FieldByIndex(b.sort.index).Int()] = true
@@ -538,7 +556,8 @@ func (s *store[T]) reserveGalleryPositions(
 			continue
 		}
 		row := reflect.ValueOf(byID[item.ID])
-		if row.FieldByIndex(b.sort.index).Int() == int64(i+1) {
+		positions[i] = row.FieldByIndex(b.sort.index).Int()
+		if positions[i] == int64(i+1) {
 			continue
 		}
 		position++
@@ -549,11 +568,34 @@ func (s *store[T]) reserveGalleryPositions(
 		affected, err := model.Query[T]().On(db.From(ctx)).WhereEq(s.key.field.Column, pk).
 			Update(ctx, db.Values{b.sort.field.Column: position})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if affected != 1 {
-			return errGalleryConflict
+			return nil, errGalleryConflict
 		}
+		positions[i] = position
+	}
+	return positions, nil
+}
+
+// Earlier writes and their hooks can change a locked sibling in this same
+// transaction. Check the reserved position but keep the original for history.
+func (s *store[T]) checkGalleryReservation(ctx context.Context, b *galleryTargetBinding, row T, position int64) error {
+	original := reflect.ValueOf(row)
+	q := s.trashScope(model.Query[T]().On(db.From(ctx)), false).
+		WhereEq(s.key.field.Column, original.FieldByIndex(s.key.index).Interface()).
+		WhereEq(b.sort.field.Column, position)
+	for _, field := range []*binding{&b.parentRelation, &s.revision, &b.file, b.cover} {
+		if field != nil {
+			q = q.WhereEq(field.field.Column, field.snapshotValue(original))
+		}
+	}
+	ok, err := q.Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errGalleryConflict
 	}
 	return nil
 }
@@ -651,25 +693,29 @@ func (s *store[T]) createGalleryRowTx(
 	return row, err
 }
 
+func (s *store[T]) checkGalleryRow(b *galleryTargetBinding, want, stored T) error {
+	expected, actual := reflect.ValueOf(want), reflect.ValueOf(stored)
+	for _, field := range []*binding{&b.parentRelation, &b.file, &b.sort, b.cover, &s.revision} {
+		if field != nil && field.snapshotValue(expected) != field.snapshotValue(actual) {
+			return errGalleryConflict
+		}
+	}
+	return nil
+}
+
 // Keep the gallery's authoritative fields intact across the ordinary resource
 // writer and AfterWrite. Hooks may set other fields such as a display label.
 func (s *store[T]) galleryPlan(ctx context.Context, b *galleryTargetBinding, want T, result *T) writePlan[T] {
 	plan := s.actionPlan(ctx, "gallery", false)
 	plan.onWritten = func(stored T) { *result = stored }
 	plan.checkScope = func(_ context.Context, stored *T) error {
-		expected, actual := reflect.ValueOf(want), reflect.ValueOf(*stored)
-		for _, field := range []*binding{&b.parentRelation, &b.file, &b.sort, b.cover, &s.revision} {
-			if field != nil && field.snapshotValue(expected) != field.snapshotValue(actual) {
-				return errGalleryConflict
-			}
-		}
-		return nil
+		return s.checkGalleryRow(b, want, *stored)
 	}
 	return plan
 }
 
 func (s *store[T]) updateGalleryRowTx(
-	ctx context.Context, b *galleryTargetBinding, row T, pos int64, cover bool,
+	ctx context.Context, b *galleryTargetBinding, row T, reserved, pos int64, cover bool,
 ) (T, error) {
 	want := row
 	rv := reflect.ValueOf(&want).Elem()
@@ -696,6 +742,7 @@ func (s *store[T]) updateGalleryRowTx(
 		return row, err
 	}
 	plan := s.galleryPlan(ctx, b, want, &row)
+	plan.beforeWrite = func() error { return s.checkGalleryReservation(ctx, b, row, reserved) }
 	before, err := s.updateHistory(ctx, row, plan)
 	if err != nil {
 		return row, err

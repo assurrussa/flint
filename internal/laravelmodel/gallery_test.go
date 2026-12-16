@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -443,6 +444,101 @@ func TestGalleryDeleteHookCannotOverwriteAnotherPhoto(t *testing.T) {
 	state, err := gal.LoadGallery(ctx, "1", "gallery")
 	if err != nil || state.Revision != "1" || len(state.Items) != 2 || state.Items[0].Revision != "1" {
 		t.Fatalf("partial change from rejected gallery write: %+v %v", state, err)
+	}
+}
+
+func TestGalleryDeleteHookCannotReplaceASiblingFile(t *testing.T) {
+	for _, removeBoth := range []bool{false, true} {
+		ctx, gal, _ := setupGalleryTestStore(t, nil, true)
+		ctx = context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{
+			written: func(tx context.Context, op resource.Operation, id int64) error {
+				if op != resource.Delete || id != 11 {
+					return nil
+				}
+				_, err := db.Table("gallery_photos").WhereEq("id", 10).Update(tx, db.Values{"file_key": "product-photos/c.png"})
+				return err
+			},
+		})
+		input := resource.GallerySaveInput{Revision: "1", Removed: []resource.RevisionedID{{ID: "11", Revision: "1"}}}
+		if removeBoth {
+			input.Removed = append(input.Removed, resource.RevisionedID{ID: "10", Revision: "1"})
+		} else {
+			input.Items = []resource.GalleryItemInput{{ID: "10", Revision: "1"}}
+			input.CoverIndex = new(0)
+		}
+		_, err := gal.SaveGallery(ctx, "1", "gallery", input)
+		if _, ok := errors.AsType[*resource.ConflictError](err); !ok {
+			t.Fatalf("remove both %t: expected a file conflict, got %v", removeBoth, err)
+		}
+		file, err := gal.GalleryItemFile(ctx, "1", "gallery", "10")
+		if err != nil || file.Key != "product-photos/a.png" {
+			t.Fatalf("original file was not restored: %+v %v", file, err)
+		}
+	}
+}
+
+func TestGalleryUpdateHookCannotOverwriteNextPhoto(t *testing.T) {
+	for _, change := range []struct {
+		column string
+		value  any
+	}{
+		{"revision", 5},
+		{"product_id", 2},
+		{"sort_order", 8},
+		{"is_cover", false},
+		{"file_key", "product-photos/c.png"},
+	} {
+		t.Run(change.column, func(t *testing.T) {
+			ctx, gal, _ := setupGalleryTestStore(t, nil, true)
+			before, err := gal.LoadGallery(ctx, "1", "gallery")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var written []int64
+			ctx = context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{
+				written: func(tx context.Context, op resource.Operation, id int64) error {
+					written = append(written, id)
+					if op != resource.Update || id != 11 {
+						return nil
+					}
+					_, err := db.Table("gallery_photos").WhereEq("id", 10).Update(tx, db.Values{change.column: change.value})
+					return err
+				},
+			})
+			_, err = gal.SaveGallery(ctx, "1", "gallery", resource.GallerySaveInput{
+				Revision: "1", Items: []resource.GalleryItemInput{{ID: "11", Revision: "1"}, {ID: "10", Revision: "1"}},
+			})
+			if _, ok := errors.AsType[*resource.ConflictError](err); !ok || !slices.Equal(written, []int64{11}) {
+				t.Fatalf("expected conflict before writing photo 10, writes %v, got %v", written, err)
+			}
+			after, err := gal.LoadGallery(ctx, "1", "gallery")
+			if err != nil || after.Revision != before.Revision || !slices.Equal(after.Items, before.Items) {
+				t.Fatalf("rejected reorder did not roll back: %+v %v", after, err)
+			}
+		})
+	}
+}
+
+func TestGalleryHookCannotSwapAnEarlierPhotoWithAnIdenticalLabelAndMIME(t *testing.T) {
+	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
+	ctx = context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{
+		written: func(tx context.Context, op resource.Operation, id int64) error {
+			if op != resource.Update || id != 10 {
+				return nil
+			}
+			_, err := db.Table("gallery_photos").WhereEq("id", 11).Update(tx, db.Values{"file_key": "product-photos/c.png"})
+			return err
+		},
+	})
+	_, err := gal.SaveGallery(ctx, "1", "gallery", resource.GallerySaveInput{
+		Revision: "1", Items: []resource.GalleryItemInput{{ID: "11", Revision: "1"}, {ID: "10", Revision: "1"}},
+	})
+	if _, ok := errors.AsType[*resource.ConflictError](err); !ok {
+		t.Fatalf("expected conflict after changing the file behind photo 11, got %v", err)
+	}
+	file, err := gal.GalleryItemFile(ctx, "1", "gallery", "11")
+	if err != nil || file.Key != "product-photos/b.png" {
+		t.Fatalf("original object was not restored: %+v %v", file, err)
 	}
 }
 
