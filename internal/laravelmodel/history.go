@@ -26,6 +26,7 @@ type HistoryOptions[T any] struct {
 	actions, restore, transactional, views bool
 	view, restorePolicy                    func(context.Context, T) error
 	scope                                  func(context.Context, T) (string, error)
+	external                               HistorySource
 	columns                                []binding
 	restorable                             []string
 }
@@ -138,13 +139,26 @@ func (s *store[T]) bindHistory() error {
 		return nil
 	}
 	h := *s.options.History
+	if h.external != nil {
+		if h.view == nil {
+			return errors.New("external history requires AuthorizeView")
+		}
+		if h.views || h.actions {
+			return errors.New("external history does not support TrackViews or TrackActions")
+		}
+		if h.restore {
+			if _, ok := h.external.(HistoryVersionFinder); !ok {
+				return errors.New("external history restore requires HistoryVersionFinder")
+			}
+		}
+	}
 	if h.restore && (!s.descriptor.Versioned || h.restorePolicy == nil || h.view == nil) {
 		return errors.New("history restore requires a revision and view and restore policies")
 	}
 	if h.scope != nil && s.options.AccessScopes != nil {
 		return errors.New("history uses the existing access scope resolver")
 	}
-	if !h.transactional && (s.options.Create != nil || s.options.Update != nil || s.options.Delete != nil) {
+	if h.external == nil && !h.transactional && (s.options.Create != nil || s.options.Update != nil || s.options.Delete != nil) {
 		return errors.New("automatic history requires native model writers or TransactionalWriters")
 	}
 	for _, k := range h.mask {
@@ -246,8 +260,10 @@ func (s *store[T]) historyRow(ctx context.Context, id string) (*T, string, error
 	if !s.HasHistory() {
 		return nil, "", resource.ErrNotFound
 	}
-	if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
-		return nil, "", err
+	if s.options.Connection == nil {
+		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
+			return nil, "", err
+		}
 	}
 	row, err := s.detailRow(ctx, id)
 	if err != nil {
@@ -331,8 +347,9 @@ func (s *store[T]) canRestoreHistory(ctx context.Context, row *T) error {
 }
 
 type restoreVersion struct {
-	id    int64
-	scope string
+	id         int64
+	externalID string
+	scope      string
 }
 type restoreKey struct{}
 
@@ -343,9 +360,16 @@ func WithHistoryRestore(ctx context.Context, versionID int64, scope string) cont
 }
 
 func (s *store[T]) checkHistoryRestore(ctx context.Context, row T, input resource.Mutation, restore restoreVersion) error {
-	if !s.historyEnabled(ctx) || !s.options.History.restore || restore.id <= 0 ||
+	if !s.HasHistory() || !s.options.History.restore ||
 		!accesscheck.AllowsMutation(ctx) || len(input.Values) == 0 || len(input.Repeaters)+len(input.Removed)+
 		len(input.StoredFiles)+len(input.Uploads) > 0 {
+		return resource.ErrForbidden
+	}
+	if s.HasExternalHistory() {
+		if restore.externalID == "" {
+			return resource.ErrForbidden
+		}
+	} else if !s.historyEnabled(ctx) || restore.id <= 0 {
 		return resource.ErrForbidden
 	}
 	// The locked lookup verifies row visibility. Also recheck the host's
@@ -365,6 +389,9 @@ func (s *store[T]) checkHistoryRestore(ctx context.Context, row T, input resourc
 	}
 	if err := s.options.History.restorePolicy(ctx, row); err != nil {
 		return err
+	}
+	if s.HasExternalHistory() {
+		return s.verifyExternalRestoreVersion(ctx, row, input, restore)
 	}
 	return s.verifyRestoreVersion(ctx, row, input, restore)
 }

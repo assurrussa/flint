@@ -136,30 +136,75 @@ func summary(e audit.Entry) Entry {
 // View is scoped to one operation. It captures the active record's authorization
 // and the current field definition, never the reader's authority on a later write.
 type View struct {
-	journal *audit.Journal
-	model   laravelmodel.Compiled
-	subject audit.SubjectRef
-	access  laravelmodel.HistoryAccess
-	locale  string
+	journal  *audit.Journal
+	external laravelmodel.HistorySource
+	finder   laravelmodel.HistoryVersionFinder
+	model    laravelmodel.Compiled
+	subject  audit.SubjectRef
+	access   laravelmodel.HistoryAccess
+	locale   string
 }
 
 func Open(ctx context.Context, model laravelmodel.Compiled, id, locale string) (View, error) {
-	j := laravelmodel.Journal(ctx)
 	aud, ok := model.(laravelmodel.Auditable)
-	if j == nil || !ok || !aud.HasHistory() {
+	if !ok || !aud.HasHistory() {
+		return View{}, resource.ErrNotFound
+	}
+	ext := aud.ExternalHistorySource()
+	j := laravelmodel.Journal(ctx)
+	if ext == nil && j == nil {
 		return View{}, resource.ErrNotFound
 	}
 	access, err := aud.HistoryAccess(db.Writer(ctx), id)
 	if err != nil {
 		return View{}, err
 	}
-	return View{journal: j, model: model, subject: audit.Subject(model.Definition().Key, id), access: access, locale: locale}, nil
+	var finder laravelmodel.HistoryVersionFinder
+	if ext != nil {
+		finder, _ = ext.(laravelmodel.HistoryVersionFinder)
+	}
+	return View{
+		journal:  j,
+		external: ext,
+		finder:   finder,
+		model:    model,
+		subject:  audit.Subject(model.Definition().Key, id),
+		access:   access,
+		locale:   locale,
+	}, nil
+}
+
+// CanCompare reports whether version comparison is supported for this history view.
+func (v View) CanCompare() bool {
+	return v.external == nil || v.finder != nil
 }
 
 func (v View) List(ctx context.Context, cursor int64) (Page, error) {
+	if cursor < 0 {
+		return Page{}, resource.ErrInvalidQuery
+	}
+	raw := ""
+	if cursor > 0 {
+		raw = strconv.FormatInt(cursor, 10)
+	}
+	return v.ListCursor(ctx, raw)
+}
+
+func (v View) ListCursor(ctx context.Context, rawCursor string) (Page, error) {
+	if v.external != nil {
+		return v.listExternal(ctx, rawCursor)
+	}
+	var cursor int64
+	if rawCursor != "" {
+		parsed, err := strconv.ParseInt(rawCursor, 10, 64)
+		if err != nil || parsed <= 0 {
+			return Page{}, resource.ErrInvalidQuery
+		}
+		cursor = parsed
+	}
 	page, err := v.journal.List(ctx, audit.Filter{
 		Resource: v.subject.Resource, RecordID: v.subject.RecordID, Current: true, Snapshots: true,
-		Cursor: cursor, Limit: 20, Authorize: func(_ context.Context, e audit.Entry) error {
+		Cursor: cursor, Limit: defaultHistoryPageLimit, Authorize: func(_ context.Context, e audit.Entry) error {
 			if e.Scope != v.access.Scope {
 				return audit.ErrForbidden
 			}
@@ -228,6 +273,9 @@ func (v View) version(ctx context.Context, key string) (audit.Entry, error) {
 }
 
 func (v View) Compare(ctx context.Context, from, to string) ([]Change, error) {
+	if v.external != nil {
+		return v.compareExternal(ctx, from, to)
+	}
 	a, err := v.version(ctx, from)
 	if err != nil {
 		return nil, err
@@ -259,6 +307,13 @@ func (v View) target(ctx context.Context, key string) (audit.Entry, []Change, er
 }
 
 func (v View) Preview(ctx context.Context, key string) (Preview, error) {
+	if v.external != nil {
+		_, _, changes, err := v.targetExternal(ctx, key)
+		if err != nil {
+			return Preview{}, err
+		}
+		return Preview{Revision: v.access.Revision, Changes: changes}, nil
+	}
 	_, changes, err := v.target(ctx, key)
 	if err != nil {
 		return Preview{}, err
@@ -267,6 +322,9 @@ func (v View) Preview(ctx context.Context, key string) (Preview, error) {
 }
 
 func (v View) Restore(ctx context.Context, cmd RestoreCommand) (resource.UpdateOutcome, error) {
+	if v.external != nil {
+		return v.restoreExternal(ctx, cmd)
+	}
 	if !accesscheck.AllowsMutation(ctx) || len(v.access.Restorable) == 0 {
 		return resource.UpdateOutcome{}, resource.ErrForbidden
 	}

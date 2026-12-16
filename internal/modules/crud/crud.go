@@ -185,7 +185,7 @@ func installRegistration(
 	order := len(resources)
 	resources[definition.Key] = compiled
 	installResource(module, compiled, definition, order, resources)
-	if aud, ok := compiled.(laravelmodel.Auditable); history && ok && aud.HasHistory() {
+	if aud, ok := compiled.(laravelmodel.Auditable); ok && (aud.HasExternalHistory() || (history && aud.HasHistory())) {
 		handlerFor(compiled, resources, definition, "/"+definition.Key).installHistoryRoutes(module)
 	}
 	return nil
