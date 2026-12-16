@@ -32,6 +32,7 @@ type ResourceExtension[T any] struct {
 	Actions          []resource.Action[T]
 	RecordActions    []RecordAction[T]
 	BulkUpdates      []BulkUpdate
+	BatchEdit        []string
 
 	// Layout modifications applied to the resource's presentation tabs and sections.
 	AddTabs      []resource.FormTab
@@ -79,6 +80,7 @@ func cloneResourceDraft[T any](definition Resource[T], options ModelOptions[T]) 
 	}
 	definition.Actions = cloneActions(definition.Actions)
 	definition.BulkUpdates = cloneBulkUpdates(definition.BulkUpdates)
+	definition.BatchEdit = slices.Clone(definition.BatchEdit)
 	definition.Fields = cloneFields(definition.Fields)
 	definition.OverflowActions = slices.Clone(definition.OverflowActions)
 
@@ -129,6 +131,7 @@ func applyResourceExtension[T any](draft *resourceDraft[T], ext ResourceExtensio
 	draft.definition.Fields = append(draft.definition.Fields, cloneFields(ext.Fields)...)
 	draft.definition.Actions = append(draft.definition.Actions, cloneActions(ext.Actions)...)
 	draft.definition.BulkUpdates = append(draft.definition.BulkUpdates, cloneBulkUpdates(ext.BulkUpdates)...)
+	draft.definition.BatchEdit = append(draft.definition.BatchEdit, ext.BatchEdit...)
 
 	draft.options.Filters = append(draft.options.Filters, ext.Filters...)
 	draft.options.Relations = append(draft.options.Relations, ext.Relations...)

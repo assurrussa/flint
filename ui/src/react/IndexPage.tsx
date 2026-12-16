@@ -22,6 +22,8 @@ import { GridControls } from './GridControls.tsx'
 import { RepeaterPreview } from './Repeater.tsx'
 import { DetailLayout } from './DetailLayout.tsx'
 import { InlineEdit } from './InlineEdit.tsx'
+import { BatchEditor } from './BatchEditor.tsx'
+import { batchEditRowLabel } from '../shared/batchEditor.ts'
 import '../shared/list.css'
 import '../shared/activeFilters.css'
 import '../shared/presentation.css'
@@ -110,9 +112,14 @@ export function IndexPage(props: ListProps) {
     listResult(props, language, busy || navigating, error)
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
+  const [batchOpen, setBatchOpen] = useState(false)
+  useEffect(() => {
+    if (!props.batchEdit) setBatchOpen(false)
+  }, [props.batchEdit])
   useLayoutEffect(() => watchListNavigation(router, pending => {
     if (pending) {
       setImportTrigger(undefined)
+      setBatchOpen(false)
       currentExporter.current.cancel()
     }
     setNavigating(pending)
@@ -357,6 +364,18 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
+          {props.batchEdit && (
+            <button
+              className="flint-button flint-button-secondary"
+              type="button"
+              disabled={busy || navigating}
+              aria-pressed={batchOpen}
+              data-batch-toggle=""
+              onClick={() => setBatchOpen(open => !open)}
+            >
+              <Icon name="pencil" />{t(batchOpen ? 'Close batch edit' : 'Batch edit')}
+            </button>
+          )}
           {props.importPreviewUrl && !!props.importFormats?.length &&
             <button type="button" className="flint-button flint-button-secondary" aria-haspopup="dialog"
               disabled={exportBusy} onClick={event => setImportTrigger(event.currentTarget)}>
@@ -392,6 +411,12 @@ export function IndexPage(props: ListProps) {
             {localized(language, action.label, action.labels)} ({selectedForUpdate.length})
           </button>)}
           {actionButtons(selected)}
+          {props.batchEdit && (
+            <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+              onClick={() => setBatchOpen(true)} data-batch-open-selected="">
+              <Icon name="pencil" />{t('Batch edit')} ({selected.length})
+            </button>
+          )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
             onClick={() => select([])}>{t('Clear selection')}</button>
         </div>}
@@ -434,13 +459,26 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        {empty.icon && <div className="flint-list-empty-icon"><Icon name={empty.icon} /></div>}
-        {props.gridScroll ? <InfiniteScroll data="gridScroll" manual={!props.gridAutoLoad} onlyNext preserveUrl
-          next={({ fetch, hasMore, loading }) => hasMore && <div className="flint-pagination">
-            <button type="button" className="flint-button flint-button-secondary" disabled={busy || loading}
-              onClick={() => fetch()}>{t('Load more')}</button>
-          </div>}>{table}</InfiniteScroll> : table}
-        {empty.hint && <p className="flint-list-empty-hint">{empty.hint}</p>}
+        {batchOpen && props.batchEdit ? (
+          <BatchEditor
+            edit={props.batchEdit}
+            rows={rows}
+            selectedIds={selected.map(row => row.id)}
+            rowLabel={row => recordTitle(resource, row as ListRecord) || batchEditRowLabel(row)}
+            onRefresh={() => void actions.refresh(props, false)}
+            onClose={() => setBatchOpen(false)}
+          />
+        ) : (
+          <>
+            {empty.icon && <div className="flint-list-empty-icon"><Icon name={empty.icon} /></div>}
+            {props.gridScroll ? <InfiniteScroll data="gridScroll" manual={!props.gridAutoLoad} onlyNext preserveUrl
+              next={({ fetch, hasMore, loading }) => hasMore && <div className="flint-pagination">
+                <button type="button" className="flint-button flint-button-secondary" disabled={busy || loading}
+                  onClick={() => fetch()}>{t('Load more')}</button>
+              </div>}>{table}</InfiniteScroll> : table}
+            {empty.hint && <p className="flint-list-empty-hint">{empty.hint}</p>}
+          </>
+        )}
         <div className="flint-list-footer">
           {total >= 0 && <span className="flint-count">{recordCount(language, total)}</span>}
           {pager && <Pager pager={pager} pageSize={pageSize}

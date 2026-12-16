@@ -203,6 +203,8 @@ type Definition[T any] struct {
 	BulkTrash bool
 	// BulkUpdates opts a versioned resource into named, server-declared batch updates.
 	BulkUpdates []BulkUpdate
+	// BatchEdit opts a versioned resource into per-row multi-cell batch editing of scalar columns.
+	BatchEdit []string
 	// Actions offers scoped, versioned updates computed on the server for a single row.
 	Actions []Action[T]
 	// CompactActions groups a resource's row actions in a popover.
@@ -228,6 +230,7 @@ type Descriptor struct {
 	SoftDelete      bool              `json:"softDelete,omitempty"`
 	BulkRestore     bool              `json:"-"`
 	BulkTrash       bool              `json:"-"`
+	BatchEdit       []string          `json:"batchEdit,omitempty"`
 	CompactActions  bool              `json:"compactActions,omitempty"`
 	OverflowActions *[]RowAction      `json:"overflowActions,omitempty"`
 	Presentation    *Presentation     `json:"presentation,omitempty"`
@@ -337,6 +340,7 @@ type Record struct {
 	RecordActions     []RecordActionState        `json:"-"`
 	Repeaters         map[string][]FormRow       `json:"repeaters,omitempty"`
 	InlineValues      map[string]any             `json:"-"`
+	BatchEditValues   map[string]any             `json:"-"`
 	Actions           []AvailableAction          `json:"-"`
 	RichTextImages    map[string][]RichTextImage `json:"-"`
 	Choices           map[string][]Choice        `json:"-"`

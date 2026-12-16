@@ -78,9 +78,13 @@ func (s *store[T]) runLegacyAction(ctx context.Context, id, key, revision string
 		if err := s.authorize(ctx, resource.Update, row); err != nil {
 			return err
 		}
-		return action.Authorize(ctx, *row)
+		return action.Authorize(writeAuthorityContext(ctx), *row)
 	}
-	return db.TransactionValue(ctx, func(tx context.Context) (resource.UpdateOutcome, error) {
+	txCtx, err := s.writeContext(ctx)
+	if err != nil {
+		return resource.UpdateOutcome{}, err
+	}
+	return db.TransactionValue(txCtx, func(tx context.Context) (resource.UpdateOutcome, error) {
 		return recordupdate.Run(tx, ops, id, revision, func(row T) (map[string]any, error) {
 			values, err := action.Changes(tx, row)
 			if err != nil {

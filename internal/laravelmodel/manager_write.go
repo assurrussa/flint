@@ -119,7 +119,11 @@ func (m *manager[T, R]) PreflightUpload(ctx context.Context, parentID, id string
 }
 
 func (m *manager[T, R]) Create(ctx context.Context, parentID string, mutation resource.Mutation) (resource.Record, error) {
-	return db.TransactionValue(ctx, func(tx context.Context) (resource.Record, error) {
+	txCtx, err := m.parent.writeContext(ctx)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return db.TransactionValue(txCtx, func(tx context.Context) (resource.Record, error) {
 		parent, _, err := m.editor(tx, parentID, "", true)
 		if err != nil {
 			return resource.Record{}, err
@@ -155,7 +159,11 @@ func (m *manager[T, R]) Update(
 	if id == "" {
 		return resource.UpdateOutcome{}, resource.ErrInvalidQuery
 	}
-	return db.TransactionValue(ctx, func(tx context.Context) (resource.UpdateOutcome, error) {
+	txCtx, err := m.parent.writeContext(ctx)
+	if err != nil {
+		return resource.UpdateOutcome{}, err
+	}
+	return db.TransactionValue(txCtx, func(tx context.Context) (resource.UpdateOutcome, error) {
 		parent, _, err := m.editor(tx, parentID, id, true)
 		if err != nil {
 			return resource.UpdateOutcome{}, err
@@ -189,7 +197,11 @@ func (m *manager[T, R]) Attach(ctx context.Context, parentID string, ids []strin
 	ids = slices.Clone(ids)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
-	return db.Transaction(ctx, func(tx context.Context) error {
+	txCtx, err := m.parent.writeContext(ctx)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(txCtx, func(tx context.Context) error {
 		parent, err := m.writableParent(tx, parentID, true)
 		if err != nil {
 			return err
@@ -228,7 +240,7 @@ func (m *manager[T, R]) attachRows(ctx context.Context, parent *T, ids []string)
 		if err := m.target.checkVisibility(ctx, &rows[i]); err != nil {
 			return err
 		}
-		if err := m.spec.attach(ctx, *parent, rows[i]); err != nil {
+		if err := m.spec.attach(writeAuthorityContext(ctx), *parent, rows[i]); err != nil {
 			return err
 		}
 	}
@@ -258,7 +270,11 @@ func (m *manager[T, R]) Detach(ctx context.Context, parentID, id string) error {
 	if m.spec.detach == nil {
 		return resource.ErrForbidden
 	}
-	return db.Transaction(ctx, func(tx context.Context) error {
+	txCtx, err := m.parent.writeContext(ctx)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(txCtx, func(tx context.Context) error {
 		parent, err := m.writableParent(tx, parentID, true)
 		if err != nil {
 			return err
@@ -267,7 +283,7 @@ func (m *manager[T, R]) Detach(ctx context.Context, parentID, id string) error {
 		if err != nil {
 			return err
 		}
-		if err := m.spec.detach(tx, *parent, *row); err != nil {
+		if err := m.spec.detach(writeAuthorityContext(tx), *parent, *row); err != nil {
 			return err
 		}
 		n, err := model.Detach(tx, parent, m.Key(), *row)

@@ -28,8 +28,10 @@ import (
 // Options connects resource operations to application scopes and policies.
 type Options[T any] struct {
 	// Connection optionally selects one Laravel database for this resource.
-	// Individual writes use a transaction on its writer. Deletion requires
-	// SoftDelete or a Delete callback. Leave this nil for the app connection.
+	// Single-pool writes, batch edits, actions, relation managers on the same
+	// pool, and repeaters run in one transaction on its writer while policies
+	// and RBAC continue reading the calling application connection. Deletion
+	// requires SoftDelete or a Delete callback. Leave this nil for the app connection.
 	Connection *db.DB
 	// Scope defines which rows the active principal may see. Add predicates
 	// to the supplied query and return it. Flint groups these predicates
@@ -148,6 +150,7 @@ type store[T any] struct {
 	revision           binding
 	options            Options[T]
 	bulkUpdates        []resource.BulkUpdate
+	batchEdit          []binding
 	actions            []resource.Action[T]
 	recordActions      []boundAction[T]
 	lastWriteWins      bool
@@ -186,6 +189,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	if err := compiled.bindRecordActions(); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+	if err := compiled.compileBatchEdit(def.BatchEdit); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	if err := compiled.bindHistory(); err != nil {
@@ -615,6 +621,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 		descriptor.Fields[i].ToggleFilter.Labels = maps.Clone(descriptor.Fields[i].ToggleFilter.Labels)
 	}
 	descriptor.Filters = slices.Clone(descriptor.Filters)
+	descriptor.BatchEdit = slices.Clone(descriptor.BatchEdit)
 	for i := range descriptor.Filters {
 		descriptor.Filters[i].Labels = maps.Clone(descriptor.Filters[i].Labels)
 		descriptor.Filters[i].Choices = slices.Clone(descriptor.Filters[i].Choices)

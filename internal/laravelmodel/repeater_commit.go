@@ -33,7 +33,7 @@ func (g *groupBinding[T, R]) prepare(
 	}
 	if draft.Saving {
 		for i := range set.deleted {
-			if err := g.spec.authorize(ctx, resource.Delete, *draft.Original, &set.deleted[i]); err != nil {
+			if err := g.spec.authorize(writeAuthorityContext(ctx), resource.Delete, *draft.Original, &set.deleted[i]); err != nil {
 				return nil, nil, err
 			}
 		}
