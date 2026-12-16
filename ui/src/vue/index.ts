@@ -70,3 +70,4 @@ export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notificat
 export { default as Shell } from './Shell.vue'
 export { createCommandEditorState } from '../shared/commandEditor.ts'
 export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'
+export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from '../shared/gridViews.ts'

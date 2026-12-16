@@ -12,7 +12,10 @@ import (
 	"github.com/assurrussa/flint"
 )
 
-const galleryPath = "/ui-gallery"
+const (
+	galleryPath    = "/ui-gallery"
+	galleryGridKey = "sample-stock"
+)
 
 // The stock calculator authorizes both requests through the panel.
 // It only changes the sample table in this browser, never the catalogue.
@@ -23,6 +26,7 @@ func demoGallery() flint.Module {
 		ID: id,
 		Share: func(r *web.Request, state *flint.PanelState) error {
 			if state.Destination == id {
+				state.Props["galleryGridKey"] = galleryGridKey
 				state.Props["galleryCommand"] = map[string]string{
 					"preview": flint.PanelMutationURL(r, galleryPath+"/stock/preview"),
 					"apply":   flint.PanelMutationURL(r, galleryPath+"/stock/apply"),
