@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
+	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
 )
 
@@ -67,6 +69,17 @@ func TestIndependentAdminAndHostSessions(t *testing.T) {
 	if !db.IsNotFound(err) {
 		t.Fatalf("independent administrator unexpectedly present in the host user table: %v", err)
 	}
+	var hostLogins, hostLogouts atomic.Int32
+	options.Listeners = append(options.Listeners,
+		laravel.Listen(func(context.Context, auth.LoggedIn[models.User]) error {
+			hostLogins.Add(1)
+			return nil
+		}),
+		laravel.Listen(func(context.Context, auth.LoggedOut[models.User]) error {
+			hostLogouts.Add(1)
+			return nil
+		}),
+	)
 	browser := openStarterBrowser(t, options)
 
 	hostLogin := browser.get("/login")
@@ -105,10 +118,16 @@ func TestIndependentAdminAndHostSessions(t *testing.T) {
 	browser.replayCookie(signedInCookie).wantRedirect(t, adminLoginPath)
 
 	browser.loginAdmin("")
+	if hostLogins.Load() != 1 || hostLogouts.Load() != 0 {
+		t.Fatalf("host events after independent sign-in and sign-out: logins=%d logouts=%d", hostLogins.Load(), hostLogouts.Load())
+	}
 	currentHost := browser.hostSession()
 	browser.postForm("/logout", url.Values{"_token": {currentHost.Token}}).wantRedirect(t, "/login")
 	if got := browser.hostSession().ID; got != "" {
 		t.Fatalf("host logout left host user %q signed in", got)
+	}
+	if hostLogins.Load() != 1 || hostLogouts.Load() != 1 {
+		t.Fatalf("host events after host sign-out: logins=%d logouts=%d", hostLogins.Load(), hostLogouts.Load())
 	}
 	browser.wantAdmin()
 }
