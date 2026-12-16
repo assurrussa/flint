@@ -1,4 +1,4 @@
-package flint
+package notifprefs
 
 import (
 	"errors"
@@ -24,42 +24,43 @@ const (
 	notificationPreferencesPage = "Flint/Settings/Notifications"
 )
 
-func (c *NotificationPreferencesConfig) module(base string) Module {
-	module := Module{
-		ID:         "flint.notifications",
-		Validate:   c.validate,
-		Migrations: []db.Migration{notificationMigration()},
+// Module returns the preferences module for a panel mounted at base.
+func (c *Config) Module(base string) panelweb.Module {
+	module := panelweb.Module{
+		ID:         ModuleID,
+		Validate:   c.Validate,
+		Migrations: []db.Migration{Migration()},
 	}
 	if c.Headless {
 		return module
 	}
 	identity := func(r *web.Request) error {
-		p, ok := PrincipalFrom(r)
+		p, ok := panel.PrincipalFrom(r)
 		if !ok || !p.Valid() {
 			return resource.ErrForbidden
 		}
 		return nil
 	}
-	routes := []Route{
-		(Route{
+	routes := []panelweb.Route{
+		(panelweb.Route{
 			Method: http.MethodGet, Path: notificationPath,
 			Authorize: identity, Handler: c.page, Page: notificationPreferencesPage,
-		}).WithNavigation(Navigation{
+		}).WithNavigation(panelweb.Navigation{
 			ID: notificationDestination, Parent: panelweb.SettingsID, Hidden: true,
 			Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
 		}),
 		{Method: http.MethodPost, Path: notificationPath, Destination: notificationDestination, Authorize: identity, Handler: c.save},
 	}
 	if c.TelegramTest != nil {
-		routes = append(routes, Route{
+		routes = append(routes, panelweb.Route{
 			Method: http.MethodPost, Path: notificationPath + "/test", Destination: notificationDestination,
 			Authorize: identity, Handler: c.testTelegram,
 		})
 	}
 	module.Requires = []string{panelweb.SettingsID}
 	module.Routes = routes
-	module.Settings = []Setting{{
-		ID: notificationDestination, Group: SettingSecurity,
+	module.Settings = []panelweb.Setting{{
+		ID: notificationDestination, Group: panelweb.SettingSecurity,
 		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
 		Order: 60, URL: panelweb.URL(base, notificationPath), Authorize: identity, SettingsPage: true,
 	}}
@@ -82,19 +83,19 @@ type notificationRow struct {
 
 func notificationLabel(id string, ru bool) string {
 	switch id {
-	case NotificationMail:
+	case Mail:
 		if ru {
 			return "Почта"
 		}
 		return "Email"
-	case NotificationTelegram:
+	case Telegram:
 		return "Telegram"
 	default:
 		return id
 	}
 }
 
-func (kind NotificationKind) formRow(choice, lang string, contacts map[string]NotificationContact) notificationRow {
+func (kind Kind) formRow(choice, lang string, contacts map[string]Contact) notificationRow {
 	ru := lang == "ru"
 	title := kind.Titles[lang]
 	if title == "" {
@@ -108,8 +109,8 @@ func (kind NotificationKind) formRow(choice, lang string, contacts map[string]No
 	if _, ok := verifiedContact(contacts, kind.Default); !ok {
 		defaultLabel += " (" + staleLabel + ")"
 	}
-	defaultSelected := choice == "" || choice == preferenceDefault || choice == preferenceOff && kind.Required
-	options := []notificationOption{{Value: preferenceDefault, Label: defaultLabel, Selected: defaultSelected}}
+	defaultSelected := choice == "" || choice == Default || choice == Off && kind.Required
+	options := []notificationOption{{Value: Default, Label: defaultLabel, Selected: defaultSelected}}
 	for _, channel := range kind.Channels {
 		if _, ok := verifiedContact(contacts, channel); ok {
 			options = append(options, notificationOption{
@@ -118,7 +119,7 @@ func (kind NotificationKind) formRow(choice, lang string, contacts map[string]No
 		}
 	}
 	if !kind.Required {
-		options = append(options, notificationOption{Value: preferenceOff, Label: offLabel, Selected: choice == preferenceOff})
+		options = append(options, notificationOption{Value: Off, Label: offLabel, Selected: choice == Off})
 	}
 	if !slices.ContainsFunc(options, func(o notificationOption) bool { return o.Selected }) {
 		options = append(options, notificationOption{Label: staleLabel, Selected: true, Unavailable: true})
@@ -126,13 +127,13 @@ func (kind NotificationKind) formRow(choice, lang string, contacts map[string]No
 	return notificationRow{ID: kind.ID, Title: title, Required: kind.Required, Options: options}
 }
 
-func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
-	principal, _ := PrincipalFrom(r)
+func (c *Config) page(r *web.Request) *web.Response {
+	principal, _ := panel.PrincipalFrom(r)
 	contacts, err := c.VerifiedContacts(r, principal)
 	if err != nil {
 		return web.Fail(err)
 	}
-	choices, err := readNotificationChoices(r, principal)
+	choices, err := readChoices(r, principal)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -147,13 +148,13 @@ func (c *NotificationPreferencesConfig) page(r *web.Request) *web.Response {
 		inertia.Flash(r, "notificationFeedback", feedback)
 	}
 	items, _ := panelweb.RequestSettings(r)
-	back, backLabel := settingsReturn(r)
-	testURL := PanelURL(r, notificationPath+"/test")
+	back, backLabel := panelweb.SettingsReturn(r)
+	testURL := panelURL(r, notificationPath+"/test")
 	return inertia.Render(notificationPreferencesPage, inertia.Props{
-		settingsItemsProp:     items,
-		"settingsFormActions": []string{testURL},
+		panelweb.SettingsItemsProp: items,
+		"settingsFormActions":      []string{testURL},
 		"notificationPreferences": map[string]any{
-			"rows": rows, "action": PanelURL(r, notificationPath),
+			"rows": rows, "action": panelURL(r, notificationPath),
 			"testAction": testURL, "canTest": telegram,
 			"back": back, "backLabel": backLabel,
 		},
@@ -183,34 +184,34 @@ func preferenceForm(r *web.Request, fields ...string) bool {
 	return true
 }
 
-func (c *NotificationPreferencesConfig) save(r *web.Request) *web.Response {
+func (c *Config) save(r *web.Request) *web.Response {
 	if !preferenceForm(r, "event", notifyChannel) {
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
-	principal, _ := PrincipalFrom(r)
-	err := c.set(r, principal, r.PostForm.Get("event"), r.PostForm.Get(notifyChannel))
+	principal, _ := panel.PrincipalFrom(r)
+	err := c.Set(r, principal, r.PostForm.Get("event"), r.PostForm.Get(notifyChannel))
 	switch {
-	case errors.Is(err, ErrNotificationKind), errors.Is(err, ErrNotificationChoice), errors.Is(err, ErrNotificationNoRoute):
+	case errors.Is(err, ErrKind), errors.Is(err, ErrChoice), errors.Is(err, ErrNoRoute):
 		return web.Abort(http.StatusUnprocessableEntity)
 	case err != nil:
 		return web.Fail(err)
 	}
 	r.Session().Flash(preferencesFlash, "saved")
-	return authRedirect(PanelURL(r, notificationPath))
+	return redirect(panelURL(r, notificationPath))
 }
 
-func (c *NotificationPreferencesConfig) probeContact(
-	r *web.Request, contacts map[string]NotificationContact,
-) (NotificationContact, bool) {
-	contact, ok := verifiedContact(contacts, NotificationTelegram)
+func (c *Config) probeContact(
+	r *web.Request, contacts map[string]Contact,
+) (Contact, bool) {
+	contact, ok := verifiedContact(contacts, Telegram)
 	return contact, ok && c.TelegramTest != nil && c.TelegramTest.Ready(r, contact.Name, contact.Value)
 }
 
-func (c *NotificationPreferencesConfig) testTelegram(r *web.Request) *web.Response {
+func (c *Config) testTelegram(r *web.Request) *web.Response {
 	if !preferenceForm(r) {
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
-	principal, _ := PrincipalFrom(r)
+	principal, _ := panel.PrincipalFrom(r)
 	contacts, err := c.VerifiedContacts(r, principal)
 	if err != nil {
 		return web.Fail(err)
@@ -234,5 +235,13 @@ func (c *NotificationPreferencesConfig) testTelegram(r *web.Request) *web.Respon
 		return web.Fail(err)
 	}
 	r.Session().Flash(preferencesFlash, "accepted")
-	return authRedirect(PanelURL(r, notificationPath))
+	return redirect(panelURL(r, notificationPath))
+}
+
+func panelURL(r *web.Request, path string) string {
+	return panelweb.URL(panelweb.BasePath(r.Context()), path)
+}
+
+func redirect(target string) *web.Response {
+	return web.Redirect(target).WithStatus(http.StatusSeeOther)
 }

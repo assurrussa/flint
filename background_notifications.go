@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/notification"
 	"go.laravel.com/schema"
 
+	"github.com/assurrussa/flint/internal/modules/notifprefs"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
@@ -89,8 +90,8 @@ func (p *Panel) enqueueNotice(ctx context.Context, op Operation) error {
 		(op.Status != OperationReady && op.Status != OperationFailed) {
 		return nil
 	}
-	if _, err := p.config.notifications.kind(operationEvent(op)); err != nil {
-		return noticeFailure(err)
+	if !p.config.notifications.HasKind(operationEvent(op)) {
+		return noticeFailure(notifprefs.ErrKind)
 	}
 	now := date.Now(ctx).UnixMilli()
 	return noticeRows(ctx).Insert(ctx, db.Values{"id": op.ID, opNext: now, noticeDispatch: now})
