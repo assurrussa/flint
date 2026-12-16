@@ -99,6 +99,60 @@ func TestMakeComponentProtectsExistingClientBeforeWritingGo(t *testing.T) {
 	}
 }
 
+func TestMakeGoSourcesAvoidBuildConstraints(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		cmd        laravel.Command
+		name, stem string
+		client     bool
+	}{
+		{commands.MakeFieldCommand("react"), "AbTest", "ab_test", true},
+		{commands.MakeWidgetCommand("vue"), "ReportWindows", "report_windows", true},
+		{commands.MakePageCommand("react"), "UsageLinux", "usage_linux", true},
+		{commands.MakeModuleCommand(), "StockArm64", "stock_arm64", false},
+		{commands.MakeResourceCommand(), "ProductTest", "product_test", false},
+	} {
+		dir := t.TempDir()
+		args := []string{"--dir", dir}
+		if tc.client {
+			args = append(args, "--ui-dir", dir)
+		}
+		if _, err := runCommand(t, tc.cmd, append(args, tc.name)...); err != nil {
+			t.Fatal(err)
+		}
+		expected := []string{"func " + tc.name}
+		if tc.name == "AbTest" {
+			expected = append(expected, `fields.Text("ab_test",`)
+			if _, err := runCommand(t, tc.cmd, append(args, "AbTestFlint")...); err != nil {
+				t.Fatal(err)
+			}
+			assertGeneratedSource(t, filepath.Join(dir, "ab_test_flint.go"), "func AbTestFlint")
+		}
+		assertGeneratedSource(t, filepath.Join(dir, tc.stem+"__flint.go"), expected...)
+	}
+}
+
+func TestMakeComponentRestoresOriginalOnClientError(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	goFile := filepath.Join(dir, "sales.go")
+	if err := os.WriteFile(goFile, []byte("host customization"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A directory cannot be replaced even by --force.
+	if err := os.Mkdir(filepath.Join(dir, "SalesField.tsx"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runCommand(t, commands.MakeFieldCommand("react"), "--dir", dir, "--ui-dir", dir, "--force", "Sales")
+	if err == nil || !strings.Contains(err.Error(), "SalesField.tsx") {
+		t.Fatalf("unexpected generation result: %v", err)
+	}
+	assertGeneratedSource(t, goFile, "host customization")
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 2 {
+		t.Fatalf("unexpected files after rollback: %v, %v", entries, err)
+	}
+}
+
 func TestMakePageUsesDiscoverableComponentPath(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
