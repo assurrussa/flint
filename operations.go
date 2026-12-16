@@ -17,6 +17,7 @@ import (
 	"github.com/assurrussa/flint/internal/appearance/project"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/modules/auditlog"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/modules/inbox"
 	"github.com/assurrussa/flint/internal/modules/operations"
@@ -42,7 +43,7 @@ type panelOperations struct {
 	developer          *developerService
 	background         *operations.Service
 	inbox              *inbox.Service
-	auditLog           bool
+	auditLog           *auditlog.Service
 	serverUnavailable  atomic.Bool
 	serverRuntimes     []func(context.Context, func(context.Context) error) error
 	app                *config.Config

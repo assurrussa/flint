@@ -18,6 +18,9 @@ import (
 	"github.com/assurrussa/flint/internal/featuregate"
 	accessmodule "github.com/assurrussa/flint/internal/modules/access"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
+	"github.com/assurrussa/flint/internal/modules/dashboard"
+	"github.com/assurrussa/flint/internal/modules/search"
+	"github.com/assurrussa/flint/internal/modules/sidebar"
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -385,14 +388,14 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 	if presentation.Module == nil {
 		if len(h.registry.Widgets) > 0 {
-			shareDashboardWidgets(r, state, h.registry.Widgets)
+			dashboard.ShareWidgets(r, state, h.registry.Widgets, h.operations.resources)
 		}
 		if len(h.registry.BadgeProviders) > 0 {
-			shareNavigationBadges(r, state, h.registry.BadgeProviders)
+			sidebar.ShareBadges(r, state, h.registry.BadgeProviders)
 		}
 		if len(h.registry.SearchProviders) > 0 && h.registry.Modules["flint.search"] && !h.registry.Modules["flint.record-navigation"] {
 			state.Props["recordNavigation"] = map[string]any{
-				searchURLKey:   panelweb.URL(panelweb.BasePath(r), searchProvidersPath),
+				search.URLKey:  panelweb.URL(panelweb.BasePath(r), search.ProvidersPath),
 				"resources":    []string{},
 				"badgeSeconds": 0,
 			}
