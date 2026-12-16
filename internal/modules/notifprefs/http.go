@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 
-	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/rate"
 	"go.laravel.com/web"
@@ -24,13 +23,19 @@ const (
 	notificationPreferencesPage = "Flint/Settings/Notifications"
 )
 
-// Module returns the preferences module for a panel mounted at base.
-func (c *Service) Module(base string) panelweb.Module {
-	module := panelweb.Module{
-		ID:         ModuleID,
-		Validate:   c.Validate,
-		Migrations: []db.Migration{Migration()},
+// Bind adds the preferences endpoints to the panel's private copy of the module.
+func (c *Service) Bind(module panelweb.Module, base string) panelweb.Module {
+	validate := module.Validate
+	module.Validate = func() error {
+		if err := c.Validate(); err != nil {
+			return err
+		}
+		if validate != nil {
+			return validate()
+		}
+		return nil
 	}
+	module.Migrations = append(module.Migrations, Migration())
 	if c.Headless {
 		return module
 	}
@@ -57,13 +62,13 @@ func (c *Service) Module(base string) panelweb.Module {
 			Authorize: identity, Handler: c.testTelegram,
 		})
 	}
-	module.Requires = []string{panelweb.SettingsID}
-	module.Routes = routes
-	module.Settings = []panelweb.Setting{{
+	module.Requires = append(module.Requires, panelweb.SettingsID)
+	module.Routes = append(module.Routes, routes...)
+	module.Settings = append(module.Settings, panelweb.Setting{
 		ID: notificationDestination, Group: panelweb.SettingSecurity,
 		Title: "Notifications", Titles: map[string]string{"ru": "Уведомления"},
 		Order: 60, URL: panelweb.URL(base, notificationPath), Authorize: identity, SettingsPage: true,
-	}}
+	})
 	return module
 }
 

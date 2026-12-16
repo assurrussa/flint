@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"reflect"
 	"slices"
-	"sync"
 	"sync/atomic"
 
 	audit "github.com/assurrussa/laravel-go-audit"
@@ -23,11 +21,16 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/modules/dashboard"
 	"github.com/assurrussa/flint/internal/modules/notifprefs"
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
+	"github.com/assurrussa/flint/internal/modules/search"
+	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbacsql"
@@ -206,28 +209,7 @@ type Registration = panelweb.Registration
 // [ModelOptions]. Flint validates the registration when Laravel boots the panel.
 // The host owns the model and its migrations.
 func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
-	base := cloneResourceDraft(definition, options)
-
-	return panelweb.NewRegistration(
-		base.definition.Key,
-		reflect.TypeFor[T](),
-		func(profiles map[string]resource.Upload, patches []panelweb.ResourcePatch) (laravelmodel.Compiled, error) {
-			draft := cloneResourceDraft(base.definition, base.options)
-			for _, patch := range patches {
-				if err := panelweb.PatchApply(patch, &draft); err != nil {
-					return nil, err
-				}
-			}
-			resolved, err := laravelmodel.ResolveUploadProfiles(
-				draft.definition.Fields, profiles, draft.definition.UploadDirectory,
-			)
-			if err != nil {
-				return nil, fmt.Errorf("resource %s: %w", draft.definition.Key, err)
-			}
-			draft.definition.Fields = resolved
-			return laravelmodel.Compile(draft.definition, draft.options)
-		},
-	)
+	return panelweb.Model(definition, options)
 }
 
 // Panel is a Laravel package that mounts a Flint administrative panel.
@@ -237,7 +219,6 @@ type Panel struct {
 	initErr       error
 	customProfile bool
 	operations    atomic.Pointer[panelOperations]
-	accessMu      sync.Mutex
 	authMailReady atomic.Bool
 }
 
@@ -311,7 +292,7 @@ func newPanel(cfg Config, modules []Module) *Panel {
 				initErrs = append(initErrs, errors.New("flint: duplicate NotificationPreferences module"))
 			} else {
 				resolved.notifications = notifprefs.New(feature.cfg.Config)
-				cloned = resolved.notifications.Module(resolved.BasePath)
+				cloned = resolved.notifications.Bind(cloned, resolved.BasePath)
 			}
 		}
 		owned = append(owned, cloned)
@@ -359,7 +340,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		return err
 	}
 
-	bundle, err := loadBundle(p.config.Client, p.config.ClientFS)
+	bundle, err := clientbundle.Load(p.config.Client, p.config.ClientFS, browserFiles)
 	if err != nil {
 		return err
 	}
@@ -391,27 +372,23 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 
 	if invitation != nil {
-		invitation.service.Mail = handler.config.adminSecurity
-		if err := invitation.register(registrar); err != nil {
+		if err := invitation.Register(registrar, handler.config.adminSecurity); err != nil {
 			return err
 		}
 	}
 	handler.config.adminSecurity.RegisterMailViews(registrar)
-	registrar.Services(p)
-	if handler.operations.inbox != nil {
-		registrar.Services(handler.operations.inbox)
-	}
+	p.registerServices(registrar, handler.operations)
 	registrar.Views("flint", panelViews)
-	registrar.Assets("flint", bundle.files)
-	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
+	registrar.Assets("flint", bundle.Files)
+	registrar.Migrations(bindMigrationPrefix(handler.registry.Migrations, prefix)...)
 	// Commands remain discoverable independently of feature registration.
 	p.registerCommands(registrar, handler, bundle, prefix, invitation)
 	if p.setupUsesBuiltInAccess() {
 		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
 	}
-	if handler.registry.modules[panelweb.AppearanceID] {
+	if handler.registry.Modules[panelweb.AppearanceID] {
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
-			for _, mode := range []string{themeModeLight, themeModeDark} {
+			for _, mode := range []string{modadminauth.ThemeModeLight, modadminauth.ThemeModeDark} {
 				router.Get("/flint/brand/"+mode, func(r *web.Request) *web.Response {
 					return projectappearance.ServeBrandLogo(r.WithContext(panelstore.WithPrefix(r.Context(), prefix)), mode)
 				}).Name("flint.brand." + mode)
@@ -420,7 +397,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	handler.config.TablePrefix = prefix
 	handler.operations.prefix = prefix
-	if err := handler.registry.registerPackages(registrar); err != nil {
+	if err := handler.registry.RegisterPackages(registrar); err != nil {
 		return err
 	}
 	register := func(router *routing.Router, cfg *config.Config) {
@@ -439,24 +416,14 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			}, prefix)...)
 			registrar.Migrations(p.config.adminSSO.Migrations()...)
 		}
-		registrar.Bare(func(router *routing.Router, _ *config.Config) { registerAdminFormScripts(router, p.config.BasePath) })
+		registrar.Bare(func(router *routing.Router, _ *config.Config) {
+			modadminauth.RegisterFormScripts(router, p.config.BasePath, nativeFormScripts)
+		})
 		registrar.Bare(register)
 	} else {
 		registrar.Web(register)
 	}
 
-	return nil
-}
-
-func (r *registry) registerPackages(registrar *laravel.Registrar) error {
-	for _, module := range r.ordered {
-		if module.Package == nil {
-			continue
-		}
-		if err := module.Package.Register(registrar); err != nil {
-			return fmt.Errorf("flint: module %s package: %w", module.ID, err)
-		}
-	}
 	return nil
 }
 
@@ -550,13 +517,13 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	for _, module := range p.modules {
 		ctx.modules = append(ctx.modules, panelweb.CloneModule(module))
 	}
-	ordered, err := orderModules(ctx.modules)
+	ordered, err := panelregistry.OrderModules(ctx.modules)
 	if err != nil {
 		return nil, err
 	}
 	ctx.modules = ordered
 	resources, err := admincrud.InstallResources(
-		ctx.modules, bundle.checkComponents, p.config.UploadProfiles, p.config.Journal != nil,
+		ctx.modules, bundle.CheckComponents, p.config.UploadProfiles, p.config.Journal != nil,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
@@ -576,13 +543,17 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		}
 	}
 
-	registry, err := compileRegistry(ctx.modules, bundle, p.config.BasePath)
+	ops := ctx.operations
+	registry, err := panelregistry.Compile(ctx.modules, bundle, p.config.BasePath, panelregistry.Contributions{
+		ValidateWidgets: dashboard.ValidateWidgets, SearchPath: search.ProvidersPath,
+		SearchHandler: func(r *web.Request) *web.Response { return search.ServeProviders(r, ops.searchProviders) },
+	})
 	if err != nil {
 		return nil, err
 	}
 	ctx.registry = registry
-	ctx.operations.searchProviders = registry.searchProviders
-	for _, module := range registry.ordered {
+	ctx.operations.searchProviders = registry.SearchProviders
+	for _, module := range registry.Ordered {
 		if module.ServerRuntime != nil {
 			ctx.operations.serverRuntimes = append(ctx.operations.serverRuntimes, module.ServerRuntime)
 		}
@@ -599,7 +570,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		}
 	}
 	return &panelHandler{
-		panel: p, config: p.config, version: bundle.version, registry: registry, operations: ctx.operations,
+		panel: p, config: p.config, version: bundle.Version, registry: registry, operations: ctx.operations,
 		invitation: invitation,
 	}, nil
 }

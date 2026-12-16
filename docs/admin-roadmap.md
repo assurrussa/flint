@@ -21,23 +21,22 @@ publishing and cache invalidation in the application.
 | P1.5.2 | Refresh data or run an action | [Panel requests](custom-pages.md#connect-actions-to-the-shell) | Change an analytics period, publish a review and refresh a menu count. Reject direct calls after permission loss. |
 | P1.5.3 | Follow up on important events | [Notification center](notification-center.md) | Retry delivery, restart the app and mark a snapshot read while another message arrives. Verify isolation by account and scope. |
 | P1.5.4 | Build a panel without resources | [Independent consumer](../examples/starter/web/testdata/consumer/custom_pages.go) | Run `make test-consumer` against the packaged Go module and both SDKs. |
-| P2 | Remove or restore an individual record | [Explicit delete and restore](resource-forms.md#use-a-separate-database-for-ordinary-forms) | Test stale revisions, separate grants and transaction rollback. Bulk changes remain unavailable on an explicit connection. |
+| P2 | Remove or restore an individual record | [Explicit delete and restore](resource-forms.md#use-a-separate-database-for-ordinary-forms) | Test stale revisions, separate grants and transaction rollback. |
 | P2.1 | Save part of an existing form | [Independent sections](resource-forms.md#save-one-section-at-a-time) | Save shipping while keeping billing and order items in draft. Resolve a same-section conflict without replacing another editor's changes. |
 | P2.2 | Run a resource action from a custom table | [Action forms in React and Vue](resource-actions.md#use-an-action-on-a-custom-page) | Move three of five tickets and cancel an order in the packaged clients. Revoke a permission before submission. After a conflict, preserve the draft and confirm the refreshed set manually. |
+| P2.3 | Edit a group of prices or shift limits | [BatchEdit](batch-edit.md) | Correct an invalid cell, preview the changed rows, then change one revision in another session. A failed apply must leave every row untouched. |
+| P2.3b | Run batch and record actions in a business database | [Single-pool writes](resource-forms.md#use-a-separate-database-for-ordinary-forms) | Give both databases the same IDs. Test a failing hook, bulk restore, a related record and a repeater. Verify that only the business database changes. |
+| P2.4 | Delegate staff edits | [StaffProfiles](staff-profiles.md) | Switch the target or revoke the grant before submission. Check that the audit entry contains only the changed keys and identifying metadata. |
+| P3.1 | Choose a category or department | [TreePicker](tree-picker.md) | Search a scoped tree, hide an inaccessible ancestor and reject a cycle on a direct write. |
+| P3.2 | Manage an ordered gallery | [Gallery](gallery.md) | Stage a file, change the cover and reopen the record. Reject stale revisions and retain the private bytes of removed items. |
+| P3.3 | Display an existing event history | [External history](resource-history.md#external-history-source) | Page through authorized events. Check masked fields and prevent restoration from partial snapshots. |
+| P3.4 | Edit typed personal or staff details | [Profile fields and sections](staff-profiles.md#typed-fields-sections-and-profilevalues) | Distinguish an omitted key, a cleared date, an empty string and a false checkbox in both clients. |
 
-## Further work
+## Before migrating an application
 
-These are candidates for future releases. The examples describe the check
-that would make each addition useful to another application.
-
-| Priority | What already works | Proposed capability | Acceptance example |
-| --- | --- | --- | --- |
-| P2 | [DataGrid](datagrid.md) and [repeaters](reactive-forms.md) | Edit selected cells across rows | Fill a group of prices, identify an invalid cell, preview the differences and submit changed rows only. |
-| P2 | [Administrator directory](access.md) and personal profiles | Delegate editing of staff details | Separate actor and target. Deny revoked access and stale writes, and audit the changed keys without storing private values. |
-| P3 | [File fields and previews](../integrations/gouploads/README.md) | Manage an ordered gallery | Upload several images, retry a failed item and replace the cover without losing existing files. |
-| P3 | Searchable choices | Select branches of a tree | Search categories and explain partial selections and disabled descendants. Enforce the same limits on direct requests. |
-| P3 | [Resource history](resource-history.md) | Display an application's existing event history | Compare permitted changes by time and actor, without disclosing hidden fields. |
-| P3 | Single-line profile fields | Support additional controls and sections | Define clear and save semantics for a real typed field and verify both stock and customized clients. |
+1. Verify the host login, staff policy, resource scope and custom base path with a read-only list.
+2. Enable one versioned write. Exercise a revoked grant, two editors and rollback from a failing hook on the application's database.
+3. Enable optional modules individually. Verify the [module contracts](walkthrough.md) with the deployed client and exercise queue jobs across the upgrade. Disable each module and check that its routes disappear while stored data survives.
 
 ## How to evaluate a reusable change
 

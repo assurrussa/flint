@@ -30,7 +30,7 @@ const (
 func Bind(m panelweb.Module, host Host, resources map[string]laravelmodel.Compiled) (panelweb.Module, *Service, error) {
 	pkg, ok := m.Package.(Package)
 	if !ok {
-		return m, nil, nil
+		return m, nil, errors.New("flint: invalid background operations package")
 	}
 	if _, conflict := resources["operations"]; conflict {
 		return m, nil, errors.New("flint: background operations reserve /operations")
@@ -42,7 +42,16 @@ func Bind(m panelweb.Module, host Host, resources map[string]laravelmodel.Compil
 	pkg.service = p
 	m.Package = pkg
 	m = panelweb.CloneModule(m)
-	m.Share = p.shareOperations
+	share := m.Share
+	m.Share = func(r *web.Request, state *panelweb.PanelState) error {
+		if err := p.shareOperations(r, state); err != nil {
+			return err
+		}
+		if share != nil {
+			return share(r, state)
+		}
+		return nil
+	}
 	m.Slots = append(m.Slots, panelweb.Slot{ID: ModuleID, Position: panelweb.SlotHeader, Order: 5})
 	m.Routes = append(m.Routes, p.operationRoutes()...)
 	for _, key := range slices.Sorted(maps.Keys(resources)) {

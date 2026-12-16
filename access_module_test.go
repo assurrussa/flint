@@ -277,3 +277,38 @@ func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessMutationRejectsReplacedRegistration(t *testing.T) {
+	actor := flint.Principal{Namespace: "staff", Subject: "manager"}
+	source := &accessMutationFixture{readOnlyAccessSource: readOnlyAccessSource{flint.AccessSnapshot{
+		Generation: 1, Members: []flint.Principal{actor}, Superusers: []flint.Principal{actor},
+	}}}
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil }
+	mod := flint.Access(flint.AccessConfig{Source: source})
+	var panel *flint.Panel
+	replaced := false
+	mod.Middleware = []web.Middleware{web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		// Replace the registration after admission, while the original runtime is still live.
+		laraveltest.New(t, appearanceAppOptions(t, panel, "second_")).Context()
+		replaced = true
+		return next(r)
+	})}
+	panel = flint.New(cfg, mod)
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "first_"))
+	ctx, cancel := context.WithCancel(client.Context())
+	defer cancel()
+	if err := panel.StartAccess(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitForAccess(t, panel)
+	change := flint.AccessChange{
+		ExpectedGeneration: 1, Operation: flint.AccessAddMember,
+		Principal: flint.Principal{Namespace: "staff", Subject: "another"},
+	}
+	client.PostJSON("/admin/access", change).AssertStatus(http.StatusServiceUnavailable)
+	if !replaced || source.applied != 0 {
+		t.Fatalf("registration replaced = %v, writes = %d", replaced, source.applied)
+	}
+}

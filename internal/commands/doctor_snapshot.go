@@ -1,0 +1,106 @@
+package commands
+
+import (
+	"maps"
+	"slices"
+
+	"go.laravel.com/db"
+	"go.laravel.com/vite"
+
+	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/clientbundle"
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panelregistry"
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbacsql"
+)
+
+// DoctorConfig describes the selected panel and its optional migration sources.
+type DoctorConfig struct {
+	Client                         panelweb.Client
+	CustomClient                   bool
+	BasePath, TablePrefix, AppEnv  string
+	Vite                           *vite.Vite
+	BuiltInAccess, IndependentAuth bool
+	SSO                            interface{ Migrations() []db.Migration }
+}
+
+// Snapshot captures immutable inputs for the diagnostic command at registration.
+func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientbundle.Bundle,
+	models map[string]laravelmodel.Compiled,
+) DoctorSnapshot {
+	modules := make([]string, 0, len(registry.Ordered))
+	for _, mod := range registry.Ordered {
+		modules = append(modules, mod.ID)
+	}
+
+	resources := make([]DoctorResource, 0, len(models))
+	for _, key := range slices.Sorted(maps.Keys(models)) {
+		def := models[key].Definition()
+		var customComponents []string
+		for _, field := range def.Fields {
+			if field.Component != "" && !slices.Contains(customComponents, field.Component) {
+				customComponents = append(customComponents, field.Component)
+			}
+		}
+		resources = append(resources, DoctorResource{
+			Key:              def.Key,
+			FieldCount:       len(def.Fields),
+			CustomComponents: customComponents,
+		})
+	}
+
+	migrationNames := appendUniqueMigrations(make([]string, 0, len(registry.Migrations)), registry.Migrations)
+	if cfg.BuiltInAccess {
+		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.Migrations())
+	}
+	if cfg.IndependentAuth {
+		migrationNames = appendUniqueMigrations(migrationNames, adminauth.Migrations())
+		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.AdminSetupMigrations())
+		if cfg.SSO != nil {
+			migrationNames = appendUniqueMigrations(migrationNames, []db.Migration{
+				adminauth.SSOLinkMigration(), adminauth.SSOLinkIndexMigration(),
+			})
+			migrationNames = appendUniqueMigrations(migrationNames, cfg.SSO.Migrations())
+		}
+	}
+
+	var viteHotFile string
+	if cfg.Vite != nil {
+		viteHotFile = cfg.Vite.HotFile
+	}
+
+	return DoctorSnapshot{
+		Client:             string(cfg.Client),
+		Contract:           clientbundle.Contract,
+		BundleVersion:      bundle.Version,
+		CustomClient:       cfg.CustomClient,
+		BasePath:           cfg.BasePath,
+		TablePrefix:        cfg.TablePrefix,
+		IndependentAuth:    cfg.IndependentAuth,
+		AppEnv:             cfg.AppEnv,
+		ViteConfigured:     cfg.Vite != nil,
+		ViteHotFile:        viteHotFile,
+		Modules:            modules,
+		RouteCount:         len(registry.Routes),
+		NavigationCount:    len(registry.Navigation),
+		MigrationNames:     migrationNames,
+		ManifestPages:      slices.Clone(bundle.Pages),
+		ManifestSlots:      slices.Clone(bundle.Slots),
+		ManifestComponents: slices.Clone(bundle.Components),
+		RequiredPages:      maps.Clone(registry.Pages),
+		RequiredSlots:      maps.Clone(registry.SlotOwners),
+		RequiredSettings:   maps.Clone(registry.SettingSlots),
+		RequiredWidgets:    maps.Clone(registry.WidgetComponents),
+		Resources:          resources,
+	}
+}
+
+func appendUniqueMigrations(names []string, extra []db.Migration) []string {
+	for _, m := range extra {
+		if m.Name != "" && !slices.Contains(names, m.Name) {
+			names = append(names, m.Name)
+		}
+	}
+	return names
+}

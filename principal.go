@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
+	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
 )
 
@@ -28,7 +29,7 @@ func WithPrincipal(ctx context.Context, principal Principal) context.Context {
 
 func (h *panelHandler) resolvePrincipal(r *web.Request) (resolved Principal, admitted bool, resolveErr error) {
 	if h.config.independentAuth {
-		return independentPrincipal(r, h.config.adminSecurity, h.config.adminSSO)
+		return modadminauth.IndependentPrincipal(r, h.config.adminSecurity, h.config.adminSSO)
 	}
 	if h.config.ResolvePrincipal == nil {
 		if id := auth.ID(r); id != "" {
