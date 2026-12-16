@@ -1,4 +1,6 @@
-import type { GridColumn, GridRow, GridSort } from '../datagrid/contract.ts'
+import type { GridColumn, GridLayout, GridRow, GridSort } from '../datagrid/contract.ts'
+import type { ShellProps } from './contracts.ts'
+import { readGridWorkspace, saveGridWorkspace } from './gridViews.ts'
 import { confirmAction, notify } from './feedback.ts'
 
 type Translate = (message: string) => string
@@ -21,6 +23,23 @@ export function galleryGrid(t: Translate, sort?: GridSort, quantity = 24) {
     return sort.direction === 'ascending' ? result : -result
   })
   return { columns, rows }
+}
+
+type GalleryProps = ShellProps & { galleryGridKey?: string }
+
+export function galleryLayout(props: GalleryProps) {
+  return props.galleryGridKey ? readGridWorkspace(props, props.galleryGridKey)?.layout ?? {} : {}
+}
+
+export async function saveGalleryLayout(props: GalleryProps, layout: GridLayout, t: Translate) {
+  const key = props.galleryGridKey
+  if (!props.workspace?.url || !key) return
+  try {
+    await saveGridWorkspace(props, key, { ...readGridWorkspace(props, key), layout })
+    notify({ type: 'success', message: t('Table layout saved.') })
+  } catch (error) {
+    notify({ type: 'error', message: error instanceof Error ? error.message : t('Could not save table layout.') })
+  }
 }
 
 export function galleryDraft(t: Translate) {
