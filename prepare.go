@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"go.laravel.com/console"
+
+	"github.com/assurrussa/flint/internal/clientbundle"
 )
 
 const scaffoldDirectory = "flint-ui"
@@ -44,7 +46,7 @@ func PrepareUI(ctx context.Context, client Client) error {
 		client = React
 	}
 
-	if !supportedClient(client) {
+	if !clientbundle.Supported(client) {
 		return fmt.Errorf("flint: unknown client %q", client)
 	}
 
@@ -69,7 +71,7 @@ func PrepareUI(ctx context.Context, client Client) error {
 	}
 	defer target.Close()
 
-	template := mustSub(browserFiles, "ui/scaffold/"+string(client))
+	template := clientbundle.MustSub(browserFiles, "ui/scaffold/"+string(client))
 	entries, err := fs.ReadDir(template, ".")
 	if err != nil {
 		return err

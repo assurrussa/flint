@@ -1,0 +1,219 @@
+// Package clientbundle validates embedded and host-provided Flint clients.
+package clientbundle
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"slices"
+
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/resource"
+)
+
+const Contract = 9
+
+type Manifest struct {
+	IndependentSections bool            `json:"independentSections,omitempty"`
+	RelationForms       bool            `json:"relationForms,omitempty"`
+	HTMLEditor          bool            `json:"htmlEditor,omitempty"`
+	TreePicker          bool            `json:"treePicker,omitempty"`
+	GalleryEditor       bool            `json:"galleryEditor,omitempty"`
+	Client              panelweb.Client `json:"client"`
+	Contract            int             `json:"contract"`
+	Components          []string        `json:"components"`
+	Pages               []string        `json:"pages"`
+	Slots               []string        `json:"slots"`
+}
+
+type Bundle struct {
+	Manifest
+	Files   fs.FS
+	Version string
+}
+
+func Supported(client panelweb.Client) bool {
+	return client == panelweb.React || client == panelweb.Vue
+}
+
+func Load(client panelweb.Client, files, browserFiles fs.FS) (Bundle, error) {
+	if !Supported(client) {
+		return Bundle{}, fmt.Errorf("flint: unknown client %q", client)
+	}
+
+	if files == nil {
+		files = MustSub(browserFiles, "ui/dist/"+string(client))
+	}
+
+	manifest, err := InspectManifest(files, client)
+	if err != nil {
+		return Bundle{}, err
+	}
+
+	fingerprint, err := fingerprintAssets(files)
+	if err != nil {
+		return Bundle{}, fmt.Errorf("flint: fingerprint client assets: %w", err)
+	}
+
+	return Bundle{Manifest: manifest, Files: files, Version: "flint:" + string(client) + ":" + fingerprint}, nil
+}
+
+func InspectManifest(files fs.FS, client panelweb.Client) (Manifest, error) {
+	data, err := fs.ReadFile(files, "flint-manifest.json")
+	if err != nil {
+		return Manifest{}, fmt.Errorf("flint: read %s client manifest: %w", client, err)
+	}
+
+	var manifest Manifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return Manifest{}, fmt.Errorf("flint: decode client manifest: %w", err)
+	}
+
+	if manifest.Client != client || manifest.Contract != Contract {
+		return Manifest{}, fmt.Errorf(
+			"flint: expected %s client contract %d, got %q contract %d. Rebuild the client with the bundled SDK",
+			client, Contract, manifest.Client, manifest.Contract)
+	}
+
+	if err := validateManifestIDs(manifest); err != nil {
+		return Manifest{}, err
+	}
+
+	for _, name := range []string{"app.js", "style.css"} {
+		info, err := fs.Stat(files, name)
+		if err != nil {
+			return Manifest{}, fmt.Errorf("flint: missing client asset %s: %w", name, err)
+		}
+
+		if !info.Mode().IsRegular() || info.Size() == 0 {
+			return Manifest{}, fmt.Errorf("flint: empty or invalid client asset %s", name)
+		}
+	}
+
+	return manifest, nil
+}
+
+func validateManifestIDs(manifest Manifest) error {
+	for _, category := range []struct {
+		name string
+		ids  []string
+	}{
+		{name: "field component", ids: manifest.Components},
+		{name: "page", ids: manifest.Pages},
+		{name: "slot component", ids: manifest.Slots},
+	} {
+		seen := make(map[string]bool, len(category.ids))
+		for _, id := range category.ids {
+			if id == "" || seen[id] {
+				return fmt.Errorf("flint: invalid or duplicate %s %q in the client manifest", category.name, id)
+			}
+			seen[id] = true
+		}
+	}
+
+	return nil
+}
+
+// Requirements associates each required component with its declaring module.
+type Requirements struct {
+	Pages, Slots, Settings, Widgets map[string]string
+}
+
+func (b Bundle) Check(req Requirements) error {
+	for _, page := range slices.Sorted(maps.Keys(req.Pages)) {
+		if !slices.Contains(b.Pages, page) {
+			return fmt.Errorf("%s requires page %q in the selected client", req.Pages[page], page)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(req.Slots)) {
+		if !slices.Contains(b.Slots, id) {
+			return fmt.Errorf("%s requires slot component %q in the selected client", req.Slots[id], id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(req.Settings)) {
+		if !slices.Contains(b.Slots, id) {
+			return fmt.Errorf("%s requires settings component %q in the selected client", req.Settings[id], id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(req.Widgets)) {
+		if !slices.Contains(b.Slots, id) {
+			return fmt.Errorf("%s requires custom widget component %q in the selected client", req.Widgets[id], id)
+		}
+	}
+
+	return nil
+}
+
+func fingerprintAssets(files fs.FS) (string, error) {
+	digest := sha256.New()
+	err := fs.WalkDir(files, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("client asset %q is not a regular file", path)
+		}
+
+		file, err := files.Open(path)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+
+		content := sha256.New()
+		if _, err := io.Copy(content, file); err != nil {
+			return err
+		}
+
+		_, err = fmt.Fprintf(digest, "%s\x00%s", path, hex.EncodeToString(content.Sum(nil)))
+
+		return err
+	})
+
+	return hex.EncodeToString(digest.Sum(nil)), err
+}
+
+func (b Bundle) CheckComponents(definition resource.Descriptor) error {
+	if !b.IndependentSections && laravelmodel.HasIndependentSections(definition.Presentation) {
+		return fmt.Errorf("flint: resource %s requires independent sections. Rebuild the client with the bundled SDK", definition.Key)
+	}
+	many := slices.ContainsFunc(definition.Fields, func(f resource.Field) bool { return f.RelationMany })
+	if !b.RelationForms && (definition.Snapshot || many) {
+		return fmt.Errorf("flint: resource %s requires relation forms. Rebuild the client with the bundled SDK", definition.Key)
+	}
+	for _, field := range definition.Fields {
+		if field.Kind == resource.HTML && (field.Create || field.Update) && field.Component == "" && !b.HTMLEditor {
+			return fmt.Errorf("flint: resource %s field %s requires the HTML editor. Rebuild the client with the bundled SDK",
+				definition.Key, field.Key)
+		}
+		if field.Tree != nil && (field.Create || field.Update) && field.Component == "" && !b.TreePicker {
+			return fmt.Errorf("flint: resource %s field %s requires the tree picker. Rebuild the client with the bundled SDK",
+				definition.Key, field.Key)
+		}
+		if field.Gallery != nil && field.Component == "" && !b.GalleryEditor {
+			return fmt.Errorf("flint: resource %s field %s requires the gallery editor. Rebuild the client with the bundled SDK",
+				definition.Key, field.Key)
+		}
+		if field.Component != "" && !slices.Contains(b.Components, field.Component) {
+			return fmt.Errorf("flint: resource %s field %s requires component %q in the selected client",
+				definition.Key, field.Key, field.Component)
+		}
+	}
+
+	return nil
+}
+
+func MustSub(files fs.FS, path string) fs.FS {
+	sub, err := fs.Sub(files, path)
+	if err != nil {
+		panic(err)
+	}
+
+	return sub
+}

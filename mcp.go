@@ -9,6 +9,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/clientbundle"
 	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -168,14 +169,14 @@ type developerHost struct {
 
 func (h developerHost) BundleManifest() (mcpmod.BundleManifest, error) {
 	client := h.config.Client
-	stock, err := inspectManifest(mustSub(browserFiles, "ui/dist/"+string(client)), client)
+	stock, err := clientbundle.InspectManifest(clientbundle.MustSub(browserFiles, "ui/dist/"+string(client)), client)
 	if err != nil {
 		return mcpmod.BundleManifest{}, err
 	}
 	b := h.bundle
 	return mcpmod.BundleManifest{
-		Client: client, Contract: stock.Contract, HTMLEditor: b.htmlEditor,
-		Pages: b.pages, Slots: b.slots, Components: b.components, StockPages: stock.Pages, StockSlots: stock.Slots,
+		Client: client, Contract: stock.Contract, HTMLEditor: b.HTMLEditor,
+		Pages: b.Pages, Slots: b.Slots, Components: b.Components, StockPages: stock.Pages, StockSlots: stock.Slots,
 	}, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/commands"
 	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/internal/rbacsql"
@@ -97,8 +98,8 @@ func (p *Panel) doctorSnapshot(
 
 	return commands.DoctorSnapshot{
 		Client:             string(p.config.Client),
-		Contract:           clientContract,
-		BundleVersion:      bundle.version,
+		Contract:           clientbundle.Contract,
+		BundleVersion:      bundle.Version,
 		CustomClient:       p.config.ClientFS != nil,
 		BasePath:           p.config.BasePath,
 		TablePrefix:        prefix,
@@ -110,9 +111,9 @@ func (p *Panel) doctorSnapshot(
 		RouteCount:         len(handler.registry.routes),
 		NavigationCount:    len(handler.registry.navigation),
 		MigrationNames:     migrationNames,
-		ManifestPages:      slices.Clone(bundle.pages),
-		ManifestSlots:      slices.Clone(bundle.slots),
-		ManifestComponents: slices.Clone(bundle.components),
+		ManifestPages:      slices.Clone(bundle.Pages),
+		ManifestSlots:      slices.Clone(bundle.Slots),
+		ManifestComponents: slices.Clone(bundle.Components),
 		RequiredPages:      maps.Clone(handler.registry.pages),
 		RequiredSlots:      maps.Clone(handler.registry.slotOwners),
 		RequiredSettings:   maps.Clone(handler.registry.settingSlots),

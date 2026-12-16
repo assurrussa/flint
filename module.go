@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
@@ -516,7 +517,7 @@ func (reg *registry) finish(bundle clientBundle) error {
 	if err := reg.validateRoutes(); err != nil {
 		return err
 	}
-	if err := bundle.checkRegistry(reg); err != nil {
+	if err := bundle.Check(reg.Requirements()); err != nil {
 		return err
 	}
 	for position, slots := range reg.slots {
@@ -593,4 +594,8 @@ func (reg *registry) validateRoutes() error {
 	}
 
 	return nil
+}
+
+func (reg *registry) Requirements() clientbundle.Requirements {
+	return clientbundle.Requirements{Pages: reg.pages, Slots: reg.slotOwners, Settings: reg.settingSlots, Widgets: reg.widgetComponents}
 }

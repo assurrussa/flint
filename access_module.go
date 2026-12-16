@@ -139,7 +139,7 @@ func compileAccessAfter(raw any) error {
 // withAdministratorGrid selects an additive SDK page at registration, not at
 // request time. Clone slices so the same declaration is reusable across clients.
 func withAdministratorGrid(module Module, bundle clientBundle) Module {
-	if module.ID != accessModuleID || !slices.Contains(bundle.pages, accessAdministratorGridPage) {
+	if module.ID != accessModuleID || !slices.Contains(bundle.Pages, accessAdministratorGridPage) {
 		return module
 	}
 	module.Pages = slices.Clone(module.Pages)
