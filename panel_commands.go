@@ -55,8 +55,8 @@ func (p *Panel) doctorSnapshot(
 	bundle clientBundle,
 	prefix string,
 ) commands.DoctorSnapshot {
-	modules := make([]string, 0, len(handler.registry.ordered))
-	for _, mod := range handler.registry.ordered {
+	modules := make([]string, 0, len(handler.registry.Ordered))
+	for _, mod := range handler.registry.Ordered {
 		modules = append(modules, mod.ID)
 	}
 
@@ -76,7 +76,7 @@ func (p *Panel) doctorSnapshot(
 		})
 	}
 
-	migrationNames := collectMigrationNames(handler.registry.migrations)
+	migrationNames := collectMigrationNames(handler.registry.Migrations)
 	if p.setupUsesBuiltInAccess() {
 		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.Migrations())
 	}
@@ -108,16 +108,16 @@ func (p *Panel) doctorSnapshot(
 		ViteConfigured:     p.config.Vite != nil,
 		ViteHotFile:        viteHotFile,
 		Modules:            modules,
-		RouteCount:         len(handler.registry.routes),
-		NavigationCount:    len(handler.registry.navigation),
+		RouteCount:         len(handler.registry.Routes),
+		NavigationCount:    len(handler.registry.Navigation),
 		MigrationNames:     migrationNames,
 		ManifestPages:      slices.Clone(bundle.Pages),
 		ManifestSlots:      slices.Clone(bundle.Slots),
 		ManifestComponents: slices.Clone(bundle.Components),
-		RequiredPages:      maps.Clone(handler.registry.pages),
-		RequiredSlots:      maps.Clone(handler.registry.slotOwners),
-		RequiredSettings:   maps.Clone(handler.registry.settingSlots),
-		RequiredWidgets:    maps.Clone(handler.registry.widgetComponents),
+		RequiredPages:      maps.Clone(handler.registry.Pages),
+		RequiredSlots:      maps.Clone(handler.registry.SlotOwners),
+		RequiredSettings:   maps.Clone(handler.registry.SettingSlots),
+		RequiredWidgets:    maps.Clone(handler.registry.WidgetComponents),
 		Resources:          resources,
 	}
 }

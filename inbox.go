@@ -39,7 +39,7 @@ func NotificationCenter(options ...NotificationCenterOptions) Module {
 			return errors.New("flint: invalid inbox compile context")
 		}
 		host := ctx.panel.inboxHost()
-		host.AvailableDestinations = ctx.registry.availableDestinations
+		host.AvailableDestinations = ctx.registry.AvailableDestinations
 		ctx.operations.inbox = bind(host)
 		return nil
 	})

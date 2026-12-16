@@ -29,6 +29,7 @@ import (
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/modules/notifprefs"
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
+	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbacsql"
@@ -404,13 +405,13 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.Files)
-	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)
+	registrar.Migrations(bindMigrationPrefix(handler.registry.Migrations, prefix)...)
 	// Commands remain discoverable independently of feature registration.
 	p.registerCommands(registrar, handler, bundle, prefix, invitation)
 	if p.setupUsesBuiltInAccess() {
 		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
 	}
-	if handler.registry.modules[panelweb.AppearanceID] {
+	if handler.registry.Modules[panelweb.AppearanceID] {
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
 			for _, mode := range []string{themeModeLight, themeModeDark} {
 				router.Get("/flint/brand/"+mode, func(r *web.Request) *web.Response {
@@ -421,7 +422,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	handler.config.TablePrefix = prefix
 	handler.operations.prefix = prefix
-	if err := handler.registry.registerPackages(registrar); err != nil {
+	if err := handler.registry.RegisterPackages(registrar); err != nil {
 		return err
 	}
 	register := func(router *routing.Router, cfg *config.Config) {
@@ -446,18 +447,6 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		registrar.Web(register)
 	}
 
-	return nil
-}
-
-func (r *registry) registerPackages(registrar *laravel.Registrar) error {
-	for _, module := range r.ordered {
-		if module.Package == nil {
-			continue
-		}
-		if err := module.Package.Register(registrar); err != nil {
-			return fmt.Errorf("flint: module %s package: %w", module.ID, err)
-		}
-	}
 	return nil
 }
 
@@ -551,7 +540,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	for _, module := range p.modules {
 		ctx.modules = append(ctx.modules, panelweb.CloneModule(module))
 	}
-	ordered, err := orderModules(ctx.modules)
+	ordered, err := panelregistry.OrderModules(ctx.modules)
 	if err != nil {
 		return nil, err
 	}
@@ -577,13 +566,15 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		}
 	}
 
-	registry, err := compileRegistry(ctx.modules, bundle, p.config.BasePath)
+	registry, err := panelregistry.Compile(ctx.modules, bundle, p.config.BasePath, panelregistry.Contributions{
+		ValidateWidgets: validateWidgets, SearchPath: searchProvidersPath, SearchHandler: serveSearchProviders,
+	})
 	if err != nil {
 		return nil, err
 	}
 	ctx.registry = registry
-	ctx.operations.searchProviders = registry.searchProviders
-	for _, module := range registry.ordered {
+	ctx.operations.searchProviders = registry.SearchProviders
+	for _, module := range registry.Ordered {
 		if module.ServerRuntime != nil {
 			ctx.operations.serverRuntimes = append(ctx.operations.serverRuntimes, module.ServerRuntime)
 		}

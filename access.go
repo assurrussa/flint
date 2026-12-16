@@ -675,20 +675,20 @@ func accessMutationError(err error) error {
 }
 
 func validateWithoutAccess(ops *panelOperations, registry *registry) error {
-	if registry.modules[accessModuleID] {
+	if registry.Modules[accessModuleID] {
 		return errors.New("flint: Access module requires AccessConfig")
 	}
-	for _, route := range registry.routes {
+	for _, route := range registry.Routes {
 		if route.Permission != "" {
 			return fmt.Errorf("flint: permission %q requires AccessConfig", route.Permission)
 		}
 	}
-	for _, widget := range registry.widgets {
+	for _, widget := range registry.Widgets {
 		if widget.Permission != "" {
 			return fmt.Errorf("flint: widget permission %q requires AccessConfig", widget.Permission)
 		}
 	}
-	for _, slots := range registry.slots {
+	for _, slots := range registry.Slots {
 		for _, slot := range slots {
 			if slot.Permission != "" {
 				return fmt.Errorf("flint: slot permission %q requires AccessConfig", slot.Permission)
@@ -707,8 +707,8 @@ func validateWithoutAccess(ops *panelOperations, registry *registry) error {
 
 func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 	cfg := p.config.access
-	if !p.config.independentAuth && (registry.pages[accessAdministratorsPage] == accessModuleID ||
-		registry.pages[accessAdministratorGridPage] == accessModuleID) {
+	if !p.config.independentAuth && (registry.Pages[accessAdministratorsPage] == accessModuleID ||
+		registry.Pages[accessAdministratorGridPage] == accessModuleID) {
 		return errors.New("flint: the administrators directory requires independent authentication")
 	}
 	if cfg == nil && ops.auditLog {
@@ -750,24 +750,24 @@ func collectAccessPermissions(ops *panelOperations, registry *registry, cfg *Acc
 	for key, compiled := range ops.resources {
 		registerResourcePermissions(keys, key, compiled)
 	}
-	for _, route := range registry.routes {
+	for _, route := range registry.Routes {
 		if route.Permission != "" {
 			keys[route.Permission] = true
 		}
 	}
-	for _, widget := range registry.widgets {
+	for _, widget := range registry.Widgets {
 		if widget.Permission != "" {
 			keys[widget.Permission] = true
 		}
 	}
-	for _, slots := range registry.slots {
+	for _, slots := range registry.Slots {
 		for _, slot := range slots {
 			if slot.Permission != "" {
 				keys[slot.Permission] = true
 			}
 		}
 	}
-	for _, key := range registry.permissions {
+	for _, key := range registry.Permissions {
 		keys[key] = true
 	}
 	for _, key := range cfg.Permissions {

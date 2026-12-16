@@ -214,7 +214,7 @@ func (h *panelHandler) returnDocument(parts []string) bool {
 		}
 	}
 	document := false
-	for _, route := range h.registry.routes {
+	for _, route := range h.registry.Routes {
 		if route.Method != http.MethodGet || !matchesReturnPath(route.Path, parts) {
 			continue
 		}
@@ -246,7 +246,7 @@ func (h *panelHandler) safeReturnParam(route, key, value string) bool {
 	if route == h.authPath("account") {
 		return key == "section" && (value == accountSectionName || value == securitySectionName)
 	}
-	if route == h.url(workflowMonitorPath) && h.registry.pages[workflowMonitorPageName] == workflowMonitorID {
+	if route == h.url(workflowMonitorPath) && h.registry.Pages[workflowMonitorPageName] == workflowMonitorID {
 		switch key {
 		case "view":
 			return value == "summary"
