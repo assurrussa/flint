@@ -79,20 +79,35 @@ func TestNativeRelationProjectionPreservesScopedPreload(t *testing.T) {
 	def, opts := relatedResource(nil)
 	opts.Relations = nil
 	def.Fields = []resource.Field{fields.Text("category.name", "Category")}
-	opts.Scope = func(_ context.Context, query *model.Builder[relatedProduct]) *model.Builder[relatedProduct] {
-		return query.WithWhere("category", func(related *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
-			return related.WhereEq("available", false)
+	filter := func(related *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+		return related.WhereEq("available", false)
+	}
+	for _, tc := range []struct {
+		name     string
+		required bool
+		wantRows int
+	}{
+		{"optional category leaves the parent visible", false, 1},
+		{"host requires a matching category", true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts.Scope = func(_ context.Context, query *model.Builder[relatedProduct]) *model.Builder[relatedProduct] {
+				if tc.required {
+					return query.WithRequiredWhere("category", filter)
+				}
+				return query.WithWhere("category", filter)
+			}
+			compiled, err := laravelmodel.Compile(def, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, err := compiled.List(ctx, resource.Query{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Records) != tc.wantRows || tc.wantRows == 1 && page.Records[0].Values["category.name"] != "" {
+				t.Fatalf("expected %d rows without a category label, got %+v", tc.wantRows, page.Records)
+			}
 		})
-	}
-	compiled, err := laravelmodel.Compile(def, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page, err := compiled.List(ctx, resource.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Records) != 1 || page.Records[0].Values["category.name"] != "" {
-		t.Fatalf("expected the parent with an empty category cell, got %+v", page.Records)
 	}
 }

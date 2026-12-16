@@ -62,6 +62,38 @@ func TestAdministratorInvitationHTTP(t *testing.T) {
 	}
 }
 
+func TestInvitationRecoveryIsolation(t *testing.T) {
+	panel := flint.New(flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(flint.IndependentAuthConfig{
+			Invitations: true,
+			Security:    flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+		}),
+		flint.Settings(), flint.Access(flint.AccessConfig{Administrators: true}),
+	)
+	options := appearanceAppOptions(t, panel, "isolate_")
+	// Run a second command synchronously during the first recovery query.
+	// This keeps the overlap deterministic without depending on a cache key.
+	var overlap func()
+	options.QueryListener = func(_ context.Context, q db.ExecutedQuery) {
+		if overlap != nil && strings.Contains(q.SQL, "isolate_admin_invites") {
+			run := overlap
+			overlap = nil
+			run()
+		}
+	}
+	app := laraveltest.New(t, options, laraveltest.Env(map[string]string{
+		"APP_URL": recoveryOrigin, "QUEUE_CONNECTION": "database", "WORKFLOW_STORE": "database", "CACHE_STORE": "memory",
+	}))
+	app.Command("migrate --force").AssertSuccessful()
+	const command = "flint:invitations:recover --isolated=12"
+	overlap = func() { app.Command(command).AssertExitCode(12).AssertOutputContains("already running") }
+	app.Command(command).AssertSuccessful()
+	if overlap != nil {
+		t.Fatal("recovery did not query the invitation table")
+	}
+	app.Command(command).AssertSuccessful()
+}
+
 func startInvitationTestAccess(t *testing.T, ctx context.Context, panel *flint.Panel) {
 	t.Helper()
 	if err := panel.StartAccess(ctx); err != nil {
