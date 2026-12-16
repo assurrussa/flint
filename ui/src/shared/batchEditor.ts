@@ -21,6 +21,8 @@ import {
 export type BatchEditRefreshReason = 'applied' | 'denied' | 'unknown' | 'manual'
 
 export interface BatchEditRowMeta {
+  /** Display-only group. Never used for authorization. */
+  group?: string
   id: string
   label?: string
   values?: Record<string, unknown>
@@ -127,6 +129,21 @@ function flattenCellErrors(nested: Record<string, Record<string, string>>): Reco
     }
   }
   return flat
+}
+
+export function batchFillScope(
+  rows: ReadonlyArray<BatchEditRowMeta>, editable: string[], selected: string[] | undefined, group: string,
+) {
+  const allowed = new Set(editable)
+  const selection = new Set(selected)
+  const groups = new Set<string>()
+  const targets: string[] = []
+  for (const row of rows) {
+    if (!allowed.has(row.id)) continue
+    if (row.group) groups.add(row.group)
+    if ((!group || row.group === group) && (!selection.size || selection.has(row.id))) targets.push(row.id)
+  }
+  return { groups: [...groups], targets }
 }
 
 export function batchEditRowLabel(row: BatchEditRowMeta): string {
