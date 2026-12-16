@@ -295,6 +295,8 @@ const russian: Record<string, string> = {
   'View details': 'Смотреть подробности',
   'Product details': 'Сведения о товаре',
   'Could not load the sample table.': 'Не удалось загрузить демонстрационную таблицу.',
+  'Fill group': 'Группа для заполнения',
+  'All groups': 'Все группы',
   'Component gallery': 'Галерея компонентов',
   'In stock': 'В наличии',
   'Product': 'Товар',

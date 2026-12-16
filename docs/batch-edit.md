@@ -67,3 +67,16 @@ import { BatchEditor } from '@assurrussa/flint-vue'
 ```
 
 Built on `writeState.ts`, `<BatchEditor>` freezes drafts while previewing, resets confirmation on any edit, focuses the first invalid cell on `422`, offers 3-way conflict resolution (`Original / Your change / Current`) on `409`, and never auto-retries `POST` writes on `5xx`/network errors.
+
+### Group fills on custom pages
+
+Give each row a display-only `group` string to enable the group picker.
+For example, group price rows by category or shift capacities by location.
+A fill targets the intersection of the group, editable rows and any explicit
+selection. An empty intersection disables the action. Group names stay out
+of the mutation. Authorization and validation remain server responsibilities.
+
+Both clients accept an optional `request` prop implementing
+`BatchEditorRequestFn`. It receives the preview/apply URL and request options
+including the abort signal. Keep the target and transport stable for the
+mounted editor. Preserve the response and confirmation contract above.

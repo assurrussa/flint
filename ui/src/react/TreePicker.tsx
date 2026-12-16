@@ -265,7 +265,8 @@ export function TreePicker({
                     </span>
 
                     {row.loading && <span className="flint-tree-status">…</span>}
-                    {leafOnly && row.node.hasChildren && !row.node.selectable && (
+                    {!row.node.selectable && row.node.disabledReason && <span className="flint-tree-status">{row.node.disabledReason}</span>}
+                    {leafOnly && row.node.hasChildren && !row.node.selectable && !row.node.disabledReason && (
                       <span className="flint-tree-status">{t('Branch')}</span>
                     )}
                   </li>
