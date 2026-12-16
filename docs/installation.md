@@ -19,6 +19,10 @@ account, follow [Run the starter](../examples/starter/README.md#run-the-example)
 
 ## Add Flint to your Laravel Go app
 
+For a host using Laravel Go 0.3.0, follow the [upgrade checklist](upgrade-from-177.md).
+While testing a stack of draft pull requests, pin its reviewed head commit
+and extract the SDK from that exact revision.
+
 This checkout uses Go 1.27.5 and Laravel Go 0.4.0. Use the
 [Laravel Go installation guide](https://laravel.com/go/docs/installation) if
 you do not already have an application. While following the guide for the
