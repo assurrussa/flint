@@ -32,12 +32,26 @@ type historyProduct struct {
 
 func (historyProduct) TableName() string { return "history_products" }
 
-func historyResource() flint.Registration {
+func historyResource() flint.Registration { return historyResourceOn(nil) }
+
+type skipHistory struct{}
+
+func historyResourceOn(conn *db.DB) flint.Registration {
 	allow := func(ctx context.Context, _ historyProduct) error {
+		if conn != nil && db.From(ctx).Pool() == conn.Pool() {
+			return resource.ErrForbidden
+		}
 		if actor, _ := flint.PrincipalFrom(ctx); actor.Subject == "staff" {
 			return nil
 		}
 		return resource.ErrForbidden
+	}
+	history := flint.History[historyProduct]().Fields("price", "name").AuthorizeView(allow).AllowRestore().AuthorizeRestore(allow).
+		Scope(func(_ context.Context, row historyProduct) (string, error) { return "team/" + row.Team, nil })
+	if conn != nil {
+		history.ConnectionName("catalog").TrackViews().When(func(ctx context.Context, _, _ string) bool {
+			return db.From(ctx).Pool() != conn.Pool() && ctx.Value(skipHistory{}) == nil
+		})
 	}
 	return flint.Model(flint.Resource[historyProduct]{
 		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
@@ -59,8 +73,7 @@ func historyResource() flint.Registration {
 			}
 			return nil
 		},
-		History: flint.History[historyProduct]().Fields("price", "name").AuthorizeView(allow).AllowRestore().AuthorizeRestore(allow).
-			Scope(func(_ context.Context, row historyProduct) (string, error) { return "team/" + row.Team, nil }),
+		History: history, Connection: conn,
 	})
 }
 
@@ -75,6 +88,10 @@ func (h historyFixture) actor() context.Context {
 }
 
 func newHistoryFixture(t *testing.T, enabled bool) historyFixture {
+	t.Helper()
+	return historyFixtureOn(t, enabled, nil)
+}
+func historyFixtureOn(t *testing.T, enabled bool, conn *db.DB) historyFixture {
 	t.Helper()
 	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
 	reader := flint.Principal{Namespace: "staff", Subject: "reader"}
@@ -102,7 +119,7 @@ func newHistoryFixture(t *testing.T, enabled bool) historyFixture {
 		Authorize: func(context.Context, audit.Entry) error { return nil },
 	})
 	modules := []flint.Module{
-		flint.Access(flint.AccessConfig{Headless: true, Source: source}), flint.Dashboard(), flint.CRUD(historyResource()),
+		flint.Access(flint.AccessConfig{Headless: true, Source: source}), flint.Dashboard(), flint.CRUD(historyResourceOn(conn)),
 	}
 	if enabled {
 		cfg.Journal = j
@@ -127,11 +144,15 @@ func newHistoryFixture(t *testing.T, enabled bool) historyFixture {
 	if enabled {
 		c.Command("migrate --force").AssertSuccessful()
 	}
+	ctx := c.Context()
+	if conn != nil {
+		ctx = conn.Context(ctx)
+	}
 	for _, query := range []string{
 		"CREATE TABLE history_products (id INTEGER PRIMARY KEY, price INTEGER, revision INTEGER, name TEXT, secret TEXT, team TEXT)",
 		"INSERT INTO history_products VALUES (1, 10, 1, 'First', 'private', 'north'), (2, 20, 1, 'Second', 'secret', 'south')",
 	} {
-		if _, err := db.Exec(c.Context(), query); err != nil {
+		if _, err := db.Exec(ctx, query); err != nil {
 			t.Fatal(err)
 		}
 	}

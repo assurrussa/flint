@@ -314,10 +314,12 @@ Keep every write in a given transaction on one pool. The
 [two-database tests](../internal/laravelmodel/connection_batch_test.go)
 check rollback, row isolation and permissions with overlapping record IDs.
 
-Built-in history, spreadsheet import and file uploads are incompatible
-with an explicit connection. Use [external history](resource-history.md#external-history-source)
-for an existing read-only audit trail. Reactive rules on an explicit
-connection are limited to dependent relations.
+[Built-in history](resource-history.md#business-databases-and-selective-recording)
+uses the resource connection. Install the journal migrations there only if
+history is enabled. [Gallery uploads](gallery.md) require the parent and
+photo resource to share a pool. Other file uploads and spreadsheet import
+remain unavailable. Reactive rules on an explicit connection are limited
+to dependent relations.
 
 Normal reads and Resource exports can use the resource connection;
 the panel journal and other panel tables are not moved. If the host
