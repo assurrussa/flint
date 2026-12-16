@@ -250,3 +250,115 @@ test('standalone save keeps edits back to the original and adopts normalized unt
   assert.deepEqual(editor.getState().section, latest)
   assert.equal(editor.getState().canSave, true)
 })
+
+test('custom section handlers isolate drafts, freeze nested input and rebase changed fields on explicit conflict resolution', async () => {
+  const base = { key: 'one', saveUrl: '', snapshot: 'v1', values: { title: 'A', tags: ['x'] } }
+  const other = createSectionEditorState({ ...base, key: 'two' })
+  other.setValue('title', 'other')
+  const requests: unknown[] = []
+  const editor = createSectionEditorState(base, {
+    load: async ({ key, signal }) => {
+      assert.equal(key, 'one')
+      assert.equal(signal.aborted, false)
+      return { status: 200, data: { version: 'v2', values: base.values } }
+    },
+    save: async ({ values, changes, version }) => {
+      assert.ok(Object.isFrozen(values) && Object.isFrozen(values.tags) && Object.isFrozen(changes))
+      requests.push({ values, changes, version })
+      return version === 'v2'
+        ? { status: 409, data: { version: 'v3', values: { title: 'remote', tags: ['y'] } } }
+        : { status: 200, data: { version: 'v4', values: { title: 'B', tags: ['y'] } } }
+    },
+  })
+  await editor.load()
+  base.values.tags.push('outside')
+  editor.setValue('title', 'B')
+  await editor.load()
+  await editor.save()
+  assert.equal(editor.getState().conflict?.snapshot, 'v3')
+  editor.resolveConflict(true)
+  await editor.save()
+  assert.deepEqual(requests, [
+    { values: { title: 'B', tags: ['x'] }, changes: { title: 'B' }, version: 'v2' },
+    { values: { title: 'B', tags: ['y'] }, changes: { title: 'B' }, version: 'v3' },
+  ])
+  assert.equal(editor.getState().dirty, false)
+  assert.equal(other.getState().values.title, 'other')
+  assert.equal(other.getState().dirty, true)
+})
+
+test('malformed section replies cannot advance the version or authorize another save', async () => {
+  const initial = { key: 'one', saveUrl: '', snapshot: 'v1', values: { title: 'A' } }
+  for (const status of [200, 409]) {
+    for (const data of [{ version: 'v2', values: {} }, { values: initial.values }, { key: 'two', values: initial.values, version: 'v2' }]) {
+      const editor = createSectionEditorState(initial, { save: async () => ({ status, data }) })
+      editor.setValue('title', 'B')
+      await editor.save()
+      assert.equal(editor.getState().section.snapshot, 'v1')
+      assert.equal(editor.getState().values.title, 'B')
+      assert.equal(editor.getState().stopped, true)
+    }
+  }
+})
+
+test('sync aborts an obsolete load and ignores a late response', async () => {
+  const base = { key: 'one', saveUrl: '', snapshot: 'v1', values: { title: 'A' } }
+  const delayed = Promise.withResolvers<void>()
+  let aborted = false
+  const editor = createSectionEditorState(base, {
+    load: async ({ signal }) => {
+      signal.addEventListener('abort', () => { aborted = true })
+      await delayed.promise
+      return { status: 200, data: { version: 'v2', values: { title: 'late' } } }
+    },
+  })
+  const loading = editor.load()
+  assert.equal(editor.getState().loading, true)
+  editor.sync({ ...base, key: 'two' })
+  delayed.resolve()
+  await loading
+  assert.equal(aborted, true)
+  assert.equal(editor.getState().section.key, 'two')
+  assert.equal(editor.getState().values.title, 'A')
+})
+
+test('keeping a draft preserves an explicit reversal during save or conflict', async () => {
+  for (const duringSave of [true, false]) {
+    const initial = { key: 'one', saveUrl: '', snapshot: 'v1', values: { title: 'A', other: 'old' } }
+    const editor = createSectionEditorState(initial, {
+      save: async () => ({ status: 409, data: { values: { title: 'C', other: 'new' }, version: 'v2' } }),
+    })
+    editor.setValue('title', 'B')
+    const saving = editor.save()
+    if (duringSave) editor.setValue('title', 'A')
+    await saving
+    if (!duringSave) editor.setValue('title', 'A')
+    assert.equal(editor.getState().dirty, true)
+    editor.resolveConflict(true)
+    assert.deepEqual(editor.getState().values, { title: 'A', other: 'new' })
+    assert.equal(editor.getState().canSave, true)
+  }
+})
+
+test('discarding a save reply stops another write unless a new descriptor has replaced it', async t => {
+  const { location } = setupBrowserGlobals(t)
+  for (const replace of [false, true]) {
+    const base = { key: 'one', saveUrl: '', snapshot: 'v1', values: { title: 'A' } }
+    let calls = 0
+    const editor = createSectionEditorState(base, {
+      save: async () => {
+        calls++
+        return { status: 200, data: { version: 'v2', values: { title: 'B' } } }
+      },
+    })
+    editor.setValue('title', 'B')
+    const saving = editor.save()
+    location.href += '#other'
+    if (replace) editor.sync({ ...base, key: 'two' })
+    await saving
+    assert.equal(editor.getState().stopped, !replace)
+    assert.equal(editor.getState().canSave, false)
+    await editor.save()
+    assert.equal(calls, 1)
+  }
+})
