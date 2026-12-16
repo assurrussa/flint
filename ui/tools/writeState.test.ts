@@ -233,3 +233,20 @@ test('createSectionEditorState mirrors SessionTitle 422/409/in-flight edit invar
   assert.equal(editor.getState().section.snapshot, 'snap-3')
   assert.equal(editor.getState().canSave, true)
 })
+
+test('standalone save keeps edits back to the original and adopts normalized untouched fields', async t => {
+  setupBrowserGlobals(t)
+  const initial = { key: 'heading', saveUrl: '/office/heading', snapshot: 'v1', values: { title: 'A', note: 'old' } }
+  const latest = { ...initial, snapshot: 'v2', values: { title: 'B', note: 'trimmed' } }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ sectionState: { sections: { heading: latest } } }))
+  const editor = createSectionEditorState(initial)
+  t.after(editor.subscribe(() => {}))
+  editor.setValue('title', 'B')
+  editor.setValue('note', ' trimmed ')
+  const saving = editor.save()
+  editor.setValue('title', 'A')
+  await saving
+  assert.deepEqual(editor.getState().values, { title: 'A', note: 'trimmed' })
+  assert.deepEqual(editor.getState().section, latest)
+  assert.equal(editor.getState().canSave, true)
+})
