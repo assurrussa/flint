@@ -55,6 +55,7 @@ try {
       "export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ResourcePresentation } from './shared/contracts.ts'\n" +
       "export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from './shared/actionButton.ts'\n" +
       "export type { ClassifiedWriteOutcome, FocusTarget, PendingWrite, WriteEngine, WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions } from './shared/writeState.ts'\n" +
+      "export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from './shared/gridViews.ts'\n" +
       "export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from './shared/commandEditor.ts'\n" +
       "export type { SectionRequest, SectionResponse, StandaloneSectionOptions, StandaloneSectionState } from './shared/sectionEditor.ts'\n" +
       "export type { Language, LocaleSpec } from './shared/locale.ts'\n" +

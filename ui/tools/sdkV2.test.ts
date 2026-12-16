@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 
 const expectedExports = [
+  'readGridWorkspace',
+  'saveGridWorkspace',
   'Alert',
   'Badge',
   'Button',
