@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"context"
@@ -17,42 +17,38 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/internal/rbacsql"
 )
 
 const adminSetupPath = "/auth/register"
 
-func validateAdminSetup(cfg panelConfig) error {
-	if cfg.firstAdminSetupToken == "" {
+func ValidateSetup(cfg Config) error {
+	if cfg.FirstAdminSetupToken == "" {
 		return nil
 	}
-	if !cfg.independentAuth {
+	if !cfg.Enabled {
 		return errors.New("flint: first administrator setup requires IndependentAuth")
 	}
-	token, err := hex.DecodeString(cfg.firstAdminSetupToken)
+	token, err := hex.DecodeString(cfg.FirstAdminSetupToken)
 	if err != nil || len(token) != sha256.Size {
 		return errors.New("flint: FIRST_ADMIN_SETUP_TOKEN must contain 32 random bytes encoded as hex")
 	}
 	return nil
 }
 
-func (p *Panel) setupUsesBuiltInAccess() bool {
-	return p.config.access != nil && p.config.access.Source == nil
-}
-
 // ReportAdminSetup checks the startup status after migrations. A retained
 // token is safe to ignore once the persistent setup fence has closed.
-func (p *Panel) ReportAdminSetup(ctx context.Context) error {
-	if p.config.firstAdminSetupToken == "" {
+func (p *Service) ReportAdminSetup(ctx context.Context) error {
+	if p.config.FirstAdminSetupToken == "" {
 		return nil
 	}
-	ops := p.operations.Load()
-	if ops == nil {
-		return ErrPanelNotRegistered
+	prefix, registered := p.host.Registration()
+	if !registered {
+		return panel.ErrPanelNotRegistered
 	}
-	available, err := rbacsql.AdminSetupAvailable(panelstore.WithPrefix(ctx, ops.prefix))
+	available, err := rbacsql.AdminSetupAvailable(panelstore.WithPrefix(ctx, prefix))
 	if err != nil {
 		return err
 	}
@@ -63,8 +59,8 @@ func (p *Panel) ReportAdminSetup(ctx context.Context) error {
 	return nil
 }
 
-func (h *panelHandler) registerAdminSetup(group *routing.Router) {
-	if h.config.firstAdminSetupToken == "" {
+func (h *Handler) registerAdminSetup(group *routing.Router) {
+	if h.config.FirstAdminSetupToken == "" {
 		return
 	}
 	group.Get(adminSetupPath, h.showAdminSetup).Name("flint.admin.setup")
@@ -72,8 +68,8 @@ func (h *panelHandler) registerAdminSetup(group *routing.Router) {
 		Middleware(middleware.ThrottlePerMinute(6).WithBucket("flint.admin.setup")).Name("flint.admin.setup.submit")
 }
 
-func (h *panelHandler) adminSetupAvailable(r *web.Request) bool {
-	if h.config.firstAdminSetupToken == "" {
+func (h *Handler) adminSetupAvailable(r *web.Request) bool {
+	if h.config.FirstAdminSetupToken == "" {
 		return false
 	}
 	available, err := rbacsql.AdminSetupAvailable(r.Context())
@@ -83,20 +79,20 @@ func (h *panelHandler) adminSetupAvailable(r *web.Request) bool {
 	return available
 }
 
-func (h *panelHandler) showAdminSetup(r *web.Request) *web.Response {
+func (h *Handler) showAdminSetup(r *web.Request) *web.Response {
 	if !h.adminSetupAvailable(r) {
 		return web.Abort(http.StatusNotFound)
 	}
 	return h.adminSetupPage(r, "", http.StatusOK)
 }
 
-func (h *panelHandler) adminSetupPage(r *web.Request, message string, status int) *web.Response {
+func (h *Handler) adminSetupPage(r *web.Request, message string, status int) *web.Response {
 	return guestAuthPage(r, guestSetup, map[string]any{
 		"setupURL": h.url(adminSetupPath), "loginURL": h.config.LoginURL, "message": message,
 	}, "Set up the first administrator", status, false)
 }
 
-func (h *panelHandler) submitAdminSetup(r *web.Request) *web.Response {
+func (h *Handler) submitAdminSetup(r *web.Request) *web.Response {
 	if !h.adminSetupAvailable(r) {
 		return web.Abort(http.StatusNotFound)
 	}
@@ -109,7 +105,7 @@ func (h *panelHandler) submitAdminSetup(r *web.Request) *web.Response {
 	if err := r.BindInto(&form); err != nil || len(form.Token) != sha256.Size*2 {
 		return h.adminSetupPage(r, "Check the setup token and form fields.", http.StatusUnprocessableEntity)
 	}
-	expected := sha256.Sum256([]byte(strings.ToLower(h.config.firstAdminSetupToken)))
+	expected := sha256.Sum256([]byte(strings.ToLower(h.config.FirstAdminSetupToken)))
 	provided := sha256.Sum256([]byte(strings.ToLower(form.Token)))
 	if subtle.ConstantTimeCompare(expected[:], provided[:]) != 1 {
 		return h.adminSetupPage(r, "Check the setup token and form fields.", http.StatusUnprocessableEntity)
@@ -124,7 +120,7 @@ func (h *panelHandler) submitAdminSetup(r *web.Request) *web.Response {
 	}
 	const action = "admin.setup.web"
 	ctx := adminauth.WithOperation(r.Context())
-	generation, err := rbacsql.ProvisionAdmin(ctx, h.panel.setupUsesBuiltInAccess(), true,
+	generation, err := rbacsql.ProvisionAdmin(ctx, h.host.UsesBuiltInAccess(), true,
 		email, digest, auditAdminProvision(action))
 	if errors.Is(err, rbacsql.ErrAdminSetupClosed) {
 		return web.Abort(http.StatusNotFound)
@@ -134,7 +130,7 @@ func (h *panelHandler) submitAdminSetup(r *web.Request) *web.Response {
 		return h.adminSetupPage(r, "Administrator setup is temporarily unavailable.", http.StatusServiceUnavailable)
 	}
 	adminauth.LogSecurity(ctx, action, "succeeded")
-	h.panel.publishAdminOwnerChange(context.WithoutCancel(ctx), h.config.TablePrefix, generation)
+	h.host.PublishOwnerChange(context.WithoutCancel(ctx), h.config.TablePrefix, generation)
 	r.Session().Invalidate()
 	return web.Redirect(h.config.LoginURL).WithStatus(http.StatusSeeOther)
 }
@@ -145,23 +141,7 @@ func auditAdminProvision(action string) func(context.Context, int64) error {
 	}
 }
 
-func (p *Panel) publishAdminOwnerChange(ctx context.Context, prefix string, generation uint64) {
-	if generation == 0 {
-		return
-	}
-	if runtime := p.accessRuntime(); runtime != nil {
-		if err := runtime.PublishChange(ctx, generation); err != nil {
-			slog.WarnContext(ctx, "Flint owner change committed. The access catalog will refresh on schedule.")
-		}
-		return
-	}
-	bus, err := p.accessBus(ctx, prefix)
-	if err != nil || rbaccache.Publish(ctx, bus, generation) != nil {
-		slog.WarnContext(ctx, "Flint owner change committed. The access catalog will refresh on schedule.")
-	}
-}
-
-func (p *Panel) adminProvisionCommands(prefix string) []laravel.Command {
+func (p *Service) ProvisionCommands(prefix string) []laravel.Command {
 	return []laravel.Command{
 		adminauth.FirstAdminCommand(prefix, func(ctx context.Context, email, digest string) error {
 			return p.provisionCLIAdmin(ctx, prefix, email, digest)
@@ -170,7 +150,7 @@ func (p *Panel) adminProvisionCommands(prefix string) []laravel.Command {
 	}
 }
 
-func (p *Panel) provisionCLIAdmin(ctx context.Context, prefix, email, digest string) error {
+func (p *Service) provisionCLIAdmin(ctx context.Context, prefix, email, digest string) error {
 	const createAction, setupAction = "admin.create.cli", "admin.setup.cli"
 	ctx = adminauth.WithOperation(ctx)
 	tryAdditional := func() (bool, error) {
@@ -183,7 +163,7 @@ func (p *Panel) provisionCLIAdmin(ctx context.Context, prefix, email, digest str
 	if created, err := tryAdditional(); created || err != nil {
 		return err
 	}
-	generation, err := rbacsql.ProvisionAdmin(ctx, p.setupUsesBuiltInAccess(), false,
+	generation, err := rbacsql.ProvisionAdmin(ctx, p.host.UsesBuiltInAccess(), false,
 		email, digest, auditAdminProvision(setupAction))
 	if errors.Is(err, rbacsql.ErrAdminSetupClosed) {
 		// Web setup or another CLI command may have created the owner in between.
@@ -195,12 +175,12 @@ func (p *Panel) provisionCLIAdmin(ctx context.Context, prefix, email, digest str
 		return err
 	}
 	adminauth.LogSecurity(ctx, setupAction, "succeeded")
-	p.publishAdminOwnerChange(context.WithoutCancel(ctx), prefix, generation)
+	p.host.PublishOwnerChange(context.WithoutCancel(ctx), prefix, generation)
 	return nil
 }
 
 type adminOwnerCommand struct {
-	panel  *Panel
+	panel  *Service
 	prefix string
 }
 
@@ -220,12 +200,12 @@ func (cmd *adminOwnerCommand) Run(ctx context.Context, output *console.Console) 
 	}
 	const action = "admin.owner.grant"
 	ctx = adminauth.WithOperation(panelstore.WithPrefix(ctx, cmd.prefix))
-	generation, err := rbacsql.DesignateAdminOwner(ctx, cmd.panel.setupUsesBuiltInAccess(), email, auditAdminProvision(action))
+	generation, err := rbacsql.DesignateAdminOwner(ctx, cmd.panel.host.UsesBuiltInAccess(), email, auditAdminProvision(action))
 	if err != nil {
 		return err
 	}
 	adminauth.LogSecurity(ctx, action, "succeeded")
-	cmd.panel.publishAdminOwnerChange(context.WithoutCancel(ctx), cmd.prefix, generation)
+	cmd.panel.host.PublishOwnerChange(context.WithoutCancel(ctx), cmd.prefix, generation)
 	output.Line("Granted the Flint superuser role.")
 	return nil
 }

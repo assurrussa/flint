@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/modules/monitor"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -190,7 +191,7 @@ func queueJobsPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
 		rows = rows[:queueJobLimit]
 		next = path + "?after=" + strconv.FormatInt(rows[len(rows)-1].ID, 10)
 	}
-	owner := invitationOwner(r) == nil
+	owner := accesscheck.IndependentOwner(r.Context()) == nil
 	now := date.Now(ctx)
 	lang := panelweb.NoticeLocale(r)
 	text := func(key string) string { return authText(lang, key) }

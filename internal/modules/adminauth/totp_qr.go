@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"bytes"

@@ -25,6 +25,7 @@ import (
 	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/modules/notifprefs"
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
@@ -391,8 +392,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 
 	if invitation != nil {
-		invitation.service.Mail = handler.config.adminSecurity
-		if err := invitation.register(registrar); err != nil {
+		if err := invitation.Register(registrar, handler.config.adminSecurity); err != nil {
 			return err
 		}
 	}
@@ -411,7 +411,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	if handler.registry.Modules[panelweb.AppearanceID] {
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
-			for _, mode := range []string{themeModeLight, themeModeDark} {
+			for _, mode := range []string{modadminauth.ThemeModeLight, modadminauth.ThemeModeDark} {
 				router.Get("/flint/brand/"+mode, func(r *web.Request) *web.Response {
 					return projectappearance.ServeBrandLogo(r.WithContext(panelstore.WithPrefix(r.Context(), prefix)), mode)
 				}).Name("flint.brand." + mode)
@@ -439,7 +439,9 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			}, prefix)...)
 			registrar.Migrations(p.config.adminSSO.Migrations()...)
 		}
-		registrar.Bare(func(router *routing.Router, _ *config.Config) { registerAdminFormScripts(router, p.config.BasePath) })
+		registrar.Bare(func(router *routing.Router, _ *config.Config) {
+			modadminauth.RegisterFormScripts(router, p.config.BasePath, nativeFormScripts)
+		})
 		registrar.Bare(register)
 	} else {
 		registrar.Web(register)

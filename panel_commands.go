@@ -41,10 +41,7 @@ func (p *Panel) registerCommands(
 			"enable IndependentAuth (FLINT_INDEPENDENT_AUTH=true in the starter)"))
 	}
 
-	recovery := invitationRecoveryCommand{}
-	if invitation != nil {
-		recovery.service = invitation.service
-	}
+	recovery := invitation.RecoveryCommand()
 	registrar.Commands(requiring(recovery, invitation != nil,
 		"enable AdminInvitations (FLINT_ADMIN_INVITATIONS=true in the starter)"))
 }

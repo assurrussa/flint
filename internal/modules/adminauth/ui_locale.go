@@ -1,11 +1,11 @@
-package flint
+package adminauth
 
 import (
 	_ "embed"
 	"encoding/json"
 )
 
-//go:embed views/auth.ru.json
+//go:embed auth.ru.json
 var authRussianJSON []byte
 
 var authRussian = func() map[string]string {
@@ -16,8 +16,8 @@ var authRussian = func() map[string]string {
 	return messages
 }()
 
-// authText translates embedded account forms using the resolved UI language.
-func authText(lang, text string) string {
+// Text translates embedded account forms using the resolved UI language.
+func Text(lang, text string) string {
 	if lang == "ru" {
 		if translated, ok := authRussian[text]; ok {
 			return translated

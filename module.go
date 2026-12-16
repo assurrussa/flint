@@ -6,7 +6,6 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -89,5 +88,3 @@ type (
 	registry        = panelregistry.Registry
 	registeredRoute = panelregistry.RegisteredRoute
 )
-
-var moduleID = identifier.Module

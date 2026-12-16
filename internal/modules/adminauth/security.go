@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"context"
@@ -34,46 +34,46 @@ var (
 
 // RunAuthMail runs the independent authentication outbox until ctx is canceled.
 // The caller supplies the server's Laravel application context and joins on shutdown.
-func (p *Panel) RunAuthMail(ctx context.Context) error {
-	sender := p.config.adminSecurity.Mail
+func (p *Service) RunAuthMail(ctx context.Context) error {
+	sender := p.config.Security.Mail
 	if sender == nil {
 		return nil
 	}
-	operations := p.operations.Load()
-	if operations == nil {
+	prefix, registered := p.host.Registration()
+	if !registered {
 		return errors.New("flint: register the panel before running auth mail")
 	}
-	ctx = panelstore.WithPrefix(ctx, operations.prefix)
-	if !p.config.adminInvitations {
-		return adminauth.RunMailExcept(ctx, sender, adminauth.InvitationMailEvent, p.authMailReady.Store)
+	ctx = panelstore.WithPrefix(ctx, prefix)
+	if !p.config.Invitations {
+		return adminauth.RunMailExcept(ctx, sender, adminauth.InvitationMailEvent, p.host.MailReady.Store)
 	}
-	return adminauth.RunMail(ctx, sender, p.authMailReady.Store)
+	return adminauth.RunMail(ctx, sender, p.host.MailReady.Store)
 }
 
 // RunAuthMailCleanup clears expired outbox payloads without sending mail.
 // Run it instead of RunAuthMail when independent authentication has no transport.
 // Supply the server's Laravel application context and join it on shutdown.
-func (p *Panel) RunAuthMailCleanup(ctx context.Context) error {
-	operations := p.operations.Load()
-	if operations == nil || !p.config.independentAuth {
+func (p *Service) RunAuthMailCleanup(ctx context.Context) error {
+	prefix, registered := p.host.Registration()
+	if !registered || !p.config.Enabled {
 		return errors.New("flint: register the independent panel before running auth mail cleanup")
 	}
-	return adminauth.RunMailCleanup(panelstore.WithPrefix(ctx, operations.prefix))
+	return adminauth.RunMailCleanup(panelstore.WithPrefix(ctx, prefix))
 }
 
 // AuthMailReady reports the outbox database's last observed status.
-func (p *Panel) AuthMailReady() bool {
-	return p.config.adminSecurity.Mail == nil || p.authMailReady.Load()
+func (p *Service) AuthMailReady() bool {
+	return p.config.Security.Mail == nil || p.host.MailReady.Load()
 }
 
 // ReportAdminRecovery reports a spent recovery token in the server configuration.
-func (p *Panel) ReportAdminRecovery(ctx context.Context) error {
-	settings := p.config.adminSecurity
-	operations := p.operations.Load()
-	if settings.RecoveryToken == "" || operations == nil {
+func (p *Service) ReportAdminRecovery(ctx context.Context) error {
+	settings := p.config.Security
+	prefix, registered := p.host.Registration()
+	if settings.RecoveryToken == "" || !registered {
 		return nil
 	}
-	ctx = panelstore.WithPrefix(ctx, operations.prefix)
+	ctx = panelstore.WithPrefix(ctx, prefix)
 	used, err := adminauth.ConfiguredRecoveryUsed(ctx, settings)
 	if err == nil && used {
 		slog.WarnContext(ctx, "Remove the consumed FLINT_RECOVERY_TOKEN from the environment")

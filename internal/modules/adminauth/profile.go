@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"errors"
@@ -14,16 +14,17 @@ import (
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/modules/profile"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 )
 
-func independentProfileModule(cfg panelConfig) Module {
-	options := ProfileOptions{
+func ProfileModule(cfg Config) panelweb.Module {
+	options := profile.Options{
 		Identity: independentProfile, LogoutURL: panelweb.URL(cfg.BasePath, panelweb.AdminLogoutPath),
-		Editor: cfg.adminProfile,
+		Editor: cfg.Profile,
 	}
-	if cfg.adminProfile == nil {
+	if cfg.Profile == nil {
 		options.UpdateName = updateIndependentProfile
-		return Profile(options)
+		return profile.New(options)
 	}
 	return profile.NewIndependent(options, func(r *web.Request) (adminauth.Account, error) {
 		account, err := profileAccount(r)
@@ -38,18 +39,23 @@ func independentProfileModule(cfg panelConfig) Module {
 	})
 }
 
-func independentProfile(r *web.Request) (ProfileIdentity, error) {
+type profileDecision interface {
+	IsSuperuser() bool
+	ProfileRoles() []rbac.RoleAssignment
+}
+
+func independentProfile(r *web.Request) (profile.Identity, error) {
 	account, err := profileAccount(r)
 	if err != nil {
-		return ProfileIdentity{}, err
+		return profile.Identity{}, err
 	}
-	identity := ProfileIdentity{Name: account.DisplayName, Email: account.Email}
+	identity := profile.Identity{Name: account.DisplayName, Email: account.Email}
 	if identity.Name == "" {
 		identity.Name = account.Email
 	}
-	if decision, ok := accesscheck.From(r.Context()).(accessDecision); ok {
+	if decision, ok := accesscheck.From(r.Context()).(profileDecision); ok {
 		if decision.IsSuperuser() {
-			identity.Role = authText(panelweb.NoticeLocale(r), "Owner")
+			identity.Role = Text(panelweb.NoticeLocale(r), "Owner")
 		}
 		for _, role := range decision.ProfileRoles() {
 			entry := profile.Role{Name: role.Name}
@@ -90,9 +96,9 @@ func updateIndependentProfile(r *web.Request) *web.Response {
 	if account.SecurityVersion != version {
 		return web.Abort(http.StatusForbidden)
 	}
-	target := PanelURL(r, panelweb.ProfilePath)
+	target := panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath)
 	if name == account.DisplayName {
-		return authRedirect(target)
+		return Redirect(target)
 	}
 	if err := adminauth.UpdateDisplayName(r.Context(), account, name); errors.Is(err, adminauth.ErrInvalid) {
 		return web.Abort(http.StatusConflict)
@@ -100,5 +106,5 @@ func updateIndependentProfile(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	panelweb.FlashNotice(r, panelweb.Notice(r, "success", panelweb.DisplayNameUpdated))
-	return authRedirect(target)
+	return Redirect(target)
 }

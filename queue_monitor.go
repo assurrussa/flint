@@ -88,7 +88,8 @@ func queueMonitor(sources []QueueSnapshotSource, targets []QueueMonitorTarget) M
 			}),
 			Route{
 				Method: http.MethodPost, Path: queueJobsPath + "/{id}/remove", Permission: QueuesView,
-				Authorize: invitationOwner, Handler: func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
+				Authorize: func(r *web.Request) error { return accesscheck.IndependentOwner(r.Context()) },
+				Handler:   func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
 			},
 		)
 		module.Pages = append(module.Pages, monitor.QueueJobsPage)

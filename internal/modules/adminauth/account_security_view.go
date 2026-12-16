@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 const (
 	accountPasswordField    = "password"
@@ -49,7 +49,7 @@ type accountSecurityState struct {
 }
 
 func securityAccountView(state accountSecurityState, locale string) accountSecurityView {
-	t := func(text string) string { return authText(locale, text) }
+	t := func(text string) string { return Text(locale, text) }
 	factor := state.Factor
 	v := accountSecurityView{Action: state.Action, Message: t(state.Message), Sections: []securitySection{}}
 	current := securityInput{
@@ -93,7 +93,7 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 		}
 		add("security-authhub-heading", "AuthHub SSO", []string{t(status)}, reauth, controls...)
 	}
-	if state.Section != accountSectionName && !factor.Locked {
+	if state.Section != AccountSectionName && !factor.Locked {
 		add("security-password-heading", "Change password", nil, extendSecurityInputs(reauth,
 			securityInput{
 				Name: accountPasswordField, Label: t("New password"),
@@ -122,7 +122,7 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 				button(accountEmailField, "Send code to the new address", false))
 		}
 	}
-	if state.Section != accountSectionName && !factor.Locked {
+	if state.Section != AccountSectionName && !factor.Locked {
 		add("security-factor-heading", "Two-step verification", []string{t(factor.Status)}, reauth, factor.buttons(t)...)
 	}
 	return v

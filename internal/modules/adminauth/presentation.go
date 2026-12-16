@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"context"
@@ -19,8 +19,8 @@ import (
 
 const (
 	authLanguageCookie = "flint_guest_language"
-	themeModeLight     = "light"
-	themeModeDark      = "dark"
+	ThemeModeLight     = "light"
+	ThemeModeDark      = "dark"
 	authThemeCookie    = "flint_guest_theme"
 )
 
@@ -61,7 +61,7 @@ func guestLanguage(r *web.Request) string {
 }
 
 func validGuestMode(value string) bool {
-	return value == "system" || value == themeModeLight || value == themeModeDark
+	return value == "system" || value == ThemeModeLight || value == ThemeModeDark
 }
 
 func guestMode(r *web.Request) string {
@@ -93,7 +93,7 @@ func guestPresentation(r *web.Request, projectAppearance bool) *web.Request {
 	ctx := adminauth.WithMailPresentation(r.Context(), language, brand.Name)
 	r = r.WithContext(context.WithValue(ctx, authAppearanceKey{}, value))
 	r = view.Share(r, "flintAppearance", value)
-	return view.Share(r, "flintTranslate", func(text string) string { return authText(language, text) })
+	return view.Share(r, "flintTranslate", func(text string) string { return Text(language, text) })
 }
 
 func rememberGuestPreferences(r *web.Request, response *web.Response) *web.Response {
@@ -117,8 +117,8 @@ func rememberGuestPreferences(r *web.Request, response *web.Response) *web.Respo
 	return response
 }
 
-func (h *panelHandler) presentAdminAuth(r *web.Request, next web.Next) *web.Response {
-	if r.Method == http.MethodPost && r.URL.Path == PanelURL(r, "/settings/brand") {
+func (h *Handler) PresentAdminAuth(r *web.Request, next web.Next) *web.Response {
+	if r.Method == http.MethodPost && r.URL.Path == panelweb.URL(panelweb.BasePath(r.Context()), "/settings/brand") {
 		limitBrandUploads(r)
 	}
 	// These entry points only support document visits. Force the boundary
@@ -127,14 +127,14 @@ func (h *panelHandler) presentAdminAuth(r *web.Request, next web.Next) *web.Resp
 	if r.Method == http.MethodGet && r.Header.Get("X-Inertia") != "" && h.isGuestForm(r) {
 		return inertia.Location(r.URL.RequestURI()).WithHeader("Vary", "X-Inertia")
 	}
-	if r.URL.Path != h.config.LoginURL && !strings.HasPrefix(r.URL.Path, PanelURL(r, "/auth/")) &&
+	if r.URL.Path != h.config.LoginURL && !strings.HasPrefix(r.URL.Path, panelweb.URL(panelweb.BasePath(r.Context()), "/auth/")) &&
 		!h.invitationAuthPage(r.URL.Path) {
 		return next(r)
 	}
-	return rememberGuestPreferences(r, next(guestPresentation(r, h.registry.Modules[panelweb.AppearanceID])))
+	return rememberGuestPreferences(r, next(guestPresentation(r, h.hasAppearance)))
 }
 
-func (h *panelHandler) isGuestForm(r *web.Request) bool {
+func (h *Handler) isGuestForm(r *web.Request) bool {
 	switch r.URL.Path {
 	case h.config.LoginURL, h.url(adminSetupPath), h.authPath("factor"), h.authPath("forgot"),
 		h.authPath("recover"), h.authPath("reset"), h.authPath("sso"):
@@ -144,12 +144,12 @@ func (h *panelHandler) isGuestForm(r *web.Request) bool {
 	}
 }
 
-func (h *panelHandler) invitationAuthPage(path string) bool {
+func (h *Handler) invitationAuthPage(path string) bool {
 	if h.invitation == nil {
 		return false
 	}
 	switch path {
-	case h.url(adminInvitationSettings), h.url(adminInvitationRecovery), h.url(adminInvitationResend):
+	case h.url(panelweb.InvitationSettings), h.url(adminInvitationRecovery), h.url(adminInvitationResend):
 		return true
 	default:
 		return false

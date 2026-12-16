@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"context"
@@ -31,27 +31,27 @@ import (
 const (
 	invitationIssueDestination    = "flint.settings.admin-invitations"
 	invitationRecoveryDestination = "flint.settings.admin-invitations-recovery"
-	adminInvitationSettings       = "/settings/admin-invitations"
-	adminInvitationRecovery       = adminInvitationSettings + "/recovery"
-	adminInvitationResend         = adminInvitationSettings + "/resend"
+
+	adminInvitationRecovery = panelweb.InvitationSettings + "/recovery"
+	adminInvitationResend   = panelweb.InvitationSettings + "/resend"
 	// AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
 	AdminInvitationsRecover = "admin-invitations:recover"
 	adminInvitationAccept   = "/auth/invitation"
-	invitationAcceptRoute   = adminInvitationAccept + "/{invitation}"
+	InvitationAcceptRoute   = adminInvitationAccept + "/{invitation}"
 	invitationsRecovery     = "flint:invitations:recover"
 	invitationActionKey     = "action"
 	invitationBackKey       = "back"
 	invitationFeedbackKey   = "feedback"
 )
 
-type invitationPanel struct {
-	panel   *Panel
+type InvitationPanel struct {
+	panel   *Service
 	service *invitations.Service
 }
 
-func (p *Panel) newInvitationPanel(cfg *config.Config, prefix string) (*invitationPanel, error) {
-	if !p.config.independentAuth || p.config.access == nil || p.config.access.Source != nil ||
-		p.config.adminSecurity.Mail == nil {
+func (p *Service) NewInvitationPanel(cfg *config.Config, prefix string) (*InvitationPanel, error) {
+	if !p.config.Enabled || !p.host.UsesBuiltInAccess() ||
+		p.config.Security.Mail == nil {
 		return nil, errors.New("flint: administrator invitations require independent auth, built-in access and an auth mail sender")
 	}
 	if cfg.Workflow.Store != "database" {
@@ -63,12 +63,13 @@ func (p *Panel) newInvitationPanel(cfg *config.Config, prefix string) (*invitati
 		return nil, errors.New("flint: administrator invitations require an absolute APP_URL origin")
 	}
 	origin.Path = panelweb.URL(p.config.BasePath, adminInvitationAccept)
-	return &invitationPanel{panel: p, service: &invitations.Service{
+	return &InvitationPanel{panel: p, service: &invitations.Service{
 		Prefix: prefix, AcceptURL: *origin,
 	}}, nil
 }
 
-func (i *invitationPanel) register(app *laravel.Registrar) error {
+func (i *InvitationPanel) Register(app *laravel.Registrar, settings AdminSecurityConfig) error {
+	i.service.Mail = settings
 	if err := admininvite.New(i.service).Register(app); err != nil {
 		return err
 	}
@@ -79,29 +80,31 @@ func (i *invitationPanel) register(app *laravel.Registrar) error {
 	return nil
 }
 
-func (i *invitationPanel) module(installed []Module) Module {
+func (i *InvitationPanel) InvitationModule(
+	installed []panelweb.Module, administratorsID, administratorsPath string,
+) panelweb.Module {
 	issueParent := panelweb.SettingsID
 	for _, module := range installed {
 		for _, destination := range module.Navigation {
-			if destination.ID == accessAdministratorsID && destination.Path == accessAdministratorsPath {
-				issueParent = accessAdministratorsID
+			if destination.ID == administratorsID && destination.Path == administratorsPath {
+				issueParent = administratorsID
 			}
 		}
 	}
 	base := i.panel.config.BasePath
-	module := Module{
+	module := panelweb.Module{
 		ID: "flint.admin-invitations", Requires: []string{panelweb.SettingsID},
 		Migrations: []db.Migration{invitations.Migration()},
-		Routes: []Route{
-			(Route{
-				Method: http.MethodGet, Path: adminInvitationSettings, Page: invitationSettingsPage,
+		Routes: []panelweb.Route{
+			(panelweb.Route{
+				Method: http.MethodGet, Path: panelweb.InvitationSettings, Page: invitationSettingsPage,
 				Authorize: invitationOwner, Handler: i.showIssue,
-			}).WithNavigation(Navigation{
+			}).WithNavigation(panelweb.Navigation{
 				ID: invitationIssueDestination, Parent: issueParent, Hidden: issueParent == panelweb.SettingsID, Order: 953,
 				Title: "Invite an administrator", Titles: map[string]string{"ru": "Пригласить администратора"},
 			}),
 			{
-				Method: http.MethodPost, Path: adminInvitationSettings, Destination: invitationIssueDestination,
+				Method: http.MethodPost, Path: panelweb.InvitationSettings, Destination: invitationIssueDestination,
 				Authorize: invitationOwner, Handler: i.issue,
 			},
 			// Native history restores a POST document with a safe GET.
@@ -113,11 +116,11 @@ func (i *invitationPanel) module(installed []Module) Module {
 				Method: http.MethodPost, Path: adminInvitationResend, Destination: invitationIssueDestination,
 				Authorize: invitationOwner, Handler: i.resend,
 			},
-			(Route{
+			(panelweb.Route{
 				Method: http.MethodGet, Path: adminInvitationRecovery, Page: invitationSettingsPage,
 				Permission: AdminInvitationsRecover,
 				Authorize:  invitationAdmin, Handler: i.showRecovery,
-			}).WithNavigation(Navigation{
+			}).WithNavigation(panelweb.Navigation{
 				ID: invitationRecoveryDestination, Parent: panelweb.SettingsID, Hidden: true,
 				Title: "Recover invitation workflows", Titles: map[string]string{"ru": "Восстановление запусков приглашений"},
 			}),
@@ -127,12 +130,12 @@ func (i *invitationPanel) module(installed []Module) Module {
 				Authorize:  invitationAdmin, Handler: i.recoverOne,
 			},
 		},
-		Settings: []Setting{{
-			ID: invitationIssueDestination, Group: SettingProject, Title: "Administrator invitations",
+		Settings: []panelweb.Setting{{
+			ID: invitationIssueDestination, Group: panelweb.SettingProject, Title: "Administrator invitations",
 			Titles: map[string]string{"ru": "Приглашения администраторов"}, Order: 80,
-			URL: panelweb.URL(base, adminInvitationSettings), Authorize: invitationOwner, SettingsPage: true,
+			URL: panelweb.URL(base, panelweb.InvitationSettings), Authorize: invitationOwner, SettingsPage: true,
 		}, {
-			ID: invitationRecoveryDestination, Group: SettingProject, Title: "Recover invitation workflows",
+			ID: invitationRecoveryDestination, Group: panelweb.SettingProject, Title: "Recover invitation workflows",
 			Titles: map[string]string{"ru": "Восстановление запусков приглашений"}, Order: 81,
 			URL: panelweb.URL(base, adminInvitationRecovery), Authorize: canRecoverInvitations, SettingsPage: true,
 		}},
@@ -142,7 +145,7 @@ func (i *invitationPanel) module(installed []Module) Module {
 
 func invitationAdmin(r *web.Request) error {
 	ctx := r.Context()
-	decision, ok := accesscheck.From(ctx).(accessDecision)
+	decision, ok := accesscheck.From(ctx).(interface{ Principal() panel.Principal })
 	if !ok || !accesscheck.AllowsMutation(ctx) || decision.Principal().Namespace != panel.AdminNamespace {
 		return resource.ErrForbidden
 	}
@@ -156,7 +159,7 @@ func canRecoverInvitations(r *web.Request) error {
 	return accesscheck.From(r.Context()).Check(r.Context(), AdminInvitationsRecover)
 }
 
-func (i *invitationPanel) showRecovery(r *web.Request) *web.Response {
+func (i *InvitationPanel) showRecovery(r *web.Request) *web.Response {
 	rows, err := i.service.RecoveryCandidates(r.Context())
 	if err != nil {
 		slog.WarnContext(r.Context(), "Flint invitation workflow recovery lookup failed")
@@ -166,8 +169,8 @@ func (i *invitationPanel) showRecovery(r *web.Request) *web.Response {
 	return i.settingsPage(r, adminInvitationRecovery, notice, rows, false)
 }
 
-func (i *invitationPanel) recoverOne(r *web.Request) *web.Response {
-	p, _ := PrincipalFrom(r)
+func (i *InvitationPanel) recoverOne(r *web.Request) *web.Response {
+	p, _ := panel.PrincipalFrom(r)
 	actor, _ := strconv.ParseInt(p.Subject, 10, 64)
 	var form struct {
 		ID string `json:"id"`
@@ -189,24 +192,20 @@ func (i *invitationPanel) recoverOne(r *web.Request) *web.Response {
 	return web.Redirect(panelweb.URL(i.panel.config.BasePath, adminInvitationRecovery)).WithStatus(http.StatusSeeOther)
 }
 
-func invitationOwner(r *web.Request) error {
-	return accesscheck.IndependentOwner(r.Context())
-}
-
-func (i *invitationPanel) redirectResend(_ *web.Request) *web.Response {
-	return web.Redirect(panelweb.URL(i.panel.config.BasePath, adminInvitationSettings)).WithStatus(http.StatusSeeOther).
+func (i *InvitationPanel) redirectResend(_ *web.Request) *web.Response {
+	return web.Redirect(panelweb.URL(i.panel.config.BasePath, panelweb.InvitationSettings)).WithStatus(http.StatusSeeOther).
 		WithHeader("Cache-Control", "private, no-store")
 }
 
-func (i *invitationPanel) resend(r *web.Request) *web.Response {
-	p, _ := PrincipalFrom(r)
+func (i *InvitationPanel) resend(r *web.Request) *web.Response {
+	p, _ := panel.PrincipalFrom(r)
 	actor, _ := strconv.ParseInt(p.Subject, 10, 64)
 	var form struct {
 		ID string `json:"id"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		if isInvitationInertia(r) {
-			return i.settingsFeedback(r, adminInvitationSettings, "This invitation can no longer be resent.")
+			return i.settingsFeedback(r, panelweb.InvitationSettings, "This invitation can no longer be resent.")
 		}
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
@@ -223,17 +222,17 @@ func (i *invitationPanel) resend(r *web.Request) *web.Response {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
 	r.Session().Flash("flint.invitation.notice", "Invitation email queued again without changing its expiry.")
-	return web.Redirect(panelweb.URL(i.panel.config.BasePath, adminInvitationSettings)).WithStatus(http.StatusSeeOther)
+	return web.Redirect(panelweb.URL(i.panel.config.BasePath, panelweb.InvitationSettings)).WithStatus(http.StatusSeeOther)
 }
 
-func (i *invitationPanel) showIssue(r *web.Request) *web.Response {
+func (i *InvitationPanel) showIssue(r *web.Request) *web.Response {
 	message, _ := r.Session().Pull[string]("flint.invitation.notice")
 	candidates, err := i.resendCandidates(r)
-	return i.settingsPage(r, adminInvitationSettings, message, candidates, err != nil)
+	return i.settingsPage(r, panelweb.InvitationSettings, message, candidates, err != nil)
 }
 
-func (i *invitationPanel) issue(r *web.Request) *web.Response {
-	p, _ := PrincipalFrom(r)
+func (i *InvitationPanel) issue(r *web.Request) *web.Response {
+	p, _ := panel.PrincipalFrom(r)
 	ownerID, _ := strconv.ParseInt(p.Subject, 10, 64)
 	var form struct {
 		Email string `json:"email"`
@@ -262,26 +261,26 @@ func (i *invitationPanel) issue(r *web.Request) *web.Response {
 		slog.WarnContext(ctx, "Flint invitation saved; workflow dispatch needs recovery")
 	}
 	r.Session().Flash("flint.invitation.notice", "Invitation saved for email delivery.")
-	return web.Redirect(panelweb.URL(i.panel.config.BasePath, adminInvitationSettings)).WithStatus(http.StatusSeeOther)
+	return web.Redirect(panelweb.URL(i.panel.config.BasePath, panelweb.InvitationSettings)).WithStatus(http.StatusSeeOther)
 }
 
-func (i *invitationPanel) registerGuest(routes *routing.Router) {
-	routes.Get(invitationAcceptRoute, i.showAccept).Name("flint.admin.invitation")
-	routes.Post(invitationAcceptRoute, i.accept).
+func (i *InvitationPanel) registerGuest(routes *routing.Router) {
+	routes.Get(InvitationAcceptRoute, i.showAccept).Name("flint.admin.invitation")
+	routes.Post(InvitationAcceptRoute, i.accept).
 		Middleware(middleware.ThrottlePerMinute(8).WithBucket("flint.admin.invitation")).Name("flint.admin.invitation.accept")
 }
 
-func (i *invitationPanel) acceptPage(r *web.Request, proof, message string, status int) *web.Response {
+func (i *InvitationPanel) acceptPage(r *web.Request, proof, message string, status int) *web.Response {
 	return guestAuthPage(r, guestInvitation, map[string]any{
 		invitationActionKey: r.URL.Path, "proof": proof, invitationBackKey: i.panel.config.LoginURL, invitationFeedbackKey: message,
 	}, "Accept administrator invitation", status, true)
 }
 
-func (i *invitationPanel) showAccept(r *web.Request) *web.Response {
+func (i *InvitationPanel) showAccept(r *web.Request) *web.Response {
 	return i.acceptPage(r, "", "", http.StatusOK)
 }
 
-func (i *invitationPanel) accept(r *web.Request) *web.Response {
+func (i *InvitationPanel) accept(r *web.Request) *web.Response {
 	var form struct {
 		Proof        string `json:"proof"`
 		Password     string `json:"password"`
@@ -308,7 +307,7 @@ func (i *invitationPanel) accept(r *web.Request) *web.Response {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
-	if err := i.panel.NotifyAccessChange(ctx, generation); err != nil {
+	if err := i.panel.host.NotifyAccessChange(ctx, generation); err != nil {
 		slog.WarnContext(ctx, "Flint invitation accepted; access catalog will refresh on schedule")
 	}
 	if _, err := admininvite.NotifyDecided(ctx, id); err != nil {
@@ -327,4 +326,14 @@ func (invitationRecoveryCommand) Description() string {
 
 func (c invitationRecoveryCommand) Run(ctx context.Context, _ *console.Console) error {
 	return c.service.Recover(ctx)
+}
+
+func invitationOwner(r *web.Request) error { return accesscheck.IndependentOwner(r.Context()) }
+
+func (i *InvitationPanel) RecoveryCommand() laravel.Command {
+	cmd := invitationRecoveryCommand{}
+	if i != nil {
+		cmd.service = i.service
+	}
+	return cmd
 }

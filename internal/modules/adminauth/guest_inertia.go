@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	guestPage       = "Flint/Guest"
+	GuestPage       = "Flint/Guest"
 	attemptQuery    = "attempt"
 	guestLogin      = "login"
 	guestSetup      = "setup"
@@ -56,7 +56,7 @@ func guestAuthPage(
 		"QR code for your authenticator app", "Enter this setup key in your authenticator and choose a time-based code.",
 		"Store these codes privately. Each works once.",
 	} {
-		doc.Labels[key] = authText(language, key)
+		doc.Labels[key] = Text(language, key)
 	}
 	var notice string
 	binding := adminauth.DocumentSessionBinding(guest)
@@ -64,8 +64,8 @@ func guestAuthPage(
 	if guest.HasSession() {
 		session := guest.Session()
 		csrf = session.Token()
-		if guest.Method == http.MethodGet && session.Exists(guestAuthNoticeKey) {
-			notice = guestAuthNotice
+		if guest.Method == http.MethodGet && session.Exists(GuestAuthNoticeKey) {
+			notice = GuestAuthNotice
 		}
 		// Do not share validation/flash state or establish new admin history keys.
 		guest.SetSession(nil)
@@ -86,7 +86,7 @@ func guestAuthPage(
 		inertia.ViewData(r, "locale", language)
 		inertia.ViewData(r, "palette", appearance.Palette)
 		inertia.ViewData(r, "mode", appearance.Mode)
-		inertia.ViewData(r, "brandName", authText(language, title)+" · "+appearance.Name)
+		inertia.ViewData(r, "brandName", Text(language, title)+" · "+appearance.Name)
 		inertia.ViewData(r, "documentURL", canonicalURL)
 		inertia.ViewData(r, "documentCSRF", csrf)
 		inertia.ViewData(r, "documentBinding", binding)
@@ -94,7 +94,7 @@ func guestAuthPage(
 		inertia.ViewData(r, "documentReferrer", referrer)
 		inertia.ViewData(r, "documentData", template.JS(encoded)) // #nosec G203 -- JSON escapes script terminators.
 		return web.Handler(func(*web.Request) *web.Response {
-			return inertia.Render(guestPage).WithStatus(status)
+			return inertia.Render(GuestPage).WithStatus(status)
 		}).Respond(r)
 	})
 }
