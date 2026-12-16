@@ -15,6 +15,7 @@ import { confirmAction } from '../shared/feedback.ts'
 import { currencyInputHint, display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
+import { useDraftGuard } from './hooks.ts'
 import { useLocale } from './locale.ts'
 import { Alert, Badge, Button, Modal } from './primitives.tsx'
 
@@ -69,15 +70,7 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
     }
   }, [state.write.validation])
 
-  useEffect(() => {
-    if (!state.hasDraft || typeof window === 'undefined') return
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [state.hasDraft])
+  useDraftGuard(state.hasDraft || state.write.busy)
 
   const descriptor = state.descriptor
   const columns = descriptor?.columns ?? []
@@ -281,7 +274,7 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
       {state.write.phase === 'unknown' && (
         <Alert
           tone="danger"
-          actions={(
+          actions={onRefresh && (
             <Button variant="secondary" onClick={() => void controller.reloadAfterUnknown()} data-batch-reload-unknown="">
               {t('Reload current rows')}
             </Button>

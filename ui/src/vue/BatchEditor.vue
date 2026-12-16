@@ -16,6 +16,7 @@ import { confirmAction } from '../shared/feedback.ts'
 import { currencyInputHint, display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
+import { useDraftGuard } from './composables.ts'
 import Alert from './Alert.vue'
 import Badge from './Badge.vue'
 import Button from './Button.vue'
@@ -56,7 +57,7 @@ const state = shallowRef(controller.getState())
 let unsub = controller.subscribe(() => { state.value = controller.getState() })
 
 watch(
-  () => [props.edit?.applyUrl, props.edit?.previewUrl],
+  [() => props.edit?.applyUrl, () => props.edit?.previewUrl],
   () => {
     unsub()
     controller.dispose()
@@ -76,26 +77,9 @@ watch(() => state.value.write.validation, count => {
   if (count > 0) void nextTick(() => focusFirstInvalid(container.value))
 })
 
-let unloadBound = false
-const onBeforeUnload = (event: BeforeUnloadEvent) => {
-  event.preventDefault()
-  event.returnValue = ''
-}
-watch(() => state.value.hasDraft, hasDraft => {
-  if (typeof window === 'undefined') return
-  if (hasDraft && !unloadBound) {
-    window.addEventListener('beforeunload', onBeforeUnload)
-    unloadBound = true
-  } else if (!hasDraft && unloadBound) {
-    window.removeEventListener('beforeunload', onBeforeUnload)
-    unloadBound = false
-  }
-}, { immediate: true })
+useDraftGuard(() => state.value.hasDraft || state.value.write.busy)
 
 onScopeDispose(() => {
-  if (unloadBound && typeof window !== 'undefined') {
-    window.removeEventListener('beforeunload', onBeforeUnload)
-  }
   unsub()
   controller.dispose()
 })
@@ -318,7 +302,7 @@ const previewEntries = computed(() => {
     <Alert v-if="state.write.phase === 'unknown'" tone="danger">
       {{ t('The save result could not be confirmed. Reload current rows before retrying.') }}
       <template #actions>
-        <Button variant="secondary" data-batch-reload-unknown="" @click="controller.reloadAfterUnknown()">
+        <Button v-if="onRefresh" variant="secondary" data-batch-reload-unknown="" @click="controller.reloadAfterUnknown()">
           {{ t('Reload current rows') }}
         </Button>
       </template>

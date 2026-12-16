@@ -555,6 +555,8 @@ export interface ReactiveForm {
 
 export interface SectionDescriptor {
   key: string
+  /** Stable record identity when multiple records share the same section URL. */
+  targetKey?: string
   saveUrl: string
   snapshot: string
   values: Values

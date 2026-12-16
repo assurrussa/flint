@@ -73,6 +73,7 @@ export interface BatchEditorController {
   isCellDirty: (rowId: string, fieldKey: string) => boolean
   setCell: (rowId: string, fieldKey: string, value: FieldValue) => void
   revertCell: (rowId: string, fieldKey: string) => void
+  /** Omit rowIds for all editable rows. An explicit empty scope changes nothing. */
   fillColumn: (fieldKey: string, value: FieldValue, rowIds?: string[]) => number
   discardAll: () => void
   buildRecords: () => BatchEditRecordInput[]
@@ -185,6 +186,7 @@ export function createBatchEditor(
   let cellErrors: Record<string, Record<string, string>> = {}
   let cellCodes: Record<string, Record<string, string>> = {}
   let conflicts: BatchEditConflict[] = []
+  let refreshEpoch = 0
 
   const listeners = new Set<() => void>()
   let snapshot: BatchEditorState = buildSnapshot()
@@ -267,6 +269,19 @@ export function createBatchEditor(
   }
 
   function sync(next: BatchEditDescriptor | null | undefined) {
+    // An Inertia reload delivers the new descriptor through props. The request
+    // callback returning void (or failing) is not evidence that a read succeeded.
+    const recovering = engine.getState().phase === 'unknown'
+    if (recovering) {
+      if (!next || next === descriptor || next.applyUrl !== descriptor?.applyUrl ||
+          next.previewUrl !== descriptor.previewUrl || !Array.isArray(next.columns)) return
+      for (const [id, fields] of Object.entries(drafts)) {
+        const row = next.rows?.[id]
+        if (row?.id !== id || !row.revision || !row.values || Object.keys(fields).some(key =>
+          !Object.hasOwn(row.values, key) || !next.columns.some(column => column.key === key))) return
+      }
+    }
+    refreshEpoch++
     descriptor = next ?? null
     if (!descriptor) {
       if (Object.keys(drafts).length === 0) {
@@ -278,12 +293,17 @@ export function createBatchEditor(
       return
     }
     // Keep pinned baselines for rows currently edited in the local draft.
-    // Remove drafts for rows that disappeared from the visible editable set when no conflict holds them.
     const nextBaselines: Record<string, BatchEditRow> = {}
     for (const [id, pinned] of Object.entries(baselines)) {
       if (drafts[id]) nextBaselines[id] = pinned
     }
     baselines = nextBaselines
+    if (recovering) {
+      // Never borrow the refreshed revision for an older local draft.
+      engine.acknowledge()
+      if (Object.keys(drafts).length) engine.markDirty()
+      return
+    }
     emit()
   }
 
@@ -349,18 +369,17 @@ export function createBatchEditor(
     if (!descriptor || preview !== null) return 0
     const write = engine.getState()
     if (write.busy || write.phase === 'unknown') return 0
-    const targets = rowIds && rowIds.length > 0
-      ? rowIds.filter(id => !!editableRow(id))
-      : Object.keys(descriptor.rows)
+    const targets = new Set(rowIds ?? Object.keys(descriptor.rows))
     let touched = 0
     for (const id of targets) {
-      if (setCellInternal(id, fieldKey, value)) touched++
+      if (Object.hasOwn(descriptor.rows, id) && setCellInternal(id, fieldKey, value)) touched++
     }
     if (touched > 0) finishEdit()
     return touched
   }
 
   function discardAll() {
+    if (engine.getState().busy || engine.getState().phase === 'unknown') return
     drafts = {}
     baselines = {}
     preview = null
@@ -388,9 +407,10 @@ export function createBatchEditor(
 
   async function runRefresh(reason: BatchEditRefreshReason) {
     if (!options.onRefresh) return
+    const request = ++refreshEpoch
     try {
       const fresh = await options.onRefresh(reason)
-      if (fresh !== undefined) sync(fresh)
+      if (request === refreshEpoch && fresh !== undefined) sync(fresh)
     } catch {
       // Refresh failure leaves current state intact for manual retry.
     }
@@ -608,16 +628,11 @@ export function createBatchEditor(
   }
 
   async function reloadAfterUnknown() {
-    await runRefresh('unknown')
-    engine.acknowledge()
-    if (Object.keys(drafts).length > 0) {
-      engine.markDirty()
-      return
-    }
-    emit()
+    if (engine.getState().phase === 'unknown') await runRefresh('unknown')
   }
 
   function dispose() {
+    refreshEpoch++
     unsubEngine()
     engine.abort()
     listeners.clear()

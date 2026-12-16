@@ -21,13 +21,13 @@ const cancel = () => setValue('quantity', quantity.value)
     <h2>{{ t('Stock adjustment') }}</h2>
     <div class="flint-field">
       <label for="gallery-quantity">{{ t('New quantity') }} · LT-002</label>
-      <input id="gallery-quantity" type="number" :value="quantity" :disabled="state.busy || state.applied"
+      <input id="gallery-quantity" type="number" :value="quantity" :disabled="state.locked || state.applied"
              @input="setValue('quantity', Number(($event.target as HTMLInputElement).value))" />
     </div>
     <p v-if="state.errors.quantity" role="alert">{{ t(state.errors.quantity) }}</p>
     <p v-if="state.message" role="status">{{ t(state.message) }}</p>
     <p v-if="state.applied" role="status">{{ t('Sample table updated.') }}</p>
-    <Button v-else type="submit" :loading="state.busy" :disabled="state.phase === 'unknown'">{{ t('Preview change') }}</Button>
+    <Button v-else type="submit" :loading="state.busy" :disabled="!state.canPreview">{{ t('Preview change') }}</Button>
     <Modal :title="t('Confirm stock adjustment')" :open="!!state.confirmation" @close="cancel">
       <p>{{ state.confirmation?.summary }}</p>
       <template #actions>

@@ -65,8 +65,9 @@ function installGuard(router: EditorRouter, scope?: DraftScope) {
     const visit = event.detail.visit
     if (visit.prefetch || scope?.keep(visit.url, visit.method)) return
     if (!scope && visit.headers['X-Flint-Form'] === '1') return
-    // Partial refreshes (including locale changes) keep this editor mounted.
-    if (visit.preserveState === true && visit.only.length && visit.url.href === window.location.href) return
+    // A partial refresh or Inertia's async reload keeps this editor mounted.
+    if (visit.preserveState === true && visit.url.href === window.location.href &&
+        (visit.only.length || (visit.async && visit.method === 'get'))) return
     void resume(() => router.visit(visit.url, visit))
     return false
   })

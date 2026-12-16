@@ -166,3 +166,50 @@ test('gallery shows table feedback and a keyboard accessible drawer on desktop a
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });
+
+test('gallery protects both drafts on Inertia visits and Back until the last section is saved', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin');
+  await page.getByRole('link', { name: 'Component gallery', exact: true }).click();
+  const contact = page.getByRole('form', { name: 'Contact details' });
+  const delivery = page.getByRole('form', { name: 'Delivery instructions' });
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await contact.getByLabel('Draft').fill('Dispatch');
+  await delivery.getByLabel('Draft').fill('Rear door');
+  await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
+  await discard.getByRole('button', { name: 'Cancel' }).click();
+  await expect(contact.getByLabel('Draft')).toHaveValue('Dispatch');
+  await contact.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(contact.getByRole('status')).toContainText('Dispatch');
+  await page.evaluate(() => history.back());
+  await discard.getByRole('button', { name: 'Cancel' }).click();
+  await expect(delivery.getByLabel('Draft')).toHaveValue('Rear door');
+  await delivery.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(delivery.getByRole('status')).toContainText('Rear door');
+  await page.evaluate(() => history.back());
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+});
+
+test('gallery retries a failed preview, reports conflicts and locks an uncertain apply', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  const quantity = page.getByLabel('New quantity');
+  const preview = page.getByRole('button', { name: 'Preview change' });
+  const apply = page.getByRole('button', { name: 'Apply change' });
+  await quantity.fill('35');
+  await page.route('**/ui-gallery/stock/preview', route => route.fulfill({ status: 503 }), { times: 1 });
+  await preview.click();
+  await expect(page.getByText('Could not update the preview.', { exact: true })).toBeVisible();
+  await expect(preview).toBeEnabled();
+  await preview.click();
+  let attempts = 0;
+  await page.route('**/ui-gallery/stock/apply', route => route.fulfill({ status: ++attempts === 1 ? 409 : 503 }));
+  await apply.click();
+  await expect(page.getByText('The data changed. Preview the change again.')).toBeVisible();
+  await preview.click();
+  await apply.click();
+  await expect(page.getByText('The result could not be confirmed. Check the record before retrying.')).toBeVisible();
+  await expect(quantity).toBeDisabled();
+  await expect(preview).toBeDisabled();
+  expect(attempts).toBe(2);
+});
