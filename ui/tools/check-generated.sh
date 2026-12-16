@@ -30,6 +30,7 @@ fi
 consumer="$ui/../examples/starter/web/testdata/consumer"
 mkdir -p "$stage/consumer/pages"
 cp "$consumer"/ActionDesk.* "$consumer"/SessionTitle.* "$stage/consumer/"
+cp "$consumer"/TrainingDesk.* "$consumer"/trainingSchedule.ts "$stage/consumer/"
 cp "$consumer"/pages/*Desk.* "$stage/consumer/pages/"
 for client in react vue; do
   package="$stage/consumer/node_modules/@assurrussa/flint-$client"
