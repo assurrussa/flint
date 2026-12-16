@@ -1,6 +1,7 @@
 package panelweb
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -8,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
@@ -46,4 +48,14 @@ func AdmissionStatus(err error) int {
 	default:
 		return http.StatusServiceUnavailable
 	}
+}
+
+// VerifiedPrincipal requires a valid identity bound by the caller.
+func VerifiedPrincipal(ctx context.Context) (panel.Principal, error) {
+	principal, ok := panel.PrincipalFrom(ctx)
+	if !ok || !principal.Valid() {
+		return panel.Principal{}, auth.ErrUnauthenticated
+	}
+
+	return principal, nil
 }

@@ -130,7 +130,7 @@ type Host struct {
 }
 
 type Service struct {
-	unavailable error
+	unavailable bool
 	cfg         Config
 	host        Host
 	resources   map[string]laravelmodel.Compiled
@@ -138,7 +138,9 @@ type Service struct {
 
 // Unavailable preserves the original validation order. An invalid import
 // command fails before the caller's panel or module registration is checked.
-func Unavailable(err error) *Service { return &Service{unavailable: err} }
+func Unavailable(checkApp func(context.Context) bool) *Service {
+	return &Service{unavailable: true, host: Host{CheckApp: checkApp}}
+}
 
 func (p *Service) Scope() panel.OperationScope { return p.cfg.Scope }
 
@@ -198,11 +200,24 @@ func (pkg Package) Register(app *laravel.Registrar) error {
 			return h.IsWorker() && h.Connection == cfg.Connection && slices.Contains(h.Queues, cfg.Queue)
 		},
 		Run: func(ctx context.Context) error {
-			p := laravel.ServicesOf[*Service](ctx)
+			p, err := workerService(ctx)
+			if err != nil {
+				return err
+			}
 			return p.maintainOperations(p.backgroundContext(ctx))
 		},
 	})
 	return nil
+}
+
+// A Laravel application can outlive the panel registration that created its
+// worker. Reject that service before touching a lease, an attempt or a file.
+func workerService(ctx context.Context) (*Service, error) {
+	p := laravel.ServicesOf[*Service](ctx)
+	if !p.host.CheckApp(ctx) {
+		return nil, panel.ErrPanelNotRegistered
+	}
+	return p, nil
 }
 
 func (p *Service) backgroundContext(ctx context.Context) context.Context {

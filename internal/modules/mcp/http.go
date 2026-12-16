@@ -17,7 +17,6 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
@@ -176,7 +175,7 @@ func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScr
 // Routes have already authenticated the independent session, including SSO.
 // Keep the session's exact security version when taking a fresh writer read.
 func mcpAccountFor(r *web.Request) (adminauth.Account, error) {
-	actor, err := panel.VerifiedPrincipal(r.Context())
+	actor, err := panelweb.VerifiedPrincipal(r.Context())
 	if err != nil || !accesscheck.AllowsMutation(r.Context()) {
 		return adminauth.Account{}, resource.ErrForbidden
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/assurrussa/flint/internal/modules/operations"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
@@ -59,7 +60,7 @@ type panelOperations struct {
 }
 
 func verifiedPrincipal(ctx context.Context) (Principal, error) {
-	return panel.VerifiedPrincipal(ctx)
+	return panelweb.VerifiedPrincipal(ctx)
 }
 
 func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOperations, error) {

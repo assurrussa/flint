@@ -460,3 +460,26 @@ func TestQueuedImportConcurrentConfirmations(t *testing.T) {
 	f.run(t, winner.op.ID, flint.OperationReady)
 	f.checkWrites(t)
 }
+
+func TestImportValidationPrecedesApplicationLookup(t *testing.T) {
+	enabled := newQueuedImport(t).panel
+	disabled := flint.New(panelConfig(), flint.Dashboard())
+	client := laraveltest.New(t, appearanceAppOptions(t, disabled, "no_queue_"))
+	for _, p := range []*flint.Panel{enabled, disabled} {
+		_, err := p.QueueImportPreview(t.Context(), "posts", flint.QueueImportPreviewRequest{})
+		if !errors.Is(err, resource.ErrInvalidQuery) {
+			t.Fatalf("invalid preview: %v", err)
+		}
+		_, err = p.QueueImportApply(t.Context(), "id", flint.QueueImportApplyRequest{})
+		if !errors.Is(err, flint.ErrInvalidImport) {
+			t.Fatalf("unconfirmed import: %v", err)
+		}
+	}
+	req := flint.QueueImportApplyRequest{IdempotencyKey: "test", Confirmed: true}
+	if _, err := disabled.QueueImportApply(client.Context(), "id", req); !errors.Is(err, flint.ErrOperationUnavailable) {
+		t.Fatalf("disabled module: %v", err)
+	}
+	if _, err := enabled.QueueImportApply(client.Context(), "id", req); !errors.Is(err, flint.ErrPanelNotRegistered) {
+		t.Fatalf("foreign app: %v", err)
+	}
+}

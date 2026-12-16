@@ -20,7 +20,6 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -42,7 +41,7 @@ func routes() []panelweb.Route {
 		if !accesscheck.AllowsMutation(r.Context()) {
 			return resource.ErrForbidden
 		}
-		if _, err := panel.VerifiedPrincipal(r.Context()); err != nil {
+		if _, err := panelweb.VerifiedPrincipal(r.Context()); err != nil {
 			return resource.ErrForbidden
 		}
 		return nil
