@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 
 import type { BatchEditColumn, BatchEditDescriptor, FieldValue } from '../shared/contracts.ts'
 import {
   batchEditRowLabel,
+  batchEditTarget,
   batchFillScope,
+  batchRowsUnavailable,
   type BatchEditorRequestFn,
   createBatchEditor,
   formatBatchValue,
@@ -47,6 +49,8 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
   const refreshRef = useRef(onRefresh)
   refreshRef.current = onRefresh
 
+  const lastTarget = useRef(batchEditTarget(edit))
+  const target = batchEditTarget(edit) ?? lastTarget.current
   const controller = useMemo(
     () => createBatchEditor(edit, {
       collectionUrl: edit?.applyUrl,
@@ -54,13 +58,14 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
       onRefresh: reason => refreshRef.current?.(reason),
     }),
     // Recreate controller only when switching resources/endpoints.
-    [edit?.applyUrl, edit?.previewUrl],
+    [target],
   )
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    lastTarget.current = target
     controller.sync(edit)
-  }, [controller, edit])
+  }, [controller, edit, target])
 
   useEffect(() => () => controller.dispose(), [controller])
 
@@ -88,10 +93,30 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
     }
   }, [columns, fillKey])
 
-  if (!descriptor || columns.length === 0) return null
-
-  const editableRowIds = rows.filter(row => !!descriptor.rows[row.id]).map(row => row.id)
-  if (editableRowIds.length === 0) return null
+  const editableRowIds = rows.filter(row => !!descriptor?.rows?.[row.id]).map(row => row.id)
+  const unavailable = batchRowsUnavailable(state, editableRowIds)
+  useLayoutEffect(() => {
+    if (unavailable) controller.closePreview()
+  }, [controller, unavailable])
+  if (!descriptor || unavailable) {
+    if (!state.hasDraft && !onClose) return null
+    return <section className="flint-batch-editor" data-batch-editor="" data-batch-unavailable="" aria-label={t('Batch edit')}>
+      <Alert tone="warning" actions={<>
+        {state.write.phase === 'unknown' && onRefresh &&
+          <Button variant="secondary" onClick={() => void controller.reloadAfterUnknown()} data-batch-reload-unknown="">
+            {t('Reload current rows')}
+          </Button>}
+        {onClose ? <Button variant="secondary" disabled={state.write.busy} onClick={handleClose} data-batch-close="">
+          {t('Close batch edit')}
+        </Button> : <Button variant="secondary" disabled={state.write.busy || state.write.phase === 'unknown'} onClick={handleDiscard} data-batch-discard="">
+          {t('Discard changes')}
+        </Button>}
+      </>}>
+        {state.hasDraft ? t('Some edited rows are no longer available. Your draft has been kept.') : t('No records found.')}
+        {state.write.phase === 'unknown' && <p>{t('The save result could not be confirmed. Reload current rows before retrying.')}</p>}
+      </Alert>
+    </section>
+  }
 
   const { groups, targets } = batchFillScope(rows, editableRowIds, selectedIds, group)
   const labelFor = (row: BatchEditRowMeta) => (rowLabel ? rowLabel(row) : batchEditRowLabel(row))

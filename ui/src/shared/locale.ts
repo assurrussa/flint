@@ -1013,6 +1013,7 @@ const russian: Record<string, string> = {
   'No changes to save.': 'Нет изменений для сохранения.',
   'Unchanged rows skipped: {count}.': 'Пропущено неизменённых строк: {count}.',
   'Edited rows: {count}': 'Изменено строк: {count}',
+  'Some edited rows are no longer available. Your draft has been kept.': 'Некоторые изменённые строки больше недоступны. Черновик остался на этой странице.',
   'Edited cells: {count}': 'Изменено ячеек: {count}',
   'Was': 'Было',
   'Will be': 'Будет',
