@@ -65,6 +65,7 @@ type Registry struct {
 	Migrations       []db.Migration
 	migrationIDs     map[string]bool
 	Widgets          []panelweb.DashboardWidget
+	HeaderLinks      []panelweb.HeaderLink
 	WidgetComponents map[string]string
 	BadgeProviders   []panelweb.NavigationBadgeProvider
 	SearchProviders  []panelweb.SearchProvider
@@ -424,6 +425,7 @@ func (reg *Registry) addContributions(module panelweb.Module) error {
 	if module.NavigationBadges != nil {
 		reg.BadgeProviders = append(reg.BadgeProviders, module.NavigationBadges)
 	}
+	reg.HeaderLinks = append(reg.HeaderLinks, module.HeaderLinks...)
 	for _, widget := range module.Widgets {
 		reg.Widgets = append(reg.Widgets, widget)
 		if widget.Kind == panelweb.CustomWidget && strings.TrimSpace(widget.Component) != "" {

@@ -28,6 +28,7 @@ const (
 	demoAttachmentKey                     = "demo-message-attachments"
 	attachmentPostKey                     = "post-id"
 	attachmentsForPost    crud.Key[int64] = attachmentPostKey
+	imageAttachments      crud.Key[bool]  = "images"
 	attachmentPostField                   = "post"
 	attachmentLabelField                  = "label"
 	demoVideoMP4                          = "video/mp4"
@@ -78,6 +79,8 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		Filters: []crud.Option[models.DemoMessageAttachment]{crud.WithFilters(
 			crud.ScopeValue(attachmentsForPost, "Post ID", models.AttachmentsForPost).
 				WithLabels(map[string]string{"ru": "ID публикации"}),
+			crud.ScopeToggle(imageAttachments, "Images", models.ImageAttachments).
+				WithLabels(map[string]string{"ru": "Изображения"}),
 		)},
 		Relations: []flint.Relation[models.DemoMessageAttachment]{
 			flint.BelongsTo[models.DemoMessageAttachment](attachmentPostField, "Post", "post", demoAttachmentPosts,
@@ -200,7 +203,11 @@ func (a demoAttachmentAccess) module(video bool) flint.Module {
 	return flint.Module{
 		ID: "starter.message-attachment-links", Requires: []string{"flint.crud"}, Share: a.shareAttachmentLinks,
 		Resources: []flint.Registration{demoMessageResource(video), a.registration()},
-		Routes:    []flint.Route{{Method: http.MethodGet, Path: attachmentPreviewPath, Handler: a.previewMessageAttachment}},
+		HeaderLinks: []flint.HeaderLink{{
+			ID: "starter.images", Icon: "folder", Label: "Images", Labels: map[string]string{"ru": "Изображения"},
+			Link: flint.ResourceLink(demoAttachmentKey).Filters(imageAttachments.Set(true)),
+		}},
+		Routes: []flint.Route{{Method: http.MethodGet, Path: attachmentPreviewPath, Handler: a.previewMessageAttachment}},
 	}
 }
 

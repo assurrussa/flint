@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { assignmentChange, createAccessEditor, principalKey, roleChange, rolePermissionState, type AccessData } from '../src/shared/access.ts'
+import { assignmentChange, createAccessEditor, principalKey, roleAssignments, roleChange, rolePermissionState, type AccessData } from '../src/shared/access.ts'
 
 import { groupSelection, permissionGroups, selectedChoices, visibleChoices, withChoices } from '../src/shared/accessPermissions.ts'
 import { translate } from '../src/shared/locale.ts'
@@ -13,6 +13,40 @@ const accessData: AccessData = {
   writable: true,
 }
 const change = { operation: 'add_member', principal: { Namespace: 'staff', Subject: '42' } } as const
+
+test('role filters count separate grants, including two scopes for one member, and fail closed on missing roles', () => {
+  const principal = change.principal
+  const global = { kind: '', id: '' }
+  const snapshot = {
+    ...accessData.snapshot,
+    roles: ['admin', 'reader'].map(id => ({ id, name: 'Shared name', permissions: [] })),
+    assignments: [
+      { roleId: 'reader', principal, scope: global },
+      { roleId: 'reader', principal, scope: { kind: 'store', id: '46' } },
+      { roleId: 'admin', principal, scope: global },
+    ],
+  }
+  const { visible, counts } = roleAssignments(snapshot, 'reader')
+  assert.deepEqual(visible, snapshot.assignments.slice(0, 2))
+  assert.equal(counts.get('reader'), 2)
+  assert.equal(counts.get('admin'), 1)
+  assert.deepEqual(roleAssignments(snapshot, 'retired').visible, [])
+  assert.deepEqual(roleAssignments(snapshot, '').visible, [])
+  assert.equal(roleAssignments(snapshot).visible.length, 3)
+})
+
+test('a cancelled refresh or a save on another tab keeps every draft and sends no request', async t => {
+  const requests = t.mock.method(globalThis, 'fetch', async () => Response.json(accessData))
+  const editor = createAccessEditor(accessData)
+  editor.markDraft('roles')
+  editor.markDraft('members')
+  await editor.refresh()
+  await editor.submit(change)
+  assert.equal(requests.mock.callCount(), 0)
+  assert.equal(editor.getState().version, 0)
+  editor.markDraft('roles', false)
+  assert.deepEqual(editor.getState().drafts, ['members'])
+})
 
 test('conflict blocks another mutation until the editor reads the authoritative revision', async t => {
   Object.defineProperty(globalThis, 'document', {

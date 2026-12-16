@@ -397,9 +397,10 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 		}
 	}
 	if presentation.Module == nil {
-		if len(h.registry.Widgets) > 0 {
-			dashboard.ShareWidgets(r, state, h.registry.Widgets, h.operations.resources)
+		if err := sidebar.ShareHeaderLinks(r, state, h.registry.HeaderLinks); err != nil {
+			return err
 		}
+		dashboard.ShareWidgets(r, state, h.registry.Widgets, h.operations.resources)
 		if len(h.registry.BadgeProviders) > 0 {
 			sidebar.ShareBadges(r, state, h.registry.BadgeProviders)
 		}

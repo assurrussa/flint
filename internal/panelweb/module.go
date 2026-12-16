@@ -78,6 +78,8 @@ type Module struct {
 	ResourcePatches []ResourcePatch
 	// Widgets contributes home-page widgets aggregated across all installed modules.
 	Widgets []DashboardWidget
+	// HeaderLinks adds shortcuts to the shared header in module order.
+	HeaderLinks []HeaderLink
 	// NavigationBadges decorates visible authorized navigation destinations.
 	NavigationBadges NavigationBadgeProvider
 	// SearchProviders adds server-side search sources to the command palette.
@@ -190,6 +192,21 @@ type NavigationItem struct {
 	URL    string            `json:"url,omitempty"`
 	Parent string            `json:"parent,omitempty"`
 	Group  bool              `json:"group,omitempty"`
+}
+
+// HeaderLink contributes a shortcut to one visible navigation Destination or
+// one resource Link. Authorize can further restrict the shortcut. Count runs
+// only for an authorized link and must scope its data to the current viewer.
+// Only positive counts are shown. Role previews skip these contributions.
+type HeaderLink struct {
+	ID          string
+	Label       string
+	Labels      map[string]string
+	Icon        string
+	Destination string
+	Link        ResourceListLink
+	Authorize   func(*web.Request) error
+	Count       func(*web.Request) (int, error)
 }
 
 // Slot installs a client component in a shell, dashboard or resource position.
@@ -317,6 +334,7 @@ const (
 // Permission checks a registered RBAC grant against the request-bound RCU decision.
 // Load must scope its own data, including activity, to the current viewer.
 type DashboardWidget struct {
+	staticLinks []ResourceListLink
 	Key         string                                 `json:"key"`
 	Title       string                                 `json:"title"`
 	Titles      map[string]string                      `json:"titles,omitempty"`
@@ -353,6 +371,8 @@ type WidgetItem struct {
 	Value       int64             `json:"value"`
 	Destination string            `json:"-"`
 	Create      bool              `json:"-"`
+	// Link opens a resource list instead of a navigation Destination.
+	Link ResourceListLink `json:"-"`
 }
 
 // NavigationBadge decorates a sidebar entry. Icon names come from Flint's

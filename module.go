@@ -74,6 +74,8 @@ type (
 	Navigation = panelweb.Navigation
 	// NavigationItem is the public projection of an authorized destination.
 	NavigationItem = panelweb.NavigationItem
+	// HeaderLink opens one authorized destination or filtered resource list in the shared header.
+	HeaderLink = panelweb.HeaderLink
 	// Slot installs a client component in a panel position.
 	Slot = panelweb.Slot
 	// PanelState contains authorized request-local context and page properties.

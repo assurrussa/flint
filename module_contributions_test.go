@@ -175,6 +175,13 @@ func TestModulePermissionsRCUAndWidgetPermissionAndRolePreviewIsolation(t *testi
 		ID:          "ext.billing",
 		Pages:       []string{"Host/Report"},
 		Permissions: []string{"billing.view", "billing.refund"},
+		HeaderLinks: []flint.HeaderLink{{
+			ID: "billing", Destination: "ext.billing.nav", Label: "Billing shortcut",
+			Count: func(*web.Request) (int, error) {
+				providerCalls.Add(1)
+				return 3, nil
+			},
+		}},
 		Widgets: []flint.DashboardWidget{
 			{
 				Key:        "billing-public",
@@ -246,6 +253,8 @@ func TestModulePermissionsRCUAndWidgetPermissionAndRolePreviewIsolation(t *testi
 	// Viewer sees billing-public widget, NOT billing-secret widget.
 	viewerClient := client.WithHeader("X-Test-Subject", "viewer")
 	viewerClient.Get("/panel").AssertOK().
+		AssertProp("headerLinks.0.url", "/panel/billing").
+		AssertProp("headerLinks.0.count", 3).
 		AssertSee(`"key":"billing-public"`).
 		AssertDontSee(`"key":"billing-secret"`)
 
@@ -266,6 +275,7 @@ func TestModulePermissionsRCUAndWidgetPermissionAndRolePreviewIsolation(t *testi
 
 	beforePreview := providerCalls.Load()
 	ownerClient.Get(previewBase).AssertOK().
+		AssertDontSee("Billing shortcut").
 		AssertDontSee(`"key":"billing-public"`).
 		AssertDontSee(`"navigationBadges"`)
 	if providerCalls.Load() != beforePreview {
