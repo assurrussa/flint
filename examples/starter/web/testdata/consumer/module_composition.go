@@ -100,6 +100,10 @@ type approvalSummaryData struct {
 }
 
 func reviewExtensionModule(custom bool) flint.Module {
+	notes := fields.Text("description", "Review notes")
+	if custom {
+		notes = fields.Textarea("description", "Review notes", fields.Editable(), fields.Component("demo.description"))
+	}
 	canReview := func(r *web.Request) error {
 		principal, _ := flint.PrincipalFrom(r)
 		return policies.AppearancePrincipal(r.Context(), principal)
@@ -110,9 +114,7 @@ func reviewExtensionModule(custom bool) flint.Module {
 		Permissions: []string{"catalog.review.notes"},
 		ResourcePatches: []flint.ResourcePatch{
 			flint.ExtendResource(reviewKey, func(ext *flint.ResourceExtension[models.Category]) {
-				ext.Fields = []flint.Field{
-					fields.Text("description", "Review notes"),
-				}
+				ext.Fields = []flint.Field{notes}
 				ext.Actions = []resource.Action[models.Category]{
 					{
 						Key: "approve", Label: "Approve category",
@@ -206,7 +208,9 @@ func runComposition(env *config.Env) error {
 	custom := env.String("FLINT_CLIENT_DIR", "") != ""
 	modules := []flint.Module{trainingModule(training, custom), reviewExtensionModule(custom)}
 	if custom {
-		modules = append(modules, sessionTitlePage())
+		modules = append(modules, sessionTitlePage(), trainingDeskPage(), flint.Workspace(flint.WorkspaceOptions{
+			Grids: map[string]string{trainingGrid: trainingDeskID},
+		}))
 	}
 	host, panel := compositionOptions(env, modules...)
 	return panel.Run(host)
