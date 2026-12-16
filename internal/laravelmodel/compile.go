@@ -159,7 +159,7 @@ type store[T any] struct {
 }
 
 var (
-	publicKey   = regexp.MustCompile(`^[a-z][A-Za-z0-9_-]{0,63}$`)
+	publicKey   = identifier.Field
 	resourceKey = identifier.Resource
 	textID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 )
