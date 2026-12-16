@@ -38,7 +38,7 @@ export {
 export {
   defaultLocales, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
-export { useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
+export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
 export {
   claimPendingWrite, classifyWriteReply, createWriteState, focusFirstInvalid, hasOverlappingWrite,
   pendingWritesSnapshot, restoreFocus, subscribePendingWrites,
@@ -68,3 +68,5 @@ export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
 export type { RecordDetailProps } from '../shared/recordDetail.ts'
 export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '../shared/feedback.ts'
 export { default as Shell } from './Shell.vue'
+export { createCommandEditorState } from '../shared/commandEditor.ts'
+export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'

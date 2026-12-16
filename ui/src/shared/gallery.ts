@@ -3,14 +3,14 @@ import { confirmAction, notify } from './feedback.ts'
 
 type Translate = (message: string) => string
 
-export function galleryGrid(t: Translate, sort?: GridSort) {
+export function galleryGrid(t: Translate, sort?: GridSort, quantity = 24) {
   const columns: GridColumn[] = [
     { key: 'product', label: t('Product'), sortable: true },
     { key: 'sku', label: 'SKU' },
     { key: 'stock', label: t('In stock'), sortable: true },
   ]
   const rows: GridRow[] = [
-    { id: '1', values: { product: t('Desk lamp'), sku: 'LT-002', stock: 24 } },
+    { id: '1', values: { product: t('Desk lamp'), sku: 'LT-002', stock: quantity } },
     { id: '2', values: { product: t('Notebook'), sku: 'NB-018', stock: 48 } },
     { id: '3', values: { product: t('Desk mat'), sku: 'DM-105', stock: 3 } },
   ]

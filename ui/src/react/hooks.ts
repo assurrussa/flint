@@ -2,7 +2,8 @@ import { router } from '@inertiajs/react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { guardEditor } from '../shared/editorGuard.ts'
-import type { SectionDescriptor } from '../shared/contracts.ts'
+import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
 import { createSectionEditorState, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
@@ -128,4 +129,17 @@ export function useSectionEditor(initial: SectionDescriptor, options?: Standalon
 
 export function useDraftGuard(active: boolean) {
   useEffect(() => active ? guardEditor(router) : undefined, [active])
+}
+
+export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
+  const [editor] = useState(() => createCommandEditorState(initial, options))
+  const state = useSyncExternalStore(editor.subscribe, editor.getState)
+  return {
+    state,
+    setValue: editor.setValue,
+    preview: editor.preview,
+    confirm: editor.confirm,
+    retry: editor.retry,
+    reset: editor.reset,
+  }
 }
