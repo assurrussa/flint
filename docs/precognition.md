@@ -22,7 +22,9 @@ Both clients send only the changed value on blur. For a field named
 `title`, the model endpoint uses `?field=title`, JSON `{"value":"..."}`
 and `precognition: ['value']`. The response key is `errors.value`.
 Editing the field again, submitting, or leaving the form cancels the
-outstanding check. With independent authentication the check does not
+outstanding check. Saving one section cancels its checks and leaves
+unrelated drafts alone. Resolving a conflict discards outstanding hints
+for that section. With independent authentication the check does not
 extend the session or consume flash messages. The server
 checks create permission or resolves the scoped row and edit permission.
 It accepts only a field declared for that operation. No files, revision

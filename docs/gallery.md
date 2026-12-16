@@ -46,7 +46,10 @@ An unconditional unique key on `(parent_id, sort_order)` reserves positions
 even after deletion. Such a schema requires physical removal of the link
 row or the database will reject a reorder and roll back the transaction.
 If a delete callback changes another photo, Flint rechecks the remaining
-rows and revisions before applying the new order.
+rows and revisions before applying the new order. A later write cannot
+silently replace a sibling's private file, even when the replacement has
+the same display label and MIME type. A conflicting change rolls back the
+gallery transaction. Storage keys stay on the server.
 
 ## Resumable staging
 

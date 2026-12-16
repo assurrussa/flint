@@ -34,12 +34,29 @@ type galleryTargetBinding struct {
 	cfg            resource.GalleryUpload
 }
 
+// A hook may replace the private file without changing its label or MIME.
+// Keep its key in transaction comparisons and out of the public gallery.
+type galleryItem struct {
+	item resource.GalleryItem
+	key  string
+}
+
+type galleryItems []galleryItem
+
+func (items galleryItems) public() []resource.GalleryItem {
+	result := make([]resource.GalleryItem, len(items))
+	for i, entry := range items {
+		result[i] = entry.item
+	}
+	return result
+}
+
 type galleryTarget interface {
 	Compiled
 	validateGalleryTarget(parentType reflect.Type, cfg resource.GalleryUpload) (*galleryTargetBinding, error)
 	galleryUploadInfo(b *galleryTargetBinding) *resource.GalleryUploadConfig
 	galleryPermissions(ctx context.Context) (canCreate, canDelete bool)
-	loadGalleryItems(ctx context.Context, parentID string, b *galleryTargetBinding) ([]resource.GalleryItem, bool, error)
+	loadGalleryItems(ctx context.Context, parentID string, b *galleryTargetBinding) (galleryItems, bool, error)
 	stageGalleryFile(
 		ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, upload *web.Upload,
 	) (resource.StagedGalleryUpload, error)
@@ -49,7 +66,7 @@ type galleryTarget interface {
 	saveGalleryItemsTx(
 		ctx context.Context, parentID string, b *galleryTargetBinding,
 		input resource.GallerySaveInput, verified map[int]galleryreceipt.Payload,
-	) ([]resource.GalleryItem, error)
+	) (galleryItems, error)
 	galleryItemFile(ctx context.Context, parentID string, b *galleryTargetBinding, itemID string) (DetailAttachment, error)
 	galleryConnection() *db.DB
 }
@@ -357,7 +374,7 @@ func (s *store[T]) LoadGallery(ctx context.Context, parentID, fieldKey string) (
 	return resource.GalleryState{
 		Field:      fieldKey,
 		Revision:   strconv.FormatInt(rev, 10),
-		Items:      items,
+		Items:      items.public(),
 		Upload:     g.target.galleryUploadInfo(g.bind),
 		MinItems:   g.cfg.MinItems,
 		MaxItems:   g.cfg.MaxItems,
@@ -431,7 +448,7 @@ func (s *store[T]) galleryQuery(
 
 func (s *store[T]) loadGalleryItems(
 	ctx context.Context, parentID string, b *galleryTargetBinding,
-) ([]resource.GalleryItem, bool, error) {
+) (galleryItems, bool, error) {
 	q, disk, err := s.galleryQuery(ctx, parentID, b)
 	if err != nil {
 		return nil, false, err
@@ -450,8 +467,8 @@ func (s *store[T]) loadGalleryItems(
 
 func (s *store[T]) projectGalleryItems(
 	ctx context.Context, rows []T, b *galleryTargetBinding, disk string,
-) ([]resource.GalleryItem, error) {
-	items := make([]resource.GalleryItem, 0, len(rows))
+) (galleryItems, error) {
+	items := make(galleryItems, 0, len(rows))
 	for _, row := range rows {
 		att, err := s.detailAttachment(ctx, row, b.file, disk)
 		switch {
@@ -467,7 +484,7 @@ func (s *store[T]) projectGalleryItems(
 		if b.cover != nil {
 			cover = val.FieldByIndex(b.cover.index).Bool()
 		}
-		items = append(items, resource.GalleryItem{
+		item := resource.GalleryItem{
 			ID:       att.ID,
 			Revision: strconv.FormatInt(rev, 10),
 			Label:    att.Label,
@@ -475,7 +492,8 @@ func (s *store[T]) projectGalleryItems(
 			Kind:     galleryKindFromMIME(att.MIME),
 			Position: pos,
 			Cover:    cover,
-		})
+		}
+		items = append(items, galleryItem{item: item, key: att.Key})
 	}
 	return items, nil
 }

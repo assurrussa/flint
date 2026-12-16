@@ -21,7 +21,12 @@ The field generator writes `internal/panel/fields/stock_code.go` and
 commands to generate `flint-ui/react/fields/StockCodeField.tsx`. Set the
 binding with `--key`, the component ID with `--component`, the Go package
 with `--pkg` and output directories with `--dir` and `--ui-dir`.
-Check existing files before using `--force`.
+Check existing files before using `--force`. If a generated Go filename
+would select a test or a specific target platform, Flint appends
+`__flint` to the stem. For example, `AbTest` generates `ab_test__flint.go`.
+Use the path printed by the command. If writing the client file fails,
+the generator rolls back the Go file, including a file replaced with
+`--force`.
 
 Add the component ID to `fields` in `flint-ui/vue/vite.config.ts`.
 Keep existing fields, pages and slots.

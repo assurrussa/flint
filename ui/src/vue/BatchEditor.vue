@@ -4,7 +4,9 @@ import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { BatchEditColumn, BatchEditDescriptor, FieldValue } from '../shared/contracts.ts'
 import {
   batchEditRowLabel,
+  batchEditTarget,
   batchFillScope,
+  batchRowsUnavailable,
   type BatchEditorRequestFn,
   createBatchEditor,
   formatBatchValue,
@@ -56,22 +58,20 @@ let controller = createBatchEditor(props.edit, {
 const state = shallowRef(controller.getState())
 let unsub = controller.subscribe(() => { state.value = controller.getState() })
 
-watch(
-  [() => props.edit?.applyUrl, () => props.edit?.previewUrl],
-  () => {
-    unsub()
-    controller.dispose()
-    controller = createBatchEditor(props.edit, {
-      request: props.request,
-      collectionUrl: props.edit?.applyUrl,
-      onRefresh: reason => props.onRefresh?.(reason),
-    })
-    state.value = controller.getState()
-    unsub = controller.subscribe(() => { state.value = controller.getState() })
-  },
-)
-
-watch(() => props.edit, next => controller.sync(next), { immediate: true })
+let target = batchEditTarget(props.edit)
+watch([() => props.edit, () => batchEditTarget(props.edit)], ([next, key]) => {
+  if (!key || key === target) return controller.sync(next)
+  target = key
+  unsub()
+  controller.dispose()
+  controller = createBatchEditor(next, {
+    request: props.request,
+    collectionUrl: next?.applyUrl,
+    onRefresh: reason => props.onRefresh?.(reason),
+  })
+  state.value = controller.getState()
+  unsub = controller.subscribe(() => { state.value = controller.getState() })
+})
 
 watch(() => state.value.write.validation, count => {
   if (count > 0) void nextTick(() => focusFirstInvalid(container.value))
@@ -99,6 +99,10 @@ watch(columns, cols => {
 }, { immediate: true })
 
 const editableRowIds = computed(() => props.rows.filter(r => !!descriptor.value?.rows?.[r.id]).map(r => r.id))
+const unavailable = computed(() => batchRowsUnavailable(state.value, editableRowIds.value))
+watch(unavailable, hidden => {
+  if (hidden) controller.closePreview()
+})
 const group = ref('')
 const scope = computed(() => batchFillScope(props.rows, editableRowIds.value, props.selectedIds, group.value))
 const rowMap = computed(() => new Map(props.rows.map(r => [r.id, r])))
@@ -204,8 +208,28 @@ const previewEntries = computed(() => {
 </script>
 
 <template>
+  <section v-if="unavailable && (state.hasDraft || onClose)" class="flint-batch-editor" data-batch-editor=""
+           data-batch-unavailable="" :aria-label="t('Batch edit')">
+    <Alert tone="warning">
+      {{ state.hasDraft ? t('Some edited rows are no longer available. Your draft has been kept.') : t('No records found.') }}
+      <p v-if="state.write.phase === 'unknown'">{{ t('The save result could not be confirmed. Reload current rows before retrying.') }}</p>
+      <template #actions>
+        <Button v-if="state.write.phase === 'unknown' && onRefresh" variant="secondary"
+                data-batch-reload-unknown="" @click="controller.reloadAfterUnknown()">
+          {{ t('Reload current rows') }}
+        </Button>
+        <Button v-if="onClose" variant="secondary" :disabled="state.write.busy" @click="handleClose" data-batch-close="">
+          {{ t('Close batch edit') }}
+        </Button>
+        <Button v-else variant="secondary" :disabled="state.write.busy || state.write.phase === 'unknown'"
+                @click="handleDiscard" data-batch-discard="">
+          {{ t('Discard changes') }}
+        </Button>
+      </template>
+    </Alert>
+  </section>
   <section
-    v-if="descriptor && columns.length && editableRowIds.length"
+    v-else-if="descriptor && !unavailable"
     ref="container"
     class="flint-batch-editor"
     data-batch-editor=""
