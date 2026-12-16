@@ -129,7 +129,7 @@ func standaloneExportRoute(t *testing.T, tmp string, actor flint.Principal, rows
 			if err != nil {
 				return web.Fail(err)
 			}
-			r.OnFinish(func() { _ = file.Close() })
+			r.AfterResponse(func() { _ = file.Close() })
 			return web.StreamDownload(file.Name, func(dst io.Writer) error {
 				_, err := io.Copy(dst, file)
 				return err

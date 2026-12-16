@@ -12,6 +12,7 @@ import (
 )
 
 type projectionProduct struct {
+	model.Model
 	ID       int64
 	SellerID int64
 	Name     string
@@ -79,7 +80,7 @@ func TestNativeRelationProjectionPreservesScopedPreload(t *testing.T) {
 	opts.Relations = nil
 	def.Fields = []resource.Field{fields.Text("category.name", "Category")}
 	opts.Scope = func(_ context.Context, query *model.Builder[relatedProduct]) *model.Builder[relatedProduct] {
-		return query.WithQuery("category", func(related *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+		return query.WithWhere("category", func(related *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 			return related.WhereEq("available", false)
 		})
 	}
