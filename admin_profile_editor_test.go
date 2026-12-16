@@ -2,6 +2,7 @@ package flint_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
@@ -31,15 +33,15 @@ const (
 func profileEditorFixture() *flint.ProfileEditor {
 	return &flint.ProfileEditor{
 		Fields: []flint.ProfileField{{Key: profileExtraKey, Label: "Patronymic", Labels: map[string]string{"ru": "Отчество"}}},
-		Load: func(ctx context.Context, p flint.Principal) (map[string]string, error) {
+		Load: func(ctx context.Context, p flint.Principal) (flint.ProfileValues, error) {
 			value, err := db.SelectOne[string](ctx, "SELECT extra FROM profile_extras WHERE account = ?", p.Subject)
 			if db.IsNotFound(err) {
 				return nil, nil
 			}
-			return map[string]string{profileExtraKey: value}, err
+			return flint.ProfileValues{profileExtraKey: value}, err
 		},
-		Validate: func(_ context.Context, _ flint.Principal, values map[string]string) (map[string]string, error) {
-			if raw, ok := values[profileExtraKey]; ok {
+		Validate: func(_ context.Context, _ flint.Principal, values flint.ProfileValues) (map[string]string, error) {
+			if raw, ok := values.String(profileExtraKey); ok {
 				values[profileExtraKey] = strings.TrimSpace(raw)
 				if raw == "bad" {
 					return map[string]string{profileExtraKey: "Invalid entry."}, nil
@@ -50,11 +52,11 @@ func profileEditorFixture() *flint.ProfileEditor {
 			}
 			return map[string]string{}, nil
 		},
-		Save: func(ctx context.Context, p flint.Principal, values map[string]string) (bool, error) {
+		Save: func(ctx context.Context, p flint.Principal, values flint.ProfileValues) (bool, error) {
 			if p.Namespace != "flint-admin" || !db.InTransaction(ctx) || len(values) != 1 {
 				return false, errors.New("expected the independent profile transaction")
 			}
-			value := values[profileExtraKey]
+			value, _ := values.String(profileExtraKey)
 			err := db.Table("profile_extras").UpdateOrInsert(ctx, db.Values{"account": p.Subject}, db.Values{"extra": value})
 			if err == nil && value == "rollback" {
 				return false, errors.New("failure after writing the extension")
@@ -166,22 +168,22 @@ func profileTestIdentity(*web.Request) (flint.ProfileIdentity, error) {
 func TestHostProfileEditor(t *testing.T) {
 	const path = "/office/settings/profile"
 	user := flint.Principal{Namespace: "staff", Subject: "42"}
-	stored := make(map[flint.Principal]map[string]string)
+	stored := make(map[flint.Principal]flint.ProfileValues)
 	editor := profileEditorFixture()
 	editor.Fields = append([]flint.ProfileField{{Key: "name", Label: "Name", Required: true}}, editor.Fields...)
 	loads := 0
 	validations := 0
 	saves := 0
 	validate := editor.Validate
-	editor.Validate = func(ctx context.Context, p flint.Principal, values map[string]string) (map[string]string, error) {
+	editor.Validate = func(ctx context.Context, p flint.Principal, values flint.ProfileValues) (map[string]string, error) {
 		validations++
 		return validate(ctx, p, values)
 	}
-	editor.Load = func(_ context.Context, p flint.Principal) (map[string]string, error) {
+	editor.Load = func(_ context.Context, p flint.Principal) (flint.ProfileValues, error) {
 		loads++
 		return stored[p], nil
 	}
-	editor.Save = func(_ context.Context, p flint.Principal, values map[string]string) (bool, error) {
+	editor.Save = func(_ context.Context, p flint.Principal, values flint.ProfileValues) (bool, error) {
 		saves++
 		stored[p] = values
 		return true, nil
@@ -268,4 +270,112 @@ func TestProfileEditorGuardrails(t *testing.T) {
 	editor.Fields[0].Key = profileExtraKey
 	editor.Fields = append(editor.Fields, editor.Fields[0])
 	assertStartupError(t, flint.New(cfg, module()), "duplicate profile field")
+}
+
+func TestTypedProfileSectionsAndJSONPatch(t *testing.T) {
+	const path = "/office/settings/profile"
+	user := flint.Principal{Namespace: "staff", Subject: "77"}
+	initialDate, err := date.Parse("2026-01-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := flint.ProfileValues{
+		"bio":        "Initial bio",
+		"work_mode":  "remote",
+		"on_call":    true,
+		"start_date": initialDate,
+		"untouched":  "keep-me",
+	}
+	var lastSaved flint.ProfileValues
+	editor := &flint.ProfileEditor{
+		Sections: []flint.ProfileSection{
+			{
+				Key:   "work",
+				Title: "Work",
+				Fields: []flint.ProfileField{
+					{Key: "work_mode", Kind: flint.ProfileSelect, Label: "Work mode", Options: []flint.ProfileOption{
+						{Value: "remote", Label: "Remote"},
+						{Value: "hybrid", Label: "Hybrid"},
+					}},
+					{Key: "on_call", Kind: flint.ProfileBoolean, Label: "On call"},
+					{Key: "start_date", Kind: flint.ProfileDate, Label: "Start date"},
+				},
+			},
+			{
+				Key:   "notes",
+				Title: "Notes",
+				Fields: []flint.ProfileField{
+					{Key: "bio", Kind: flint.ProfileTextarea, Label: "Bio"},
+					{Key: "untouched", Kind: flint.ProfileText, Label: "Untouched"},
+				},
+			},
+		},
+		Load: func(context.Context, flint.Principal) (flint.ProfileValues, error) {
+			return state.Clone(), nil
+		},
+		Validate: func(context.Context, flint.Principal, flint.ProfileValues) (map[string]string, error) {
+			return nil, nil
+		},
+		Save: func(_ context.Context, _ flint.Principal, values flint.ProfileValues) (bool, error) {
+			lastSaved = values.Clone()
+			for k, v := range values {
+				state[k] = v
+			}
+			return true, nil
+		},
+	}
+
+	cfg := flint.Config{
+		BasePath: "/office",
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
+			return user, true, nil
+		},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}
+	panel := flint.New(cfg, flint.Profile(flint.ProfileOptions{Identity: profileTestIdentity, Editor: editor}))
+	opts := appearanceAppOptions(t, panel, policyPrefix)
+	opts.Env = opts.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
+	client := laraveltest.New(t, opts).WithoutRedirects()
+
+	// GET renders both flattened fields and structured sections with typed values.
+	client.Get(path).AssertOK().
+		AssertProp("profileForm.patchUrl", path).
+		AssertProp("profileForm.sections.0.key", "work").
+		AssertProp("profileForm.sections.0.fields.1.value", true).
+		AssertProp("profileForm.sections.0.fields.2.value", "2026-01-15")
+
+	// PATCH JSON preserves exact omit / null / false / "" semantics!
+	patchResp := client.PatchJSON(path, map[string]any{
+		"values": map[string]any{
+			"bio":        "",
+			"work_mode":  "hybrid",
+			"on_call":    false,
+			"start_date": nil,
+		},
+	}).AssertOK()
+	var body struct {
+		Changed bool `json:"changed"`
+	}
+	if err := json.Unmarshal([]byte(patchResp.Body), &body); err != nil || !body.Changed {
+		t.Fatalf("PATCH response: %s, err=%v", patchResp.Body, err)
+	}
+	if lastSaved.Has("untouched") {
+		t.Fatal("omitted field 'untouched' leaked into Save")
+	}
+	if s, ok := lastSaved.String("bio"); !ok || s != "" || lastSaved.IsNull("bio") {
+		t.Fatalf("empty string lost: %+v", lastSaved)
+	}
+	if b, ok := lastSaved.Bool("on_call"); !ok || b {
+		t.Fatalf("false boolean lost: %+v", lastSaved)
+	}
+	if !lastSaved.Has("start_date") || !lastSaved.IsNull("start_date") {
+		t.Fatalf("explicit null date clear lost: %+v", lastSaved)
+	}
+	if state["untouched"] != "keep-me" {
+		t.Fatalf("omitted field was overwritten: %+v", state)
+	}
+
+	// Reserved field rejected with 403; invalid select option rejected with 422.
+	client.PatchJSON(path, map[string]any{"values": map[string]any{"email": "x@y.z"}}).AssertStatus(http.StatusForbidden)
+	client.PatchJSON(path, map[string]any{"values": map[string]any{"work_mode": "invalid"}}).AssertStatus(http.StatusUnprocessableEntity)
 }

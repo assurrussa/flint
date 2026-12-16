@@ -89,7 +89,7 @@ func (d *hrDirectory) list(_ context.Context, _ flint.Principal, q flint.StaffLi
 			ID:       emp.ID,
 			Name:     emp.Name,
 			Subtitle: emp.Department,
-			Values: map[string]string{
+			Values: flint.ProfileValues{
 				"job_title": emp.JobTitle,
 				"extension": emp.Extension,
 				"email":     "secret@example.test", // Must be stripped by Flint!
@@ -131,12 +131,12 @@ func (d *hrDirectory) load(_ context.Context, _ flint.Principal, targetID string
 	if !ok {
 		return flint.StaffRecord{}, resource.ErrNotFound
 	}
-	vals := map[string]string{
+	vals := flint.ProfileValues{
 		"job_title": emp.JobTitle,
 		"extension": emp.Extension,
 		"password":  "never-leak-this",
 	}
-	filtered := make(map[string]string, len(allowed))
+	filtered := make(flint.ProfileValues, len(allowed))
 	for _, k := range allowed {
 		filtered[k] = vals[k]
 	}
@@ -150,10 +150,10 @@ func (d *hrDirectory) load(_ context.Context, _ flint.Principal, targetID string
 }
 
 func (d *hrDirectory) validate(
-	_ context.Context, _ flint.Principal, _ string, values map[string]string,
+	_ context.Context, _ flint.Principal, _ string, values flint.ProfileValues,
 ) (map[string]string, error) {
 	errs := map[string]string{}
-	if ext, ok := values["extension"]; ok && ext != "" && len(ext) > 10 {
+	if ext, ok := values.String("extension"); ok && ext != "" && len(ext) > 10 {
 		errs["extension"] = "Extension must be 10 characters or fewer."
 	}
 	return errs, nil
@@ -172,11 +172,11 @@ func (d *hrDirectory) save(
 		return flint.StaffSaveResult{}, flint.ErrStaffVersionConflict
 	}
 	changed := false
-	if v, ok := in.Values["job_title"]; ok && v != emp.JobTitle {
+	if v, ok := in.Values.String("job_title"); ok && v != emp.JobTitle {
 		emp.JobTitle = v
 		changed = true
 	}
-	if v, ok := in.Values["extension"]; ok && v != emp.Extension {
+	if v, ok := in.Values.String("extension"); ok && v != emp.Extension {
 		emp.Extension = v
 		changed = true
 	}
@@ -418,4 +418,106 @@ func TestStaffProfilesStartupRejectsReservedCredentialFields(t *testing.T) {
 		})
 	}
 	_ = errors.New
+}
+
+func TestStaffProfilesTypedFieldsAndSections(t *testing.T) {
+	var saved flint.StaffSaveInput
+	opts := flint.StaffProfileOptions{
+		Path: "/staff",
+		Sections: []flint.ProfileSection{
+			{
+				Key:   "role",
+				Title: "Role",
+				Fields: []flint.ProfileField{
+					{Key: "work_mode", Kind: flint.ProfileSelect, Label: "Mode", Options: []flint.ProfileOption{
+						{Value: "remote", Label: "Remote"},
+						{Value: "onsite", Label: "Onsite"},
+					}},
+					{Key: "on_call", Kind: flint.ProfileBoolean, Label: "On call"},
+				},
+			},
+			{
+				Key:   "schedule",
+				Title: "Schedule",
+				Fields: []flint.ProfileField{
+					{Key: "start_date", Kind: flint.ProfileDate, Label: "Start date"},
+					{Key: "notes", Kind: flint.ProfileTextarea, Label: "Notes"},
+				},
+			},
+		},
+		List: func(context.Context, flint.Principal, flint.StaffListQuery) (flint.StaffListPage, error) {
+			return flint.StaffListPage{
+				Items: []flint.StaffListItem{{
+					ID: "emp-1", Name: "Alice", Editable: true,
+					Values: flint.ProfileValues{"work_mode": "remote", "on_call": true, "start_date": "2026-03-01"},
+				}},
+				Page: 1, PageSize: 25, Total: 1,
+			}, nil
+		},
+		Authorize: func(context.Context, flint.Principal, string) (flint.StaffFieldGrants, error) {
+			return flint.StaffFieldGrants{
+				Readable: []string{"work_mode", "on_call", "start_date", "notes"},
+				Editable: []string{"work_mode", "on_call", "start_date", "notes"},
+			}, nil
+		},
+		Load: func(context.Context, flint.Principal, string, []string) (flint.StaffRecord, error) {
+			return flint.StaffRecord{
+				ID: "emp-1", Version: "1", Name: "Alice",
+				Values: flint.ProfileValues{"work_mode": "remote", "on_call": true, "start_date": "2026-03-01", "notes": "hi"},
+			}, nil
+		},
+		Save: func(_ context.Context, _ flint.Principal, _ string, in flint.StaffSaveInput) (flint.StaffSaveResult, error) {
+			saved = in
+			return flint.StaffSaveResult{Version: "2", Changed: true}, nil
+		},
+	}
+	cfg := flint.Config{
+		BasePath: "/office",
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "staff", Subject: "mgr-1"}, true, nil
+		},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}
+	panel := flint.New(cfg, flint.StaffProfiles(opts))
+	app := laraveltest.New(t, laravel.Options{
+		Drivers:  []db.Driver{sqlite.Driver},
+		Packages: []laravel.Package{panel},
+	}, laraveltest.Env(map[string]string{
+		"APP_KEY":        crypt.GenerateKey(crypt.AES256CBC),
+		"DATABASE_URL":   "sqlite:" + filepath.Join(t.TempDir(), "staff-typed.sqlite"),
+		"SESSION_DRIVER": "memory",
+	}))
+
+	app.Get("/office/staff").AssertOK().
+		AssertProp("sections.0.key", "role").
+		AssertProp("sections.1.key", "schedule").
+		AssertProp("staff.items.0.values.on_call", true)
+
+	// Invalid select option -> 422.
+	app.PatchJSON("/office/staff/emp-1", map[string]any{
+		"expectedVersion": "1",
+		"values":          map[string]any{"work_mode": "invalid"},
+	}).AssertStatus(http.StatusUnprocessableEntity)
+
+	// Sparse typed PATCH: omit work_mode, false for on_call, null for start_date, "" for notes.
+	app.PatchJSON("/office/staff/emp-1", map[string]any{
+		"expectedVersion": "1",
+		"values": map[string]any{
+			"on_call":    false,
+			"start_date": nil,
+			"notes":      "",
+		},
+	}).AssertOK()
+	if saved.Values.Has("work_mode") {
+		t.Fatal("omitted work_mode must not be sent to Save")
+	}
+	if b, ok := saved.Values.Bool("on_call"); !ok || b {
+		t.Fatalf("expected on_call=false, got %+v", saved.Values)
+	}
+	if !saved.Values.Has("start_date") || !saved.Values.IsNull("start_date") {
+		t.Fatalf("expected start_date explicit null, got %+v", saved.Values)
+	}
+	if s, ok := saved.Values.String("notes"); !ok || s != "" || saved.Values.IsNull("notes") {
+		t.Fatalf("expected notes empty string, got %+v", saved.Values)
+	}
 }

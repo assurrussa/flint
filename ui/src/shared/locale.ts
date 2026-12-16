@@ -1041,6 +1041,10 @@ const russian: Record<string, string> = {
   'Save this record first to manage gallery items.': 'Сначала сохраните запись, чтобы управлять галереей.',
   'File exceeds maximum allowed size.': 'Файл превышает максимально допустимый размер.',
   'Unsupported file type.': 'Неподдерживаемый тип файла.',
+  'Select an option': 'Выберите значение',
+  'Choose a valid option.': 'Выберите допустимое значение.',
+  'Enter a valid date (YYYY-MM-DD).': 'Укажите корректную дату (ГГГГ-ММ-ДД).',
+  'This profile changed since you opened it.': 'Профиль изменился с момента открытия.',
 }
 
 const catalogs = new Map<string, Record<string, string>>([
