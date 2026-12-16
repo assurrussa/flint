@@ -562,8 +562,12 @@ test('round-trips HTML annotations alongside RichText', async ({ page }, info) =
   await expect(message.locator('strong')).toHaveText('Preserve this RichText');
 
   await visualMode.click();
-  await visual.focus();
-  await visual.locator('p').last().evaluate(node => window.getSelection().selectAllChildren(node));
+  // The editor sets focus on the next frame. Select through the browser
+  // after that handoff so the editor and DOM agree on the active range.
+  await expect(visual).toBeFocused();
+  await visual.press(endOfDocument);
+  await visual.press(process.platform === 'darwin' ? 'Meta+Shift+ArrowLeft' : 'Shift+Home');
+  await expect.poll(() => visual.evaluate(node => node.ownerDocument.getSelection()?.toString())).toBe('Make it bold');
   await editor.locator('[data-html-action="bold"]').click();
   await expect(visual.locator('b, strong')).toHaveText('Make it bold');
   await sourceMode.click();
@@ -579,6 +583,7 @@ test('round-trips HTML annotations alongside RichText', async ({ page }, info) =
 
   await source.fill('<p>Format me</p>');
   await visualMode.click();
+  await expect(visual).toBeFocused();
   await visual.press('ControlOrMeta+a');
   const action = key => editor.locator(`[data-html-action="${key}"]`).click();
   await action('italic');
