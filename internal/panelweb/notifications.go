@@ -276,4 +276,8 @@ var russianNotices = map[string]string{
 	"Moved to trash: {count}.":                               "Перемещено в корзину: {count}.",
 	"The selection changed. No records were moved to trash.": "Выбор устарел. Ни одна запись не перемещена в корзину.",
 	bulkTrashedStaleList:                                     "Выбранные записи в корзине. Не удалось обновить список.",
+	"Updated records: {count}.":                              "Обновлено записей: {count}.",
+	"One or more records changed since they were opened.":    "Одна или несколько записей изменились с момента открытия.",
+	"Review the changes again before saving.":                "Проверьте изменения заново перед сохранением.",
+	"Check the submitted batch edit records and fields.":     "Проверьте переданные записи и поля пакетного редактирования.",
 }

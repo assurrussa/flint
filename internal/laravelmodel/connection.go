@@ -21,7 +21,7 @@ func validateResourceConnection[T any](def resource.Definition[T], options Optio
 		return errors.New("resource connection must have an available writer")
 	case options.History != nil || options.Import != nil:
 		return errors.New("resource connection does not support built-in history or import")
-	case def.BulkTrash || def.BulkRestore || len(def.Actions)+len(def.BulkUpdates)+len(options.RecordActions) != 0:
+	case def.BulkTrash || def.BulkRestore || len(def.Actions)+len(def.BulkUpdates)+len(def.BatchEdit)+len(options.RecordActions) != 0:
 		return errors.New("resource connection does not support actions or batch writes")
 	case len(options.RelationManagers)+len(options.Repeaters) != 0:
 		return errors.New("resource connection does not support relation managers or repeaters")

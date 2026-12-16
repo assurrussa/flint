@@ -336,6 +336,12 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 			})
 		}
 	}
+	if batch, ok := h.batchEditable(); ok && batch.HasBatchEdit() {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodPost, Path: path + batchEditPreviewPath, Handler: h.previewBatchEdit},
+			panelweb.Route{Method: http.MethodPost, Path: path + batchEditApplyPath, Handler: h.applyBatchEdit},
+		)
+	}
 	if definition.SoftDelete {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}/restore", Handler: h.restore})

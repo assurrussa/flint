@@ -80,7 +80,7 @@ func (s *store[T]) createInTransaction(
 		}
 	}
 
-	return s.after(ctx, resource.Create, row, plan.checkScope, plan.recordAction, audit.Entry{
+	return s.after(ctx, resource.Create, row, plan.checkScope, plan.recordAction, plan.onWritten, audit.Entry{
 		Action: plan.action, GroupID: plan.group, Metadata: plan.metadata,
 	})
 }
@@ -263,7 +263,7 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 			return s.writeUpdate(ctx, row, changes, revision, plan)
 		},
 		AfterWrite: func(ctx context.Context, row T) (resource.Record, error) {
-			return s.after(ctx, resource.Update, row, plan.checkScope, plan.recordAction, before)
+			return s.after(ctx, resource.Update, row, plan.checkScope, plan.recordAction, plan.onWritten, before)
 		},
 	}
 	return ops
@@ -359,7 +359,7 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 
 func (s *store[T]) after(
 	ctx context.Context, operation resource.Operation, row T, checkScope func(context.Context, *T) error,
-	recordAction string, before audit.Entry,
+	recordAction string, onWritten func(T), before audit.Entry,
 ) (resource.Record, error) {
 	id, err := s.id(reflect.ValueOf(row))
 	if err != nil {
@@ -387,6 +387,9 @@ func (s *store[T]) after(
 		reloaded, reloadErr := reload()
 		if operation == resource.Create && checkScope == nil && accesscheck.From(ctx) == nil && !s.historyEnabled(ctx) &&
 			errors.Is(reloadErr, resource.ErrNotFound) {
+			if onWritten != nil {
+				onWritten(scoped)
+			}
 			s.emitWriteEvent(ctx, operation, recordAction, id, scoped)
 			return resource.Record{ID: id}, nil
 		}
@@ -397,6 +400,9 @@ func (s *store[T]) after(
 	}
 	if err := s.historyAfter(ctx, scoped, before); err != nil {
 		return resource.Record{}, err
+	}
+	if onWritten != nil {
+		onWritten(scoped)
 	}
 	s.emitWriteEvent(ctx, operation, recordAction, id, scoped)
 	if err := s.checkVisibility(ctx, &scoped); errors.Is(err, resource.ErrNotFound) {

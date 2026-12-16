@@ -103,7 +103,11 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if actions, ok := h.actions(); ok {
 		bulkUpdates = actions.BulkUpdates()
 	}
-	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0)
+	withBatchEdit := false
+	if batch, ok := h.batchEditable(); ok && batch.HasBatchEdit() {
+		withBatchEdit = true
+	}
+	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0 || withBatchEdit)
 	h.putRelationLinks(r, rows, query.Filters)
 
 	props := panelweb.ResourceListProps(
@@ -131,6 +135,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		props["openRecord"] = items[0]
 	}
 	h.putRecordActions(r, props, rows)
+	h.putBatchEdit(r, props, page.Records, query)
 	if err := h.putExport(r, props, query, rows); err != nil {
 		return h.resourceError(r, err)
 	}

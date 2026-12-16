@@ -13,4 +13,6 @@ type (
 	ResourceRestored[T any] = resource.Restored[T]
 	// RecordActionExecuted is dispatched via go.laravel.com/event after a record action transaction commits.
 	RecordActionExecuted[T any] = resource.RecordActionExecuted[T]
+	// BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit transaction commits.
+	BatchEdited[T any] = resource.BatchEdited[T]
 )
