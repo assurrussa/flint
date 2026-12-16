@@ -243,6 +243,7 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
     ))
     if (!Object.keys(changed).length) return
     const submitted = section
+    const submittedValues = values
     await engine.runWrite<SectionResult>(
       async signal => {
         const { response, data } = await panelRequest<SectionResult>(submitted.saveUrl, {
@@ -263,7 +264,7 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
           else {
             const nextValues = { ...latest.values }
             for (const key of Object.keys(values)) {
-              if (!sameSectionValue(submitted.values[key], values[key])) nextValues[key] = values[key]
+              if (!sameSectionValue(submittedValues[key], values[key])) nextValues[key] = values[key]
             }
             values = nextValues
           }
