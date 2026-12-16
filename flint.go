@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"reflect"
 	"slices"
 	"sync/atomic"
 
@@ -210,28 +209,7 @@ type Registration = panelweb.Registration
 // [ModelOptions]. Flint validates the registration when Laravel boots the panel.
 // The host owns the model and its migrations.
 func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
-	base := cloneResourceDraft(definition, options)
-
-	return panelweb.NewRegistration(
-		base.definition.Key,
-		reflect.TypeFor[T](),
-		func(profiles map[string]resource.Upload, patches []panelweb.ResourcePatch) (laravelmodel.Compiled, error) {
-			draft := cloneResourceDraft(base.definition, base.options)
-			for _, patch := range patches {
-				if err := panelweb.PatchApply(patch, &draft); err != nil {
-					return nil, err
-				}
-			}
-			resolved, err := laravelmodel.ResolveUploadProfiles(
-				draft.definition.Fields, profiles, draft.definition.UploadDirectory,
-			)
-			if err != nil {
-				return nil, fmt.Errorf("resource %s: %w", draft.definition.Key, err)
-			}
-			draft.definition.Fields = resolved
-			return laravelmodel.Compile(draft.definition, draft.options)
-		},
-	)
+	return panelweb.Model(definition, options)
 }
 
 // Panel is a Laravel package that mounts a Flint administrative panel.

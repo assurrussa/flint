@@ -7,7 +7,6 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/modules/access"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -168,8 +167,6 @@ func compileAccessAfter(raw any) error {
 	in.Independent = ctx.panel.config.independentAuth
 	return ctx.operations.access.Compile(ctx.panel.config.access, in)
 }
-
-func isPolicyDenial(err error) bool { return accesscheck.IsPolicyDenial(err) }
 
 func ResourcePermission(key string, operation resource.Operation) string {
 	return access.ResourcePermission(key, operation)
