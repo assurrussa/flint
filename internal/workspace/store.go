@@ -32,11 +32,14 @@ const (
 
 type enabledKey struct{}
 
-type gridPolicy func(*web.Request, string) bool
+type gridPolicy struct {
+	destination func(string) string
+	allowed     func(*web.Request, string) bool
+}
 
 // Enable binds the installed module to one request, including non-Inertia handlers.
-func Enable(ctx context.Context, allowed func(*web.Request, string) bool) context.Context {
-	return context.WithValue(ctx, enabledKey{}, gridPolicy(allowed))
+func Enable(ctx context.Context, destination func(string) string, allowed func(*web.Request, string) bool) context.Context {
+	return context.WithValue(ctx, enabledKey{}, gridPolicy{destination: destination, allowed: allowed})
 }
 
 // Enabled excludes read-only sessions from personal activity and preferences.
@@ -45,10 +48,23 @@ func Enabled(ctx context.Context) bool {
 	return enabled && accesscheck.AllowsMutation(ctx)
 }
 
-// GridAllowed checks the registered list under the current principal's policy.
+// GridDestination resolves ownership without repeating the visible page's access checks.
+func GridDestination(ctx context.Context, key string) string {
+	policy, ok := ctx.Value(enabledKey{}).(gridPolicy)
+	if !ok {
+		return ""
+	}
+	return policy.destination(key)
+}
+
+// GridAllowed independently checks the destination's policy for a posted grid key.
 func GridAllowed(r *web.Request, key string) bool {
-	allowed, _ := r.Context().Value(enabledKey{}).(gridPolicy)
-	return allowed != nil && allowed(r, key)
+	policy, ok := r.Context().Value(enabledKey{}).(gridPolicy)
+	if !ok {
+		return false
+	}
+	id := policy.destination(key)
+	return id != "" && policy.allowed(r, id)
 }
 
 // Entry carries an opaque revision, including zero for an absent preference.

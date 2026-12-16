@@ -3,6 +3,7 @@ import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 
 import type { GridView, ListProps } from '../src/shared/contracts.ts'
+import { galleryLayout, saveGalleryLayout } from '../src/shared/gallery.ts'
 import { readGridWorkspace, saveGridWorkspace, createGridViews, gridViewPager, gridViewURL, resourceListPager } from '../src/shared/gridViews.ts'
 import { readWorkspace } from '../src/shared/workspace.ts'
 
@@ -348,4 +349,52 @@ test('standalone workspace keeps the confirmed layout on a conflicting write', a
   await assert.rejects(saveGridWorkspace(props, 'stock', { layout: {} }))
   assert.equal(readGridWorkspace(props, 'stock')?.layout?.density, 'compact')
   assert.deepEqual(readGridWorkspace(props, 'categories')?.views, [office])
+})
+
+test('a standalone grid can edit nested preferences without mutating the confirmed page or cache', async t => {
+  const props = page('4', { views: [office], layout: { columns: [{ key: 'name', width: 100 }] } })
+  const writes: Array<{ revision: string, value: Parameters<typeof page>[1] }> = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    writes.push(body)
+    return writes.length === 1 ? Response.json({ revision: '5', value: body.value }) : Response.json({}, { status: 409 })
+  })
+  const draft = readGridWorkspace(props, 'categories')!
+  draft.layout!.columns![0].width = 170
+  draft.views![0].filters!.name = 'Home'
+  assert.equal(readGridWorkspace(props, 'categories')!.layout!.columns![0].width, 100)
+  assert.equal(office.filters!.name, 'Office')
+  await saveGridWorkspace(props, 'categories', draft)
+  const next = readGridWorkspace(props, 'categories')!
+  next.views![0].filters!.name = 'Remote'
+  await assert.rejects(saveGridWorkspace(props, 'categories', next))
+  assert.deepEqual(writes.map(write => write.revision), ['4', '5'])
+  assert.equal(readGridWorkspace(props, 'categories')!.views![0].filters!.name, 'Home')
+})
+
+test('a standalone gallery draft cannot borrow a fresh revision or cross workspace scopes', async t => {
+  const initial = { ...page('1', { layout: { density: 'compact' } }), galleryGridKey: 'categories' }
+  const fresh = { ...page('2', { layout: { density: 'spacious' } }), galleryGridKey: 'categories' }
+  const clean = galleryLayout(initial)
+  const draft = { ...clean, dirty: true, layout: { stickyHeader: true } }
+  assert.equal(galleryLayout(fresh, clean).layout.density, 'spacious')
+  const retained = galleryLayout(fresh, draft)
+  assert.equal(retained, draft)
+  const writes: string[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    writes.push(JSON.parse(String(init.body)).revision)
+    return Response.json({}, { status: 409 })
+  })
+  assert.equal(await saveGalleryLayout(retained, message => message), false)
+  assert.deepEqual(writes, ['1'])
+  for (const props of [
+    { ...fresh, workspace: { ...fresh.workspace!, scope: 'second' } },
+    { ...fresh, workspace: { ...fresh.workspace!, url: '/other/workspace' } },
+    { ...fresh, galleryGridKey: 'other' },
+    { ...fresh, workspace: undefined },
+  ]) {
+    const switched = galleryLayout(props, draft)
+    assert.equal(switched.dirty, false)
+    assert.equal(switched.layout.stickyHeader, undefined)
+  }
 })
