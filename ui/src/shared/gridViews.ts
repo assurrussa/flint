@@ -16,7 +16,10 @@ type Preferences = GridPreferences
 
 /** The page owns query validation and rendering. Workspace stores only the personal view. */
 export function readGridWorkspace(props: ShellProps, key: string) {
-  return readWorkspace<GridPreferences>(props, 'grid:' + key)
+  const saved = readWorkspace<GridPreferences>(props, 'grid:' + key)
+  // The public result is editable. Keep the confirmed JSON intact, including
+  // nested columns and filters, even when the page props are reactive proxies.
+  return saved && JSON.parse(JSON.stringify(saved)) as GridPreferences
 }
 
 export function saveGridWorkspace(props: ShellProps, key: string, value: GridPreferences) {

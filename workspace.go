@@ -33,7 +33,7 @@ func Workspace(options ...WorkspaceOptions) Module {
 				dest, exists := ctx.registry.NavByID[id]
 				_, collision := ctx.registry.NavByID[key]
 				if !store.ValidKey(key) || len(key) > 255 || strings.TrimSpace(key) != key || reserved || key == accessAdministratorsID ||
-					(collision && id != key) || !exists || dest.Path == "" ||
+					(collision && id != key) || !exists || dest.Path == "" || dest.Hidden || id == panelweb.HomeDestination ||
 					strings.HasPrefix(id, panelweb.ResourceIDPrefix) || id == accessAdministratorsID {
 					return fmt.Errorf("flint: invalid workspace grid %q for destination %q", key, id)
 				}

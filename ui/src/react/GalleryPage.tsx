@@ -23,13 +23,18 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   const [display, setDisplay] = useState('records')
   const [drawer, setDrawer] = useState(false)
   const grid = galleryGrid(t, sort, quantity)
-  const [layout, setLayout] = useState<GridLayout>(() => galleryLayout(props))
+  const [current, setCurrent] = useState(() => galleryLayout(props))
+  const table = galleryLayout(props, current)
+  if (table !== current) setCurrent(table)
+  const setLayout = (layout: GridLayout) => setCurrent({ ...table, layout, dirty: true })
   const canPersist = !!(props.workspace?.url && props.galleryGridKey)
   const [saving, setSaving] = useState(false)
   async function saveLayout() {
     if (saving) return
     setSaving(true)
-    try { await saveGalleryLayout(props, layout, t) } finally { setSaving(false) }
+    try {
+      if (await saveGalleryLayout(table, t)) setCurrent(next => next === table ? { ...next, dirty: false } : next)
+    } finally { setSaving(false) }
   }
   async function reset(trigger: EventTarget) {
     if (!await confirmGalleryReset(t, trigger)) return
@@ -85,7 +90,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
             <p>{t('Could not load the sample table.')}</p>
             <Button onClick={() => setDisplay('records')}>{t('Retry')}</Button>
           </div> :
-          <DataGrid {...grid} rows={display === 'empty' ? [] : grid.rows} sort={sort} onSort={setSort} layout={layout} onLayoutChange={setLayout}
+          <DataGrid {...grid} rows={display === 'empty' ? [] : grid.rows} sort={sort} onSort={setSort} layout={table.layout} onLayoutChange={setLayout}
           resizeLabel={column => t('Resize {name}', { name: column.label })} label={t('Data table')} emptyLabel={t('No records found.')} />}
       </section>
       <section className="flint-panel flint-section">

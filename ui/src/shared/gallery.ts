@@ -1,6 +1,7 @@
 import type { GridColumn, GridLayout, GridRow, GridSort } from '../datagrid/contract.ts'
 import type { ShellProps } from './contracts.ts'
 import { readGridWorkspace, saveGridWorkspace } from './gridViews.ts'
+import { workspaceRevision } from './workspace.ts'
 import { confirmAction, notify } from './feedback.ts'
 
 type Translate = (message: string) => string
@@ -27,18 +28,35 @@ export function galleryGrid(t: Translate, sort?: GridSort, quantity = 24) {
 
 type GalleryProps = ShellProps & { galleryGridKey?: string }
 
-export function galleryLayout(props: GalleryProps) {
-  return props.galleryGridKey ? readGridWorkspace(props, props.galleryGridKey)?.layout ?? {} : {}
+interface GalleryLayout {
+  source: GalleryProps
+  layout: GridLayout
+  dirty: boolean
 }
 
-export async function saveGalleryLayout(props: GalleryProps, layout: GridLayout, t: Translate) {
-  const key = props.galleryGridKey
-  if (!props.workspace?.url || !key) return
+// A draft belongs to the revision on which it started. An Inertia refresh may
+// supply a newer revision, but cannot lend it to an older unsaved layout.
+export function galleryLayout(props: GalleryProps, previous?: GalleryLayout): GalleryLayout {
+  const { workspace, galleryGridKey } = props
+  if (previous && previous.source.galleryGridKey === galleryGridKey &&
+      previous.source.workspace?.scope === workspace?.scope && previous.source.workspace?.url === workspace?.url) {
+    const key = 'grid:' + galleryGridKey
+    if (previous.dirty || workspaceRevision(previous.source, key) >= workspaceRevision(props, key)) return previous
+  }
+  const layout = galleryGridKey ? readGridWorkspace(props, galleryGridKey)?.layout ?? {} : {}
+  return { source: { workspace, galleryGridKey }, layout, dirty: false }
+}
+
+export async function saveGalleryLayout({ source, layout }: GalleryLayout, t: Translate) {
+  const key = source.galleryGridKey
+  if (!source.workspace?.url || !key) return false
   try {
-    await saveGridWorkspace(props, key, { ...readGridWorkspace(props, key), layout })
+    await saveGridWorkspace(source, key, { ...readGridWorkspace(source, key), layout })
     notify({ type: 'success', message: t('Table layout saved.') })
+    return true
   } catch (error) {
     notify({ type: 'error', message: error instanceof Error ? error.message : t('Could not save table layout.') })
+    return false
   }
 }
 
