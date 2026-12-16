@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
@@ -24,13 +24,22 @@ const draft = ref(galleryDraft(t))
 const sort = ref<GridSort>()
 const display = ref('records')
 const drawer = ref(false)
-const layout = ref<GridLayout>(galleryLayout(props))
+const table = shallowRef(galleryLayout(props))
+watch(() => [props.workspace, props.galleryGridKey], () => { table.value = galleryLayout(props, table.value) })
+function setLayout(layout: GridLayout) {
+  table.value = { ...table.value, layout, dirty: true }
+}
 const canPersist = computed(() => !!(props.workspace?.url && props.galleryGridKey))
 const saving = ref(false)
 async function saveLayout() {
   if (saving.value) return
   saving.value = true
-  try { await saveGalleryLayout(props, layout.value, t) } finally { saving.value = false }
+  const submitted = table.value
+  try {
+    if (await saveGalleryLayout(submitted, t) && table.value === submitted) {
+      table.value = galleryLayout(props, { ...submitted, dirty: false })
+    }
+  } finally { saving.value = false }
 }
 const grid = computed(() => galleryGrid(t, sort.value, quantity.value))
 async function reset(event: MouseEvent) {
@@ -39,7 +48,7 @@ async function reset(event: MouseEvent) {
   draft.value = galleryDraft(t)
   quantity.value = 24
   sort.value = undefined
-  layout.value = {}
+  setLayout({})
   display.value = 'records'
   drawer.value = false
 }
@@ -90,7 +99,7 @@ async function reset(event: MouseEvent) {
           <p>{{ t('Could not load the sample table.') }}</p>
           <Button @click="display = 'records'">{{ t('Retry') }}</Button>
         </div>
-        <DataGrid v-else v-bind="grid" :rows="display === 'empty' ? [] : grid.rows" :sort="sort" :on-sort="value => sort = value" :layout="layout" :on-layout-change="value => layout = value"
+        <DataGrid v-else v-bind="grid" :rows="display === 'empty' ? [] : grid.rows" :sort="sort" :on-sort="value => sort = value" :layout="table.layout" :on-layout-change="setLayout"
           :resize-label="column => t('Resize {name}', { name: column.label })" :label="t('Data table')" :empty-label="t('No records found.')" />
       </section>
       <section class="flint-panel flint-section">
