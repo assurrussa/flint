@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
 	"go.laravel.com/vite"
 
@@ -17,6 +18,8 @@ import (
 
 // DoctorConfig describes the selected panel and its optional migration sources.
 type DoctorConfig struct {
+	AuditSources                   map[string]*db.DB
+	Journal                        *audit.Journal
 	Client                         panelweb.Client
 	CustomClient                   bool
 	BasePath, TablePrefix, AppEnv  string
@@ -34,9 +37,29 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		modules = append(modules, mod.ID)
 	}
 
+	var histories []auditTarget
+	if cfg.Journal != nil {
+		for _, key := range slices.Sorted(maps.Keys(cfg.AuditSources)) {
+			histories = append(histories, auditTarget{
+				name: key, connection: cfg.AuditSources[key],
+				migrations: appendUniqueMigrations(nil, cfg.Journal.Migrations()),
+			})
+		}
+	}
 	resources := make([]DoctorResource, 0, len(models))
 	for _, key := range slices.Sorted(maps.Keys(models)) {
 		def := models[key].Definition()
+		if cfg.Journal != nil {
+			if model, ok := models[key].(interface {
+				laravelmodel.HistoryDatabase
+				HasJournalHistory() bool
+			}); ok && model.HasJournalHistory() {
+				histories = append(histories, auditTarget{
+					resource: key, name: model.HistoryConnectionName(), connection: model.HistoryConnection(),
+					migrations: appendUniqueMigrations(nil, cfg.Journal.Migrations()),
+				})
+			}
+		}
 		var customComponents []string
 		for _, field := range def.Fields {
 			if field.Component != "" && !slices.Contains(customComponents, field.Component) {
@@ -71,6 +94,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	}
 
 	return DoctorSnapshot{
+		histories:          histories,
 		Client:             string(cfg.Client),
 		Contract:           clientbundle.Contract,
 		BundleVersion:      bundle.Version,

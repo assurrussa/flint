@@ -36,6 +36,33 @@ widths](navigation-dashboard.md#personal-widget-widths), pass
 `flint.Workspace(flint.WorkspaceOptions{DashboardWidths: true})`.
 Existing Workspace installations need no additional migration for widths.
 
+## Standalone tables on custom pages
+
+Register each stable grid key with the navigation ID of the page that owns it.
+The destination must be registered and visible to the current account. Resource
+keys and the administrator directory are reserved.
+
+```go
+flint.Workspace(flint.WorkspaceOptions{
+    Grids: map[string]string{"stock": "warehouse.overview"},
+})
+```
+
+Both SDKs export the same helpers. Pass the current page props to keep the
+account, base path and revision tied to the server response.
+
+```ts
+const saved = readGridWorkspace(props, 'stock')
+const layout = saved?.layout ?? {}
+await saveGridWorkspace(props, 'stock', { ...saved, layout: nextLayout })
+```
+
+Save only when `props.workspace` is present. A rejected save leaves the last
+confirmed state intact. On a revision conflict reload the page before saving
+again. The page may store named views, filters, sorting and page size using
+the standard grid shape. Validate queries and available columns on the server
+every time. The standalone DataGrid has no dependency on Workspace.
+
 ## Product lists
 
 Use **Customize view** to reorder, hide, resize or pin columns, keep the
@@ -103,6 +130,14 @@ In **Settings → Interface → My display**, choose a personal text size and
 density or return to project defaults. An explicit table density takes
 precedence inside that table. The starter's **Component gallery** at
 `/admin/ui-gallery` exercises both themes and the active client's controls
-with local examples. It writes no business records.
+with local examples. With Workspace enabled, resize a column and choose
+**Save table layout** to keep the layout for your account. The other examples
+write no business records. Change the table state
+to try empty, loading and retry screens. Open details with the keyboard.
+Edit both sections and simulate a conflict in one. The stock calculator
+uses [server preview and confirmation](command-editor.md) and changes only
+the sample row in this browser.
+
+[View the gallery in React](starter-gallery-react.png).
 
 [View the mobile gallery in dark mode in Vue](starter-gallery-dark-vue.png).

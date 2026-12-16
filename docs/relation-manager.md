@@ -119,7 +119,7 @@ A native scope can restrict rows using intermediate-table data. Reflect any
 eligibility constraints in `AllowAttach` so the picker can disable ineligible
 candidates before a link exists. Flint checks membership again after insertion.
 The intermediate table must accept the defaults used by Laravel's
-`model.Attach`. Editing additional fields on the link is outside this API.
+`model.AttachTo`. Editing additional fields on the link is outside this API.
 
 ## Permissions and transactions
 

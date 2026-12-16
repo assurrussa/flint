@@ -32,6 +32,21 @@ publishing and cache invalidation in the application.
 | P3.3 | Display an existing event history | [External history](resource-history.md#external-history-source) | Page through authorized events. Check masked fields and prevent restoration from partial snapshots. |
 | P3.4 | Edit typed personal or staff details | [Profile fields and sections](staff-profiles.md#typed-fields-sections-and-profilevalues) | Distinguish an omitted key, a cleared date, an empty string and a false checkbox in both clients. |
 
+## Current extension work
+
+| Use case | Implementation | Acceptance check |
+| --- | --- | --- |
+| Check a field before saving | [Native Precognition](precognition.md) | A successful check returns 204, a failed check returns 422, and neither writes a record. |
+| Compose an editor outside CRUD | [Training desk](extensions.md#compose-a-work-page) | Save two sections independently and confirm publication against the previewed version. |
+| Extend a list without owning its records | [Review module](extensions.md#extend-an-existing-module) | Recheck the host policy, scope and action with both SDKs. |
+| Persist a standalone layout | [Workspace](workspace.md#standalone-tables-on-custom-pages) | Deny unregistered keys and edits after losing page access. |
+| Recover an invitation | [Laravel services](laravel-services.md) | Verify lock release and a second isolated worker with the same table prefix. |
+
+The [bulk history study](bulk-audit-study.md) is experimental. A production
+cross-database importer still needs a recovery design and independent load
+tests. Keep specialist editors in the host until a second use case establishes
+which behavior belongs in a shared component.
+
 ## Before migrating an application
 
 1. Verify the host login, staff policy, resource scope and custom base path with a read-only list.

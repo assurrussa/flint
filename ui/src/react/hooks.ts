@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { router } from '@inertiajs/react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { SectionDescriptor } from '../shared/contracts.ts'
+import { guardEditor } from '../shared/editorGuard.ts'
+import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
-import { createSectionEditorState, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
+import { createSectionEditorState, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
 
@@ -98,25 +101,46 @@ export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) 
 
 export function useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions) {
   const latestOptions = useRef(options)
-  latestOptions.current = options
   const [editor] = useState(() => createSectionEditorState(initial, {
-    stoppedMessage: options?.stoppedMessage,
+    get load() { return latestOptions.current?.load },
+    get save() { return latestOptions.current?.save },
+    get stoppedMessage() { return latestOptions.current?.stoppedMessage },
     onSaved: (section, result) => latestOptions.current?.onSaved?.(section, result),
   }))
-  const identity = useRef(`${initial.key}:${initial.saveUrl}`)
-  useEffect(() => {
-    const nextIdentity = `${initial.key}:${initial.saveUrl}`
+  const identity = useRef(sectionIdentity(initial))
+  useLayoutEffect(() => {
+    // Switch the transport and its target together, before any input can be sent.
+    latestOptions.current = options
+    const nextIdentity = sectionIdentity(initial)
     if (identity.current !== nextIdentity) {
       identity.current = nextIdentity
       editor.sync(initial)
     }
-  }, [editor, initial])
+  })
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   return {
     state,
     setValue: editor.setValue,
+    load: editor.load,
     save: editor.save,
     resolveConflict: editor.resolveConflict,
     sync: editor.sync,
+  }
+}
+
+export function useDraftGuard(active: boolean) {
+  useLayoutEffect(() => active ? guardEditor(router) : undefined, [active])
+}
+
+export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
+  const [editor] = useState(() => createCommandEditorState(initial, options))
+  const state = useSyncExternalStore(editor.subscribe, editor.getState)
+  return {
+    state,
+    setValue: editor.setValue,
+    preview: editor.preview,
+    confirm: editor.confirm,
+    retry: editor.retry,
+    reset: editor.reset,
   }
 }

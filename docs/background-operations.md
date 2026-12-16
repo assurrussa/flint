@@ -56,7 +56,7 @@ a revision field and a journal on the same primary database.
   `Flint/Operations`.
 - Configure the same application key, table prefix, module, resources, queue
   and private disk in all processes. The optional `Queue` field selects a
-  named queue. Run a matching [Laravel worker](https://github.com/laravel/go-framework/blob/v0.3.0/docs/queues.md#running-the-worker).
+  named queue. Run a matching [Laravel worker](https://github.com/laravel/go-framework/blob/v0.4.0/docs/queues.md#running-the-worker).
   The module rejects the synchronous and discard drivers.
 - Share the private disk across processes. The local disk in the Dokploy
   example mounts `storage/app/private/flint-operations` into both containers.

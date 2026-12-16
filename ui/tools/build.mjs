@@ -168,7 +168,7 @@ function flintRegistry(client, options) {
   }
 }
 
-const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|contracts|csrf|display|feedback|feedbackView|guest|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelPath|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|composables|hooks|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$|vite\/preload-helper)/
+const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|contracts|csrf|display|feedback|feedbackView|guest|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelPath|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$|vite\/preload-helper)/
 
 function flintCssLayers() {
   const layerHeader = '@layer datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities;'
@@ -212,7 +212,9 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
             groups: [
               {
                 name: 'richtext-tiptap',
-                test: /@tiptap|prosemirror|\/(?:RichText|HtmlEditor)[^/]*\.(?:tsx?|vue)(?:\?|$)|\/shared\/(?:richText[^/]*|htmlEditor|editHistory)\.ts$/,
+                // The React/Vue shells, upload adapter and labels are used by
+                // ordinary forms. Only group the dynamically mounted engines here.
+                test: /@tiptap|prosemirror|\/shared\/(?:richText(?!(?:Upload|FormattingLabels)\.ts$)[^/]*|htmlEditor|editHistory)\.ts$/,
                 priority: 40,
               },
               {

@@ -4,6 +4,10 @@ import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { BatchEditColumn, BatchEditDescriptor, FieldValue } from '../shared/contracts.ts'
 import {
   batchEditRowLabel,
+  batchEditTarget,
+  batchFillScope,
+  batchRowsUnavailable,
+  type BatchEditorRequestFn,
   createBatchEditor,
   formatBatchValue,
   type BatchEditRefreshReason,
@@ -14,6 +18,7 @@ import { confirmAction } from '../shared/feedback.ts'
 import { currencyInputHint, display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
+import { useDraftGuard } from './composables.ts'
 import Alert from './Alert.vue'
 import Badge from './Badge.vue'
 import Button from './Button.vue'
@@ -24,6 +29,7 @@ const props = defineProps<{
   edit?: BatchEditDescriptor | null
   rows: ReadonlyArray<BatchEditRowMeta>
   selectedIds?: string[]
+  request?: BatchEditorRequestFn
   onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>
   rowLabel?: (row: BatchEditRowMeta) => string
   onClose?: () => void
@@ -45,52 +51,35 @@ function parseCellInput(col: BatchEditColumn, raw: string): FieldValue {
 }
 
 let controller = createBatchEditor(props.edit, {
+  request: props.request,
   collectionUrl: props.edit?.applyUrl,
   onRefresh: reason => props.onRefresh?.(reason),
 })
 const state = shallowRef(controller.getState())
 let unsub = controller.subscribe(() => { state.value = controller.getState() })
 
-watch(
-  () => [props.edit?.applyUrl, props.edit?.previewUrl],
-  () => {
-    unsub()
-    controller.dispose()
-    controller = createBatchEditor(props.edit, {
-      collectionUrl: props.edit?.applyUrl,
-      onRefresh: reason => props.onRefresh?.(reason),
-    })
-    state.value = controller.getState()
-    unsub = controller.subscribe(() => { state.value = controller.getState() })
-  },
-)
-
-watch(() => props.edit, next => controller.sync(next), { immediate: true })
+let target = batchEditTarget(props.edit)
+watch([() => props.edit, () => batchEditTarget(props.edit)], ([next, key]) => {
+  if (!key || key === target) return controller.sync(next)
+  target = key
+  unsub()
+  controller.dispose()
+  controller = createBatchEditor(next, {
+    request: props.request,
+    collectionUrl: next?.applyUrl,
+    onRefresh: reason => props.onRefresh?.(reason),
+  })
+  state.value = controller.getState()
+  unsub = controller.subscribe(() => { state.value = controller.getState() })
+})
 
 watch(() => state.value.write.validation, count => {
   if (count > 0) void nextTick(() => focusFirstInvalid(container.value))
 })
 
-let unloadBound = false
-const onBeforeUnload = (event: BeforeUnloadEvent) => {
-  event.preventDefault()
-  event.returnValue = ''
-}
-watch(() => state.value.hasDraft, hasDraft => {
-  if (typeof window === 'undefined') return
-  if (hasDraft && !unloadBound) {
-    window.addEventListener('beforeunload', onBeforeUnload)
-    unloadBound = true
-  } else if (!hasDraft && unloadBound) {
-    window.removeEventListener('beforeunload', onBeforeUnload)
-    unloadBound = false
-  }
-}, { immediate: true })
+useDraftGuard(() => state.value.hasDraft || state.value.write.busy)
 
 onScopeDispose(() => {
-  if (unloadBound && typeof window !== 'undefined') {
-    window.removeEventListener('beforeunload', onBeforeUnload)
-  }
   unsub()
   controller.dispose()
 })
@@ -110,10 +99,12 @@ watch(columns, cols => {
 }, { immediate: true })
 
 const editableRowIds = computed(() => props.rows.filter(r => !!descriptor.value?.rows?.[r.id]).map(r => r.id))
-const editableSelectedIds = computed(() => {
-  const set = new Set(props.selectedIds ?? [])
-  return editableRowIds.value.filter(id => set.has(id))
+const unavailable = computed(() => batchRowsUnavailable(state.value, editableRowIds.value))
+watch(unavailable, hidden => {
+  if (hidden) controller.closePreview()
 })
+const group = ref('')
+const scope = computed(() => batchFillScope(props.rows, editableRowIds.value, props.selectedIds, group.value))
 const rowMap = computed(() => new Map(props.rows.map(r => [r.id, r])))
 const colMap = computed(() => new Map(columns.value.map(c => [c.key, c])))
 
@@ -130,7 +121,8 @@ function onFillColumnChange(event: Event) {
 function applyFill() {
   const col = activeFillCol.value
   if (!col) return
-  const targets = editableSelectedIds.value.length > 0 ? editableSelectedIds.value : editableRowIds.value
+  const { targets } = scope.value
+  if (!targets.length) return
   const value = col.kind === 'boolean'
     ? Boolean(fillValue.value)
     : parseCellInput(col, fillValue.value == null ? '' : String(fillValue.value))
@@ -216,8 +208,28 @@ const previewEntries = computed(() => {
 </script>
 
 <template>
+  <section v-if="unavailable && (state.hasDraft || onClose)" class="flint-batch-editor" data-batch-editor=""
+           data-batch-unavailable="" :aria-label="t('Batch edit')">
+    <Alert tone="warning">
+      {{ state.hasDraft ? t('Some edited rows are no longer available. Your draft has been kept.') : t('No records found.') }}
+      <p v-if="state.write.phase === 'unknown'">{{ t('The save result could not be confirmed. Reload current rows before retrying.') }}</p>
+      <template #actions>
+        <Button v-if="state.write.phase === 'unknown' && onRefresh" variant="secondary"
+                data-batch-reload-unknown="" @click="controller.reloadAfterUnknown()">
+          {{ t('Reload current rows') }}
+        </Button>
+        <Button v-if="onClose" variant="secondary" :disabled="state.write.busy" @click="handleClose" data-batch-close="">
+          {{ t('Close batch edit') }}
+        </Button>
+        <Button v-else variant="secondary" :disabled="state.write.busy || state.write.phase === 'unknown'"
+                @click="handleDiscard" data-batch-discard="">
+          {{ t('Discard changes') }}
+        </Button>
+      </template>
+    </Alert>
+  </section>
   <section
-    v-if="descriptor && columns.length && editableRowIds.length"
+    v-else-if="descriptor && !unavailable"
     ref="container"
     class="flint-batch-editor"
     data-batch-editor=""
@@ -269,10 +281,17 @@ const previewEntries = computed(() => {
             @input="fillValue = ($event.target as HTMLInputElement).value"
           >
         </div>
-        <Button variant="secondary" :disabled="state.frozen" data-batch-fill-apply="" @click="applyFill">
-          {{ editableSelectedIds.length > 0
-            ? t('Apply to selected ({count})', { count: editableSelectedIds.length })
-            : t('Apply to all editable ({count})', { count: editableRowIds.length }) }}
+        <div v-if="scope.groups.length || group" class="flint-field">
+          <label for="flint-batch-group">{{ t('Fill group') }}</label>
+          <select id="flint-batch-group" v-model="group" :disabled="state.frozen">
+            <option value="">{{ t('All groups') }}</option>
+            <option v-for="name in scope.groups" :key="name">{{ name }}</option>
+          </select>
+        </div>
+        <Button variant="secondary" :disabled="state.frozen || !scope.targets.length" data-batch-fill-apply="" @click="applyFill">
+          {{ group || selectedIds?.length
+            ? t('Apply to selected ({count})', { count: scope.targets.length })
+            : t('Apply to all editable ({count})', { count: scope.targets.length }) }}
         </Button>
       </div>
 
@@ -307,7 +326,7 @@ const previewEntries = computed(() => {
     <Alert v-if="state.write.phase === 'unknown'" tone="danger">
       {{ t('The save result could not be confirmed. Reload current rows before retrying.') }}
       <template #actions>
-        <Button variant="secondary" data-batch-reload-unknown="" @click="controller.reloadAfterUnknown()">
+        <Button v-if="onRefresh" variant="secondary" data-batch-reload-unknown="" @click="controller.reloadAfterUnknown()">
           {{ t('Reload current rows') }}
         </Button>
       </template>
@@ -385,6 +404,7 @@ const previewEntries = computed(() => {
           >
             <th scope="row">
               <div>{{ labelFor(row) }}</div>
+              <small v-if="row.group">{{ row.group }}</small>
               <Badge v-if="!descriptor.rows[row.id]" tone="neutral">{{ t('Read-only') }}</Badge>
               <p v-if="state.cellErrors[row.id]?._form" class="flint-batch-cell-error" role="alert">
                 {{ state.cellErrors[row.id]._form }}

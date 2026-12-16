@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/console"
 
 	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/assurrussa/flint/internal/rbac"
 )
 
 type makeModuleCommand struct {
@@ -102,7 +103,7 @@ func (c *makeModuleCommand) Run(_ context.Context, output *console.Console) erro
 	if id == "" {
 		id = entity.ModuleID
 	}
-	if !identifier.Module.MatchString(id) || strings.HasPrefix(id, "flint.") {
+	if !identifier.Module.MatchString(id) || strings.HasPrefix(id, "flint.") || !rbac.ValidPermission(id+".view") {
 		return fmt.Errorf("flint: invalid or reserved module ID %q", id)
 	}
 
@@ -119,12 +120,15 @@ func (c *makeModuleCommand) Run(_ context.Context, output *console.Console) erro
 	if err := moduleGoTemplate.Execute(&buf, data); err != nil {
 		return fmt.Errorf("flint: render module template: %w", err)
 	}
-	written, err := writeGeneratedFile(c.dir, entity.Snake+".go", buf.Bytes(), c.force)
-	if err != nil {
+	file := generatedFile{c.dir, goSourceName(entity.Snake), buf.Bytes()}
+	if err := writeGeneratedFiles(c.force, file); err != nil {
 		return err
 	}
 
-	output.Line("Created " + written)
-	output.Line(fmt.Sprintf("Install with flint.New(cfg, ..., %s.%s()).", pkg, data.FuncName))
+	output.Line("Created " + file.path())
+	output.Line(fmt.Sprintf(
+		"Register %s.%s() alongside flint.Access(...) in flint.New and grant %q to the intended roles.",
+		pkg, data.FuncName, data.Permission,
+	))
 	return nil
 }

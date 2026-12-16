@@ -21,6 +21,8 @@ import {
 export type BatchEditRefreshReason = 'applied' | 'denied' | 'unknown' | 'manual'
 
 export interface BatchEditRowMeta {
+  /** Display-only group. Never used for authorization. */
+  group?: string
   id: string
   label?: string
   values?: Record<string, unknown>
@@ -59,6 +61,7 @@ export interface BatchEditorState {
   dirtyRowCount: number
   dirtyCellCount: number
   hasDraft: boolean
+  unavailable?: boolean
   frozen: boolean
 }
 
@@ -71,6 +74,7 @@ export interface BatchEditorController {
   isCellDirty: (rowId: string, fieldKey: string) => boolean
   setCell: (rowId: string, fieldKey: string, value: FieldValue) => void
   revertCell: (rowId: string, fieldKey: string) => void
+  /** Omit rowIds for all editable rows. An explicit empty scope changes nothing. */
   fillColumn: (fieldKey: string, value: FieldValue, rowIds?: string[]) => number
   discardAll: () => void
   buildRecords: () => BatchEditRecordInput[]
@@ -104,6 +108,23 @@ function sameScalar(a: FieldValue | undefined, b: FieldValue | undefined): boole
   return Object.is(norm(a), norm(b))
 }
 
+function validPreview(data: BatchEditPreview, records: BatchEditRecordInput[]): boolean {
+  if (!Array.isArray(data.rows)) return false
+  if (data.rows.length && (typeof data.confirmation !== 'string' || !data.confirmation.trim())) return false
+  const submitted = new Map(records.map(record => [record.id, record]))
+  for (const row of data.rows) {
+    const record = submitted.get(row?.id)
+    if (!record || row.revision !== record.revision || !row.changes ||
+        typeof row.changes !== 'object' || Array.isArray(row.changes)) return false
+    submitted.delete(row.id)
+    const changes = Object.entries(row.changes)
+    if (!changes.length || changes.some(([key, change]) =>
+      !Object.hasOwn(record.values, key) || !change || typeof change !== 'object' || Array.isArray(change) ||
+      change.from === undefined || change.to === undefined)) return false
+  }
+  return true
+}
+
 function extractNestedErrors(raw: unknown): Record<string, Record<string, string>> {
   if (!raw || typeof raw !== 'object') return {}
   const out: Record<string, Record<string, string>> = {}
@@ -129,6 +150,21 @@ function flattenCellErrors(nested: Record<string, Record<string, string>>): Reco
   return flat
 }
 
+export function batchFillScope(
+  rows: ReadonlyArray<BatchEditRowMeta>, editable: string[], selected: string[] | undefined, group: string,
+) {
+  const allowed = new Set(editable)
+  const selection = new Set(selected)
+  const groups = new Set<string>()
+  const targets: string[] = []
+  for (const row of rows) {
+    if (!allowed.has(row.id)) continue
+    if (row.group) groups.add(row.group)
+    if ((!group || row.group === group) && (!selection.size || selection.has(row.id))) targets.push(row.id)
+  }
+  return { groups: [...groups], targets }
+}
+
 export function batchEditRowLabel(row: BatchEditRowMeta): string {
   if (row.label && row.label.trim()) return row.label
   const vals = row.values ?? {}
@@ -137,6 +173,18 @@ export function batchEditRowLabel(row: BatchEditRowMeta): string {
     if (typeof v === 'string' && v.trim()) return v
   }
   return `#${row.id}`
+}
+
+// An empty refresh can omit the descriptor entirely. Only a different pair
+// of endpoints represents a new resource and needs a new controller.
+export function batchEditTarget(edit?: BatchEditDescriptor | null) {
+  return edit && JSON.stringify([edit.applyUrl, edit.previewUrl])
+}
+
+export function batchRowsUnavailable(state: BatchEditorState, editableRowIds: string[]) {
+  if (state.unavailable || !state.descriptor?.columns?.length || !editableRowIds.length) return true
+  const visible = new Set(editableRowIds)
+  return state.dirtyRowIds.some(id => !visible.has(id))
 }
 
 export function formatBatchValue(
@@ -168,6 +216,9 @@ export function createBatchEditor(
   let cellErrors: Record<string, Record<string, string>> = {}
   let cellCodes: Record<string, Record<string, string>> = {}
   let conflicts: BatchEditConflict[] = []
+  let unavailable = false
+  let uncertainSubmission: BatchEditDescriptor | undefined
+  let refreshEpoch = 0
 
   const listeners = new Set<() => void>()
   let snapshot: BatchEditorState = buildSnapshot()
@@ -192,6 +243,7 @@ export function createBatchEditor(
       dirtyRowCount: dirtyRowIds.length,
       dirtyCellCount,
       hasDraft: dirtyRowIds.length > 0,
+      unavailable,
       frozen: preview !== null || write.busy || write.phase === 'unknown',
     }
   }
@@ -250,7 +302,26 @@ export function createBatchEditor(
   }
 
   function sync(next: BatchEditDescriptor | null | undefined) {
+    // An Inertia reload delivers the new descriptor through props. The request
+    // callback returning void (or failing) is not evidence that a read succeeded.
+    const recovering = engine.getState().phase === 'unknown'
+    if (recovering && next && (next === descriptor || next === uncertainSubmission ||
+        batchEditTarget(next) !== batchEditTarget(uncertainSubmission))) return
+    unavailable = Object.entries(drafts).some(([id, fields]) => {
+      const row = next?.rows?.[id]
+      return row?.id !== id || !row.revision || !row.values || !Array.isArray(next?.columns) ||
+        Object.keys(fields).some(key => !Object.hasOwn(row.values, key) || !next.columns.some(column => column.key === key))
+    })
+    refreshEpoch++
+    // Keep the whole draft private and pinned until every edited cell is
+    // available again. Never confirm a partial batch or reuse its preview.
     descriptor = next ?? null
+    if (unavailable) {
+      preview = null
+      if (engine.getState().phase === 'previewing') engine.abort()
+      engine.setConfirmation(undefined)
+      if (recovering) return
+    }
     if (!descriptor) {
       if (Object.keys(drafts).length === 0) {
         baselines = {}
@@ -261,12 +332,18 @@ export function createBatchEditor(
       return
     }
     // Keep pinned baselines for rows currently edited in the local draft.
-    // Remove drafts for rows that disappeared from the visible editable set when no conflict holds them.
     const nextBaselines: Record<string, BatchEditRow> = {}
     for (const [id, pinned] of Object.entries(baselines)) {
       if (drafts[id]) nextBaselines[id] = pinned
     }
     baselines = nextBaselines
+    if (recovering) {
+      // Never borrow the refreshed revision for an older local draft.
+      uncertainSubmission = undefined
+      engine.acknowledge()
+      if (Object.keys(drafts).length) engine.markDirty()
+      return
+    }
     emit()
   }
 
@@ -274,6 +351,7 @@ export function createBatchEditor(
     if (!descriptor || preview !== null) return false
     const write = engine.getState()
     if (write.busy || write.phase === 'unknown') return false
+    if (!Object.hasOwn(descriptor.rows, rowId)) return false
     const baseRow = baselines[rowId] ?? descriptor.rows[rowId]
     if (!baseRow) return false
     if (!descriptor.columns.some(col => col.key === fieldKey)) return false
@@ -332,18 +410,18 @@ export function createBatchEditor(
     if (!descriptor || preview !== null) return 0
     const write = engine.getState()
     if (write.busy || write.phase === 'unknown') return 0
-    const targets = rowIds && rowIds.length > 0
-      ? rowIds.filter(id => !!editableRow(id))
-      : Object.keys(descriptor.rows)
+    const targets = new Set(rowIds ?? Object.keys(descriptor.rows))
     let touched = 0
     for (const id of targets) {
-      if (setCellInternal(id, fieldKey, value)) touched++
+      if (Object.hasOwn(descriptor.rows, id) && setCellInternal(id, fieldKey, value)) touched++
     }
     if (touched > 0) finishEdit()
     return touched
   }
 
   function discardAll() {
+    if (engine.getState().busy || engine.getState().phase === 'unknown') return
+    unavailable = false
     drafts = {}
     baselines = {}
     preview = null
@@ -355,6 +433,7 @@ export function createBatchEditor(
   }
 
   function buildRecords(): BatchEditRecordInput[] {
+    if (unavailable) return []
     const out: BatchEditRecordInput[] = []
     for (const [id, values] of Object.entries(drafts)) {
       if (Object.keys(values).length === 0) continue
@@ -371,16 +450,17 @@ export function createBatchEditor(
 
   async function runRefresh(reason: BatchEditRefreshReason) {
     if (!options.onRefresh) return
+    const request = ++refreshEpoch
     try {
       const fresh = await options.onRefresh(reason)
-      if (fresh !== undefined) sync(fresh)
+      if (request === refreshEpoch && fresh !== undefined) sync(fresh)
     } catch {
       // Refresh failure leaves current state intact for manual retry.
     }
   }
 
   async function requestPreview(): Promise<boolean> {
-    if (!descriptor) return false
+    if (!descriptor || snapshot.frozen || conflicts.length) return false
     const records = buildRecords()
     if (records.length === 0) return false
     cellErrors = {}
@@ -408,6 +488,8 @@ export function createBatchEditor(
       },
       {
         notifySuccess: false,
+        previewError: 'Could not update the preview.',
+        verify: data => validPreview(data, records),
         extractConflict: data => Array.isArray(data.conflicts) ? data.conflicts : [],
         onSuccess: (data, staleEdit) => {
           if (staleEdit) {
@@ -456,6 +538,7 @@ export function createBatchEditor(
   }
 
   function closePreview() {
+    if (engine.getState().phase === 'previewing') engine.abort()
     if (preview === null) return
     preview = null
     engine.setConfirmation(undefined)
@@ -472,10 +555,11 @@ export function createBatchEditor(
     if (records.length === 0) return false
     const token = preview.confirmation
     const ids = records.map(r => r.id)
+    const submitted = descriptor
 
     const outcome = await engine.runWrite<ApplyResponse>(
       async signal => {
-        const res = await request<BatchErrorPayload & BatchEditApplyResult>(descriptor!.applyUrl, {
+        const res = await request<BatchErrorPayload & BatchEditApplyResult>(submitted.applyUrl, {
           method: 'POST',
           body: { records, confirmation: token },
           signal,
@@ -496,6 +580,7 @@ export function createBatchEditor(
         verify: data => typeof data.updated === 'number' && data.updated >= 0,
         extractConflict: data => Array.isArray(data.conflicts) ? data.conflicts : [],
         onSuccess: () => {
+          unavailable = false
           drafts = {}
           baselines = {}
           preview = null
@@ -533,6 +618,7 @@ export function createBatchEditor(
           void runRefresh('denied')
         },
         onUnknown: () => {
+          uncertainSubmission = submitted
           preview = null
           emit()
         },
@@ -591,16 +677,11 @@ export function createBatchEditor(
   }
 
   async function reloadAfterUnknown() {
-    await runRefresh('unknown')
-    engine.acknowledge()
-    if (Object.keys(drafts).length > 0) {
-      engine.markDirty()
-      return
-    }
-    emit()
+    if (engine.getState().phase === 'unknown') await runRefresh('unknown')
   }
 
   function dispose() {
+    refreshEpoch++
     unsubEngine()
     engine.abort()
     listeners.clear()

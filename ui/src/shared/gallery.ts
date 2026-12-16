@@ -1,16 +1,19 @@
-import type { GridColumn, GridRow, GridSort } from '../datagrid/contract.ts'
+import type { GridColumn, GridLayout, GridRow, GridSort } from '../datagrid/contract.ts'
+import type { ShellProps } from './contracts.ts'
+import { readGridWorkspace, saveGridWorkspace } from './gridViews.ts'
+import { workspaceRevision } from './workspace.ts'
 import { confirmAction, notify } from './feedback.ts'
 
 type Translate = (message: string) => string
 
-export function galleryGrid(t: Translate, sort?: GridSort) {
+export function galleryGrid(t: Translate, sort?: GridSort, quantity = 24) {
   const columns: GridColumn[] = [
     { key: 'product', label: t('Product'), sortable: true },
     { key: 'sku', label: 'SKU' },
     { key: 'stock', label: t('In stock'), sortable: true },
   ]
   const rows: GridRow[] = [
-    { id: '1', values: { product: t('Desk lamp'), sku: 'LT-002', stock: 24 } },
+    { id: '1', values: { product: t('Desk lamp'), sku: 'LT-002', stock: quantity } },
     { id: '2', values: { product: t('Notebook'), sku: 'NB-018', stock: 48 } },
     { id: '3', values: { product: t('Desk mat'), sku: 'DM-105', stock: 3 } },
   ]
@@ -23,10 +26,44 @@ export function galleryGrid(t: Translate, sort?: GridSort) {
   return { columns, rows }
 }
 
+type GalleryProps = ShellProps & { galleryGridKey?: string }
+
+interface GalleryLayout {
+  source: GalleryProps
+  layout: GridLayout
+  dirty: boolean
+}
+
+// A draft belongs to the revision on which it started. An Inertia refresh may
+// supply a newer revision, but cannot lend it to an older unsaved layout.
+export function galleryLayout(props: GalleryProps, previous?: GalleryLayout): GalleryLayout {
+  const { workspace, galleryGridKey } = props
+  if (previous && previous.source.galleryGridKey === galleryGridKey &&
+      previous.source.workspace?.scope === workspace?.scope && previous.source.workspace?.url === workspace?.url) {
+    const key = 'grid:' + galleryGridKey
+    if (previous.dirty || workspaceRevision(previous.source, key) >= workspaceRevision(props, key)) return previous
+  }
+  const layout = galleryGridKey ? readGridWorkspace(props, galleryGridKey)?.layout ?? {} : {}
+  return { source: { workspace, galleryGridKey }, layout, dirty: false }
+}
+
+export async function saveGalleryLayout({ source, layout }: GalleryLayout, t: Translate) {
+  const key = source.galleryGridKey
+  if (!source.workspace?.url || !key) return false
+  try {
+    await saveGridWorkspace(source, key, { ...readGridWorkspace(source, key), layout })
+    notify({ type: 'success', message: t('Table layout saved.') })
+    return true
+  } catch (error) {
+    notify({ type: 'error', message: error instanceof Error ? error.message : t('Could not save table layout.') })
+    return false
+  }
+}
+
 export function galleryDraft(t: Translate) {
   const title = t('Desk lamp')
   return {
-    title, html: '<p><strong>' + title + '</strong></p>',
+    title, sku: '', html: '<p><strong>' + title + '</strong></p>',
     body: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: title }] }] }),
   }
 }

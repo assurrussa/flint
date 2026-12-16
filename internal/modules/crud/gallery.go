@@ -54,11 +54,32 @@ func (h resourceHandler) decorateGalleryState(
 			state.CanDelete = false
 		}
 	}
-	if state.CanUpload {
-		state.UploadURL = panelweb.MutationURL(r.Context(), base+"/upload")
-		if state.UploadURL == "" {
+	if !state.CanUpload {
+		return state
+	}
+	path := base + "/upload"
+	if state.Upload != nil && state.Upload.Mode == resource.TUS {
+		path = base + "/tus-status"
+		galleries, ok := h.galleryCap()
+		if !ok {
 			state.CanUpload = false
+			return state
 		}
+		u := galleries.GalleryTUS(state.Field)
+		if u == nil {
+			state.CanUpload = false
+			return state
+		}
+		client, err := u.Resumable.Prepare(r, h.uploadTarget(parentID, state.Field))
+		if err != nil || !safeTusEndpoint(client.Endpoint) || client.ChunkSize <= 0 {
+			state.CanUpload = false
+			return state
+		}
+		state.Upload.TUS = &client
+	}
+	state.UploadURL = panelweb.MutationURL(r.Context(), path)
+	if state.UploadURL == "" {
+		state.CanUpload = false
 	}
 	return state
 }
@@ -150,11 +171,20 @@ func (h resourceHandler) galleryTUSStatus(r *web.Request) *web.Response {
 	if invalid != nil {
 		return invalid
 	}
+	if !receiptPattern.MatchString(body.Receipt) {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
 	staged, err := capRes.StageGalleryTUS(r.Context(), r.PathValue("id"), r.PathValue("field"), body.Receipt)
+	if errors.Is(err, resource.ErrUploadPending) {
+		return web.JSON(tusStatusResponse{}).WithStatus(http.StatusAccepted).WithHeader("Cache-Control", "private, no-store")
+	}
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	return web.JSON(staged).WithHeader("Cache-Control", "private, no-store")
+	return web.JSON(struct {
+		resource.StagedGalleryUpload
+		Ready bool `json:"ready"`
+	}{staged, true}).WithHeader("Cache-Control", "private, no-store")
 }
 
 func (h resourceHandler) gallerySave(r *web.Request) *web.Response {

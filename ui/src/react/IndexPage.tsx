@@ -113,9 +113,6 @@ export function IndexPage(props: ListProps) {
   const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
   const [batchOpen, setBatchOpen] = useState(false)
-  useEffect(() => {
-    if (!props.batchEdit) setBatchOpen(false)
-  }, [props.batchEdit])
   useLayoutEffect(() => watchListNavigation(router, pending => {
     if (pending) {
       setImportTrigger(undefined)
@@ -364,16 +361,15 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
-          {props.batchEdit && (
+          {props.batchEdit && !batchOpen && (
             <button
               className="flint-button flint-button-secondary"
               type="button"
               disabled={busy || navigating}
-              aria-pressed={batchOpen}
               data-batch-toggle=""
-              onClick={() => setBatchOpen(open => !open)}
+              onClick={() => setBatchOpen(true)}
             >
-              <Icon name="pencil" />{t(batchOpen ? 'Close batch edit' : 'Batch edit')}
+              <Icon name="pencil" />{t('Batch edit')}
             </button>
           )}
           {props.importPreviewUrl && !!props.importFormats?.length &&
@@ -459,7 +455,7 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        {batchOpen && props.batchEdit ? (
+        {batchOpen ? (
           <BatchEditor
             edit={props.batchEdit}
             rows={rows}

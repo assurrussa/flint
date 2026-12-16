@@ -19,10 +19,16 @@ const path = "/settings/workspace"
 type Options struct {
 	// DashboardWidths lets each account override individual widget spans.
 	DashboardWidths bool
+	// Grids maps stable standalone grid keys to their owning navigation destinations.
+	Grids map[string]string
 }
 
 // New installs an optional authenticated account preference store.
 func New(options Options) panelweb.Module {
+	keysByPage := make(map[string][]string)
+	for key, id := range options.Grids {
+		keysByPage[id] = append(keysByPage[id], store.GridPrefix+key)
+	}
 	return panelweb.Module{
 		ID:         store.ModuleID,
 		Migrations: []db.Migration{{Name: "2026_12_12_140001_create_flint_workspace", Run: store.Migrate}},
@@ -31,11 +37,13 @@ func New(options Options) panelweb.Module {
 			ID: "flint.settings.display", Group: panelweb.SettingInterface, Component: "flint.settings.display",
 			Title: "Display preferences", Titles: map[string]string{"ru": "Мой интерфейс"}, Order: 30,
 		}},
-		Share: options.share,
+		Share: func(r *web.Request, state *panelweb.PanelState) error {
+			return options.share(r, state, keysByPage[state.Destination])
+		},
 	}
 }
 
-func (o Options) share(r *web.Request, state *panelweb.PanelState) error {
+func (o Options) share(r *web.Request, state *panelweb.PanelState, pageKeys []string) error {
 	if !store.Enabled(r) {
 		return nil
 	}
@@ -46,10 +54,15 @@ func (o Options) share(r *web.Request, state *panelweb.PanelState) error {
 	// The current navigation has already passed the list policy. Hidden form
 	// destinations do not own grids. Built-in directories use their full ID.
 	for _, item := range state.Navigation {
-		if item.ID == state.Destination && item.URL != "" && item.ID != panelweb.HomeDestination {
-			keys = append(keys, store.GridPrefix+strings.TrimPrefix(item.ID, panelweb.ResourceIDPrefix))
-			break
+		if item.ID != state.Destination || item.URL == "" || item.ID == panelweb.HomeDestination {
+			continue
 		}
+		keys = append(keys, pageKeys...)
+		key := strings.TrimPrefix(item.ID, panelweb.ResourceIDPrefix)
+		if len(pageKeys) == 0 && store.GridDestination(r, key) == item.ID {
+			keys = append(keys, store.GridPrefix+key)
+		}
+		break
 	}
 	entries, err := store.ReadMany(r, keys...)
 	if err != nil {

@@ -34,12 +34,29 @@ type galleryTargetBinding struct {
 	cfg            resource.GalleryUpload
 }
 
+// A hook may replace the private file without changing its label or MIME.
+// Keep its key in transaction comparisons and out of the public gallery.
+type galleryItem struct {
+	item resource.GalleryItem
+	key  string
+}
+
+type galleryItems []galleryItem
+
+func (items galleryItems) public() []resource.GalleryItem {
+	result := make([]resource.GalleryItem, len(items))
+	for i, entry := range items {
+		result[i] = entry.item
+	}
+	return result
+}
+
 type galleryTarget interface {
 	Compiled
 	validateGalleryTarget(parentType reflect.Type, cfg resource.GalleryUpload) (*galleryTargetBinding, error)
 	galleryUploadInfo(b *galleryTargetBinding) *resource.GalleryUploadConfig
 	galleryPermissions(ctx context.Context) (canCreate, canDelete bool)
-	loadGalleryItems(ctx context.Context, parentID string, b *galleryTargetBinding) ([]resource.GalleryItem, error)
+	loadGalleryItems(ctx context.Context, parentID string, b *galleryTargetBinding) (galleryItems, bool, error)
 	stageGalleryFile(
 		ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, upload *web.Upload,
 	) (resource.StagedGalleryUpload, error)
@@ -49,9 +66,9 @@ type galleryTarget interface {
 	saveGalleryItemsTx(
 		ctx context.Context, parentID string, b *galleryTargetBinding,
 		input resource.GallerySaveInput, verified map[int]galleryreceipt.Payload,
-	) ([]resource.GalleryItem, error)
+	) (galleryItems, error)
 	galleryItemFile(ctx context.Context, parentID string, b *galleryTargetBinding, itemID string) (DetailAttachment, error)
-	hasSeparateConnection() bool
+	galleryConnection() *db.DB
 }
 
 type boundGallery struct {
@@ -67,10 +84,27 @@ type galleryBinder interface {
 
 // BindGalleries resolves every declared fields.Gallery binding against the compiled resource catalogue.
 func BindGalleries(resources map[string]Compiled) error {
+	type fileRef struct{ resource, field string }
+	allowed := make(map[fileRef]bool)
 	for _, compiled := range resources {
 		if binder, ok := compiled.(galleryBinder); ok {
 			if err := binder.bindGalleries(resources); err != nil {
 				return err
+			}
+			for _, f := range compiled.Definition().Fields {
+				if g := f.Gallery; g != nil {
+					allowed[fileRef{g.Resource, g.FileField}] = true
+				}
+			}
+		}
+	}
+	// Only the full catalogue can distinguish gallery targets from ordinary uploads.
+	for key, compiled := range resources {
+		if target, ok := compiled.(galleryTarget); ok && target.galleryConnection() != nil {
+			for _, f := range compiled.Definition().Fields {
+				if f.Upload != nil && !allowed[fileRef{key, f.Key}] {
+					return fmt.Errorf("resource %q field %q: resource connection does not support file fields outside a gallery", key, f.Key)
+				}
 			}
 		}
 	}
@@ -125,7 +159,7 @@ func extractGalleryFields(declared []resource.Field, versioned bool) ([]resource
 	return regular, galleries, positions, nil
 }
 
-func (s *store[T]) hasSeparateConnection() bool { return s.options.Connection != nil }
+func (s *store[T]) galleryConnection() *db.DB { return s.options.Connection }
 
 func (s *store[T]) bindGalleries(resources map[string]Compiled) error {
 	for _, g := range s.galleries {
@@ -146,10 +180,11 @@ func (s *store[T]) bindGalleries(resources map[string]Compiled) error {
 				s.descriptor.Key, g.field.Key, g.cfg.Resource,
 			)
 		}
-		if target.hasSeparateConnection() || s.hasSeparateConnection() {
+		parent, child := s.galleryConnection(), target.galleryConnection()
+		if (parent == nil) != (child == nil) || (parent != nil && parent.Pool() != child.Pool()) {
 			return fmt.Errorf(
-				"resource %q field %q: gallery does not support separate resource connections",
-				s.descriptor.Key, g.field.Key,
+				"resource %q field %q: gallery and attachment %q must use the same database pool",
+				s.descriptor.Key, g.field.Key, g.cfg.Resource,
 			)
 		}
 		bind, err := target.validateGalleryTarget(reflect.TypeFor[T](), g.cfg)
@@ -271,8 +306,51 @@ func (s *store[T]) galleryPermissions(ctx context.Context) (canCreate, canDelete
 		return false, false
 	}
 	canCreate = s.Authorize(ctx, resource.Create) == nil
-	canDelete = s.Authorize(ctx, resource.Delete) == nil
+	canDelete = s.deleteEnabled() && s.Authorize(ctx, resource.Delete) == nil
 	return canCreate, canDelete
+}
+
+// A legacy Scope can override an implicit connection. A gallery must
+// always load both resources from the pool on which it can save them.
+func (s *store[T]) galleryScope(ctx context.Context) (*model.Builder[T], error) {
+	q, err := s.readScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if s.options.Connection == nil {
+		selected, err := s.scopeConnection(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		if selected.Pool() != db.From(ctx).Pool() {
+			return nil, errors.New("gallery scope must use the application database pool")
+		}
+		q = q.On(db.From(ctx))
+	}
+	if db.InTransaction(ctx) {
+		if err := s.checkMutationConnection(ctx, q); err != nil {
+			return nil, err
+		}
+	}
+	return q, nil
+}
+
+func (s *store[T]) galleryParent(ctx context.Context, id string, op resource.Operation) (T, error) {
+	var empty T
+	if op == resource.List {
+		if err := s.Authorize(ctx, op); err != nil {
+			return empty, err
+		}
+	}
+	q, err := s.galleryScope(ctx)
+	if err != nil {
+		return empty, err
+	}
+	parent, err := s.findOn(ctx, s.trashScope(q, false), id, false, true)
+	if err != nil {
+		return empty, err
+	}
+	return parent, s.authorize(ctx, op, &parent)
 }
 
 // LoadGallery reads the authorized parent revision and ordered gallery items.
@@ -282,32 +360,26 @@ func (s *store[T]) LoadGallery(ctx context.Context, parentID, fieldKey string) (
 		return resource.GalleryState{}, err
 	}
 	ctx = db.Writer(ctx)
-	if err := s.Authorize(ctx, resource.List); err != nil {
-		return resource.GalleryState{}, err
-	}
-	parent, err := s.find(ctx, parentID, false)
+	parent, err := s.galleryParent(ctx, parentID, resource.List)
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
-	if err := s.authorize(ctx, resource.List, &parent); err != nil {
-		return resource.GalleryState{}, err
-	}
-	items, err := g.target.loadGalleryItems(ctx, parentID, g.bind)
+	items, complete, err := g.target.loadGalleryItems(ctx, parentID, g.bind)
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
 	rev, _ := s.version(parent)
-	canSave := g.field.Update && accesscheck.AllowsMutation(ctx) && s.authorize(ctx, resource.Update, &parent) == nil
+	canSave := complete && g.field.Update && accesscheck.AllowsMutation(ctx) && s.authorize(ctx, resource.Update, &parent) == nil
 	canCreate, canDelete := g.target.galleryPermissions(ctx)
 	return resource.GalleryState{
 		Field:      fieldKey,
 		Revision:   strconv.FormatInt(rev, 10),
-		Items:      items,
+		Items:      items.public(),
 		Upload:     g.target.galleryUploadInfo(g.bind),
 		MinItems:   g.cfg.MinItems,
 		MaxItems:   g.cfg.MaxItems,
 		AllowCover: g.cfg.AllowCover,
-		CanUpload:  canSave && canCreate,
+		CanUpload:  canSave && canCreate && s.galleryUploadAvailable(ctx, g.bind),
 		CanSave:    canSave,
 		CanDelete:  canSave && canDelete,
 	}, nil
@@ -319,7 +391,7 @@ func (s *store[T]) GalleryItemFile(ctx context.Context, parentID, fieldKey, item
 	if err != nil {
 		return DetailAttachment{}, err
 	}
-	if err := s.AuthorizeDetailRow(ctx, parentID); err != nil {
+	if _, err := s.galleryParent(db.Writer(ctx), parentID, resource.List); err != nil {
 		return DetailAttachment{}, err
 	}
 	return g.target.galleryItemFile(db.Writer(ctx), parentID, g.bind, itemID)
@@ -365,29 +437,38 @@ func (s *store[T]) galleryQuery(
 	if err != nil {
 		return nil, "", err
 	}
-	q := s.trashScope(s.scoped(ctx), false).WhereEq(b.parentRelation.field.Column, pid)
+	q, err := s.galleryScope(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	q = s.trashScope(q, false).WhereEq(b.parentRelation.field.Column, pid)
 	q, err = s.visible(ctx, q)
 	return q, disk, err
 }
 
 func (s *store[T]) loadGalleryItems(
 	ctx context.Context, parentID string, b *galleryTargetBinding,
-) ([]resource.GalleryItem, error) {
+) (galleryItems, bool, error) {
 	q, disk, err := s.galleryQuery(ctx, parentID, b)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	rows, err := q.OrderBy(b.sort.field.Column).OrderBy(s.key.field.Column).Get(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.projectGalleryItems(ctx, rows, b, disk)
+	items, err := s.projectGalleryItems(ctx, rows, b, disk)
+	if err != nil {
+		return nil, false, err
+	}
+	complete, err := s.gallerySetComplete(ctx, parentID, b, len(items))
+	return items, complete, err
 }
 
 func (s *store[T]) projectGalleryItems(
 	ctx context.Context, rows []T, b *galleryTargetBinding, disk string,
-) ([]resource.GalleryItem, error) {
-	items := make([]resource.GalleryItem, 0, len(rows))
+) (galleryItems, error) {
+	items := make(galleryItems, 0, len(rows))
 	for _, row := range rows {
 		att, err := s.detailAttachment(ctx, row, b.file, disk)
 		switch {
@@ -403,7 +484,7 @@ func (s *store[T]) projectGalleryItems(
 		if b.cover != nil {
 			cover = val.FieldByIndex(b.cover.index).Bool()
 		}
-		items = append(items, resource.GalleryItem{
+		item := resource.GalleryItem{
 			ID:       att.ID,
 			Revision: strconv.FormatInt(rev, 10),
 			Label:    att.Label,
@@ -411,7 +492,8 @@ func (s *store[T]) projectGalleryItems(
 			Kind:     galleryKindFromMIME(att.MIME),
 			Position: pos,
 			Cover:    cover,
-		})
+		}
+		items = append(items, galleryItem{item: item, key: att.Key})
 	}
 	return items, nil
 }

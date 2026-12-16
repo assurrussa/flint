@@ -2,8 +2,11 @@
 package commands
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"go/build"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -225,45 +228,105 @@ func isGoKeyword(s string) bool {
 	return ok
 }
 
-func writeGeneratedFile(dir, relPath string, data []byte, force bool) (string, error) {
-	cleanDir := filepath.Clean(dir)
-	if cleanDir == "" {
-		cleanDir = "."
+// Use Go's own filename rules with no target selected. A name like AbTest or
+// ReportWindows must produce ordinary source on every platform.
+func goSourceName(stem string) string {
+	ctx := build.Context{OpenFile: func(string) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader("package generated")), nil
+	}}
+	if ok, err := ctx.MatchFile("", stem+".go"); err != nil || !ok || strings.HasSuffix(stem, "_test") {
+		// Snake joins words with single underscores, so AbTestFlint stays distinct.
+		return stem + "__flint.go"
 	}
-	if err := os.MkdirAll(cleanDir, 0o750); err != nil {
-		return "", fmt.Errorf("flint: create directory %s: %w", cleanDir, err)
-	}
+	return stem + ".go"
+}
 
+type generatedFile struct {
+	dir, name string
+	data      []byte
+}
+
+func (f generatedFile) path() string { return filepath.Join(f.dir, f.name) }
+
+func (f generatedFile) openRoot() (*os.Root, error) {
+	cleanDir := filepath.Clean(f.dir)
+	if err := os.MkdirAll(cleanDir, 0o750); err != nil {
+		return nil, fmt.Errorf("flint: create directory %s: %w", cleanDir, err)
+	}
 	root, err := os.OpenRoot(cleanDir)
 	if err != nil {
-		return "", fmt.Errorf("flint: open target directory %s: %w", cleanDir, err)
+		return nil, fmt.Errorf("flint: open target directory %s: %w", cleanDir, err)
 	}
-	defer root.Close()
-
-	cleanRel := filepath.ToSlash(filepath.Clean(relPath))
-	if sub := filepath.Dir(cleanRel); sub != "." && sub != "" {
+	if sub := filepath.Dir(f.name); sub != "." {
 		if err := root.MkdirAll(sub, 0o750); err != nil {
-			return "", fmt.Errorf("flint: create subdirectory %s: %w", sub, err)
+			_ = root.Close()
+			return nil, fmt.Errorf("flint: create subdirectory %s: %w", sub, err)
 		}
 	}
+	return root, nil
+}
 
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	if force {
-		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+func (f generatedFile) backup(root *os.Root, force bool) (string, error) {
+	if !force {
+		return "", nil
 	}
-	fullPath := filepath.Join(cleanDir, filepath.FromSlash(cleanRel))
-	file, err := root.OpenFile(cleanRel, flags, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return "", fmt.Errorf("flint: %s already exists (pass --force to overwrite)", fullPath)
+	info, err := root.Lstat(f.name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("flint: open %s: %w", fullPath, err)
+		return "", fmt.Errorf("flint: inspect %s: %w", f.path(), err)
 	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("flint: refusing to replace non-regular file %s", f.path())
+	}
+	name := filepath.Join(filepath.Dir(f.name), ".flint-backup-"+rand.Text())
+	if err := root.Rename(f.name, name); err != nil {
+		return "", fmt.Errorf("flint: back up %s: %w", f.path(), err)
+	}
+	return name, nil
+}
 
-	_, writeErr := file.Write(data)
-	closeErr := file.Close()
-	if err := errors.Join(writeErr, closeErr); err != nil {
-		return "", fmt.Errorf("flint: write %s: %w", fullPath, err)
+// Keep previous files until both halves of a component have been written.
+// On failure remove only files created by this call, then restore originals.
+func writeGeneratedFiles(force bool, files ...generatedFile) (failure error) {
+	if len(files) == 0 {
+		return nil
 	}
-	return fullPath, nil
+	target := files[0]
+	root, err := target.openRoot()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	backup, err := target.backup(root, force)
+	if err != nil {
+		return err
+	}
+	if backup != "" {
+		defer func() {
+			if failure != nil {
+				failure = errors.Join(failure, root.Rename(backup, target.name))
+			} else {
+				_ = root.Remove(backup)
+			}
+		}()
+	}
+	file, err := root.OpenFile(target.name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("flint: %s already exists (pass --force to overwrite)", target.path())
+	}
+	if err != nil {
+		return fmt.Errorf("flint: open %s: %w", target.path(), err)
+	}
+	defer func() {
+		if failure != nil {
+			failure = errors.Join(failure, root.Remove(target.name))
+		}
+	}()
+	_, writeErr := file.Write(target.data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return fmt.Errorf("flint: write %s: %w", target.path(), err)
+	}
+	return writeGeneratedFiles(force, files[1:]...)
 }

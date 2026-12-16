@@ -16,7 +16,7 @@ require (
 	github.com/assurrussa/outbox v0.17.0
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	go.laravel.com v0.3.0
+	go.laravel.com v0.4.0
 )
 
 require (

@@ -22,6 +22,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
 	"go.laravel.com/routing"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
@@ -416,7 +417,7 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 		Titles: map[string]string{"ru": "Категории"},
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(), fields.Sortable(),
-				fields.Labels(map[string]string{"ru": "Название"})),
+				fields.Precognition(rule.Max(255)), fields.Labels(map[string]string{"ru": "Название"})),
 			fields.Textarea("description", "Description", descriptionOptions...),
 			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Initial(true),
 				fields.Labels(map[string]string{"ru": "Активна"}),

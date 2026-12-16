@@ -60,6 +60,7 @@ test('external module composition: replace landing, extend Settings, approve a s
   const edit = new URL(page.url()).pathname;
   if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
     await expect(page.locator('.flint-form-aside [data-consumer-slot="Review form aside"]')).toContainText('mode:edit');
+    await page.getByTestId('demo-description').fill('Checked by the review team');
   }
   await expect(page.getByRole('checkbox', { name: 'Approved' })).toBeChecked();
   await page.getByRole('checkbox', { name: 'Approved' }).uncheck();
@@ -67,6 +68,9 @@ test('external module composition: replace landing, extend Settings, approve a s
   await expect(page).toHaveURL(review);
   await page.goto(edit);
   await expect(page.getByRole('checkbox', { name: 'Approved' })).not.toBeChecked();
+  if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+    await expect(page.getByTestId('demo-description')).toHaveValue('Checked by the review team');
+  }
 
   const editor = await browser.newContext({ baseURL });
   try {
@@ -77,6 +81,14 @@ test('external module composition: replace landing, extend Settings, approve a s
     if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
       await expect(denied.locator('[data-consumer-slot="Approval dashboard banner"]')).toHaveCount(0);
       await expect(denied.locator('[data-consumer-widget="approval-summary"]')).toHaveCount(0);
+      const token = await denied.locator('meta[name="csrf-token"]').getAttribute('content');
+      expect((await denied.request.get(panel + '/training-desk')).status()).toBe(403);
+      for (const operation of ['preview', 'publish']) {
+        const response = await denied.request.post(panel + '/training-desk/1/' + operation, {
+          headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token }, data: {},
+        });
+        expect(response.status()).toBe(403);
+      }
     }
     const deniedSearch = await denied.request.get(panel + '/search/items?q=check', { headers: { Accept: 'application/json' } });
     expect(deniedSearch.status()).toBe(200);
@@ -140,6 +152,77 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
   });
 
   if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+    test('external module composition: edit two sections and publish a session from a personal grid', async ({ page, context }) => {
+      await createSession(page, 'Layout basics');
+      await page.goto(panel + '/training-desk');
+      const width = page.getByRole('separator', { name: 'Resize Title' });
+      const original = await width.getAttribute('aria-valuenow');
+      await width.press('ArrowRight');
+      await expect(width).toHaveAttribute('aria-valuenow', /^[0-9]+$/);
+      const savedWidth = await width.getAttribute('aria-valuenow');
+      expect(savedWidth).not.toBe(original);
+      await page.getByRole('button', { name: 'Save schedule layout' }).click();
+      await expect(page.getByText('Schedule layout saved.', { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(width).toHaveAttribute('aria-valuenow', savedWidth);
+
+      const grid = page.getByRole('table', { name: 'Schedule' });
+      await grid.getByRole('row').filter({ hasText: 'Layout basics' }).getByRole('link', { name: 'Edit' }).click();
+      const title = page.getByRole('textbox', { name: 'Session title' });
+      const room = page.getByRole('textbox', { name: 'Room' });
+      const saveTitle = page.getByRole('button', { name: 'Save title' });
+      await expect(title).toHaveValue('Layout basics');
+      const selected = page.url();
+      await title.fill('');
+      await room.fill('Studio 2');
+      const invalid = page.waitForResponse(result => result.url().endsWith('/sections/heading'));
+      await saveTitle.click();
+      expect((await invalid).status()).toBe(422);
+      await expect(title).toHaveAttribute('aria-invalid', 'true');
+      await title.fill('Responsive layouts');
+      await page.evaluate(() => history.back());
+      const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+      await discard.getByRole('button', { name: 'Cancel' }).click();
+      await expect(page).toHaveURL(selected);
+      await expect(title).toHaveValue('Responsive layouts');
+      await expect(room).toHaveValue('Studio 2');
+
+      const other = await context.newPage();
+      try {
+        await other.goto(selected);
+        await other.getByRole('textbox', { name: 'Session title' }).fill('Changed elsewhere');
+        await other.getByRole('button', { name: 'Save title' }).click();
+        await expect(other.getByRole('table', { name: 'Schedule' })).toContainText('Changed elsewhere');
+      } finally {
+        await other.close();
+      }
+      const conflict = page.waitForResponse(result => result.url().endsWith('/sections/heading'));
+      await saveTitle.click();
+      expect((await conflict).status()).toBe(409);
+      await page.getByRole('button', { name: 'Keep my changes' }).click();
+      await saveTitle.click();
+      await expect(grid).toContainText('Responsive layouts');
+      await expect(room).toHaveValue('Studio 2');
+      const preview = page.getByRole('button', { name: 'Preview publication' });
+      const confirm = page.getByRole('button', { name: 'Confirm publication' });
+      await preview.click();
+      await expect(page.getByText('Publish Responsive layouts?', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Save room' }).click();
+      await expect(grid).toContainText('Studio 2');
+      const stale = page.waitForResponse(result => result.url().endsWith('/publish'));
+      await confirm.click();
+      expect((await stale).status()).toBe(409);
+      await expect(page.getByText('Session changed. Preview again.', { exact: true })).toBeVisible();
+      const row = grid.getByRole('row').filter({ hasText: 'Responsive layouts' });
+      await expect(row).toContainText('Draft');
+      await preview.click();
+      await confirm.click();
+      await expect(row).toContainText('Published');
+      await page.reload();
+      await expect(row).toContainText('Published');
+      await expect(room).toHaveValue('Studio 2');
+    });
+
     test('external module composition: rename a session with the packaged section API', async ({ page, context }) => {
       const row = await createSession(page, 'Design systems');
       const edit = await row.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href');

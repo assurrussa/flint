@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 
 import type { BatchEditColumn, BatchEditDescriptor, FieldValue } from '../shared/contracts.ts'
 import {
   batchEditRowLabel,
+  batchEditTarget,
+  batchFillScope,
+  batchRowsUnavailable,
+  type BatchEditorRequestFn,
   createBatchEditor,
   formatBatchValue,
   type BatchEditRefreshReason,
@@ -13,6 +17,7 @@ import { confirmAction } from '../shared/feedback.ts'
 import { currencyInputHint, display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
+import { useDraftGuard } from './hooks.ts'
 import { useLocale } from './locale.ts'
 import { Alert, Badge, Button, Modal } from './primitives.tsx'
 
@@ -20,6 +25,7 @@ export interface BatchEditorProps {
   edit?: BatchEditDescriptor | null
   rows: ReadonlyArray<BatchEditRowMeta>
   selectedIds?: string[]
+  request?: BatchEditorRequestFn
   onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>
   rowLabel?: (row: BatchEditRowMeta) => string
   onClose?: () => void
@@ -37,25 +43,29 @@ function parseCellInput(col: BatchEditColumn, raw: string): FieldValue {
   return raw
 }
 
-export function BatchEditor({ edit, rows, selectedIds, onRefresh, rowLabel, onClose }: BatchEditorProps) {
+export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLabel, onClose }: BatchEditorProps) {
   const { language, t } = useLocale()
   const containerRef = useRef<HTMLElement>(null)
   const refreshRef = useRef(onRefresh)
   refreshRef.current = onRefresh
 
+  const lastTarget = useRef(batchEditTarget(edit))
+  const target = batchEditTarget(edit) ?? lastTarget.current
   const controller = useMemo(
     () => createBatchEditor(edit, {
       collectionUrl: edit?.applyUrl,
+      request,
       onRefresh: reason => refreshRef.current?.(reason),
     }),
     // Recreate controller only when switching resources/endpoints.
-    [edit?.applyUrl, edit?.previewUrl],
+    [target],
   )
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    lastTarget.current = target
     controller.sync(edit)
-  }, [controller, edit])
+  }, [controller, edit, target])
 
   useEffect(() => () => controller.dispose(), [controller])
 
@@ -65,18 +75,11 @@ export function BatchEditor({ edit, rows, selectedIds, onRefresh, rowLabel, onCl
     }
   }, [state.write.validation])
 
-  useEffect(() => {
-    if (!state.hasDraft || typeof window === 'undefined') return
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [state.hasDraft])
+  useDraftGuard(state.hasDraft || state.write.busy)
 
   const descriptor = state.descriptor
   const columns = descriptor?.columns ?? []
+  const [group, setGroup] = useState('')
   const [fillKey, setFillKey] = useState<string>(() => columns[0]?.key ?? '')
   const activeFillCol = columns.find(col => col.key === fillKey) ?? columns[0]
   const [fillValue, setFillValue] = useState<FieldValue>(() => defaultFillValue(activeFillCol))
@@ -90,13 +93,32 @@ export function BatchEditor({ edit, rows, selectedIds, onRefresh, rowLabel, onCl
     }
   }, [columns, fillKey])
 
-  if (!descriptor || columns.length === 0) return null
+  const editableRowIds = rows.filter(row => !!descriptor?.rows?.[row.id]).map(row => row.id)
+  const unavailable = batchRowsUnavailable(state, editableRowIds)
+  useLayoutEffect(() => {
+    if (unavailable) controller.closePreview()
+  }, [controller, unavailable])
+  if (!descriptor || unavailable) {
+    if (!state.hasDraft && !onClose) return null
+    return <section className="flint-batch-editor" data-batch-editor="" data-batch-unavailable="" aria-label={t('Batch edit')}>
+      <Alert tone="warning" actions={<>
+        {state.write.phase === 'unknown' && onRefresh &&
+          <Button variant="secondary" onClick={() => void controller.reloadAfterUnknown()} data-batch-reload-unknown="">
+            {t('Reload current rows')}
+          </Button>}
+        {onClose ? <Button variant="secondary" disabled={state.write.busy} onClick={handleClose} data-batch-close="">
+          {t('Close batch edit')}
+        </Button> : <Button variant="secondary" disabled={state.write.busy || state.write.phase === 'unknown'} onClick={handleDiscard} data-batch-discard="">
+          {t('Discard changes')}
+        </Button>}
+      </>}>
+        {state.hasDraft ? t('Some edited rows are no longer available. Your draft has been kept.') : t('No records found.')}
+        {state.write.phase === 'unknown' && <p>{t('The save result could not be confirmed. Reload current rows before retrying.')}</p>}
+      </Alert>
+    </section>
+  }
 
-  const editableRowIds = rows.filter(row => !!descriptor.rows[row.id]).map(row => row.id)
-  if (editableRowIds.length === 0) return null
-
-  const selectedSet = new Set(selectedIds ?? [])
-  const editableSelectedIds = editableRowIds.filter(id => selectedSet.has(id))
+  const { groups, targets } = batchFillScope(rows, editableRowIds, selectedIds, group)
   const labelFor = (row: BatchEditRowMeta) => (rowLabel ? rowLabel(row) : batchEditRowLabel(row))
   const rowMap = new Map(rows.map(r => [r.id, r]))
   const colMap = new Map(columns.map(c => [c.key, c]))
@@ -109,7 +131,7 @@ export function BatchEditor({ edit, rows, selectedIds, onRefresh, rowLabel, onCl
 
   function applyFill() {
     if (!activeFillCol) return
-    const targets = editableSelectedIds.length > 0 ? editableSelectedIds : editableRowIds
+    if (!targets.length) return
     const value = activeFillCol.kind === 'boolean'
       ? Boolean(fillValue)
       : parseCellInput(activeFillCol, fillValue == null ? '' : String(fillValue))
@@ -228,10 +250,17 @@ export function BatchEditor({ edit, rows, selectedIds, onRefresh, rowLabel, onCl
               )}
             </div>
           )}
-          <Button variant="secondary" disabled={state.frozen} onClick={applyFill} data-batch-fill-apply="">
-            {editableSelectedIds.length > 0
-              ? t('Apply to selected ({count})', { count: editableSelectedIds.length })
-              : t('Apply to all editable ({count})', { count: editableRowIds.length })}
+          {(groups.length > 0 || group) && <div className="flint-field">
+            <label htmlFor="flint-batch-group">{t('Fill group')}</label>
+            <select id="flint-batch-group" disabled={state.frozen} value={group} onChange={e => setGroup(e.target.value)}>
+              <option value="">{t('All groups')}</option>
+              {groups.map(name => <option key={name}>{name}</option>)}
+            </select>
+          </div>}
+          <Button variant="secondary" disabled={state.frozen || !targets.length} onClick={applyFill} data-batch-fill-apply="">
+            {group || selectedIds?.length
+              ? t('Apply to selected ({count})', { count: targets.length })
+              : t('Apply to all editable ({count})', { count: targets.length })}
           </Button>
         </div>
 
@@ -270,7 +299,7 @@ export function BatchEditor({ edit, rows, selectedIds, onRefresh, rowLabel, onCl
       {state.write.phase === 'unknown' && (
         <Alert
           tone="danger"
-          actions={(
+          actions={onRefresh && (
             <Button variant="secondary" onClick={() => void controller.reloadAfterUnknown()} data-batch-reload-unknown="">
               {t('Reload current rows')}
             </Button>
@@ -373,6 +402,7 @@ export function BatchEditor({ edit, rows, selectedIds, onRefresh, rowLabel, onCl
                 >
                   <th scope="row">
                     <div>{labelFor(row)}</div>
+                    {row.group && <small>{row.group}</small>}
                     {!editable && <Badge tone="neutral">{t('Read-only')}</Badge>}
                     {rowFormError && <p className="flint-batch-cell-error" role="alert">{rowFormError}</p>}
                   </th>

@@ -294,11 +294,11 @@ filters cover the entire visible collection. Matching related text follows the d
 
 Search opts in the stored value, not a formatted label. Do not opt in a
 column whose values are restricted only by a formatter or a display-only
-`WithQuery` callback: neither is a search policy. Use model relationship
+`WithWhere` callback: neither is a search policy. Use model relationship
 scopes when the restriction applies to the relationship itself. For
 page-specific restrictions, use `crud.Search` instead of field-based
 `Searchable()` and add the required conditions in a typed Laravel
-`WhereHas` callback. A regular `crud.Scope` can likewise define a named
+`HasWhere` callback. A regular `crud.Scope` can likewise define a named
 filter with additional conditions.
 
 ## Defaults and context for model lists

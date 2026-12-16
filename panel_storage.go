@@ -29,20 +29,26 @@ func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Respo
 	panelweb.LimitUpload(r, route)
 	ctx = panelweb.WithBasePath(ctx, h.config.BasePath)
 	if h.registry.Modules[workspace.ModuleID] {
-		ctx = workspace.Enable(ctx, h.workspaceGrid)
+		ctx = workspace.Enable(ctx, h.workspaceGridDestination, h.workspaceDestinationAllowed)
 	}
 	r = r.WithContext(adminauth.WithSessionCookie(ctx, h.operations.adminSessionCookie))
 	return next(view.Share(r, "flintBasePath", h.config.BasePath))
 }
 
-func (h *panelHandler) workspaceGrid(r *web.Request, key string) bool {
-	id := ResourceDestination(key)
-	if _, registered := h.operations.resources[key]; !registered {
-		if key != accessAdministratorsID || h.registry.NavRoutes[accessAdministratorsPath].Page != accessAdministratorGridPage {
-			return false
-		}
-		id = accessAdministratorsID
+func (h *panelHandler) workspaceGridDestination(key string) string {
+	if custom, ok := h.operations.workspaceGrids[key]; ok {
+		return custom
 	}
+	if _, registered := h.operations.resources[key]; registered {
+		return ResourceDestination(key)
+	}
+	if key == accessAdministratorsID && h.registry.NavRoutes[accessAdministratorsPath].Page == accessAdministratorGridPage {
+		return accessAdministratorsID
+	}
+	return ""
+}
+
+func (h *panelHandler) workspaceDestinationAllowed(r *web.Request, id string) bool {
 	destination, ok := h.registry.NavByID[id]
 	return ok && panelregistry.DestinationAllowed(destination, r, h.registry.NavRoutes[destination.Path])
 }

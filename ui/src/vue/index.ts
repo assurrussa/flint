@@ -38,7 +38,7 @@ export {
 export {
   defaultLocales, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
-export { useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
+export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
 export {
   claimPendingWrite, classifyWriteReply, createWriteState, focusFirstInvalid, hasOverlappingWrite,
   pendingWritesSnapshot, restoreFocus, subscribePendingWrites,
@@ -46,7 +46,7 @@ export {
   type WritePhase, type WriteReply, type WriteRunOptions, type WriteState, type WriteStateOptions,
 } from '../shared/writeState.ts'
 export {
-  createSectionEditorState, type StandaloneSectionOptions, type StandaloneSectionState,
+  createSectionEditorState, type SectionRequest, type SectionResponse, type StandaloneSectionOptions, type StandaloneSectionState,
 } from '../shared/sectionEditor.ts'
 export type { IconName } from '../shared/icons.ts'
 export type { FileFieldConfig } from '../shared/fileField.ts'
@@ -55,7 +55,7 @@ export type { FileRemoval } from '../shared/editor.ts'
 export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from '../shared/actionButton.ts'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
 export type {
-  FieldChoice, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult, SectionState,
+  FieldChoice, EditorValue, Values, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult, SectionState,
 } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export { refreshNotificationCenter } from '../shared/inbox.ts'
@@ -68,3 +68,6 @@ export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
 export type { RecordDetailProps } from '../shared/recordDetail.ts'
 export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '../shared/feedback.ts'
 export { default as Shell } from './Shell.vue'
+export { createCommandEditorState } from '../shared/commandEditor.ts'
+export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'
+export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from '../shared/gridViews.ts'
