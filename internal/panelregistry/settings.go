@@ -54,7 +54,9 @@ func (reg *Registry) compileSettings(modules []panelweb.Module) error {
 }
 
 func (reg *Registry) configureAppearanceSettings() error {
-	hasAppearance := slices.ContainsFunc(reg.settings, func(item panelweb.Setting) bool { return item.Group == panelweb.SettingAppearance })
+	hasAppearance := slices.ContainsFunc(reg.settings, func(item panelweb.Setting) bool {
+		return item.Group == panelweb.SettingAppearance
+	})
 	if !hasAppearance {
 		return nil
 	}

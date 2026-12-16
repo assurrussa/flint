@@ -537,11 +537,13 @@ func (reg *Registry) validateRoutes() error {
 }
 
 func (reg *Registry) Requirements() clientbundle.Requirements {
-	return clientbundle.Requirements{Pages: reg.Pages, Slots: reg.SlotOwners, Settings: reg.SettingSlots, Widgets: reg.WidgetComponents}
+	return clientbundle.Requirements{
+		Pages: reg.Pages, Slots: reg.SlotOwners, Settings: reg.SettingSlots, Widgets: reg.WidgetComponents,
+	}
 }
 
-func (r *Registry) RegisterPackages(registrar *laravel.Registrar) error {
-	for _, module := range r.Ordered {
+func (reg *Registry) RegisterPackages(registrar *laravel.Registrar) error {
+	for _, module := range reg.Ordered {
 		if module.Package == nil {
 			continue
 		}
