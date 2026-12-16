@@ -8,6 +8,8 @@ The root `flint` package exposes panel constructors, module descriptors and reso
 
 Built-in modules use the shared web contract. Modules that need the current principal also import the identity package. Hosts can use `flint.New` with both built-in constructors and their own `flint.Module` values. The public `flint/crud` package supplies typed model filters.
 
+The [module extraction walkthrough](walkthrough.md) maps public entry points to their implementations and describes how to verify registration, access decisions and queued data across upgrades.
+
 ## Contracts to preserve when changing adapters
 
 | Boundary | Stable behavior | Executable example |
@@ -18,9 +20,10 @@ Built-in modules use the shared web contract. Modules that need the current prin
 | SDK and browser | The page manifest declares supported pages. Drafts survive cancelled navigation. A successful save permits the redirect. | [Form navigation](../examples/starter/web/tests/admin.spec.js), [attachments](../examples/starter/web/tests/richtext.spec.js) |
 
 Keep model inspection and SQL shape checks in the Laravel adapters and
-`internal/modelscope`. The queue and workflow handlers supply authorized
-data and links to `internal/modules/monitor`. The renderer needs no journal
-or queue access. These divisions let another backend reuse the client
+`internal/modelscope`. The HTTP handlers in `internal/modules/monitor` build
+authorized views of queues and workflows. Workflow queries live in
+`internal/modules/workflowmonitor`. The renderer needs no journal or queue
+access. These divisions let another backend reuse the client
 contracts and run the same browser scenarios. When adding a feature, check
 the disabled case with stored data and a changed panel prefix as well as
 the enabled case. Use `make ui-build` for SDK changes and `make check` to
