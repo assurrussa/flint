@@ -50,7 +50,7 @@ func (r attachmentProjectionResource) Authorize(_ context.Context, op resource.O
 	return nil
 }
 
-func (r attachmentProjectionResource) AuthorizeUploadRow(_ context.Context, id string) error {
+func (r attachmentProjectionResource) AuthorizeEditRow(_ context.Context, id string) error {
 	if r.denyUpdateID != "" && id == r.denyUpdateID {
 		return resource.ErrForbidden
 	}

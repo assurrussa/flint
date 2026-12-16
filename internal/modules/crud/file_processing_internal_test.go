@@ -22,7 +22,7 @@ type retryableFileResource struct {
 	mayRead   bool
 }
 
-func (r retryableFileResource) AuthorizeUploadRow(context.Context, string) error {
+func (r retryableFileResource) AuthorizeEditRow(context.Context, string) error {
 	if r.mayUpdate {
 		return nil
 	}

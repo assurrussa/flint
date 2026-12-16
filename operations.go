@@ -256,7 +256,7 @@ func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.Up
 		if !ok {
 			return resource.Upload{}, resource.ErrNotFound
 		}
-		if err := mediaCap.AuthorizeUploadRow(db.From(ctx).Writer().Context(ctx), target.RecordID); err != nil {
+		if err := mediaCap.AuthorizeEditRow(db.From(ctx).Writer().Context(ctx), target.RecordID); err != nil {
 			return resource.Upload{}, err
 		}
 		settings := *field.Upload

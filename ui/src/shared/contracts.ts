@@ -16,6 +16,7 @@ export type Values = Record<string, EditorValue>
 export type Localized = Partial<Record<Language, string>>
 
 export interface Field {
+  precognitive?: boolean
   key: string
   currency?: string
   badges?: Record<string, { label: string; labels?: Localized; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }>
