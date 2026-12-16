@@ -100,6 +100,8 @@ func (s *store[T]) writeImport(
 	ctx context.Context, lines []*importLine, confirmation importing.Confirmation,
 ) (importReceipt, error) {
 	plan := s.actionPlan(ctx, "import", true)
+	// Each changed import row needs an event in the same transaction as the receipt.
+	plan.requireHistory = true
 	// Unchanged rows and final validation can consume the remaining window.
 	// Only the first actual create or update must start before the deadline.
 	plan.beforeWrite = func() error {

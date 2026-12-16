@@ -127,6 +127,8 @@ type TreeChoiceSource interface {
 // GalleryResource is implemented by compiled resources that declare ordered media gallery fields.
 type GalleryResource interface {
 	HasGalleries() bool
+	GalleryTUS(field string) *resource.Upload
+	AuthorizeGalleryTUS(ctx context.Context, parentID, field string) error
 	GalleryFields() []resource.Field
 	LoadGallery(ctx context.Context, parentID, fieldKey string) (resource.GalleryState, error)
 	StageGalleryFile(ctx context.Context, parentID, fieldKey string, upload *web.Upload) (resource.StagedGalleryUpload, error)
