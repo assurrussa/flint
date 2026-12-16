@@ -1,4 +1,4 @@
-package flint
+package notifprefs
 
 import (
 	"context"
@@ -17,7 +17,8 @@ const (
 	notifyChannel = "channel"
 )
 
-func notificationMigration() db.Migration {
+// Migration creates the preference table.
+func Migration() db.Migration {
 	return db.Migration{Name: "2026_12_05_160000_create_flint_notify_prefs", Run: func(ctx context.Context) error {
 		name := panelstore.Table(ctx, notifyTable)
 		exists, err := schema.HasTable(ctx, name)
@@ -26,8 +27,8 @@ func notificationMigration() db.Migration {
 		}
 		return schema.Create(ctx, name, func(table *schema.Blueprint) {
 			table.String(notifyAccount).Length(64)
-			table.String(notifyEvent).Length(maxNotificationID)
-			table.String(notifyChannel).Length(maxNotificationID)
+			table.String(notifyEvent).Length(maxID)
+			table.String(notifyChannel).Length(maxID)
 			table.Primary(notifyAccount, notifyEvent)
 		})
 	}}
@@ -37,7 +38,7 @@ func preferenceRows(ctx context.Context) *db.Query {
 	return db.Table(panelstore.Table(ctx, notifyTable)).On(db.From(ctx).Writer())
 }
 
-func readNotificationChoice(ctx context.Context, principal Principal, id string) (string, error) {
+func readChoice(ctx context.Context, principal panel.Principal, id string) (string, error) {
 	value, err := preferenceRows(ctx).WhereEq(notifyAccount, panel.PreferenceKey(principal)).WhereEq(notifyEvent, id).
 		Value[string](ctx, notifyChannel)
 	if db.IsNotFound(err) {
@@ -46,14 +47,14 @@ func readNotificationChoice(ctx context.Context, principal Principal, id string)
 	return value, err
 }
 
-type notificationChoice struct {
+type choiceRow struct {
 	EventID string
 	Channel string
 }
 
-func readNotificationChoices(ctx context.Context, principal Principal) (map[string]string, error) {
+func readChoices(ctx context.Context, principal panel.Principal) (map[string]string, error) {
 	rows, err := preferenceRows(ctx).WhereEq(notifyAccount, panel.PreferenceKey(principal)).
-		Select(notifyEvent, notifyChannel).Get[notificationChoice](ctx)
+		Select(notifyEvent, notifyChannel).Get[choiceRow](ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,10 +65,10 @@ func readNotificationChoices(ctx context.Context, principal Principal) (map[stri
 	return result, nil
 }
 
-func saveNotificationChoice(ctx context.Context, principal Principal, id, choice string) error {
+func saveChoice(ctx context.Context, principal panel.Principal, id, choice string) error {
 	account := panel.PreferenceKey(principal)
 	query := preferenceRows(ctx)
-	if choice == preferenceDefault {
+	if choice == Default {
 		_, err := query.WhereEq(notifyAccount, account).WhereEq(notifyEvent, id).Delete(ctx)
 		return err
 	}

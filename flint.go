@@ -309,8 +309,8 @@ func newPanel(cfg Config, modules []Module) *Panel {
 			if resolved.notifications != nil {
 				initErrs = append(initErrs, errors.New("flint: duplicate NotificationPreferences module"))
 			} else {
-				resolved.notifications = feature.cfg.clone()
-				cloned = resolved.notifications.module(resolved.BasePath)
+				resolved.notifications = feature.cfg.Clone()
+				cloned = resolved.notifications.Module(resolved.BasePath)
 			}
 		}
 		owned = append(owned, cloned)

@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
@@ -103,7 +104,7 @@ func (m InboxMessage) Validate() error {
 		}
 	}
 	if strings.TrimSpace(m.IdempotencyKey) == "" || len(m.IdempotencyKey) > 255 ||
-		!notificationID(m.Kind) || strings.TrimSpace(m.Title) == "" || len(m.Title) > 255 || len(m.Message) > 16384 {
+		!identifier.Notification(m.Kind) || strings.TrimSpace(m.Title) == "" || len(m.Title) > 255 || len(m.Message) > 16384 {
 		return errors.New("flint: invalid inbox message")
 	}
 	if m.Destination == "" && m.Reference != "" || m.Destination != "" && !moduleID.MatchString(m.Destination) ||
