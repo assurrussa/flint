@@ -25,6 +25,7 @@ func runSQLMatrix(t *testing.T, extraEnv map[string]string, args ...string) (str
 		name, _, _ := strings.Cut(entry, "=")
 		if strings.HasPrefix(name, "FLINT_TEST_SECTIONS_") ||
 			strings.HasPrefix(name, "FLINT_TEST_ACTION_FORMS_") ||
+			strings.HasPrefix(name, "FLINT_TEST_BATCH_EDIT_") ||
 			name == "FLINT_TEST_STARTER_BIN" ||
 			name == "FLINT_TEST_BROWSER_ASSETS_READY" {
 			continue
@@ -46,6 +47,21 @@ func validMatrixEnv(group string) map[string]string {
 		"FLINT_TEST_" + group + "_VUE_POSTGRES_URL":   "postgresql://127.0.0.1:5432/flint_vue_pg",
 		"FLINT_TEST_" + group + "_REACT_MYSQL_URL":    "mysql://127.0.0.1:3306/flint_react_my",
 		"FLINT_TEST_" + group + "_VUE_MYSQL_URL":      "mysql://127.0.0.1:3306/flint_vue_my",
+	}
+}
+
+func TestBrowserFixtureNames(t *testing.T) {
+	for _, group := range []string{"SECTIONS", "ACTION_FORMS", "BATCH_EDIT"} {
+		for key, dsn := range validMatrixEnv(group) {
+			t.Run(key, func(t *testing.T) {
+				t.Setenv("FLINT_TEST_SQL_FIXTURE", key)
+				t.Setenv(key, dsn)
+				t.Setenv("DATABASE_URL", dsn)
+				if got := browserFixtureDSN(t); got != dsn {
+					t.Fatalf("wrong browser database for %s", key)
+				}
+			})
+		}
 	}
 }
 

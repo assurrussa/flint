@@ -102,8 +102,8 @@ if [ -z "$suite" ]; then
     exit 2
 fi
 
-# Central suite registry. Add future SQL-matrix suites (e.g. batch-edit,
-# staff-profiles) here alongside their fixture allowlist entry.
+# Add new suites here and to the fixture allowlists in the browser server
+# and administrator_directory_fixture_test.go before enabling SQL engines.
 suite_mode=""
 fixture_group=""
 suite_env_var=""
